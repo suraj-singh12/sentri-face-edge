@@ -480,3 +480,11 @@ button.btn{white-space:nowrap}.work .right .foot .btn{flex:none}
 .pair{flex-wrap:wrap}.pair>*{white-space:nowrap}.pair .seg{margin-left:auto}
 
 .fbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 12px;padding:12px;margin:-4px 0 16px;border:1px solid var(--line);border-radius:10px;background:var(--surface,transparent)}.fcol{display:flex;flex-direction:column;gap:4px;min-width:0}.fcol .select,.fcol .input{width:100%}
+
+/* Connections: results + details pane */
+.ovw{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.ovw-insp{position:sticky;top:0;max-height:calc(100vh - 120px);overflow:auto}
+.conn.sel,.card.sel{background:var(--accent-soft);outline:1px solid var(--accent)}
+button.select{font:inherit;cursor:pointer}
+@media (min-width:1680px){.ovw{grid-template-columns:minmax(0,1fr) 400px}}
+@media (max-width:1100px){.ovw{grid-template-columns:1fr}.ovw-insp{position:static;max-height:none}}

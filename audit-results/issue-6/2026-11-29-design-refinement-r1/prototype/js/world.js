@@ -8,8 +8,8 @@ const rerender=()=>SF.render(true);
 /* Explore opens exactly as the product does: Clusters, "Seen together" only, at least 2 pieces of evidence, weaker links off.
    W.types/min/weak are the APPLIED graph settings; W.d is the draft edited in the rail and committed by Apply. */
 const STD=()=>({types:{co:true,mention:false,manual:false},min:2,weak:true});
-const SCOPE0=()=>({from:"",to:"",place:"all",country:"all",rank:"",tag:"all",life:"active",types:{co:true,mention:true,manual:true},min:1,order:"strength",count:"scope",limit:"100"});
-const W=S.world=S.world||{mode:"explore",...STD(),d:STD(),coll:"clusters",period:"30",item:null,sel:null,zoom:1,pan:[0,0],range:"all",otab:"rels",scope:SCOPE0(),sd:SCOPE0(),page:0};
+const SCOPE0=()=>({time:"",from:"",to:"",places:[],missing:"INCLUDE",order:"SALIENCE",life:[],identity:[],bio:[],country:[],rank:[],priority:[],etype:[],activity:[],pattern:[],rtype:[],min:""});
+const W=S.world=S.world||{mode:"explore",...STD(),d:STD(),coll:"clusters",period:"30",item:null,sel:null,zoom:1,pan:[0,0],range:"all",otab:"people",scope:SCOPE0(),sd:SCOPE0(),page:0};
 const same=(a,b)=>a.min===b.min&&a.weak===b.weak&&["co","mention","manual"].every(k=>a.types[k]===b.types[k]);
 const weight=n=>h("span.weight",{title:`${n} piece${n>1?"s":""} of evidence`},[0,1,2,3].map(i=>h("i"+(i<Math.min(n,4)?"":".o"))));
 const evLine=r=>[...new Set(r.evidence.map(x=>x.type))].map(t=>{const n=r.evidence.filter(x=>x.type===t).length;return EV_LABEL[t]+(n>1?` ×${n}`:"")}).join(" · ");
@@ -71,9 +71,6 @@ function inspPerson(p,rels,onPick,extra){ const evs=eventsOf(p.id); return h(".i
   h("h4",`CONNECTIONS SHOWN (${rels.length})`),rels.length?h(".rows",rels.map(r=>h(".conn",{onclick:()=>onPick(r)},face(byId[r.other],30),h(".grow",{style:{minWidth:0}},h(".truncate",{style:{fontWeight:600,fontSize:"13px"}},byId[r.other].name),h(".t-cap.truncate",evLine(r))),weight(r.evidence.length),icon("chevR",12)))):h("p.t-cap","None at the current settings.")); }
 
 /* ---------- World ---------- */
-function scoped(){ const c=W.scope; const okP=id=>{const p=byId[id]; return p&&(c.life==="all"||p.state===c.life||(c.life==="active"&&p.state==="active"))&&(c.country==="all"||p.country===c.country)&&(c.tag==="all"||p.tag===c.tag)&&(!c.rank||p.role.toLowerCase().includes(c.rank.toLowerCase()))};
-  const inD=e=>(!c.from||e.date>=c.from)&&(!c.to||e.date<=c.to)&&(c.place==="all"||e.place===c.place);
-  return relationships().map(r=>{ const inScope=r.evidence.filter(x=>c.types[x.type]&&(x.type!=="co"||inD(x.ev))); return {...r,scopeN:inScope.length,evidence:c.count==="scope"?inScope:r.evidence.filter(x=>c.types[x.type])}; }).filter(r=>r.scopeN&&r.evidence.length>=c.min&&(okP(r.a)||okP(r.b))); }
 function filtered(){ const all=relationships().map(r=>({...r,evidence:r.evidence.filter(x=>W.types[x.type]&&(W.range==="all"||x.type!=="co"||SF.dayDiff(x.ev.date,D.today)<=+W.range))})).filter(r=>r.evidence.length); return {all,strong:all.filter(r=>r.evidence.length>=W.min),weak:all.filter(r=>r.evidence.length<W.min)}; }
 SF.views.world=function(el,params,tb){ SF.onKey=null; if(S.worldSel){W.sel=S.worldSel;W.mode="explore";S.worldSel=null}
   tb.append(seg([["explore","Explore"],["overview","Connections"]],W.mode,v=>{W.mode=v;rerender()},"World view"));
@@ -131,41 +128,87 @@ function explore(el){ const {all,strong,weak}=filtered(); const C=collections(st
       h("h4","STRONGEST CONNECTIONS"),h(".rows",top.map(r=>h(".conn",{onclick:()=>{W.sel={type:"edge",key:r.key};rerender()}},h(".faces-row",face(byId[r.a],26),face(byId[r.b],26)),h(".grow",{style:{minWidth:0}},h(".truncate",{style:{fontSize:"13px",fontWeight:600}},byId[r.a].name.split(",")[0]+" · "+byId[r.b].name.split(",")[0]),h(".t-cap.truncate",evLine(r))),weight(r.evidence.length))))); }
   el.append(h(".world",left,canvas,h(".col.r",right))); }
 function components(rels){ const par={}; const f=x=>par[x]===x?x:(par[x]=f(par[x])); rels.forEach(r=>{[r.a,r.b].forEach(x=>par[x]=par[x]||x);par[f(r.a)]=f(r.b)}); const g={}; Object.keys(par).forEach(x=>(g[f(x)]=g[f(x)]||[]).push(x)); return Object.values(g).sort((a,b)=>b.length-a.length); }
-function overview(el){ const all=scoped(), strong=all; const groups=components(strong); const sc=W.scope, sd=W.sd; const inPeriod=SF.events.filter(e=>!e.deleted&&(!sc.from||e.date>=sc.from)&&(!sc.to||e.date<=sc.to)&&(sc.place==="all"||e.place===sc.place));
-  const places={}; inPeriod.forEach(e=>{const pl=places[e.place]=places[e.place]||{n:0,ppl:{}};pl.n++;e.members.forEach(m=>{const id=canon(m.p);pl.ppl[id]=(pl.ppl[id]||0)+1})});
-  const recurring=Object.entries(places).map(([pl,v])=>({pl,n:v.n,rep:Object.entries(v.ppl).filter(([,c])=>c>=2).sort((a,b)=>b[1]-a[1])})).filter(x=>x.rep.length).sort((a,b)=>b.rep.length-a.rep.length);
-  const connected=new Set(strong.flatMap(r=>[r.a,r.b])); const t=W.otab;
-  const openRel=r=>{W.sel={type:"edge",key:r.key};W.mode="explore";rerender()};
-  const lastOf=r=>r.evidence.filter(x=>x.ev).map(x=>x.ev.date).sort().pop()||""; const PG=12;
-  const ordered=[...all].sort(sc.order==="recent"?(a,b)=>lastOf(b).localeCompare(lastOf(a)):sc.order==="name"?(a,b)=>byId[a.a].name.localeCompare(byId[b.a].name):(a,b)=>b.evidence.length-a.evidence.length).slice(0,+sc.limit);
-  const pager=ordered.length>PG?h(".row",{style:{marginTop:"10px",gap:"8px"}},h("span.t-cap.grow",`${W.page*PG+1}–${Math.min(ordered.length,W.page*PG+PG)} of ${ordered.length}${all.length>ordered.length?` (limited from ${all.length})`:""}`),h("button.btn.sm",{disabled:!W.page,onclick:()=>{W.page=0;rerender()}},"Back to first page"),h("button.btn.sm",{disabled:(W.page+1)*PG>=ordered.length,onclick:()=>{W.page++;rerender()}},"Next")):null;
-  let body;
-  if(t==="groups") body=groups.length?h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(340px,1fr))",gap:"14px"}},groups.map((g,i)=>{const rs=strong.filter(r=>g.includes(r.a));const hub=g.map(id=>[id,rs.filter(r=>r.a===id||r.b===id).length]).sort((a,b)=>b[1]-a[1])[0][0];
-      return h(".card.pad",h(".row",h("div.t-head.grow",`Group ${i+1}`),h("span.t-cap.num",`${g.length} people · ${rs.length} connection${rs.length>1?"s":""}`)),h(".row.wrap",{style:{margin:"12px 0",gap:"6px"}},g.map(id=>pchip(id))),h(".t-cap",`Most connected: ${byId[hub].name}`),h(".row",{style:{marginTop:"12px"}},h("button.btn.sm",{onclick:()=>{W.sel={type:"person",id:hub};W.mode="explore";rerender()}},icon("graph",13),"Show in Explore")))}))
-    :h(".card",empty("graph","No groups in this period","No pair of people has two or more pieces of evidence in the chosen period."));
-  else if(t==="rels") body=h("table.list",h("thead",h("tr",["People","Evidence","Most recent","Strength",""].map(x=>h("th",x)))),h("tbody",ordered.slice(W.page*PG,W.page*PG+PG).map(r=>{const last=r.evidence.filter(x=>x.type==="co").map(x=>x.ev.date).sort().pop();return h("tr.click",{onclick:()=>openRel(r)},h("td",h(".row",{style:{gap:"6px"}},pchip(r.a,{onclick:()=>{}}),pchip(r.b,{onclick:()=>{}}))),h("td",evLine(r)),h("td",last?fmtDate(last):"—"),h("td",weight(r.evidence.length),r.evidence.length<2?h("span.t-cap",{style:{marginLeft:"6px"}},"weaker"):null),h("td",{style:{width:"30px",color:"var(--text-3)"}},icon("chevR",12)))}))),body=h("div",body,pager);
-  else body=recurring.length?h(".rows",recurring.map(x=>h(".r",{style:{alignItems:"flex-start"}},h("span.muted",{style:{marginTop:"2px"}},icon("pin",16)),h(".grow",h("div",{style:{fontWeight:600}},x.pl),h(".t-cap",`${x.n} Event${x.n>1?"s":""} in this period`),h(".row.wrap",{style:{marginTop:"8px",gap:"6px"}},x.rep.slice(0,6).map(([id,c])=>h("span.row",{style:{gap:"4px"}},pchip(id),h("span.t-cap.num",`${c} times`))))),h("button.btn.sm",{onclick:()=>{S.evFilter={place:x.pl};nav("events")}},"See Events"))))
-    :h(".card",empty("pin","No repeat visits in this period","A pattern appears when the same person is recorded at the same place more than once."));
+function overview(el){ const sc=W.scope, sd=W.sd; const t=W.otab; const PG=12;
+  const ago=n=>{const d=new Date(D.today);d.setDate(d.getDate()-n);return d.toISOString().slice(0,10)};
+  const from=sc.time?ago(+sc.time):sc.from, to=sc.time?"":sc.to;
+  const evOk=e=>!e.deleted&&(!from||e.date>=from)&&(!to||e.date<=to)&&(!sc.places.length||sc.places.includes(e.place))&&(sc.missing!=="ONLY"||!e.place)&&(sc.missing!=="EXCLUDE"||!!e.place);
+  const inScope=SF.events.filter(evOk); const nEv={}; inScope.forEach(e=>[...new Set(e.members.map(m=>canon(m.p)))].forEach(id=>nEv[id]=(nEv[id]||0)+1));
+  const bucket=id=>{const c=nEv[id]||0;return c===0?"NONE":c<=2?"LOW":c<=9?"MEDIUM":"HIGH"};
+  const KIND={co:"co",mention:"mention",manual:"manual"};
+  const pOk=id=>{const p=byId[id]; if(!p||p.state==="bin"||p.state==="merged")return false; const m=(k,v)=>!sc[k].length||sc[k].includes(v);
+    return m("life",p.state==="archived"?"ARCHIVED":"ACTIVE")&&m("identity",(!p.role||p.role==="Unknown")?"UNKNOWN":"IDENTIFIED")&&m("bio",p.photo?"ENROLLED":"NO_FACE")&&m("country",p.country)&&m("rank",p.role)&&m("priority",p.tag||"regular")&&m("activity",bucket(id))};
+  const all=relationships().map(r=>({...r,evidence:r.evidence.filter(x=>(!sc.etype.length||sc.etype.includes(x.type))&&(x.type!=="co"||!x.ev||evOk(x.ev)))})).filter(r=>r.evidence.length>=(+sc.min||1)&&pOk(r.a)&&pOk(r.b));
+  const groups=components(all); const relCount={}, evCount={}; all.forEach(r=>[r.a,r.b].forEach(id=>{relCount[id]=(relCount[id]||0)+1;evCount[id]=(evCount[id]||0)+r.evidence.length}));
+  const lastSeen=id=>inScope.filter(e=>e.members.some(m=>canon(m.p)===id)).map(e=>e.date).sort().pop()||"";
+  const ppl=[...new Set([...Object.keys(nEv),...Object.keys(relCount)])].filter(pOk);
+  const rank={SALIENCE:(a,b)=>((evCount[b]||0)*2+(nEv[b]||0))-((evCount[a]||0)*2+(nEv[a]||0)),RECENT_ACTIVITY:(a,b)=>lastSeen(b).localeCompare(lastSeen(a)),EVIDENCE_COUNT:(a,b)=>(evCount[b]||0)-(evCount[a]||0),DISPLAY_NAME:(a,b)=>byId[a].name.localeCompare(byId[b].name)}[sc.order];
+  ppl.sort(rank); const rels=[...all].sort((a,b)=>b.evidence.length-a.evidence.length);
+  const noPlace=inScope.filter(e=>!e.place).length, noTime=inScope.filter(e=>!e.time).length;
+  const patterns=(!sc.pattern.length||sc.pattern.includes("DATA_QUALITY"))?[noPlace?{k:"place",title:`${noPlace} Event${noPlace>1?"s have":" has"} no location`,detail:"Events without a location cannot be counted in location figures.",n:noPlace}:null,noTime?{k:"time",title:`${noTime} Event${noTime>1?"s have":" has"} no time`,detail:"The date is known; the time of day was recorded as unknown.",n:noTime}:null].filter(Boolean):[];
+  const places=[...new Set(inScope.map(e=>e.place).filter(Boolean))];
+  const pick=x=>{W.osel=x;rerender()}; const isSel=(ty,id)=>W.osel&&W.osel.type===ty&&W.osel.id===id;
+  const page=(list)=>{ const tot=list.length, a=W.page*PG; return {rows:list.slice(a,a+PG), bar:h(".row",{style:{marginTop:"10px",gap:"8px"}},h("span.t-cap.grow",tot?`Page ${W.page+1} · ${Math.min(PG,tot-a)} of ${tot}`:"Nothing in this scope"),W.page?h("button.btn.sm",{onclick:()=>{W.page=0;rerender()}},"Back to first page"):null,(a+PG<tot)?h("button.btn.sm",{onclick:()=>{W.page++;rerender()}},"Next page",icon("chevR",12)):null)}; };
+  const personRow=id=>{const p=byId[id];return h(".conn"+(isSel("person",id)?".sel":""),{role:"button",tabindex:0,"aria-label":`Inspect ${p.name}`,onclick:()=>pick({type:"person",id})},face(p,32),h(".grow",{style:{minWidth:0}},h(".truncate",{style:{fontSize:"13px",fontWeight:600}},p.name,p.state==="archived"?h("span.t-cap"," · Archived"):null),h(".t-cap.truncate",`${p.role||"Unknown"} · ${p.country||"—"}`)),h("span.t-cap.num",{style:{whiteSpace:"nowrap"}},`${nEv[id]||0} events · ${relCount[id]||0} relations · ${evCount[id]||0} evidence`))};
+  const groupCard=(g,i)=>{const rs=all.filter(r=>g.includes(r.a));return h(".card.pad"+(isSel("group",i)?".sel":""),{style:{cursor:"pointer"},role:"button",tabindex:0,"aria-label":`Open cluster ${i+1}`,onclick:()=>pick({type:"group",id:i})},h(".row",h("div.t-head.grow",`Cluster ${i+1}`),h("span.t-cap.num",`${g.length} people · ${rs.length} relationship${rs.length>1?"s":""}`)),h(".row",{style:{marginTop:"10px",gap:"4px"}},g.slice(0,6).map(id=>face(byId[id],28)),g.length>6?h("span.t-cap",`+${g.length-6} more`):null),h(".t-cap",{style:{marginTop:"8px"}},"Connected by evidence. Not an affiliation."))};
+  const relRow=r=>h(".conn"+(isSel("rel",r.key)?".sel":""),{role:"button",tabindex:0,onclick:()=>pick({type:"rel",id:r.key})},h(".faces-row",face(byId[r.a],26),face(byId[r.b],26)),h(".grow",{style:{minWidth:0}},h(".truncate",{style:{fontSize:"13px",fontWeight:600}},byId[r.a].name.split(",")[0]+" · "+byId[r.b].name.split(",")[0]),h(".t-cap.truncate",evLine(r))),h("span.t-cap.num",`${r.evidence.length} evidence`),weight(r.evidence.length));
+  const patRow=x=>h(".conn"+(isSel("pattern",x.k)?".sel":""),{role:"button",tabindex:0,onclick:()=>pick({type:"pattern",id:x.k})},h("span.muted",icon("info",16)),h(".grow",h("div",{style:{fontSize:"13px",fontWeight:600}},x.title),h(".t-cap",x.detail)));
+  const sect=(title,sub,count,body)=>h(".card",{style:{overflow:"hidden"}},h(".row",{style:{padding:"10px 14px",borderBottom:"1px solid var(--line)"}},h(".grow",h("div.t-head",title),h(".t-cap",sub)),h("span.badge",count)),h("div",{style:{maxHeight:"460px",overflow:"auto"}},body));
+  const none=(a,b)=>empty("graph",a,b);
+  let body,bar=null;
+  if(t==="people"){ const pg=page(ppl); bar=pg.bar; body=h(".two",{style:{alignItems:"start"}},sect("Ranked people","People in this scope, ranked by evidence",ppl.length,ppl.length?h(".rows",pg.rows.map(personRow)):none("No people in this scope","No one in this scope has qualifying evidence yet.")),
+      h("div",{style:{display:"grid",gap:"14px"}},sect("Clusters","Groups connected by evidence, not affiliations",groups.length,groups.length?h("div",{style:{display:"grid",gap:"10px",padding:"10px"}},groups.slice(0,4).map(groupCard)):none("No clusters","No group of people is connected by enough evidence in this scope.")),
+        sect("Patterns","Measured facts about this scope",patterns.length,patterns.length?h(".rows",patterns.map(patRow)):none("No measured patterns","Nothing was measured for this scope.")))); }
+  else if(t==="groups"){ const pg=page(groups.map((g,i)=>[g,i])); bar=pg.bar; body=groups.length?h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))",gap:"14px"}},pg.rows.map(([g,i])=>groupCard(g,i))):h(".card",none("No clusters","No group of people is connected by enough evidence in this scope.")); }
+  else if(t==="rels"){ const pg=page(rels); bar=pg.bar; body=rels.length?h(".card",h(".rows",pg.rows.map(relRow))):h(".card",none("No relationships","No relationships have been recorded in this scope.")); }
+  else { body=patterns.length?h(".card",h(".rows",patterns.map(patRow))):h(".card",none("No measured patterns","Nothing was measured for this scope.")); }
+  /* inspector */
+  let insp; const o=W.osel;
+  if(o&&o.type==="person"&&byId[o.id]){ const p=byId[o.id]; insp=h(".insp",h(".row",face(p,44),h(".grow",h("div.t-head",p.name),h(".t-cap",`${p.role||"Unknown"} · ${p.country||"—"}`))),
+      h(".rows.facts",[["People",p.state==="archived"?"Archived":"Active"],["Photo",p.photo?"Has a recognition photo":"No photo"],["Events in scope",nEv[o.id]||0],["Relationships",relCount[o.id]||0],["Evidence items",evCount[o.id]||0],["Last seen in scope",lastSeen(o.id)?fmtDate(lastSeen(o.id)):"—"]].map(([a,b])=>h(".r",h("span.grow.muted",a),h("span",String(b))))),
+      h("p.t-cap",{style:{margin:"10px 0"}},"Ranked from the Events and evidence inside this scope only."),
+      h(".row",{style:{gap:"8px"}},h("button.btn.sm.primary.grow",{onclick:()=>{W.sel={type:"person",id:p.id};W.mode="explore";rerender()}},"Open in Explore"),h("button.btn.sm.grow",{onclick:()=>SF.openPerson(p.id)},"Open profile"))); }
+  else if(o&&o.type==="group"&&groups[o.id]){ const g=groups[o.id], rs=all.filter(r=>g.includes(r.a)); insp=h(".insp",h("div.t-head",`Cluster ${o.id+1}`),h("p.t-cap",`${g.length} people connected by ${rs.length} relationship${rs.length>1?"s":""}. This is a summary of evidence, not an affiliation.`),
+      h(".rows",g.map(id=>personRow(id))),h("h4","RELATIONSHIPS"),h(".rows",rs.map(relRow)),h(".row",{style:{marginTop:"12px"}},h("button.btn.sm.primary.grow",{onclick:()=>{const hub=g.map(id=>[id,rs.filter(r=>r.a===id||r.b===id).length]).sort((a,b)=>b[1]-a[1])[0][0];W.sel={type:"person",id:hub};W.mode="explore";rerender()}},icon("graph",13),"Open in Explore"))); }
+  else if(o&&o.type==="rel"&&all.find(r=>r.key===o.id)) insp=inspEdge(all.find(r=>r.key===o.id));
+  else if(o&&o.type==="pattern"&&patterns.find(x=>x.k===o.id)){ const x=patterns.find(y=>y.k===o.id); const evs=inScope.filter(e=>x.k==="place"?!e.place:!e.time); insp=h(".insp",h("div.t-head",x.title),h("p.t-cap",x.detail),h("h4","EVENTS"),h(".rows",evs.slice(0,12).map(e=>h(".conn",{onclick:()=>nav("event",{id:e.id})},h(".grow",h("div",{style:{fontSize:"13px",fontWeight:600}},e.title),h(".t-cap",fmtDate(e.date))),icon("chevR",12)))),evs.length>12?h("p.t-cap",`and ${evs.length-12} more`):null); }
+  else insp=h(".insp",h("div.t-head","Details"),h("p.t-cap",{style:{marginTop:"4px"}},"Select a person, cluster, relationship or pattern to see why it is listed."));
+  /* scope */
   const dirty=JSON.stringify(sc)!==JSON.stringify(sd), isStd=JSON.stringify(sc)===JSON.stringify(SCOPE0())&&!dirty;
-  const sel=(label,key,opts)=>h(".sf",h("label",label),h("select.select",{"aria-label":label,onchange:e=>{sd[key]=e.target.value;rerender()}},opts.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return h("option",{value:v,selected:String(sd[key])===String(v)},l)})));
-  const uniq=a=>[...new Set(a)].sort();
+  const uniq=a=>[...new Set(a.filter(Boolean))].sort();
+  const sel=(label,key,opts,extra)=>h(".sf",h("label",label),h("select.select",{"aria-label":label,...(extra||{}),onchange:e=>{sd[key]=e.target.value; if(key==="time"&&e.target.value){sd.from="";sd.to=""} rerender()}},opts.map(([v,l])=>h("option",{value:v,selected:String(sd[key])===String(v)},l))));
+  const multi=(label,key,opts,all)=>{ const n=sd[key].length; return h(".sf",h("label",label),h("button.select",{type:"button","aria-label":label,"aria-haspopup":"listbox",style:{textAlign:"left",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"},onclick:e=>{ const r=e.currentTarget.getBoundingClientRect(); document.querySelectorAll(".pop").forEach(x=>x.remove());
+      const pop=h(".pop",{role:"listbox","aria-label":label,style:{left:Math.min(r.left,innerWidth-296)+"px",top:Math.min(r.bottom+4,innerHeight-320)+"px",maxHeight:"300px",overflow:"auto"}},opts.length?opts.map(([v,l])=>h("label.check",{style:{display:"flex",padding:"4px 2px",fontSize:"13px"}},h("input",{type:"checkbox",checked:sd[key].includes(v),onchange:ev=>{sd[key]=ev.target.checked?[...sd[key],v]:sd[key].filter(x=>x!==v)}}),l)):h("p.t-cap","No values in this scope."),h(".row",{style:{marginTop:"8px",justifyContent:"flex-end"}},h("button.btn.sm",{onclick:()=>{pop.remove();rerender()}},"Done")));
+      document.body.append(pop); }},n?(n===1?(opts.find(o=>o[0]===sd[key][0])||[0,sd[key][0]])[1]:`${n} selected`):all)); };
+  const advN=["life","identity","bio","country","rank","priority","etype","activity","pattern","rtype"].filter(k=>sd[k].length).length+(sd.min?1:0);
+  const adv=h(".scope",{role:"group","aria-label":"More filters",style:{marginTop:"-6px"}},
+    multi("People","life",[["ACTIVE","Active"],["ARCHIVED","Archived"]],"Any"),
+    multi("Identity","identity",[["IDENTIFIED","Identified"],["UNKNOWN","Unknown"]],"Any"),
+    multi("Recognition photo","bio",[["ENROLLED","Has a photo"],["NO_FACE","No photo"]],"Any"),
+    multi("Country","country",uniq(people.map(p=>p.country)).map(x=>[x,x]),"Any"),
+    multi("Rank","rank",uniq(people.map(p=>p.role)).map(x=>[x,x]),"Any"),
+    multi("Tag","priority",[["regular","Regular"],["important","Important"],["watch","Watch"]],"Any"),
+    multi("Evidence","etype",[["co","Seen together"],["mention","Mentioned in a note"],["manual","Linked by an operator"]],"Any"),
+    multi("Activity","activity",[["NONE","No Events"],["LOW","1–2 Events"],["MEDIUM","3–9 Events"],["HIGH","10 or more Events"]],"Any"),
+    multi("Pattern","pattern",[["DATA_QUALITY","Record quality"]],"Any"),
+    h(".sf",h("label","Relationship type"),h("input.input",{"aria-label":"Relationship type",placeholder:"Any",value:sd.rtype.join(", "),onchange:e=>{sd.rtype=e.target.value.split(",").map(x=>x.trim()).filter(Boolean);rerender()}})),
+    h(".sf",h("label","Minimum strength"),h("input.input",{type:"number",min:1,step:1,"aria-label":"Minimum strength",placeholder:"Any",value:sd.min,onchange:e=>{sd.min=e.target.value?String(Math.max(1,Math.floor(+e.target.value))):"";rerender()}})),
+    h("p.t-cap",{style:{gridColumn:"1/-1"}},"These are requests. The summary line above the results states the scope that was actually applied."));
   const scope=h(".scope",{role:"group","aria-label":"World scope"},
-    h(".sf",h("label","From"),h("input.input",{type:"date","aria-label":"From",value:sd.from,max:D.today,onchange:e=>{sd.from=e.target.value;rerender()}})),
-    h(".sf",h("label","To"),h("input.input",{type:"date","aria-label":"To",value:sd.to,max:D.today,onchange:e=>{sd.to=e.target.value;rerender()}})),
-    sel("Place","place",[["all","All places"],...uniq(SF.events.map(e=>e.place))]),
-    sel("Country","country",[["all","All countries"],...uniq(people.map(p=>p.country))]),
-    h(".sf",h("label","Rank"),h("input.input",{"aria-label":"Rank",placeholder:"Any",value:sd.rank,onchange:e=>{sd.rank=e.target.value;rerender()}})),
-    sel("Tag","tag",[["all","Any tag"],["regular","Regular"],["important","Important"],["watch","Watch"]]),
-    sel("People","life",[["active","Active"],["archived","Archived"],["all","Active and archived"]]),
-    h(".sf.w2",h("label","Evidence"),h(".row",{style:{gap:"12px",height:"32px",whiteSpace:"nowrap"}},[["co","Seen together"],["mention","Mentions"],["manual","Operator links"]].map(([k,l])=>h("label.check",{style:{fontSize:"12.5px"}},h("input",{type:"checkbox",checked:sd.types[k],onchange:e=>{ if(!e.target.checked&&Object.values(sd.types).filter(Boolean).length<=1){e.target.checked=true;return} sd.types[k]=e.target.checked;rerender()}}),l)))),
-    sel("Minimum strength","min",[[1,"Any evidence"],[2,"At least 2"],[3,"At least 3"],[4,"At least 4"]]),
-    sel("Count evidence","count",[["scope","Within these dates and place"],["all","From the whole record"]]),
-    sel("Order","order",[["strength","Strongest first"],["recent","Most recent first"],["name","By name"]]),
-    sel("Show up to","limit",[["50","50 connections"],["100","100 connections"],["200","200 connections"]]),
-    h(".sf.act",h("button.btn"+(dirty?".primary":""),{disabled:!dirty,onclick:()=>{ sd.min=+sd.min; W.scope=JSON.parse(JSON.stringify(sd)); W.page=0; toast("Scope applied."); rerender(); }},"Apply scope"),h("button.btn",{disabled:isStd,onclick:()=>{W.scope=SCOPE0();W.sd=SCOPE0();W.page=0;rerender()}},"Reset"),h("button.btn.ghost",{title:"Read World again from the saved records",onclick:()=>{toast("World refreshed from the saved records.");rerender()}},icon("undo",13),"Refresh")));
-  el.append(h(".page",{style:{maxWidth:"var(--page-wide,1400px)"}},h(".page-head",h(".grow",h("h2.t-large","Connections"),h("p.muted",{style:{fontSize:"15px",maxWidth:"760px"}},`${connected.size} people in ${groups.length} group${groups.length===1?"":"s"} match this scope. ${inPeriod.length} Events at ${Object.keys(places).length} places.`))),
-    scope, dirty?h("p.t-cap",{style:{margin:"-4px 0 10px",color:"var(--warn)"}},"Scope changed but not applied. The results below still use the earlier scope."):null,
-    h(".tabs",{role:"tablist"},[["rels","Connections",all.length],["groups","Groups",groups.length],["places","Repeat visits",recurring.length]].map(([k,l,c])=>h("button",{role:"tab","aria-selected":String(t===k),onclick:()=>{W.otab=k;rerender()}},l,h("span.c",c)))),body,
+    sel("Time","time",[["","All time"],["7","Last 7 days"],["30","Last 30 days"],["90","Last 90 days"]]),
+    h(".sf",h("label","From"),h("input.input",{type:"date","aria-label":"From",value:sd.from,max:D.today,disabled:!!sd.time,onchange:e=>{sd.from=e.target.value;rerender()}})),
+    h(".sf",h("label","To"),h("input.input",{type:"date","aria-label":"To",value:sd.to,max:D.today,disabled:!!sd.time,onchange:e=>{sd.to=e.target.value;rerender()}})),
+    multi("Location","places",uniq(SF.events.map(e=>e.place)).map(x=>[x,x]),"All locations"),
+    sel("Events without a location","missing",[["INCLUDE","Include"],["EXCLUDE","Exclude"],["ONLY","Only these"]]),
+    sel("Order","order",[["SALIENCE","Most evidence in scope"],["RECENT_ACTIVITY","Recent activity"],["EVIDENCE_COUNT","Evidence count"],["DISPLAY_NAME","Name"]]),
+    h(".sf.act",h("button.btn",{"aria-expanded":String(!!W.adv),onclick:()=>{W.adv=!W.adv;rerender()}},icon("filter",13),`More filters${advN?` · ${advN}`:""}`),
+      h("button.btn"+(dirty?".primary":""),{disabled:!dirty,onclick:()=>{ W.scope=JSON.parse(JSON.stringify(sd)); W.page=0; W.osel=null; toast("Scope applied."); rerender(); }},"Apply scope"),h("button.btn",{disabled:isStd,onclick:()=>{W.scope=SCOPE0();W.sd=SCOPE0();W.page=0;W.osel=null;rerender()}},"Reset"),h("button.btn.ghost",{"aria-label":"Refresh World",title:"Read World again from the saved records",onclick:()=>{toast("World refreshed from the saved records.");rerender()}},icon("undo",13),"Refresh")));
+  const scopeLine=[sc.time?`Last ${sc.time} days`:(sc.from||sc.to)?`${sc.from?fmtDate(sc.from):"Start"} to ${sc.to?fmtDate(sc.to):"today"}`:"All time",sc.places.length?sc.places.join(", "):"All locations",advN&&!dirty?`${advN} more filter${advN>1?"s":""}`:null].filter(Boolean).join(" · ");
+  const totals=h(".stat",{style:{margin:"0 0 14px",flexWrap:"wrap",gap:"28px"}},[[ppl.length,"people"],[inScope.length,"Events"],[all.length,"relationships"],[groups.length,"clusters"],[places.length,noPlace?`locations · ${noPlace} Events without one`:"locations"]].map(([n,l])=>h("div",h("b.num",n),h("span",l))));
+  el.append(h(".page",{style:{maxWidth:"var(--page-wide,1560px)"}},h(".page-head",h(".grow",h("h2.t-large","Connections"),h("p.muted",{style:{fontSize:"14px"}},scopeLine))),
+    scope, W.adv?adv:null, dirty?h("p.t-cap",{style:{margin:"-4px 0 10px",color:"var(--warn)"}},"Scope changed but not applied. The results below still use the earlier scope."):null,
+    totals,
+    h(".tabs",{role:"tablist","aria-label":"World collection"},[["people","Overview",ppl.length],["groups","Clusters",groups.length],["rels","Relationships",all.length],["patterns","Patterns",patterns.length]].map(([k,l,c])=>h("button",{role:"tab","aria-selected":String(t===k),onclick:()=>{W.otab=k;W.page=0;rerender()}},l,h("span.c",c)))),
+    h(".ovw",h("div",{style:{minWidth:0}},body,bar),h("aside.card.pad.ovw-insp",{"aria-label":"Details"},insp)),
     h("p.t-cap",{style:{marginTop:"16px"}},"Connections and Explore read the same evidence. Nothing here can be edited; corrections are made in the Event or the person’s profile."))); }
 
 /* ---------- Person graph ---------- */
