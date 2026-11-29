@@ -7,7 +7,7 @@ const s=(t,a,...k)=>{const e=document.createElementNS(NS,t);for(const x in a||{}
 const rerender=()=>SF.render(true);
 /* Explore opens exactly as the product does: Clusters, "Seen together" only, at least 2 pieces of evidence, weaker links off.
    W.types/min/weak are the APPLIED graph settings; W.d is the draft edited in the rail and committed by Apply. */
-const STD=()=>({types:{co:true,mention:false,manual:false},min:2,weak:false});
+const STD=()=>({types:{co:true,mention:false,manual:false},min:2,weak:true});
 const SCOPE0=()=>({from:"",to:"",place:"all",country:"all",rank:"",tag:"all",life:"active",types:{co:true,mention:true,manual:true},min:1,order:"strength",count:"scope",limit:"100"});
 const W=S.world=S.world||{mode:"explore",...STD(),d:STD(),coll:"clusters",period:"30",item:null,sel:null,zoom:1,pan:[0,0],range:"all",otab:"rels",scope:SCOPE0(),sd:SCOPE0(),page:0};
 const same=(a,b)=>a.min===b.min&&a.weak===b.weak&&["co","mention","manual"].every(k=>a.types[k]===b.types[k]);

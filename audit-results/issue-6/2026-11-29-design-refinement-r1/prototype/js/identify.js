@@ -12,6 +12,7 @@ function mkSession(kind, name, photos, slots){ return {id:"b"+(++uid), kind, nam
   get faces(){return this.photos.filter(p=>p.slot!=="out").flatMap(p=>p.faces)} }; }
 const ph=(img,faces,slot)=>({img, w:240*faces.length, h:300, faces, slot:slot||"A"});
 const SAMPLES=[
+  {t:"Loading bay camera still", s:"3 faces · two look familiar", make:()=>[Object.assign(ph("scene1.jpg",[mkFace("p37.jpg","p37",{others:[["p11",1]]}),mkFace("p38.jpg","p38",{others:[["p29",2]]}),mkFace("p39.jpg",null)]),{w:720,h:480})]},
   {t:"Lobby camera still", s:"3 faces · two look familiar", make:()=>[ph("n1.jpg",[mkFace("p22v3.jpg","p22",{others:[["p11",2]]}),mkFace("p06v2.jpg","p06",{band:3,others:[["p29",2],["p04",1]]}),mkFace("u1.jpg",null,{lowq:true})])]},
   {t:"Car park still", s:"2 faces · both on the watch list", make:()=>[ph("n3.jpg",[mkFace("p36v1.jpg","p36",{band:3}),mkFace("p30v1.jpg","p30")])]},
   {t:"Visitor desk photo", s:"1 face · nobody similar on file", make:()=>[ph("n2.jpg",[mkFace("u2.jpg",null,{others:[["p08",1]]})])]},
@@ -149,8 +150,8 @@ function workspace(el, sess, tb, onExit){
         h(".row", h("button.btn.ghost.grow",{onclick:()=>decide(f,{type:"skip"})},icon("clock",14),"Decide later",h("span.kbd","S")), h("button.btn.ghost.grow",{onclick:()=>{ decide(f,{type:"discard"}); toast("Face left out of this Event.",{label:"Undo",onclick:()=>decide(f,null)}); }},icon("x",14),"Not a usable face"))), tech(f));
     }
     if(lookup){ const known=allFaces.filter(x=>x.cands.length&&x.cands[0].band>=3).length;
-      foot.append(h("button.btn",{onclick:()=>{ S.draft=null; nav("check",{}, {replace:true}); }},"Check another photo"), h("span.grow.t-cap",{style:{textAlign:"right"}}, `${allFaces.length} face${allFaces.length>1?"s":""} found · ${known} with a likely match · nothing is saved`),
-        ro?h("span.tag",icon("eye",12),"View only — you can check but not save"):h("button.btn.primary.lg",{onclick:()=>go(sess.slots[0].confirmed?"faces":"event")},"Save as an Event…",icon("arrowR",14)));
+      foot.append(h("button.btn",{onclick:()=>{ S.draft=null; nav("check",{}, {replace:true}); }},"Check another photo"), h("span.grow.t-cap",{style:{textAlign:"right"}}, `${known} of ${allFaces.length} look familiar · nothing saved`),
+        ro?h("span.tag",{style:{whiteSpace:"nowrap"},title:"Your account can check photos but cannot save Events."},icon("eye",12),"Cannot save"):h("button.btn.primary.lg",{onclick:()=>go(sess.slots[0].confirmed?"faces":"event")},"Save as an Event…",icon("arrowR",14)));
       return; }
     const left=allFaces.filter(f=>!decided(f)).length, skipped=allFaces.filter(f=>f.decision&&f.decision.type==="skip").length, noCount=allFaces.filter(f=>decided(f)&&f.decision.type!=="discard"&&f.count==="").length;
     const msg=h("span.grow.t-cap",{style:{textAlign:"right"}}); const cont=h("button.btn.primary.lg",{onclick:()=>{ if(noCount||allFaces.some(f=>decided(f)&&f.decision.type!=="discard"&&f.count==="")){ sess.needCount=true; const fx=allFaces.find(f=>decided(f)&&f.decision.type!=="discard"&&f.count===""); const act=sess.photos.filter(p=>p.slot!=="out"); act.forEach((p,pi)=>{const k=p.faces.indexOf(fx); if(k>=0){sess.curPhoto=pi;sess.cur=k}}); redraw(); return; } go(slotPairs(sess).length?"relations":"finish")}},"Continue",icon("arrowR",14));
