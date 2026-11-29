@@ -1,0 +1,118 @@
+WEBVTT
+
+00:00:01.453 --> 00:00:05.658
+SentriFace Edge — proposed design, shown as an interactive prototype. Everything here is simulated; all people are fictional.
+
+00:00:05.663 --> 00:00:08.665
+One sidebar for the whole product: Identify, Library, Connections, Settings.
+
+00:00:08.668 --> 00:00:13.602
+Check a photo. Choose one photo; SentriFace finds the faces and suggests who they might be.
+
+00:00:13.604 --> 00:00:21.534
+First, when and where. The date is required and starts as today. Time can stay unknown.
+
+00:00:21.535 --> 00:00:25.540
+The photo stays on the left. One face at a time on the right: this face, the suggestion, and how alike they are.
+
+00:00:25.541 --> 00:00:31.444
+A suggestion is never saved by itself. The operator decides.
+
+00:00:31.445 --> 00:00:41.210
+Nobody on file looks similar, so this face becomes a new person.
+
+00:00:41.211 --> 00:00:48.031
+Were these people actually together? Each pair is included or excluded explicitly.
+
+00:00:48.033 --> 00:00:53.994
+One summary of exactly what will be saved. Until Finish, nothing has reached People, Events or World.
+
+00:00:53.996 --> 00:00:58.070
+Saved together, as one Event.
+
+00:00:58.074 --> 00:01:03.343
+Review photos handles a batch. Unfinished work waits here and can be continued later.
+
+00:01:03.345 --> 00:01:09.531
+The same workspace, with a step for grouping photos into Events.
+
+00:01:09.533 --> 00:01:16.375
+People opens as a photo library, most recently seen first.
+
+00:01:16.376 --> 00:01:22.508
+Search covers names, roles, countries and tags.
+
+00:01:22.509 --> 00:01:29.260
+Grouping is a choice, and groups open expanded.
+
+00:01:29.261 --> 00:01:38.214
+Archived people and the Bin are separate collections. Nothing is erased; both can be restored.
+
+00:01:38.215 --> 00:01:41.620
+A profile: who this is, notes, recent sightings, closest connections and photos.
+
+00:01:41.622 --> 00:01:46.871
+In notes, a person chosen from the list becomes a linked mention — separate evidence of a connection.
+
+00:01:46.873 --> 00:01:53.573
+Every photo says which Event it came from, or that it is reference-only.
+
+00:01:53.575 --> 00:02:00.068
+Connections list the evidence behind each link.
+
+00:02:00.070 --> 00:02:07.015
+One set of actions per person: reference photos, merge, archive, delete.
+
+00:02:07.018 --> 00:02:12.466
+The person's graph: photos as nodes, thicker lines for more evidence, archived people greyed.
+
+00:02:12.468 --> 00:02:18.999
+Events: every recorded occasion with its photo, place, date and who was there.
+
+00:02:19.001 --> 00:02:26.563
+An Event page: the photo with numbered faces, notes, people, and which pairs count as seen together.
+
+00:02:26.565 --> 00:02:32.026
+Corrections ask for a reason and are kept in the Event's history.
+
+00:02:32.028 --> 00:02:36.639
+World shows who is connected, and why. By default a connection needs at least two pieces of evidence.
+
+00:02:36.640 --> 00:02:42.091
+Select a line to see the evidence. Each item opens its Event and photo.
+
+00:02:42.093 --> 00:02:47.231
+Weaker, single-evidence links are hidden by default — and the view says so.
+
+00:02:47.233 --> 00:02:57.414
+Overview summarises the same evidence: groups, connections and repeat visits.
+
+00:02:57.416 --> 00:03:02.271
+Settings. Safety copies: one status, one action, and a plain history.
+
+00:03:02.273 --> 00:03:06.317
+Accounts and what each role can do.
+
+00:03:06.319 --> 00:03:10.164
+Activity: who did what, and when.
+
+00:03:10.166 --> 00:03:15.868
+The prototype menu previews each role and special state.
+
+00:03:15.869 --> 00:03:25.401
+As a Viewer: fewer destinations, and controls that cannot be used are not shown.
+
+00:03:25.406 --> 00:03:31.966
+Dark appearance, designed for photographs.
+
+00:03:32.475 --> 00:03:35.890
+First launch is four named steps. Nothing is sent anywhere.
+
+00:03:35.891 --> 00:03:39.108
+A temporary password must be replaced before continuing.
+
+00:03:39.109 --> 00:03:42.518
+Each exceptional state says what happened and offers one clear action.
+
+00:03:42.520 --> 00:03:46.525
+This is a design proposal. Nothing shown here is implemented until it is approved.
