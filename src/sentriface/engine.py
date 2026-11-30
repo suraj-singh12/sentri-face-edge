@@ -1648,7 +1648,8 @@ class FaceEngine:
             # Restore reanchors scans to the shared media directory. Ownership
             # of one Attach draft never authorizes recursively sweeping it.
             if source_path.is_file() or batch_root in source_path.parents:
-                cleanup_paths.append(source_path)
+                if not (dismiss_attachment and source_path.is_dir() and self._queue_source_is_shared(session_id, source_path)):
+                    cleanup_paths.append(source_path)
         else:
             cleanup_paths.append(session.source_path)
         journal = self.cleanup.schedule(
@@ -1666,6 +1667,17 @@ class FaceEngine:
                     journal.unlink(missing_ok=True)
                 raise
         self.cleanup.run(journal, self.store.list_all_file_references)
+
+    def _queue_source_is_shared(self, session_id: str, path: Path) -> bool:
+        """Preserve a batch another live scan may still be reading before staging."""
+        for session in self.store.list_init_sessions():
+            if session.session_id == session_id:
+                continue
+            source = Path(session.source_path).resolve()
+            if path == source or path in source.parents or source in path.parents:
+                return True
+        return False
+
     def _remove_managed_queue_path(self, path: Path, protected_paths: set[Path]) -> None:
         resolved = path.resolve()
         managed_roots = [

@@ -263,8 +263,8 @@ class QueueEncounterApiTest(unittest.TestCase):
             target = self._finalized_target(store, "target", target_media)
             other = self._finalized_target(store, "other", other_media)
 
-            def stage(paths):
-                session = store.create_init_session(str(objects),
+            def stage(paths, *, source=objects):
+                session = store.create_init_session(str(source),
                     target_observation_id=target["observation_id"], expected_revision=target["revision"])
                 store.save_init_session_media(session.session_id, [str(path) for path in paths])
                 return session.session_id
@@ -287,7 +287,12 @@ class QueueEncounterApiTest(unittest.TestCase):
             mixed = stage([target_media, other_media, unique_media])
             excluded = stage([unique_media])
             store.set_init_media_excluded(excluded, media_content_identity(str(unique_media)), True)
-            satisfied = stage([target_media])
+            batch = objects.parent / "batches" / "shared"
+            batch.mkdir(parents=True)
+            unscanned = batch / "unscanned.jpg"
+            unscanned.write_bytes(b"photo another session still needs to scan")
+            sharing = store.create_init_session(str(batch))
+            satisfied = stage([target_media], source=batch)
             for session_id, state in ((empty, "unknown"), (failed, "preparation_failed"), (conflicting, "other_event"),
                                       (mixed, "retryable"), (excluded, "excluded"), (satisfied, "already_attached")):
                 self.assertEqual(read(session_id), state)
@@ -312,6 +317,8 @@ class QueueEncounterApiTest(unittest.TestCase):
             self.assertEqual(read(satisfied), "already_attached")
             self.assertEqual(dismiss(satisfied), (200, {"deleted": True, "session_id": satisfied}))
             self.assertIsNone(store.get_init_session(satisfied))
+            self.assertEqual(store.get_init_session(sharing.session_id), sharing)
+            self.assertEqual(unscanned.read_bytes(), b"photo another session still needs to scan")
             self.assertEqual(read(mixed), "retryable")
             self.assertEqual(read(conflicting), "other_event")
             self.assertEqual(store.get_encounter_read(target["observation_id"]), target)
