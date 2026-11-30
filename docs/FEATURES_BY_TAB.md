@@ -78,6 +78,8 @@ Archive, tombstone delete, and merge retain raw historical IDs; effective reads 
 
 Photos distinguishes reference-face enrollment from accepted Encounter photos; it uses managed references and unique image tiles, not copied assets. A reused embedding does not substitute its original reference photo for the accepted Encounter photo. Read uses `view`; Add Face uses `add`; Move Face/delete use `destroy`. Face origin is displayed once with understandable labels. Mention-only Events supply no observed photos.
 
+Move photo stays in the People profile. It applies supported Event Relation decisions automatically and asks for explicit Include or Exclude choices only for unresolved pairs. The review lists affected Events and shows conflicting decisions. If Event authority changes during review, refresh the preview before saving.
+
 Events answers where the Person is PRESENT, MENTIONED or BOTH and opens the shared Encounter detail. Sightings answers confirmed participation and Person-specific Sighting Notes, excluding mention-only history. Both are newest-first backend reads under `view`; they change no authority. Search/date/location/context/status filters belong to the existing Events query.
 
 Associations explains independent evidence and opens Person Graph. Add Association chooses a distinct active Person and creates one standing manual assertion under `add`; another request for the same active canonical pair reuses it. Remove manual association uses `add` and retires only that assertion. Encounter/note evidence can keep the relationship visible. A blocked identity merge offers Open conflicting Encounter, where `destroy` permits explicit Relation correction before retry.

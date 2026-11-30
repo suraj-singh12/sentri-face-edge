@@ -25,7 +25,7 @@ STRIP = 240
 
 
 class _App:
-    def __init__(self, browser, base, tmp):
+    def __init__(self, browser, base, tmp, server):
         self.browser, self.base, self.tmp = browser, base, tmp
 
     def page(self):
@@ -48,7 +48,7 @@ def app(tmp_path):
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=os.environ.get("SENTRIFACE_QA_CHROMIUM") or None)
             try:
-                yield _App(browser, f"http://127.0.0.1:{server.server_port}/", tmp_path)
+                yield _App(browser, f"http://127.0.0.1:{server.server_port}/", tmp_path, server)
             finally:
                 browser.close()
     finally:
@@ -454,3 +454,51 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
     for label in ("First occurrence", "Last occurrence", "Latest shared Event"):
         value = _row_value(page, label)
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", value), (label, value)
+
+
+@pytest.mark.parametrize("requires_choice", [False, True], ids=["automatic", "conflict"])
+def test_move_photo_only_prompts_for_unresolved_event_pairs(app, requires_choice):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    people = {label: store.create_person(f"Move {label}").person_id for label in "ABC"}
+    frames, prior = (["BAC"], {"AB": "INCLUDE", "AC": "EXCLUDE", "BC": "EXCLUDE"}) if requires_choice else (
+        ["BA"], {"AB": "INCLUDE"},
+    )
+    oid, embedding = finalize_move_event(
+        store, app.tmp, app.server.config.embedding_dim, people, frames, prior, name="Transfer Event",
+    )
+    page = app.page()
+    _sign_up(page)
+    _open_profile(page, "Move B")
+    _tab(page, "Photos")
+    trigger = page.get_by_role("button", name="Move to another person")
+    dialog = page.get_by_role("dialog", name="Move photo to another person")
+
+    def start_move():
+        trigger.click()
+        dialog.get_by_label("Move to", exact=True).click()
+        page.get_by_role("option", name=re.compile(r"^Move C")).click()
+        dialog.get_by_role("button", name="Move photo", exact=True).click()
+
+    start_move()
+    if requires_choice:
+        expect(dialog.get_by_text("Transfer Event")).to_be_visible()
+        choose_pair = dialog.get_by_label(re.compile(r"^Move (A and Move C|C and Move A)$"))
+        expect(choose_pair).to_have_value("")
+        move = dialog.get_by_role("button", name="Move photo", exact=True)
+        expect(move).to_be_disabled()
+        assert store.current_embedding_person_ids([embedding])[embedding] == people["B"]
+        dialog.get_by_role("button", name="Cancel").click()
+        assert store.current_embedding_person_ids([embedding])[embedding] == people["B"]
+        start_move()
+        choose_pair.click()
+        page.get_by_role("option", name="Exclude", exact=True).click()
+        expect(move).to_be_enabled()
+        move.click()
+    expect(dialog).to_be_hidden()
+    expect(page.get_by_text("Face ownership corrected")).to_be_visible()
+    assert store.current_embedding_person_ids([embedding])[embedding] == people["C"]
+    detail = store.get_encounter_read(oid)
+    assert set(detail["participant_ids"]) == {people["A"], people["C"]}
+    assert [row["disposition"] for row in detail["relations"]] == ["EXCLUDE" if requires_choice else "INCLUDE"]

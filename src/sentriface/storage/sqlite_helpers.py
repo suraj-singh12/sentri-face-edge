@@ -2181,7 +2181,7 @@ def _effective_face_assignments(
 
 
 def _corrected_observation_person_ids(
-    conn: sqlite3.Connection, observation_id: str,
+    conn: sqlite3.Connection, observation_id: str, *, assignments: list[dict] | None = None,
 ) -> list[str]:
     base_ids = {
         str(row["person_id"])
@@ -2190,7 +2190,8 @@ def _corrected_observation_person_ids(
             (observation_id,),
         ).fetchall()
     }
-    assignments = _effective_face_assignments(conn, observation_id)
+    if assignments is None:
+        assignments = _effective_face_assignments(conn, observation_id)
     represented_original_ids = {item["original_person_id"] for item in assignments}
     effective_ids = base_ids - represented_original_ids
     effective_ids.update(item["current_person_id"] for item in assignments)
@@ -2221,9 +2222,9 @@ def _corrected_observation_person_ids(
 
 
 def _effective_observation_person_ids(
-    conn: sqlite3.Connection, observation_id: str,
+    conn: sqlite3.Connection, observation_id: str, *, assignments: list[dict] | None = None,
 ) -> list[str]:
-    corrected_ids = _corrected_observation_person_ids(conn, observation_id)
+    corrected_ids = _corrected_observation_person_ids(conn, observation_id, assignments=assignments)
     return sorted({
         _resolve_canonical_person_id(conn, raw_person_id)
         for raw_person_id in corrected_ids

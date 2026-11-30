@@ -56,6 +56,7 @@ from sentriface.config import HardwareProfile, RuntimeConfig, config_for_hardwar
 from sentriface.engine import DomainWorkflowUnavailableError, IMAGE_EXTENSIONS, FaceEngine
 from sentriface.errors import (
     EncounterRelationConflict,
+    FaceMoveReviewRequired,
     GraphProjectionPostcheckError,
     GraphProjectionRebuildRefused,
     InputImageError,
@@ -350,7 +351,7 @@ def _required_capability(method: str, path: str) -> str | None:
         return "technical"
     if path in {
         "/api/person-archive", "/api/person-restore", "/api/person-merge-preview", "/api/person-merge", "/api/person-merge-undo", "/api/person-purge",
-        "/api/person-photo-move", "/api/observation-correct", "/api/encounter-correct", "/api/person-photo-delete",
+        "/api/person-photo-move", "/api/person-photo-move-preview", "/api/observation-correct", "/api/encounter-correct", "/api/person-photo-delete",
         "/api/person-photo-restore", "/api/person-photo-purge",
     }:
         return "destroy"
@@ -2045,6 +2046,12 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 raise DomainWorkflowUnavailableError(
                     "Per-face confirmation is unavailable; complete the whole review atomically"
                 )
+            if parsed.path == "/api/person-photo-move-preview":
+                self._json(self.server.engine.preview_move_embedding(
+                    _required(payload, "embedding_id"),
+                    _required(payload, "target_person_id"),
+                ))
+                return
             if parsed.path == "/api/person-photo-move":
                 result = self.server.engine.move_embedding(
                     _required(payload, "embedding_id"),
@@ -2052,6 +2059,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     _operation_id(payload),
                     actor=self._operation_actor(),
                     source=parsed.path,
+                    relation_resolution=payload.get("relation_resolution"),
                 )
                 self.server.log_event("person-photo-move", **result)
                 self._json(result)
@@ -3426,6 +3434,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             status = HTTPStatus.CONFLICT
             payload["code"] = "encounter_relation_conflict"
             payload["observation_id"] = exc.observation_id
+        if isinstance(exc, FaceMoveReviewRequired):
+            status = HTTPStatus.CONFLICT
+            payload["code"] = "face_move_review_stale" if exc.stale else "face_move_review_required"
         if recovery_refusal:
             stale_terms = ("stale", "fingerprint", "changed", "token")
             payload["code"] = (

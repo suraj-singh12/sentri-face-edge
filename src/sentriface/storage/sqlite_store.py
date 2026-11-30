@@ -17,6 +17,7 @@ from typing import Callable
 from sentriface.backup_service import BackupError, BackupService
 from sentriface.errors import (
     EncounterRelationConflict,
+    FaceMoveReviewRequired,
     InputValidationError,
     GraphProjectionPostcheckError,
     GraphProjectionRebuildRefused,
@@ -3062,6 +3063,39 @@ class SQLiteIdentityStore:
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)
             return result
 
+    def preview_move_face(self, embedding_id: str, to_person_id: str) -> dict:
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            _, source_id, target_id = _face_move_identities(conn, embedding_id, to_person_id)
+            plans = _face_move_event_plans(conn, embedding_id, source_id, target_id)
+            person_ids = {person_id for plan in plans for pair in plan["unresolved"] for person_id in pair}
+            names = {
+                person_id: conn.execute("SELECT name FROM persons WHERE person_id = ?", (person_id,)).fetchone()[0]
+                for person_id in person_ids
+            }
+            affected_events = []
+            for plan in plans:
+                event = _require_observation(conn, plan["observation_id"])
+                affected_events.append({
+                    "observation_id": plan["observation_id"],
+                    "event_details": {
+                        key: value for key, value in _encounter_event_details(event).items()
+                        if key in {"date", "time", "end_time", "time_precision", "event_occasion", "place_seen"}
+                    },
+                    "unresolved_pairs": [
+                        {
+                            "first_person_id": pair[0], "first_person_name": names[pair[0]],
+                            "second_person_id": pair[1], "second_person_name": names[pair[1]],
+                            **choices,
+                        }
+                        for pair, choices in plan["unresolved"].items()
+                    ],
+                })
+            return {
+                "revision": _face_move_revision(embedding_id, to_person_id, source_id, target_id, plans),
+                "affected_events": affected_events,
+            }
+
     def move_face(
         self,
         embedding_id: str,
@@ -3070,51 +3104,49 @@ class SQLiteIdentityStore:
         *,
         actor: dict | None = None,
         source: str | None = None,
+        relation_resolution: dict | None = None,
     ) -> dict:
+        revision, decisions = _face_move_resolution(relation_resolution)
+        intent = {
+            "embedding_id": embedding_id,
+            "requested_target_person_id": to_person_id,
+            "revision": revision,
+            "decisions": [[*key, value] for key, value in sorted(decisions.items())],
+        }
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             existing = _existing_committed_operation_result(
                 conn, operation_id, "identity.face.move",
             )
             if existing is not None:
-                if existing.get("embedding_id") != embedding_id:
+                saved = _get_journal_operation(conn, operation_id)["details"].get("move_intent")
+                if saved is None:
+                    # Old operations retained only the resolved target.
+                    saved = {
+                        "embedding_id": existing["embedding_id"],
+                        "requested_target_person_id": existing["target_person_id"],
+                        "revision": None,
+                        "decisions": [],
+                    }
+                if saved != intent:
                     raise KeyError(f"Operation ID already exists: {operation_id}")
                 return existing
-            target_person_id = _require_active_review_person(
-                conn, _resolve_canonical_person_id(conn, to_person_id),
-            )
-            embedding = conn.execute(
-                """
-                SELECT e.embedding_id, e.person_id, e.deleted_at
-                FROM embeddings e
-                WHERE e.embedding_id = ?
-                  AND e.deleted_at IS NULL
-                """,
-                (embedding_id,),
-            ).fetchone()
-            if embedding is None:
-                raise KeyError(f"Unknown active embedding: {embedding_id}")
-            if conn.execute("SELECT 1 FROM biometric_enrollment_history WHERE embedding_id=?", (embedding_id,)).fetchone():
-                raise ValueError("Reference Only ownership cannot be moved; correct the Event or retire and deliberately add a Reference")
+            embedding, from_person_id, target_person_id = _face_move_identities(conn, embedding_id, to_person_id)
+            plans = _face_move_event_plans(conn, embedding_id, from_person_id, target_person_id)
+            if revision is not None and revision != _face_move_revision(
+                embedding_id, to_person_id, from_person_id, target_person_id, plans,
+            ):
+                raise FaceMoveReviewRequired(stale=True)
+            unresolved = {(plan["observation_id"], *pair) for plan in plans for pair in plan["unresolved"]}
+            if set(decisions) - unresolved:
+                raise ValueError("Only unresolved Event relation pairs can be decided for this photo move")
+            if unresolved - set(decisions):
+                raise FaceMoveReviewRequired()
             raw_from_person_id = _raw_embedding_owner_person_id(conn, embedding)
-            from_person_id = _effective_embedding_owner_person_id(conn, embedding)
-            if from_person_id == target_person_id:
-                raise ValueError("Face already belongs to the selected person")
-            source = conn.execute(
-                "SELECT metadata FROM persons WHERE person_id = ?",
-                (from_person_id,),
+            affected_observation_ids = [plan["observation_id"] for plan in plans]
+            source_person = conn.execute(
+                "SELECT metadata FROM persons WHERE person_id = ?", (from_person_id,),
             ).fetchone()
-            if source is None:
-                raise KeyError(f"Unknown current embedding owner: {from_person_id}")
-            assignments = conn.execute(
-                """
-                SELECT observation_id FROM observation_face_assignments
-                WHERE embedding_id = ? ORDER BY observation_id
-                """,
-                (embedding_id,),
-            ).fetchall()
-            affected_observation_ids = sorted({str(row["observation_id"]) for row in assignments})
-            for observation_id in affected_observation_ids:
-                _require_no_encounter_amendment(conn, observation_id)
             _begin_journal_operation(
                 conn,
                 "identity.face.move",
@@ -3131,6 +3163,7 @@ class SQLiteIdentityStore:
                     ],
                 ],
                 details={
+                    "move_intent": intent,
                     "raw_owner_person_id": raw_from_person_id,
                     "from_person_id": from_person_id,
                     "to_person_id": target_person_id,
@@ -3146,25 +3179,19 @@ class SQLiteIdentityStore:
                 to_person_id=target_person_id,
                 operation_id=operation_id,
             )]
-            for observation_id in affected_observation_ids:
-                for assignment in _effective_face_assignments(conn, observation_id):
-                    if (
-                        assignment["embedding_id"] == embedding_id
-                        and _resolve_canonical_person_id(
-                            conn, assignment["current_person_id"],
-                        ) == from_person_id
-                    ):
-                        correction_ids.append(_insert_identity_correction(
-                            conn,
-                            correction_type="FACE_ASSIGNMENT",
-                            observation_id=observation_id,
-                            face_assignment_id=assignment["assignment_id"],
-                            embedding_id=embedding_id,
-                            from_person_id=assignment["current_person_id"],
-                            to_person_id=target_person_id,
-                            operation_id=operation_id,
-                        ))
-            source_metadata = json.loads(source["metadata"] or "{}")
+            for plan in plans:
+                for assignment in plan["moved_assignments"]:
+                    correction_ids.append(_insert_identity_correction(
+                        conn,
+                        correction_type="FACE_ASSIGNMENT",
+                        observation_id=plan["observation_id"],
+                        face_assignment_id=assignment["assignment_id"],
+                        embedding_id=embedding_id,
+                        from_person_id=assignment["current_person_id"],
+                        to_person_id=target_person_id,
+                        operation_id=operation_id,
+                    ))
+            source_metadata = json.loads(source_person["metadata"] or "{}")
             if source_metadata.get("representative_embedding_id") == embedding_id:
                 source_metadata.pop("representative_embedding_id", None)
                 conn.execute(
@@ -3189,7 +3216,20 @@ class SQLiteIdentityStore:
             _mark_person_enrolled(conn, target_person_id)
             graph_evidence_ids: list[str] = []
             participants_by_observation: dict[str, list[str]] = {}
-            for observation_id in affected_observation_ids:
+            for plan in plans:
+                observation_id = plan["observation_id"]
+                if _effective_observation_person_ids(conn, observation_id) != plan["after"]:
+                    raise RuntimeError("Effective Event participants changed during the photo move")
+                desired = plan["desired"]
+                for pair in plan["unresolved"]:
+                    desired[pair]["disposition"] = decisions[(observation_id, *pair)]
+                media_by_person = {}
+                for pair, value in desired.items():
+                    value["support"] = _encounter_pair_support(
+                        conn, observation_id, *pair, media_by_person=media_by_person,
+                    )
+                if plan["has_relation_history"] or desired:
+                    _write_encounter_relation_revisions(conn, observation_id, desired, operation_id)
                 participants, evidence_ids = _recalculate_observation_evidence(
                     conn, observation_id, operation_id,
                     _optional_text(source) or "identity-correction-service",
@@ -9322,13 +9362,129 @@ def _write_encounter_relation_revisions(conn, observation_id, desired, operation
         if stored and all(stored[key] == value[key] for key in ("disposition", "support")):
             continue
         conn.execute("INSERT INTO encounter_relation_decisions(decision_id, review_id, observation_id, first_ref, second_ref, first_person_id, second_person_id, disposition, support, supersedes_decision_id, operation_id, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (str(uuid.uuid4()), review[0], observation_id, f"person:{pair[0]}", f"person:{pair[1]}", *pair, value["disposition"], value["support"], previous["decision_id"] if previous else None, operation_id, utc_now()))
+            (str(uuid.uuid4()), review[0], observation_id, f"person:{pair[0]}", f"person:{pair[1]}", *pair, value["disposition"], value["support"], previous["decision_id"] if previous else value.get("predecessor_decision_id"), operation_id, utc_now()))
 
 
 def _refresh_encounter_relation_support(conn, observation_id, operation_id):
     desired = {pair: {**row, "support": _encounter_pair_support(conn, observation_id, *pair)}
                for pair, row in _effective_encounter_relations(conn, observation_id).items()}
     _write_encounter_relation_revisions(conn, observation_id, desired, operation_id)
+
+
+def _face_move_identities(conn, embedding_id, requested_target):
+    target = _require_active_review_person(
+        conn, _resolve_canonical_person_id(conn, requested_target),
+    )
+    embedding = conn.execute(
+        "SELECT embedding_id, person_id FROM embeddings WHERE embedding_id = ? AND deleted_at IS NULL",
+        (embedding_id,),
+    ).fetchone()
+    if embedding is None:
+        raise KeyError(f"Unknown active embedding: {embedding_id}")
+    if conn.execute(
+        "SELECT 1 FROM biometric_enrollment_history WHERE embedding_id = ?", (embedding_id,),
+    ).fetchone():
+        raise ValueError("Reference Only ownership cannot be moved; correct the Event or retire and deliberately add a Reference")
+    source = _effective_embedding_owner_person_id(conn, embedding)
+    if source == target:
+        raise ValueError("Face already belongs to the selected person")
+    return embedding, source, target
+
+
+def _face_move_event_plans(conn, embedding_id, source, target):
+    plans = []
+    for row in conn.execute(
+        "SELECT DISTINCT observation_id FROM observation_face_assignments WHERE embedding_id = ? ORDER BY observation_id",
+        (embedding_id,),
+    ):
+        observation_id = str(row["observation_id"])
+        _require_no_encounter_amendment(conn, observation_id)
+        assignments = _effective_face_assignments(conn, observation_id)
+        moved = [
+            assignment for assignment in assignments
+            if assignment["embedding_id"] == embedding_id
+            and _resolve_canonical_person_id(conn, assignment["current_person_id"]) == source
+        ]
+        if not moved:
+            continue
+        moved_ids = {item["assignment_id"] for item in moved}
+        proposed = [
+            {**item, "current_person_id": target} if item["assignment_id"] in moved_ids else item
+            for item in assignments
+        ]
+        before = _effective_observation_person_ids(conn, observation_id, assignments=assignments)
+        after = _effective_observation_person_ids(conn, observation_id, assignments=proposed)
+        if not after:
+            raise ValueError("An Event needs at least one participant")
+        saved = _effective_encounter_relations(conn, observation_id)
+        has_history = conn.execute(
+            "SELECT 1 FROM encounter_relation_decisions WHERE observation_id = ? LIMIT 1",
+            (observation_id,),
+        ).fetchone() is not None
+        # Only legacy completed reviews used implicit positive pair authority.
+        if not has_history and not conn.execute(
+            "SELECT 1 FROM photo_reviews WHERE observation_id = ? AND status = 'COMPLETED' AND review_phase <> 'LEGACY'",
+            (observation_id,),
+        ).fetchone():
+            saved = {(first, second): {"disposition": "INCLUDE"}
+                     for i, first in enumerate(before) for second in before[i + 1:]}
+        # Ignore stale endpoints from earlier moves. They supply no current pair authority.
+        current = {pair: decision for pair, decision in saved.items() if set(pair).issubset(before)}
+        inherited = {
+            tuple(sorted((target, other))): decision
+            for pair, decision in current.items() if source in pair
+            for other in pair if other != source and other != target
+        }
+        desired, unresolved = {}, {}
+        for i, first in enumerate(after):
+            for second in after[i + 1:]:
+                pair = (first, second)
+                existing, incoming = current.get(pair, {}), inherited.get(pair, {})
+                existing_value, incoming_value = existing.get("disposition"), incoming.get("disposition")
+                desired[pair] = {
+                    "disposition": existing_value or incoming_value,
+                    "predecessor_decision_id": incoming.get("decision_id") if not existing else None,
+                }
+                if (existing_value and incoming_value and existing_value != incoming_value) or not desired[pair]["disposition"]:
+                    unresolved[pair] = {"existing_disposition": existing_value, "inherited_disposition": incoming_value}
+        plans.append({
+            "observation_id": observation_id, "revision": _encounter_revision(conn, observation_id),
+            "before": before, "after": after, "moved_assignments": moved,
+            "desired": desired, "unresolved": unresolved, "has_relation_history": has_history,
+        })
+    return plans
+
+
+def _face_move_revision(embedding_id, requested_target, source, target, plans):
+    events = [
+        [plan["observation_id"], plan["revision"], plan["before"], plan["after"], plan["moved_assignments"],
+         [[*pair, choices] for pair, choices in plan["unresolved"].items()]]
+        for plan in plans
+    ]
+    authority = [embedding_id, requested_target, source, target, events]
+    return hashlib.sha256(json.dumps(authority, sort_keys=True).encode()).hexdigest()
+
+
+def _face_move_resolution(resolution):
+    if resolution is None:
+        return None, {}
+    if not isinstance(resolution, dict) or set(resolution) != {"revision", "decisions"}:
+        raise ValueError("Invalid Event relation review")
+    revision, supplied = resolution["revision"], resolution["decisions"]
+    if not isinstance(revision, str) or not revision or not isinstance(supplied, list):
+        raise ValueError("Invalid Event relation review")
+    fields = {"observation_id", "first_person_id", "second_person_id", "disposition"}
+    decisions = {}
+    for decision in supplied:
+        if (not isinstance(decision, dict) or set(decision) != fields
+                or any(not isinstance(value, str) or not value for value in decision.values())):
+            raise ValueError("Invalid Event relation decision")
+        pair = sorted((decision["first_person_id"], decision["second_person_id"]))
+        key = (decision["observation_id"], *pair)
+        if pair[0] == pair[1] or key in decisions or decision["disposition"] not in {"INCLUDE", "EXCLUDE"}:
+            raise ValueError("Invalid or duplicate Event relation decision")
+        decisions[key] = decision["disposition"]
+    return revision, decisions
 
 
 def _recalculate_observation_evidence(

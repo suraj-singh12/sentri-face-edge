@@ -366,12 +366,21 @@ export function usePeopleController({
     return result;
   };
 
-  const movePersonPhoto = async (personId, embeddingId, targetPersonId) => {
+  const previewPersonPhotoMove = async (embeddingId, targetPersonId) => {
+    const preview = await apiPost("/api/person-photo-move-preview", {
+      embedding_id: embeddingId,
+      target_person_id: targetPersonId,
+    }, { silent: true });
+    return { ...preview, operationId: operationId() };
+  };
+
+  const movePersonPhoto = async (personId, embeddingId, targetPersonId, preview, decisions) => {
     const result = await apiPost("/api/person-photo-move", {
       embedding_id: embeddingId,
       target_person_id: targetPersonId,
-      operation_id: operationId(),
-    });
+      operation_id: preview.operationId,
+      relation_resolution: { revision: preview.revision, decisions },
+    }, { silent: true });
     await invalidatePersonGraph(result);
     await refreshPeopleProfile(personId);
     await loadPeople({ dedupe: false });
@@ -493,6 +502,7 @@ export function usePeopleController({
       restorePerson,
       permanentlyDeletePerson,
       mergePeople,
+      previewPersonPhotoMove,
       movePersonPhoto,
       deletePersonPhoto,
       restoreDeletedFace,

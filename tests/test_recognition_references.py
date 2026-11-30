@@ -153,6 +153,21 @@ def test_reference_and_encounter_exact_media_roles_and_targeted_attach(store):
     assert store.get_init_session(session.session_id).target_observation_id==oid
 
 
+def test_reference_backed_occurrence_blocks_move_and_preview(store):
+    source, target = [store.create_person(name) for name in ("Reference owner", "Target")]
+    embedding = add(store, source, "reference")["embedding_ids"][0]
+    stage(store, source, "occurrence", source="check-photo")
+    finalized = store.complete_photo_review("occurrence", "finalize")
+    assert finalized["embedding_assignments"] == {"face-0": embedding}
+    with pytest.raises(ValueError, match="Reference Only ownership cannot be moved"):
+        store.preview_move_face(embedding, target.person_id)
+    with pytest.raises(ValueError, match="Reference Only ownership cannot be moved"):
+        store.move_face(embedding, target.person_id, "refused-reference-move")
+    assert store.get_operation("refused-reference-move") is None
+    assert catalog(store, source)["active_count"] == 1
+    assert store.get_encounter_read(finalized["observation_id"])["participant_ids"] == [source.person_id]
+
+
 @pytest.mark.parametrize('resolution',['correct-back','retire','merge'])
 def test_shared_sample_correction_never_transfers_reference_and_conflict_is_derived(store,resolution):
     a,b=[store.create_person(n) for n in ('Alice','Bob')]

@@ -740,7 +740,15 @@ def test_face_chain_reversal_revision_merge_and_lifecycle(store, initial):
         assert store.validate_graph_projection()['valid']
     check(list({p.person_id: p for p in people}.values()))
     embedding = finalized['embedding_assignments']['face-0']
-    store.move_face(embedding, c.person_id, 'chain-a-c')
+    resolution = None
+    if initial == 'independent':
+        preview = store.preview_move_face(embedding, c.person_id)
+        resolution = {
+            'revision': preview['revision'],
+            'decisions': [{'observation_id': oid, 'first_person_id': a.person_id,
+                           'second_person_id': c.person_id, 'disposition': 'INCLUDE'}],
+        }
+    store.move_face(embedding, c.person_id, 'chain-a-c', relation_resolution=resolution)
     expected = {'single': [c], 'multi': [b,c], 'independent': [a,b,c]}[initial]
     check(expected)
     store.move_face(embedding, d.person_id, 'chain-c-d')
@@ -909,7 +917,13 @@ def test_world_face_provenance_preserves_independent_assignment_origins(store):
     a,b,c = [store.create_person(n) for n in 'ABC']
     finalized = correction_helpers.IdentityCorrectionTest()._finalize(store, 'origin-split', [a,a,b])
     oid = finalized['observation_id']
-    store.move_face(finalized['embedding_assignments']['face-0'], c.person_id, 'origin-a-c')
+    embedding = finalized['embedding_assignments']['face-0']
+    preview = store.preview_move_face(embedding, c.person_id)
+    store.move_face(embedding, c.person_id, 'origin-a-c', relation_resolution={
+        'revision': preview['revision'],
+        'decisions': [{'observation_id': oid, 'first_person_id': a.person_id,
+                       'second_person_id': c.person_id, 'disposition': 'INCLUDE'}],
+    })
     with store._connect() as conn:
         participants, provenance = sql._world_event_participant_mapping(conn, oid)
     assert {p['person_id'] for p in participants} == {a.person_id,b.person_id,c.person_id}
