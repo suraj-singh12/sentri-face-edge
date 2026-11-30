@@ -27,6 +27,7 @@ STRIP = 240
 class _App:
     def __init__(self, browser, base, tmp, server):
         self.browser, self.base, self.tmp = browser, base, tmp
+        self.server = server
 
     def page(self):
         context = self.browser.new_context(viewport={"width": 1440, "height": 1000})
