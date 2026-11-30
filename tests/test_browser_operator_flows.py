@@ -472,7 +472,7 @@ def test_move_photo_only_prompts_for_unresolved_event_pairs(app, requires_choice
     page = app.page()
     _sign_up(page)
     _open_profile(page, "Move B")
-    _tab(page, "Photos")
+    page.get_by_role("tab", name=re.compile(r"^Photos \(\d+\)$")).click()
     trigger = page.get_by_role("button", name="Move to another person")
     dialog = page.get_by_role("dialog", name="Move photo to another person")
 
