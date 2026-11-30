@@ -24,6 +24,7 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
@@ -553,6 +554,11 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 daemon=True,
             )
             self.network_policy_thread.start()
+
+    def server_bind(self) -> None:
+        # HTTPServer resolves the bound host before listen; numeric loopback is enough.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def indexed_upload_objects(self) -> dict[str, Path]:
         """Build the legacy upload hash index once, then reuse it in memory."""
