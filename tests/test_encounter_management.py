@@ -257,11 +257,25 @@ class EncounterManagementTest(unittest.TestCase):
             self.correct('blocked', event_details={'place_seen': 'Elsewhere'})
         with self.assertRaisesRegex(ValueError, 'unfinished Attach Media review'):
             self.store.archive_person(self.b.person_id, 'archive-blocked')
+        competing = self.store.create_init_session('/managed/competing-attach')
+        self.store.save_init_session_media(competing.session_id, ['/managed/unplanned-competition.jpg'])
+        ids = [item['media_id'] for item in self.store.list_init_session_media(competing.session_id)]
+        before = self.store.get_encounter_read(self.oid)
+        with self.assertRaisesRegex(ValueError, 'active Attach'):
+            self.store.plan_init_session_encounters(competing.session_id, [ids], target_observation_id=self.oid,
+                                                      expected_revision=before['revision'])
+        self.assertEqual(self.store.list_init_session_encounter_reviews(competing.session_id), [])
         self.store.complete_encounter_identity_review(rid)
+        with patch('sentriface.storage.sqlite_helpers._encounter_revision', return_value='changed-after-planning'):
+            with self.assertRaisesRegex(ValueError, 'Event changed'):
+                self.store.complete_photo_review(rid, 'stale-attach-completion')
+        self.assertIsNone(self.store.get_operation('stale-attach-completion'))
+        self.assertEqual(self.store.get_encounter_read(self.oid), before)
         with patch('sentriface.storage.sqlite_store._replace_graph_projection', side_effect=RuntimeError('injected')):
             with self.assertRaisesRegex(RuntimeError, 'injected'):
                 self.store.complete_photo_review(rid, 'failed-attach')
         self.assertIsNone(self.store.get_operation('failed-attach'))
+        self.assertEqual(self.store.get_encounter_read(self.oid), before)
         self.assertEqual(self.store.get_encounter_review(rid)['status'], 'IN_PROGRESS')
         self.assertEqual(len(self.store.query_encounters()['events']), 1)
 

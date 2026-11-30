@@ -25,10 +25,28 @@ const namedButton = (html, text) => [...html.matchAll(/<button\b[^]*?<\/button>/
 test('targeted pre-plan Attach drafts expose Retry/Cancel instead of ordinary Encounter grouping', () => {
   const props={queueSessions:[],queueGroups:[],queueSessionId:'staged',queueReviewStats:{},
     encounterMedia:[{media_id:'media',media_path:'',face_count:1}]};
-  const owned=render(QueueView,{...props,attachment:{observation_id:'existing'}});
+  const renderAttachment = (recovery_state) => render(QueueView, {
+    ...props, attachment: { observation_id: 'existing', session_id: 'staged', recovery_state },
+  });
+  const owned = renderAttachment('retryable');
   assert.match(owned,/Retry Attach Media/);
   assert.match(owned,/Cancel Attach Media/);
   assert.doesNotMatch(owned,/Confirm Event grouping/);
+  const attached = renderAttachment('already_attached');
+  assert.match(attached, /already attached to the selected Event/);
+  assert.match(attached, /Dismiss draft/);
+  assert.doesNotMatch(attached, /Retry Attach Media|Cancel Attach Media|Confirm Event grouping/);
+  for (const [state, message] of [
+    ['other_event', /belong to another Event/],
+    ['excluded', /were left out/],
+    ['unknown', /no photos available to retry/],
+    ['scanning', /Preparing the photos/],
+  ]) {
+    const html = renderAttachment(state);
+    assert.match(html, message);
+    assert.doesNotMatch(html, /Retry Attach Media|Dismiss draft|Confirm Event grouping/);
+  }
+  assert.match(renderAttachment('preparation_failed'), /Retry Attach Media/);
   // Queue thumbnails obtain the session meta tag in the browser. Supply only
   // that DOM lookup while rendering the ordinary branch on the server.
   const originalDocument=globalThis.document;

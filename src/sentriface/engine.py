@@ -137,6 +137,9 @@ class FaceEngine:
         )
         self.quality = FaceQualityEvaluator(config)
         self._metrics_context: ContextVar[MetricsCollector | None] = ContextVar("sentriface_metrics", default=None)
+        # Mark admission before a queue read can mistake partial staging for a settled draft.
+        self._attachment_scan_lock = threading.Lock()
+        self._attachment_scans: set[str] = set()
         self.cleanup = CleanupService(
             config.data_dir,
             (
@@ -800,7 +803,16 @@ class FaceEngine:
     def list_init_session_media(self, session_id: str) -> list[dict]:
         media = self.store.list_init_session_media(session_id)
         session = self.store.get_init_session(session_id)
-        folders = _uploaded_media_folders(Path(session.source_path), self.config.data_dir) if session and session.source_path else {}
+        return self._with_uploaded_folders(media, session.source_path if session else None)
+
+    def get_init_session_queue(self, session_id: str) -> dict:
+        with self._attachment_scan_lock:
+            queue, source_path = self.store.get_init_session_queue(session_id, scanning=session_id in self._attachment_scans)
+        queue["media"] = self._with_uploaded_folders(queue["media"], source_path)
+        return queue
+
+    def _with_uploaded_folders(self, media: list[dict], source_path: str | None) -> list[dict]:
+        folders = _uploaded_media_folders(Path(source_path), self.config.data_dir) if source_path else {}
         return [{**item, "source_folder": folders.get(item["media_path"], "")} for item in media]
 
     def set_init_media_excluded(self, session_id: str, media_id: str, excluded: bool) -> None:
@@ -810,7 +822,10 @@ class FaceEngine:
         self.store.set_init_session_quality_policy(session_id, quality_only)
 
     def plan_init_session_encounters(self, session_id: str, media_groups: list[list[str]], **values) -> list[dict]:
-        self.store.plan_init_session_encounters(session_id, media_groups, **values)
+        with self._attachment_scan_lock:
+            if session_id in self._attachment_scans:
+                raise ValueError("Wait for the attachment scan to finish before reviewing photos.")
+            self.store.plan_init_session_encounters(session_id, media_groups, **values)
         self._regroup_pending_init_session(session_id)
         return self.store.list_init_session_encounter_reviews(session_id)
 
@@ -1381,7 +1396,7 @@ class FaceEngine:
                 progress_callback(payload)
 
         with self.metrics.timer("total_init_scan_ms"):
-            with self.metrics.timer("db_create_init_session_ms"):
+            with self.metrics.timer("db_create_init_session_ms"), self._attachment_scan_lock:
                 retry_media = None
                 if session_id:
                     previous = self.store.get_init_session(session_id)
@@ -1400,6 +1415,8 @@ class FaceEngine:
                 else:
                     session = self.store.create_init_session(str(source_path), quality_only=quality_only,
                         target_observation_id=target_observation_id, expected_revision=expected_revision)
+                if session.target_observation_id:
+                    self._attachment_scans.add(session.session_id)
 
             def cancellation_checkpoint(phase: str) -> None:
                 if cancel_check is not None and cancel_check():
@@ -1594,6 +1611,10 @@ class FaceEngine:
                         self.discard_init_session(session.session_id)
                 finally:
                     raise
+            finally:
+                if session.target_observation_id:
+                    with self._attachment_scan_lock:
+                        self._attachment_scans.discard(session.session_id)
 
     def list_init_groups(self, session_id: str) -> list[InitGroup]:
         with self.metrics.timer("db_get_init_session_ms"):
@@ -1607,7 +1628,15 @@ class FaceEngine:
         with self.metrics.timer("db_list_init_sessions_ms"):
             return self.store.list_init_sessions()
 
-    def discard_init_session(self, session_id: str, *, delete_files: bool = True) -> None:
+    def discard_queue_session(self, session_id: str, *, dismiss_attachment: bool) -> None:
+        with self._attachment_scan_lock:
+            if session_id in self._attachment_scans:
+                raise ValueError("This attachment is still preparing. Wait for it to finish or stop processing.")
+            self.discard_init_session(session_id, dismiss_attachment=dismiss_attachment)
+
+    def discard_init_session(
+        self, session_id: str, *, delete_files: bool = True, dismiss_attachment: bool = False,
+    ) -> None:
         session = self.store.get_init_session(session_id)
         if session is None:
             raise KeyError(f"Unknown init session: {session_id}")
@@ -1627,7 +1656,15 @@ class FaceEngine:
             f"discard-init-session-{session_id}",
         ) if delete_files else None
         with self.metrics.timer("db_delete_init_session_ms"):
-            self.store.delete_init_session(session_id)
+            try:
+                if dismiss_attachment:
+                    self.store.delete_init_session(session_id, dismiss_attachment=True)
+                else:
+                    self.store.delete_init_session(session_id)
+            except (KeyError, ValueError):
+                if dismiss_attachment and journal:
+                    journal.unlink(missing_ok=True)
+                raise
         self.cleanup.run(journal, self.store.list_all_file_references)
     def _remove_managed_queue_path(self, path: Path, protected_paths: set[Path]) -> None:
         resolved = path.resolve()

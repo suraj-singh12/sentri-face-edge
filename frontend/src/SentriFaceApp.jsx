@@ -301,7 +301,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
               onFolder={guarded((files) => actions.scanQueueFiles(Array.from(files || [])))}
               onDrop={guarded(actions.queueDrop)}
               onCancelProcessing={actions.cancelQueueProcessing}
-              onRefresh={guarded(() => actions.loadQueueGroups(state.queueSessionId))}
+              onRefresh={guarded(() => actions.loadQueueSessions(state.queueSessionId))}
               onSelectSession={guarded(actions.selectQueueSession)}
               onDiscardSession={actions.discardQueueSession}
               onOpenGroup={actions.openQueueGroup}
