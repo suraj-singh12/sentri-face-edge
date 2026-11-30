@@ -142,13 +142,25 @@ export function useQueueController({
     loadQueueSessions().catch((error) => console.error("[sentriface-ui] unable to restore queue", error));
   }, [enabled, loadQueueSessions]);
 
+  const scanningSessionId = queueAttachment?.recovery_state === "scanning" ? queueAttachment.session_id : "";
   useEffect(() => {
-    if (!enabled || queueAttachment?.recovery_state !== "scanning" || queueProgress?.status === "running") return;
-    const timer = window.setTimeout(() => {
-      loadQueueSessions(queueAttachment.session_id).catch((error) => console.error("[sentriface-ui] unable to refresh attachment", error));
-    }, 1200);
-    return () => window.clearTimeout(timer);
-  }, [enabled, loadQueueSessions, queueAttachment, queueProgress?.status]);
+    if (!enabled || !scanningSessionId || queueProgress?.status === "running") return;
+    let stopped = false;
+    const refresh = async () => {
+      try {
+        await loadQueueSessions(scanningSessionId);
+      } catch (error) {
+        console.error("[sentriface-ui] unable to refresh attachment", error);
+      } finally {
+        if (!stopped) timer = window.setTimeout(refresh, 1200);
+      }
+    };
+    let timer = window.setTimeout(refresh, 1200);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [enabled, loadQueueSessions, scanningSessionId, queueProgress?.status]);
 
   const removeClosedQueueSession = (sessionId) => {
     setQueueSessions((current) => current.filter((session) => session.session_id !== sessionId));

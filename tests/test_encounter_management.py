@@ -286,6 +286,28 @@ class EncounterManagementTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, other):
             self.amendment([self.c], '/managed/other-pending-0.jpg')
 
+    def test_attachment_rechecks_exact_media_at_completion(self):
+        other = self._finalize(self.store, 'competing-target', [self.c, self.d])['observation_id']
+        path = '/managed/competing-photo.jpg'
+
+        def plan(event_id):
+            session = self.store.create_init_session('/managed/competing-photo')
+            self.store.save_init_session_media(session.session_id, [path])
+            ids = [item['media_id'] for item in self.store.list_init_session_media(session.session_id)]
+            [review] = self.store.plan_init_session_encounters(session.session_id, [ids], target_observation_id=event_id,
+                                                              expected_revision=self.store.get_encounter_read(event_id)['revision'])
+            self.store.complete_encounter_identity_review(review['review_id'])
+            return review['review_id']
+
+        winner, waiting = plan(other), plan(self.oid)
+        self.store.complete_photo_review(winner, 'claim-exact-media')
+        before = self.store.get_encounter_read(self.oid)
+        with self.assertRaisesRegex(ValueError, f'already belongs to finalized Event {other}'):
+            self.store.complete_photo_review(waiting, 'duplicate-exact-media')
+        self.assertEqual(self.store.get_encounter_read(self.oid), before)
+        self.assertEqual(self.store.get_encounter_review(waiting)['status'], 'IN_PROGRESS')
+        self.assertIsNone(self.store.get_operation('duplicate-exact-media'))
+
     def test_manual_evidence_independent_retirement_retry_and_rollback(self):
         manual = self.store.create_manual_association(self.a.person_id, self.b.person_id, 'manual')
         self.assertEqual(manual, self.store.create_manual_association(self.a.person_id, self.b.person_id, 'manual'))

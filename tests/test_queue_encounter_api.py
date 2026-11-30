@@ -370,6 +370,14 @@ class QueueEncounterApiTest(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual(queue["attachment"]["recovery_state"], "retryable")
             self.assertEqual(len(queue["media"]), 1)
+            self.assertEqual(self._request(server, "POST", "/api/encounter-attach-media", {
+                "session_id": session_id, "observation_id": target["observation_id"],
+                "expected_revision": target["revision"], "media_ids": [queue["media"][0]["media_id"]],
+            })[0], 200)
+            status, review = self._request(server, "GET", endpoint)
+            self.assertEqual(status, 200)
+            self.assertEqual(review["attachment"]["recovery_state"], "active_review")
+            self.assertEqual(self._request(server, "DELETE", discard + "&dismiss_attachment=true")[0], 400)
             self.assertEqual(store.get_encounter_read(target["observation_id"]), target)
 
     @staticmethod
