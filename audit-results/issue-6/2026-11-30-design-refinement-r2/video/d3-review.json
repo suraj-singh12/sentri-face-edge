@@ -1,0 +1,52 @@
+{
+ "tag": "d3-review",
+ "title": "Review photos: cancel, discard, resume, stale",
+ "role": "Operator",
+ "file": "d3-review.mp4",
+ "length": 127.0,
+ "steps": [
+  {
+   "ids": "REV-02",
+   "caption": "Cancel processing while photos are being read.",
+   "start": 0.0,
+   "dur": 8.3
+  },
+  {
+   "ids": "REV-01 \u00b7 r2 folder grouping",
+   "caption": "Start a review. Proposed: a folder with subfolders; grouping is suggested from the subfolders; a photo already in a finished Event is left out.",
+   "start": 8.3,
+   "dur": 26.3
+  },
+  {
+   "ids": "REV-08 (discard)",
+   "caption": "Discard one face group. Saved people stay.",
+   "start": 34.6,
+   "dur": 6.3
+  },
+  {
+   "ids": "REV-12",
+   "caption": "Discard one Event draft. Current: dialog shown, then kept (single-Event session). Proposed: one of three Events is discarded.",
+   "start": 40.9,
+   "dur": 8.9
+  },
+  {
+   "ids": "REV-14 \u00b7 AUT-04 \u00b7 AUT-01",
+   "caption": "Sign out, sign in again: the unfinished review is still there with its session ID.",
+   "start": 49.8,
+   "dur": 20.3
+  },
+  {
+   "ids": "REV-15",
+   "caption": "Stale review. Current: not reproducible in one window (see register). Proposed: controlled simulation, Reload review.",
+   "start": 70.1,
+   "dur": 43.4
+  },
+  {
+   "ids": "REV-13",
+   "caption": "Discard the whole session.",
+   "start": 113.5,
+   "dur": 13.5
+  }
+ ],
+ "fails": []
+}

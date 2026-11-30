@@ -1,0 +1,58 @@
+{
+ "tag": "d6-setup",
+ "title": "First launch, setup and sign-in states",
+ "role": "Administrator",
+ "file": "d6-setup.mp4",
+ "length": 154.7,
+ "steps": [
+  {
+   "ids": "ONB-01",
+   "caption": "First launch: create the owner (Administrator) account. Same four fields and rules.",
+   "start": 0.0,
+   "dur": 13.5
+  },
+  {
+   "ids": "ONB-02",
+   "caption": "Set up face recognition. Current side: the development runtime has no model gate, so it is not shown. Proposed: full form, wrong-pair error, review, Activate.",
+   "start": 13.5,
+   "dur": 21.7
+  },
+  {
+   "ids": "ONB-03",
+   "caption": "Set up a safety copy: folder, same-drive warning, recovery code shown once. (Skip needs the acknowledgment.)",
+   "start": 35.1,
+   "dur": 17.2
+  },
+  {
+   "ids": "ONB-04",
+   "caption": "Offline licence activation. Current side: not reachable in the development runtime. Proposed: Machine ID, paste, invalid text, Activate.",
+   "start": 52.3,
+   "dur": 14.0
+  },
+  {
+   "ids": "AUT-03",
+   "caption": "Change own password from the account menu: current, new (12+), confirm.",
+   "start": 66.3,
+   "dur": 21.3
+  },
+  {
+   "ids": "AUT-02",
+   "caption": "Temporary password: an Administrator creates an account; that person must choose a new password at first sign-in.",
+   "start": 87.6,
+   "dur": 34.9
+  },
+  {
+   "ids": "AUT-05",
+   "caption": "Session ended / signed in from another window: sign in again, 'Use this window'. Proposed side is simulated.",
+   "start": 122.5,
+   "dur": 16.0
+  },
+  {
+   "ids": "AUT-06 \u00b7 AUT-07",
+   "caption": "Access changed, and restart needed. Proposed side simulated; current side not reproduced.",
+   "start": 138.5,
+   "dur": 16.3
+  }
+ ],
+ "fails": []
+}

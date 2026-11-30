@@ -1,0 +1,34 @@
+{
+ "tag": "d8-attach",
+ "title": "Attach Media to completion, archived graph nodes, notices",
+ "role": "Operator",
+ "file": "d8-attach.mp4",
+ "length": 78.5,
+ "steps": [
+  {
+   "ids": "EVT-13 (1)",
+   "caption": "Attach Media: choose photos for a saved Event; Event details are not asked again; decide the first face.",
+   "start": 0.0,
+   "dur": 29.2
+  },
+  {
+   "ids": "EVT-13 (2)",
+   "caption": "Attach Media: remaining faces, relationship decisions, finish. The Event gains the photos atomically.",
+   "start": 29.2,
+   "dur": 20.6
+  },
+  {
+   "ids": "WLD-16",
+   "caption": "Archived people stay in the graph but are inactive and cannot be opened from it.",
+   "start": 49.9,
+   "dur": 17.5
+  },
+  {
+   "ids": "SHL-02",
+   "caption": "Notices bell. Proposed side also shows the message stack: severities, drag to move, 'Move messages back to the top right'.",
+   "start": 67.4,
+   "dur": 11.1
+  }
+ ],
+ "fails": []
+}
