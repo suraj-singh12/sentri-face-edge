@@ -365,6 +365,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
               onRestore={actions.restorePerson}
               onDelete={actions.permanentlyDeletePerson}
               onMerge={actions.mergePeople}
+              onPreviewMovePhoto={actions.previewPersonPhotoMove}
               onMovePhoto={actions.movePersonPhoto}
               onDeletePhoto={actions.deletePersonPhoto}
               onRestoreDeletedFace={actions.restoreDeletedFace}

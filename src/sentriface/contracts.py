@@ -297,6 +297,9 @@ class IdentityStore(Protocol):
     ) -> dict:
         """Record one post-finalisation participant correction atomically."""
 
+    def preview_move_face(self, embedding_id: str, to_person_id: str) -> dict:
+        """Read affected Event relations and choices without changing authority."""
+
     def move_face(
         self, embedding_id: str, to_person_id: str, operation_id: str, **values,
     ) -> dict:

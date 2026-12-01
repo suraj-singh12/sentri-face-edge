@@ -125,7 +125,20 @@ class IdentityCorrectionTest(unittest.TestCase):
             result = self._finalize(store, "move-one-of-two", [a, b, b])
             embedding_id = result["embedding_assignments"]["face-1"]
 
-            moved = store.move_face(embedding_id, c.person_id, "move-one-b")
+            preview = store.preview_move_face(embedding_id, c.person_id)
+            self.assertEqual(len(preview["affected_events"][0]["unresolved_pairs"]), 1)
+            moved = store.move_face(
+                embedding_id, c.person_id, "move-one-b",
+                relation_resolution={
+                    "revision": preview["revision"],
+                    "decisions": [{
+                        "observation_id": result["observation_id"],
+                        "first_person_id": b.person_id,
+                        "second_person_id": c.person_id,
+                        "disposition": "EXCLUDE",
+                    }],
+                },
+            )
 
             self.assertEqual(
                 set(moved["participants_by_observation"][result["observation_id"]]),

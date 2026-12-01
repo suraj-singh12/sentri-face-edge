@@ -1226,12 +1226,16 @@ class FaceEngine:
         self.cleanup.run(journal, self.store.list_all_file_references)
         return result
 
+    def preview_move_embedding(self, embedding_id: str, person_id: str) -> dict:
+        return self.store.preview_move_face(embedding_id, person_id)
+
     def move_embedding(
         self,
         embedding_id: str,
         person_id: str,
         operation_id: str | None = None,
         *, actor: dict | None = None, source: str | None = None,
+        relation_resolution: dict | None = None,
     ) -> dict:
         _require_mutation_context(operation_id, actor)
         result = self.corrections.move_face(
@@ -1240,6 +1244,7 @@ class FaceEngine:
             operation_id or str(uuid.uuid4()),
             actor=actor,
             source=source,
+            relation_resolution=relation_resolution,
         )
         self._rebuild_index()
         return result

@@ -81,6 +81,14 @@ import {
   personProfile,
   personAllows,
   requirePersonContract, plural, requiredFieldErrors, noteMentionIdsForContent } from "../utils.js";
+function photoMovePairs(preview) {
+  return preview.affected_events.flatMap((event) => event.unresolved_pairs.map((pair) => ({
+    ...pair,
+    observation_id: event.observation_id,
+    key: [event.observation_id, pair.first_person_id, pair.second_person_id].join(":"),
+  })));
+}
+
 export function PeopleView({
   canEdit = false,
   canDestroy = false,
@@ -114,6 +122,7 @@ export function PeopleView({
   onRestore,
   onDelete,
   onMerge,
+  onPreviewMovePhoto,
   onMovePhoto,
   onDeletePhoto,
   onRestoreDeletedFace,
@@ -274,6 +283,7 @@ export function PeopleView({
           onRestore={onRestore}
           onDelete={onDelete}
           onMerge={onMerge}
+          onPreviewMovePhoto={onPreviewMovePhoto}
           onMovePhoto={onMovePhoto}
           onDeletePhoto={onDeletePhoto}
         />
@@ -1081,6 +1091,7 @@ function PeopleGalleryView({
   onRestore,
   onDelete,
   onMerge,
+  onPreviewMovePhoto,
   onMovePhoto,
   onDeletePhoto,
 }) {
@@ -1097,6 +1108,10 @@ function PeopleGalleryView({
   const [managementDialog, setManagementDialog] = useState(null);
   const [managementConflict, setManagementConflict] = useState(null);
   const [targetPersonId, setTargetPersonId] = useState("");
+  const [movePreview, setMovePreview] = useState(null);
+  const [moveChoices, setMoveChoices] = useState({});
+  const [moveError, setMoveError] = useState("");
+  const moveAttempt = useRef(null);
   const [actionBusy, setActionBusy] = useState(false);
   const normalizedPerson = requirePersonContract(payload.person);
   const profileNote = payload.profile_note || { content: "", mentioned_person_ids: [], mentions: [] };
@@ -1309,6 +1324,53 @@ function PeopleGalleryView({
       }
       console.error(error);
       if (rethrow) throw error;
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const resetPhotoMoveReview = () => {
+    setMovePreview(null);
+    setMoveChoices({});
+    moveAttempt.current = null;
+  };
+  const closePhotoMove = () => {
+    resetPhotoMoveReview();
+    setMoveError("");
+    setTargetPersonId("");
+    setManagementDialog(null);
+  };
+  const submitPhotoMove = async () => {
+    if (actionBusy || !targetPersonId || !selectedRecord) return;
+    setActionBusy(true);
+    setMoveError("");
+    try {
+      if (!moveAttempt.current) {
+        const preview = movePreview || await onPreviewMovePhoto(selectedRecord.embeddingId, targetPersonId);
+        const pairs = photoMovePairs(preview);
+        if (!movePreview && pairs.length) {
+          setMovePreview(preview);
+          return;
+        }
+        if (pairs.some((pair) => !moveChoices[pair.key])) return;
+        const decisions = pairs.map((pair) => ({
+          observation_id: pair.observation_id,
+          first_person_id: pair.first_person_id,
+          second_person_id: pair.second_person_id,
+          disposition: moveChoices[pair.key],
+        }));
+        moveAttempt.current = { preview, decisions };
+      }
+      const { preview, decisions } = moveAttempt.current;
+      await onMovePhoto(payload.person.person_id, selectedRecord.embeddingId, targetPersonId, preview, decisions);
+      closePhotoMove();
+    } catch (error) {
+      if (error.status >= 400 && error.status < 500) resetPhotoMoveReview();
+      if (!error.notified) {
+        setMoveError(moveAttempt.current
+          ? "The result is unknown. Try again to check this same move."
+          : error.message);
+      }
     } finally {
       setActionBusy(false);
     }
@@ -1759,13 +1821,15 @@ function PeopleGalleryView({
 
       <Modal
         opened={managementDialog === "move-photo"}
-        onClose={() => !actionBusy && setManagementDialog(null)}
+        onClose={() => !actionBusy && closePhotoMove()}
+        closeOnClickOutside={false}
+        withCloseButton={!actionBusy}
         title="Move photo to another person"
         centered
       >
         <Stack>
           <Text size="sm">
-            Current face ownership will move to the selected identity. Original sightings and decisions remain in correction history; affected observation participants and graph evidence are recalculated.
+            Move this face to the selected person. The original Event records and decisions stay in the history.
           </Text>
           <Select
             label="Move to"
@@ -1773,18 +1837,55 @@ function PeopleGalleryView({
             searchable
             data={targetOptions}
             value={targetPersonId}
-            onChange={(value) => setTargetPersonId(value || "")}
+            disabled={actionBusy || Boolean(movePreview) || Boolean(moveAttempt.current)}
+            onChange={(value) => { setTargetPersonId(value || ""); setMoveError(""); }}
           />
-          <Group justify="flex-end">
-            <Button variant="default" onClick={() => setManagementDialog(null)} disabled={actionBusy}>Cancel</Button>
-            <Button
-              loading={actionBusy}
-              disabled={!targetPersonId || !selectedRecord}
-              leftSection={<IconSwitchHorizontal size={16} />}
-              onClick={() => runManagement(() => onMovePhoto(payload.person.person_id, selectedRecord.embeddingId, targetPersonId))}
-            >
-              Move photo
-            </Button>
+          {movePreview && (
+            <Stack gap="sm">
+              <Text size="sm" fw={600}>Review Event relations</Text>
+              {movePreview.affected_events.map((event) => (
+                <Paper key={event.observation_id} withBorder p="sm">
+                  <Stack gap="xs">
+                    <Text size="sm" fw={600}>{event.event_details.event_occasion || "Event"}</Text>
+                    <Text size="xs" c="dimmed">
+                      {[formatSeenDateTime(event.event_details), event.event_details.place_seen].filter(Boolean).join(" · ")}
+                    </Text>
+                    {photoMovePairs({ affected_events: [event] }).map((pair) => (
+                      <Select
+                        key={pair.key}
+                        label={`${pair.first_person_name} and ${pair.second_person_name}`}
+                        description={pair.existing_disposition
+                          ? `Saved decision: ${pair.existing_disposition.toLowerCase()}. From the previous person: ${pair.inherited_disposition.toLowerCase()}.`
+                          : "This pair needs a new decision."}
+                        placeholder="Choose a decision"
+                        data={[{ value: "INCLUDE", label: "Include" }, { value: "EXCLUDE", label: "Exclude" }]}
+                        value={moveChoices[pair.key] || null}
+                        disabled={actionBusy || Boolean(moveAttempt.current)}
+                        onChange={(choice) => setMoveChoices((current) => ({ ...current, [pair.key]: choice }))}
+                      />
+                    ))}
+                    {event.unresolved_pairs.length === 0 && <Text size="xs">No choices needed for this Event.</Text>}
+                  </Stack>
+                </Paper>
+              ))}
+            </Stack>
+          )}
+          {moveError && <Alert role="alert" color="red">{moveError}</Alert>}
+          <Group justify="space-between">
+            {movePreview && !moveAttempt.current && (
+              <Button variant="default" disabled={actionBusy} onClick={() => { resetPhotoMoveReview(); setMoveError(""); }}>Back</Button>
+            )}
+            <Group gap="xs" ml="auto">
+              <Button variant="default" onClick={closePhotoMove} disabled={actionBusy}>Cancel</Button>
+              <Button
+                loading={actionBusy}
+                disabled={!targetPersonId || !selectedRecord || (movePreview && photoMovePairs(movePreview).some((pair) => !moveChoices[pair.key]))}
+                leftSection={<IconSwitchHorizontal size={16} />}
+                onClick={submitPhotoMove}
+              >
+                {moveAttempt.current ? "Try again" : "Move photo"}
+              </Button>
+            </Group>
           </Group>
         </Stack>
       </Modal>
