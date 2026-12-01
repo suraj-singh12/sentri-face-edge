@@ -24,6 +24,7 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
@@ -554,6 +555,11 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 daemon=True,
             )
             self.network_policy_thread.start()
+
+    def server_bind(self) -> None:
+        # HTTPServer resolves the bound host before listen; numeric loopback is enough.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def indexed_upload_objects(self) -> dict[str, Path]:
         """Build the legacy upload hash index once, then reuse it in memory."""
@@ -1614,16 +1620,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 return
             if parsed.path == "/api/queue-encounters":
                 session_id = _query_value(parsed.query, "session_id")
-                session = self.server.engine.store.get_init_session(session_id)
-                self._json({
-                    "media": self.server.engine.list_init_session_media(session_id),
-                    "reviews": self.server.engine.list_init_session_encounter_reviews(session_id),
-                    "attachment": {"observation_id": session.target_observation_id,
-                                   "expected_revision": session.expected_encounter_revision,
-                                   "processing_failed": session.status == "processing_failed",
-                                   "source_path": session.source_path}
-                                  if session and session.target_observation_id else None,
-                })
+                self._json(self.server.engine.get_init_session_queue(session_id))
                 return
             if parsed.path == "/api/queue-groups":
                 session_id = _query_value(parsed.query, "session_id")
@@ -3106,7 +3103,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 return
             if parsed.path == "/api/queue-session":
                 session_id = _query_value(parsed.query, "session_id")
-                self.server.engine.discard_init_session(session_id)
+                self.server.engine.discard_queue_session(
+                    session_id, dismiss_attachment=_query_bool(parsed.query, "dismiss_attachment"),
+                )
                 self.server.log_event("queue-session-discard", session_id=session_id)
                 self._json({"deleted": True, "session_id": session_id})
                 return

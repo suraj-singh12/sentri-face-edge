@@ -12,7 +12,8 @@ test("grouping suggestions use the server-reported uploaded subfolder", () => {
 });
 
 test("a failed targeted retry reloads the same Attach Media draft", () => {
-  assert.match(controller, /if \(options\.targetObservationId\) \{\s*try \{ await loadQueueSessions\(options\.sessionId \|\| ""\); \}/);
+  assert.match(controller, /let scannedSessionId = options\.sessionId/);
+  assert.match(controller, /if \(options\.targetObservationId\) \{\s*try \{ await loadQueueSessions\(scannedSessionId \|\| ""\); \}/);
 });
 
 test("dropped nested folders keep each file's subfolder for upload", async () => {

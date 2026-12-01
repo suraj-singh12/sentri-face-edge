@@ -60,6 +60,16 @@ import { EmptyCard, PersonName } from "../components/Shared.jsx";
 import { formatEventWhen, isNewPersonSuggestion, matchDisplay, mediaUrl, plural, qualityColor, recognitionText } from "../utils.js";
 import { browsePeopleCandidates, PROFILE_BROWSE_MODES } from "../utils/profileBrowse.js";
 
+const ATTACHMENT_RECOVERY_MESSAGES = {
+  scanning: "Preparing the photos for the selected Event.",
+  preparation_failed: "The photos could not be prepared. Retry checks them again for the selected Event.",
+  retryable: "Photos are still waiting to be reviewed for the selected Event.",
+  already_attached: "These photos are already attached to the selected Event. You can dismiss this draft.",
+  other_event: "Some of these photos already belong to another Event. There are no new photos to attach.",
+  excluded: "The remaining photos were left out of this attachment.",
+  unknown: "There are no photos available to retry in this draft. You can cancel it and choose photos again.",
+};
+
 export function QueueView({
   people = [],
   queueSessions,
@@ -128,7 +138,10 @@ export function QueueView({
   const [discardSessionOpen, setDiscardSessionOpen] = useState(false);
   const [discardEncounterOpen, setDiscardEncounterOpen] = useState(false);
   const [groupPendingDiscard, setGroupPendingDiscard] = useState(null);
-  const [cancelAttachmentOpen, setCancelAttachmentOpen] = useState(false);
+  const [attachmentToClose, setAttachmentToClose] = useState(null);
+  const recoveryState = attachment?.session_id === queueSessionId ? attachment?.recovery_state : null;
+  const canRetryAttachment = ["preparation_failed", "retryable"].includes(recoveryState);
+  const dismissingAttachment = attachmentToClose?.recovery_state === "already_attached";
   const attachmentPhotoCount = encounterMedia.filter((item) => !item.finalized_encounter && !item.excluded).length;
   return (
     <>
@@ -167,18 +180,23 @@ export function QueueView({
               onDrop={onDrop}
               onRefresh={onRefresh}
               onSelectSession={onSelectSession}
-              onDiscardSession={() => setDiscardSessionOpen(true)}
+              onDiscardSession={["already_attached", "scanning"].includes(recoveryState) ? undefined : () => setDiscardSessionOpen(true)}
             />
           </Grid.Col>
         )}
         <Grid.Col span={queueSelectedGroup ? 12 : "auto"} className="queue-main-col">
-          {attachment && encounterReviews.length === 0 && !["running", "cancelling"].includes(queueProgress?.status) ? (
+          {recoveryState && recoveryState !== "active_review" && !["running", "cancelling"].includes(queueProgress?.status) ? (
             <Paper withBorder p="md" radius="md">
               <Title order={2} size="h3">Attach Media draft</Title>
-              <Text size="sm" mt="xs">These photos remain reserved for the selected Event. Retry revalidates its current state; Cancel abandons this attachment without creating Review Photos work.</Text>
-              <Group mt="md"><Button onClick={onRetryAttachment}>Retry Attach Media</Button><Button variant="default" onClick={() => setCancelAttachmentOpen(true)}>Cancel Attach Media</Button></Group>
+              <Text size="sm" mt="xs">{ATTACHMENT_RECOVERY_MESSAGES[recoveryState]}</Text>
+              {recoveryState !== "scanning" && <Group mt="md">
+                {canRetryAttachment && <Button onClick={onRetryAttachment}>Retry Attach Media</Button>}
+                <Button variant="default" onClick={() => setAttachmentToClose(attachment)}>
+                  {recoveryState === "already_attached" ? "Dismiss draft" : "Cancel Attach Media"}
+                </Button>
+              </Group>}
             </Paper>
-          ) : encounterMedia.length > 0 && encounterReviews.length === 0 && !["running", "cancelling"].includes(queueProgress?.status) ? (
+          ) : !attachment && encounterMedia.length > 0 && encounterReviews.length === 0 && !["running", "cancelling"].includes(queueProgress?.status) ? (
             <EncounterGrouping key={queueSessionId} media={encounterMedia} onConfirm={onPlanEncounters} onExclude={onMediaExcluded} />
           ) : activeEncounter?.phase === "RELATIONS" ? (
             <EncounterRelations review={activeEncounter} onDecide={onDecideRelation} onComplete={onCompleteEncounter} onDiscard={() => setDiscardEncounterOpen(true)} targetDetails={activeEncounter?.target_observation_id ? activeEncounter.event_details : null} />
@@ -231,7 +249,7 @@ export function QueueView({
               </Group>
             </Card>}
             <QueueGroupList
-              groups={activeEncounter ? visibleQueueGroups : queueGroups}
+              groups={activeEncounter || attachment ? visibleQueueGroups : queueGroups}
               progress={queueProgress}
               sessionId={queueSessionId}
               stats={queueReviewStats}
@@ -284,17 +302,17 @@ export function QueueView({
         }}
       />
       <ConfirmDialog
-        opened={cancelAttachmentOpen}
-        title={attachmentPhotoCount ? `Cancel attaching ${photoCountLabel(attachmentPhotoCount)}?` : "Cancel attaching these photos?"}
-        message={attachmentPhotoCount
+        opened={Boolean(attachmentToClose)}
+        title={dismissingAttachment ? "Dismiss this attachment draft?" : attachmentPhotoCount ? `Cancel attaching ${photoCountLabel(attachmentPhotoCount)}?` : "Cancel attaching these photos?"}
+        message={dismissingAttachment ? "The photos stay on the Event. Only this draft is removed." : attachmentPhotoCount
           ? `${attachmentPhotoCount === 1 ? "This photo won't" : `These ${attachmentPhotoCount} photos won't`} be added. The Event stays as it is.`
           : "These photos won't be added. The Event stays as it is."}
         cancelLabel="Keep draft"
-        actionLabel="Cancel attachment"
-        onClose={() => setCancelAttachmentOpen(false)}
+        actionLabel={dismissingAttachment ? "Dismiss draft" : "Cancel attachment"}
+        onClose={() => setAttachmentToClose(null)}
         onConfirm={async () => {
-          await onCancelAttachment();
-          setCancelAttachmentOpen(false);
+          await onCancelAttachment(attachmentToClose);
+          setAttachmentToClose(null);
         }}
       />
     </>
@@ -472,7 +490,7 @@ function QueueInputPanel({ sessions, sessionId, pendingCount, onFiles, onFolder,
           />
           <Group mt="xs" grow gap="xs" wrap="nowrap">
             <Button size="xs" variant="default" leftSection={<IconRefresh size={14} />} onClick={onRefresh}>Refresh</Button>
-            <Button size="xs" variant="light" color="red" leftSection={<IconTrash size={14} />} onClick={onDiscardSession}>Discard session</Button>
+            {onDiscardSession && <Button size="xs" variant="light" color="red" leftSection={<IconTrash size={14} />} onClick={onDiscardSession}>Discard session</Button>}
           </Group>
         </Card>
       )}

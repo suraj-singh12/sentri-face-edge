@@ -69,10 +69,10 @@ export function useQueueController({
       return;
     }
     const payload = await apiGet(`/api/queue-encounters?session_id=${encodeURIComponent(sessionId)}`);
-    if (generation !== queueLoadGeneration.current) return payload;
+    if (generation !== queueLoadGeneration.current || payload.session_id !== sessionId) return payload;
     setQueueEncounterMedia(payload.media || []);
     setQueueEncounterReviews(payload.reviews || []);
-    setQueueAttachment(payload.attachment || null);
+    setQueueAttachment(payload.attachment ? { ...payload.attachment, session_id: payload.session_id } : null);
     return payload;
   }, [apiGet]);
 
@@ -109,7 +109,7 @@ export function useQueueController({
 
   const loadQueueSessions = useCallback(async (preferredSessionId = queueSessionId) => {
     const generation = queueLoadGeneration.current;
-    const payload = await apiGet("/api/queue-sessions");
+    const payload = await apiGet("/api/queue-sessions", { dedupe: false });
     if (generation !== queueLoadGeneration.current) return payload;
     const sessions = payload.sessions || [];
     setQueueSessions(sessions);
@@ -141,6 +141,26 @@ export function useQueueController({
     restoredQueueRef.current = true;
     loadQueueSessions().catch((error) => console.error("[sentriface-ui] unable to restore queue", error));
   }, [enabled, loadQueueSessions]);
+
+  const scanningSessionId = queueAttachment?.recovery_state === "scanning" ? queueAttachment.session_id : "";
+  useEffect(() => {
+    if (!enabled || !scanningSessionId || queueProgress?.status === "running") return;
+    let stopped = false;
+    const refresh = async () => {
+      try {
+        await loadQueueSessions(scanningSessionId);
+      } catch (error) {
+        console.error("[sentriface-ui] unable to refresh attachment", error);
+      } finally {
+        if (!stopped) timer = window.setTimeout(refresh, 1200);
+      }
+    };
+    let timer = window.setTimeout(refresh, 1200);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [enabled, loadQueueSessions, scanningSessionId, queueProgress?.status]);
 
   const removeClosedQueueSession = (sessionId) => {
     setQueueSessions((current) => current.filter((session) => session.session_id !== sessionId));
@@ -177,6 +197,7 @@ export function useQueueController({
         progressRequestInFlight = false;
       }
     }, 1000);
+    let scannedSessionId = options.sessionId;
     try {
       const payload = await apiPost("/api/queue-scan", {
         path,
@@ -197,6 +218,7 @@ export function useQueueController({
           Math.max(0, Number(options.uploadedFiles || options.totalFiles || 0) - scanRejectedFiles),
         );
       }
+      scannedSessionId = payload.session_id;
       queueSessionIdRef.current = payload.session_id;
       ++queueLoadGeneration.current;
       setQueueSessionId(payload.session_id);
@@ -204,7 +226,9 @@ export function useQueueController({
       setQueueEncounterMedia(payload.media || []);
       setQueueEncounterReviews([]);
       setQueueAttachment(options.targetObservationId ? {
-        observation_id: options.targetObservationId, expected_revision: options.expectedRevision,
+        session_id: payload.session_id,
+        observation_id: options.targetObservationId, recovery_state: "scanning",
+        expected_revision: options.expectedRevision,
       } : null);
       setQueueSessions((current) => [
         queueSessionSummary(payload.session_id, payload.groups, path),
@@ -243,7 +267,7 @@ export function useQueueController({
     } catch (error) {
       if (options.signal?.aborted || canceledQueueJobs.current.has(jobId)) return;
       if (options.targetObservationId) {
-        try { await loadQueueSessions(options.sessionId || ""); }
+        try { await loadQueueSessions(scannedSessionId || ""); }
         catch { /* Durable ownership will reconcile when the server is reachable. */ }
       }
       setQueueProgress((current) => normalizeQueueProgress({
@@ -465,10 +489,16 @@ export function useQueueController({
     await loadQueueGroups(sessionId);
   };
 
-  const discardQueueSession = async () => {
-    if (!queueSessionId) return;
-    const discardedSessionId = queueSessionId;
-    await apiDelete(`/api/queue-session?session_id=${encodeURIComponent(discardedSessionId)}`);
+  const discardQueueSession = async (discardedSessionId = queueSessionId, { dismissAttachment = false } = {}) => {
+    if (!discardedSessionId) return;
+    const path = `/api/queue-session?session_id=${encodeURIComponent(discardedSessionId)}`;
+    await apiDelete(dismissAttachment ? `${path}&dismiss_attachment=true` : path);
+    if (queueSessionIdRef.current !== discardedSessionId) {
+      await loadQueueSessions(queueSessionIdRef.current);
+      return;
+    }
+    ++queueLoadGeneration.current;
+    queueSessionIdRef.current = "";
     setQueueProgress(null);
     setQueueSessionId("");
     setQueueGroups([]);
@@ -480,10 +510,9 @@ export function useQueueController({
     setQueueSelectedGroupId("");
     resetQueueDecision();
     setQueueReviewStats(emptyQueueReviewStats);
-    const remaining = queueSessions.filter((session) => session.session_id !== discardedSessionId);
-    setQueueSessions(remaining);
-    if (remaining[0]) await loadQueueGroups(remaining[0].session_id);
-    showToast("Queue session and its pending photos were discarded", "yellow");
+    setQueueSessions((current) => current.filter((session) => session.session_id !== discardedSessionId));
+    showToast(dismissAttachment ? "Attach Media draft dismissed" : "Queue session and its pending photos were discarded", "yellow");
+    await loadQueueSessions("");
   };
 
   const toggleQueueFace = (faceId) => {
@@ -1006,9 +1035,11 @@ export function useQueueController({
     actions: {
       scanQueueFiles,
       retryQueueAttachment: async () => {
-        if (!queueAttachment || !queueSessionId) return;
+        if (queueAttachment?.session_id !== queueSessionId
+          || !["preparation_failed", "retryable"].includes(queueAttachment?.recovery_state)) return;
         const current = await apiGet(`/api/encounter?observation_id=${encodeURIComponent(queueAttachment.observation_id)}`, { dedupe: false });
-        if (queueAttachment.processing_failed) {
+        if (queueSessionIdRef.current !== queueSessionId) return;
+        if (queueAttachment.recovery_state === "preparation_failed") {
           return scanQueuePath(queueAttachment.source_path, {
             targetObservationId: queueAttachment.observation_id,
             expectedRevision: current.revision, sessionId: queueSessionId,
@@ -1025,7 +1056,9 @@ export function useQueueController({
         });
         await loadQueueGroups(queueSessionId);
       },
-      cancelQueueAttachment: discardQueueSession,
+      cancelQueueAttachment: (attachment) => discardQueueSession(attachment.session_id, {
+        dismissAttachment: attachment.recovery_state === "already_attached",
+      }),
       planQueueEncounters: async (mediaGroups) => {
         const payload = await apiPost("/api/queue-encounters-plan", { session_id: queueSessionId, media_groups: mediaGroups });
         setQueueEncounterReviews(payload.reviews || []);

@@ -6,11 +6,16 @@ import tempfile
 import threading
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from unittest.mock import patch
 from pathlib import Path
 
 from sentriface.api_server import create_server
 from sentriface.models import DetectedFace, FaceBox, InitFace, QualityReport, QualityStatus
-from tests.api_auth_helpers import bootstrap_admin_cookie
+from sentriface.auth import AUTH_COOKIE_NAME
+from sentriface.storage.sqlite_helpers import media_content_identity
+from tests.api_auth_helpers import bootstrap_admin_cookie, clear_required_password
 
 
 class QueueEncounterApiTest(unittest.TestCase):
@@ -218,6 +223,169 @@ class QueueEncounterApiTest(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 thread.join(timeout=2)
+
+    @contextmanager
+    def _attachment_server(self):
+        with tempfile.TemporaryDirectory() as temp:
+            server = create_server(port=0, data_dir=Path(temp) / "data", runtime="dev")
+            bootstrap_admin_cookie(server)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                yield server
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
+
+    @staticmethod
+    def _finalized_target(store, name, media_path=None):
+        person = store.create_person(name)
+        media = []
+        if media_path:
+            vector = (1.0, *([0.0] * (store.embedding_dim - 1)))
+            store.add_embedding(person.person_id, vector, 1.0, source_image=str(media_path))
+            media = [{"media_id": media_content_identity(str(media_path)), "media_path": str(media_path)}]
+        event = store.create_observation(f"{name}-create", participant_ids=[person.person_id], media=media)
+        store._finalize_observation_without_graph_evidence(event.observation_id, f"{name}-finalize")
+        return store.get_encounter_read(event.observation_id)
+
+    def test_attachment_classification_and_validated_dismissal(self):
+        with self._attachment_server() as server:
+            store = server.engine.store
+            objects = server.engine.config.data_dir / "uploads" / "objects"
+            objects.mkdir(parents=True, exist_ok=True)
+            target_media = objects / "target.jpg"
+            other_media = objects / "other.jpg"
+            unique_media = objects / "unique.jpg"
+            for path in (target_media, other_media, unique_media):
+                path.write_bytes(path.name.encode())
+            target = self._finalized_target(store, "target", target_media)
+            other = self._finalized_target(store, "other", other_media)
+
+            def stage(paths, *, source=objects):
+                session = store.create_init_session(str(source),
+                    target_observation_id=target["observation_id"], expected_revision=target["revision"])
+                store.save_init_session_media(session.session_id, [str(path) for path in paths])
+                return session.session_id
+
+            def read(session_id):
+                status, queue = self._request(server, "GET", f"/api/queue-encounters?session_id={session_id}")
+                self.assertEqual(status, 200)
+                self.assertEqual(queue["session_id"], session_id)
+                self.assertEqual(queue["attachment"]["observation_id"], target["observation_id"])
+                self.assertEqual(queue["reviews"], [])
+                return queue["attachment"]["recovery_state"]
+
+            def dismiss(session_id):
+                return self._request(server, "DELETE", f"/api/queue-session?session_id={session_id}&dismiss_attachment=true")
+
+            empty = stage([])
+            failed = stage([])
+            store.mark_targeted_scan_failed(failed)
+            conflicting = stage([other_media])
+            mixed = stage([target_media, other_media, unique_media])
+            excluded = stage([unique_media])
+            store.set_init_media_excluded(excluded, media_content_identity(str(unique_media)), True)
+            batch = objects.parent / "batches" / "shared"
+            batch.mkdir(parents=True)
+            unscanned = batch / "unscanned.jpg"
+            unscanned.write_bytes(b"photo another session still needs to scan")
+            sharing = store.create_init_session(str(batch))
+            satisfied = stage([target_media], source=batch)
+            for session_id, state in ((empty, "unknown"), (failed, "preparation_failed"), (conflicting, "other_event"),
+                                      (mixed, "retryable"), (excluded, "excluded"), (satisfied, "already_attached")):
+                self.assertEqual(read(session_id), state)
+                if session_id != satisfied:
+                    status, _ = dismiss(session_id)
+                    self.assertEqual(status, 400)
+                    self.assertEqual(read(session_id), state)
+
+            admin = server.auth.authenticate(server._test_admin_cookie.split("=", 1)[1])
+            viewer = server.auth.create_user(admin, "queue-viewer", "Viewer", "synthetic viewer password", ["viewer"])
+            clear_required_password(server, viewer["user_id"])
+            operator = server.auth.create_user(admin, "queue-operator", "Operator", "synthetic operator password", ["operator"])
+            clear_required_password(server, operator["user_id"])
+            _, token = server.auth.login("queue-viewer", "synthetic viewer password")
+            server._test_admin_cookie = f"{AUTH_COOKIE_NAME}={token}"
+            self.assertEqual(self._request(server, "GET", f"/api/encounter?observation_id={target['observation_id']}")[0], 200)
+            self.assertEqual(self._request(server, "GET", f"/api/queue-encounters?session_id={satisfied}")[0], 403)
+            self.assertEqual(dismiss(satisfied)[0], 403)
+            _, token = server.auth.login("queue-operator", "synthetic operator password")
+            server._test_admin_cookie = f"{AUTH_COOKIE_NAME}={token}"
+
+            self.assertEqual(read(satisfied), "already_attached")
+            self.assertEqual(dismiss(satisfied), (200, {"deleted": True, "session_id": satisfied}))
+            self.assertIsNone(store.get_init_session(satisfied))
+            self.assertEqual(store.get_init_session(sharing.session_id), sharing)
+            self.assertEqual(unscanned.read_bytes(), b"photo another session still needs to scan")
+            self.assertEqual(read(mixed), "retryable")
+            self.assertEqual(read(conflicting), "other_event")
+            self.assertEqual(store.get_encounter_read(target["observation_id"]), target)
+            self.assertEqual(store.get_encounter_read(other["observation_id"]), other)
+            self.assertEqual(target_media.read_bytes(), b"target.jpg")
+            # This no-face media has no init_face or Event reference. A different
+            # draft's init_session_media row still protects it during cleanup.
+            self.assertEqual(self._request(server, "DELETE", f"/api/queue-session?session_id={excluded}")[0], 200)
+            self.assertEqual(unique_media.read_bytes(), b"unique.jpg")
+            self.assertEqual(read(mixed), "retryable")
+            self.assertFalse(list(server.engine.cleanup.journal_dir.glob("*.json")))
+
+    def test_attachment_dismiss_refuses_scan_before_first_staged_media(self):
+        import cv2
+        import numpy as np
+
+        with self._attachment_server() as server:
+            store = server.engine.store
+            target = self._finalized_target(store, "scan-target")
+            source = server.engine.config.data_dir / "uploads" / "scan.png"
+            source.parent.mkdir(exist_ok=True)
+            pixels = np.random.default_rng(102).integers(0, 255, (240, 240, 3), dtype=np.uint8)
+            self.assertTrue(cv2.imwrite(str(source), pixels))
+            started, release = threading.Event(), threading.Event()
+            validate = store.validate_encounter_media
+
+            def pause_first_media(path):
+                started.set()
+                if not release.wait(timeout=10):
+                    raise TimeoutError("test did not release the scan")
+                return validate(path)
+
+            payload = {"path": str(source), "target_observation_id": target["observation_id"],
+                       "expected_revision": target["revision"], "force_bad_quality": True}
+            with patch.object(store, "validate_encounter_media", side_effect=pause_first_media), ThreadPoolExecutor(1) as executor:
+                future = executor.submit(self._request, server, "POST", "/api/queue-scan", payload)
+                try:
+                    self.assertTrue(started.wait(timeout=8))
+                    session_id = store.list_init_sessions()[0].session_id
+                    endpoint = f"/api/queue-encounters?session_id={session_id}"
+                    status, queue = self._request(server, "GET", endpoint)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(queue["media"], [])
+                    self.assertEqual(queue["attachment"]["recovery_state"], "scanning")
+                    discard = f"/api/queue-session?session_id={session_id}"
+                    self.assertEqual(self._request(server, "DELETE", discard)[0], 400)
+                    self.assertEqual(self._request(server, "DELETE", discard + "&dismiss_attachment=true")[0], 400)
+                    self.assertEqual(self._request(server, "POST", "/api/encounter-attach-media", {
+                        "session_id": session_id, "observation_id": target["observation_id"],
+                        "expected_revision": target["revision"], "media_ids": ["not-ready"],
+                    })[0], 400)
+                finally:
+                    release.set()
+                self.assertEqual(future.result(timeout=10)[0], 200)
+            status, queue = self._request(server, "GET", endpoint)
+            self.assertEqual(status, 200)
+            self.assertEqual(queue["attachment"]["recovery_state"], "retryable")
+            self.assertEqual(len(queue["media"]), 1)
+            self.assertEqual(self._request(server, "POST", "/api/encounter-attach-media", {
+                "session_id": session_id, "observation_id": target["observation_id"],
+                "expected_revision": target["revision"], "media_ids": [queue["media"][0]["media_id"]],
+            })[0], 200)
+            status, review = self._request(server, "GET", endpoint)
+            self.assertEqual(status, 200)
+            self.assertEqual(review["attachment"]["recovery_state"], "active_review")
+            self.assertEqual(self._request(server, "DELETE", discard + "&dismiss_attachment=true")[0], 400)
+            self.assertEqual(store.get_encounter_read(target["observation_id"]), target)
 
     @staticmethod
     def _request(server, method: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
