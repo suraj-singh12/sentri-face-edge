@@ -3233,11 +3233,13 @@ class SQLiteIdentityStore:
                 participants, evidence_ids = _recalculate_observation_evidence(
                     conn, observation_id, operation_id,
                     _optional_text(source) or "identity-correction-service",
+                    rebuild_graph=False,
                 )
                 participants_by_observation[observation_id] = participants
                 graph_evidence_ids.extend(evidence_ids)
-            if not affected_observation_ids:
-                _replace_graph_projection(conn)
+            # All assignment corrections are already applied. Rebuild only after
+            # every affected Event has retired its previous evidence.
+            _replace_graph_projection(conn)
             validation = _validate_graph_projection(conn)
             if not validation["valid"]:
                 raise RuntimeError(
@@ -9549,6 +9551,8 @@ def _recalculate_observation_evidence(
     observation_id: str,
     operation_id: str,
     source: str,
+    *,
+    rebuild_graph: bool = True,
 ) -> tuple[list[str], list[str]]:
     deactivated_at = utc_now()
     conn.execute(
@@ -9596,12 +9600,13 @@ def _recalculate_observation_evidence(
                 created_operation_id=operation_id,
                 created_at=created_at,
         ))
-    _replace_graph_projection(conn)
-    validation = _validate_graph_projection(conn)
-    if not validation["valid"]:
-        raise RuntimeError(
-            "Graph projection validation failed: " + "; ".join(validation["errors"])
-        )
+    if rebuild_graph:
+        _replace_graph_projection(conn)
+        validation = _validate_graph_projection(conn)
+        if not validation["valid"]:
+            raise RuntimeError(
+                "Graph projection validation failed: " + "; ".join(validation["errors"])
+            )
     return participant_ids, evidence_ids
 
 

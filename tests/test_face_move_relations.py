@@ -265,9 +265,9 @@ def test_multi_event_preview_revision_and_atomic_rollback(setup, monkeypatch):
     real = sqlite_store._recalculate_observation_evidence
     called = []
 
-    def fail_second(conn, oid, op, source):
+    def fail_second(conn, oid, op, source, **options):
         called.append(oid)
-        result = real(conn, oid, op, source)
+        result = real(conn, oid, op, source, **options)
         if len(called) == 2:
             raise RuntimeError("Synthetic second Event failure")
         return result
@@ -284,6 +284,91 @@ def test_multi_event_preview_revision_and_atomic_rollback(setup, monkeypatch):
     moved = service.move_face(embedding, people["C"], "retry-new-id", relation_resolution=resolution)
     assert set(moved["affected_observation_ids"]) == {first, second}
     assert all(effective_relations(store, people, event)["AC"][0] == "INCLUDE" for event in [first, second])
+
+
+
+def test_successive_moves_reconcile_all_events_before_graph_validation(setup, monkeypatch):
+    store, _, _, people = setup
+    first, embedding = finalize_move_event(*setup, ["BA"], {"AB": "INCLUDE"})
+    second, reused = finalize_move_event(*setup, ["B", "A"], {"AB": "INCLUDE"})
+    assert embedding == reused
+    events = {first: "SHARED_FRAME", second: "SAME_ENCOUNTER_ONLY"}
+
+    before, _, _ = snapshot(store)
+    moves = []
+    for source, target in ("BC", "CD"):
+        preview = store.preview_move_face(embedding, people[target])
+        assert {event["observation_id"] for event in preview["affected_events"]} == set(events)
+        assert all(not event["unresolved_pairs"] for event in preview["affected_events"])
+        resolution = supplied(preview, None)
+        operation = f"successive-{source}-{target}"
+        if source == "C":
+            before_failure = snapshot(store)
+            validate = sqlite_store._validate_graph_projection
+
+            def reject_final_projection(conn):
+                assert validate(conn)["valid"]
+                active = conn.execute(
+                    "SELECT source_entity_id, source_person_id, target_person_id FROM relationship_evidence "
+                    "WHERE evidence_type='CO_OBSERVED' AND active=1",
+                ).fetchall()
+                assert {row["source_entity_id"] for row in active} == set(events)
+                assert all({row["source_person_id"], row["target_person_id"]} == {people["A"], people["D"]}
+                           for row in active)
+                return {"valid": False, "errors": ["Synthetic final validation failure"]}
+
+            with monkeypatch.context() as patch:
+                patch.setattr(sqlite_store, "_validate_graph_projection", reject_final_projection)
+                service = IdentityCorrectionService(GlobalIdentityGraphService(store))
+                with pytest.raises(RuntimeError, match="final validation failure"):
+                    service.move_face(embedding, people[target], "successive-failed", relation_resolution=resolution)
+            assert snapshot(store) == before_failure
+            assert store.get_operation("successive-failed")["status"] == "FAILED"
+
+        result = store.move_face(embedding, people[target], operation, relation_resolution=resolution)
+        moves.append((target, operation, resolution, result))
+        assert result["source_person_id"] == people[source]
+        assert result["target_person_id"] == people[target]
+        assert result["raw_owner_person_id"] == people["B"]
+        assert result["graph_evidence_count"] == len(events)
+        assert store.current_embedding_person_ids([embedding]) == {embedding: people[target]}
+        for oid, support in events.items():
+            detail = store.get_encounter_read(oid)
+            assert set(detail["participant_ids"]) == {people["A"], people[target]}
+            assert effective_relations(store, people, oid) == {f"A{target}": ("INCLUDE", support)}
+        assert store.validate_graph_projection()["valid"]
+
+    authority, graph, _ = snapshot(store)
+    for table in ("observation_participants", "observation_face_assignments", "photo_review_faces", "recognition_details"):
+        assert authority[table] == before[table]
+
+    with store._connect() as db:
+        for oid in events:
+            relations = db.execute(
+                "SELECT * FROM encounter_relation_decisions WHERE observation_id=?", (oid,),
+            ).fetchall()
+            evidence = db.execute(
+                "SELECT * FROM relationship_evidence WHERE evidence_type='CO_OBSERVED' AND source_entity_id=?", (oid,),
+            ).fetchall()
+            assert len(relations) == len(evidence) == 3
+            for index, person in enumerate("BCD"):
+                pair = {people["A"], people[person]}
+                relation, = [row for row in relations if {row["first_person_id"], row["second_person_id"]} == pair]
+                proof, = [row for row in evidence if {row["source_person_id"], row["target_person_id"]} == pair]
+                assert relation["active"] == proof["active"] == (person == "D")
+                assert proof["created_operation_id"] == relation["operation_id"]
+                if index:
+                    assert relation["operation_id"] == moves[index - 1][1]
+                if person != "D":
+                    assert proof["deactivated_operation_id"] == moves[index][1]
+
+    before_replay = snapshot(store)
+    for target, operation, resolution, result in moves:
+        assert store.move_face(embedding, people[target], operation, relation_resolution=resolution) == result
+    assert snapshot(store) == before_replay
+    assert not ReadOnlyIntegrityChecker(store.db_path).run().findings
+    store.rebuild_graph_projection("rebuild-after-successive-moves")
+    assert store.get_global_graph_projection() == graph
 
 
 @contextmanager
