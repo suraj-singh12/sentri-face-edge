@@ -496,6 +496,10 @@ def test_failed_attach_media_keeps_retry_and_cancel_until_cancelled(served_app):
     chooser.value.set_files(str(upload))
     expect(page.get_by_text("This image is Reference Only biometric material").first).to_be_visible()
     page.get_by_role("tab", name="Review photos", exact=True).click()
+    session_id = server.engine.store.list_init_sessions()[0].session_id
+    queue = server.engine.get_init_session_queue(session_id)
+    assert queue["media"] == []
+    assert queue["attachment"]["recovery_state"] == "preparation_failed"
     for attempt in range(2):
         expect(page.get_by_text("Attach Media draft")).to_be_visible()
         with page.expect_response(lambda response: "/api/queue-scan" in response.url) as retry:

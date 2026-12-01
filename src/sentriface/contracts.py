@@ -725,8 +725,11 @@ class IdentityStore(Protocol):
     def list_init_sessions(self) -> list[InitSession]:
         """List durable initialization sessions."""
 
-    def delete_init_session(self, session_id: str) -> None:
-        """Delete an initialization session and its review records."""
+    def get_init_session_queue(self, session_id: str, *, scanning: bool) -> tuple[dict, str]:
+        """Read a selected queue and its attachment recovery state in one snapshot."""
+
+    def delete_init_session(self, session_id: str, *, dismiss_attachment: bool = False) -> None:
+        """Remove staging, with a recovery-state precondition for attachment dismissal."""
 
     def list_init_groups(self, session_id: str) -> list[InitGroup]:
         """List grouped faces in an initialization session."""

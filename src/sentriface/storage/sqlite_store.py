@@ -7146,6 +7146,7 @@ class SQLiteIdentityStore:
             "SELECT source_image AS path FROM pending_additions WHERE source_image IS NOT NULL",
             "SELECT crop_path AS path FROM pending_additions WHERE crop_path IS NOT NULL",
             "SELECT source_path AS path FROM init_sessions WHERE source_path IS NOT NULL",
+            "SELECT media_path AS path FROM init_session_media",
             "SELECT source_image AS path FROM init_faces WHERE source_image IS NOT NULL",
             "SELECT crop_path AS path FROM init_faces WHERE crop_path IS NOT NULL",
         )
@@ -7440,35 +7441,60 @@ class SQLiteIdentityStore:
         with self._connect() as conn:
             if conn.execute("SELECT 1 FROM init_sessions WHERE session_id = ?", (session_id,)).fetchone() is None:
                 raise KeyError(f"Unknown init session: {session_id}")
-            media = []
-            for row in conn.execute(
-                    "SELECT media_id, media_path, excluded FROM init_session_media "
-                    "WHERE session_id = ? ORDER BY created_at, media_id",
-                    (session_id,),
-                ):
-                previous = conn.execute(
-                    "SELECT o.observation_id, o.observed_at, o.context FROM observation_media om "
-                    "JOIN effective_observations o ON o.observation_id = om.observation_id "
-                    "WHERE (om.media_id = ? OR om.media_path = ?) AND o.status = 'FINALIZED' "
-                    "ORDER BY o.finalized_at LIMIT 1",
-                    (row["media_id"], row["media_path"]),
-                ).fetchone()
-                context = json.loads(previous["context"] or "{}") if previous else {}
-                media.append({
-                    "media_id": str(row["media_id"]), "media_path": str(row["media_path"]),
-                    "excluded": bool(row["excluded"]),
-                    "face_count": conn.execute(
-                        "SELECT COUNT(*) FROM init_faces WHERE session_id = ? AND source_image = ?",
-                        (session_id, row["media_path"]),
-                    ).fetchone()[0],
-                    "finalized_encounter": {
-                        "observation_id": str(previous["observation_id"]),
-                        "observed_at": previous["observed_at"],
-                        "occasion": context.get("occasion"),
-                        "event_time": _world_event_time(previous["observed_at"], context),
-                    } if previous else None,
-                })
-            return media
+            return self._init_session_media(conn, session_id)
+
+    def get_init_session_queue(self, session_id: str, *, scanning: bool) -> tuple[dict, str]:
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            session = conn.execute("SELECT * FROM init_sessions WHERE session_id = ?", (session_id,)).fetchone()
+            if session is None:
+                raise KeyError(f"Unknown init session: {session_id}")
+            media = self._init_session_media(conn, session_id)
+            reviews = _list_init_session_encounter_reviews(conn, session_id)
+            attachment = None
+            if session["target_observation_id"] and session["status"] != "closed":
+                state = _attachment_recovery_state(session, media, reviews, scanning=scanning)
+                attachment = {
+                    "observation_id": session["target_observation_id"],
+                    "expected_revision": session["expected_encounter_revision"],
+                    "processing_failed": state == "preparation_failed",
+                    "source_path": session["source_path"],
+                    "recovery_state": state,
+                }
+            queue = {"session_id": session_id, "media": media, "reviews": reviews, "attachment": attachment}
+            return queue, session["source_path"]
+
+    @staticmethod
+    def _init_session_media(conn, session_id: str) -> list[dict]:
+        media = []
+        for row in conn.execute(
+                "SELECT media_id, media_path, excluded FROM init_session_media "
+                "WHERE session_id = ? ORDER BY created_at, media_id",
+                (session_id,),
+            ):
+            previous = conn.execute(
+                "SELECT o.observation_id, o.observed_at, o.context FROM observation_media om "
+                "JOIN effective_observations o ON o.observation_id = om.observation_id "
+                "WHERE (om.media_id = ? OR om.media_path = ?) AND o.status = 'FINALIZED' "
+                "ORDER BY o.finalized_at LIMIT 1",
+                (row["media_id"], row["media_path"]),
+            ).fetchone()
+            context = json.loads(previous["context"] or "{}") if previous else {}
+            media.append({
+                "media_id": str(row["media_id"]), "media_path": str(row["media_path"]),
+                "excluded": bool(row["excluded"]),
+                "face_count": conn.execute(
+                    "SELECT COUNT(*) FROM init_faces WHERE session_id = ? AND source_image = ?",
+                    (session_id, row["media_path"]),
+                ).fetchone()[0],
+                "finalized_encounter": {
+                    "observation_id": str(previous["observation_id"]),
+                    "observed_at": previous["observed_at"],
+                    "occasion": context.get("occasion"),
+                    "event_time": _world_event_time(previous["observed_at"], context),
+                } if previous else None,
+            })
+        return media
 
     def set_init_media_excluded(self, session_id: str, media_id: str, excluded: bool) -> None:
         """Selection only: never remove managed media or historical authority."""
@@ -7535,8 +7561,17 @@ class SQLiteIdentityStore:
             for row in rows
         ]
 
-    def delete_init_session(self, session_id: str) -> None:
+    def delete_init_session(self, session_id: str, *, dismiss_attachment: bool = False) -> None:
         with self._connect() as conn:
+            if dismiss_attachment:
+                conn.execute("BEGIN IMMEDIATE")
+                session = conn.execute("SELECT * FROM init_sessions WHERE session_id = ?", (session_id,)).fetchone()
+                if session is None:
+                    raise KeyError(f"Unknown init session: {session_id}")
+                media = self._init_session_media(conn, session_id)
+                reviews = _list_init_session_encounter_reviews(conn, session_id)
+                if _attachment_recovery_state(session, media, reviews, scanning=False) != "already_attached":
+                    raise ValueError("This draft no longer qualifies for dismissal. Refresh Review Photos.")
             reviews = conn.execute(
                 "SELECT review_id, status FROM photo_reviews WHERE session_id = ?",
                 (session_id,),
@@ -8320,6 +8355,28 @@ def _encounter_review_read(conn: sqlite3.Connection, review_id: str) -> dict:
             if row["status"] == "IN_PROGRESS" and row["review_phase"] == "RELATIONS" else [],
         "relations": relations,
     }
+
+
+def _attachment_recovery_state(session: sqlite3.Row, media: list[dict], reviews: list[dict], *, scanning: bool) -> str:
+    target = session["target_observation_id"]
+    if not target or session["status"] == "closed":
+        return "unknown"
+    if scanning:
+        return "scanning"
+    if any(review["status"] == "IN_PROGRESS" for review in reviews):
+        return "active_review"
+    if session["status"] == "processing_failed":
+        return "preparation_failed"
+    if reviews or not media:
+        return "unknown"
+    selected = [item for item in media if not item["excluded"]]
+    if any(not item["finalized_encounter"] for item in selected):
+        return "retryable"
+    if any(item["finalized_encounter"]["observation_id"] != target for item in selected):
+        return "other_event"
+    if len(selected) != len(media):
+        return "excluded"
+    return "already_attached"
 
 
 def _list_init_session_encounter_reviews(conn: sqlite3.Connection, session_id: str) -> list[dict]:

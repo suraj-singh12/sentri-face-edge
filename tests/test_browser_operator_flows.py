@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from test_browser_smoke import PASSWORD, _field, _image, _location, _sign_up, _watch_for_window_block, expect
+from test_browser_smoke import PASSWORD, _field, _image, _location, _sign_up, _watch_for_window_block, expect, served_app
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("SENTRIFACE_BROWSER_SMOKE"),
@@ -454,3 +454,224 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
     for label in ("First occurrence", "Last occurrence", "Latest shared Event"):
         value = _row_value(page, label)
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", value), (label, value)
+
+
+def _attach_file(page, *paths):
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Attach Media", exact=True).click()
+    chooser.value.set_files([str(path) for path in paths])
+
+
+def _prepare_attachment_for_completion(page):
+    page.get_by_text(re.compile("^Attaching media to Attachment regression")).wait_for()
+    page.get_by_role("button", name="Review", exact=True).click()
+    _new_person_form(page, "Attachment Beta")
+    expect(page.get_by_text(re.compile("^1 of 1 faces resolved"))).to_be_visible()
+    page.get_by_role("button", name="Continue to Relations").click()
+    page.get_by_role("button", name="Include", exact=True).click()
+
+
+def _attachment_authority(store, event_id):
+    from hashlib import sha256
+
+    event = store.get_encounter_read(event_id)
+    files = [
+        (row.media_id, sha256(Path(row.media_path).read_bytes()).hexdigest())
+        for row in store.list_observation_media(event_id)
+    ]
+    sightings = {pid: len(store.list_person_sightings(pid)) for pid in event["participant_ids"]}
+    with store._connect() as conn:
+        counts = [conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in (
+            "observations", "observation_face_assignments", "persons", "recognition_details",
+            "relationship_evidence", "graph_connections", "operation_journal", "operation_journal_status_history",
+        )]
+    return event, files, sightings, counts
+
+
+@pytest.mark.parametrize("variant", ["clean", "lost_response", "lost_response_reload", "older_draft"])
+def test_attachment_completion_recovers_only_the_selected_session(served_app, variant):
+    from sentriface.api_server import create_server
+
+    page, errors, tmp, server = served_app
+    store = server.engine.store
+    occasion = "Attachment regression"
+    _sign_up(page)
+    _enroll_from_photo(page, tmp, "Attachment Alpha", occasion, 110)
+    event_id = store.query_encounters(search=occasion)["events"][0]["observation_id"]
+    after_original = _attachment_authority(store, event_id)
+    photo = _image(tmp / "attachment-regression.png", 112)
+    panel = page.get_by_role("heading", name="Attach Media draft")
+    dismiss = page.get_by_role("button", name="Dismiss draft", exact=True)
+    older_id = ordinary_id = None
+    older_draft = variant == "older_draft"
+
+    if older_draft:
+        _tab(page, "Review photos")
+        with page.expect_response(lambda response: response.url.endswith("/api/queue-scan")) as ordinary:
+            page.locator("input[type=file][multiple]:not([webkitdirectory])").first.set_input_files(
+                str(_image(tmp / "attachment-unrelated.png", 114)),
+            )
+        ordinary_id = ordinary.value.json()["session_id"]
+        _open_event(page, occasion)
+        page.route("**/api/encounter-attach-media", lambda route: route.abort("failed"), times=1)
+        with page.expect_response(lambda response: response.url.endswith("/api/queue-scan")) as scanned:
+            _attach_file(page, photo)
+        older_id = scanned.value.json()["session_id"]
+        expect(page.get_by_text("Failed to fetch").first).to_be_visible()
+        _tab(page, "Review photos")
+        expect(page.get_by_role("button", name="Retry Attach Media")).to_be_visible()
+
+    _open_event(page, occasion)
+    _attach_file(page, photo)
+    _prepare_attachment_for_completion(page)
+    assert _attachment_authority(store, event_id) == after_original
+
+    completion = page.get_by_role("button", name="Complete Review")
+    first_reply = {}
+    if variant.startswith("lost_response"):
+        def lose_reply(route):
+            actual = route.fetch()
+            first_reply.update(operation=route.request.post_data_json, result=actual.json()["result"])
+            assert actual.status == 200
+            route.abort("failed")
+
+        page.route("**/api/queue-encounter-complete", lose_reply, times=1)
+        completion.click()
+        expect(page.get_by_text("Failed to fetch").first).to_be_visible()
+
+    if variant == "lost_response_reload":
+        with page.expect_request(lambda req: req.url.endswith("/api/queue-sessions")) as queue_read:
+            page.reload()
+            _tab(page, "Review photos")
+        expect(panel).to_have_count(0)
+        expect(completion).to_have_count(0)
+        headers = queue_read.value.all_headers()
+        auth_headers = {k: v for k, v in headers.items() if k.startswith("x-sentriface-")}
+        url = page.url.rstrip("/") + "/api/queue-encounter-complete"
+        response = page.request.post(url, data=first_reply["operation"], headers=auth_headers)
+        rejected = page.request.post(url, data={**first_reply["operation"], "operation_id": "new-completion"},
+                                     headers=auth_headers)
+        assert rejected.status == 400
+    else:
+        with page.expect_response(lambda response: response.url.endswith("/api/queue-encounter-complete")) as completed:
+            completion.click()
+        response = completed.value
+        expect(page.get_by_text("Media attached to the existing Event")).to_be_visible()
+        if first_reply:
+            assert response.request.post_data_json == first_reply["operation"]
+    assert response.status == 200
+    result = response.json()["result"]
+    assert result["observation_id"] == event_id
+    if first_reply:
+        assert result == first_reply["result"]
+    session_id = response.json()["review"]["session_id"]
+    assert store.get_init_session(session_id).status == "closed"
+    assert store.list_init_session_media(session_id) == []
+    after_attachment = _attachment_authority(store, event_id)
+    assert len(after_attachment[1]) == 2
+    assert sorted(after_attachment[2].values()) == [1, 1]
+    assert [after - before for before, after in zip(after_original[3], after_attachment[3])] == [0, 1, 1, 1, 1, 1, 1, 2]
+
+    if older_draft:
+        expect(page.get_by_text(re.compile("^These photos are already attached to the selected Event"))).to_be_visible()
+        expect(dismiss).to_be_visible()
+    else:
+        expect(panel).to_have_count(0)
+    _tab(page, "People")
+    _tab(page, "Review photos")
+    expect(panel).to_have_count(int(older_draft))
+    page.reload()
+    _tab(page, "Review photos")
+    expect(panel).to_have_count(int(older_draft))
+    if not older_draft:
+        assert _api(page, "/api/queue-sessions")["body"]["sessions"] == []
+        assert not errors
+        if variant != "clean":
+            return
+
+    data_dir, port = server.engine.config.data_dir, server.server_port
+    server.shutdown()
+    server.server_close()
+    restarted = create_server(port=port, data_dir=data_dir, runtime="dev")
+    thread = threading.Thread(target=restarted.serve_forever, daemon=True)
+    thread.start()
+    try:
+        page.reload()
+        _sign_in(page, "smoke-owner", PASSWORD)
+        _tab(page, "Review photos")
+        if not older_draft:
+            expect(panel).to_have_count(0)
+            assert _api(page, "/api/queue-sessions")["body"]["sessions"] == []
+            assert _attachment_authority(restarted.engine.store, event_id) == after_attachment
+            return
+        expect(dismiss).to_be_visible()
+        expect(page.get_by_role("button", name="Retry Attach Media")).to_have_count(0)
+        expect(page.get_by_role("button", name="Cancel Attach Media")).to_have_count(0)
+        snapshot = _api(page, f"/api/queue-encounters?session_id={older_id}")["body"]
+        assert snapshot["session_id"] == older_id
+        assert snapshot["attachment"]["recovery_state"] == "already_attached"
+        assert snapshot["reviews"] == []
+        dismiss.click()
+        dialog = page.get_by_role("dialog", name="Dismiss this attachment draft?")
+        dialog.get_by_role("button", name="Keep draft").click()
+        expect(dismiss).to_be_visible()
+        dismiss.click()
+        with page.expect_response(lambda res: res.request.method == "DELETE" and "/api/queue-session?" in res.url) as deleted:
+            dialog.get_by_role("button", name="Dismiss draft").click()
+        assert deleted.value.json() == {"deleted": True, "session_id": older_id}
+        assert "dismiss_attachment=true" in deleted.value.url
+        expect(panel).to_have_count(0)
+        assert [s.session_id for s in restarted.engine.store.list_init_sessions()] == [ordinary_id]
+        assert restarted.engine.store.list_init_session_media(ordinary_id)
+        assert _attachment_authority(restarted.engine.store, event_id) == after_attachment
+        assert not errors
+    finally:
+        restarted.shutdown()
+        restarted.server_close()
+        thread.join(timeout=10)
+
+
+def test_mixed_attachment_retries_only_eligible_photos_after_revision_change(served_app):
+    page, errors, tmp, server = served_app
+    store = server.engine.store
+    occasion = "Attachment regression"
+    _sign_up(page)
+    _enroll_from_photo(page, tmp, "Attachment Alpha", occasion, 110)
+    event_id = store.query_encounters(search=occasion)["events"][0]["observation_id"]
+    original = store.get_encounter_read(event_id)
+    photo = _image(tmp / "attachment-regression.png", 112)
+    remaining = _image(tmp / "attachment-pending.png", 115)
+    _open_event(page, occasion)
+
+    def correct_before_planning(route):
+        store.correct_encounter(event_id, "attachment-browser-correction", expected_revision=original["revision"],
+                                event_details={"place_seen": "Revised synthetic site"})
+        route.continue_()
+
+    page.route("**/api/encounter-attach-media", correct_before_planning, times=1)
+    with page.expect_response(lambda response: response.url.endswith("/api/encounter-attach-media")) as stale:
+        _attach_file(page, photo, remaining)
+    assert stale.value.status == 400
+    older_id = stale.value.request.post_data_json["session_id"]
+    expect(page.get_by_text("Event changed; reload it before correcting or attaching media").first).to_be_visible()
+    _tab(page, "Review photos")
+    expect(page.get_by_role("button", name="Retry Attach Media")).to_be_visible()
+
+    page.reload()
+    _open_event(page, occasion)
+    _attach_file(page, photo)
+    _prepare_attachment_for_completion(page)
+    page.get_by_role("button", name="Complete Review").click()
+    expect(page.get_by_text("Media attached to the existing Event")).to_be_visible()
+    after = _attachment_authority(store, event_id)
+    with page.expect_response(lambda response: response.url.endswith("/api/encounter-attach-media")) as retried:
+        page.get_by_role("button", name="Retry Attach Media").click()
+    assert retried.value.status == 200
+    body = retried.value.request.post_data_json
+    assert body["session_id"] == older_id
+    assert body["expected_revision"] == after[0]["revision"]
+    assert len(body["media_ids"]) == 1
+    assert body["media_ids"][0] not in {media_id for media_id, _ in after[1]}
+    expect(page.get_by_text(re.compile("^Attaching media to Attachment regression"))).to_be_visible()
+    assert _attachment_authority(store, event_id) == after
+    assert not errors
