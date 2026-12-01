@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Card, Group, Image, NumberInput, Paper, Select, SimpleGrid, Stack, Text, TextInput, Textarea, ThemeIcon } from "@mantine/core";
+import { Button, Card, Group, Image, Paper, Select, SimpleGrid, Stack, Text, TextInput, Textarea, ThemeIcon } from "@mantine/core";
 import {
   IconCalendar,
   IconCheck,
@@ -7,7 +7,6 @@ import {
   IconMapPin,
   IconRefresh,
   IconUser,
-  IconUsers,
 } from "@tabler/icons-react";
 
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
@@ -17,7 +16,6 @@ import { eventContextLabel, mediaUrl, requiredFieldErrors } from "../utils.js";
 export function followupErrors(values) {
   return requiredFieldErrors(values, [
     ...(values?.action === "new" ? [["rank", "Rank"], ["name", "Name"], ["country", "Country"], ["importance", "Tag"]] : []),
-    ["individualCount", "Number of individuals"],
   ]);
 }
 
@@ -44,13 +42,12 @@ export function RecognitionFollowupForm({ values, people = [], confirmed, onChan
     <form onSubmit={submit} noValidate>
       <Stack gap="xs">
         <Text fw={800}>{isNew ? "Add New Person Details" : "Existing Person Sighting"}</Text>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" verticalSpacing="xs">
-          {isNew && <TextInput required label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} />}
-          {isNew && <TextInput required label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)} />}
-          {isNew && <CountrySelect error={errors.country} value={values.country} onChange={(value) => onChange("country", value)} />}
-          {isNew && <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance} onChange={(value) => onChange("importance", value)} />}
-          <NumberInput required min={0} step={1} label="With how many individuals" error={errors.individualCount} leftSection={<IconUsers size={18} />} placeholder="Select count" value={values.individualCount} onChange={(value) => onChange("individualCount", value)} />
-        </SimpleGrid>
+        {isNew && <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" verticalSpacing="xs">
+          <TextInput required label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} />
+          <TextInput required label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)} />
+          <CountrySelect error={errors.country} value={values.country} onChange={(value) => onChange("country", value)} />
+          <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance} onChange={(value) => onChange("importance", value)} />
+        </SimpleGrid>}
         <Paper withBorder p="xs"><Text size="sm" fw={700}>Inherited Event</Text><Text size="sm">{values.eventOccasion || "Occasion unknown"} · {values.date || "Date unknown"} · {values.timePrecision === "unknown" ? "Time unknown" : `${values.time || ""}${values.endTime ? `–${values.endTime}` : ""}${values.timePrecision === "approximate" ? " (approximate)" : ""}`} · {values.placeSeen || "Location unknown"} · {eventContextLabel(values.eventContext)} context</Text></Paper>
         <Textarea
           autosize

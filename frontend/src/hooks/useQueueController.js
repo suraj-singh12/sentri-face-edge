@@ -665,7 +665,6 @@ export function useQueueController({
       eventMentionedPersonIds: queueEvent?.eventMentionedPersonIds || [],
       rank: "",
       placeSeen: queueEvent?.placeSeen || "",
-      individualCount: "0",
       eventOccasion: queueEvent?.eventOccasion || "",
       country: "",
       importance: current.action === "new" ? NEW_PERSON_IMPORTANCE_OPTIONS[1] : "",
@@ -686,9 +685,6 @@ export function useQueueController({
     const required = queueFollowup.action === "new" ? [["name", "Name"], ["rank", "Rank"], ["country", "Country"], ["importance", "Tag"]] : [];
     const missing = required.filter(([field]) => !String(queueFollowup[field] || "").trim()).map(([, label]) => label);
     if (missing.length) { showToast(`Required: ${missing.join(", ")}`, "red"); return; }
-    if (queueFollowup.individualCount === "" || !Number.isInteger(Number(queueFollowup.individualCount)) || Number(queueFollowup.individualCount) < 0) {
-      showToast("Required: a non-negative whole individual count", "red"); return;
-    }
     if (queueFollowup.action === "new" && !createAnyway) {
       const duplicateCheck = await apiPost("/api/proof-only-duplicate-check", {
         session_id: queueSelectedGroup.session_id,
@@ -706,7 +702,6 @@ export function useQueueController({
       const detail = {
         rank: queueFollowup.rank, country: queueFollowup.country,
         importance: queueFollowup.importance, added_by: queueFollowup.addedBy,
-        individual_count: Number(queueFollowup.individualCount) || 0,
         proof_only_duplicate_override: createAnyway,
       };
       const payload = await apiPost("/api/queue-encounter-decision", {
@@ -759,7 +754,6 @@ export function useQueueController({
         country: queueFollowup.country,
         importance: queueFollowup.importance,
         place_seen: queueFollowup.placeSeen,
-        individual_count: Number(queueFollowup.individualCount),
         event_occasion: queueFollowup.eventOccasion,
         added_by: queueFollowup.addedBy,
         quality_choices: queueFollowup.poorFaceChoices || {},
@@ -786,7 +780,6 @@ export function useQueueController({
         country: queueFollowup.country,
         importance: queueFollowup.importance,
         place_seen: queueFollowup.placeSeen,
-        individual_count: Number(queueFollowup.individualCount),
         event_occasion: queueFollowup.eventOccasion,
         added_by: queueFollowup.addedBy,
         quality_choices: queueFollowup.poorFaceChoices || {},
@@ -965,7 +958,6 @@ export function useQueueController({
       eventMentionedPersonIds: queueEvent?.eventMentionedPersonIds || [],
       rank: draftMetadata?.rank || "",
       placeSeen: queueEvent?.placeSeen || "",
-      individualCount: "0",
       eventOccasion: queueEvent?.eventOccasion || "",
       country: draftMetadata?.country || "",
       importance: draftMetadata?.importance || (action === "new" ? NEW_PERSON_IMPORTANCE_OPTIONS[1] : ""),
