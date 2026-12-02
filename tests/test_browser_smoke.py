@@ -856,3 +856,16 @@ def test_dialog_preserves_timed_toast_and_restores_toolbar_focus(app):
     expect(toast).to_be_visible()
     expect(toast).to_have_count(0, timeout=7000)
     assert errors == []
+
+
+def test_dismissing_focused_toast_does_not_pause_the_next_message(app):
+    page, errors, _, _ = app
+    _sign_up(page)
+    _clear_toasts(page)
+    _refresh_toast(page)
+    toast = page.locator(TOAST)
+    toast.locator(".mantine-Notification-closeButton").press("Enter")
+    expect(toast).to_have_count(0)
+    _refresh_toast(page)
+    expect(toast).to_have_count(0, timeout=7000)
+    assert errors == []

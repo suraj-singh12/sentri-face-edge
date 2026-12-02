@@ -56,8 +56,7 @@ export function ToastStack() {
   const [saved, setSaved] = useState(() => (typeof window === "undefined" ? null : readSavedToastPosition()));
   const [placement, setPlacement] = useState(null);
   const [drag, setDrag] = useState(null);
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
+  const [interacting, setInteracting] = useState(false);
   const frame = useRef(0);
   const dragRef = useRef(null);
   const placementRef = useRef(null);
@@ -68,6 +67,10 @@ export function ToastStack() {
   const measure = useCallback(() => {
     window.cancelAnimationFrame(frame.current);
     frame.current = window.requestAnimationFrame(() => {
+      // Removing a focused close button does not reliably dispatch blur.
+      // Resample the live stack on DOM changes as well as pointer/focus transitions.
+      const stack = document.querySelector(STACK_SELECTOR);
+      setInteracting(Boolean(stack?.matches(":hover, :focus-within")));
       const next = placeToastStack({
         viewport: { width: window.innerWidth, height: window.innerHeight },
         saved,
@@ -144,7 +147,7 @@ export function ToastStack() {
   }, [saved]);
 
   const current = placement && drag ? { ...placement, ...drag } : placement;
-  const context = { moved: Boolean(saved) && !placement?.dialog, paused: hovered || focused || Boolean(placement?.dialog), reset };
+  const context = { moved: Boolean(saved) && !placement?.dialog, paused: interacting || Boolean(placement?.dialog), reset };
   return (
     <ToastPositionContext.Provider value={context}>
       <Notifications
@@ -152,10 +155,10 @@ export function ToastStack() {
         zIndex={TOAST_Z_INDEX}
         autoClose={false}
         inert={placement?.dialog || undefined}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        onFocusCapture={() => setFocused(true)}
-        onBlurCapture={(event) => setFocused(event.currentTarget.contains(event.relatedTarget))}
+        onMouseEnter={measure}
+        onMouseLeave={measure}
+        onFocusCapture={measure}
+        onBlurCapture={measure}
         allowDragDismiss={false}
         className="sentriface-toast-stack"
         data-dragging={drag ? "true" : undefined}
