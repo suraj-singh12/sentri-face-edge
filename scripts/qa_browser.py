@@ -59,7 +59,7 @@ def create_person(page, truth):
     dialog = page.get_by_role('dialog', name='Add person without a photograph')
     for label, value in [('Rank', 'QA fixture'), ('Name', truth['actor']), ('Date', truth['date']),
                          ('Time', '12:00'), ('Place Seen', truth['location']),
-                         ('With how many individuals', '0'), ('Event/Occasion', 'QA identity record'), ('Added by', 'QA operator')]:
+                         ('Event/Occasion', 'QA identity record'), ('Added by', 'QA operator')]:
         field(dialog, label).fill(value)
     select(page, 'Country', 'United States')
     result = action(page, '/api/person-create', lambda: dialog.get_by_role('button', name='Create person', exact=True).click())
@@ -114,7 +114,6 @@ def recognize_and_finalize(page, context, root, row, truth, person_id, report):
     # Proposals, metadata and Reference Only must not create a durable occurrence.
     assert_expected({'events': []}, get(context, '/api/encounters'), 'before_confirmation')
     page.locator('.recognize-action--accept').click()
-    field(page, 'With how many individuals').fill('0')
     decision = action(page, '/api/photo-review-decision', lambda: page.get_by_role('button', name='Confirm', exact=True).click())
     assert_expected([{'decision': 'ACCEPT_EXISTING_PERSON', 'person_id': person_id}], decision['faces'], 'operator.faces')
     assert_expected({'events': []}, get(context, '/api/encounters'), 'before_finalization')

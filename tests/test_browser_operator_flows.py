@@ -146,7 +146,6 @@ def _new_person_form(page, name):
     page.get_by_role("option", name="India", exact=True).click()
     _field(page, "Tag").click()
     page.get_by_role("option").first.click()
-    _field(page, "With how many individuals").fill("1")
     page.get_by_role("button", name="Confirm", exact=True).click()
 
 
