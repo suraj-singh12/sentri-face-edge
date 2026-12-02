@@ -7,6 +7,8 @@
 
 ## Identification and review (#6 M3)
 
+All three Event review flows allow Back to faces before completion. The face editor opens the staged decision. Cancel returns to that decision. Save applies one revision-checked replacement. Changing the Person requires a fresh review of the Sighting Note and mentions. Relationships affected by that change require confirmation again. Relationship and finish screens pair the source photograph with the participant portraits, Event details and pair decisions. The default notification stack occupies a separate strip below the review while messages are visible.
+
 Browse People on Check a photo results opens an inspection-only profile picker. Event registration reuses the Event review identity, pair decisions and completion transaction. Check and finish shows the staged details for one Event, including accepted and excluded faces, People and relationship decisions. A review with no applicable pairs goes directly to this summary.
 
 Check a photo shows the selected face, possible identities and quality before Event entry. Save as an Event opens the existing Event form. Review photos presents grouping, Event details, face decisions, Relationships and completion. Attach Media enters the same review at face decisions and retains its targeted recovery actions. Browser modification dates are informational. Reopened batches show dates as unavailable once the browser files are gone.

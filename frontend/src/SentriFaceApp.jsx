@@ -233,6 +233,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onEventConfirm={guarded(actions.confirmRecognitionEvent)}
             onReviewIdentities={guarded(actions.reviewRecognitionIdentities)}
             onReopenIdentities={guarded(actions.reopenRecognitionIdentities)}
+            onEditFace={actions.editRecognitionFace}
             onDecideRelation={actions.decideRecognitionRelation}
             onRecognizeFile={guarded(actions.recognizeLoadedImage)}
             onLoadAnother={() => refs.recognizeFileRef.current?.click()}
@@ -294,6 +295,9 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onMediaExcluded={guarded(actions.setQueueMediaExcluded)}
             onCompleteIdentities={guarded(actions.completeQueueIdentities)}
             onDecideRelation={actions.decideQueueRelation}
+            onReopenIdentities={actions.reopenQueueIdentities}
+            onEditFace={actions.editQueueFace}
+            onOpenEvent={guarded(async id => { await actions.loadEncounterDetail(id); actions.setActiveView("encounters"); })}
             onCompleteEncounter={guarded(actions.completeQueueEncounter)}
             onDiscardEncounter={guarded(actions.discardQueueEncounter)}
             onFiles={guarded((files) => actions.scanQueueFiles(Array.from(files || [])))}

@@ -2320,6 +2320,13 @@ class SQLiteIdentityStore:
             if (not rows and not review["target_observation_id"]) or any(row["decision"] in (None, "SKIP") for row in rows):
                 raise ValueError("Every detected face needs a final identity decision")
             candidates = _review_relation_candidates(conn, review_id)
+            valid = {(p["first_ref"], p["second_ref"], p["support"]) for p in candidates}
+            for old in conn.execute(
+                "SELECT decision_id, first_ref, second_ref, support FROM encounter_relation_decisions "
+                "WHERE review_id=? AND active=1 AND observation_id IS NULL", (review_id,),
+            ).fetchall():
+                if (old["first_ref"], old["second_ref"], old["support"]) not in valid:
+                    conn.execute("UPDATE encounter_relation_decisions SET active=0 WHERE decision_id=?", (old["decision_id"],))
             conn.execute("UPDATE photo_reviews SET review_phase = 'RELATIONS' WHERE review_id = ?", (review_id,))
             result = _encounter_review_read(conn, review_id)
             result["relation_candidates"] = candidates
@@ -2338,6 +2345,102 @@ class SQLiteIdentityStore:
                 raise ValueError("Only an active Check a photo relationship review can be reopened")
             conn.execute("UPDATE encounter_relation_decisions SET active=0 WHERE review_id=? AND observation_id IS NULL", (review_id,))
             return _encounter_review_read(conn, review_id)
+
+    @staticmethod
+    def _editable_event_review(conn, review_id, session_id, revision, phase):
+        row = conn.execute("SELECT * FROM photo_reviews WHERE review_id=?", (review_id,)).fetchone()
+        if (row is None or row["session_id"] != session_id or row["review_phase"] != phase
+                or row["status"] != "IN_PROGRESS" or row["source"] != ("queue" if session_id else "check-photo")):
+            raise ValueError("Only the active Event review can be edited")
+        review = _encounter_review_read(conn, review_id)
+        if revision != review["revision"]:
+            raise ValueError("This review changed. Reload the draft before editing.")
+        if row["target_observation_id"]:
+            _require_encounter_revision(conn, row["target_observation_id"], row["expected_encounter_revision"])
+        return review
+
+    def reopen_event_faces(self, review_id, session_id, revision):
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            self._editable_event_review(conn, review_id, session_id, revision, "RELATIONS")
+            conn.execute("UPDATE photo_reviews SET review_phase='IDENTITIES' WHERE review_id=?", (review_id,))
+            return _encounter_review_read(conn, review_id)
+
+    def revise_event_face(self, review_id, session_id, revision, face_id, edit, *, duplicate_threshold):
+        """Replace one staged decision using the same writer, under the snapshot shown to the operator."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            review = self._editable_event_review(conn, review_id, session_id, revision, "IDENTITIES")
+            face = next((f for f in review["faces"] if f["face_id"] == face_id), None)
+            if not face or face["decision"] not in {"ACCEPT_EXISTING_PERSON", "ACCEPT_NEW_PERSON", "EXCLUDE"}:
+                raise ValueError("Select a decided face in this Event")
+            choice = str(edit.get("choice") or "")
+            old_ref = _review_identity_ref(conn, face) or "exclude"
+            if old_ref != choice and edit.get("identity_confirmed") is not True:
+                raise ValueError("Review the new identity and its sighting information first")
+            values = {}
+            metadata = {}
+            if choice == "exclude":
+                decision = "EXCLUDE"
+            elif choice.startswith("person:"):
+                decision = "ACCEPT_EXISTING_PERSON"
+                pid = _require_active_review_person(conn, choice[7:])
+                person = conn.execute("SELECT name, metadata FROM persons WHERE person_id=?", (pid,)).fetchone()
+                name, metadata = person["name"], json.loads(person["metadata"] or "{}")
+                values["person_id"] = pid
+            elif choice == "new" or choice.startswith("draft:"):
+                decision = "ACCEPT_NEW_PERSON"
+                key = choice[6:] if choice.startswith("draft:") else str(uuid.uuid4())
+                linked = [f for f in review["faces"] if f["decision"] == decision and f["new_person_key"] == key]
+                if choice != "new" and not linked:
+                    raise ValueError("This draft Person is no longer in the review")
+                if any(f["face_id"] != face_id for f in linked):
+                    other = next(f for f in linked if f["face_id"] != face_id)
+                    name, metadata = other["new_person_name"], other["new_person_metadata"]
+                else:
+                    name = str(edit.get("name") or "").strip()
+                    metadata = dict(face["new_person_metadata"]) if old_ref == choice else {}
+                    for field in ("rank", "country", "importance", "added_by"):
+                        metadata[field] = str(edit.get(field) or "").strip()
+                    if not all([name, metadata["rank"], metadata["country"], metadata["importance"]]):
+                        raise ValueError("Name, rank, country and tag are required")
+                values.update(new_person_key=key, new_person_name=name, new_person_metadata=metadata)
+            else:
+                raise ValueError("Choose an identity or exclude this face")
+            if decision != "EXCLUDE":
+                detail = dict(face["recognition_detail"])
+                if old_ref != choice:
+                    detail = {field: detail[field] for field in ("image_id", "image_path") if field in detail}
+                    detail.update(review["event_details"], image_path=face["source_image"],
+                                  decision="new" if decision == "ACCEPT_NEW_PERSON" else "existing")
+                if old_ref != choice or decision == "ACCEPT_NEW_PERSON":
+                    detail["name"] = name
+                    for field in ("rank", "country", "importance", "added_by"):
+                        detail[field] = metadata.get(field, "")
+                quality = edit.get("quality", face["recognition_detail"].get("embedding_state"))
+                detail["embedding_state"] = _review_face_recognition_state(face, {"embedding_state": quality})
+                if decision == "ACCEPT_NEW_PERSON" and not detail.get("proof_only_duplicate_override"):
+                    row = conn.execute("SELECT staged_face_type, staged_face_id FROM photo_review_faces "
+                                       "WHERE review_id=? AND face_id=?", (review_id, face_id)).fetchone()
+                    staged = _staged_review_face_row(conn, row["staged_face_type"], row["staged_face_id"])
+                    hints = _proof_only_duplicate_matches(conn, [_unpack_embedding(staged["vector"])],
+                        duplicate_threshold, review_id=review_id, excluded_draft_key=key)
+                    if hints and edit.get("create_anyway") is not True:
+                        return {"duplicate_candidates": hints}
+                    detail["proof_only_duplicate_override"] = bool(hints)
+                same_identity = old_ref == choice
+                values.update(
+                    notes=edit.get("notes", face["notes"] if same_identity else ""),
+                    mentioned_person_ids=edit.get("mentions", face["mentioned_person_ids"] if same_identity else []),
+                    recognition_detail=detail,
+                )
+            self.set_photo_review_face_decision(review_id, face_id, decision, **values,
+                proof_only_duplicate_threshold=duplicate_threshold, _conn=conn)
+            if old_ref != choice:
+                conn.execute("UPDATE encounter_relation_decisions SET active=0 WHERE review_id=? "
+                             "AND observation_id IS NULL AND (first_ref IN (?,?) OR second_ref IN (?,?))",
+                             (review_id, old_ref, choice, old_ref, choice))
+            return {"review": _encounter_review_read(conn, review_id)}
 
     def set_encounter_relation_decision(
         self, review_id: str, first_ref: str, second_ref: str, disposition: str,
@@ -8431,16 +8534,21 @@ def _encounter_review_read(conn: sqlite3.Connection, review_id: str) -> dict:
             "notes": str(item["notes"] or ""),
             "mentioned_person_ids": json.loads(item["mentioned_person_ids"] or "[]"),
             "recognition_detail": json.loads(item["recognition_detail"] or "{}"),
-            "quality_status": item["quality_status"],
+            "quality_status": item["quality_status"], "crop_path": item["crop_path"],
+            "skipped": item["group_status"] == "skipped" and item["decision"] in (None, "SKIP"),
             "face_erased": item["face_erased_at"] is not None,
         }
         for item in conn.execute(
-            "SELECT f.*, i.group_id, COALESCE(i.source_image, p.source_image, e.source_image) AS source_image, "
-            "COALESCE(i.quality_status, p.quality_status) AS quality_status, e.erased_at AS face_erased_at "
+            "SELECT f.*, i.group_id, COALESCE(i.source_image, p.source_image, om.media_path, e.source_image) AS source_image, "
+            "COALESCE(i.quality_status, p.quality_status) AS quality_status, e.erased_at AS face_erased_at, "
+            "COALESCE(i.crop_path, p.crop_path, e.crop_path) AS crop_path, g.status AS group_status "
             "FROM photo_review_faces f LEFT JOIN init_faces i "
             "ON f.staged_face_type = 'INIT_FACE' AND i.init_face_id = f.staged_face_id "
+            "LEFT JOIN init_groups g ON g.session_id=i.session_id AND g.group_id=i.group_id "
             "LEFT JOIN pending_additions p ON f.staged_face_type = 'PENDING_ADDITION' AND p.pending_id = f.staged_face_id "
             "LEFT JOIN observation_face_assignments a ON a.review_id = f.review_id AND a.face_id = f.face_id "
+            "LEFT JOIN observation_media om ON om.observation_id=a.observation_id "
+            "AND om.media_id=json_extract(f.recognition_detail, '$.encounter_media_id') "
             "LEFT JOIN embeddings e ON e.embedding_id = a.embedding_id "
             "WHERE f.review_id = ? ORDER BY f.face_id",
             (review_id,),
@@ -8459,7 +8567,7 @@ def _encounter_review_read(conn: sqlite3.Connection, review_id: str) -> dict:
         "event_details_complete": bool(row["event_details_complete"]),
         "event_details": json.loads(row["event_details"] or "{}"),
         "media": media, "faces": faces,
-        "identity_resolved": sum(face["decision"] is not None for face in faces),
+        "identity_resolved": sum(face["decision"] not in (None, "SKIP") for face in faces),
         "identity_total": len(faces),
         "relation_candidates": _review_relation_candidates(conn, review_id)
             if row["status"] == "IN_PROGRESS" and row["review_phase"] == "RELATIONS" else [],

@@ -35,13 +35,14 @@ import {
 import { fileDateHint } from "../fileDates.js";
 import { ReviewSteps } from "../components/ReviewSteps.jsx";
 import { ReviewFinish } from "../components/ReviewFinish.jsx";
+import { ReviewFaces } from "../components/ReviewFaces.jsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx";
 import { RecognitionFollowupForm } from "../components/RecognitionFollowupForm.jsx";
 import { EncounterDetailsModal } from "../components/EncounterDetailsModal.jsx";
 import { useIntentionalFormScroll } from "../hooks/useIntentionalFormScroll.js";
 import { GalleryPanel, PersonName } from "../components/Shared.jsx";
 import { isNewPersonSuggestion, matchDisplay, mediaUrl, qualityColor } from "../utils.js";
-import { browsePeopleCandidates, PROFILE_BROWSE_MODES } from "../utils/profileBrowse.js";
+import { browsePeopleCandidates, inspectionPeople, PROFILE_BROWSE_MODES } from "../utils/profileBrowse.js";
 
 const FACE_COLORS = ["#35d6d0", "#bd83ff", "#f5a623", "#59a7ff", "#f472b6", "#a3e635"];
 
@@ -69,6 +70,7 @@ export function RecognizeView({
   onEventConfirm,
   onReviewIdentities,
   onReopenIdentities,
+  onEditFace,
   onDecideRelation,
   onRecognizeFile,
   onLoadAnother,
@@ -104,7 +106,7 @@ export function RecognizeView({
   const selectedManualMatch = manualMatches[selectedFace?.index] || null;
   const selectedMatch = resolvedRecognitionPerson(recognition?.faceResolutions?.[selectedFace?.index], selectedFace?.matches)
     || selectedManualMatch || selectedFace?.matches?.[0] || null;
-  const selectedAccepted = recognitionAcceptedFaces.includes(selectedFace?.index);
+  const selectedDecided = finalDecision(recognitionFaceDecisions[selectedFace?.index]);
   const reviewFaces = recognition?.faces || [];
   const undecidedCount = reviewFaces.filter((face) => !finalDecision(recognitionFaceDecisions[face.index])).length;
   const completeHint = recognitionReviewReady || !reviewFaces.length ? ""
@@ -292,7 +294,7 @@ export function RecognizeView({
       </section>
     </div>
     <EncounterDetailsModal opened={Boolean(canAdd && savingPhoto)} values={eventDraft} dateHint={fileDateHint([recognition.fileDay])} people={people} onChange={onEventChange} onConfirm={onEventConfirm} onClose={() => setSavingPhoto(false)} />
-    <RecognitionPeoplePicker inspection opened={Boolean(peoplePickerFace)} allPeople={people} mode={peoplePickerMode} onMode={setPeoplePickerMode}
+    <RecognitionPeoplePicker inspection suggestions={selectedFace.matches} opened={Boolean(peoplePickerFace)} allPeople={people} mode={peoplePickerMode} onMode={setPeoplePickerMode}
       query={peopleQuery} onQuery={setPeopleQuery} onClose={() => setPeoplePickerFace(null)}
       onSelect={person => { setPeoplePickerFace(null); onGallery(person.person_id); }} />
   </>;
@@ -330,13 +332,13 @@ export function RecognizeView({
               />}
           {qualityOptions}
           <Group gap="xs">
-            {selectedAccepted && <Button variant="default" onClick={() => onSkip(selectedFace.index)}>Reconsider identity</Button>}
-            {selectedIsKnown && <Button variant="default" onClick={() => requestFaceAction("new", selectedFace.index)} disabled={selectedAccepted}>New Person</Button>}
-            <Button variant="light" onClick={() => onSkip(selectedFace.index)} disabled={selectedAccepted}>
+            <ReviewFaces review={recognition.eventReview} people={people} selectedId={`face-${selectedFace.index}`} onSave={onEditFace} />
+            {selectedIsKnown && <Button variant="default" onClick={() => requestFaceAction("new", selectedFace.index)} disabled={selectedDecided}>New Person</Button>}
+            <Button variant="light" onClick={() => onSkip(selectedFace.index)} disabled={selectedDecided}>
               Skip for now
               <Text component="span" className="review-accessible-detail">Come back to this face later</Text>
             </Button>
-            <Button variant="light" color="red" disabled={selectedAccepted} onClick={() => onDiscard(selectedFace.index)}>Discard Face</Button>
+            <Button variant="light" color="red" disabled={selectedDecided} onClick={() => onDiscard(selectedFace.index)}>Discard Face</Button>
           </Group>
           {completeHint && <Text className="recognize-complete-hint" size="xs" c="dimmed" role="status">{completeHint}</Text>}
           <footer>
@@ -560,15 +562,15 @@ function RecognitionFaceCard({ face, inputSrc, imageSize, selected, accepted, re
         <Box className="recognition-face-details">
           <Group justify="space-between" align="center" gap="xs" wrap="nowrap">
             <Text size="xs" c="dimmed">{best?.staged_new ? "New Person · pending completion" : accepted && !resolved ? "Reloading saved decision" : unknown ? "No person met the recognition threshold." : "Existing person"}</Text>
-            <Button size="compact-xs" variant="subtle" leftSection={<IconUsers size={14} />} disabled={!canAdd || accepted} onClick={onBrowse}>Browse People</Button>
+            <Button size="compact-xs" variant="subtle" leftSection={<IconUsers size={14} />} disabled={!canAdd || finalDecision(reviewDecision)} onClick={onBrowse}>Browse People</Button>
           </Group>
           <Group grow mt="xs">
             {unknown ? (
-              <Button size="xs" variant="light" leftSection={<IconUserPlus size={14} />} disabled={!canAdd || accepted} onClick={onNew}>Create new person</Button>
+              <Button size="xs" variant="light" leftSection={<IconUserPlus size={14} />} disabled={!canAdd || finalDecision(reviewDecision)} onClick={onNew}>Create new person</Button>
             ) : (
               <>
                 <Button size="xs" variant="default" disabled={!best?.person_id} onClick={() => onGallery(best.person_id)}>View profile</Button>
-                <Button className="recognize-action--accept" size="xs" color={face.quality?.status === "bad" ? "orange" : "green"} leftSection={<IconCheck size={14} />} disabled={!canAdd || accepted} onClick={onAccept}>
+                <Button className="recognize-action--accept" size="xs" color={face.quality?.status === "bad" ? "orange" : "green"} leftSection={<IconCheck size={14} />} disabled={!canAdd || finalDecision(reviewDecision)} onClick={onAccept}>
                   {accepted ? "Accepted" : face.quality?.status === "bad" ? "Accept Anyway" : "Accept"}
                 </Button>
               </>
@@ -580,9 +582,9 @@ function RecognitionFaceCard({ face, inputSrc, imageSize, selected, accepted, re
   );
 }
 
-function RecognitionPeoplePicker({ inspection = false, opened, people, allPeople, mode, onMode, loading, query, onQuery, onClose, onNewPerson, onSelect }) {
+function RecognitionPeoplePicker({ inspection = false, suggestions = [], opened, people, allPeople, mode, onMode, loading, query, onQuery, onClose, onNewPerson, onSelect }) {
   const normalizedQuery = query.trim().toLowerCase();
-  const enrolled = inspection ? allPeople.filter(person => person.lifecycle_status === "ACTIVE").sort((a, b) => a.name.localeCompare(b.name)) : people;
+  const enrolled = inspection ? inspectionPeople(allPeople, suggestions) : people;
   const visiblePeople = browsePeopleCandidates(enrolled, allPeople, mode).filter((person) => (
     !normalizedQuery
     || person.name?.toLowerCase().includes(normalizedQuery)

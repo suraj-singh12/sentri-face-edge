@@ -1,9 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { browsePeopleCandidates } from "../src/utils/profileBrowse.js";
+import { browsePeopleCandidates, inspectionPeople } from "../src/utils/profileBrowse.js";
 
 const read = async (path) => readFile(new URL(path, import.meta.url), "utf8");
+
+test("inspection keeps the selected face's suggestions first and includes other active profiles", () => {
+  const people = ["A", "Z", "M", "B"].map(name => ({ name, person_id: name, lifecycle_status: "ACTIVE" }));
+  people.push({ name: "C", person_id: "C", lifecycle_status: "ARCHIVED" });
+  assert.deepEqual(inspectionPeople(people, [{ person_id: "Z" }, { person_id: "M" }]).map(p => p.name),
+    ["Z", "M", "A", "B"]);
+});
 
 test("Browse keeps ranked biometric order, retains manual-only enrolled profiles, and shows actual NO_FACE profiles separately", () => {
   const ranked = [

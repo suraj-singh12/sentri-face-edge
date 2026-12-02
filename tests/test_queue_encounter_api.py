@@ -313,6 +313,8 @@ class QueueEncounterApiTest(unittest.TestCase):
             self.assertEqual(self._request(server, "GET", f"/api/encounter?observation_id={target['observation_id']}")[0], 200)
             self.assertEqual(self._request(server, "GET", f"/api/queue-encounters?session_id={satisfied}")[0], 403)
             self.assertEqual(dismiss(satisfied)[0], 403)
+            for path in ("/api/review-faces-reopen", "/api/review-face-edit"):
+                self.assertEqual(self._request(server, "POST", path, {"review_id": "other"})[0], 403)
             _, token = server.auth.login("queue-operator", "synthetic operator password")
             server._test_admin_cookie = f"{AUTH_COOKIE_NAME}={token}"
 

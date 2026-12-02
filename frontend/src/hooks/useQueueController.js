@@ -93,8 +93,12 @@ export function useQueueController({
     if (generation !== queueLoadGeneration.current || payload.session_id !== sessionId) return payload;
     setQueueEncounterMedia(payload.media || []);
     setQueueEncounterReviews(payload.reviews || []);
+    const faces = (payload.reviews || []).filter(r => r.status !== "CANCELLED").flatMap(r => r.faces);
     setQueueSessions(current => current.map(session => session.session_id === sessionId ? {
       ...session,
+      total_faces: payload.reviews?.length ? faces.length : (payload.media || []).filter(m => !m.excluded && !m.finalized_encounter).reduce((sum, m) => sum + m.face_count, 0),
+      decided_faces: faces.filter(f => f.decision && f.decision !== "SKIP").length,
+      skipped_faces: faces.filter(f => f.skipped).length,
       event_count: payload.reviews?.length || 0,
       finished_events: (payload.reviews || []).filter(review => review.status === "COMPLETED").length,
     } : session));
@@ -767,7 +771,6 @@ export function useQueueController({
       setProofOnlyDuplicateCandidates([]);
       setQueueSelectedFaces([]);
       setQueueAccepted(false);
-      showToast("Identity decision saved to Event draft");
       setQueueSelectedGroup(null);
       selectedGroupIdRef.current = "";
       setQueueSelectedGroupId("");
@@ -924,10 +927,12 @@ export function useQueueController({
       selectedGroupIdRef.current = "";
       setQueueSelectedGroupId("");
       await loadQueueGroups(queueSessionId);
-    } else setQueueGroups(payload.groups);
-    setQueueSessions((current) => current.map((session) => session.session_id === queueSessionId
-      ? queueSessionSummary(session.session_id, payload.groups, session.source_path, session.created_at)
-      : session));
+    } else {
+      setQueueGroups(payload.groups);
+      setQueueSessions((current) => current.map((session) => session.session_id === queueSessionId
+        ? { ...session, ...queueSessionSummary(session.session_id, payload.groups, session.source_path, session.created_at) }
+        : session));
+    }
     setQueueReviewStats((current) => ({ ...current, skippedGroups: 0 }));
     showToast(`${payload.resumed} skipped group${payload.resumed === 1 ? " is" : "s are"} back for review`);
   };
@@ -1078,7 +1083,7 @@ export function useQueueController({
     },
     actions: {
       refreshQueueCount,
-      previewQueueSession: (id) => apiGet(`/api/queue-encounters?session_id=${encodeURIComponent(id)}`, { dedupe: false }),
+      previewQueueSession: (id) => apiGet(`/api/queue-encounters?session_id=${encodeURIComponent(id)}&view=preview`, { dedupe: false }),
       scanQueueFiles,
       retryQueueAttachment: async () => {
         if (queueAttachment?.session_id !== queueSessionId
@@ -1118,10 +1123,22 @@ export function useQueueController({
       setQueueMediaExcluded: async (mediaId, excluded) => {
         const payload = await apiPost("/api/queue-media-selection", { session_id: queueSessionId, media_id: mediaId, excluded });
         setQueueEncounterMedia(payload.media || []);
+        await loadQueueEncounters(queueSessionId);
       },
       completeQueueIdentities: async () => {
         const payload = await apiPost("/api/queue-encounter-identities-complete", { review_id: activeEncounter.review_id });
         setQueueEncounterReviews((current) => current.map((review) => review.review_id === payload.review.review_id ? payload.review : review));
+      },
+      reopenQueueIdentities: async () => {
+        const { review } = await apiPost("/api/review-faces-reopen", { review_id: activeEncounter.review_id,
+          session_id: activeEncounter.session_id, expected_review_revision: activeEncounter.revision });
+        setQueueEncounterReviews(current => current.map(item => item.review_id === review.review_id ? review : item));
+      },
+      editQueueFace: async (snapshot, faceId, edit) => {
+        const result = await apiPost("/api/review-face-edit", { ...edit, review_id: snapshot.review_id,
+          session_id: snapshot.session_id, expected_review_revision: snapshot.revision, face_id: faceId });
+        if (result.review) setQueueEncounterReviews(current => current.map(item => item.review_id === snapshot.review_id ? result.review : item));
+        return result;
       },
       decideQueueRelation: async (firstRef, secondRef, disposition) => {
         const payload = await apiPost("/api/queue-encounter-relation", {

@@ -357,6 +357,49 @@ class PhotoReviewFinalizationTest(unittest.TestCase):
             with store._connect() as conn:
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM relationship_evidence WHERE evidence_type='CO_OBSERVED'").fetchone()[0], 0)
 
+    def test_revise_one_face_revalidates_pairs_and_preserves_other_staging(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            store = self._store(Path(temp))
+            self._review(store, 3)
+            ids = [store.create_person(name).person_id for name in ("Alpha", "Bravo", "Charlie", "Delta")]
+            store.save_encounter_review_event("review", {"event_occasion": "Meeting", "date": "2026-11-30",
+                                                         "place_seen": "Hall", "time_precision": "unknown"})
+            for index, pid in enumerate(ids[:3]):
+                store.set_photo_review_face_decision("review", f"face-{index}", "ACCEPT_EXISTING_PERSON",
+                    person_id=pid, notes=f"Note {index}", mentioned_person_ids=[ids[3]],
+                    recognition_detail={"embedding_state": "GOOD", "image_id": f"original-{index}"})
+            review = store.complete_encounter_identity_review("review")
+            for pair in review["relation_candidates"]:
+                review = store.set_encounter_relation_decision("review", pair["first_ref"], pair["second_ref"], "INCLUDE")
+            with self.assertRaisesRegex(ValueError, "active Event"):
+                store.reopen_event_faces("review", "unrelated", review["revision"])
+            reopened = store.reopen_event_faces("review", None, review["revision"])
+            self.assertEqual(reopened["faces"], review["faces"])
+            self.assertEqual(reopened["relations"], review["relations"])
+            args = ("review", None, reopened["revision"], "face-0")
+            edit = {"choice": f"person:{ids[3]}", "notes": "Revised", "mentions": [ids[1]], "quality": "GOOD"}
+            with self.assertRaisesRegex(ValueError, "Review the new identity"):
+                store.revise_event_face(*args, edit, duplicate_threshold=.5)
+            self.assertEqual(store.get_encounter_review("review"), reopened)
+            edit["identity_confirmed"] = True
+            changed = store.revise_event_face(*args, edit, duplicate_threshold=.5)["review"]
+            self.assertEqual(changed["event_details"], review["event_details"])
+            self.assertEqual(changed["faces"][1:], review["faces"][1:])
+            face = changed["faces"][0]
+            self.assertEqual((face["person_id"], face["notes"], face["mentioned_person_ids"]), (ids[3], "Revised", [ids[1]]))
+            self.assertEqual(face["recognition_detail"]["image_id"], "original-0")
+            with self.assertRaisesRegex(ValueError, "review changed"):
+                store.revise_event_face(*args, edit, duplicate_threshold=.5)
+            reloaded = self._store(Path(temp)).complete_encounter_identity_review("review")
+            self.assertEqual(len(reloaded["relations"]), 1)
+            for pair in reloaded["relation_candidates"]:
+                if f"person:{ids[3]}" in (pair["first_ref"], pair["second_ref"]):
+                    reloaded = store.set_encounter_relation_decision("review", pair["first_ref"], pair["second_ref"], "EXCLUDE")
+            result = store.complete_photo_review("review", "finish", expected_review_revision=reloaded["revision"])
+            self.assertEqual(result, store.complete_photo_review("review", "finish", expected_review_revision=reloaded["revision"]))
+            with self.assertRaisesRegex(ValueError, "active Event"):
+                store.reopen_event_faces("review", None, reloaded["revision"])
+
     def test_merge_after_check_pair_decision_requires_identity_review_again(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             store = self._store(Path(temp))
@@ -675,6 +718,8 @@ class PhotoReviewFinalizationTest(unittest.TestCase):
             store.set_init_media_excluded(first, media[0], False)
             active, waiting = store.plan_init_session_encounters(first, [[m] for m in media])
             self.assertEqual(waiting["phase"], "WAITING")
+            with self.assertRaisesRegex(ValueError, "active Event"):
+                store.reopen_event_faces(waiting["review_id"], first, waiting["revision"])
             self.assertEqual(store.unresolved_queue_faces()[first], 2)
             face, = active["faces"]
             store.mark_init_group_status(first, face["group_id"], "skipped")

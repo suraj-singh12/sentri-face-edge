@@ -149,6 +149,34 @@ def _check_photo(page, tmp):
     page.get_by_role("button", name="Choose a photo…").wait_for()
 
 
+def _edit_staged_face(page, *, queue=False, new_name):
+    if queue:
+        page.get_by_text(re.compile("^Decided faces ")).click()
+    edit = (page.locator(".review-person-row").filter(has_text=new_name).get_by_role("button", name="Edit face decision")
+            if queue and new_name else page.get_by_role("button", name="Edit face decision").first)
+    edit.click()
+    dialog = page.get_by_role("dialog", name="Edit face decision")
+    before = dialog.get_by_label("Sighting Notes").input_value()
+    dialog.get_by_label("Sighting Notes").fill("Cancelled edit")
+    dialog.get_by_role("button", name="Cancel", exact=True).click()
+    edit.click()
+    expect(dialog.get_by_label("Sighting Notes")).to_have_value(before)
+    if new_name:
+        dialog.get_by_label("Face decision", exact=True).click()
+        page.get_by_role("option", name="Create a new Person", exact=True).click()
+        expect(dialog.get_by_role("button", name="Save face decision")).to_be_disabled()
+        _field(dialog, "Rank").fill("Inspector")
+        _field(dialog, "Name").fill(new_name)
+        _field(dialog, "Country").fill("India")
+        page.get_by_role("option", name="India", exact=True).click()
+        dialog.get_by_label("I reviewed the identity change", exact=False).check()
+    dialog.get_by_label("Sighting Notes").fill("Reviewed sighting")
+    with page.expect_response(lambda r: r.url.endswith("/api/review-face-edit")) as saved:
+        dialog.get_by_role("button", name="Save face decision").click()
+    assert saved.value.status == 200, saved.value.text()
+    expect(dialog).to_be_hidden()
+
+
 def _review_photos(page, tmp):
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Review photos", exact=True).click()
     inputs = page.locator("input[type=file][multiple]:not([webkitdirectory])")
@@ -162,7 +190,8 @@ def _review_photos(page, tmp):
     page.get_by_role("button", name="Preview", exact=True).click()
     preview = page.get_by_role("dialog", name="Batch preview")
     expect(preview.get_by_role("img", name="Queued photograph")).to_have_count(3)
-    page.keyboard.press("Escape")
+    expect(preview.get_by_text("Undecided", exact=True)).to_have_count(3)
+    preview.get_by_role("button", name="Open review").click()
     page.get_by_role("button", name="One Event").click()
     page.get_by_role("button", name="Confirm Event grouping").click()
     expect(page.get_by_text("Event 1 of 1")).to_be_visible()
@@ -195,10 +224,12 @@ def _review_photos(page, tmp):
     resume = page.get_by_role("button", name="Review skipped now (1)")
     expect(resume).to_be_visible()
     expect(count).to_have_text("1")
+    expect(page.get_by_text("1 of 3 faces decided · 1 skipped for now")).to_be_visible()
     expect(page.get_by_role("button", name="Continue to Relations")).to_be_disabled()
     _shot(page, "04-queue-deferred")
     resume.click()
     expect(count).to_have_text("2")
+    expect(page.get_by_text("1 of 3 faces decided", exact=True)).to_be_visible()
     expect(page.get_by_text("Showing 2 of 2 pending groups")).to_be_visible()
 
     for resolved in (2, 3):
@@ -209,12 +240,17 @@ def _review_photos(page, tmp):
         expect(page.get_by_text(f"{resolved} of 3 faces resolved")).to_be_visible()
     page.get_by_role("button", name="Continue to Relations").click()
     expect(count).to_have_count(0)
-    _clear_toasts(page)
+    page.get_by_role("button", name="Back to faces").click()
+    _edit_staged_face(page, queue=True, new_name="Smoke Person")
+    page.get_by_role("button", name="Continue to Relations").click()
     page.get_by_role("button", name="Complete Review").click()
     expect(page.get_by_text("Event finalized")).to_be_visible()
     expect(page.get_by_role("heading", name="Review finished and saved")).to_be_visible()
     expect(page.get_by_text("Recently finished", exact=True)).to_be_visible()
     _shot(page, "05-queue-completed")
+    page.get_by_role("button", name="Smoke review", exact=True).click()
+    expect(page.get_by_role("button", name="Attach Media", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Back to Events").click()
 
 
 def _saved_location_suggestions(page):

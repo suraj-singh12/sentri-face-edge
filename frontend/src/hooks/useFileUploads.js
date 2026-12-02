@@ -40,7 +40,6 @@ export function useFileUploads({ apiPost, apiUpload, showToast }) {
   }, [showToast]);
 
   const uploadFile = useCallback(async (file, options = {}) => {
-    showToast(`Uploading ${file.name}`);
     options.onProgress?.({ phase: "uploading", totalFiles: 1, uploadedFiles: 0 });
     const uploadId = crypto.randomUUID();
     const query = new URLSearchParams({
@@ -81,7 +80,6 @@ export function useFileUploads({ apiPost, apiUpload, showToast }) {
   }, [apiUpload, showToast]);
 
   const uploadFolder = useCallback(async (files, options = {}) => {
-    showToast(`Uploading ${files.length} file(s)`);
     options.onProgress?.({ phase: "uploading", totalFiles: files.length, uploadedFiles: 0 });
     const uploadId = crypto.randomUUID();
     let uploadedFiles = 0;

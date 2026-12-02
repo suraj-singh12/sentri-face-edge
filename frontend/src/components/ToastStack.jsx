@@ -11,7 +11,7 @@ const STACK_SELECTOR = ".sentriface-toast-stack[data-position='top-right']";
 const ToastPositionContext = createContext({ moved: false, reset: () => {} });
 
 function samePlacement(a, b) {
-  return Boolean(a) && ["left", "top", "width", "narrow", "dialog"].every((key) => a[key] === b[key]);
+  return Boolean(a) && ["left", "top", "width", "narrow", "dialog", "docked"].every((key) => a[key] === b[key]);
 }
 
 function openDialogRects() {
@@ -77,6 +77,17 @@ export function ToastStack() {
         stackHeight: stackHeight(),
         dialogs: openDialogRects(),
       });
+      const main = document.querySelector(".shell-main");
+      if (main && !saved && !next.dialog && main.querySelector(".review-finish")) {
+        next.docked = true;
+        const area = main.getBoundingClientRect();
+        next.width = Math.min(next.width, area.width - EDGE * 2);
+        next.left = area.right - EDGE - next.width;
+        const height = stackHeight();
+        next.top = window.innerHeight - EDGE - height;
+        const margin = height ? `${height + EDGE * 2}px` : "";
+        if (main.style.marginBottom !== margin) main.style.marginBottom = margin;
+      } else if (main?.style.marginBottom) main.style.removeProperty("margin-bottom");
       setPlacement((previous) => (samePlacement(previous, next) ? previous : next));
     });
   }, [saved]);
@@ -85,10 +96,14 @@ export function ToastStack() {
     measure();
     const observer = new MutationObserver(measure);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+    const resize = new ResizeObserver(measure);
+    const stack = document.querySelector(STACK_SELECTOR);
+    if (stack) resize.observe(stack);
     document.addEventListener("transitionend", measure);
     window.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
+      resize.disconnect();
       window.removeEventListener("resize", measure);
       document.removeEventListener("transitionend", measure);
       window.cancelAnimationFrame(frame.current);
@@ -162,6 +177,7 @@ export function ToastStack() {
         allowDragDismiss={false}
         className="sentriface-toast-stack"
         data-dragging={drag ? "true" : undefined}
+        data-review-dock={current?.docked || undefined}
         style={current ? { top: current.top, left: current.left, right: "auto", width: current.width, maxWidth: current.width } : undefined}
       />
     </ToastPositionContext.Provider>

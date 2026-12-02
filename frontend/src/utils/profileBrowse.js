@@ -11,3 +11,10 @@ export function browsePeopleCandidates(rankedPeople, allPeople, mode) {
   }
   return (rankedPeople || []).filter((person) => person.biometric_status === "ENROLLED");
 }
+
+export function inspectionPeople(people, suggestions) {
+  const matches = new Map(suggestions.map((match, index) => [match.person_id, { ...match, rank: index + 1 }]));
+  return people.filter(person => person.lifecycle_status === "ACTIVE")
+    .map(person => ({ ...person, match: matches.get(person.person_id) }))
+    .sort((a, b) => (a.match?.rank ?? Infinity) - (b.match?.rank ?? Infinity) || a.name.localeCompare(b.name));
+}

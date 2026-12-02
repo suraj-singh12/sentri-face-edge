@@ -373,6 +373,7 @@ def _required_capability(method: str, path: str) -> str | None:
         "/api/recognition-followup", "/api/queue-add", "/api/queue-cancel",
         "/api/photo-review", "/api/photo-review-decision",
         "/api/photo-review-complete", "/api/photo-review-cancel", "/api/photo-review-reopen-identities",
+        "/api/review-faces-reopen", "/api/review-face-edit",
         "/api/reference-prepare", "/api/reference-confirm", "/api/reference-lifecycle", "/api/reference-cancel",
         "/api/queue-scan", "/api/queue-confirm-new", "/api/queue-confirm-existing",
         "/api/queue-encounters-plan", "/api/queue-encounter-event",
@@ -1623,7 +1624,12 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     reviews = self.server.engine.list_init_session_encounter_reviews(session.session_id)
                     if groups or media or reviews or session.target_observation_id:
                         summary = _init_session_summary(session, groups)
+                        eligible = [item for item in media if not item["excluded"] and not item["finalized_encounter"]]
+                        faces = [face for review in reviews if review["status"] != "CANCELLED" for face in review["faces"]]
                         summary.update({
+                            "total_faces": len(faces) if reviews else sum(item["face_count"] for item in eligible),
+                            "decided_faces": sum(face["decision"] not in (None, "SKIP") for face in faces),
+                            "skipped_faces": sum(face["skipped"] for face in faces),
                             "unresolved_face_count": counts.get(session.session_id, 0),
                             "photo_count": len(media),
                             "event_count": len(reviews),
@@ -1634,7 +1640,14 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 return
             if parsed.path == "/api/queue-encounters":
                 session_id = _query_value(parsed.query, "session_id")
-                self._json(self.server.engine.get_init_session_queue(session_id))
+                queue = self.server.engine.get_init_session_queue(session_id)
+                if parse_qs(parsed.query).get("view") == ["preview"] and not queue["reviews"]:
+                    queue["preview_faces"] = [
+                        {"face_id": face.init_face_id, "source_image": face.source_image,
+                         "crop_path": face.face.crop_path, "decision": None, "skipped": group.status == "skipped"}
+                        for group in self.server.engine.list_init_groups(session_id) for face in group.faces
+                    ]
+                self._json(queue)
                 return
             if parsed.path == "/api/queue-groups":
                 session_id = _query_value(parsed.query, "session_id")
@@ -2002,7 +2015,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     mentioned_person_ids=list(payload.get("mentioned_person_ids") or []),
                     recognition_detail=payload.get("recognition_detail"),
                 )
-                self._json(_photo_review(review))
+                self._json(self.server.engine.get_encounter_review(review.review_id)
+                           if payload.get("view") == "event" else _photo_review(review))
                 return
             if parsed.path == "/api/photo-review-complete":
                 target_person_id = str(payload.get("target_person_id") or "").strip()
@@ -2025,6 +2039,15 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     )
                 self.server.log_event("photo-review-completed", **result)
                 self._json(result)
+                return
+            if parsed.path in {"/api/review-faces-reopen", "/api/review-face-edit"}:
+                store = self.server.engine.store
+                args = (_required(payload, "review_id"), payload.get("session_id"), _required(payload, "expected_review_revision"))
+                if parsed.path == "/api/review-faces-reopen":
+                    self._json({"review": store.reopen_event_faces(*args)})
+                else:
+                    self._json(store.revise_event_face(*args, _required(payload, "face_id"), payload,
+                        duplicate_threshold=self.server.engine.config.medium_confidence))
                 return
             if parsed.path == "/api/photo-review-reopen-identities":
                 self._json({"review": self.server.engine.store.reopen_check_identities(_required(payload, "review_id"))})

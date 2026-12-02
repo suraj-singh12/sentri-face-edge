@@ -84,7 +84,6 @@ export function useRecognizeController({
     setProofOnlyDuplicateCandidates([]);
     setRecognitionFollowupDone(false);
     setEventDraft(null);
-    showToast(`Recognized ${payload.faces.length} face(s)`);
   }, [apiPost, qualityOnly, showToast]);
 
   const recognizeLoadedImage = useCallback(async (selection) => {
@@ -122,7 +121,6 @@ export function useRecognizeController({
       return;
     }
     openRecognitionFollowup({ name: best.name, personId: best.person_id, decision: "existing", action: "existing", faceIndex, faceBox: face.box, forceBadQuality, conflictAcknowledged: Boolean(best.conflict_acknowledged) });
-    showToast(`Fill details for ${best.name}`);
   };
 
   const enrollTargetFace = (faceIndex, forceBadQuality = false, conflictAcknowledged = false) => {
@@ -142,7 +140,6 @@ export function useRecognizeController({
     setRecognitionGallery(null);
     setRecognitionGalleryImage(null);
     openRecognitionFollowup({ name: "", personId: "", decision: "new", action: "new", faceIndex, faceBox: face.box, forceBadQuality });
-    showToast("Fill new person details");
   };
 
   const selectRecognitionFace = (faceIndex) => {
@@ -246,6 +243,7 @@ export function useRecognizeController({
       }
     }
     const review = await apiPost("/api/photo-review-decision", {
+      view: addFaceOnly ? undefined : "event",
       review_id: recognition.reviewId,
       face_id: `face-${recognitionFollowup.faceIndex}`,
       decision: recognitionFollowup.action === "new"
@@ -319,7 +317,6 @@ export function useRecognizeController({
       await finalizeRecognitionReview();
       return;
     }
-    showToast("Face decision saved");
   };
 
   const useProofOnlyDuplicatePerson = (candidate) => {
@@ -340,6 +337,7 @@ export function useRecognizeController({
     const review = await apiPost("/api/photo-review-decision", {
       review_id: recognition.reviewId,
       face_id: `face-${faceIndex}`,
+      view: "event",
       decision,
     });
     applyReview(review);
@@ -386,7 +384,8 @@ export function useRecognizeController({
   };
 
   const reopenRecognitionIdentities = async () => {
-    const { review } = await apiPost("/api/photo-review-reopen-identities", { review_id: recognition.reviewId });
+    const { review } = await apiPost("/api/review-faces-reopen", { review_id: recognition.reviewId,
+      expected_review_revision: recognition.eventReview.revision });
     applyReview(review);
   };
 
@@ -498,6 +497,12 @@ export function useRecognizeController({
       completeRecognitionReview,
       reviewRecognitionIdentities,
       reopenRecognitionIdentities,
+      editRecognitionFace: async (snapshot, faceId, edit) => {
+        const result = await apiPost("/api/review-face-edit", { ...edit, review_id: snapshot.review_id,
+          expected_review_revision: snapshot.revision, face_id: faceId });
+        if (result.review) applyReview(result.review);
+        return result;
+      },
       decideRecognitionRelation,
       clearRecognitionFollowupForm,
     },

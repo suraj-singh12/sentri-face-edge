@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from test_browser_smoke import PASSWORD, _field, _image, _location, _shot, _sign_up, _watch_for_window_block, expect, served_app
+from test_browser_smoke import PASSWORD, _edit_staged_face, _field, _image, _location, _shot, _sign_up, _watch_for_window_block, expect, served_app
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("SENTRIFACE_BROWSER_SMOKE"),
@@ -514,6 +514,36 @@ def _row_value(page, label):
     return row.locator("p, span, div").last.inner_text().strip()
 
 
+def test_bulk_pair_failure_keeps_saved_choices_and_resumes(app, multi_face):
+    page = app.page()
+    _sign_up(page)
+    _check_photo(page, _wide_image(app.tmp / "three.png", 3, 94))
+    for i, name in enumerate(("Alpha", "Bravo", "Charlie"), 1):
+        page.get_by_role("button").filter(has_text=re.compile(f"^Face {i:02}")).first.click()
+        _new_person_form(page, name)
+    page.get_by_role("button", name="Review decisions").click()
+    path = "**/api/queue-encounter-relation"
+    calls = []
+    def interrupt(route):
+        calls.append(route.request.post_data_json)
+        if len(calls) == 2:
+            route.fulfill(status=503, content_type="application/json", body='{"error":"Temporary failure"}')
+        else:
+            route.continue_()
+    page.route(path, interrupt)
+    page.get_by_role("button", name="Include all pairs").click()
+    expect(page.locator(".review-finish [role=alert]").first).to_contain_text("Temporary failure")
+    expect(page.get_by_role("button", name="Include", exact=True, pressed=True)).to_have_count(1)
+    page.reload()
+    page.get_by_role("button", name="Include all pairs").click()
+    expect(page.get_by_role("button", name="Include", exact=True, pressed=True)).to_have_count(3)
+    page.get_by_role("button", name="Exclude all pairs").click()
+    expect(page.get_by_role("button", name="Exclude", exact=True, pressed=True)).to_have_count(3)
+    page.get_by_role("button", name="Check and finish").click()
+    expect(page.get_by_text("0 of 3", exact=True)).to_be_visible()
+    assert len(calls) == 7
+
+
 def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_face):
     page = app.page()
     _sign_up(page)
@@ -524,6 +554,13 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
     page.get_by_role("button", name="Review decisions").click()
     expect(page.get_by_role("button", name="Check and finish")).to_be_disabled()
     _shot(page, "m3a-check-pair")
+    page.get_by_role("button", name="Include", exact=True).click()
+    page.get_by_role("button", name="Back to faces").click()
+    page.get_by_role("button").filter(has_text=re.compile(r"^Face 02")).first.click()
+    _edit_staged_face(page, new_name="Time Beta")
+    page.reload()
+    page.get_by_role("button", name="Review decisions").click()
+    expect(page.get_by_role("button", name="Check and finish")).to_be_disabled()
     page.get_by_role("button", name="Include", exact=True).click()
     page.get_by_role("button", name="Check and finish").click()
     _shot(page, "m3a-check-summary")
@@ -674,6 +711,15 @@ def test_attachment_completion_recovers_only_the_selected_session(served_app, va
     _attach_file(page, photo)
     _prepare_attachment_for_completion(page)
     if variant == "clean":
+        page.get_by_role("button", name="Back to relationships").click()
+        page.get_by_role("button", name="Back to faces").click()
+        _edit_staged_face(page, queue=True, new_name="Attachment Beta")
+        page.reload()
+        _tab(page, "Review photos")
+        page.get_by_role("button", name="Continue to Relations").click()
+        expect(page.get_by_role("button", name="Check and finish")).to_be_disabled()
+        page.get_by_role("button", name="Include", exact=True).click()
+        page.get_by_role("button", name="Check and finish").click()
         _shot(page, "attach-ready")
     assert _attachment_authority(store, event_id) == after_original
 

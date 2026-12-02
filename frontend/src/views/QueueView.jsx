@@ -1,5 +1,6 @@
 import { ReviewSteps } from "../components/ReviewSteps.jsx";
 import { ReviewFinish } from "../components/ReviewFinish.jsx";
+import { ReviewFaces, faceLabel, Portrait } from "../components/ReviewFaces.jsx";
 import { fileDateHint } from "../fileDates.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -107,6 +108,9 @@ export function QueueView({
   onMediaExcluded,
   onCompleteIdentities,
   onDecideRelation,
+  onReopenIdentities,
+  onEditFace,
+  onOpenEvent,
   onCompleteEncounter,
   onDiscardEncounter,
   onFiles,
@@ -190,6 +194,8 @@ export function QueueView({
               sessions={queueSessions}
               recentReviews={recentReviews}
               onPreview={onPreview}
+              people={people}
+              onOpenEvent={onOpenEvent}
               sessionId={queueSessionId}
               onFiles={onFiles}
               onFolder={onFolder}
@@ -215,7 +221,7 @@ export function QueueView({
           ) : !attachment && encounterMedia.length > 0 && encounterReviews.length === 0 && !["running", "cancelling"].includes(queueProgress?.status) ? (
             <EncounterGrouping key={queueSessionId} media={encounterMedia} onConfirm={onPlanEncounters} onExclude={onMediaExcluded} />
           ) : activeEncounter?.phase === "RELATIONS" ? (
-            <ReviewFinish key={activeEncounter.review_id} review={activeEncounter} people={people} steps={stepLabels} onDecide={onDecideRelation} onComplete={onCompleteEncounter} onDiscard={() => setDiscardEncounterOpen(true)} />
+            <ReviewFinish key={activeEncounter.review_id} review={activeEncounter} people={people} steps={stepLabels} onBack={onReopenIdentities} onDecide={onDecideRelation} onComplete={onCompleteEncounter} onDiscard={() => setDiscardEncounterOpen(true)} />
           ) : queueSelectedGroup ? (
             <QueueGroupReview
               people={people}
@@ -264,6 +270,7 @@ export function QueueView({
                 </Group>
               </Group>
             </Card>}
+            {activeEncounter && <ReviewFaces key={activeEncounter.review_id} review={activeEncounter} people={people} onSave={onEditFace} />}
             <QueueGroupList
               groups={activeEncounter || attachment ? visibleQueueGroups : queueGroups}
               progress={queueProgress}
@@ -406,8 +413,11 @@ function EncounterGrouping({ media, onConfirm, onExclude }) {
 }
 
 
-function QueueInputPanel({ sessions, sessionId, recentReviews, onPreview, onFiles, onFolder, onDrop, onRefresh, onSelectSession, onDiscardSession }) {
+function QueueInputPanel({ sessions, sessionId, recentReviews, onPreview, people, onOpenEvent, onFiles, onFolder, onDrop, onRefresh, onSelectSession, onDiscardSession }) {
   const [preview, setPreview] = useState(null);
+  const previewFaces = preview?.preview_faces ?? preview?.reviews?.flatMap(review => review.faces.map(face => ({
+    ...face, source_image: face.source_image || (review.media.length === 1 ? review.media[0].media_path : null),
+  }))) ?? [];
   const previewRequest = useRef(0);
   const previewSession = async (session) => {
     const request = ++previewRequest.current;
@@ -436,7 +446,15 @@ function QueueInputPanel({ sessions, sessionId, recentReviews, onPreview, onFile
         <SimpleGrid cols={{ base: 1, sm: 2 }}>{preview?.media?.map(item => <Card withBorder key={item.media_id}>
           <Image src={mediaUrl(item.media_path)} h={110} fit="contain" alt="Queued photograph" />
           <Text size="sm">{item.face_count} detected · {item.finalized_encounter ? "Already finalized" : item.excluded ? "Removed" : "Selected"}</Text>
+          <div className="review-chips">{previewFaces
+            .filter(f => f.source_image === item.media_path).map(face => <span className="review-chip" key={face.face_id}>
+              <Portrait path={face.crop_path} />{faceLabel(face, people)}
+            </span>)}</div>
         </Card>)}</SimpleGrid>
+        {previewFaces.some(face => !face.source_image) && <div><Text size="sm">Photograph unavailable</Text>
+          <div className="review-chips">{previewFaces.filter(face => !face.source_image).map(face =>
+            <span className="review-chip" key={face.face_id}>{faceLabel(face, people)}</span>)}</div></div>}
+        {preview && !preview.loading && !preview.error && <Button mt="md" onClick={() => { setPreview(null); onSelectSession(preview.session.session_id); }}>Open review</Button>}
       </Modal>
       <Paper
         withBorder
@@ -481,7 +499,7 @@ function QueueInputPanel({ sessions, sessionId, recentReviews, onPreview, onFile
         </Stack>
       </Paper>
       {recentReviews?.length > 0 && <Card withBorder><Text fw={700}>Recently finished</Text>
-        {recentReviews.map(item => <Box key={item.review_id} mt="xs"><Text size="sm">{item.occasion || "Event"}</Text><Text size="xs" c="dimmed">{item.target_observation_id ? "Media attached" : "Event saved"} · {new Date(item.completed_at).toLocaleString()}</Text></Box>)}
+        {recentReviews.map(item => <Box key={item.review_id} mt="xs"><Button variant="subtle" size="compact-sm" onClick={() => onOpenEvent(item.observation_id)}>{item.occasion || "Event"}</Button><Text size="xs" c="dimmed">{item.target_observation_id ? "Media attached" : "Event saved"} · {new Date(item.completed_at).toLocaleString()}</Text></Box>)}
       </Card>}
       {sessionId && (
         <Card withBorder radius="md" className="queue-side-card queue-session-card">
@@ -499,6 +517,8 @@ function QueueInputPanel({ sessions, sessionId, recentReviews, onPreview, onFile
           </Group>
           {(sessions || []).map(session => <Card mt="xs" withBorder key={session.session_id}>
             <Text size="sm" fw={600}>{session.target_observation_id ? "Attach Media" : "Photo batch"} · {session.created_at ? new Date(session.created_at).toLocaleString() : session.session_id.slice(0, 8)}</Text>
+            <Text size="sm">{session.decided_faces || 0} of {session.total_faces || 0} faces decided{session.skipped_faces > 0 && ` · ${session.skipped_faces} skipped for now`}</Text>
+            {session.total_faces > 0 && <Progress size="xs" my={4} aria-label="Face decisions" value={100 * session.decided_faces / session.total_faces} />}
             <Text size="xs">{session.unresolved_face_count == null ? "Loading face count…" : `${session.unresolved_face_count} unresolved faces`}{session.event_count ? ` · ${session.finished_events} of ${session.event_count} Events saved` : ""}</Text>
             <Group gap="xs" mt="xs"><Button size="compact-xs" variant="light" aria-pressed={sessionId === session.session_id} onClick={() => onSelectSession(session.session_id)}>{sessionId === session.session_id ? "Current batch" : "Resume"}</Button>
               <Button size="compact-xs" variant="subtle" onClick={() => previewSession(session)}>Preview</Button></Group>
