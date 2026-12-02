@@ -819,9 +819,10 @@ def test_escape_from_nested_placeholder_preserves_unsaved_note(app):
     assert errors == []
 
 
-def test_activity_log_filters_fit_beside_expanded_sidebar(app):
+@pytest.mark.parametrize("width", [1024, 1200])
+def test_activity_log_filters_and_rows_fit_beside_expanded_sidebar(app, width):
     page, errors, _, _ = app
-    page.set_viewport_size({"width": 1200, "height": 720})
+    page.set_viewport_size({"width": width, "height": 700})
     _sign_up(page)
     nav = page.get_by_role("navigation", name="Main navigation")
     nav.get_by_role("button", name="Settings").click()
@@ -834,6 +835,12 @@ def test_activity_log_filters_fit_beside_expanded_sidebar(app):
     time_range.click()
     page.get_by_role("option", name="Last 24 hours").click()
     expect(time_range).to_have_value("Last 24 hours")
+    cell = page.locator(".debug-table tbody td").first
+    cell.scroll_into_view_if_needed()
+    assert cell.evaluate("""n => {
+        const r = n.getBoundingClientRect();
+        return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }""")
     assert errors == []
 
 

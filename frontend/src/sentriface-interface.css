@@ -2646,7 +2646,8 @@ button {
 
 .debug-table-card {
   flex: 1 1 auto;
-  min-height: 0;
+  /* Let the Settings pane scroll before the sticky header crowds out its rows. */
+  min-height: 10rem;
   overflow: hidden;
 }
 
