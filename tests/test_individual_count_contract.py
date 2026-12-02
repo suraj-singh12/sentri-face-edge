@@ -14,6 +14,7 @@ import pytest
 
 from sentriface.api_server import create_server
 from sentriface.backup_service import BackupService
+from sentriface.merge_service import IdentityMergeService
 from sentriface.models import DetectedFace, FaceBox, InitFace, QualityReport, QualityStatus
 from sentriface.storage import sqlite_store
 from sentriface.storage.sqlite_store import _schema_migrations
@@ -107,7 +108,7 @@ def counts(store, observation_id=None):
 
 def detail_rows(store):
     with store._connect() as conn:
-        return [tuple(row) for row in conn.execute("SELECT * FROM recognition_details ORDER BY detail_id")]
+        return [dict(row) for row in conn.execute("SELECT * FROM recognition_details ORDER BY detail_id")]
 
 
 def people(store, names="ABC"):
@@ -211,16 +212,89 @@ def test_case_10_later_corrections_leave_rows_byte_identical(store):
     store.correct_encounter(oid, "add", expected_revision=revision(),
                             participant_correction={"action": "ADD", "person_id": spare},
                             relations=[pair(spare, other) for other in (a, b, c)])
+    assert detail_rows(store) == before
     store.correct_encounter(oid, "remove", expected_revision=revision(),
                             participant_correction={"action": "REMOVE", "person_id": spare})
+    assert detail_rows(store) == before
     other = store.create_person("Other").person_id
     store.correct_encounter(oid, "reassign", expected_revision=revision(),
                             participant_correction={"action": "REASSIGN", "person_id": c, "to_person_id": other},
                             relations=[pair(other, a), pair(other, b)])
+    assert detail_rows(store) == before
+
+    # Removing a photographed participant revises presence and retains the accepted face.
+    assert store.list_person_encounter_media(b)
+    store.correct_encounter(oid, "remove-photographed", expected_revision=revision(),
+                            participant_correction={"action": "REMOVE", "person_id": b})
+    assert detail_rows(store) == before
+    assert set(store.get_encounter_read(oid)["participant_ids"]) == {a, other}
+    (face_id,) = (row["embedding_id"] for row in before if row["person_id"] == b)
+    assert store.get_embedding_lifecycle(face_id)["canonical_person_id"] == b
+
     store.archive_person(b, "archive-b")
+    assert detail_rows(store) == before
     store.restore_person(b, "restore-b")
     assert detail_rows(store) == before
     assert counts(store, oid) == [[3, 3, 3]]
+
+
+def test_case_10_normalized_person_merge_preserves_both_accepted_face_rows(store):
+    source, survivor = people(store, "AB")
+    oid, _ = finalize(store, [[("existing", source), ("existing", survivor)]])
+    assert set(store.get_encounter_read(oid)["participant_ids"]) == {source, survivor}
+    assert counts(store, oid) == [[2, 2]]
+    before = detail_rows(store)
+
+    IdentityMergeService(store).execute(source, survivor, "merge-participants")
+    assert detail_rows(store) == before
+    assert store.resolve_canonical_person_id(source) == survivor
+    assert store.get_encounter_read(oid)["participant_ids"] == [survivor]
+
+
+def test_case_10_face_deletion_and_restore_preserve_rows_until_erasure(store):
+    a, b = people(store, "AB")
+    oid, _ = finalize(store, [[("existing", a), ("existing", b)]])
+    assert counts(store, oid) == [[2, 2]]
+    before = detail_rows(store)
+    (face_id,) = (row["embedding_id"] for row in before if row["person_id"] == a)
+
+    store.delete_embedding(face_id, "delete-face")
+    assert detail_rows(store) == before
+    assert store.get_embedding_lifecycle(face_id)["deleted_at"] is not None
+
+    store.restore_deleted_embedding(face_id, "restore-face")
+    assert detail_rows(store) == before
+    assert store.get_embedding_lifecycle(face_id)["deleted_at"] is None
+
+    store.delete_embedding(face_id, "delete-again-before-erasure")
+    assert detail_rows(store) == before
+    store.permanently_delete_embedding(face_id, "erase-face")
+    assert detail_rows(store) == [row for row in before if row["embedding_id"] != face_id]
+    assert store.get_embedding_lifecycle(face_id)["erased_at"] is not None
+    with pytest.raises(KeyError, match="face was erased"):
+        store.restore_deleted_embedding(face_id, "restore-erased-face")
+
+
+@pytest.mark.parametrize(
+    ("delete_method", "historical_count"),
+    [("soft_delete_person", 0), ("permanently_delete_person", 99)],
+)
+def test_case_10_person_tombstone_and_restore_preserve_historical_rows(store, delete_method, historical_count):
+    a, b = people(store, "AB")
+    oid, _ = finalize(store, [[("existing", a), ("existing", b)]])
+    # Model a count written before M1 alongside a computed count on the same photograph.
+    with store._connect() as conn:
+        conn.execute("UPDATE recognition_details SET individual_count = ? WHERE person_id = ?", (historical_count, a))
+    assert sorted(counts(store, oid)[0]) == sorted([historical_count, 2])
+    before = detail_rows(store)
+
+    getattr(store, delete_method)(a, "tombstone-person")
+    assert detail_rows(store) == before
+    assert store.get_person_lifecycle(a)["lifecycle_status"] == "DELETED"
+
+    store.restore_person(a, "restore-tombstone")
+    assert detail_rows(store) == before
+    assert store.get_person_lifecycle(a)["lifecycle_status"] == "ACTIVE"
 
 
 LEGACY_DETAIL = (

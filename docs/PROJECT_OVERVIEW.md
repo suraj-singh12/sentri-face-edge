@@ -2,19 +2,19 @@
 
 For the latest implementation and QA qualification state, start with the [documentation map](README.md). This is the detailed product and architecture guide; GitHub Issues and linked PRs hold live work status. World intelligence #3 and Explore UI #13 are merged, and the merged World UI refinement #31 / PR #32 defaults to **Explore** with the original Current interface labeled **Connections**. Foundation #17, Normal #19, Moderate #20 and Advanced #21 have completed operator-accepted, bounded source QA; current-artifact Windows installer lifecycle, full photographic volumes and production signing remain separate release gates.
 
-**Current design direction:** #6 operator UI/UX refinement and #4 Encounter Split/Merge are mandatory for v2.0.0 before #5 release acceptance. [UI_UX_DESIGN.md](UI_UX_DESIGN.md) owns the approved Product Studio process and preliminary source-based UI inventory; individual mockups and the #4 domain policy remain unapproved. Preserve and improve existing interfaces rather than introducing competing systems.
+**Current design direction:** [#6 operator UI/UX refinement](https://github.com/suraj-singh12/sentri-face-edge/issues/6) is required for v2.0.0 before #5 release acceptance. [UI_UX_DESIGN.md](UI_UX_DESIGN.md) owns the Product Studio process, and #6 records the approved r4 design and milestone authorization. [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0.
 
 ## Batch 3.7 — contextless biometric references
 
 Ordinary photographs belong in Encounters: their date/place, participants, relationships and recurrence form historical authority. A known Person lacking reliable occurrence context can instead receive a cropped, single-face **Reference Only** image after explicit acknowledgment. NO_FACE Add Face is the prominent bootstrap entry; once enrolled, the same capability moves into secondary Recognition References management. This avoids turning generic Add Face into a contextless photo library. Four active sources allow limited biometric diversity; replace weaker material by retiring then adding. Retired history is preserved. PROOF_ONLY counts toward the cap but remains excluded from ordinary recognition.
 
-Reference identity/lifecycle are independent of Encounter assignments and Person lifecycle. Reference changes produce no Events, evidence, graph edges or World activity. Existing targeted Attach Retry/Cancel and compact backup-button fixes are preserved. Current representation is schema v36 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`); older schema-v32 qualification sections below are historical checkpoints. No Batch 4.
+Reference identity/lifecycle are independent of Encounter assignments and Person lifecycle. Reference changes produce no Events, evidence, graph edges or World activity. Existing targeted Attach Retry/Cancel and compact backup-button fixes are preserved. Current representation is schema v37 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`). The schema-v32 qualification sections below are historical checkpoints.
 
-## Batch 3.6 current qualification
+## Historical Batch 3.6 qualification
 
 Normal multi-photo history, integrity checking, graph rebuild and backup restore now agree on registered source provenance. Reusing an enrolled face does not replace the photograph belonging to a later occurrence. Alias merge retains distinct manual history while retiring redundant current standing assertions. Accepted recognition cards confirm the operator's saved selection rather than the model's original proposal.
 
-A fresh real ONNX/encrypted authority with lifecycle, quality, correction, note, alias and multi-photo history passed supported rebuild, encrypted export, fresh recovery-kit import/restore, original-administrator authentication and ordinary restart. Detailed comparisons, first-run verification and bounded limits are owned by IMPLEMENTATION_PLAN. Schema remains v32; World vNext/Batch 4 was later delivered as World intelligence #3; current signed Windows release acceptance remains future work.
+A fresh real ONNX/encrypted authority with lifecycle, quality, correction, note, alias and multi-photo history passed supported rebuild, encrypted export, fresh recovery-kit import/restore, original-administrator authentication and ordinary restart. Detailed comparisons, first-run verification and bounded limits are owned by IMPLEMENTATION_PLAN. This checkpoint used schema v32. World vNext/Batch 4 was later delivered as World intelligence #3. Signed Windows release acceptance remains future work.
 
 
 ## Historical Batch 3.5 coherence checkpoint
@@ -552,7 +552,7 @@ because durable SQL behavior stays behind one storage boundary.
 `SQLiteIdentityStore` owns schema creation, the contiguous migration chain,
 SQL reads, transactional writes, canonical resolution, journal coupling,
 projection queries, integrity fingerprints, and storage-level validation. The
-current schema version is 36.
+current schema version is 37.
 
 Module-level helpers are split by area into `sqlite_constants.py`,
 `sqlite_helpers.py`, `sqlite_migrations.py`, `sqlite_world.py` and
