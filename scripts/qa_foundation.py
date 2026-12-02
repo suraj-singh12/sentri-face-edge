@@ -357,7 +357,7 @@ def execute_ordinary(args, evidence, report):
                         else:
                             page.reload()
                         before = ui.ordinary_snapshot(context, names, expected, args.date)
-                        page.get_by_role('tab', name='People', exact=True).click()
+                        page.get_by_role('navigation', name='Main navigation').get_by_role('button', name='People', exact=True).click()
                         search = page.get_by_placeholder('Search by name, ID or tag...')
                         search.fill('no-such-normal-person')
                         expect(page.get_by_role('button', name='Open Normal Beta', exact=True)).to_have_count(0)

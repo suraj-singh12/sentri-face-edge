@@ -1628,7 +1628,7 @@ function PeopleGalleryView({
         </form>
       </Drawer>
 
-      <Drawer opened={notesEditOpen} onClose={() => !notesBusy && cancelNotesEdit()} position="right" size={420} title="Edit Notes" className="people-edit-drawer">
+      <Drawer opened={notesEditOpen} closeOnEscape={!notePlaceholderOpen} trapFocus={!notePlaceholderOpen} onClose={() => !notesBusy && cancelNotesEdit()} position="right" size={420} title="Edit Notes" className="people-edit-drawer">
         <Stack>
           <Textarea
             autoFocus

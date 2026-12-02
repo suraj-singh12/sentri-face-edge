@@ -14,23 +14,24 @@ function samePlacement(a, b) {
   return Boolean(a) && ["left", "top", "width", "narrow", "dialog"].every((key) => a[key] === b[key]);
 }
 
-// Modals and drawers both count as open dialogs. With exactly one open, toasts
-// sit above its dimmed backdrop (see CSS); with nested layers Mantine's own
-// stacking is kept so an outside click still reaches the top layer.
 function openDialogRects() {
-  const rects = [...document.querySelectorAll(".mantine-Modal-content, .mantine-Drawer-content")]
+  return [...document.querySelectorAll(".mantine-Modal-content, .mantine-Drawer-content")]
     .map((node) => node.getBoundingClientRect())
     .filter((rect) => rect.width > 0 && rect.height > 0);
-  document.documentElement.dataset.toastLayers = String(rects.length);
-  return rects;
 }
 
 function stackHeight() {
   return document.querySelector(STACK_SELECTOR)?.getBoundingClientRect().height || 0;
 }
 
-export function ToastContent({ children }) {
-  const { moved, reset } = useContext(ToastPositionContext);
+export function ToastContent({ children, autoClose, onExpire }) {
+  const { moved, reset, paused } = useContext(ToastPositionContext);
+  // Keep messages and their actions available until the operator leaves the dialog.
+  useEffect(() => {
+    if (paused || typeof autoClose !== "number") return undefined;
+    const timer = window.setTimeout(onExpire, autoClose);
+    return () => window.clearTimeout(timer);
+  }, [paused, autoClose, onExpire]);
   if (!moved) return children;
   return (
     <>
@@ -55,6 +56,7 @@ export function ToastStack() {
   const [saved, setSaved] = useState(() => (typeof window === "undefined" ? null : readSavedToastPosition()));
   const [placement, setPlacement] = useState(null);
   const [drag, setDrag] = useState(null);
+  const [interacting, setInteracting] = useState(false);
   const frame = useRef(0);
   const dragRef = useRef(null);
   const placementRef = useRef(null);
@@ -65,6 +67,10 @@ export function ToastStack() {
   const measure = useCallback(() => {
     window.cancelAnimationFrame(frame.current);
     frame.current = window.requestAnimationFrame(() => {
+      // Removing a focused close button does not reliably dispatch blur.
+      // Resample the live stack on DOM changes as well as pointer/focus transitions.
+      const stack = document.querySelector(STACK_SELECTOR);
+      setInteracting(Boolean(stack?.matches(":hover, :focus-within")));
       const next = placeToastStack({
         viewport: { width: window.innerWidth, height: window.innerHeight },
         saved,
@@ -141,12 +147,18 @@ export function ToastStack() {
   }, [saved]);
 
   const current = placement && drag ? { ...placement, ...drag } : placement;
-  const context = { moved: Boolean(saved) && !placement?.dialog, reset };
+  const context = { moved: Boolean(saved) && !placement?.dialog, paused: interacting || Boolean(placement?.dialog), reset };
   return (
     <ToastPositionContext.Provider value={context}>
       <Notifications
         position="top-right"
         zIndex={TOAST_Z_INDEX}
+        autoClose={false}
+        inert={placement?.dialog || undefined}
+        onMouseEnter={measure}
+        onMouseLeave={measure}
+        onFocusCapture={measure}
+        onBlurCapture={measure}
         allowDragDismiss={false}
         className="sentriface-toast-stack"
         data-dragging={drag ? "true" : undefined}

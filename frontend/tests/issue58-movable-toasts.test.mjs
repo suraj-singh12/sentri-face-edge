@@ -4,6 +4,7 @@ import test from "node:test";
 
 import {
   NARROW_WIDTH,
+  TOAST_Z_INDEX,
   TOAST_POSITION_KEY,
   placeToastStack,
   readSavedToastPosition,
@@ -67,8 +68,9 @@ test("with no free space the stack stays put and the dialog is drawn above it", 
   const place = placeToastStack({ viewport: wide, saved: null, stackHeight: 120, dialogs: [dialog] });
   assert.equal(place.top, 84);
   assert.equal(place.dialog, true);
-  const [css, stack] = await Promise.all([read("../src/sentriface-interface.css"), read("../src/components/ToastStack.jsx")]);
-  assert.match(css, /html\[data-toast-layers="1"\] :is\(\.mantine-Modal-overlay, \.mantine-Drawer-overlay\) \{\s*z-index: calc\(var\(--overlay-z-index, 200\) - 1\) !important;/);
+  const stack = await read("../src/components/ToastStack.jsx");
+  assert.equal(TOAST_Z_INDEX, "calc(var(--mantine-z-index-modal) - 1)");
+  assert.match(stack, /inert=\{placement\?\.dialog/);
   assert.match(stack, /zIndex=\{TOAST_Z_INDEX\}/);
 });
 
@@ -100,7 +102,7 @@ test("operators drag the toast itself and reset beside the close button", async 
   assert.match(stack, /saveToastPosition\(null\)/);
   assert.match(stack, /moved: Boolean\(saved\) && !placement\?\.dialog/);
   assert.doesNotMatch(stack, /tabIndex|onKeyDown|role="/);
-  assert.match(client, /message: createElement\(ToastContent, null, message\)/);
+  assert.match(client, /message: createElement\(ToastContent, \{[\s\S]*?onExpire: \(\) => notifications\.hide\(id\)[\s\S]*?\}, message\)/);
 });
 
 test("toasts use only the approved colors, with yellow shown as orange", async () => {

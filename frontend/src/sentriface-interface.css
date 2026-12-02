@@ -773,55 +773,6 @@
   }
 }
 
-.header-user-chip {
-  min-width: 124px;
-  max-width: 190px;
-  padding-right: 2px;
-}
-
-.header-account-trigger .mantine-Avatar-root {
-  flex: 0 0 auto;
-  border: 1px solid color-mix(in srgb, var(--mantine-color-teal-5) 36%, transparent);
-}
-
-.header-actions > * {
-  flex: 0 0 auto;
-}
-
-.header-actions .mantine-ActionIcon-root {
-  border-radius: var(--mantine-radius-md);
-}
-
-.header-utility-group,
-.header-account-trigger {
-  height: 44px;
-  border: 1px solid var(--sentriface-card-border);
-  border-radius: var(--mantine-radius-lg);
-  background: color-mix(in srgb, var(--sentriface-card-bg) 84%, transparent);
-}
-
-.header-utility-group {
-  padding: 3px;
-}
-
-.header-account-trigger {
-  min-width: 174px;
-  padding: 4px 9px 4px 5px;
-  color: inherit;
-  transition: border-color 140ms ease, background 140ms ease;
-}
-
-.header-account-trigger:hover,
-.header-account-trigger[data-expanded="true"] {
-  border-color: color-mix(in srgb, var(--mantine-color-teal-5) 48%, var(--sentriface-card-border));
-  background: color-mix(in srgb, var(--sentriface-muted-surface) 76%, transparent);
-}
-
-.header-account-chevron {
-  flex: 0 0 auto;
-  color: var(--mantine-color-dimmed);
-}
-
 /* Queue review flow */
 .queue-filter-bar {
   flex: 0 0 auto;
@@ -922,7 +873,7 @@
   height: 0;
   min-height: 0;
   max-height: 100%;
-  overflow-y: scroll;
+  overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -1559,38 +1510,10 @@ button {
   border-radius: var(--mantine-radius-md);
 }
 
-.sentriface-shell .mantine-AppShell-main {
-  background: transparent;
-}
-
-.sentriface-shell .mantine-AppShell-main {
-  min-height: calc(100dvh - 72px);
-}
-
-.sentriface-header {
-  background: var(--sentriface-header-bg);
-  border-bottom-color: var(--sentriface-card-border);
-  backdrop-filter: blur(16px);
-}
-
-.brand-title {
-  letter-spacing: 0;
-}
-
-.brand-lockup {
-  flex: 1 1 auto;
-}
-
-.brand-icon,
 .auth-brand-icon {
   display: block;
   flex: 0 0 auto;
   object-fit: contain;
-}
-
-.brand-icon {
-  width: 42px;
-  height: 42px;
 }
 
 .auth-brand-icon {
@@ -1635,22 +1558,6 @@ button {
 .shell-notice-copy {
   min-width: 0;
   line-height: 1.35;
-}
-
-.sentriface-tabs .mantine-Tabs-list {
-  border-bottom-color: var(--sentriface-card-border);
-  margin-bottom: 10px;
-}
-
-.sentriface-tabs .mantine-Tabs-tab {
-  height: 36px;
-  min-width: 116px;
-  font-weight: 600;
-  color: var(--sentriface-tab-color);
-}
-
-.sentriface-tabs .mantine-Tabs-tab[data-active] {
-  color: var(--mantine-color-teal-3);
 }
 
 .recognize-workspace {
@@ -1835,7 +1742,7 @@ button {
 }
 
 .queue-workspace {
-  height: calc(100dvh - 152px);
+  height: var(--sf-workspace-height);
   min-height: 0;
   overflow: hidden;
   background: transparent;
@@ -1845,7 +1752,7 @@ button {
 
 .queue-workspace[data-followup-open="true"] {
   height: auto;
-  min-height: calc(100dvh - 152px);
+  min-height: var(--sf-workspace-height);
   overflow: visible;
 }
 
@@ -2193,14 +2100,10 @@ button {
 }
 
 .people-workspace {
-  height: calc(100dvh - 152px);
+  height: var(--sf-workspace-height);
   min-height: 0;
   overflow: hidden;
-  background: linear-gradient(145deg, rgba(9, 19, 30, 0.72), rgba(8, 15, 24, 0.88));
-}
-
-[data-mantine-color-scheme="light"] .people-workspace {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.9), rgba(238, 246, 250, 0.92));
+  background: var(--sf-bg);
 }
 
 .people-library-shell,
@@ -2299,6 +2202,7 @@ button {
 }
 
 .people-library-header {
+  container-type: inline-size;
   display: grid !important;
   grid-template-columns: minmax(0, 1fr);
   width: 100%;
@@ -2336,13 +2240,15 @@ button {
   white-space: nowrap;
 }
 
-@media (max-width: 62em) {
+/* The sidebar changes available width independently of the viewport. */
+@container (max-width: 890px) {
   .people-toolbar {
-    grid-template-columns: minmax(0, 1fr) repeat(3, max-content);
+    display: flex !important;
+    flex-wrap: wrap;
   }
 
-  .people-search {
-    grid-column: 1 / -1;
+  .people-toolbar .people-search {
+    flex: 1 0 100%;
   }
 }
 
@@ -2563,14 +2469,10 @@ button {
 
 .debug-workspace {
   container-type: inline-size;
-  height: calc(100dvh - 152px);
+  height: var(--sf-workspace-height);
   min-height: 0;
   overflow: hidden;
-  background: linear-gradient(145deg, rgba(9, 19, 30, 0.72), rgba(8, 15, 24, 0.9));
-}
-
-[data-mantine-color-scheme="light"] .debug-workspace {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.9), rgba(238, 246, 250, 0.92));
+  background: var(--sf-bg);
 }
 
 .debug-shell {
@@ -2744,7 +2646,8 @@ button {
 
 .debug-table-card {
   flex: 1 1 auto;
-  min-height: 0;
+  /* Let the Settings pane scroll before the sticky header crowds out its rows. */
+  min-height: 10rem;
   overflow: hidden;
 }
 
@@ -3780,20 +3683,16 @@ button {
 }
 
 :root[data-mantine-color-scheme="light"] {
-  --mantine-color-body: #f8fafc;
-  --sentriface-app-bg:
-    radial-gradient(circle at 18% 8%, rgba(16, 185, 129, 0.08), transparent 28rem),
-    linear-gradient(135deg, #f8fafc 0%, #eef4f8 48%, #f8fafc 100%);
-  --sentriface-header-bg: rgba(255, 255, 255, 0.9);
-  --sentriface-card-bg: rgba(255, 255, 255, 0.82);
-  --sentriface-solid-card-bg: #ffffff;
-  --sentriface-card-border: rgba(15, 23, 42, 0.12);
-  --sentriface-card-shadow: 0 18px 46px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
-  --sentriface-tab-color: var(--mantine-color-gray-7);
-  --sentriface-muted-surface: var(--mantine-color-gray-0);
-  --sentriface-border: var(--mantine-color-gray-3);
+  --mantine-color-body: var(--sf-bg);
+  --sentriface-app-bg: var(--sf-bg);
+  --sentriface-card-bg: var(--sf-surface);
+  --sentriface-solid-card-bg: var(--sf-surface);
+  --sentriface-card-border: var(--sf-line);
+  --sentriface-card-shadow: var(--sf-card-shadow);
+  --sentriface-muted-surface: var(--sf-sunken);
+  --sentriface-border: var(--sf-line-strong);
   --sentriface-accent-border: var(--mantine-color-teal-2);
-  --sentriface-accent-text: var(--mantine-color-teal-9);
+  --sentriface-accent-text: var(--sf-accent);
   --sentriface-drop-border: rgba(13, 148, 136, 0.38);
   --sentriface-drop-bg:
     radial-gradient(circle at 50% 45%, rgba(20, 184, 166, 0.08), transparent 14rem),
@@ -3806,22 +3705,16 @@ button {
 }
 
 :root[data-mantine-color-scheme="dark"] {
-  --mantine-color-body: #050b12;
-  --sentriface-app-bg:
-    radial-gradient(circle at 18% 8%, rgba(34, 197, 94, 0.08), transparent 28rem),
-    linear-gradient(135deg, #050b12 0%, #0a111a 46%, #101923 100%);
-  --sentriface-header-bg: rgba(5, 10, 17, 0.92);
-  --sentriface-card-bg:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.025)),
-    rgba(7, 13, 21, 0.78);
-  --sentriface-solid-card-bg: #0b111a;
-  --sentriface-card-border: rgba(148, 163, 184, 0.18);
-  --sentriface-card-shadow: 0 18px 46px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  --sentriface-tab-color: var(--mantine-color-gray-4);
-  --sentriface-muted-surface: rgba(15, 23, 42, 0.48);
-  --sentriface-border: rgba(148, 163, 184, 0.2);
+  --mantine-color-body: var(--sf-bg);
+  --sentriface-app-bg: var(--sf-bg);
+  --sentriface-card-bg: var(--sf-surface);
+  --sentriface-solid-card-bg: var(--sf-surface);
+  --sentriface-card-border: var(--sf-line);
+  --sentriface-card-shadow: var(--sf-card-shadow);
+  --sentriface-muted-surface: var(--sf-sunken);
+  --sentriface-border: var(--sf-line-strong);
   --sentriface-accent-border: rgba(20, 184, 166, 0.62);
-  --sentriface-accent-text: var(--mantine-color-teal-3);
+  --sentriface-accent-text: var(--sf-accent);
   --sentriface-drop-border: rgba(20, 184, 166, 0.55);
   --sentriface-drop-bg:
     radial-gradient(circle at 50% 45%, rgba(20, 184, 166, 0.09), transparent 14rem),
@@ -4066,9 +3959,6 @@ button {
     height: auto;
   }
 
-  .sentriface-tabs .mantine-Tabs-tab {
-    min-width: auto;
-  }
 
   .image-frame {
     min-height: 240px;
@@ -4406,7 +4296,7 @@ button {
 
 .queue-workspace,
 .queue-workspace[data-followup-open="true"] {
-  min-height: calc(100dvh - 152px);
+  min-height: var(--sf-workspace-height);
 }
 
 .queue-photo-selection-grid {
@@ -4571,28 +4461,11 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
   outline-offset: 2px;
 }
 
-@media (max-width: 480px) {
-  .sentriface-header > .mantine-Group-root {
-    padding-inline: var(--mantine-spacing-sm);
-    gap: var(--mantine-spacing-xs);
-  }
-  .brand-lockup {
-    flex: 0 0 auto;
-  }
-  .brand-lockup .brand-text {
-    display: none;
-  }
-  .header-actions {
-    flex-shrink: 0;
-  }
-}
 
-/* Toasts sit above a dialog's dimmed backdrop but below the dialog itself. */
-html[data-toast-layers="1"] :is(.mantine-Modal-overlay, .mantine-Drawer-overlay) {
-  z-index: calc(var(--overlay-z-index, 200) - 1) !important;
-}
 
 .sentriface-toast-stack {
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   pointer-events: none;
 }
 
@@ -4631,53 +4504,4 @@ html[data-toast-layers="1"] :is(.mantine-Modal-overlay, .mantine-Drawer-overlay)
   border: 1px dashed var(--sentriface-card-border);
   border-radius: var(--mantine-radius-md);
   padding: 10px;
-}
-
-.shell-notification-button {
-  position: relative;
-}
-
-.shell-notification-count {
-  position: absolute;
-  right: -2px;
-  top: -2px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  display: grid;
-  place-items: center;
-  color: white;
-  background: var(--mantine-color-red-6);
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 1;
-  box-shadow: 0 0 0 2px var(--mantine-color-body);
-}
-
-.shell-notification-row {
-  --shell-notification-color: var(--mantine-color-yellow-6);
-  padding: 9px 10px;
-  border-radius: var(--mantine-radius-md);
-  border-left: 3px solid var(--shell-notification-color);
-  background: color-mix(in srgb, var(--shell-notification-color) 8%, transparent);
-  margin: 4px 6px;
-}
-
-.shell-notification-row[data-color="red"] {
-  --shell-notification-color: var(--mantine-color-red-6);
-}
-
-.shell-notification-row[data-color="orange"] {
-  --shell-notification-color: var(--mantine-color-orange-6);
-}
-
-.shell-notification-row[data-color="blue"] {
-  --shell-notification-color: var(--mantine-color-blue-6);
-}
-
-.shell-notification-icon {
-  color: var(--shell-notification-color);
-  flex: 0 0 auto;
-  margin-top: 1px;
 }

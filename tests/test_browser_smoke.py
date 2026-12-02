@@ -90,7 +90,7 @@ def _sign_up(page):
     page.get_by_role("button", name="Create account", exact=True).click()
     _field(page, "I understand that my data may not be recoverable without a safety copy.").check()
     page.get_by_role("button", name="Skip for now", exact=True).click()
-    page.get_by_role("tab", name="Check a photo", exact=True).wait_for()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
 
 
 def expect(locator):
@@ -143,7 +143,7 @@ def _check_photo(page, tmp):
 
 
 def _review_photos(page, tmp):
-    page.get_by_role("tab", name="Review photos", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Review photos", exact=True).click()
     inputs = page.locator("input[type=file][multiple]:not([webkitdirectory])")
     inputs.first.set_input_files([str(_image(tmp / f"queue-{seed}.png", seed)) for seed in (11, 12, 13)])
     page.get_by_role("button", name="Confirm Event grouping").wait_for()
@@ -197,7 +197,7 @@ def _review_photos(page, tmp):
 
 def _saved_location_suggestions(page):
     # The finalized Encounter's location is offered after three letters; unmatched text offers one create option.
-    page.get_by_role("tab", name="People", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).click()
     page.get_by_role("button", name="Add without photo", exact=True).click()
     dialog = page.get_by_role("dialog", name="Add person without a photograph")
     place = _field(dialog, "Place Seen")
@@ -210,7 +210,7 @@ def _saved_location_suggestions(page):
 
 
 def _correction_feedback(page):
-    page.get_by_role("tab", name="Events", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Events", exact=True).click()
     page.locator(".encounter-list-row").first.click()
     correct = page.get_by_role("button", name="Correct Event", exact=True)
     correct.click()
@@ -248,7 +248,7 @@ def _erase_face(page, server):
     embedding = engine.store.list_embeddings_for_person(person.person_id)[0]
     engine.delete_embedding(embedding.embedding_id, "smoke-erase-remove", actor={"username": "smoke-owner"}, source="smoke")
     page.reload()
-    page.get_by_role("tab", name="People", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).click()
     page.get_by_role("button", name=re.compile(r"^Deleted Faces")).click()
     page.get_by_role("button", name="Erase from live library").first.click()
     dialog = page.get_by_role("dialog", name="Erase this face?")
@@ -269,7 +269,7 @@ def _erase_face(page, server):
 def test_discard_session_asks_first_and_stays_until_confirmed(app):
     page, errors, tmp, server = app
     _sign_up(page)
-    page.get_by_role("tab", name="Review photos", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Review photos", exact=True).click()
     inputs = page.locator("input[type=file][multiple]:not([webkitdirectory])")
     inputs.first.set_input_files([str(_image(tmp / f"discard-{seed}.png", seed)) for seed in (61, 62)])
     page.get_by_role("button", name="Confirm Event grouping").wait_for()
@@ -301,7 +301,7 @@ def test_deleted_people_move_to_bin_and_restore_to_active(app):
     archived = store.create_person("Archive Keeper")
     store.archive_person(archived.person_id, "smoke-archive")
     page.reload()
-    page.get_by_role("tab", name="People", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).click()
 
     _people_card(page, "Bin Keeper").get_by_role("button", name="More actions").click()
     page.get_by_role("menuitem", name="Delete Person…").click()
@@ -392,13 +392,13 @@ def test_new_sign_in_ends_old_window_and_admin_set_password_is_changed_first(app
         viewer.get_by_role("button", name="Sign in", exact=True).click()
         expect(viewer.get_by_role("heading", name="Choose a new password")).to_be_visible()
         expect(viewer.get_by_text("An administrator set this password. Choose your own before you continue.")).to_be_visible()
-        assert viewer.get_by_role("tab", name="Check a photo", exact=True).count() == 0
+        assert viewer.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).count() == 0
         viewer.get_by_role("button", name="Save and continue", exact=True).click()
         expect(viewer.get_by_text("New password is required")).to_be_visible()
         _field(viewer, "New password").fill("viewer chosen password here")
         _field(viewer, "Confirm new password").fill("viewer chosen password here")
         viewer.get_by_role("button", name="Save and continue", exact=True).click()
-        viewer.get_by_role("tab", name="Check a photo", exact=True).wait_for()
+        viewer.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
 
         page.evaluate("window.dispatchEvent(new Event('focus'))")
         expect(page.get_by_text("Your session ended")).to_be_visible()
@@ -416,18 +416,18 @@ def test_second_window_is_blocked_until_use_this_window(app):
     second = page.context.new_page()
     second.goto(page.url)
     expect(second.get_by_role("heading", name="SentriFace is open in another window")).to_be_visible()
-    assert second.get_by_role("tab", name="Check a photo", exact=True).count() == 0
+    assert second.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).count() == 0
     second.get_by_role("button", name="Use this window", exact=True).click()
-    second.get_by_role("tab", name="Check a photo", exact=True).wait_for()
+    second.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
 
     page.evaluate("window.dispatchEvent(new Event('focus'))")
     expect(page.get_by_role("heading", name="SentriFace is now being used in another window")).to_be_visible()
     page.get_by_role("button", name="Use this window", exact=True).click()
-    page.get_by_role("tab", name="Check a photo", exact=True).wait_for()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
 
     # Reloading the active window releases it first, so the reload is not blocked.
     page.reload()
-    page.get_by_role("tab", name="Check a photo", exact=True).wait_for()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
     second.close()
     assert not errors
 
@@ -453,14 +453,14 @@ def test_reload_never_shows_another_window_even_if_the_release_is_late(app):
     try:
         _watch_for_window_block(page)
         page.reload()
-        page.get_by_role("tab", name="Check a photo", exact=True).wait_for()
+        page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
         assert page.evaluate("window.__sawAnotherWindow") is False
 
         # A second tab is still a second window.
         second = page.context.new_page()
         second.goto(page.url)
         expect(second.get_by_role("heading", name="SentriFace is open in another window")).to_be_visible()
-        assert second.get_by_role("tab", name="Check a photo", exact=True).count() == 0
+        assert second.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).count() == 0
         second.close()
     finally:
         server.auth.release_window = release
@@ -488,13 +488,13 @@ def test_failed_attach_media_keeps_retry_and_cancel_until_cancelled(served_app):
     _sign_up(page)
     upload = _reference_only_event(server.engine, tmp)
     page.reload()
-    page.get_by_role("tab", name="Events", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Events", exact=True).click()
     page.get_by_text("Unnamed Event").first.click()
     with page.expect_file_chooser() as chooser:
         page.get_by_role("button", name="Attach Media").click()
     chooser.value.set_files(str(upload))
     expect(page.get_by_text("This image is Reference Only biometric material").first).to_be_visible()
-    page.get_by_role("tab", name="Review photos", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Review photos", exact=True).click()
     session_id = server.engine.store.list_init_sessions()[0].session_id
     queue = server.engine.get_init_session_queue(session_id)
     assert queue["media"] == []
@@ -535,7 +535,7 @@ def test_nested_folder_upload_suggests_one_encounter_per_subfolder(app):
         target = tmp / "folder" / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         _image(target, seed)
-    page.get_by_role("tab", name="Review photos", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Review photos", exact=True).click()
     page.locator("input[type=file][webkitdirectory]").set_input_files(str(tmp / "folder" / "Trip"))
     page.get_by_role("button", name="Confirm Event grouping").wait_for()
     suggest = page.get_by_role("button", name="Suggest grouping")
@@ -627,7 +627,7 @@ def test_toasts_move_are_remembered_reset_and_never_cover_dialog_buttons(app):
     _clear_toasts(page)
 
     page.reload()
-    page.get_by_role("tab", name="Check a photo", exact=True).wait_for()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
     _clear_toasts(page)
     again = _refresh_toast(page)
     assert abs(again["x"] - moved["x"]) <= 4 and abs(again["y"] - moved["y"]) <= 60, (again, moved)
@@ -681,7 +681,7 @@ def test_people_bin_filters_and_refuses_stale_restore(served_app, monkeypatch):
     clock = opened_at
 
     _sign_up(page)
-    page.get_by_role("tab", name="People", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).click()
     page.get_by_role("button", name=re.compile(r"^Bin\b")).click()
     collection = page.get_by_role("combobox", name="Deleted People collection")
     cards = page.locator(".people-person-card")
@@ -747,7 +747,7 @@ def test_people_bin_refreshes_expiry_while_open(served_app):
             "UPDATE persons SET restore_until = ? WHERE person_id = ?",
             (deadline.isoformat(), expiring.person_id),
         )
-    page.get_by_role("tab", name="People", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).click()
     page.get_by_role("button", name=re.compile(r"^Bin\b")).click()
     cards = page.locator(".people-person-card")
     expect(cards).to_have_count(1)
@@ -772,3 +772,107 @@ def test_people_bin_refreshes_expiry_while_open(served_app):
     expect(cards).to_contain_text("Non-recoverable — this profile cannot be restored.")
     expect(cards.get_by_role("button")).to_have_count(0)
     assert not errors
+
+
+def test_license_restriction_overrides_saved_destination_and_sidebar(app):
+    from sentriface.licensing.authority import LicenseAuthority, MemoryLicenseStore
+
+    page, errors, _, server = app
+    _sign_up(page)
+    nav = page.get_by_role("navigation", name="Main navigation")
+    nav.get_by_role("button", name="People", exact=True).click()
+    page.get_by_role("button", name="Collapse sidebar").click()
+    server.license = LicenseAuthority(store=MemoryLicenseStore(), machine_id_provider=lambda: "SFE-M2-TEST")
+    page.reload()
+    expect(page.get_by_role("alert").get_by_text("Activation required", exact=True)).to_be_visible()
+    expect(nav.get_by_role("button")).to_have_count(1)
+    expect(nav.get_by_role("button", name="Settings")).to_have_attribute("aria-current", "page")
+    expect(page.get_by_role("button", name="Expand sidebar")).to_be_visible()
+    expect(page.get_by_role("navigation", name="Settings sections")).to_be_visible()
+    assert page.evaluate("""async () => (await fetch('/api/persons', {headers: {
+        'X-SentriFace-Session': document.querySelector('meta[name=sentriface-session-token]').content
+    }})).status""") == 402
+    assert errors == []
+
+
+def test_escape_from_nested_placeholder_preserves_unsaved_note(app):
+    page, errors, _, server = app
+    server.engine.store.create_person("Note example")
+    _sign_up(page)
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).click()
+    page.get_by_role("button", name="Open profile", exact=True).click()
+    page.get_by_role("button", name="Edit", exact=True).click()
+    page.get_by_role("menuitem", name="Edit notes").click()
+    drawer = page.get_by_role("dialog", name="Edit Notes")
+    notes = drawer.get_by_role("textbox", name="Notes")
+    notes.fill("@Unknownname")
+    drawer.get_by_role("button", name="Create profile").click()
+    nested = page.get_by_role("dialog", name=re.compile("without a photograph"))
+    expect(nested).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(nested).to_be_hidden()
+    expect(drawer).to_be_visible()
+    expect(drawer.locator(":focus")).to_have_count(1)
+    expect(notes).to_have_value("@Unknownname")
+    drawer.get_by_role("button", name="Cancel").click()
+    expect(drawer).to_be_hidden()
+    assert errors == []
+
+
+@pytest.mark.parametrize("width", [1024, 1200])
+def test_activity_log_filters_and_rows_fit_beside_expanded_sidebar(app, width):
+    page, errors, _, _ = app
+    page.set_viewport_size({"width": width, "height": 700})
+    _sign_up(page)
+    nav = page.get_by_role("navigation", name="Main navigation")
+    nav.get_by_role("button", name="Settings").click()
+    page.get_by_role("button", name="Activity log").click()
+    time_range = page.get_by_role("combobox", name="Time range")
+    assert time_range.evaluate("""n => {
+        const r = n.getBoundingClientRect();
+        return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }""")
+    time_range.click()
+    page.get_by_role("option", name="Last 24 hours").click()
+    expect(time_range).to_have_value("Last 24 hours")
+    cell = page.locator(".debug-table tbody td").first
+    cell.scroll_into_view_if_needed()
+    assert cell.evaluate("""n => {
+        const r = n.getBoundingClientRect();
+        return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }""")
+    assert errors == []
+
+
+def test_dialog_preserves_timed_toast_and_restores_toolbar_focus(app):
+    page, errors, _, _ = app
+    _sign_up(page)
+    _clear_toasts(page)
+    _refresh_toast(page)
+    toast = page.locator(TOAST).filter(has_text="App data refreshed")
+    trigger = page.get_by_role("button", name="Create backup now")
+    trigger.click()
+    dialog = page.get_by_role("dialog", name="Create a backup?")
+    expect(dialog).to_be_visible()
+    # Keep the confirmation open beyond the ordinary 4.5-second notification lifetime.
+    page.wait_for_timeout(4800)
+    expect(toast).to_be_visible()
+    _assert_dialog_buttons_uncovered(page, dialog)
+    page.keyboard.press("Escape")
+    expect(trigger).to_be_focused()
+    expect(toast).to_be_visible()
+    expect(toast).to_have_count(0, timeout=7000)
+    assert errors == []
+
+
+def test_dismissing_focused_toast_does_not_pause_the_next_message(app):
+    page, errors, _, _ = app
+    _sign_up(page)
+    _clear_toasts(page)
+    _refresh_toast(page)
+    toast = page.locator(TOAST)
+    toast.locator(".mantine-Notification-closeButton").press("Enter")
+    expect(toast).to_have_count(0)
+    _refresh_toast(page)
+    expect(toast).to_have_count(0, timeout=7000)
+    assert errors == []

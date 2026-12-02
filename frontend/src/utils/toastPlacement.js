@@ -1,6 +1,6 @@
 export const TOAST_POSITION_KEY = "sentriface.toastPosition.v1";
-// Toasts sit above a dialog's dimmed backdrop but below the dialog itself (see sentriface-interface.css).
-export const TOAST_Z_INDEX = 200;
+// Use Mantine’s modal layer for both drawers and dialogs, including nested ones.
+export const TOAST_Z_INDEX = "calc(var(--mantine-z-index-modal) - 1)";
 export const EDGE = 16;
 const DEFAULT_TOP = 84;
 const NARROW_TOP = 72;
@@ -51,7 +51,7 @@ export function placeToastStack({ viewport, saved, stackHeight, dialogs = [] }) 
   const height = stackHeight;
   const clampTop = (top) => clamp(top, EDGE / 2, vh - EDGE / 2 - height);
   let left = vw - EDGE - width;
-  let top = narrow ? NARROW_TOP : DEFAULT_TOP;
+  let top = clampTop(narrow ? NARROW_TOP : DEFAULT_TOP);
   if (saved) {
     if (!narrow) left = EDGE + saved.x * Math.max(0, vw - width - EDGE * 2);
     top = clampTop(saved.y < 0.5 ? saved.y * vh : saved.y * vh - height);

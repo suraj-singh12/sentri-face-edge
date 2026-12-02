@@ -101,7 +101,7 @@ def _persons(page):
 
 
 def _tab(page, name):
-    page.get_by_role("tab", name=name, exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name=name, exact=True).click()
 
 
 def _sign_in(page, username, password):
@@ -214,7 +214,8 @@ def test_change_password_rejects_bad_input_and_revokes_old_password(app):
     expect(save).to_be_disabled()
     fields.nth(2).fill(new)
     save.click()
-    expect(page.get_by_text("Current password is incorrect").first).to_be_visible()
+    expect(dialog.get_by_role("alert")).to_have_text("Current password is incorrect")
+    expect(dialog.get_by_role("alert")).to_be_visible()
     expect(dialog).to_be_visible()
     fields.nth(0).fill(PASSWORD)
     save.click()
@@ -223,7 +224,7 @@ def test_change_password_rejects_bad_input_and_revokes_old_password(app):
     _sign_in(page, "smoke-owner", PASSWORD)
     expect(page.get_by_text("Username or password is incorrect")).to_be_visible()
     _sign_in(page, "smoke-owner", new)
-    page.get_by_role("tab", name="Check a photo", exact=True).wait_for()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
 
 
 def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app):
@@ -238,15 +239,15 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app):
     viewer = app.page()
     _sign_in(viewer, "reg-viewer", PASSWORD)
     _choose_own_password(viewer)
-    viewer.get_by_role("tab", name="Check a photo", exact=True).wait_for()
-    assert viewer.get_by_role("tab").all_inner_texts() == ["Check a photo", "People", "Events", "World"]
+    viewer.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
+    assert viewer.get_by_role("navigation", name="Main navigation").get_by_role("button").all_inner_texts() == ["Check a photo", "People", "Events", "World"]
     assert _api(viewer, "/api/backups")["status"] == 403
 
     technician = app.page()
     _sign_in(technician, "reg-technician", PASSWORD)
     _choose_own_password(technician)
-    technician.get_by_role("tab", name="Settings", exact=True).wait_for()
-    assert "Review photos" not in technician.get_by_role("tab").all_inner_texts()
+    technician.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Settings", exact=True).wait_for()
+    assert "Review photos" not in technician.get_by_role("navigation", name="Main navigation").get_by_role("button").all_inner_texts()
     _settings(technician, "Backups & restore")
     expect(technician.get_by_role("button", name=re.compile("^Import")).first).to_be_disabled()
     assert _api(technician, "/api/backups")["status"] == 200
@@ -404,7 +405,7 @@ def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
 
     rows.first.click()
     dialog.get_by_role("button", name=re.compile("^Restore")).click()
-    expect(page.get_by_role("tab", name="Check a photo", exact=True)).to_have_attribute("aria-selected", "true")
+    expect(page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True)).to_have_attribute("aria-current", "page")
     page.wait_for_load_state("load")
     names = str(_persons(page))
     assert "Kept Alpha" in names and "Later Bravo" not in names
