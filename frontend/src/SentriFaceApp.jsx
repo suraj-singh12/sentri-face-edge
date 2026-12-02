@@ -79,6 +79,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
   const collapsed = collapsePreference ?? compactWindow;
   const accountRef = useRef(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -105,7 +106,13 @@ function SentriFaceShell({ user, logout, changePassword }) {
     if (licenseRestricted && state.activeView !== "debug") actions.setActiveView("debug");
   }, [actions, licenseRestricted, state.activeView]);
   const submitPassword = guarded(async () => {
-    await changePassword(currentPassword, newPassword);
+    setPasswordError("");
+    try {
+      await changePassword(currentPassword, newPassword);
+    } catch (error) {
+      setPasswordError(error.message || "Password change failed");
+      throw error;
+    }
     setPasswordOpen(false);
     setCurrentPassword("");
     setNewPassword("");
@@ -123,7 +130,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
         backupAttention={showRecoveryWarning || showBackupReminder}
         user={user}
         accountRef={accountRef}
-        onChangePassword={() => setPasswordOpen(true)}
+        onChangePassword={() => { setPasswordError(""); setPasswordOpen(true); }}
         onLogout={logout}
       />
       <header className="shell-toolbar">
@@ -477,6 +484,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
           <PasswordInput label="Current password" value={currentPassword} onChange={(event) => setCurrentPassword(event.currentTarget.value)} autoComplete="current-password" />
           <PasswordInput label="New password" description="At least 12 characters" value={newPassword} onChange={(event) => setNewPassword(event.currentTarget.value)} autoComplete="new-password" />
           <PasswordInput label="Confirm new password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.currentTarget.value)} autoComplete="new-password" />
+          {passwordError && <Text role="alert" c="red" size="sm">{passwordError}</Text>}
           {confirmPassword && newPassword !== confirmPassword ? <Text c="red" size="sm">Passwords do not match</Text> : null}
           <Group justify="flex-end"><Button variant="default" onClick={() => setPasswordOpen(false)}>Cancel</Button><Button disabled={newPassword.length < 12 || newPassword !== confirmPassword || !currentPassword} onClick={submitPassword}>Change password</Button></Group>
         </Stack>
