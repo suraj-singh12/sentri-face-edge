@@ -112,17 +112,23 @@ def _location(page, dialog, value):
 
 def _upload_check_photo(page, tmp, seed):
     page.locator("input[type=file]").first.set_input_files(str(_image(tmp / f"check-{seed}.png", seed)))
+    save = page.get_by_role("button", name="Save as an Event…")
+    expect(save).to_be_visible()
     dialog = page.get_by_role("dialog", name="Event details")
+    expect(dialog).to_be_hidden()
+    expect(page.get_by_role("region", name="Recognition results")).to_be_visible()
+    save.click()
     dialog.wait_for()
     return dialog
 
 
 def _check_photo(page, tmp):
-    # Event details can be cancelled (Cancel/Escape), which clears the photo.
+    # Escape returns to the inspected results. Starting over clears the staged photo.
     _upload_check_photo(page, tmp, 1)
     page.keyboard.press("Escape")
     page.get_by_role("dialog", name="Event details").wait_for(state="hidden")
-    expect(page.get_by_text("Choose an image to recognize")).to_be_visible()
+    page.get_by_role("button", name="Check another photo").click()
+    expect(page.get_by_role("button", name="Choose a photo…")).to_be_visible()
 
     dialog = _upload_check_photo(page, tmp, 2)
     dialog.get_by_role("button", name="Confirm Event").click()
@@ -139,7 +145,7 @@ def _check_photo(page, tmp):
     expect(page.get_by_role("button", name="Complete Review")).to_be_disabled()
     _shot(page, "02-check-all-discarded")
     page.get_by_role("button", name=re.compile(r"^Clear")).click()
-    page.get_by_text("Choose an image to recognize").wait_for()
+    page.get_by_role("button", name="Choose a photo…").wait_for()
 
 
 def _review_photos(page, tmp):
@@ -192,6 +198,7 @@ def _review_photos(page, tmp):
     page.get_by_role("button", name="Continue to Relations").click()
     page.get_by_role("button", name="Complete Review").click()
     expect(page.get_by_text("Event finalized")).to_be_visible()
+    expect(page.get_by_role("heading", name="Review finished and saved")).to_be_visible()
     _shot(page, "05-queue-completed")
 
 
@@ -235,6 +242,9 @@ def test_operator_workflows_smoke(app):
     _sign_up(page)
     _shot(page, "01-signed-in")
     _check_photo(page, tmp)
+    with _server.engine.store._connect() as conn:
+        for table in ("persons", "observations", "recognition_details"):
+            assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
     _review_photos(page, tmp)
     _correction_feedback(page)
     _saved_location_suggestions(page)

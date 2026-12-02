@@ -20,6 +20,8 @@ export function useQueueController({
   onEncounterCompleted,
 }) {
   const [queueSessions, setQueueSessions] = useState([]);
+  const [hintsBySession, setHintsBySession] = useState({});
+  const [queueCompletion, setQueueCompletion] = useState(null);
   const [queueGroups, setQueueGroups] = useState([]);
   const [queueEncounterMedia, setQueueEncounterMedia] = useState([]);
   const [queueAttachment, setQueueAttachment] = useState(null);
@@ -219,6 +221,16 @@ export function useQueueController({
         );
       }
       scannedSessionId = payload.session_id;
+      setQueueCompletion(null);
+      if (options.fileHints) {
+        const byPath = new Map();
+        for (const hint of options.fileHints) {
+          const hints = byPath.get(hint.path) || [];
+          hints.push(hint);
+          byPath.set(hint.path, hints);
+        }
+        setHintsBySession(current => ({ ...current, [payload.session_id]: byPath }));
+      }
       queueSessionIdRef.current = payload.session_id;
       ++queueLoadGeneration.current;
       setQueueSessionId(payload.session_id);
@@ -332,6 +344,7 @@ export function useQueueController({
       if (abortController.signal.aborted) return;
       await scanQueuePath(upload.path, {
         jobId,
+        fileHints: upload.fileHints,
         totalFiles: upload.uploadedFiles,
         uploadedFiles: upload.uploadedFiles,
         signal: abortController.signal,
@@ -462,6 +475,7 @@ export function useQueueController({
   };
 
   const openQueueGroup = (group) => {
+    setQueueCompletion(null);
     if (activeEncounter && !activeEncounter.event_details_complete) {
       const { date } = currentDateTimeParts();
       setQueueEvent(null);
@@ -479,6 +493,7 @@ export function useQueueController({
 
   const selectQueueSession = async (sessionId) => {
     if (!sessionId || sessionId === queueSessionId) return;
+    setQueueCompletion(null);
     queueSessionIdRef.current = sessionId;
     ++queueLoadGeneration.current;
     setQueueSelectedGroup(null);
@@ -1004,7 +1019,10 @@ export function useQueueController({
     state: {
       queueSessions,
       queueGroups,
-      queueEncounterMedia,
+      queueCompletion,
+      queueEncounterMedia: queueEncounterMedia.map(item => ({
+        ...item, fileHints: hintsBySession[queueSessionId]?.get(item.media_path) || [],
+      })),
       queueEncounterReviews,
       queueAttachment,
       queueActiveEncounter: activeEncounter,
@@ -1089,6 +1107,12 @@ export function useQueueController({
         selectedGroupIdRef.current = "";
         setQueueSelectedGroupId("");
         setQueueEvent(null);
+        setQueueCompletion({
+          title: activeEncounter.event_details?.event_occasion || "Event",
+          attached: Boolean(activeEncounter.target_observation_id),
+          photos: activeEncounter.media.length,
+          acceptedFaces: activeEncounter.faces.filter(face => face.decision?.startsWith("ACCEPT_")).length,
+        });
         showToast(activeEncounter.target_observation_id ? "Media attached to the existing Event" : "Event finalized");
       },
       discardQueueEncounter: async () => {

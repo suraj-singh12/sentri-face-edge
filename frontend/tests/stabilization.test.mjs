@@ -80,7 +80,7 @@ test("Event popup confirms before person resolution and keeps person fields", ()
   assert.match(eventForm, /Confirm Event/);
   assert.match(eventForm, /eventMentionedPersonIds/);
   assert.match(eventForm, /query\.length < 3/);
-  assert.match(recognize, /!recognition\?\.encounterMetadata/);
+  assert.match(recognize, /!recognition\.encounterMetadata/);
   assert.match(queue, /activeEncounter\?\.phase === "EVENT" && eventDetails\?\.reviewId !== activeEncounter\.review_id/);
   assert.match(read("../src/hooks/useQueueController.js"), /\/api\/queue-encounter-event/);
   assert.match(read("../src/hooks/useQueueController.js"), /setQueueEvent\(null\);\s*setQueueEventDraft\(null\);/);

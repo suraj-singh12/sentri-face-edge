@@ -10,11 +10,12 @@ from __future__ import annotations
 import os
 import re
 import threading
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
-from test_browser_smoke import PASSWORD, _field, _image, _location, _sign_up, _watch_for_window_block, expect, served_app
+from test_browser_smoke import PASSWORD, _field, _image, _location, _shot, _sign_up, _watch_for_window_block, expect, served_app
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("SENTRIFACE_BROWSER_SMOKE"),
@@ -133,6 +134,7 @@ def _event_details(page, dialog, occasion, location):
 def _check_photo(page, path, occasion="Regression event", location="Pune"):
     _tab(page, "Check a photo")
     page.locator("input[type=file]").first.set_input_files(str(path))
+    page.get_by_role("button", name="Save as an Event…").click()
     dialog = page.get_by_role("dialog", name="Event details")
     dialog.wait_for()
     _event_details(page, dialog, occasion, location)
@@ -140,6 +142,10 @@ def _check_photo(page, path, occasion="Regression event", location="Pune"):
 
 def _new_person_form(page, name):
     page.get_by_role("button", name="Create new person").click()
+    _confirm_new_person(page, name)
+
+
+def _confirm_new_person(page, name):
     _field(page, "Rank").fill("Rgr")
     _field(page, "Name").fill(name)
     _field(page, "Country").fill("India")
@@ -170,6 +176,29 @@ def _add_account(page, username, role):
     page.get_by_role("dialog").wait_for(state="hidden")
 
 
+def test_batch_file_dates_are_hints_and_expire_after_reload(app):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    photos = []
+    for day in (3, 8):
+        path = _image(app.tmp / f"file-{day}.png", day)
+        modified = datetime(2020, 5, day, 12).timestamp()
+        os.utime(path, (modified, modified))
+        photos.append(path)
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(photos)
+    expect(page.get_by_text("Different file modification dates", exact=False)).to_be_visible()
+    expect(page.get_by_text("File modified on 2020-05-03.", exact=False)).to_be_visible()
+    expect(page.get_by_text("File modified on 2020-05-08.", exact=False)).to_be_visible()
+    page.reload()
+    expect(page.get_by_text("File modification date unavailable.", exact=True).first).to_be_visible()
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    dialog = page.get_by_role("dialog", name="Event details")
+    expect(_field(dialog, "Date")).to_have_value(date.today().isoformat())
+    expect(dialog.get_by_text("File modification date unavailable.")).to_be_visible()
+
+
 def test_multi_face_review_persists_only_after_every_face_is_decided(app, multi_face):
     page = app.page()
     _sign_up(page)
@@ -196,6 +225,29 @@ def test_multi_face_review_persists_only_after_every_face_is_decided(app, multi_
     assert [p.get("display_name") or p.get("name") for p in _persons(page)] == ["Multi Alpha"]
     _tab(page, "Events")
     expect(page.get_by_text("Multi-face check")).to_be_visible()
+
+
+@pytest.mark.parametrize(("choice", "state"), [("Keep as proof only", "PROOF_ONLY"), ("Use face", "POOR_ACCEPTED")])
+def test_check_low_quality_photo_retains_operator_choice(app, choice, state):
+    import cv2
+    import numpy as np
+
+    page = app.page()
+    _sign_up(page)
+    path = app.tmp / "dim-photo.png"
+    assert cv2.imwrite(str(path), np.full((240, 240, 3), 10, dtype=np.uint8))
+    _check_photo(page, path, occasion="Low light")
+    page.get_by_role("button", name="Create new person").click()
+    warning = page.get_by_role("dialog", name="Use this low-quality face?")
+    warning.get_by_role("button", name=choice).click()
+    _confirm_new_person(page, "Quality example")
+    assert _persons(page) == []
+    page.get_by_role("button", name="Complete Review").click()
+    expect(page.get_by_role("heading", name="Review finished and saved")).to_be_visible()
+    with app.server.engine.store._connect() as conn:
+        assert [tuple(row) for row in conn.execute(
+            "SELECT recognition_state, individual_count FROM embeddings JOIN recognition_details USING (embedding_id)"
+        )] == [(state, 1)]
 
 
 def test_change_password_rejects_bad_input_and_revokes_old_password(app):
@@ -227,7 +279,7 @@ def test_change_password_rejects_bad_input_and_revokes_old_password(app):
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
 
 
-def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app):
+def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_face):
     admin = app.page()
     _sign_up(admin)
     _add_account(admin, "reg-viewer", "Viewer")
@@ -242,6 +294,22 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app):
     viewer.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
     assert viewer.get_by_role("navigation", name="Main navigation").get_by_role("button").all_inner_texts() == ["Check a photo", "People", "Events", "World"]
     assert _api(viewer, "/api/backups")["status"] == 403
+    viewer.locator("input[type=file]").first.set_input_files(str(_wide_image(app.tmp / "viewer.png", 2, 818)))
+    expect(viewer.get_by_role("region", name="Recognition results")).to_be_visible()
+    expect(viewer.get_by_role("dialog", name="Event details")).to_be_hidden()
+    expect(viewer.get_by_role("button", name="Save as an Event…")).to_have_count(0)
+    viewer.get_by_role("button", name="Face 2", exact=True).click()
+    expect(viewer.get_by_text("Face 2 of 2")).to_be_visible()
+    viewer.get_by_text("Face quality and detection", exact=True).click()
+    sort = viewer.get_by_role("combobox", name="Sort detected faces")
+    sort.click()
+    viewer.get_by_role("option", name="Detection", exact=True).click()
+    expect(sort).to_have_value("Detection")
+    viewer.get_by_role("button", name="Check another photo").click()
+    assert _persons(viewer) == []
+    assert app.server.engine.query_encounters()["events"] == []
+    with app.server.engine.store._connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM recognition_details").fetchone()[0] == 0
 
     technician = app.page()
     _sign_in(technician, "reg-technician", PASSWORD)
@@ -573,6 +641,8 @@ def test_attachment_completion_recovers_only_the_selected_session(served_app, va
     _open_event(page, occasion)
     _attach_file(page, photo)
     _prepare_attachment_for_completion(page)
+    if variant == "clean":
+        _shot(page, "attach-ready")
     assert _attachment_authority(store, event_id) == after_original
 
     completion = page.get_by_role("button", name="Complete Review")
@@ -624,6 +694,7 @@ def test_attachment_completion_recovers_only_the_selected_session(served_app, va
     if older_draft:
         expect(page.get_by_text(re.compile("^These photos are already attached to the selected Event"))).to_be_visible()
         expect(dismiss).to_be_visible()
+        _shot(page, "attach-already")
     else:
         expect(panel).to_have_count(0)
     _tab(page, "People")

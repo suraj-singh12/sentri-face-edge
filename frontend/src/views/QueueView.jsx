@@ -1,4 +1,5 @@
-import { actionableQueueGroups } from "../reviewState.js";
+import { ReviewSteps } from "../components/ReviewSteps.jsx";
+import { fileDateHint } from "../fileDates.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -73,6 +74,7 @@ const ATTACHMENT_RECOVERY_MESSAGES = {
 export function QueueView({
   people = [],
   queueSessions,
+  completion = null,
   queueGroups,
   encounterMedia = [],
   encounterReviews = [],
@@ -143,9 +145,17 @@ export function QueueView({
   const canRetryAttachment = ["preparation_failed", "retryable"].includes(recoveryState);
   const dismissingAttachment = attachmentToClose?.recovery_state === "already_attached";
   const attachmentPhotoCount = encounterMedia.filter((item) => !item.finalized_encounter && !item.excluded).length;
+  const eventMediaIds = new Set(activeEncounter?.media?.map(item => item.media_id));
+  const eventDays = encounterMedia.filter(item => eventMediaIds.has(item.media_id)).flatMap(mediaDays);
+  const attaching = Boolean(attachment || activeEncounter?.target_observation_id);
+  const stepLabels = attaching ? ["Faces", "Relationships", "Finish"] : ["Group photos", "Event details", "Faces", "Relationships", "Finish"];
+  const relations = activeEncounter?.phase === "RELATIONS";
+  const allPairsDecided = relations && (activeEncounter.relations?.length || 0) === (activeEncounter.relation_candidates?.length || 0);
+  const step = relations ? stepLabels.length - (allPairsDecided ? 1 : 2)
+    : attaching ? 0 : activeEncounter ? (activeEncounter.event_details_complete ? 2 : 1) : 0;
   return (
     <>
-      <EncounterDetailsModal opened={Boolean(queueSelectedGroup && activeEncounter?.phase === "EVENT" && eventDetails?.reviewId !== activeEncounter.review_id)} values={eventDraft} people={people} onChange={onEventChange} onConfirm={onEventConfirm} onClose={onBack} />
+      <EncounterDetailsModal opened={Boolean(queueSelectedGroup && activeEncounter?.phase === "EVENT" && eventDetails?.reviewId !== activeEncounter.review_id)} values={eventDraft} dateHint={fileDateHint(eventDays)} people={people} onChange={onEventChange} onConfirm={onEventConfirm} onClose={onBack} />
       <Modal opened={proofOnlyDuplicateCandidates.length > 0} onClose={() => {}} title="Possible existing profile" centered>
         <Stack gap="md">
           <Text size="sm">A proof-only face may match an existing Person. It was not used in normal recognition.</Text>
@@ -164,17 +174,20 @@ export function QueueView({
         </Stack>
       </Modal>
       <Paper withBorder radius="md" p="md" className="queue-workspace" data-followup-open={Boolean(queueFollowup)}>
+        {queueSessionId && <ReviewSteps labels={stepLabels} current={step} />}
+        {completion && <section role="status" className="review-completion"><h2>{completion.attached ? "Photos attached" : "Review finished and saved"}</h2>
+          <strong>{completion.title}</strong><p>{photoCountLabel(completion.photos)} · {completion.acceptedFaces} accepted {completion.acceptedFaces === 1 ? "face" : "faces"}</p>
+        </section>}
         <Stack gap={4} mb="md" align="flex-start">
           <Switch checked={qualityOnly} onChange={(event) => onQualityOnlyChange?.(event.currentTarget.checked)} label="Prefer quality photos for recognition" className="queue-quality-switch" />
           {!qualityOnly && <Text size="xs" c="orange">Low-quality face samples may reduce recognition accuracy and may produce poorer or less reliable matches.</Text>}
         </Stack>
-        <Grid gutter="lg" className="queue-shell-grid">
+        <Grid gutter="lg" className="queue-shell-grid" data-empty={!queueSessionId && !queueProgress}>
         {!queueSelectedGroup && (
           <Grid.Col span={{ base: 12, md: "content" }} className="queue-sidebar-col">
             <QueueInputPanel
               sessions={queueSessions}
               sessionId={queueSessionId}
-              pendingCount={actionableQueueGroups(visibleQueueGroups, encounterMedia, encounterReviews.length > 0).filter((group) => group.status === "pending" && group.faces.length).length}
               onFiles={onFiles}
               onFolder={onFolder}
               onDrop={onDrop}
@@ -184,9 +197,9 @@ export function QueueView({
             />
           </Grid.Col>
         )}
-        <Grid.Col span={queueSelectedGroup ? 12 : "auto"} className="queue-main-col">
+        {(queueSessionId || queueProgress) && <Grid.Col span={queueSelectedGroup ? 12 : "auto"} className="queue-main-col">
           {recoveryState && recoveryState !== "active_review" && !["running", "cancelling"].includes(queueProgress?.status) ? (
-            <Paper withBorder p="md" radius="md">
+            <Paper withBorder p="md" radius="md" className="attach-recovery" role="status">
               <Title order={2} size="h3">Attach Media draft</Title>
               <Text size="sm" mt="xs">{ATTACHMENT_RECOVERY_MESSAGES[recoveryState]}</Text>
               {recoveryState !== "scanning" && <Group mt="md">
@@ -263,7 +276,7 @@ export function QueueView({
             />
             </Stack>
           )}
-        </Grid.Col>
+        </Grid.Col>}
         </Grid>
       </Paper>
       <ConfirmDialog
@@ -326,6 +339,10 @@ function groupingFolder(item) {
   return batchIndex < 0 ? "" : parts.slice(batchIndex + 2, -1).join("/");
 }
 
+function mediaDays(item) {
+  return item.fileHints?.length ? item.fileHints.map(hint => hint.day) : [null];
+}
+
 function EncounterGrouping({ media, onConfirm, onExclude }) {
   const [mode, setMode] = useState("one");
   const [assignment, setAssignment] = useState({});
@@ -368,16 +385,18 @@ function EncounterGrouping({ media, onConfirm, onExclude }) {
     {ordered.some((item) => item.finalized_encounter) && <Text size="sm" c="red">Photos already in a finalized Event are automatically excluded. The other photos can continue.</Text>}
     {usable.length === 0 && <Text size="sm" c="orange">No usable photos remain for a new Event.</Text>}
     {mode === "multiple" && usable.length > 0 && <Group gap="xs">{buckets.map((bucket, index) => <Badge key={index} color={bucket.some((item) => item.face_count === undefined || item.face_count > 0) ? "teal" : "red"} variant="light">Event {index + 1}: {bucket.length} photo{bucket.length === 1 ? "" : "s"}</Badge>)}</Group>}
-    <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
+    <Text size="sm" c="dimmed">{fileDateHint(usable.flatMap(mediaDays))}</Text>
+    <div className="group-photo-list">
       {ordered.map((item, index) => <Card withBorder key={item.media_id} className="queue-encounter-media-card" data-conflict={Boolean(item.finalized_encounter) || undefined} data-removed={Boolean(item.excluded || item.finalized_encounter) || undefined}>
         <Group justify="space-between" align="flex-start"><Badge color={item.finalized_encounter ? "red" : item.excluded ? "gray" : "teal"} variant="light">{item.finalized_encounter ? "Already finalized — excluded" : item.excluded ? "Removed" : "Ready"}</Badge>{!item.finalized_encounter && <ActionIcon aria-label={`Leave photo ${index + 1} out of this Event`} title="Leave this photo out of the Event. The photo file is not deleted." color="red" variant="subtle" disabled={busy || item.excluded} onClick={async () => { setBusy(true); try { await onExclude(item.media_id, true); } finally { setBusy(false); } }}><IconX size={17} /></ActionIcon>}</Group>
         <Image src={mediaUrl(item.media_path)} h={145} fit="contain" alt="Queued media" />
-        <Text size="xs" truncate mt="xs">Photo {index + 1}</Text>
+        <Box><Text size="sm" fw={600}>{item.fileHints?.[0]?.name || `Photo ${index + 1}`}</Text>
+          <Text size="xs" c="dimmed">{String(groupingFolder(item) || "")} {fileDateHint(mediaDays(item))}</Text></Box>
         {item.finalized_encounter && <Text size="xs" c="red" mt="xs">In finalized Event {item.finalized_encounter.occasion || item.finalized_encounter.observation_id} · {formatEventWhen(item.finalized_encounter.event_time || { date: item.finalized_encounter.observed_at })}</Text>}
         {item.excluded && !item.finalized_encounter && <Button size="compact-xs" variant="subtle" disabled={busy} onClick={async () => { setBusy(true); try { await onExclude(item.media_id, false); } finally { setBusy(false); } }}>Restore photo</Button>}
         {mode === "multiple" && !item.excluded && !item.finalized_encounter && <Select mt="xs" label="Event" value={String(Math.min(encounterCount, Number(assignment[item.media_id] || (usable.findIndex((candidate) => candidate.media_id === item.media_id) % encounterCount) + 1)))} onChange={(value) => setAssignment((current) => ({ ...current, [item.media_id]: Number(value) }))} data={buckets.map((_, index) => ({ value: String(index + 1), label: `Event ${index + 1}` }))} />}
       </Card>)}
-    </SimpleGrid>
+    </div>
     {!validBuckets && usable.length > 0 && <Text size="sm" c="red">Each Event needs a photo with a detected face. Adjust the allocations or Event count.</Text>}
     <Group justify="flex-end"><Button onClick={confirm} loading={busy} disabled={!usable.length || !validBuckets || (mode === "multiple" && encounterCount < 2)}>Confirm Event grouping</Button></Group>
   </Stack>;
@@ -404,7 +423,7 @@ function EncounterRelations({ review, onDecide, onComplete, onDiscard, targetDet
   </Stack>;
 }
 
-function QueueInputPanel({ sessions, sessionId, pendingCount, onFiles, onFolder, onDrop, onRefresh, onSelectSession, onDiscardSession }) {
+function QueueInputPanel({ sessions, sessionId, onFiles, onFolder, onDrop, onRefresh, onSelectSession, onDiscardSession }) {
   const [uploadInputVersion, setUploadInputVersion] = useState(0);
   const chooseFiles = (handler) => (selection) => {
     const files = Array.from(selection || []);
@@ -413,11 +432,6 @@ function QueueInputPanel({ sessions, sessionId, pendingCount, onFiles, onFolder,
     setUploadInputVersion((current) => current + 1);
     handler(files);
   };
-  const flow = [
-    { label: "Upload", complete: Boolean(sessionId) },
-    { label: "Review groups", complete: Boolean(sessionId) && pendingCount === 0, detail: pendingCount ? `${pendingCount} remaining` : "" },
-    { label: "Confirm people", complete: Boolean(sessionId) && pendingCount === 0 },
-  ];
   return (
     <Stack className="queue-sidebar">
       <Paper
@@ -432,7 +446,7 @@ function QueueInputPanel({ sessions, sessionId, pendingCount, onFiles, onFolder,
           <Group justify="space-between" align="flex-start" gap="sm">
           <Box>
             <Text fw={800} size="lg">Add Photos</Text>
-            <Text size="xs" c="dimmed" mt={2}>Every detected face becomes a review item.</Text>
+            <Text size="xs" c="dimmed" mt={2}>Choose photos or a folder. Group them into Events, then review the faces.</Text>
           </Box>
           </Group>
           <Box className="queue-folder-drop-target">
@@ -494,22 +508,7 @@ function QueueInputPanel({ sessions, sessionId, pendingCount, onFiles, onFolder,
           </Group>
         </Card>
       )}
-      <Card withBorder radius="md" className="queue-side-card queue-side-card--steps">
-        <Text fw={700} mb="xs">Flow</Text>
-        <Stack gap={7}>
-          {flow.map((step, index) => (
-            <Group key={step.label} gap="sm" wrap="nowrap">
-              <ThemeIcon radius="xl" size="sm" color={step.complete || (index === 1 && pendingCount) ? "teal" : "gray"}>
-                {step.complete ? <IconCheck size={14} /> : index + 1}
-              </ThemeIcon>
-              <Box>
-                <Text size="sm" c={index === 1 && pendingCount ? "teal.3" : "dimmed"}>{step.label}</Text>
-                {step.detail && <Text size="xs" c="teal.4">{step.detail}</Text>}
-              </Box>
-            </Group>
-          ))}
-        </Stack>
-      </Card>
+
     </Stack>
   );
 }

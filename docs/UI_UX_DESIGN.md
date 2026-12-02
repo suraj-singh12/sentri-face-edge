@@ -5,6 +5,10 @@
 **Durable work:** [#6 UI/UX refinement](https://github.com/suraj-singh12/sentri-face-edge/issues/6) records the approved r4 design and milestone authorization for work leading to [#5 release acceptance](https://github.com/suraj-singh12/sentri-face-edge/issues/5). [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0.
 **Complementary authority:** [FEATURES_BY_TAB.md](FEATURES_BY_TAB.md) owns implemented user features and permission boundaries; [DOMAIN_MODEL.md](DOMAIN_MODEL.md) owns identity/evidence semantics; [AGENTS.md](../AGENTS.md) owns contributor rules. This document is the **one canonical home for design process, accepted UI decisions, design coverage, and UI review evidence**, not a second issue tracker or source of domain truth.
 
+## Identification and review (#6 M3)
+
+Check a photo shows the selected face, possible identities and quality before Event entry. Save as an Event opens the existing Event form. Review photos presents grouping, Event details, face decisions, Relationships and completion. Attach Media enters the same review at face decisions and retains its targeted recovery actions. Browser modification dates are informational. Reopened batches show dates as unavailable once the browser files are gone.
+
 ## Product aim and design rules
 
 Make SentriFace **calm, professional, attractive, legible, efficient, reachable, predictable and dependable**. Common tasks should be effortless, advanced controls accessible when relevant, and the learning curve small. A clean interface is not one that hides capabilities or historical evidence.

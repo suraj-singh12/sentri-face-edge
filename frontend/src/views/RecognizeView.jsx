@@ -6,7 +6,6 @@ import {
   Box,
   Button,
   Card,
-  Grid,
   Group,
   Image,
   Modal,
@@ -26,20 +25,20 @@ import {
   IconCheck,
   IconChevronDown,
   IconChevronUp,
-  IconFolder,
+  IconPhoto,
   IconAdjustmentsHorizontal,
   IconSearch,
-  IconTrash,
-  IconUserCheck,
   IconUserPlus,
   IconUsers,
 } from "@tabler/icons-react";
 
+import { fileDateHint } from "../fileDates.js";
+import { ReviewSteps } from "../components/ReviewSteps.jsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx";
 import { RecognitionFollowupForm } from "../components/RecognitionFollowupForm.jsx";
 import { EncounterDetailsModal } from "../components/EncounterDetailsModal.jsx";
 import { useIntentionalFormScroll } from "../hooks/useIntentionalFormScroll.js";
-import { GalleryPanel, LoadImagePanel, PersonName, Surface } from "../components/Shared.jsx";
+import { GalleryPanel, PersonName } from "../components/Shared.jsx";
 import { isNewPersonSuggestion, matchDisplay, mediaUrl, qualityColor } from "../utils.js";
 import { browsePeopleCandidates, PROFILE_BROWSE_MODES } from "../utils/profileBrowse.js";
 
@@ -53,16 +52,18 @@ export function RecognizeView({
   selectedFaceIndex,
   recognitionGallery,
   recognitionGalleryImage,
-  recognitionAcceptedFaces,
+  recognitionAcceptedFaces = [],
   recognitionFaceDecisions = {},
   recognitionReviewReady = false,
   recognitionFollowup,
   recognitionFollowupDone,
+  completion,
   proofOnlyDuplicateCandidates = [],
   targetPerson,
   qualityOnly = true,
   onQualityOnlyChange,
   eventDraft,
+  onEventStart,
   onEventChange,
   onEventConfirm,
   onRecognizeFile,
@@ -89,6 +90,7 @@ export function RecognizeView({
 }) {
   const faces = recognition?.faces || [];
   const selectedFace = faces.find((face) => face.index === selectedFaceIndex) || faces[0] || null;
+  const [savingPhoto, setSavingPhoto] = useState(false);
   const [manualMatches, setManualMatches] = useState({});
   const [peoplePickerFace, setPeoplePickerFace] = useState(null);
   const [peopleLoading, setPeopleLoading] = useState(false);
@@ -105,7 +107,6 @@ export function RecognizeView({
     : undecidedCount ? `${undecidedCount} face${undecidedCount === 1 ? " still needs" : "s still need"} Accept or Discard. Skipped faces stay undecided.`
       : "Every face is discarded, so there is nothing to save. Use Clear to finish with this photo.";
   const selectedIsKnown = Boolean(selectedManualMatch || (selectedFace?.decision !== "unknown" && selectedMatch?.is_known));
-  const selectedIsBad = selectedFace?.quality?.status === "bad";
   const imageSrc = recognition?.inputPath ? mediaUrl(recognition.inputPath) : null;
   const imageSize = useImageSize(imageSrc);
   const [sort, setSort] = useState("index");
@@ -118,6 +119,7 @@ export function RecognizeView({
     return left.index - right.index;
   }), [faces, sort]);
   useEffect(() => {
+    setSavingPhoto(false);
     setQualityOverride(null);
     setManualMatches({});
     setPeoplePickerFace(null);
@@ -220,178 +222,117 @@ export function RecognizeView({
     <Button mt="sm" variant="default" onClick={onCancelTarget}>Cancel older enrollment draft</Button>
   </Alert>;
 
+  const fileInput = <input ref={recognizeFileRef} className="hidden-file" type="file" accept="image/*" onChange={onRecognizeFile} />;
+  const qualitySwitch = <Switch checked={qualityOnly} onChange={(event) => onQualityOnlyChange?.(event.currentTarget.checked)} label="Prefer quality photos for recognition" />;
+  const steps = ["Results", "Event", "Faces", "Finish"];
+  if (!recognition || !faces.length) return <section className="identify-start">
+    {fileInput}
+    {completion && !recognition && <section className="review-completion" role="status"><h2>Review finished and saved</h2>
+      <strong>{completion.title}</strong><p>{completion.people} {completion.people === 1 ? "person" : "people"} recorded</p>
+    </section>}
+    <h2>Who is in this photo?</h2><p>Check a photo to see possible matches for each face.</p>
+    {recognition && <Alert color="orange" title="No faces were detected">
+      Choose a clearer photo to try again. <Button variant="subtle" onClick={onClear}>Clear</Button>
+    </Alert>}
+    <div className="identify-drop" onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
+      event.preventDefault();
+      if (event.dataTransfer.files.length === 1) onRecognizeFile(event.dataTransfer.files[0]);
+    }}>
+      <IconPhoto size={36} aria-hidden="true" /><h3>Drop a photo here</h3>
+      <Button onClick={onLoadAnother}>Choose a photo…</Button>
+      <Text size="sm" c="dimmed">Checking a photo adds nothing to People or Events.</Text>
+    </div>
+    {qualitySwitch}
+    {!qualityOnly && <Text size="sm" c="dimmed">Low-quality samples may reduce recognition accuracy.</Text>}
+  </section>;
+
+  const canvas = <section className="photo-review-canvas" aria-label="Photo and detected faces">
+        <AnnotatedImage src={imageSrc} faces={faces} imageSize={imageSize} selectedFaceIndex={selectedFace?.index} onSelectFace={onSelectFace} />
+        <div className="review-face-strip" aria-label="Detected faces">
+          {sortedFaces.map(face => <button key={face.index} aria-label={`Face ${face.index}`} aria-pressed={selectedFace?.index === face.index} onClick={() => onSelectFace(face.index)}>
+            <FaceCrop src={imageSrc} face={face} imageSize={imageSize} /><span>{face.index}</span>
+          </button>)}
+        </div>
+      </section>;
+
+  const qualityOptions = <details>
+    <summary>Face quality and detection</summary>
+    <FaceQualityCard src={imageSrc} face={selectedFace} imageSize={imageSize} />
+    {qualitySwitch}
+    {!qualityOnly && <Text size="xs">Low-quality samples may reduce recognition accuracy. Re-run recognition to apply this choice.</Text>}
+    {faces.length > 1 && <Select label="Sort detected faces" value={sort} onChange={setSort}
+      data={[{ value: "index", label: "Face order" }, { value: "quality", label: "Quality" }, { value: "confidence", label: "Detection" }]}
+      leftSection={<IconAdjustmentsHorizontal size={14} />} allowDeselect={false} />}
+  </details>;
+
+  if (!recognition.encounterMetadata || !canAdd) return <>
+    {fileInput}
+    <ReviewSteps labels={canAdd ? steps : ["Results"]} current={savingPhoto && canAdd ? 1 : 0} />
+    <div className="photo-review-work">
+      {canvas}
+      <section className="photo-review-inspector" aria-label="Recognition results">
+        {recognitionGallery ? <GalleryPanel payload={recognitionGallery} selectedImage={recognitionGalleryImage} onImage={onGalleryImage} onBack={onGalleryBack} /> : <>
+          <Text size="sm" c="dimmed">Face {selectedFace.index} of {faces.length}</Text>
+          <h2>{selectedIsKnown ? selectedMatch.name : "No match found"}</h2>
+          <Text size="sm">{selectedIsKnown ? matchDisplay(selectedMatch).guidance : "No Person met the recognition threshold for this face."}</Text>
+          {selectedFace.matches?.some(match => match.person_id) && <section><h3>Possible matches</h3>
+            {selectedFace.matches.filter(match => match.person_id).map(match => <button className="review-candidate" key={match.person_id} onClick={() => onGallery(match.person_id)}>
+              {match.representative_image && <img alt="" src={mediaUrl(match.representative_image)} />}
+              <PersonName name={match.name} fw={600} /><span>{matchDisplay(match).badge}</span>
+            </button>)}
+          </section>}
+          {qualityOptions}
+        </>}
+        <footer><Button variant="default" onClick={onClear}>Check another photo</Button>{canAdd && <Button onClick={() => { onEventStart(); setSavingPhoto(true); }}>Save as an Event…</Button>}</footer>
+      </section>
+    </div>
+    <EncounterDetailsModal opened={Boolean(canAdd && savingPhoto)} values={eventDraft} dateHint={fileDateHint([recognition.fileDay])} people={people} onChange={onEventChange} onConfirm={onEventConfirm} onClose={() => setSavingPhoto(false)} />
+  </>;
+
   return (
     <>
-      <EncounterDetailsModal opened={Boolean(recognition?.faces?.length && !recognition?.encounterMetadata && !targetPerson)} values={eventDraft} people={people} onChange={onEventChange} onConfirm={onEventConfirm} onClose={onClear} />
-      <input ref={recognizeFileRef} className="hidden-file" type="file" accept="image/*" onChange={onRecognizeFile} />
-      {targetPerson && (
-        <Alert color="blue" title={`Adding a photograph to ${targetPerson.name}`} icon={<IconUserCheck size={18} />} mb="md">
-          The selected face will be added only to this existing person (ID {String(targetPerson.person_id).slice(0, 8)}). No new person will be created.
-        </Alert>
-      )}
-      <Paper withBorder radius="md" p="md" className="recognize-workspace">
-        <Stack gap="md">
-          <Switch checked={qualityOnly} onChange={(event) => onQualityOnlyChange?.(event.currentTarget.checked)} label="Prefer quality photos for recognition" />
-          {!qualityOnly && <Alert color="orange">Low-quality face samples may reduce recognition accuracy and may produce poorer or less reliable matches. Re-run recognition to apply this choice.</Alert>}
-          <Grid align="stretch" className="recognize-grid recognize-grid--multi">
-            <Grid.Col span={{ base: 12, md: 7 }}>
-              <Surface
-                step="1"
-                title="Input Image"
-                subtitle={recognition?.inputPath ? "Uploaded photo" : "Upload or select a photo to recognize"}
-                action={(
-                  <Group gap="sm" wrap="nowrap">
-                    {recognition && <Button variant="default" leftSection={<IconFolder size={18} />} onClick={onLoadAnother}>Load Another</Button>}
-                    {recognition && <Badge size="lg" variant="outline" color={faces.length ? "gray" : "red"}>{faceCountLabel(faces.length)}</Badge>}
-                  </Group>
-                )}
-              >
-                <Box className="multi-face-image-frame">
-                  {imageSrc
-                    ? <AnnotatedImage src={imageSrc} faces={faces} imageSize={imageSize} selectedFaceIndex={selectedFace?.index} onSelectFace={onSelectFace} />
-                    : <LoadImagePanel onClick={onLoadAnother} />}
-                </Box>
-                <Box className="face-quality-section">
-                  <Group justify="space-between" gap="sm" wrap="nowrap">
-                    <Group gap="sm">
-                      <Text fw={600}>Face Quality</Text>
-                      <Badge variant="light" color="gray">{faces.length} {faces.length === 1 ? "face" : "faces"}</Badge>
-                    </Group>
-                    {faces.length > 1 && (
-                      <Select
-                        size="xs"
-                        w={150}
-                        value={sort}
-                        onChange={(value) => setSort(value || "index")}
-                        data={[
-                          { value: "index", label: "Face order" },
-                          { value: "quality", label: "Quality" },
-                          { value: "confidence", label: "Detection" },
-                        ]}
-                        leftSection={<IconAdjustmentsHorizontal size={14} />}
-                        allowDeselect={false}
-                        aria-label="Sort detected faces"
-                      />
-                    )}
-                  </Group>
-                  {faces.length ? (
-                    <Box className="face-quality-scroll" role="list" aria-label="Detected face quality">
-                      {sortedFaces.map((face) => (
-                        <FaceQualityCard
-                          key={face.index}
-                          face={face}
-                          src={imageSrc}
-                          imageSize={imageSize}
-                          selected={face.index === selectedFace?.index}
-                          onClick={() => onSelectFace(face.index)}
-                        />
-                      ))}
-                    </Box>
-                  ) : recognition ? (
-                    <Paper withBorder p="md" className="recognize-empty-inline">
-                      <Text size="sm" c="dimmed">No faces were detected. Try a clearer, front-facing photo.</Text>
-                    </Paper>
-                  ) : null}
-                </Box>
-              </Surface>
-            </Grid.Col>
-            <Grid.Col span={{ base: 12, md: 5 }}>
-              <Surface
-                step="2"
-                title="Recognition Results"
-                subtitle="Best matches from your people database"
-                action={recognition && <Badge size="lg" variant="light" color={faces.length ? "green" : "gray"}>{faces.length} detected</Badge>}
-              >
-                {recognitionGallery
-                  ? <GalleryPanel payload={recognitionGallery} selectedImage={recognitionGalleryImage} onImage={onGalleryImage} onBack={onGalleryBack} />
-                  : (
-                    <RecognitionResults
-                      faces={faces}
-                      inputSrc={imageSrc}
-                      imageSize={imageSize}
-                      selectedFaceIndex={selectedFace?.index}
-                      acceptedFaces={recognitionAcceptedFaces}
-                      faceDecisions={recognitionFaceDecisions}
-                      faceResolutions={recognition?.faceResolutions || {}}
-                      canAdd={canAdd && !targetPerson}
-                      manualMatches={manualMatches}
-                      onSelectFace={onSelectFace}
-                      onAccept={(faceIndex) => requestFaceAction("accept", faceIndex)}
-                      onNew={(faceIndex) => requestFaceAction("new", faceIndex)}
-                      onBrowse={openPeoplePicker}
-                      onGallery={onGallery}
-                    />
-                  )}
-              </Surface>
-            </Grid.Col>
-          </Grid>
-          {targetPerson ? (
-            <Group grow className="action-slot">
-              <Button
-                className="recognize-action recognize-action--accept"
-                leftSection={<IconUserCheck size={20} />}
-                onClick={() => requestFaceAction("target", selectedFace?.index)}
-                disabled={!canAdd || !selectedFace || selectedAccepted}
-              >
-                Add Face {selectedFace ? faceNumber(selectedFace.index) : ""} to {targetPerson.name}
-                <Text component="span" size="xs" fw={400}>Keep the existing person ID, notes, metadata, associations, and history</Text>
-              </Button>
-              <Button className="recognize-action recognize-action--clear" color="red" variant="light" leftSection={<IconTrash size={20} />} onClick={onCancelTarget}>
-                Cancel
-                <Text component="span" size="xs" fw={400}>Leave the placeholder unchanged</Text>
-              </Button>
-            </Group>
-          ) : <Group grow className="action-slot">
-            <Button
-              className="recognize-action recognize-action--accept"
-              leftSection={<IconUserCheck size={20} />}
-              onClick={() => requestFaceAction("accept", selectedFace?.index)}
-              disabled={!canAdd || !selectedFace || !selectedMatch || !selectedIsKnown || selectedAccepted}
-            >
-              {selectedMatch && selectedIsKnown ? `Accept Face ${faceNumber(selectedFace.index)}${selectedIsBad ? " Anyway" : ""}` : "Accept"}
-              <Text component="span" size="xs" fw={400}>{selectedMatch && selectedIsKnown ? (selectedIsBad ? "Review the quality warning first" : `Add this photo to ${selectedMatch.name}`) : "Select a confident match"}</Text>
-            </Button>
-            <Button
-              className="recognize-action recognize-action--new"
-              variant="light"
-              leftSection={<IconUserPlus size={20} />}
-              onClick={() => requestFaceAction("new", selectedFace?.index)}
-              disabled={!canAdd || !selectedFace || selectedAccepted}
-            >
-              {selectedIsBad ? "New Person Anyway" : "New Person"}
-              <Text component="span" size="xs" fw={400}>{selectedFace ? (selectedIsBad ? "Review the quality warning first" : `Create a person from Face ${faceNumber(selectedFace.index)}`) : "Select a face first"}</Text>
-            </Button>
-            <Button
-              className="recognize-action"
-              variant="light"
-              onClick={() => onSkip(selectedFace?.index)}
-              disabled={!canAdd || !selectedFace || selectedAccepted}
-            >
+      {fileInput}
+      <ReviewSteps labels={steps} current={recognitionReviewReady ? 3 : 2} />
+      <div className="photo-review-work">
+        {canvas}
+        <section className="photo-review-inspector" aria-label="Face decisions">
+          <Text size="sm" c="dimmed"><span>{faceCountLabel(faces.length)}</span> · {recognition.encounterMetadata.eventOccasion}</Text>
+          <h2>Decide who is in this photo</h2>
+          {recognitionGallery
+            ? <GalleryPanel payload={recognitionGallery} selectedImage={recognitionGalleryImage} onImage={onGalleryImage} onBack={onGalleryBack} />
+            : <RecognitionResults
+                faces={sortedFaces}
+                inputSrc={imageSrc}
+                imageSize={imageSize}
+                selectedFaceIndex={selectedFace.index}
+                acceptedFaces={recognitionAcceptedFaces}
+                faceDecisions={recognitionFaceDecisions}
+                faceResolutions={recognition.faceResolutions}
+                canAdd={canAdd}
+                manualMatches={manualMatches}
+                onSelectFace={onSelectFace}
+                onAccept={index => requestFaceAction("accept", index)}
+                onNew={index => requestFaceAction("new", index)}
+                onBrowse={openPeoplePicker}
+                onGallery={onGallery}
+              />}
+          {qualityOptions}
+          <Group gap="xs">
+            {selectedIsKnown && <Button variant="default" onClick={() => requestFaceAction("new", selectedFace.index)} disabled={selectedAccepted}>New Person</Button>}
+            <Button variant="light" onClick={() => onSkip(selectedFace.index)} disabled={selectedAccepted}>
               Skip for now
-              <Text component="span" size="xs" fw={400}>Come back to this face later</Text>
+              <Text component="span" className="review-accessible-detail">Come back to this face later</Text>
             </Button>
-            <Button className="recognize-action recognize-action--clear" color="red" variant="light" leftSection={<IconTrash size={20} />} onClick={onClear} disabled={!recognition}>
-              Clear
-              <Text component="span" size="xs" fw={400}>Reset and try another photo</Text>
-            </Button>
-          </Group>}
-          {recognition && (!targetPerson || recognitionAcceptedFaces.length > 0) ? (
-            <>
-            {!targetPerson && <Button variant="light" color="red" disabled={!canAdd || !selectedFace || selectedAccepted}
-              onClick={() => onDiscard(selectedFace.index)}>Discard Face</Button>}
-            <Button
-              className="recognize-complete-button"
-              leftSection={<IconCheck size={20} />}
-              onClick={onComplete}
-              disabled={!canAdd || !recognitionReviewReady}
-            >
-              {targetPerson ? "Finish enrollment" : "Complete Review"}
-            </Button>
-            {!targetPerson && completeHint && <Text className="recognize-complete-hint" size="xs" c="dimmed" role="status">{completeHint}</Text>}
-            </>
-          ) : null}
-        </Stack>
-      </Paper>
+            <Button variant="light" color="red" disabled={selectedAccepted} onClick={() => onDiscard(selectedFace.index)}>Discard Face</Button>
+          </Group>
+          {completeHint && <Text className="recognize-complete-hint" size="xs" c="dimmed" role="status">{completeHint}</Text>}
+          <footer>
+            <Button variant="default" onClick={onClear}>Clear</Button>
+            <Button variant="default" onClick={onLoadAnother}>Load another photo</Button>
+            <Button className="recognize-complete-button" leftSection={<IconCheck size={16} />} onClick={onComplete} disabled={!recognitionReviewReady}>Complete Review</Button>
+          </footer>
+        </section>
+      </div>
       <ConfirmDialog
         opened={Boolean(qualityOverride)}
         tone="caution"
@@ -501,13 +442,13 @@ function FaceCrop({ src, face, imageSize, className = "" }) {
   );
 }
 
-function FaceQualityCard({ face, src, imageSize, selected, onClick }) {
+function FaceQualityCard({ face, src, imageSize }) {
   const quality = face.quality || {};
   const color = qualityColor(quality.status);
   const status = quality.status === "warn" ? "Fair" : quality.status === "bad" ? "Poor" : "Good";
   const reason = qualityReasonLabel(quality.reasons?.[0]);
   return (
-    <Card component="button" withBorder p="xs" className="face-quality-card" data-selected={selected} data-face-index={face.index} data-face-color={color} onClick={onClick} role="listitem">
+    <Card withBorder p="xs" className="face-quality-card" data-face-index={face.index} data-face-color={color}>
       <Group gap="sm" wrap="nowrap" align="flex-start">
         <FaceCrop src={src} face={face} imageSize={imageSize} className="face-quality-thumb" />
         <Stack gap={4} miw={0} className="face-quality-copy">
@@ -614,7 +555,7 @@ function RecognitionFaceCard({ face, inputSrc, imageSize, selected, accepted, re
             ) : (
               <>
                 <Button size="xs" variant="default" disabled={!best?.person_id} onClick={() => onGallery(best.person_id)}>View profile</Button>
-                <Button size="xs" color={face.quality?.status === "bad" ? "orange" : "green"} leftSection={<IconCheck size={14} />} disabled={!canAdd || accepted} onClick={onAccept}>
+                <Button className="recognize-action--accept" size="xs" color={face.quality?.status === "bad" ? "orange" : "green"} leftSection={<IconCheck size={14} />} disabled={!canAdd || accepted} onClick={onAccept}>
                   {accepted ? "Accepted" : face.quality?.status === "bad" ? "Accept Anyway" : "Accept"}
                 </Button>
               </>

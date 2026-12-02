@@ -210,6 +210,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             canAdd={can("add")}
             recognizeFileRef={refs.recognizeFileRef}
             recognition={state.recognition}
+            completion={state.recognitionCompletion}
             selectedFaceIndex={state.selectedRecognitionFace}
             recognitionGallery={state.recognitionGallery}
             recognitionGalleryImage={state.recognitionGalleryImage}
@@ -224,6 +225,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onQualityOnlyChange={actions.setRecognitionQualityOnly}
             eventDraft={state.recognitionEventDraft}
             onEventChange={actions.updateRecognitionEvent}
+            onEventStart={actions.beginRecognitionEvent}
             onEventConfirm={actions.confirmRecognitionEvent}
             onRecognizeFile={guarded(actions.recognizeLoadedImage)}
             onLoadAnother={() => refs.recognizeFileRef.current?.click()}
@@ -252,6 +254,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
         {selectedView === "queue" && (
           <QueueView
             people={state.people}
+            completion={state.queueCompletion}
             queueSessions={state.queueSessions}
             queueGroups={state.queueGroups}
             encounterMedia={state.queueEncounterMedia}

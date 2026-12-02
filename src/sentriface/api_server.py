@@ -54,7 +54,7 @@ from sentriface.cli import (
     build_onnx_recognition_runtime,
 )
 from sentriface.config import HardwareProfile, RuntimeConfig, config_for_hardware
-from sentriface.engine import DomainWorkflowUnavailableError, IMAGE_EXTENSIONS, FaceEngine
+from sentriface.engine import DomainWorkflowUnavailableError, IMAGE_EXTENSIONS, FaceEngine, _canonical_source_path
 from sentriface.errors import (
     EncounterRelationConflict,
     FaceMoveReviewRequired,
@@ -1811,6 +1811,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json({
                     "path": str(saved_dir),
                     "stored_path": str(saved_path),
+                    "media_path": _canonical_source_path(saved_path, self.server.config.data_dir),
                     "stored_size": saved_path.stat().st_size,
                 })
                 return

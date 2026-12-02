@@ -5,6 +5,7 @@ import SentriFaceApp from "./SentriFaceApp.jsx";
 import { AppErrorBoundary } from "./components/AppErrorBoundary.jsx";
 import "./sentriface-interface.css";
 import "./shell.css";
+import "./identify.css";
 
 createRoot(document.getElementById("root")).render(
   <AppErrorBoundary>

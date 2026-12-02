@@ -17,7 +17,7 @@ export function encounterDetailsErrors(values, correction = false) {
   ]);
 }
 
-export function EncounterDetailsModal({ opened, values, people = [], onChange: change, onConfirm, onClose, correction = false, busy = false, error = "", onReload }) {
+export function EncounterDetailsModal({ opened, values, dateHint, people = [], onChange: change, onConfirm, onClose, correction = false, busy = false, error = "", onReload }) {
   const [errors, setErrors] = useState({});
   useEffect(() => { if (!opened) setErrors({}); }, [opened]);
   if (!values) return null;
@@ -39,7 +39,7 @@ export function EncounterDetailsModal({ opened, values, people = [], onChange: c
         <Stack gap="sm">
           <Text size="sm" c="dimmed">{correction ? "Correct the current Event details. Historical values and selected mentions remain in correction history." : "Confirm these details once for this Event. Person decisions follow on the page."}</Text>
           <TextInput required={!correction} label="Event / occasion" error={errors.eventOccasion} value={values.eventOccasion || ""} onChange={(event) => onChange("eventOccasion", event.currentTarget.value)} />
-          <TextInput required={!correction} type="date" label="Date" error={errors.date} value={values.date || ""} onChange={(event) => onChange("date", event.currentTarget.value)} />
+          <TextInput required={!correction} type="date" label="Date" description={dateHint} error={errors.date} value={values.date || ""} onChange={(event) => onChange("date", event.currentTarget.value)} />
           <Select label="Time" data={[{ value: "exact", label: "Start and end" }, { value: "approximate", label: "Approximate" }, { value: "unknown", label: "Unknown" }]} value={values.timePrecision || "unknown"} onChange={(value) => onChange("timePrecision", value)} />
           {values.timePrecision !== "unknown" && <TextInput required={!correction} type="time" label={values.timePrecision === "approximate" ? "Approximate time" : "Start time"} error={errors.time} value={values.time || ""} onChange={(event) => onChange("time", event.currentTarget.value)} />}
           {values.timePrecision === "exact" && <TextInput required={!correction} type="time" label="End time" error={errors.endTime} min={values.time || undefined} value={values.endTime || ""} onChange={(event) => onChange("endTime", event.currentTarget.value)} />}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { fileModifiedDay } from "../fileDates.js";
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
 import { clearFile, currentDateTimeParts, imageIdFromPath, isNewPersonSuggestion, requirePersonContract } from "../utils.js";
 import { acceptedDecision, recognitionReviewReady, recognitionReviewState } from "../reviewState.js";
@@ -28,16 +29,21 @@ export function useRecognizeController({
   const [recognitionTargetPerson, setRecognitionTargetPerson] = usePersistentState("sentriface.recognize.targetPerson", null);
   const [qualityOnly, setQualityOnly] = usePersistentState("sentriface.recognize.qualityOnly", true);
   const [eventDraft, setEventDraft] = usePersistentState("sentriface.recognize.eventDraft", null);
+  const [recognitionCompletion, setRecognitionCompletion] = useState(null);
   const [proofOnlyDuplicateCandidates, setProofOnlyDuplicateCandidates] = useState([]);
   const recognizeFileRef = useRef(null);
   const recognitionRequestRef = useRef(null);
   const reviewReadGeneration = useRef(0);
 
-  useEffect(() => {
-    if (!recognition?.faces?.length || recognition.encounterMetadata || eventDraft || recognitionTargetPerson) return;
+  const beginRecognitionEvent = () => {
+    if (!canReview || !recognition?.faces?.length || recognition.encounterMetadata || eventDraft) return;
     const { date } = currentDateTimeParts();
-    setEventDraft({ date, time: "", endTime: "", timePrecision: "unknown", placeSeen: "", eventOccasion: "", eventContext: "unknown", eventNotes: "", eventMentionedPersonIds: [] });
-  }, [recognition, eventDraft, recognitionTargetPerson, setEventDraft]);
+    setEventDraft({
+      date, time: "", endTime: "", timePrecision: "unknown",
+      placeSeen: "", eventOccasion: "", eventContext: "unknown",
+      eventNotes: "", eventMentionedPersonIds: [],
+    });
+  };
 
   const applyReview = useCallback((review) => {
     ++reviewReadGeneration.current;
@@ -53,10 +59,12 @@ export function useRecognizeController({
     return () => { active = false; };
   }, [canReview, recognition?.reviewId, apiGet, applyReview]);
 
-  const runRecognition = useCallback(async (path, signal) => {
+  const runRecognition = useCallback(async (path, signal, file) => {
     const payload = await apiPost("/api/recognize", { path, quality_only: qualityOnly }, { signal, timeoutMs: 10 * 60 * 1000 });
+    setRecognitionCompletion(null);
     setRecognition({
       inputPath: path,
+      fileDay: fileModifiedDay(file),
       reviewId: payload.review_id,
       completionOperationId: crypto.randomUUID(),
       faces: payload.faces || [],
@@ -68,13 +76,12 @@ export function useRecognizeController({
     setRecognitionFollowup(null);
     setProofOnlyDuplicateCandidates([]);
     setRecognitionFollowupDone(false);
-    const { date } = currentDateTimeParts();
-    setEventDraft({ date, time: "", endTime: "", timePrecision: "unknown", placeSeen: "", eventOccasion: "", eventContext: "unknown", eventNotes: "", eventMentionedPersonIds: [] });
+    setEventDraft(null);
     showToast(`Recognized ${payload.faces.length} face(s)`);
   }, [apiPost, qualityOnly, showToast]);
 
-  const recognizeLoadedImage = useCallback(async () => {
-    const file = recognizeFileRef.current?.files?.[0];
+  const recognizeLoadedImage = useCallback(async (selection) => {
+    const file = selection instanceof File ? selection : recognizeFileRef.current?.files?.[0];
     if (!file) return;
     const prepared = await prepareImageFiles([file], "recognize");
     if (!prepared.validFiles.length) {
@@ -90,7 +97,7 @@ export function useRecognizeController({
     notifySkippedInputs(rejectedCount, upload.uploadedFiles);
     clearFile(recognizeFileRef);
     if (!upload.path) return;
-    await runRecognition(upload.path, controller.signal);
+    await runRecognition(upload.path, controller.signal, file);
     recognitionRequestRef.current = null;
   }, [notifySkippedInputs, prepareImageFiles, runRecognition, uploadFile]);
 
@@ -151,14 +158,15 @@ export function useRecognizeController({
   const recognitionClear = () => {
     recognitionRequestRef.current?.abort();
     recognitionRequestRef.current = null;
-    if (recognition?.reviewId) {
+    if (canReview && recognition?.reviewId) {
       void apiPost("/api/photo-review-cancel", { review_id: recognition.reviewId }, { silent: true })
         .catch(() => {});
     }
     if (recognition?.inputPath) {
       void apiPost("/api/upload-file-discard", { path: recognition.inputPath }, { silent: true })
         .catch(() => {});
-    }    clearFile(recognizeFileRef);
+    }
+    clearFile(recognizeFileRef);
     setRecognition(null);
     setSelectedRecognitionFace(1);
     setRecognitionGallery(null);
@@ -344,6 +352,9 @@ export function useRecognizeController({
     if (recognitionTargetPerson?.person_id) {
       await onExistingPersonEnrolled?.(recognitionTargetPerson.person_id);
     }
+    if (!recognitionTargetPerson) {
+      setRecognitionCompletion({ title: recognition.encounterMetadata?.eventOccasion, people: result.participant_ids.length });
+    }
     showToast("Review completed");
     setRecognitionTargetPerson(null);
     setEventDraft(null);
@@ -428,12 +439,14 @@ export function useRecognizeController({
       recognitionTargetPerson,
       recognitionQualityOnly: qualityOnly,
       recognitionEventDraft: eventDraft,
+      recognitionCompletion,
     },
     refs: { recognizeFileRef },
     actions: {
       recognizeLoadedImage,
       setRecognitionQualityOnly: setQualityOnly,
       updateRecognitionEvent,
+      beginRecognitionEvent,
       confirmRecognitionEvent,
       recognitionAccept,
       enrollTargetFace,
