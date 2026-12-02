@@ -78,16 +78,28 @@ export function ToastStack() {
         dialogs: openDialogRects(),
       });
       const main = document.querySelector(".shell-main");
-      if (main && !saved && !next.dialog && main.querySelector(".review-finish")) {
-        next.docked = true;
-        const area = main.getBoundingClientRect();
-        next.width = Math.min(next.width, area.width - EDGE * 2);
-        next.left = area.right - EDGE - next.width;
-        const height = stackHeight();
-        next.top = window.innerHeight - EDGE - height;
-        const margin = height ? `${height + EDGE * 2}px` : "";
-        if (main.style.marginBottom !== margin) main.style.marginBottom = margin;
-      } else if (main?.style.marginBottom) main.style.removeProperty("margin-bottom");
+      const canvas = main?.querySelector(".review-evidence, .photo-review-canvas");
+      let reserved = "";
+      let sideSpace = "";
+      if (canvas && !saved && !next.dialog) {
+        const area = canvas.getBoundingClientRect();
+        if (area.top >= 0 && area.width > 0 && area.height > 0) {
+          const height = stackHeight();
+          next.docked = true;
+          const besidePhoto = window.innerWidth < 1000 && area.width >= 640;
+          next.width = Math.min(next.width, besidePhoto ? Math.floor(area.width * 0.37) : area.width - 2 * EDGE);
+          next.left = besidePhoto ? area.right - next.width - EDGE : area.left + (area.width - next.width) / 2;
+          next.top = area.top + 6;
+          if (height && besidePhoto) sideSpace = `${next.width + EDGE}px`;
+          else if (height) reserved = `${height + 12}px`;
+        }
+      }
+      if (main && main.style.getPropertyValue("--review-notice-height") !== reserved) {
+        main.style.setProperty("--review-notice-height", reserved);
+      }
+      if (main && main.style.getPropertyValue("--review-notice-width") !== sideSpace) {
+        main.style.setProperty("--review-notice-width", sideSpace);
+      }
       setPlacement((previous) => (samePlacement(previous, next) ? previous : next));
     });
   }, [saved]);
@@ -101,10 +113,12 @@ export function ToastStack() {
     if (stack) resize.observe(stack);
     document.addEventListener("transitionend", measure);
     window.addEventListener("resize", measure);
+    document.addEventListener("scroll", measure, true);
     return () => {
       observer.disconnect();
       resize.disconnect();
       window.removeEventListener("resize", measure);
+      document.removeEventListener("scroll", measure, true);
       document.removeEventListener("transitionend", measure);
       window.cancelAnimationFrame(frame.current);
     };

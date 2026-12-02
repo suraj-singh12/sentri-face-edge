@@ -107,8 +107,11 @@ export function useSentriFaceController({ capabilities = [], queueLicensed = fal
         return result;
       },
       notifyNoCorrectionChanges: () => api.showToast("Nothing was changed, so no correction was saved.", "gray", { title: "No changes to save" }),
-      attachEncounterMedia: async (detail, files) => {
-        await queue.actions.scanQueueFiles(files, { targetObservationId: detail.observation_id, expectedRevision: detail.revision });
+      prepareEncounterMedia: (detail, files, jobId) => queue.actions.scanQueueFiles(files, {
+        targetObservationId: detail.observation_id, expectedRevision: detail.revision, previewAttachment: true, jobId,
+      }),
+      reviewEncounterMedia: async (sessionId) => {
+        await queue.actions.selectQueueSession(sessionId);
         setActiveView("queue");
       },
       loadDeletedFaces: appData.loadDeletedFaces,

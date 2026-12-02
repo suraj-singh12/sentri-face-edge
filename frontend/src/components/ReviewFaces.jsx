@@ -13,7 +13,8 @@ export function faceRef(face) {
 }
 
 export function faceLabel(face, people) {
-  if (!face.decision || face.decision === "SKIP") return face.skipped ? "Skipped for now" : "Undecided";
+  if (face.skipped || face.decision === "SKIP") return "Skipped for now";
+  if (!face.decision) return "Undecided";
   if (face.decision === "EXCLUDE") return "Excluded";
   return face.new_person_name || people.find(p => p.person_id === face.person_id)?.name || face.recognition_detail?.name || face.person_id;
 }
@@ -82,7 +83,7 @@ function FaceEditor({ face, review, people, onSave, onClose }) {
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   };
-  return <Modal opened title="Edit face decision" centered size="lg" onClose={() => { if (!busy) onClose(); }} closeOnClickOutside={false}>
+  return <Modal opened classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }} title="Edit face decision" centered size="lg" onClose={() => { if (!busy) onClose(); }} closeOnClickOutside={false}>
     <form onSubmit={e => { e.preventDefault(); void save(); }}><Stack gap="sm">
       <div className="review-person-row"><Portrait path={face.crop_path} large /><div><Text fw={650}>Face {review.faces.indexOf(face) + 1}</Text><Text size="sm">Current decision · {faceLabel(face, people)}</Text></div></div>
       <Select label="Face decision" searchable allowDeselect={false} value={choice} data={options} onChange={select} />

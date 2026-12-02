@@ -1632,6 +1632,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                             "skipped_faces": sum(face["skipped"] for face in faces),
                             "unresolved_face_count": counts.get(session.session_id, 0),
                             "photo_count": len(media),
+                            "cover_photos": [item["media_path"] for item in media[:3]],
                             "event_count": len(reviews),
                             "finished_events": sum(item["status"] == "COMPLETED" for item in reviews),
                         })
@@ -2455,23 +2456,22 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 image_path = require_local_path(Path(_required(payload, "path")))
                 quality_only = _recognition_quality_only(payload)
                 self.server.engine.reset_metrics()
-                review, pending_faces = self.server.engine.prepare_photo_review(
-                    image_path, quality_only=quality_only, event_registration=True,
-                )
-                self.server.log_event("recognize", path=str(image_path), faces=len(pending_faces))
-                self._json(
-                    {
-                        "review_id": review.review_id if review else None,
-                        "faces": [
-                            {
-                                **_pending_recognition(self.server.engine, pending, index),
-                                "staged_face_id": pending.pending_id,
-                            }
-                            for index, pending in enumerate(pending_faces, 1)
-                        ],
-                        "metrics": self.server.engine.metrics_snapshot(),
-                    }
-                )
+                if self.auth_user.has("add"):
+                    review, pending = self.server.engine.prepare_photo_review(
+                        image_path, quality_only=quality_only, event_registration=True,
+                    )
+                    review_id = review.review_id if review else None
+                    faces = [
+                        {**_pending_recognition(self.server.engine, face, index), "staged_face_id": face.pending_id}
+                        for index, face in enumerate(pending, 1)
+                    ]
+                else:
+                    self.server.engine.store.validate_encounter_media(str(image_path))
+                    results = self.server.engine.recognize(image_path, quality_only=quality_only)
+                    review_id = None
+                    faces = [_recognition(self.server.engine, face, index) for index, face in enumerate(results, 1)]
+                self.server.log_event("recognize", path=str(image_path), faces=len(faces))
+                self._json({"review_id": review_id, "faces": faces, "metrics": self.server.engine.metrics_snapshot()})
                 return
             if parsed.path == "/api/recognize-batch":
                 source = require_local_path(Path(_required(payload, "path")))
@@ -2922,6 +2922,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/queue-encounter-event":
                 self._json({"review": self.server.engine.save_encounter_review_event(
                     _required(payload, "review_id"), payload.get("event_details"),
+                    expected_review_revision=payload.get("expected_review_revision"), session_id=payload.get("session_id"),
                 )})
                 return
             if parsed.path == "/api/queue-encounter-decision":

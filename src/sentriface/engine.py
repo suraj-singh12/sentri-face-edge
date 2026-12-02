@@ -914,8 +914,10 @@ class FaceEngine:
         self.resume_deferred_encounter_groups(review_id)
         return result
 
-    def save_encounter_review_event(self, review_id: str, event_details: dict) -> dict:
-        return self.store.save_encounter_review_event(review_id, event_details)
+    def save_encounter_review_event(self, review_id: str, event_details: dict, *, expected_review_revision=None, session_id=None) -> dict:
+        return self.store.save_encounter_review_event(
+            review_id, event_details, expected_review_revision=expected_review_revision, session_id=session_id,
+        )
 
     def complete_encounter_identity_review(self, review_id: str) -> dict:
         return self.store.complete_encounter_identity_review(review_id)

@@ -34,7 +34,7 @@ test('disabled Complete Review explains what is missing instead of failing silen
 test('Event details can be cancelled from Check a photo and Review photos', () => {
   for (const file of ['../src/views/RecognizeView.jsx','../src/views/QueueView.jsx']) {
     const source=readFileSync(new URL(file, import.meta.url),'utf8');
-    assert.match(source,/<EncounterDetailsModal opened=\{Boolean\([^\n]*onClose=\{(?:onBack|\(\) => setSavingPhoto\(false\))\} \/>/);
+    assert.match(source,/<EncounterDetailsModal [^\n]*onClose=\{(?:onBack|\(\) => setSavingPhoto\(false\))\} \/>/);
   }
 });
 

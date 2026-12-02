@@ -400,6 +400,37 @@ class PhotoReviewFinalizationTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "active Event"):
                 store.reopen_event_faces("review", None, reloaded["revision"])
 
+    def test_draft_event_edit_preserves_faces_and_requires_pairs_for_new_context(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            store = self._store(Path(temp))
+            self._review(store, 2)
+            details = {"date": "2026-11-30", "place_seen": "Hall", "event_context": "ordinary"}
+            store.save_encounter_review_event("review", details)
+            for i in range(2):
+                person = store.create_person(f"Visitor {i}")
+                store.set_photo_review_face_decision("review", f"face-{i}", "ACCEPT_EXISTING_PERSON", person_id=person.person_id)
+            relations = store.complete_encounter_identity_review("review")
+            pair, = relations["relation_candidates"]
+            saved = store.set_encounter_relation_decision("review", pair["first_ref"], pair["second_ref"], "INCLUDE")
+            opened = store.reopen_event_faces("review", None, saved["revision"])
+            annotated = dict(details, event_notes="Two visitors")
+            # A delayed initial-form request cannot overwrite a newer draft.
+            with self.assertRaisesRegex(ValueError, "review changed"):
+                store.save_encounter_review_event("review", annotated)
+            same_context = store.save_encounter_review_event("review", annotated, expected_review_revision=opened["revision"])
+            self.assertEqual(same_context["relations"], saved["relations"])
+            changed = dict(annotated, event_context="public")
+            with self.assertRaisesRegex(ValueError, "review changed"):
+                store.save_encounter_review_event("review", changed, expected_review_revision=opened["revision"])
+            edited = store.save_encounter_review_event("review", changed, expected_review_revision=same_context["revision"])
+            self.assertEqual(edited["event_details"], changed)
+            self.assertEqual(edited["faces"], opened["faces"])
+            self.assertEqual(edited["relations"], [])
+            revisited = store.complete_encounter_identity_review("review")
+            self.assertEqual(revisited["relation_candidates"], relations["relation_candidates"])
+            with self.assertRaisesRegex(ValueError, "INCLUDE or EXCLUDE"):
+                store.complete_photo_review("review", "finish")
+
     def test_merge_after_check_pair_decision_requires_identity_review_again(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             store = self._store(Path(temp))

@@ -1,3 +1,7 @@
+import { ReviewShortcutScope } from "../components/ReviewShortcutScope.jsx";
+import { ReviewSuggestion } from "../components/ReviewSuggestion.jsx";
+import { ReviewReceipt } from "../components/ReviewReceipt.jsx";
+import { ReviewPeoplePicker } from "../components/ReviewPeoplePicker.jsx";
 import { finalDecision, resolvedRecognitionPerson } from "../reviewState.js";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -7,28 +11,24 @@ import {
   Button,
   Card,
   Group,
-  Image,
   Modal,
-  Paper,
   Progress,
-  ScrollArea,
   Select,
-  SimpleGrid,
   Stack,
   Switch,
   Text,
-  TextInput,
   ThemeIcon,
 } from "@mantine/core";
 import {
   IconAlertTriangle,
   IconCheck,
-  IconChevronDown,
-  IconChevronUp,
+  IconInfoCircle,
   IconPhoto,
   IconAdjustmentsHorizontal,
   IconSearch,
   IconUserPlus,
+  IconArrowRight,
+  IconCalendarEvent,
   IconUsers,
 } from "@tabler/icons-react";
 
@@ -38,18 +38,20 @@ import { ReviewFinish } from "../components/ReviewFinish.jsx";
 import { ReviewFaces } from "../components/ReviewFaces.jsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx";
 import { RecognitionFollowupForm } from "../components/RecognitionFollowupForm.jsx";
-import { EncounterDetailsModal } from "../components/EncounterDetailsModal.jsx";
+import { DraftEventDetails, EncounterDetailsModal } from "../components/EncounterDetailsModal.jsx";
 import { useIntentionalFormScroll } from "../hooks/useIntentionalFormScroll.js";
 import { GalleryPanel, PersonName } from "../components/Shared.jsx";
 import { isNewPersonSuggestion, matchDisplay, mediaUrl, qualityColor } from "../utils.js";
-import { browsePeopleCandidates, inspectionPeople, PROFILE_BROWSE_MODES } from "../utils/profileBrowse.js";
 
 const FACE_COLORS = ["#35d6d0", "#bd83ff", "#f5a623", "#59a7ff", "#f472b6", "#a3e635"];
 
 export function RecognizeView({
   people = [],
   canAdd = false,
+  unresolvedFaceCount = 0, onOpenQueue, onOpenProfile,
   recognizeFileRef,
+  checkingPhoto,
+  onCancelCheck,
   recognition,
   selectedFaceIndex,
   recognitionGallery,
@@ -59,7 +61,7 @@ export function RecognizeView({
   recognitionReviewReady = false,
   recognitionFollowup,
   recognitionFollowupDone,
-  completion,
+  completion, onOpenEvent, onDismissReceipt,
   proofOnlyDuplicateCandidates = [],
   targetPerson,
   qualityOnly = true,
@@ -68,6 +70,7 @@ export function RecognizeView({
   onEventStart,
   onEventChange,
   onEventConfirm,
+  onEditEvent,
   onReviewIdentities,
   onReopenIdentities,
   onEditFace,
@@ -93,10 +96,13 @@ export function RecognizeView({
   onCreateAfterProofOnlyCheck,
   onFollowupClear,
   onCancelTarget,
+  onClearResult,
 }) {
   const faces = recognition?.faces || [];
   const selectedFace = faces.find((face) => face.index === selectedFaceIndex) || faces[0] || null;
+  const [clearRequested, setClearRequested] = useState(false);
   const [savingPhoto, setSavingPhoto] = useState(false);
+  const [editingEvent, setEditingEvent] = useState(null);
   const [manualMatches, setManualMatches] = useState({});
   const [peoplePickerFace, setPeoplePickerFace] = useState(null);
   const [peopleLoading, setPeopleLoading] = useState(false);
@@ -104,17 +110,23 @@ export function RecognizeView({
   const [peoplePickerMode, setPeoplePickerMode] = useState("biometric");
   const [peopleCandidates, setPeopleCandidates] = useState({});
   const selectedManualMatch = manualMatches[selectedFace?.index] || null;
-  const selectedMatch = resolvedRecognitionPerson(recognition?.faceResolutions?.[selectedFace?.index], selectedFace?.matches)
-    || selectedManualMatch || selectedFace?.matches?.[0] || null;
-  const selectedDecided = finalDecision(recognitionFaceDecisions[selectedFace?.index]);
+  const decision = recognitionFaceDecisions[selectedFace?.index];
+  const accepted = recognitionAcceptedFaces.includes(selectedFace?.index);
+  const selectedMatch = accepted
+    ? resolvedRecognitionPerson(recognition?.faceResolutions?.[selectedFace?.index], selectedFace?.matches)
+    : selectedManualMatch || (selectedFace?.decision !== "unknown" ? selectedFace?.matches?.[0] : null);
+  const selectedDecided = finalDecision(decision);
   const reviewFaces = recognition?.faces || [];
   const undecidedCount = reviewFaces.filter((face) => !finalDecision(recognitionFaceDecisions[face.index])).length;
   const completeHint = recognitionReviewReady || !reviewFaces.length ? ""
     : undecidedCount ? `${undecidedCount} face${undecidedCount === 1 ? " still needs" : "s still need"} Accept or Discard. Skipped faces stay undecided.`
       : "Every face is discarded, so there is nothing to save. Use Clear to finish with this photo.";
-  const selectedIsKnown = Boolean(selectedManualMatch || (selectedFace?.decision !== "unknown" && selectedMatch?.is_known));
+  const selectedIsKnown = Boolean(selectedMatch && !isNewPersonSuggestion(selectedMatch));
+  const selectedProfile = selectedIsKnown ? people.find(person => person.person_id === selectedMatch.person_id) : null;
+  const referenceImage = selectedMatch?.representative_image || selectedProfile?.representative_image;
   const imageSrc = recognition?.inputPath ? mediaUrl(recognition.inputPath) : null;
   const imageSize = useImageSize(imageSrc);
+  const [draggingPhoto, setDraggingPhoto] = useState(false);
   const [sort, setSort] = useState("index");
   const [qualityOverride, setQualityOverride] = useState(null);
   const [targetConflict, setTargetConflict] = useState(null);
@@ -229,35 +241,62 @@ export function RecognizeView({
   </Alert>;
 
   const fileInput = <input ref={recognizeFileRef} className="hidden-file" type="file" accept="image/*" onChange={onRecognizeFile} />;
-  const qualitySwitch = <Switch checked={qualityOnly} onChange={(event) => onQualityOnlyChange?.(event.currentTarget.checked)} label="Prefer quality photos for recognition" />;
+  const progress = checkingPhoto && <Modal opened size={560} classNames={{ overlay: "review-sheet-overlay" }} title="Checking the photo" centered onClose={onCancelCheck} closeOnClickOutside={false}>
+    <Stack><Text size="sm" role="status">{checkingPhoto}</Text><progress aria-label="Checking your photo" className="review-indeterminate" />
+      <Group justify="flex-end"><Button variant="default" onClick={onCancelCheck}>Cancel</Button></Group>
+    </Stack>
+  </Modal>;
+  const qualitySwitch = <Switch labelPosition="left" description="Clear faces can be used for recognition. You decide whether a low-quality face is kept as proof only." checked={qualityOnly} onChange={(event) => onQualityOnlyChange?.(event.currentTarget.checked)} label="Prefer quality photos for recognition" />;
   const steps = ["Results", "Event", "Faces", "Relationships", "Finish"];
-  if (!recognition || !faces.length) return <section className="identify-start">
-    {fileInput}
-    {completion && !recognition && <section className="review-completion" role="status"><h2>Review finished and saved</h2>
-      <strong>{completion.title}</strong><p>{completion.people} {completion.people === 1 ? "person" : "people"} recorded</p>
-    </section>}
-    <h2>Who is in this photo?</h2><p>Check a photo to see possible matches for each face.</p>
-    {recognition && <Alert color="orange" title="No faces were detected">
-      Choose a clearer photo to try again. <Button variant="subtle" onClick={onClear}>Clear</Button>
+  if (completion && !recognition && !checkingPhoto) return <>
+    {fileInput}<ReviewReceipt completion={completion} people={people} onOpen={onOpenEvent} onOpenProfile={onOpenProfile}
+      onContinue={onDismissReceipt} continueLabel="Check another photo" />
+  </>;
+  if (checkingPhoto || !recognition || !faces.length) return <section className="identify-start">
+    {fileInput}{progress}
+    <h2>Who is in this photo?</h2><p>SentriFace finds each face and shows who it resembles. You can look, or record the photo as an Event.</p>
+    {!checkingPhoto && recognition && <Alert color="orange" title="No faces were detected">
+      Choose a clearer photo to try again. <Button variant="subtle" onClick={onClearResult}>Clear</Button>
     </Alert>}
-    <div className="identify-drop" onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
+    <div className="identify-drop" data-dragging={draggingPhoto || undefined}
+      onDragOver={event => { event.preventDefault(); setDraggingPhoto(true); }}
+      onDragLeave={() => setDraggingPhoto(false)} onDrop={(event) => {
       event.preventDefault();
+      setDraggingPhoto(false);
       if (event.dataTransfer.files.length === 1) onRecognizeFile(event.dataTransfer.files[0]);
     }}>
-      <IconPhoto size={36} aria-hidden="true" /><h3>Drop a photo here</h3>
-      <Button onClick={onLoadAnother}>Choose a photo…</Button>
+      <IconPhoto size={36} aria-hidden="true" /><h3>Drop a photo here</h3><p>One photo, with one person or several.</p>
+      <Button className="identify-choose" onClick={onLoadAnother}>Choose a photo…</Button>
       <Text size="sm" c="dimmed">Checking a photo adds nothing to People or Events.</Text>
     </div>
-    {qualitySwitch}
+    <div className="review-how">
+      <div><IconSearch size={18} /><strong>Look</strong><span>Inspect possible matches for each face.</span></div>
+      <div><IconUsers size={18} /><strong>Decide</strong><span>Confirm who was there or add a new Person.</span></div>
+      <div><IconCalendarEvent size={18} /><strong>Record</strong><span>Add Event details and finish when you are ready.</span></div>
+    </div>
+    {canAdd && qualitySwitch}
+    {canAdd && unresolvedFaceCount > 0 && <div className="review-context identify-resume">
+      <IconInfoCircle size={17} /><span>{unresolvedFaceCount} {unresolvedFaceCount === 1 ? "face is" : "faces are"} waiting for a decision.</span>
+      <Button variant="subtle" size="compact-sm" onClick={onOpenQueue}>Continue in Review photos</Button>
+    </div>}
     {!qualityOnly && <Text size="sm" c="dimmed">Low-quality samples may reduce recognition accuracy.</Text>}
   </section>;
 
   const canvas = <section className="photo-review-canvas" aria-label="Photo and detected faces">
-        <AnnotatedImage src={imageSrc} faces={faces} imageSize={imageSize} selectedFaceIndex={selectedFace?.index} onSelectFace={onSelectFace} />
+        <div className="review-lightbox"><AnnotatedImage src={imageSrc} faces={faces} imageSize={imageSize} selectedFaceIndex={selectedFace?.index} onSelectFace={index => { if (!recognitionFollowup) onSelectFace(index); }} /></div>
         <div className="review-face-strip" aria-label="Detected faces">
-          {sortedFaces.map(face => <button key={face.index} aria-label={`Face ${face.index}`} aria-pressed={selectedFace?.index === face.index} onClick={() => onSelectFace(face.index)}>
-            <FaceCrop src={imageSrc} face={face} imageSize={imageSize} /><span>{face.index}</span>
-          </button>)}
+          {sortedFaces.map(face => {
+            const record = recognition?.faceResolutions?.[face.index];
+            const value = recognitionFaceDecisions[face.index];
+            const person = resolvedRecognitionPerson(record, face.matches);
+            const status = value === "EXCLUDE" ? "Discarded" : value === "SKIP" ? "Skipped" : finalDecision(value) ? "Accepted" : "Undecided";
+            const label = recognition.encounterMetadata ? [`Face ${face.index}`, person?.name, status].filter(Boolean).join(" · ") : `Face ${face.index}`;
+            return <button key={face.index} data-review-face aria-label={label} title={label} aria-pressed={selectedFace?.index === face.index} disabled={Boolean(recognitionFollowup)} onClick={() => onSelectFace(face.index)}>
+              <FaceCrop src={imageSrc} face={face} imageSize={imageSize} /><span>{face.index}</span>
+              {value && <i aria-hidden="true" data-decision={value}>{({ACCEPT_EXISTING_PERSON:"✓", ACCEPT_NEW_PERSON:"+", EXCLUDE:"×", SKIP:"…"})[value]}</i>}
+            </button>;
+          })}
+          <small className="review-strip-count">{faces.length-undecidedCount} of {faces.length} decided</small>
         </div>
       </section>;
 
@@ -271,83 +310,120 @@ export function RecognizeView({
       leftSection={<IconAdjustmentsHorizontal size={14} />} allowDeselect={false} />}
   </details>;
 
+  const compare = <div className="review-compare">
+    <figure><FaceCrop src={imageSrc} face={selectedFace} imageSize={imageSize} /><figcaption>This face</figcaption></figure>
+    <IconArrowRight size={17} aria-hidden="true" />
+    <figure>{decision === "EXCLUDE" ? <div className="review-no-portrait">Not used</div> : referenceImage && selectedIsKnown
+      ? <img src={mediaUrl(referenceImage)} alt={selectedMatch.name} />
+      : selectedMatch?.staged_new ? <FaceCrop src={imageSrc} face={selectedFace} imageSize={imageSize} /> : <div className="review-no-portrait">{accepted && !selectedMatch ? "Loading saved decision…" : selectedIsKnown ? "Photograph unavailable" : "Nobody on file looks similar"}</div>}
+      <figcaption>{decision === "EXCLUDE" ? "Left out of this Event" : selectedIsKnown ? selectedMatch.name : "No suggestion"}
+        {decision !== "EXCLUDE" && selectedProfile && <small>{[selectedProfile.metadata?.rank, selectedProfile.metadata?.country].filter(Boolean).join(" · ")}</small>}</figcaption></figure>
+  </div>;
+  const inspectSuggestion = selectedIsKnown && <ReviewSuggestion key={selectedFace.index}
+    match={selectedMatch} candidates={selectedFace.matches.filter(item => item.person_id)}
+    people={people} face={<FaceCrop src={imageSrc} face={selectedFace} imageSize={imageSize} original />}
+    onOpenProfile={onOpenProfile} onGallery={() => onGallery(selectedMatch.person_id)}
+    onSelect={item => {
+      if (!item.is_known) return onGallery(item.person_id);
+      setManualMatches(current => ({ ...current, [selectedFace.index]: item }));
+    }} />;
   if (!recognition.encounterMetadata || !canAdd) return <>
     {fileInput}
     <ReviewSteps labels={canAdd ? steps : ["Results"]} current={savingPhoto && canAdd ? 1 : 0} />
-    <div className="photo-review-work">
+    <ReviewShortcutScope className="photo-review-work">
       {canvas}
       <section className="photo-review-inspector" aria-label="Recognition results">
+        {savingPhoto && canAdd ? <div className="review-body"><EncounterDetailsModal inline opened values={eventDraft} dateHint={fileDateHint([recognition.fileDay])} people={people} onChange={onEventChange} onConfirm={onEventConfirm} onClose={() => setSavingPhoto(false)} /></div> : <><div className="review-body">
         {recognitionGallery ? <GalleryPanel payload={recognitionGallery} selectedImage={recognitionGalleryImage} onImage={onGalleryImage} onBack={onGalleryBack} /> : <>
-          <Text size="sm" c="dimmed">Face {selectedFace.index} of {faces.length}</Text>
-          <h2>{selectedIsKnown ? selectedMatch.name : "No match found"}</h2>
-          <Text size="sm">{selectedIsKnown ? matchDisplay(selectedMatch).guidance : "No Person met the recognition threshold for this face."}</Text>
-          {selectedFace.matches?.some(match => match.person_id) && <section><h3>Possible matches</h3>
+          <h2>Face {selectedFace.index} of {faces.length}</h2>{compare}
+          {inspectSuggestion || <div className="review-context"><IconInfoCircle size={17} aria-hidden="true" /><span>Nobody on file looks similar to this face.</span></div>}
+          {!selectedIsKnown && selectedFace.matches?.some(match => match.person_id) && <section><h3>Possible matches</h3>
             {selectedFace.matches.filter(match => match.person_id).map(match => <button className="review-candidate" key={match.person_id} onClick={() => onGallery(match.person_id)}>
               {match.representative_image && <img alt="" src={mediaUrl(match.representative_image)} />}
               <PersonName name={match.name} fw={600} /><span>{matchDisplay(match).badge}</span>
             </button>)}
           </section>}
-        {qualityOptions}
         <Button variant="default" leftSection={<IconUsers size={16} />} onClick={() => { setPeopleQuery(""); setPeoplePickerMode("biometric"); setPeoplePickerFace(selectedFace.index); }}>Browse People…</Button>
-      </>}
-        <footer><Button variant="default" onClick={onClear}>Check another photo</Button>{canAdd && <Button onClick={() => { onEventStart(); setSavingPhoto(true); }}>Save as an Event…</Button>}</footer>
+        {qualityOptions}
+      </>}</div>
+        <footer><Button variant="default" onClick={onClearResult}>Check another photo</Button>{canAdd && <Button onClick={() => { onEventStart(); setSavingPhoto(true); }}>Save as an Event…</Button>}</footer></>}
       </section>
-    </div>
-    <EncounterDetailsModal opened={Boolean(canAdd && savingPhoto)} values={eventDraft} dateHint={fileDateHint([recognition.fileDay])} people={people} onChange={onEventChange} onConfirm={onEventConfirm} onClose={() => setSavingPhoto(false)} />
-    <RecognitionPeoplePicker inspection suggestions={selectedFace.matches} opened={Boolean(peoplePickerFace)} allPeople={people} mode={peoplePickerMode} onMode={setPeoplePickerMode}
+    </ReviewShortcutScope>
+
+    {peoplePickerFace && <ReviewPeoplePicker face={<FaceCrop src={imageSrc} face={selectedFace} imageSize={imageSize} />} loadProfile={onGallery} onOpenProfile={onOpenProfile} inspection suggestions={selectedFace.matches} allPeople={people} mode={peoplePickerMode} onMode={setPeoplePickerMode}
       query={peopleQuery} onQuery={setPeopleQuery} onClose={() => setPeoplePickerFace(null)}
-      onSelect={person => { setPeoplePickerFace(null); onGallery(person.person_id); }} />
+      />}
   </>;
 
   if (recognition.eventReview?.phase === "RELATIONS") return <>
-    <ReviewFinish key={recognition.reviewId} review={recognition.eventReview} people={people} steps={steps} onBack={onReopenIdentities} onDecide={onDecideRelation} onComplete={onComplete} />
+    <ReviewFinish key={recognition.reviewId} review={recognition.eventReview} people={people} steps={steps} onBack={async faceId => { await onReopenIdentities(); if (faceId) onSelectFace(Number(faceId.replace("face-", ""))); }} onDecide={onDecideRelation} onComplete={onComplete} />
+  </>;
+
+  if (editingEvent && editingEvent.review_id === recognition.reviewId) return <>
+    <ReviewSteps labels={steps} current={1} />
+    <div className="photo-review-work">{canvas}<section className="photo-review-inspector"><div className="review-body">
+      <DraftEventDetails snapshot={editingEvent} people={people} dateHint={fileDateHint([recognition.fileDay])}
+        onConfirm={onEditEvent} onClose={() => setEditingEvent(null)} />
+    </div></section></div>
   </>;
 
   return (
     <>
       {fileInput}
       <ReviewSteps labels={steps} current={2} />
-      <div className="photo-review-work">
+      <ReviewShortcutScope className="photo-review-work">
         {canvas}
         <section className="photo-review-inspector" aria-label="Face decisions">
+          <div className="review-body">
           <Text size="sm" c="dimmed"><span>{faceCountLabel(faces.length)}</span> · {recognition.encounterMetadata.eventOccasion}</Text>
-          <h2>Decide who is in this photo</h2>
-          {recognitionGallery
-            ? <GalleryPanel payload={recognitionGallery} selectedImage={recognitionGalleryImage} onImage={onGalleryImage} onBack={onGalleryBack} />
-            : <RecognitionResults
-                faces={sortedFaces}
-                inputSrc={imageSrc}
-                imageSize={imageSize}
-                selectedFaceIndex={selectedFace.index}
-                acceptedFaces={recognitionAcceptedFaces}
-                faceDecisions={recognitionFaceDecisions}
-                faceResolutions={recognition.faceResolutions}
-                canAdd={canAdd}
-                manualMatches={manualMatches}
-                onSelectFace={onSelectFace}
-                onAccept={index => requestFaceAction("accept", index)}
-                onNew={index => requestFaceAction("new", index)}
-                onBrowse={openPeoplePicker}
-                onGallery={onGallery}
-              />}
-          {qualityOptions}
-          <Group gap="xs">
-            <ReviewFaces review={recognition.eventReview} people={people} selectedId={`face-${selectedFace.index}`} onSave={onEditFace} />
-            {selectedIsKnown && <Button variant="default" onClick={() => requestFaceAction("new", selectedFace.index)} disabled={selectedDecided}>New Person</Button>}
-            <Button variant="light" onClick={() => onSkip(selectedFace.index)} disabled={selectedDecided}>
-              Skip for now
-              <Text component="span" className="review-accessible-detail">Come back to this face later</Text>
-            </Button>
-            <Button variant="light" color="red" disabled={selectedDecided} onClick={() => onDiscard(selectedFace.index)}>Discard Face</Button>
-          </Group>
+          <h2>{recognitionFollowup ? (recognitionFollowup.action === "new" ? "New Person" : recognitionFollowup.name) : `Face ${selectedFace.index} of ${faces.length}`}</h2>
+          {recognitionGallery ? <GalleryPanel payload={recognitionGallery} selectedImage={recognitionGalleryImage} onImage={onGalleryImage} onBack={onGalleryBack} /> :
+            !recognitionFollowup && <>
+              {compare}
+              {selectedDecided ? <>
+                <div className="review-context"><IconCheck size={17} /><span>{decision === "EXCLUDE" ? "Discarded" : selectedMatch?.staged_new ? "New Person · pending completion" : selectedMatch ? "Existing person · accepted" : "Reloading saved decision"}</span></div>
+                <ReviewFaces review={recognition.eventReview} people={people} selectedId={`face-${selectedFace.index}`} onSave={onEditFace} />
+                {selectedMatch?.person_id && decision !== "EXCLUDE" && <Group gap="xs">
+                  <Button variant="default" onClick={() => onOpenProfile(selectedMatch.person_id)}>Open profile</Button>
+                  <Button variant="subtle" onClick={() => onGallery(selectedMatch.person_id)}>Reference gallery</Button>
+                </Group>}
+              </> : <>
+                {decision === "SKIP" && <div className="review-context">Skipped for now. Choose how to record this face before finishing.</div>}
+                {inspectSuggestion || <div className="review-context"><IconInfoCircle size={17} /><span>No match found. Create a new Person or choose someone from People.</span></div>}
+                {selectedIsKnown && <Button aria-keyshortcuts="Enter" onClick={() => requestFaceAction("accept", selectedFace.index)}>{selectedFace.quality?.status === "bad" ? "Accept Anyway" : "Accept"} · {selectedMatch.name}</Button>}
+                <div className="review-face-actions">
+                  <Button aria-keyshortcuts="N" title="New person (N)" variant={selectedIsKnown ? "default" : "filled"} leftSection={<IconUserPlus size={16} />} onClick={() => requestFaceAction("new", selectedFace.index)}>Create new person</Button>
+                  <Button aria-keyshortcuts="B" title="Browse People (B)" variant="default" leftSection={<IconUsers size={16} />} onClick={() => openPeoplePicker(selectedFace.index)}>Browse People</Button>
+                  <Button aria-keyshortcuts="S" title="Skip for now (S)" variant="subtle" onClick={() => onSkip(selectedFace.index)}>Skip for now<Text component="span" className="review-accessible-detail">Come back to this face later</Text></Button>
+                  <Button variant="subtle" color="gray" onClick={() => onDiscard(selectedFace.index)}>Discard Face</Button>
+                </div>
+              </>}
+              {qualityOptions}
+            </>}
           {completeHint && <Text className="recognize-complete-hint" size="xs" c="dimmed" role="status">{completeHint}</Text>}
-          <footer>
-            <Button variant="default" onClick={onClear}>Clear</Button>
-            <Button variant="default" onClick={onLoadAnother}>Load another photo</Button>
+      {recognitionFollowup && <Box ref={followupRef} className="followup-scroll-target recognize-followup-anchor">
+        <RecognitionFollowupForm
+          people={people}
+          values={recognitionFollowup}
+          confirmed={recognitionFollowupDone}
+          onChange={onFollowupChange}
+          onSubmit={onFollowupSubmit}
+          onClear={onFollowupClear}
+          onCancel={onSelectExisting} face={<FaceCrop src={imageSrc} face={selectedFace} imageSize={imageSize} />}
+          addFaceOnly={Boolean(targetPerson)}
+        />
+      </Box>}
+          </div><footer>
+            <Button variant="default" disabled={Boolean(recognitionFollowup) || !recognition.eventReview} onClick={() => setEditingEvent(recognition.eventReview)}>Event details</Button>
+            <Button variant="subtle" onClick={() => setClearRequested(true)}>Clear</Button>
             <Button className="recognize-complete-button" leftSection={<IconCheck size={16} />} onClick={onReviewIdentities} disabled={!recognitionReviewReady}>Review decisions</Button>
           </footer>
         </section>
-      </div>
+      </ReviewShortcutScope>
+      <ConfirmDialog opened={clearRequested} title="Clear this photo review?"
+        message="Your Event details and staged face decisions for this photo will be discarded."
+        cancelLabel="Keep reviewing" actionLabel="Clear review" tone="danger"
+        onClose={() => setClearRequested(false)} onConfirm={async () => { await onClear(); setClearRequested(false); }} />
       <ConfirmDialog
         opened={Boolean(qualityOverride)}
         tone="caution"
@@ -363,8 +439,7 @@ export function RecognizeView({
       >
         <FaceCrop src={imageSrc} face={qualityOverride?.face} imageSize={imageSize} className="quality-override-thumb" />
       </ConfirmDialog>
-      <RecognitionPeoplePicker
-        opened={Boolean(peoplePickerFace)}
+      {peoplePickerFace && <ReviewPeoplePicker face={<FaceCrop src={imageSrc} face={selectedFace} imageSize={imageSize} />} loadProfile={onGallery} onOpenProfile={onOpenProfile}
         people={peopleCandidates[peoplePickerFace] || []}
         allPeople={people}
         mode={peoplePickerMode}
@@ -375,7 +450,7 @@ export function RecognizeView({
         onClose={() => setPeoplePickerFace(null)}
         onNewPerson={chooseNewPerson}
         onSelect={choosePerson}
-      />
+      />}
       <Modal opened={proofOnlyDuplicateCandidates.length > 0} onClose={() => {}} title="Possible existing profile" centered>
         <Stack gap="md">
           <Text size="sm">A proof-only face may match an existing Person. It was not used in normal recognition.</Text>
@@ -401,17 +476,6 @@ export function RecognizeView({
           }
         }}
       />
-      {recognitionFollowup && <Box ref={followupRef} className="followup-scroll-target recognize-followup-anchor">
-        <RecognitionFollowupForm
-          people={people}
-          values={recognitionFollowup}
-          confirmed={recognitionFollowupDone}
-          onChange={onFollowupChange}
-          onSubmit={onFollowupSubmit}
-          onClear={onFollowupClear}
-          addFaceOnly={Boolean(targetPerson)}
-        />
-      </Box>}
       {/* Developer metrics are retained for later diagnostics, but hidden from the operator UI. */}
     </>
   );
@@ -421,18 +485,18 @@ function AnnotatedImage({ src, faces, imageSize, selectedFaceIndex, onSelectFace
   const width = imageSize.width || 1;
   const height = imageSize.height || 1;
   return (
-    <svg className="annotated-face-image" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Input image with ${faceCountLabel(faces.length)}`}>
+    <svg className="annotated-face-image" style={{ width, maxWidth:"100%", maxHeight:"100cqh", height:"auto", aspectRatio: width / height }} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Input image with ${faceCountLabel(faces.length)}`}>
       <image href={src} width={width} height={height} preserveAspectRatio="xMidYMid meet" />
       {faces.map((face) => {
-        const color = faceColor(face.index);
         const selected = face.index === selectedFaceIndex;
+        const color = selected ? "#0a665a" : "#35835c";
         const labelHeight = Math.max(18, height * 0.035);
         const fontSize = Math.max(12, height * 0.022);
         return (
           <g key={face.index} className="face-overlay" data-selected={selected} onClick={() => onSelectFace(face.index)}>
             <rect x={face.box.x} y={face.box.y} width={face.box.width} height={face.box.height} fill="transparent" stroke={color} strokeWidth={selected ? 4 : 2.5} rx="2" vectorEffect="non-scaling-stroke" />
-            <rect x={face.box.x} y={Math.max(0, face.box.y - labelHeight)} width={Math.max(68, face.box.width * 0.58)} height={labelHeight} fill={color} rx="2" />
-            <text x={face.box.x + 6} y={Math.max(labelHeight * 0.72, face.box.y - labelHeight * 0.25)} fill="#071018" fontSize={fontSize} fontWeight="700">Face {faceNumber(face.index)}</text>
+            <rect x={face.box.x} y={Math.max(0, face.box.y - labelHeight)} width={Math.max(labelHeight, fontSize * 1.8)} height={labelHeight} fill={color} rx="2" />
+            <text x={face.box.x + 6} y={Math.max(labelHeight * 0.72, face.box.y - labelHeight * 0.25)} fill="white" fontSize={fontSize} fontWeight="700">{face.index}</text>
           </g>
         );
       })}
@@ -440,8 +504,9 @@ function AnnotatedImage({ src, faces, imageSize, selectedFaceIndex, onSelectFace
   );
 }
 
-function FaceCrop({ src, face, imageSize, className = "" }) {
+function FaceCrop({ src, face, imageSize, className = "", original = false }) {
   if (!src || !face) return null;
+  if (face.box?.crop_path && (!original || !imageSize.width)) return <img className={`face-crop ${className}`} src={mediaUrl(face.box.crop_path)} alt={`Face ${faceNumber(face.index)}`} />;
   const width = imageSize.width || 1;
   const height = imageSize.height || 1;
   const padX = face.box.width * 0.22;
@@ -451,7 +516,7 @@ function FaceCrop({ src, face, imageSize, className = "" }) {
   const cropWidth = Math.min(width - x, face.box.width + padX * 2);
   const cropHeight = Math.min(height - y, face.box.height + padY * 2);
   return (
-    <svg className={`face-crop ${className}`} viewBox={`${x} ${y} ${Math.max(1, cropWidth)} ${Math.max(1, cropHeight)}`} role="img" aria-label={`Face ${faceNumber(face.index)}`}>
+    <svg preserveAspectRatio="xMidYMid slice" className={`face-crop ${className}`} viewBox={`${x} ${y} ${Math.max(1, cropWidth)} ${Math.max(1, cropHeight)}`} role="img" aria-label={`Face ${faceNumber(face.index)}`}>
       <image href={src} width={width} height={height} preserveAspectRatio="none" />
     </svg>
   );
@@ -490,155 +555,6 @@ function QualityMeter({ label, value, color }) {
       <Text size="10px" c="dimmed" mb={4}>{label}</Text>
       <Progress value={value} color={color} size={5} />
     </Box>
-  );
-}
-
-function RecognitionResults({ faces, inputSrc, imageSize, selectedFaceIndex, acceptedFaces, faceDecisions = {}, faceResolutions = {}, canAdd, manualMatches, onSelectFace, onAccept, onNew, onBrowse, onGallery }) {
-  if (!faces.length) {
-    return (
-      <Paper withBorder className="recognition-results-empty">
-        <Text fw={700}>{inputSrc ? "No faces detected" : "No result yet"}</Text>
-        <Text size="sm" c="dimmed">{inputSrc ? "Try another photo with visible faces." : "Load an image to start recognition."}</Text>
-      </Paper>
-    );
-  }
-  return (
-    <Stack className="recognition-results-shell" gap={6}>
-      <ScrollArea type="auto" scrollbars="y" className="recognition-results-scroll">
-        <Stack gap="xs" pr="xs">
-          {faces.map((face) => (
-            <RecognitionFaceCard
-              key={face.index}
-              face={face}
-              inputSrc={inputSrc}
-              imageSize={imageSize}
-              selected={face.index === selectedFaceIndex}
-              accepted={acceptedFaces.includes(face.index)}
-              reviewDecision={faceDecisions[face.index]}
-              resolution={faceResolutions[face.index]}
-              canAdd={canAdd}
-              manualMatch={manualMatches[face.index] || null}
-              onSelect={() => onSelectFace(face.index)}
-              onAccept={() => onAccept(face.index)}
-              onNew={() => onNew(face.index)}
-              onBrowse={() => onBrowse(face.index)}
-              onGallery={onGallery}
-            />
-          ))}
-        </Stack>
-      </ScrollArea>
-      <Text size="xs" c="dimmed">Showing {faces.length} of {faces.length} {faces.length === 1 ? "face" : "faces"}</Text>
-    </Stack>
-  );
-}
-
-function RecognitionFaceCard({ face, inputSrc, imageSize, selected, accepted, reviewDecision, resolution, canAdd, manualMatch, onSelect, onAccept, onNew, onBrowse, onGallery }) {
-  const automaticBest = face.matches?.[0] || null;
-  const automaticKnown = face.decision !== "unknown" && automaticBest && !isNewPersonSuggestion(automaticBest);
-  const resolved = resolvedRecognitionPerson(resolution, face.matches);
-  const best = accepted ? resolved : manualMatch || (automaticKnown ? automaticBest : null);
-  const unknown = !best;
-  const display = matchDisplay(best);
-  const faceLabel = `Face ${faceNumber(face.index)}`;
-  const matchImage = best?.representative_image;
-  return (
-    <Card withBorder p="xs" className="recognition-face-card" data-selected={selected} data-face-index={face.index} style={{ "--face-color": faceColor(face.index) }}>
-      <button type="button" className="recognition-face-summary" onClick={onSelect} aria-expanded={selected}>
-        <Box className="recognition-face-photo">
-          {matchImage && !unknown
-            ? <Image src={mediaUrl(matchImage)} alt={best.name} fit="cover" h="100%" />
-            : <FaceCrop src={inputSrc} face={face} imageSize={imageSize} />}
-        </Box>
-        <Box miw={0} className="recognition-face-identity">
-          <Text size="sm" fw={700} className="recognition-face-label">{faceLabel}</Text>
-          <PersonName name={accepted && !resolved ? "Accepted identity loading" : unknown ? "No match found" : best.name} fw={800} />
-          <Badge size="xs" color={unknown ? "orange" : display.color} variant="light">
-            {reviewDecision === "SKIP" ? "Skipped" : reviewDecision === "EXCLUDE" ? "Discarded" : accepted ? "Accepted" : unknown ? "Human review" : manualMatch ? "Selected" : display.badge}
-          </Badge>
-        </Box>
-        {selected ? <IconChevronUp size={18} /> : <IconChevronDown size={18} />}
-      </button>
-      {selected && (
-        <Box className="recognition-face-details">
-          <Group justify="space-between" align="center" gap="xs" wrap="nowrap">
-            <Text size="xs" c="dimmed">{best?.staged_new ? "New Person · pending completion" : accepted && !resolved ? "Reloading saved decision" : unknown ? "No person met the recognition threshold." : "Existing person"}</Text>
-            <Button size="compact-xs" variant="subtle" leftSection={<IconUsers size={14} />} disabled={!canAdd || finalDecision(reviewDecision)} onClick={onBrowse}>Browse People</Button>
-          </Group>
-          <Group grow mt="xs">
-            {unknown ? (
-              <Button size="xs" variant="light" leftSection={<IconUserPlus size={14} />} disabled={!canAdd || finalDecision(reviewDecision)} onClick={onNew}>Create new person</Button>
-            ) : (
-              <>
-                <Button size="xs" variant="default" disabled={!best?.person_id} onClick={() => onGallery(best.person_id)}>View profile</Button>
-                <Button className="recognize-action--accept" size="xs" color={face.quality?.status === "bad" ? "orange" : "green"} leftSection={<IconCheck size={14} />} disabled={!canAdd || finalDecision(reviewDecision)} onClick={onAccept}>
-                  {accepted ? "Accepted" : face.quality?.status === "bad" ? "Accept Anyway" : "Accept"}
-                </Button>
-              </>
-            )}
-          </Group>
-        </Box>
-      )}
-    </Card>
-  );
-}
-
-function RecognitionPeoplePicker({ inspection = false, suggestions = [], opened, people, allPeople, mode, onMode, loading, query, onQuery, onClose, onNewPerson, onSelect }) {
-  const normalizedQuery = query.trim().toLowerCase();
-  const enrolled = inspection ? inspectionPeople(allPeople, suggestions) : people;
-  const visiblePeople = browsePeopleCandidates(enrolled, allPeople, mode).filter((person) => (
-    !normalizedQuery
-    || person.name?.toLowerCase().includes(normalizedQuery)
-    || person.person_id?.toLowerCase().includes(normalizedQuery)
-  ));
-  return (
-    <Modal opened={opened} onClose={onClose} title="Browse People" size="xl" centered>
-      <Text size="sm" c="dimmed" mb="md">{inspection ? "Open a profile to inspect it." : mode === "biometric" ? "People are ordered from the closest visual match to the least similar." : "Active people without an enrolled face, ordered by name."}</Text>
-      <Group align="end" mb="md">
-      <TextInput
-        value={query}
-        onChange={(event) => onQuery(event.currentTarget.value)}
-        leftSection={<IconSearch size={16} />}
-        placeholder="Search people by name or ID"
-        style={{ flex: 1 }}
-      />
-      <Select data={PROFILE_BROWSE_MODES} value={mode} onChange={(value) => onMode(value || "biometric")} aria-label="Profile type" w={250} />
-      </Group>
-      <ScrollArea.Autosize mah="60dvh" type="auto" offsetScrollbars>
-        <SimpleGrid cols={{ base: 2, sm: 3, md: 4 }} className="queue-people-picker-grid">
-          {!inspection && <Card component="button" withBorder radius="md" className="queue-person-picker-card queue-person-picker-new" onClick={onNewPerson}>
-            <ThemeIcon size={58} radius="xl" variant="light" color="teal"><IconUserPlus size={28} /></ThemeIcon>
-            <Text fw={800}>New person</Text>
-            <Text size="xs" c="dimmed">Create a profile from this face</Text>
-          </Card>}
-          {visiblePeople.map((person) => {
-            const candidateDisplay = person.match?.classification === "unknown"
-              ? { badge: "Weak match", color: "orange" }
-              : matchDisplay(person.match);
-            return (
-              <Card key={person.person_id} component="button" withBorder radius="md" className="queue-person-picker-card" onClick={() => onSelect(person)}>
-                <Box className="queue-person-picker-photo">
-                  {person.representative_image ? (
-                    <Image src={mediaUrl(person.representative_image)} alt={person.name} fit="contain" />
-                  ) : (
-                    <ThemeIcon size={54} radius="xl" variant="light" color="gray"><IconUsers size={27} /></ThemeIcon>
-                  )}
-                  {person.match && <Badge className="queue-person-picker-rank" color={candidateDisplay.color}>#{person.match.rank}</Badge>}
-                </Box>
-                <PersonName name={person.name} fw={800} />
-                <Group wrap="wrap" gap={6}>
-                  <Badge size="xs" variant="light" color={person.match ? candidateDisplay.color : "gray"}>
-                    {mode === "no_face" ? "No face enrolled" : person.match ? candidateDisplay.badge : "Manual only"}
-                  </Badge>
-                </Group>
-                <Text size="xs" c="dimmed">{person.embedding_count || 0} reference photo{Number(person.embedding_count || 0) === 1 ? "" : "s"}</Text>
-              </Card>
-            );
-          })}
-        </SimpleGrid>
-        {!loading && !visiblePeople.length && <Text ta="center" c="dimmed" py="xl">No existing people match this search.</Text>}
-        {loading && <Text ta="center" c="dimmed" py="xl">Ranking People…</Text>}
-      </ScrollArea.Autosize>
-    </Modal>
   );
 }
 

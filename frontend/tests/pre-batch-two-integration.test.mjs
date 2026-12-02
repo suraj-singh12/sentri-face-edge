@@ -32,8 +32,7 @@ test("Browse keeps ranked biometric order, retains manual-only enrolled profiles
 test("both review surfaces expose the same profile selector and proof-only duplicate choice", async () => {
   for (const view of ["RecognizeView.jsx", "QueueView.jsx"]) {
     const source = await read(`../src/views/${view}`);
-    assert.match(source, /PROFILE_BROWSE_MODES/);
-    assert.match(source, /browsePeopleCandidates/);
+    assert.match(source, /<ReviewPeoplePicker/);
     assert.match(source, /Possible existing profile/);
     assert.match(source, /Create new Person anyway/);
   }

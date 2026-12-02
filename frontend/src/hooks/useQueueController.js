@@ -93,15 +93,6 @@ export function useQueueController({
     if (generation !== queueLoadGeneration.current || payload.session_id !== sessionId) return payload;
     setQueueEncounterMedia(payload.media || []);
     setQueueEncounterReviews(payload.reviews || []);
-    const faces = (payload.reviews || []).filter(r => r.status !== "CANCELLED").flatMap(r => r.faces);
-    setQueueSessions(current => current.map(session => session.session_id === sessionId ? {
-      ...session,
-      total_faces: payload.reviews?.length ? faces.length : (payload.media || []).filter(m => !m.excluded && !m.finalized_encounter).reduce((sum, m) => sum + m.face_count, 0),
-      decided_faces: faces.filter(f => f.decision && f.decision !== "SKIP").length,
-      skipped_faces: faces.filter(f => f.skipped).length,
-      event_count: payload.reviews?.length || 0,
-      finished_events: (payload.reviews || []).filter(review => review.status === "COMPLETED").length,
-    } : session));
     setQueueAttachment(payload.attachment ? { ...payload.attachment, session_id: payload.session_id } : null);
     return payload;
   }, [apiGet]);
@@ -114,13 +105,13 @@ export function useQueueController({
     const generation = ++queueLoadGeneration.current;
     const payload = await apiGet(`/api/queue-groups?session_id=${encodeURIComponent(sessionId)}`);
     if (generation !== queueLoadGeneration.current) return payload;
-    await loadQueueEncounters(sessionId, generation);
+    setQueueGroups(payload.groups);
+    const encounters = await loadQueueEncounters(sessionId, generation);
     if (generation !== queueLoadGeneration.current) return payload;
     const selectedId = selectedGroupIdRef.current;
     if (typeof payload.quality_only === "boolean") setQualityOnly(payload.quality_only);
     queueSessionIdRef.current = sessionId;
     setQueueSessionId(sessionId);
-    setQueueGroups(payload.groups);
     const currentGroup = reconcileQueueSelection(payload.groups, selectedId, []).group;
     setQueueReviewStats((current) => current.totalGroups ? current : {
       ...emptyQueueReviewStats, totalGroups: payload.groups.length,
@@ -134,7 +125,7 @@ export function useQueueController({
       selectedGroupIdRef.current = "";
       setQueueSelectedGroupId("");
     }
-    return payload;
+    return { ...payload, encounters };
   }, [apiGet, loadQueueEncounters, queueSelectedGroupId, queueSessionId, setQueueSessionId]);
 
   const loadQueueSessions = useCallback(async (preferredSessionId = queueSessionId) => {
@@ -229,6 +220,7 @@ export function useQueueController({
       }
     }, 1000);
     let scannedSessionId = options.sessionId;
+    let attachmentPreview;
     try {
       const payload = await apiPost("/api/queue-scan", {
         path,
@@ -286,16 +278,25 @@ export function useQueueController({
         const conflicts = (payload.media || []).filter((item) => item.finalized_encounter);
         if (conflicts.length) showToast(conflicts.every((item) => item.finalized_encounter.observation_id === options.targetObservationId)
           ? "Selected exact media is already attached to this Event." : "Some exact media already belongs to another finalized Event; it was excluded.", "yellow");
-        if (!usable.length) throw new Error("No new media to attach. Exact media already belongs to a finalized Event.");
-        const planned = await apiPost("/api/encounter-attach-media", {
-          observation_id: options.targetObservationId, expected_revision: options.expectedRevision,
-          session_id: payload.session_id, media_ids: usable.map((item) => item.media_id),
-        });
-        setQueueEncounterReviews(planned.reviews);
-        await loadQueueGroups(payload.session_id);
+        if (usable.length) {
+          const planned = await apiPost("/api/encounter-attach-media", {
+            observation_id: options.targetObservationId, expected_revision: options.expectedRevision,
+            session_id: payload.session_id, media_ids: usable.map((item) => item.media_id),
+          });
+          setQueueEncounterReviews(planned.reviews);
+        } else if (!options.previewAttachment) {
+          throw new Error("No new media to attach. Exact media already belongs to a finalized Event.");
+        }
+        const refreshed = await loadQueueGroups(payload.session_id);
+        if (options.previewAttachment) {
+          const queue = refreshed.encounters || await apiGet(`/api/queue-encounters?session_id=${encodeURIComponent(payload.session_id)}`, { dedupe: false });
+          const filenames = new Map((options.fileHints || []).map(hint => [hint.path, hint.name]));
+          attachmentPreview = {
+            ...queue.attachment, session_id: payload.session_id,
+            media: queue.media.map(item => ({ ...item, name: filenames.get(item.media_path) })),
+          };
+        }
       }
-      const faceCount = payload.groups.reduce((total, group) => total + (group.faces?.length || 0), 0);
-      showToast(`Queued ${faceCount} face(s) in ${payload.groups.length} group(s)`);
       setQueueProgress((current) => normalizeQueueProgress({
         ...current,
         jobId,
@@ -305,6 +306,7 @@ export function useQueueController({
         groups: payload.groups.length,
         finishedAt: Date.now(),
       }));
+      return attachmentPreview;
     } catch (error) {
       if (options.signal?.aborted || canceledQueueJobs.current.has(jobId)) return;
       if (options.targetObservationId) {
@@ -326,10 +328,12 @@ export function useQueueController({
         setQueueProgress((current) => current?.jobId === jobId && current.status === "done" ? null : current);
       }, 900);
     }
-  }, [apiGet, apiPost, notifySkippedInputs, setQueueSessionId, showToast]);
+  }, [apiGet, apiPost, notifySkippedInputs, setQueueSessionId, showToast, loadQueueGroups, loadQueueSessions]);
 
   const scanQueueFiles = async (files, options = {}) => {
+    const jobId = options.jobId || crypto.randomUUID();
     const prepared = await prepareImageFiles(files, options.source || "queue");
+    if (canceledQueueJobs.current.delete(jobId)) return;
     const imageFiles = prepared.validFiles;
     if (!imageFiles.length) {
       setQueueProgress(null);
@@ -340,7 +344,6 @@ export function useQueueController({
       }
       return;
     }
-    const jobId = options.jobId || crypto.randomUUID();
     const startedAt = options.startedAt || Date.now();
     const abortController = new AbortController();
     queueAbortControllers.current.set(jobId, abortController);
@@ -371,9 +374,10 @@ export function useQueueController({
         return;
       }
       if (abortController.signal.aborted) return;
-      await scanQueuePath(upload.path, {
+      return await scanQueuePath(upload.path, {
         jobId,
         fileHints: upload.fileHints,
+        previewAttachment: options.previewAttachment,
         totalFiles: upload.uploadedFiles,
         uploadedFiles: upload.uploadedFiles,
         signal: abortController.signal,
@@ -416,6 +420,7 @@ export function useQueueController({
       startedAt,
     });
     const files = await droppedImageFiles(event.dataTransfer);
+    if (canceledQueueJobs.current.delete(jobId)) return;
     if (!files.length) {
       setQueueProgress(null);
       showToast("Drop image files or a folder", "yellow");
@@ -503,7 +508,7 @@ export function useQueueController({
     }
   };
 
-  const openQueueGroup = (group) => {
+  const openQueueGroup = (group, faceId) => {
     setQueueCompletion(null);
     if (activeEncounter && !activeEncounter.event_details_complete) {
       const { date } = currentDateTimeParts();
@@ -517,7 +522,8 @@ export function useQueueController({
     selectedGroupIdRef.current = group.group_id;
     setQueueSelectedGroupId(group.group_id);
     resetQueueDecision();
-    setQueueSelectedFaces(group.faces.map((face) => face.init_face_id));
+    const ids = group.faces.map(face => face.init_face_id);
+    setQueueSelectedFaces(activeEncounter ? [ids.includes(faceId) ? faceId : ids[0]].filter(Boolean) : ids);
   };
 
   const selectQueueSession = async (sessionId) => {
@@ -679,19 +685,18 @@ export function useQueueController({
   };
 
   const updateQueueEvent = (field, value) => setQueueEventDraft((current) => current ? { ...current, [field]: value } : current);
-  const confirmQueueEvent = async (event) => {
+  const confirmQueueEvent = async (event, values = queueEventDraft, snapshot) => {
     event.preventDefault();
-    if (!queueEventDraft || !activeEncounter) return;
-    const details = eventToApi(queueEventDraft);
+    if (!values || !activeEncounter) return;
+    const details = eventToApi(values);
     const payload = await apiPost("/api/queue-encounter-event", {
-      review_id: activeEncounter.review_id, event_details: details,
+      review_id: snapshot?.review_id || activeEncounter.review_id, expected_review_revision: snapshot?.revision,
+      session_id: snapshot?.session_id, event_details: details,
     });
+    if (queueSessionIdRef.current !== payload.review.session_id) return;
     setQueueEncounterReviews((current) => current.map((review) => review.review_id === payload.review.review_id ? payload.review : review));
     setQueueEvent({
-      ...queueEventDraft,
-      reviewId: activeEncounter.review_id,
-      time: queueEventDraft.timePrecision === "unknown" ? "" : queueEventDraft.time,
-      endTime: queueEventDraft.timePrecision === "exact" ? queueEventDraft.endTime : "",
+      ...eventFromApi(payload.review.event_details), reviewId: payload.review.review_id,
     });
     setQueueEventDraft(null);
   };
@@ -958,11 +963,12 @@ export function useQueueController({
     `/api/queue-person-candidates?session_id=${encodeURIComponent(sessionId)}&group_id=${encodeURIComponent(groupId)}`,
   );
 
-  const openQueueGallery = async (personId) => {
+  const openQueueGallery = async (personId, { inspectOnly = false } = {}) => {
     if (!personId) return;
     const payload = await apiGet(`/api/person?person_id=${encodeURIComponent(personId)}&view=effective`, { dedupe: false });
     requirePersonContract(payload.person);
-    setQueueGallery(payload);
+    if (!inspectOnly) setQueueGallery(payload);
+    return payload;
   };
 
   const queueGalleryBack = () => {
@@ -1045,12 +1051,19 @@ export function useQueueController({
     resetQueueDecision();
   }
 
+  const reviewFaces = queueEncounterReviews.filter(review => review.status !== "CANCELLED").flatMap(review => review.faces);
+  const eligibleMedia = queueEncounterMedia.filter(item => !item.excluded && !item.finalized_encounter);
   return {
     state: {
       queueSessions: queueSessions.map(session => ({
         ...session,
         unresolved_face_count: queueCounts ? queueCounts.by_session?.[session.session_id] ?? 0 : session.unresolved_face_count,
         ...(session.session_id === queueSessionId ? {
+          cover_photos: queueEncounterMedia.slice(0, 3).map(item => item.media_path),
+          photo_count: queueEncounterMedia.length,
+          total_faces: queueEncounterReviews.length ? reviewFaces.length : eligibleMedia.reduce((total, item) => total + item.face_count, 0),
+          decided_faces: reviewFaces.filter(face => face.decision && face.decision !== "SKIP").length,
+          skipped_faces: reviewFaces.filter(face => face.skipped).length,
           event_count: queueEncounterReviews.length,
           finished_events: queueEncounterReviews.filter(review => review.status === "COMPLETED").length,
         } : {}),
@@ -1112,7 +1125,6 @@ export function useQueueController({
       }),
       planQueueEncounters: async (mediaGroups) => {
         const payload = await apiPost("/api/queue-encounters-plan", { session_id: queueSessionId, media_groups: mediaGroups });
-        setQueueEncounterReviews(payload.reviews || []);
         setQueueSelectedGroup(null);
         selectedGroupIdRef.current = "";
         setQueueSelectedGroupId("");
@@ -1146,6 +1158,7 @@ export function useQueueController({
         });
         setQueueEncounterReviews((current) => current.map((review) => review.review_id === payload.review.review_id ? payload.review : review));
       },
+      dismissQueueReceipt: () => setQueueCompletion(null),
       completeQueueEncounter: async () => {
         const operationId = encounterCompletionIds[activeEncounter.review_id] || crypto.randomUUID();
         setEncounterCompletionIds((current) => ({ ...current, [activeEncounter.review_id]: operationId }));
@@ -1163,11 +1176,11 @@ export function useQueueController({
         setQueueEvent(null);
         setQueueCompletion({
           title: activeEncounter.event_details?.event_occasion || "Event",
+          participantIds: payload.result.participant_ids, observationId: payload.result.observation_id,
           attached: Boolean(activeEncounter.target_observation_id),
-          photos: activeEncounter.media.length,
-          acceptedFaces: activeEncounter.faces.filter(face => face.decision?.startsWith("ACCEPT_")).length,
         });
         showToast(activeEncounter.target_observation_id ? "Media attached to the existing Event" : "Event finalized");
+        return payload.result;
       },
       discardQueueEncounter: async () => {
         await apiPost("/api/queue-encounter-discard", { review_id: activeEncounter.review_id });

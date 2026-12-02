@@ -1,11 +1,7 @@
-import { useState } from "react";
-import { Button, Card, Group, Image, Paper, Select, SimpleGrid, Stack, Text, TextInput, Textarea, ThemeIcon } from "@mantine/core";
+import { useRef, useState } from "react";
+import { Button, Card, Group, Image, Modal, Paper, Select, SimpleGrid, Stack, Text, TextInput, Textarea, ThemeIcon } from "@mantine/core";
 import {
-  IconCalendar,
   IconCheck,
-  IconInfoCircle,
-  IconMapPin,
-  IconRefresh,
   IconUser,
 } from "@tabler/icons-react";
 
@@ -19,14 +15,20 @@ export function followupErrors(values) {
   ]);
 }
 
-export function RecognitionFollowupForm({ values, people = [], confirmed, onChange: change, onSubmit, onClear, embedded = false, addFaceOnly = false }) {
+export function RecognitionFollowupForm({ values, people = [], confirmed, onChange: change, onSubmit, onClear, face, onCancel, embedded = false, addFaceOnly = false }) {
   const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
   const onChange = (field, value) => { setErrors((current) => ({ ...current, [field]: undefined })); change(field, value); };
-  const submit = (event, ...rest) => {
+  const submit = async (event, ...rest) => {
+    event.preventDefault();
+    if (saving.current) return;
     const missing = followupErrors(values);
     setErrors(missing);
     if (Object.keys(missing).length) { event.preventDefault(); return; }
-    return onSubmit(event, ...rest);
+    saving.current = true;
+    setBusy(true);
+    try { await onSubmit(event, ...rest); } finally { saving.current = false; setBusy(false); }
   };
   if (addFaceOnly) return <Card withBorder radius="md" mt="md" p="sm"><form onSubmit={onSubmit}><Stack gap="sm"><Text fw={800}>Add Face to {values.name}</Text><Text size="sm" c="dimmed">This adds a reference face to the existing Person. It creates no Event or sighting.</Text><Button type="submit" disabled={confirmed}>Confirm Add Face</Button></Stack></form></Card>;
   const isNew = values.action === "new";
@@ -41,14 +43,19 @@ export function RecognitionFollowupForm({ values, people = [], confirmed, onChan
   const form = (
     <form onSubmit={submit} noValidate>
       <Stack gap="xs">
-        <Text fw={800}>{isNew ? "Add New Person Details" : "Existing Person Sighting"}</Text>
-        {isNew && <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" verticalSpacing="xs">
-          <TextInput required label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} />
-          <TextInput required label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)} />
+        {!onCancel && <Text fw={800}>{isNew ? "Add New Person Details" : "Existing Person Sighting"}</Text>}
+        <div className={face ? "review-person-fields" : ""}>
+          {face && <figure>{face}<figcaption>This face</figcaption></figure>}
+          {isNew ? <Stack gap="xs">
+            <TextInput autoFocus required label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)} />
+            <TextInput required label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} />
+          </Stack> : <Text fw={650}>{values.name}</Text>}
+        </div>
+        {isNew && <SimpleGrid cols={2} spacing="sm">
           <CountrySelect error={errors.country} value={values.country} onChange={(value) => onChange("country", value)} />
           <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance} onChange={(value) => onChange("importance", value)} />
         </SimpleGrid>}
-        <Paper withBorder p="xs"><Text size="sm" fw={700}>Inherited Event</Text><Text size="sm">{values.eventOccasion || "Occasion unknown"} · {values.date || "Date unknown"} · {values.timePrecision === "unknown" ? "Time unknown" : `${values.time || ""}${values.endTime ? `–${values.endTime}` : ""}${values.timePrecision === "approximate" ? " (approximate)" : ""}`} · {values.placeSeen || "Location unknown"} · {eventContextLabel(values.eventContext)} context</Text></Paper>
+        <details><summary>Inherited Event</summary><Text size="sm">{values.eventOccasion || "Occasion unknown"} · {values.date || "Date unknown"} · {values.timePrecision === "unknown" ? "Time unknown" : `${values.time || ""}${values.endTime ? `–${values.endTime}` : ""}${values.timePrecision === "approximate" ? " (approximate)" : ""}`} · {values.placeSeen || "Location unknown"} · {eventContextLabel(values.eventContext)}</Text></details>
         <Textarea
           autosize
           minRows={2}
@@ -98,19 +105,18 @@ export function RecognitionFollowupForm({ values, people = [], confirmed, onChan
             />
           </Paper>
         ))}
-        <Paper withBorder radius="md" p="xs" className="followup-help">
-          <Group gap="sm">
-            <ThemeIcon variant="light" color="blue" size="sm"><IconInfoCircle size={16} /></ThemeIcon>
-            <Text size="sm" c="dimmed">This information helps you keep a context of when and where this person was seen.</Text>
-          </Group>
-        </Paper>
-        <Group justify="center" gap="md">
-          <Button type="submit" leftSection={<IconCheck size={18} />} disabled={confirmed}>Confirm</Button>
-          <Button variant="default" type="button" leftSection={<IconRefresh size={18} />} onClick={onClear}>Clear</Button>
+        <Group justify="space-between" gap="md">
+          <Button variant="default" type="button" disabled={busy} onClick={onCancel || onClear}>{onCancel ? "Cancel" : "Clear"}</Button>
+          <Button type="submit" leftSection={<IconCheck size={18} />} loading={busy} disabled={confirmed}>Confirm</Button>
         </Group>
       </Stack>
     </form>
   );
+  if (onCancel) return <Modal opened classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }} onClose={busy ? () => {} : onCancel} closeOnClickOutside={false} closeOnEscape={!busy}
+    closeButtonProps={{ disabled: busy }} title={isNew ? "New person" : "Record sighting"} centered size={560}>
+    <Text size="sm" c="dimmed" mb="md">{isNew ? "Creates a profile from this face when you finish the review." : "Review this Person’s sighting before continuing."}</Text>
+    {form}
+  </Modal>;
   return embedded ? form : <Card withBorder radius="md" mt="md" p="sm" className="followup-card">{form}</Card>;
 }
 

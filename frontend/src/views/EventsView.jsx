@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { Badge, Box, Button, Card, FileButton, Group, Image, Select, SimpleGrid, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
+import { Badge, Box, Button, Card, Group, Image, Select, SimpleGrid, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
 import { formatEventWhen, mediaUrl, plural } from "../utils.js";
 
+import { AttachMediaButton } from "../components/AttachMediaButton.jsx";
 import { EncounterDetailsModal } from "../components/EncounterDetailsModal.jsx";
 import { EncounterManagementModal } from "../components/EncounterManagementModal.jsx";
 
@@ -11,7 +12,7 @@ const CONTEXT_OPTIONS = [
   { value: "unknown", label: "Unknown" },
 ];
 
-export function EventsView({ page, detail, people = [], onQuery, onOpen, onClose, canAttach = false, canCorrect = false, onCorrect, onNoChanges, onAttach }) {
+export function EventsView({ page, detail, people = [], onQuery, onOpen, onClose, canAttach = false, canCorrect = false, onCorrect, onNoChanges, attachMedia }) {
   const [filters, setFilters] = useState({ search: "", date_from: "", date_to: "", location: "", context: "", participant_id: "", mentioned_person_id: "" });
   const [pageCursors, setPageCursors] = useState([""]);
   const personOptions = people.map((person) => ({ value: person.person_id, label: person.name }));
@@ -32,7 +33,7 @@ export function EventsView({ page, detail, people = [], onQuery, onOpen, onClose
     await onQuery({ ...filters, cursor: remaining.at(-1) });
     setPageCursors(remaining);
   };
-  if (detail) return <EncounterDetail key={detail.observation_id} detail={detail} people={people} onClose={onClose} canAttach={canAttach} canCorrect={canCorrect} onCorrect={onCorrect} onNoChanges={onNoChanges} onAttach={onAttach} onReload={async () => { const next = await onOpen(detail.observation_id); if (!next?.observation_id) throw new Error("The current Event could not be reloaded. Your unsaved correction is still here."); return next; }} />;
+  if (detail) return <EncounterDetail key={detail.observation_id} detail={detail} people={people} onClose={onClose} canAttach={canAttach} canCorrect={canCorrect} onCorrect={onCorrect} onNoChanges={onNoChanges} attachMedia={attachMedia} onReload={async () => { const next = await onOpen(detail.observation_id); if (!next?.observation_id) throw new Error("The current Event could not be reloaded. Your unsaved correction is still here."); return next; }} />;
   return (
     <Stack gap="md">
       <Box><Title order={2}>Events</Title><Text size="sm" c="dimmed">Newest first. Mentions are shown separately from attendance.</Text></Box>
@@ -79,7 +80,7 @@ const sameEventDetails = (original = {}, next) => Object.entries(next).every(([k
     : String(value ?? "") === String(original[key] ?? "")
 ));
 
-function EncounterDetail({ detail, people, onClose, canAttach, canCorrect, onCorrect, onNoChanges, onAttach, onReload }) {
+function EncounterDetail({ detail, people, onClose, canAttach, canCorrect, onCorrect, onNoChanges, attachMedia, onReload }) {
   const [mode, setMode] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -135,7 +136,7 @@ function EncounterDetail({ detail, people, onClose, canAttach, canCorrect, onCor
     <Group gap="sm"><Text>{eventDateTime(detail)} · {detail.location || "Location unknown"}</Text><Badge variant="light" tt="none">{contextLabel(detail.context)}</Badge></Group>
     {!canAttach && !canCorrect && <Text size="sm" c="dimmed">Read-only access: Attach Media and Event corrections require an Operator or Administrator account.</Text>}
     <Group gap="xs">
-      {canAttach && <FileButton multiple accept="image/*" onChange={async (files) => { if (!files?.length) return; setBusy(true); setError(""); try { await onAttach(detail, files); } catch (failure) { setError(failure.message); } finally { setBusy(false); } }}>{(props) => <Button {...props} disabled={busy}>Attach Media</Button>}</FileButton>}
+      {canAttach && <AttachMediaButton detail={detail} disabled={busy} onError={setError} {...attachMedia} />}
       {canCorrect && <><Button variant="default" onClick={() => open("metadata")}>Correct Event</Button><Button variant="default" onClick={() => open("participants")}>Correct Participants</Button><Button variant="default" onClick={() => open("relations")}>Correct Relations</Button></>}
     </Group>
     {error && !mode && <Text c="red" role="alert">{error}</Text>}

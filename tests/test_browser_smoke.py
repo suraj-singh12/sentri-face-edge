@@ -115,7 +115,7 @@ def _upload_check_photo(page, tmp, seed):
     page.locator("input[type=file]").first.set_input_files(str(_image(tmp / f"check-{seed}.png", seed)))
     save = page.get_by_role("button", name="Save as an Event…")
     expect(save).to_be_visible()
-    dialog = page.get_by_role("dialog", name="Event details")
+    dialog = page.get_by_role("region", name="Event details")
     expect(dialog).to_be_hidden()
     expect(page.get_by_role("region", name="Recognition results")).to_be_visible()
     save.click()
@@ -126,8 +126,8 @@ def _upload_check_photo(page, tmp, seed):
 def _check_photo(page, tmp):
     # Escape returns to the inspected results. Starting over clears the staged photo.
     _upload_check_photo(page, tmp, 1)
-    page.keyboard.press("Escape")
-    page.get_by_role("dialog", name="Event details").wait_for(state="hidden")
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    page.get_by_role("region", name="Event details").wait_for(state="hidden")
     page.get_by_role("button", name="Check another photo").click()
     expect(page.get_by_role("button", name="Choose a photo…")).to_be_visible()
 
@@ -145,8 +145,30 @@ def _check_photo(page, tmp):
     expect(page.get_by_text("Every face is discarded, so there is nothing to save. Use Clear")).to_be_visible()
     expect(page.get_by_role("button", name="Review decisions")).to_be_disabled()
     _shot(page, "02-check-all-discarded")
-    page.get_by_role("button", name=re.compile(r"^Clear")).click()
+    page.get_by_role("button", name="Clear", exact=True).click()
+    confirm = page.get_by_role("dialog", name="Clear this photo review?")
+    confirm.get_by_role("button", name="Keep reviewing").click()
+    expect(page.get_by_role("button", name="Review decisions")).to_be_disabled()
+    page.get_by_role("button", name="Clear", exact=True).click()
+    confirm.get_by_role("button", name="Clear review").click()
     page.get_by_role("button", name="Choose a photo…").wait_for()
+
+
+def _revisit_event(page, occasion):
+    open_details = page.get_by_role("button", name="Event details", exact=True)
+    form = page.get_by_role("region", name="Event details")
+    open_details.click()
+    expect(_field(form, "Event / occasion")).to_have_value(occasion)
+    _field(form, "Event / occasion").fill("Unsaved occasion")
+    form.get_by_role("button", name="Cancel", exact=True).click()
+    open_details.click()
+    expect(_field(form, "Event / occasion")).to_have_value(occasion)
+    form.get_by_label("Event Notes", exact=True).fill("Operator reviewed the Event")
+    with page.expect_response(lambda response: response.url.endswith("/api/queue-encounter-event")) as saved:
+        form.get_by_role("button", name="Confirm Event").click()
+    assert saved.value.status == 200
+    assert saved.value.json()["review"]["event_details"]["event_notes"] == "Operator reviewed the Event"
+    expect(form).to_be_hidden()
 
 
 def _edit_staged_face(page, *, queue=False, new_name):
@@ -187,6 +209,8 @@ def _review_photos(page, tmp):
     page.get_by_role("button", name="Collapse sidebar").click()
     expect(count).to_be_visible()
     page.get_by_role("button", name="Expand sidebar").click()
+    page.get_by_role("button", name="Batches", exact=True).click()
+    expect(page.get_by_text("0 of 3 faces decided", exact=True)).to_be_visible()
     page.get_by_role("button", name="Preview", exact=True).click()
     preview = page.get_by_role("dialog", name="Batch preview")
     expect(preview.get_by_role("img", name="Queued photograph")).to_have_count(3)
@@ -198,7 +222,7 @@ def _review_photos(page, tmp):
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(4000)
     page.get_by_role("button", name="Review", exact=True).first.click()
-    dialog = page.get_by_role("dialog", name="Event details")
+    dialog = page.get_by_role("region", name="Event details")
     dialog.wait_for()
     _field(dialog, "Event / occasion").fill("Smoke review")
     _location(page, dialog, "Mumbai")
@@ -224,12 +248,14 @@ def _review_photos(page, tmp):
     resume = page.get_by_role("button", name="Review skipped now (1)")
     expect(resume).to_be_visible()
     expect(count).to_have_text("1")
+    page.get_by_role("button", name="Batches", exact=True).click()
     expect(page.get_by_text("1 of 3 faces decided · 1 skipped for now")).to_be_visible()
+    page.get_by_role("button", name="Continue", exact=True).click()
     expect(page.get_by_role("button", name="Continue to Relations")).to_be_disabled()
     _shot(page, "04-queue-deferred")
     resume.click()
     expect(count).to_have_text("2")
-    expect(page.get_by_text("1 of 3 faces decided", exact=True)).to_be_visible()
+    expect(page.locator(".review-strip-count")).to_have_text("1 of 3 decided")
     expect(page.get_by_text("Showing 2 of 2 pending groups")).to_be_visible()
 
     for resolved in (2, 3):
@@ -241,11 +267,18 @@ def _review_photos(page, tmp):
     page.get_by_role("button", name="Continue to Relations").click()
     expect(count).to_have_count(0)
     page.get_by_role("button", name="Back to faces").click()
+    _revisit_event(page, "Smoke review")
     _edit_staged_face(page, queue=True, new_name="Smoke Person")
     page.get_by_role("button", name="Continue to Relations").click()
     page.get_by_role("button", name="Complete Review").click()
     expect(page.get_by_text("Event finalized")).to_be_visible()
     expect(page.get_by_role("heading", name="Review finished and saved")).to_be_visible()
+    expect(page.get_by_role("button", name="Open the Event")).to_be_enabled()
+    page.get_by_role("button", name="Smoke Person", exact=True).click()
+    expect(page.get_by_role("main", name="People")).to_be_visible()
+    page.get_by_role("button", name="Back to people", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Review photos", exact=True).click()
+    page.get_by_role("button", name="Back to Review photos").click()
     expect(page.get_by_text("Recently finished", exact=True)).to_be_visible()
     _shot(page, "05-queue-completed")
     page.get_by_role("button", name="Smoke review", exact=True).click()
@@ -334,6 +367,7 @@ def test_discard_session_asks_first_and_stays_until_confirmed(app):
     inputs = page.locator("input[type=file][multiple]:not([webkitdirectory])")
     inputs.first.set_input_files([str(_image(tmp / f"discard-{seed}.png", seed)) for seed in (61, 62)])
     page.get_by_role("button", name="Confirm Event grouping").wait_for()
+    page.get_by_role("button", name="Batches", exact=True).click()
     discard = page.get_by_role("button", name="Discard session", exact=True)
     discard.click()
     dialog = page.get_by_role("dialog", name="Discard this session?")
@@ -551,8 +585,9 @@ def test_failed_attach_media_keeps_retry_and_cancel_until_cancelled(served_app):
     page.reload()
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Events", exact=True).click()
     page.get_by_text("Unnamed Event").first.click()
+    page.get_by_role("button", name="Attach Media", exact=True).click()
     with page.expect_file_chooser() as chooser:
-        page.get_by_role("button", name="Attach Media").click()
+        page.get_by_role("button", name="Choose photos…", exact=True).click()
     chooser.value.set_files(str(upload))
     expect(page.get_by_text("This image is Reference Only biometric material").first).to_be_visible()
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Review photos", exact=True).click()

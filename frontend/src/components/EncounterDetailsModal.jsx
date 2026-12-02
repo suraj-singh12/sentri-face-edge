@@ -2,9 +2,33 @@ import { useEffect, useState } from "react";
 import { Button, Group, Modal, MultiSelect, Paper, Select, Stack, Text, TextInput, Textarea } from "@mantine/core";
 
 import { SavedLocationInput } from "./SavedLocationInput.jsx";
+import { eventFromApi } from "../eventDraft.js";
 
 import { activeMentionQuery, replaceMentionQuery } from "./RecognitionFollowupForm.jsx";
 import { requiredFieldErrors } from "../utils.js";
+
+export function DraftEventDetails({ snapshot, dateHint, people, onConfirm, onClose, heading }) {
+  const [values, setValues] = useState(() => eventFromApi(snapshot.event_details));
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async event => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onConfirm(event, values, snapshot);
+      onClose();
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <EncounterDetailsModal inline opened heading={heading} values={values} people={people} dateHint={dateHint}
+    busy={busy} error={error} onConfirm={submit} onClose={() => { if (!busy) onClose(); }}
+    onChange={(field, value) => setValues(current => ({ ...current, [field]: value }))} />;
+}
 
 export function encounterDetailsErrors(values, correction = false) {
   if (correction) return {};
@@ -17,7 +41,7 @@ export function encounterDetailsErrors(values, correction = false) {
   ]);
 }
 
-export function EncounterDetailsModal({ opened, values, dateHint, people = [], onChange: change, onConfirm, onClose, correction = false, busy = false, error = "", onReload }) {
+export function EncounterDetailsModal({ opened, values, dateHint, people = [], onChange: change, onConfirm, onClose, correction = false, inline = false, heading = "Where and when was this photo taken?", busy = false, error = "", onReload }) {
   const [errors, setErrors] = useState({});
   useEffect(() => { if (!opened) setErrors({}); }, [opened]);
   if (!values) return null;
@@ -33,14 +57,15 @@ export function EncounterDetailsModal({ opened, values, dateHint, people = [], o
     !person.archived && [person.name, person.person_id, person.metadata?.rank]
       .filter(Boolean).some((item) => String(item).toLocaleLowerCase().includes(query.toLocaleLowerCase()))
   )).slice(0, 6);
-  return (
-    <Modal opened={opened} onClose={() => !busy && onClose?.()} withCloseButton={Boolean(onClose)} closeOnEscape={Boolean(onClose) && !busy} closeOnClickOutside={false} title={correction ? "Correct Event" : "Event details"} centered size="lg">
+  const form = (
       <form onSubmit={submit} noValidate>
         <Stack gap="sm">
           <Text size="sm" c="dimmed">{correction ? "Correct the current Event details. Historical values and selected mentions remain in correction history." : "Confirm these details once for this Event. Person decisions follow on the page."}</Text>
           <TextInput required={!correction} label="Event / occasion" error={errors.eventOccasion} value={values.eventOccasion || ""} onChange={(event) => onChange("eventOccasion", event.currentTarget.value)} />
+          <div className={inline ? "review-date-time" : "review-date-time-modal"}>
           <TextInput required={!correction} type="date" label="Date" description={dateHint} error={errors.date} value={values.date || ""} onChange={(event) => onChange("date", event.currentTarget.value)} />
           <Select label="Time" data={[{ value: "exact", label: "Start and end" }, { value: "approximate", label: "Approximate" }, { value: "unknown", label: "Unknown" }]} value={values.timePrecision || "unknown"} onChange={(value) => onChange("timePrecision", value)} />
+          </div>
           {values.timePrecision !== "unknown" && <TextInput required={!correction} type="time" label={values.timePrecision === "approximate" ? "Approximate time" : "Start time"} error={errors.time} value={values.time || ""} onChange={(event) => onChange("time", event.currentTarget.value)} />}
           {values.timePrecision === "exact" && <TextInput required={!correction} type="time" label="End time" error={errors.endTime} min={values.time || undefined} value={values.endTime || ""} onChange={(event) => onChange("endTime", event.currentTarget.value)} />}
           <SavedLocationInput required={!correction} error={errors.placeSeen} value={values.placeSeen || ""} onChange={(value) => onChange("placeSeen", value)} />
@@ -57,9 +82,14 @@ export function EncounterDetailsModal({ opened, values, dateHint, people = [], o
               {/stale|changed|reload/i.test(error) && onReload && <Button type="button" size="compact-xs" variant="default" disabled={busy} onClick={onReload}>Reload current Event</Button>}
             </Group>
           )}
-          <Group justify="flex-end">{onClose && <Button disabled={busy} variant="default" onClick={onClose}>Cancel</Button>}<Button loading={busy} type="submit">{correction ? "Save correction" : "Confirm Event"}</Button></Group>
+          <Group justify="flex-end" className={inline ? "review-event-actions" : undefined}>{onClose && <Button disabled={busy} variant="default" onClick={onClose}>Cancel</Button>}<Button loading={busy} type="submit">{correction ? "Save correction" : "Confirm Event"}</Button></Group>
         </Stack>
       </form>
-    </Modal>
   );
+  if (inline) return opened && <section className="review-event-form" aria-label="Event details" onKeyDown={e => {
+    if (e.key === "Escape" && !e.defaultPrevented && !e.target.closest("[aria-expanded=true]")) onClose?.();
+  }}>
+    {heading && <h2>{heading}</h2>}{form}
+  </section>;
+  return <Modal opened={opened} onClose={() => !busy && onClose?.()} withCloseButton={Boolean(onClose)} closeOnEscape={Boolean(onClose) && !busy} closeOnClickOutside={false} title={correction ? "Correct Event" : "Event details"} centered size="lg">{form}</Modal>;
 }

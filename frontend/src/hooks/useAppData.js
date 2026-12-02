@@ -127,7 +127,7 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
     setRefreshing(true);
     try {
       await refreshAll({ timeoutMs: 8_000, silent: true, includeProfile: true, force: true });
-      showToast("App data refreshed");
+      showToast("App data refreshed", "teal", { id: "toolbar-refresh" });
     } finally {
       setRefreshing(false);
     }

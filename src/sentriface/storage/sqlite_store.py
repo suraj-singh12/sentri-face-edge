@@ -2287,8 +2287,8 @@ class SQLiteIdentityStore:
         with self._connect() as conn:
             return _encounter_draft_references(conn, review_id)
 
-    def save_encounter_review_event(self, review_id: str, event_details: dict) -> dict:
-        """Store Event details once on the active draft; no Observation is created."""
+    def save_encounter_review_event(self, review_id: str, event_details: dict, *, expected_review_revision=None, session_id=None) -> dict:
+        """Save shared Event details on the active draft without creating an Observation."""
         if not isinstance(event_details, dict):
             raise ValueError("Event details must be an object")
         _review_encounter_metadata([event_details])
@@ -2300,6 +2300,13 @@ class SQLiteIdentityStore:
                 raise ValueError("Event details can only be saved for the active Event review")
             if review["target_observation_id"]:
                 raise ValueError("Use Correct Event to change finalized Event details")
+            previous = json.loads(review["event_details"] or "{}")
+            if expected_review_revision is not None or (review["event_details_complete"] and event_details != previous):
+                self._editable_event_review(conn, review_id, session_id, expected_review_revision, "IDENTITIES")
+            context_fields = ("event_occasion", "place_seen", "date", "time", "end_time", "time_precision", "event_context")
+            if review["event_details_complete"] and any(previous.get(k) != event_details.get(k) for k in context_fields):
+                conn.execute("UPDATE encounter_relation_decisions SET active=0 WHERE review_id=? AND observation_id IS NULL",
+                             (review_id,))
             for person_id in event_details.get("event_mentioned_person_ids", []):
                 if conn.execute("SELECT 1 FROM persons WHERE person_id = ?", (person_id,)).fetchone() is None:
                     raise ValueError(f"Unknown Event Note mentioned person: {person_id}")
@@ -7628,9 +7635,16 @@ class SQLiteIdentityStore:
             attachment = None
             if session["target_observation_id"] and session["status"] != "closed":
                 state = _attachment_recovery_state(session, media, reviews, scanning=scanning)
+                target = conn.execute(
+                    "SELECT * FROM effective_observations WHERE observation_id = ? AND status = 'FINALIZED'",
+                    (session["target_observation_id"],),
+                ).fetchone()
+                details = _encounter_event_details(target) if target else {}
                 attachment = {
                     "observation_id": session["target_observation_id"],
                     "expected_revision": session["expected_encounter_revision"],
+                    "event_occasion": details.get("event_occasion"), "date": details.get("date"),
+                    "place_seen": details.get("place_seen"),
                     "processing_failed": state == "preparation_failed",
                     "source_path": session["source_path"],
                     "recovery_state": state,
@@ -8535,13 +8549,16 @@ def _encounter_review_read(conn: sqlite3.Connection, review_id: str) -> dict:
             "mentioned_person_ids": json.loads(item["mentioned_person_ids"] or "[]"),
             "recognition_detail": json.loads(item["recognition_detail"] or "{}"),
             "quality_status": item["quality_status"], "crop_path": item["crop_path"],
+            "box": {key: item["box_" + key] for key in ("x", "y", "width", "height")} if item["box_width"] else None,
             "skipped": item["group_status"] == "skipped" and item["decision"] in (None, "SKIP"),
             "face_erased": item["face_erased_at"] is not None,
         }
         for item in conn.execute(
             "SELECT f.*, i.group_id, COALESCE(i.source_image, p.source_image, om.media_path, e.source_image) AS source_image, "
             "COALESCE(i.quality_status, p.quality_status) AS quality_status, e.erased_at AS face_erased_at, "
-            "COALESCE(i.crop_path, p.crop_path, e.crop_path) AS crop_path, g.status AS group_status "
+            "COALESCE(i.crop_path, p.crop_path, e.crop_path) AS crop_path, g.status AS group_status, "
+            "COALESCE(i.box_x,p.box_x) AS box_x, COALESCE(i.box_y,p.box_y) AS box_y, "
+            "COALESCE(i.box_width,p.box_width) AS box_width, COALESCE(i.box_height,p.box_height) AS box_height "
             "FROM photo_review_faces f LEFT JOIN init_faces i "
             "ON f.staged_face_type = 'INIT_FACE' AND i.init_face_id = f.staged_face_id "
             "LEFT JOIN init_groups g ON g.session_id=i.session_id AND g.group_id=i.group_id "
