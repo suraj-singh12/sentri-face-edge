@@ -284,12 +284,12 @@ function EventsLogPanel({
 }) {
   return (
     <Stack h="100%" gap="md">
-      <Group justify="space-between" align="flex-start" wrap="nowrap" className="debug-main-header">
+      <Group justify="space-between" align="flex-start" className="debug-main-header">
         <Box>
           <Title order={3} size="h4">Activity log</Title>
           <Text size="sm" c="dimmed">Technical activity and error details for troubleshooting</Text>
         </Box>
-        <Group gap="sm" wrap="nowrap" className="debug-actions">
+        <Group gap="sm" className="debug-actions">
           <Button variant="default" leftSection={<IconPlayerPause size={16} />} onClick={onPause}>{paused ? "Resume" : "Pause"}</Button>
           <Button variant="default" leftSection={<IconTrash size={16} />} onClick={onClear}>Clear view</Button>
           <Button variant="default" leftSection={<IconDownload size={16} />} onClick={onExport}>Export</Button>
@@ -297,15 +297,16 @@ function EventsLogPanel({
         </Group>
       </Group>
       <Paper withBorder radius="md" p="sm" className="debug-filter-panel">
-        <Group gap="sm" wrap="nowrap" className="debug-filters">
+        <Group gap="sm" className="debug-filters">
           <TextInput
+            aria-label="Search events"
             value={query}
             onChange={(event) => onQuery(event.currentTarget.value)}
             placeholder="Search events..."
             leftSection={<IconSearch size={16} />}
             className="debug-search"
           />
-          <Select value={levelFilter} onChange={(value) => onLevelFilter(value || "all")} data={[
+          <Select aria-label="Level" value={levelFilter} onChange={(value) => onLevelFilter(value || "all")} data={[
             { value: "all", label: "All Levels" },
             { value: "info", label: "Info" },
             { value: "success", label: "Success" },
@@ -313,13 +314,14 @@ function EventsLogPanel({
             { value: "error", label: "Error" },
           ]} rightSection={<IconChevronDown size={14} />} className="debug-select" />
           <Select
+            aria-label="Event type"
             value={eventFilter}
             onChange={(value) => onEventFilter(value || "all")}
             data={[{ value: "all", label: "All Events" }, ...eventTypes.map((event) => ({ value: event, label: event }))]}
             rightSection={<IconChevronDown size={14} />}
             className="debug-select"
           />
-          <Select value={timeFilter} onChange={(value) => onTimeFilter(value || "all")} data={[
+          <Select aria-label="Time range" value={timeFilter} onChange={(value) => onTimeFilter(value || "all")} data={[
             { value: "all", label: "All Time" },
             { value: "hour", label: "Last 1 hour" },
             { value: "day", label: "Last 24 hours" },
