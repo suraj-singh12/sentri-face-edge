@@ -155,8 +155,9 @@ test("Skip defers Encounter groups while Relations and proof-only review keep ex
   assert.match(controller, /await loadQueueGroups\(queueSelectedGroup\.session_id\)/);
   assert.match(queue, /encounterReview=\{Boolean\(activeEncounter\)\}/);
   assert.match(queue, /!encounterReview && sessionId/);
-  assert.match(queue, /aria-pressed=\{decisions\.get\(key\) === "INCLUDE"\}/);
-  assert.match(queue, /aria-pressed=\{decisions\.get\(key\) === "EXCLUDE"\}/);
+  const finish = read("../src/components/ReviewFinish.jsx");
+  assert.match(finish, /\["INCLUDE", "EXCLUDE"\]\.map/);
+  assert.match(finish, /aria-pressed=\{decisions\.get\(pairKey\(pair\)\)\?\.disposition === value\}/);
   assert.match(queue, /proofOnlyDuplicateCandidates\.map/);
   assert.match(controller, /\/api\/proof-only-duplicate-check/);
 });

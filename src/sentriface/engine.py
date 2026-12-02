@@ -346,7 +346,7 @@ class FaceEngine:
         return prepared
 
     def prepare_photo_review(
-        self, image_path: Path, *, quality_only: bool = True,
+        self, image_path: Path, *, quality_only: bool = True, event_registration: bool = False,
     ) -> tuple[PhotoReview | None, list[PendingAddition]]:
         """Stage all detected faces without creating authoritative identity state."""
         self.store.validate_encounter_media(str(image_path))
@@ -372,6 +372,7 @@ class FaceEngine:
             ],
             media_path=media_path,
             source="check-photo",
+            event_registration=event_registration,
         )
         return review, prepared.accepted
 

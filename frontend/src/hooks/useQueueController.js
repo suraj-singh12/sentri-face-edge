@@ -3,10 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
 import { currentDateTimeParts, droppedImageFiles, isNewPersonSuggestion, requirePersonContract } from "../utils.js";
 import { reconcileQueueSelection } from "../reviewState.js";
+import { eventFromApi, eventToApi } from "../eventDraft.js";
 import { usePersistentState } from "./usePersistentState.js";
 
 export function useQueueController({
   enabled = true,
+  countEnabled = false,
   apiDelete,
   apiGet,
   apiPost,
@@ -20,12 +22,29 @@ export function useQueueController({
   onEncounterCompleted,
 }) {
   const [queueSessions, setQueueSessions] = useState([]);
+  const [recentReviews, setRecentReviews] = useState([]);
+  const [queueCounts, setQueueCounts] = useState(null);
+  const countGeneration = useRef(0);
+  const refreshQueueCount = useCallback(async () => {
+    const generation = ++countGeneration.current;
+    if (!countEnabled) { setQueueCounts(null); return; }
+    try {
+      const result = await apiGet("/api/queue-sessions?view=count", { dedupe: false, silent: true });
+      if (generation === countGeneration.current) setQueueCounts(result);
+    } catch {
+      if (generation === countGeneration.current) setQueueCounts(null);
+    }
+  }, [apiGet, countEnabled]);
   const [hintsBySession, setHintsBySession] = useState({});
   const [queueCompletion, setQueueCompletion] = useState(null);
   const [queueGroups, setQueueGroups] = useState([]);
   const [queueEncounterMedia, setQueueEncounterMedia] = useState([]);
   const [queueAttachment, setQueueAttachment] = useState(null);
   const [queueEncounterReviews, setQueueEncounterReviews] = useState([]);
+  useEffect(() => {
+    void refreshQueueCount();
+    return () => { ++countGeneration.current; };
+  }, [refreshQueueCount, queueGroups, queueEncounterMedia, queueEncounterReviews, queueSessions]);
   const [encounterCompletionIds, setEncounterCompletionIds] = usePersistentState("sentriface.queue.completionIds", {});
   const [queueSessionId, setQueueSessionId] = usePersistentState("sentriface.queue.sessionId", "");
   const queueSessionIdRef = useRef(queueSessionId);
@@ -74,6 +93,11 @@ export function useQueueController({
     if (generation !== queueLoadGeneration.current || payload.session_id !== sessionId) return payload;
     setQueueEncounterMedia(payload.media || []);
     setQueueEncounterReviews(payload.reviews || []);
+    setQueueSessions(current => current.map(session => session.session_id === sessionId ? {
+      ...session,
+      event_count: payload.reviews?.length || 0,
+      finished_events: (payload.reviews || []).filter(review => review.status === "COMPLETED").length,
+    } : session));
     setQueueAttachment(payload.attachment ? { ...payload.attachment, session_id: payload.session_id } : null);
     return payload;
   }, [apiGet]);
@@ -114,6 +138,7 @@ export function useQueueController({
     const payload = await apiGet("/api/queue-sessions", { dedupe: false });
     if (generation !== queueLoadGeneration.current) return payload;
     const sessions = payload.sessions || [];
+    setRecentReviews(payload.recent_reviews || []);
     setQueueSessions(sessions);
     const selected = sessions.find((session) => session.session_id === preferredSessionId) || sessions[0] || null;
     if (!selected) {
@@ -1017,7 +1042,16 @@ export function useQueueController({
 
   return {
     state: {
-      queueSessions,
+      queueSessions: queueSessions.map(session => ({
+        ...session,
+        unresolved_face_count: queueCounts ? queueCounts.by_session?.[session.session_id] ?? 0 : session.unresolved_face_count,
+        ...(session.session_id === queueSessionId ? {
+          event_count: queueEncounterReviews.length,
+          finished_events: queueEncounterReviews.filter(review => review.status === "COMPLETED").length,
+        } : {}),
+      })),
+      recentReviews,
+      unresolvedFaceCount: queueCounts?.unresolved_face_count,
       queueGroups,
       queueCompletion,
       queueEncounterMedia: queueEncounterMedia.map(item => ({
@@ -1043,6 +1077,8 @@ export function useQueueController({
       queueEventDraft,
     },
     actions: {
+      refreshQueueCount,
+      previewQueueSession: (id) => apiGet(`/api/queue-encounters?session_id=${encodeURIComponent(id)}`, { dedupe: false }),
       scanQueueFiles,
       retryQueueAttachment: async () => {
         if (queueAttachment?.session_id !== queueSessionId
@@ -1098,6 +1134,7 @@ export function useQueueController({
         setEncounterCompletionIds((current) => ({ ...current, [activeEncounter.review_id]: operationId }));
         const payload = await apiPost("/api/queue-encounter-complete", {
           review_id: activeEncounter.review_id, operation_id: operationId,
+          expected_review_revision: activeEncounter.revision,
         });
         await onGraphMutation?.(payload.result);
         await onEncounterCompleted?.(payload.result);
@@ -1215,32 +1252,4 @@ function readableUploadError(error) {
     return "The server connection was interrupted. Check that SentriFace is running, then try again.";
   }
   return message;
-}
-
-function eventToApi(values) {
-  return {
-    date: values.date || "",
-    time: values.timePrecision === "unknown" ? "" : values.time || "",
-    end_time: values.timePrecision === "exact" ? values.endTime || "" : "",
-    time_precision: values.timePrecision || "unknown",
-    place_seen: values.placeSeen || "",
-    event_occasion: values.eventOccasion || "",
-    event_context: values.eventContext || "unknown",
-    event_notes: values.eventNotes || "",
-    event_mentioned_person_ids: values.eventMentionedPersonIds || [],
-  };
-}
-
-function eventFromApi(details) {
-  return {
-    date: details.date || "",
-    time: details.time || "",
-    endTime: details.end_time || "",
-    timePrecision: details.time_precision || "unknown",
-    placeSeen: details.place_seen || "",
-    eventOccasion: details.event_occasion || "",
-    eventContext: details.event_context || "unknown",
-    eventNotes: details.event_notes || "",
-    eventMentionedPersonIds: details.event_mentioned_person_ids || [],
-  };
 }

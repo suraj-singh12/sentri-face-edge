@@ -63,9 +63,9 @@ test('targeted pre-plan Attach drafts expose Retry/Cancel instead of ordinary En
 });
 test('rendered deferred badge and completion distinguish Skip from accepted/discarded decisions', () => {
   const deferred=render(RecognizeView,recognitionProps({1:'SKIP',2:'ACCEPT_EXISTING_PERSON'}));
-  assert.match(deferred,/>Skipped</);assert.match(namedButton(deferred,'Complete Review'),/disabled=""/);
+  assert.match(deferred,/>Skipped</);assert.match(namedButton(deferred,'Review decisions'),/disabled=""/);
   const discarded=render(RecognizeView,recognitionProps({1:'EXCLUDE',2:'ACCEPT_NEW_PERSON'}));
-  assert.match(discarded,/>Discarded</);assert.doesNotMatch(namedButton(discarded,'Complete Review'),/disabled=""/);
+  assert.match(discarded,/>Discarded</);assert.doesNotMatch(namedButton(discarded,'Review decisions'),/disabled=""/);
 });
 test('old cached Person enrollment cannot bypass shared Reference Only admission', () => {
   const person={person_id:'target',name:'Explicit target',biometric_status:'NO_FACE'};

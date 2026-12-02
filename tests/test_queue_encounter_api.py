@@ -296,6 +296,8 @@ class QueueEncounterApiTest(unittest.TestCase):
             for session_id, state in ((empty, "unknown"), (failed, "preparation_failed"), (conflicting, "other_event"),
                                       (mixed, "retryable"), (excluded, "excluded"), (satisfied, "already_attached")):
                 self.assertEqual(read(session_id), state)
+                self.assertEqual(self._request(server, "GET", "/api/queue-sessions?view=count"),
+                                 (200, {"unresolved_face_count": 0, "by_session": {}}))
                 if session_id != satisfied:
                     status, _ = dismiss(session_id)
                     self.assertEqual(status, 400)
@@ -384,6 +386,9 @@ class QueueEncounterApiTest(unittest.TestCase):
             status, review = self._request(server, "GET", endpoint)
             self.assertEqual(status, 200)
             self.assertEqual(review["attachment"]["recovery_state"], "active_review")
+            total = sum(item["identity_total"] for item in review["reviews"])
+            self.assertGreater(total, 0)
+            self.assertEqual(store.unresolved_queue_faces(), {session_id: total})
             self.assertEqual(self._request(server, "DELETE", discard + "&dismiss_attachment=true")[0], 400)
             self.assertEqual(store.get_encounter_read(target["observation_id"]), target)
 

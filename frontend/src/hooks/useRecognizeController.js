@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { fileModifiedDay } from "../fileDates.js";
+import { eventFromApi, eventToApi } from "../eventDraft.js";
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
 import { clearFile, currentDateTimeParts, imageIdFromPath, isNewPersonSuggestion, requirePersonContract } from "../utils.js";
 import { acceptedDecision, recognitionReviewReady, recognitionReviewState } from "../reviewState.js";
@@ -48,13 +49,19 @@ export function useRecognizeController({
   const applyReview = useCallback((review) => {
     ++reviewReadGeneration.current;
     const staged = recognitionReviewState(review);
-    setRecognition((current) => current?.reviewId === review.review_id ? { ...current, ...staged } : current);
+    setRecognition((current) => {
+      if (current?.reviewId !== review.review_id) return current;
+      const next = { ...current, ...staged };
+      if (review.phase) next.eventReview = review;
+      if (review.event_details_complete) next.encounterMetadata = eventFromApi(review.event_details);
+      return next;
+    });
   }, [setRecognition]);
   useEffect(() => {
     if (!canReview || !recognition?.reviewId) return;
     let active = true;
     const generation = reviewReadGeneration.current;
-    apiGet(`/api/photo-review?review_id=${encodeURIComponent(recognition.reviewId)}`, { dedupe: false })
+    apiGet(`/api/photo-review?view=event&review_id=${encodeURIComponent(recognition.reviewId)}`, { dedupe: false })
       .then((review) => { if (active && generation === reviewReadGeneration.current) applyReview(review); }).catch(() => {});
     return () => { active = false; };
   }, [canReview, recognition?.reviewId, apiGet, applyReview]);
@@ -191,15 +198,13 @@ export function useRecognizeController({
     setEventDraft((current) => current ? { ...current, [field]: value } : current);
   };
 
-  const confirmRecognitionEvent = (event) => {
+  const confirmRecognitionEvent = async (event) => {
     event.preventDefault();
     if (!eventDraft || !recognition) return;
-    const confirmed = {
-      ...eventDraft,
-      time: eventDraft.timePrecision === "unknown" ? "" : eventDraft.time,
-      endTime: eventDraft.timePrecision === "exact" ? eventDraft.endTime : "",
-    };
-    setRecognition((current) => current ? { ...current, encounterMetadata: confirmed } : current);
+    const { review } = await apiPost("/api/queue-encounter-event", {
+      review_id: recognition.reviewId, event_details: eventToApi(eventDraft),
+    });
+    applyReview(review);
     setEventDraft(null);
   };
 
@@ -344,6 +349,7 @@ export function useRecognizeController({
     const result = await apiPost("/api/photo-review-complete", {
       review_id: recognition.reviewId,
       operation_id: recognition.completionOperationId,
+      expected_review_revision: recognition.eventReview?.revision,
       source: recognitionTargetPerson ? "add-face-review" : "check-photo",
       target_person_id: recognitionTargetPerson?.person_id,
     });
@@ -365,6 +371,30 @@ export function useRecognizeController({
   const completeRecognitionReview = async () => {
     if (!recognition?.reviewId || !recognitionReviewReady(recognition.faces, decisions)) return;
     await finalizeRecognitionReview();
+  };
+
+  const reviewRecognitionIdentities = async () => {
+    if (!recognitionReviewReady(recognition.faces, decisions)) return;
+    // Older in-progress Check drafts kept Event metadata on their accepted face decisions.
+    if (!recognition.eventReview?.event_details_complete) {
+      await apiPost("/api/queue-encounter-event", {
+        review_id: recognition.reviewId, event_details: eventToApi(recognition.encounterMetadata),
+      });
+    }
+    const { review } = await apiPost("/api/queue-encounter-identities-complete", { review_id: recognition.reviewId });
+    applyReview(review);
+  };
+
+  const reopenRecognitionIdentities = async () => {
+    const { review } = await apiPost("/api/photo-review-reopen-identities", { review_id: recognition.reviewId });
+    applyReview(review);
+  };
+
+  const decideRecognitionRelation = async (firstRef, secondRef, disposition) => {
+    const { review } = await apiPost("/api/queue-encounter-relation", {
+      review_id: recognition.reviewId, first_ref: firstRef, second_ref: secondRef, disposition,
+    });
+    applyReview(review);
   };
 
   const openRecognitionGallery = async (personId) => {
@@ -466,6 +496,9 @@ export function useRecognizeController({
       skipRecognitionFace: (faceIndex) => setRecognitionFaceDecision("SKIP", faceIndex),
       discardRecognitionFace: (faceIndex) => setRecognitionFaceDecision("EXCLUDE", faceIndex),
       completeRecognitionReview,
+      reviewRecognitionIdentities,
+      reopenRecognitionIdentities,
+      decideRecognitionRelation,
       clearRecognitionFollowupForm,
     },
   };

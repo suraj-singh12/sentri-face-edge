@@ -62,7 +62,10 @@ export default function SentriFaceApp() {
 
 function SentriFaceShell({ user, logout, changePassword }) {
   const license = useLicenseController();
-  const { state, refs, actions } = useSentriFaceController({ capabilities: user?.capabilities || [] });
+  const { state, refs, actions } = useSentriFaceController({
+    capabilities: user?.capabilities || [],
+    queueLicensed: Boolean(license.status && (!license.status.enforced || license.status.licensed)),
+  });
   const { guarded } = actions;
   const { setColorScheme } = useMantineColorScheme();
   const computedColorScheme = useComputedColorScheme("light", { getInitialValueInEffect: true });
@@ -128,6 +131,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
         collapsed={collapsed}
         onToggle={() => setCollapsePreference(!collapsed)}
         backupAttention={showRecoveryWarning || showBackupReminder}
+        unresolvedFaceCount={state.unresolvedFaceCount}
         user={user}
         accountRef={accountRef}
         onChangePassword={() => { setPasswordError(""); setPasswordOpen(true); }}
@@ -226,7 +230,10 @@ function SentriFaceShell({ user, logout, changePassword }) {
             eventDraft={state.recognitionEventDraft}
             onEventChange={actions.updateRecognitionEvent}
             onEventStart={actions.beginRecognitionEvent}
-            onEventConfirm={actions.confirmRecognitionEvent}
+            onEventConfirm={guarded(actions.confirmRecognitionEvent)}
+            onReviewIdentities={guarded(actions.reviewRecognitionIdentities)}
+            onReopenIdentities={guarded(actions.reopenRecognitionIdentities)}
+            onDecideRelation={actions.decideRecognitionRelation}
             onRecognizeFile={guarded(actions.recognizeLoadedImage)}
             onLoadAnother={() => refs.recognizeFileRef.current?.click()}
             onSelectFace={actions.selectRecognitionFace}
@@ -256,6 +263,8 @@ function SentriFaceShell({ user, logout, changePassword }) {
             people={state.people}
             completion={state.queueCompletion}
             queueSessions={state.queueSessions}
+            recentReviews={state.recentReviews}
+            onPreview={actions.previewQueueSession}
             queueGroups={state.queueGroups}
             encounterMedia={state.queueEncounterMedia}
             encounterReviews={state.queueEncounterReviews}
@@ -284,7 +293,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onPlanEncounters={guarded(actions.planQueueEncounters)}
             onMediaExcluded={guarded(actions.setQueueMediaExcluded)}
             onCompleteIdentities={guarded(actions.completeQueueIdentities)}
-            onDecideRelation={guarded(actions.decideQueueRelation)}
+            onDecideRelation={actions.decideQueueRelation}
             onCompleteEncounter={guarded(actions.completeQueueEncounter)}
             onDiscardEncounter={guarded(actions.discardQueueEncounter)}
             onFiles={guarded((files) => actions.scanQueueFiles(Array.from(files || [])))}

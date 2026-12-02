@@ -321,6 +321,68 @@ class PhotoReviewFinalizationTest(unittest.TestCase):
             review_id, "photo.jpg", faces, media_path=media_path,
         )
 
+    def test_check_event_relationships_reopen_stale_rollback_and_replay(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            store = self._store(Path(temp))
+            self._review(store, 4)
+            person = store.create_person("Existing")
+            details = {"date": "2026-09-26", "event_occasion": "Meeting", "time_precision": "unknown",
+                       "place_seen": "Hall", "event_mentioned_person_ids": [person.person_id]}
+            store.save_encounter_review_event("review", details)
+            for face in ("face-0", "face-1"):
+                store.set_photo_review_face_decision("review", face, "ACCEPT_EXISTING_PERSON", person_id=person.person_id)
+            store.set_photo_review_face_decision("review", "face-2", "ACCEPT_NEW_PERSON", new_person_name="Guest",
+                                                 notes="Seen at meeting", mentioned_person_ids=[person.person_id])
+            store.set_photo_review_face_decision("review", "face-3", "EXCLUDE")
+            review = store.complete_encounter_identity_review("review")
+            pair, = review["relation_candidates"]
+            with self.assertRaisesRegex(ValueError, "INCLUDE or EXCLUDE"):
+                store.complete_photo_review("review", "finish")
+            def decide(disposition):
+                return store.set_encounter_relation_decision("review", pair["first_ref"], pair["second_ref"], disposition)
+            previous = decide("INCLUDE")
+            store.reopen_check_identities("review")
+            self.assertFalse(store.complete_encounter_identity_review("review")["relations"])
+            summary = decide("EXCLUDE")
+            with self.assertRaisesRegex(ValueError, "review changed"):
+                store.complete_photo_review("review", "finish", expected_review_revision=previous["revision"])
+            with patch("sentriface.storage.sqlite_store._transition_journal_operation", side_effect=RuntimeError("failure")):
+                with self.assertRaises(RuntimeError):
+                    store.complete_photo_review("review", "finish", expected_review_revision=summary["revision"])
+            self.assertIsNone(store.get_operation("finish"))
+            self.assertEqual(store.get_encounter_review("review"), summary)
+            result = store.complete_photo_review("review", "finish", expected_review_revision=summary["revision"])
+            self.assertEqual(len(result["participant_ids"]), 2)
+            self.assertEqual(result, store.complete_photo_review("review", "finish", expected_review_revision=summary["revision"]))
+            with store._connect() as conn:
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM relationship_evidence WHERE evidence_type='CO_OBSERVED'").fetchone()[0], 0)
+
+    def test_merge_after_check_pair_decision_requires_identity_review_again(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            store = self._store(Path(temp))
+            self._review(store, 2)
+            a, b = store.create_person("A"), store.create_person("B")
+            store.save_encounter_review_event("review", {"date": "2026-09-26"})
+            for index, person in enumerate([a, b]):
+                store.set_photo_review_face_decision("review", f"face-{index}", "ACCEPT_EXISTING_PERSON", person_id=person.person_id)
+            pair, = store.complete_encounter_identity_review("review")["relation_candidates"]
+            summary = store.set_encounter_relation_decision("review", pair["first_ref"], pair["second_ref"], "INCLUDE")
+            with self.assertRaisesRegex(ValueError, "unfinished Event review"):
+                store.execute_identity_merge(a.person_id, b.person_id, "merge")
+            # Simulate a changed canonical endpoint from outside the normal guarded merge.
+            with store._connect() as conn:
+                conn.execute("UPDATE persons SET canonical_person_id=?, lifecycle_status='MERGED' WHERE person_id=?",
+                             (b.person_id, a.person_id))
+            with self.assertRaises(ValueError):
+                store.complete_photo_review("review", "finish", expected_review_revision=summary["revision"])
+            self.assertIsNone(store.get_operation("finish"))
+            store.reopen_check_identities("review")
+            store.set_photo_review_face_decision("review", "face-0", "ACCEPT_EXISTING_PERSON", person_id=b.person_id)
+            self.assertFalse(store.complete_encounter_identity_review("review")["relation_candidates"])
+            result = store.complete_photo_review("review", "finish")
+            self.assertEqual(result["participant_ids"], [b.person_id])
+            self.assertEqual(result["graph_evidence_count"], 0)
+
     def test_fresh_schema_and_incomplete_review_cannot_finalize(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             store = self._store(Path(temp))
@@ -593,6 +655,43 @@ class PhotoReviewFinalizationTest(unittest.TestCase):
             self.assertEqual(len(result["participant_ids"]), 1)
             self.assertEqual(len(store.list_observation_media(result["observation_id"])), 2)
             self.assertEqual(store.list_init_groups(session.session_id), [])
+
+    def test_unresolved_queue_face_counts_follow_staging_before_and_after_grouping(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            store = self._store(Path(temp))
+            def batch(prefix):
+                sid = store.create_init_session(prefix).session_id
+                paths = [f"/managed/{prefix}-{i}.jpg" for i in range(2)]
+                store.save_init_session_media(sid, paths)
+                store.save_init_faces([InitFace(f"{prefix}-{i}", sid, f"group-{i}", path,
+                    DetectedFace(FaceBox(1, 1, 10, 10, .9), .9), (1.0, 0.0),
+                    QualityReport(QualityStatus.GOOD, .9)) for i, path in enumerate(paths)])
+                return sid, [item["media_id"] for item in store.list_init_session_media(sid)]
+            first, media = batch("first")
+            second, _ = batch("second")
+            self.assertEqual(store.unresolved_queue_faces(), {first: 2, second: 2})
+            store.set_init_media_excluded(first, media[0], True)
+            self.assertEqual(store.unresolved_queue_faces()[first], 1)
+            store.set_init_media_excluded(first, media[0], False)
+            active, waiting = store.plan_init_session_encounters(first, [[m] for m in media])
+            self.assertEqual(waiting["phase"], "WAITING")
+            self.assertEqual(store.unresolved_queue_faces()[first], 2)
+            face, = active["faces"]
+            store.mark_init_group_status(first, face["group_id"], "skipped")
+            self.assertEqual(store.unresolved_queue_faces()[first], 1)
+            store.mark_init_group_status(first, face["group_id"], "pending")
+            self.assertEqual(store.unresolved_queue_faces()[first], 2)
+            review = active["review_id"]
+            store.save_encounter_review_event(review, {"date": "2026-09-28"})
+            store.set_photo_review_face_decision(review, face["face_id"], "EXCLUDE")
+            self.assertEqual(store.unresolved_queue_faces()[first], 1)
+            store.set_photo_review_face_decision(review, face["face_id"], "ACCEPT_NEW_PERSON", new_person_name="Guest")
+            store.complete_encounter_identity_review(review)
+            store.complete_photo_review(review, "finish")
+            self.assertEqual(store.unresolved_queue_faces(), {first: 1, second: 2})
+            store.cancel_photo_review(waiting["review_id"])
+            self.assertEqual(self._store(Path(temp)).unresolved_queue_faces(), {second: 2})
+            self.assertEqual(store.recently_finished_queue_reviews()[0]["review_id"], review)
 
     def test_durable_encounter_review_relations_commit_once(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

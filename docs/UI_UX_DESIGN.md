@@ -7,6 +7,8 @@
 
 ## Identification and review (#6 M3)
 
+Browse People on Check a photo results opens an inspection-only profile picker. Event registration reuses the Event review identity, pair decisions and completion transaction. Check and finish shows the staged details for one Event, including accepted and excluded faces, People and relationship decisions. A review with no applicable pairs goes directly to this summary.
+
 Check a photo shows the selected face, possible identities and quality before Event entry. Save as an Event opens the existing Event form. Review photos presents grouping, Event details, face decisions, Relationships and completion. Attach Media enters the same review at face decisions and retains its targeted recovery actions. Browser modification dates are informational. Reopened batches show dates as unavailable once the browser files are gone.
 
 ## Product aim and design rules

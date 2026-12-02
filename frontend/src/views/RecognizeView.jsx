@@ -34,6 +34,7 @@ import {
 
 import { fileDateHint } from "../fileDates.js";
 import { ReviewSteps } from "../components/ReviewSteps.jsx";
+import { ReviewFinish } from "../components/ReviewFinish.jsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx";
 import { RecognitionFollowupForm } from "../components/RecognitionFollowupForm.jsx";
 import { EncounterDetailsModal } from "../components/EncounterDetailsModal.jsx";
@@ -66,6 +67,9 @@ export function RecognizeView({
   onEventStart,
   onEventChange,
   onEventConfirm,
+  onReviewIdentities,
+  onReopenIdentities,
+  onDecideRelation,
   onRecognizeFile,
   onLoadAnother,
   onSelectFace,
@@ -224,7 +228,7 @@ export function RecognizeView({
 
   const fileInput = <input ref={recognizeFileRef} className="hidden-file" type="file" accept="image/*" onChange={onRecognizeFile} />;
   const qualitySwitch = <Switch checked={qualityOnly} onChange={(event) => onQualityOnlyChange?.(event.currentTarget.checked)} label="Prefer quality photos for recognition" />;
-  const steps = ["Results", "Event", "Faces", "Finish"];
+  const steps = ["Results", "Event", "Faces", "Relationships", "Finish"];
   if (!recognition || !faces.length) return <section className="identify-start">
     {fileInput}
     {completion && !recognition && <section className="review-completion" role="status"><h2>Review finished and saved</h2>
@@ -281,18 +285,26 @@ export function RecognizeView({
               <PersonName name={match.name} fw={600} /><span>{matchDisplay(match).badge}</span>
             </button>)}
           </section>}
-          {qualityOptions}
-        </>}
+        {qualityOptions}
+        <Button variant="default" leftSection={<IconUsers size={16} />} onClick={() => { setPeopleQuery(""); setPeoplePickerMode("biometric"); setPeoplePickerFace(selectedFace.index); }}>Browse People…</Button>
+      </>}
         <footer><Button variant="default" onClick={onClear}>Check another photo</Button>{canAdd && <Button onClick={() => { onEventStart(); setSavingPhoto(true); }}>Save as an Event…</Button>}</footer>
       </section>
     </div>
     <EncounterDetailsModal opened={Boolean(canAdd && savingPhoto)} values={eventDraft} dateHint={fileDateHint([recognition.fileDay])} people={people} onChange={onEventChange} onConfirm={onEventConfirm} onClose={() => setSavingPhoto(false)} />
+    <RecognitionPeoplePicker inspection opened={Boolean(peoplePickerFace)} allPeople={people} mode={peoplePickerMode} onMode={setPeoplePickerMode}
+      query={peopleQuery} onQuery={setPeopleQuery} onClose={() => setPeoplePickerFace(null)}
+      onSelect={person => { setPeoplePickerFace(null); onGallery(person.person_id); }} />
+  </>;
+
+  if (recognition.eventReview?.phase === "RELATIONS") return <>
+    <ReviewFinish key={recognition.reviewId} review={recognition.eventReview} people={people} steps={steps} onBack={onReopenIdentities} onDecide={onDecideRelation} onComplete={onComplete} />
   </>;
 
   return (
     <>
       {fileInput}
-      <ReviewSteps labels={steps} current={recognitionReviewReady ? 3 : 2} />
+      <ReviewSteps labels={steps} current={2} />
       <div className="photo-review-work">
         {canvas}
         <section className="photo-review-inspector" aria-label="Face decisions">
@@ -318,6 +330,7 @@ export function RecognizeView({
               />}
           {qualityOptions}
           <Group gap="xs">
+            {selectedAccepted && <Button variant="default" onClick={() => onSkip(selectedFace.index)}>Reconsider identity</Button>}
             {selectedIsKnown && <Button variant="default" onClick={() => requestFaceAction("new", selectedFace.index)} disabled={selectedAccepted}>New Person</Button>}
             <Button variant="light" onClick={() => onSkip(selectedFace.index)} disabled={selectedAccepted}>
               Skip for now
@@ -329,7 +342,7 @@ export function RecognizeView({
           <footer>
             <Button variant="default" onClick={onClear}>Clear</Button>
             <Button variant="default" onClick={onLoadAnother}>Load another photo</Button>
-            <Button className="recognize-complete-button" leftSection={<IconCheck size={16} />} onClick={onComplete} disabled={!recognitionReviewReady}>Complete Review</Button>
+            <Button className="recognize-complete-button" leftSection={<IconCheck size={16} />} onClick={onReviewIdentities} disabled={!recognitionReviewReady}>Review decisions</Button>
           </footer>
         </section>
       </div>
@@ -567,16 +580,17 @@ function RecognitionFaceCard({ face, inputSrc, imageSize, selected, accepted, re
   );
 }
 
-function RecognitionPeoplePicker({ opened, people, allPeople, mode, onMode, loading, query, onQuery, onClose, onNewPerson, onSelect }) {
+function RecognitionPeoplePicker({ inspection = false, opened, people, allPeople, mode, onMode, loading, query, onQuery, onClose, onNewPerson, onSelect }) {
   const normalizedQuery = query.trim().toLowerCase();
-  const visiblePeople = browsePeopleCandidates(people, allPeople, mode).filter((person) => (
+  const enrolled = inspection ? allPeople.filter(person => person.lifecycle_status === "ACTIVE").sort((a, b) => a.name.localeCompare(b.name)) : people;
+  const visiblePeople = browsePeopleCandidates(enrolled, allPeople, mode).filter((person) => (
     !normalizedQuery
     || person.name?.toLowerCase().includes(normalizedQuery)
     || person.person_id?.toLowerCase().includes(normalizedQuery)
   ));
   return (
     <Modal opened={opened} onClose={onClose} title="Browse People" size="xl" centered>
-      <Text size="sm" c="dimmed" mb="md">{mode === "biometric" ? "People are ordered from the closest visual match to the least similar." : "Active people without an enrolled face, ordered by name."}</Text>
+      <Text size="sm" c="dimmed" mb="md">{inspection ? "Open a profile to inspect it." : mode === "biometric" ? "People are ordered from the closest visual match to the least similar." : "Active people without an enrolled face, ordered by name."}</Text>
       <Group align="end" mb="md">
       <TextInput
         value={query}
@@ -589,11 +603,11 @@ function RecognitionPeoplePicker({ opened, people, allPeople, mode, onMode, load
       </Group>
       <ScrollArea.Autosize mah="60dvh" type="auto" offsetScrollbars>
         <SimpleGrid cols={{ base: 2, sm: 3, md: 4 }} className="queue-people-picker-grid">
-          <Card component="button" withBorder radius="md" className="queue-person-picker-card queue-person-picker-new" onClick={onNewPerson}>
+          {!inspection && <Card component="button" withBorder radius="md" className="queue-person-picker-card queue-person-picker-new" onClick={onNewPerson}>
             <ThemeIcon size={58} radius="xl" variant="light" color="teal"><IconUserPlus size={28} /></ThemeIcon>
             <Text fw={800}>New person</Text>
             <Text size="xs" c="dimmed">Create a profile from this face</Text>
-          </Card>
+          </Card>}
           {visiblePeople.map((person) => {
             const candidateDisplay = person.match?.classification === "unknown"
               ? { badge: "Weak match", color: "orange" }

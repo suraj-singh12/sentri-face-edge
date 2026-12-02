@@ -2116,6 +2116,7 @@ class SQLiteIdentityStore:
         *,
         media_path: str | None = None,
         source: str = "check-photo",
+        event_registration: bool = False,
     ) -> PhotoReview:
         normalized_review_id = str(review_id).strip()
         normalized_media_id = str(media_id).strip()
@@ -2134,12 +2135,12 @@ class SQLiteIdentityStore:
             conn.execute(
                 """
                 INSERT INTO photo_reviews(
-                    review_id, media_id, media_path, source, status, created_at
-                ) VALUES (?, ?, ?, ?, 'IN_PROGRESS', ?)
+                    review_id, media_id, media_path, source, status, created_at, review_phase
+                ) VALUES (?, ?, ?, ?, 'IN_PROGRESS', ?, ?)
                 """,
                 (
                     normalized_review_id, normalized_media_id, _optional_text(media_path),
-                    str(source).strip() or "check-photo", created_at,
+                    str(source).strip() or "check-photo", created_at, "EVENT" if event_registration else "LEGACY",
                 ),
             )
             seen_face_ids: set[str] = set()
@@ -2292,8 +2293,10 @@ class SQLiteIdentityStore:
             raise ValueError("Event details must be an object")
         _review_encounter_metadata([event_details])
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             review = conn.execute("SELECT * FROM photo_reviews WHERE review_id = ?", (review_id,)).fetchone()
-            if review is None or review["status"] != "IN_PROGRESS" or review["review_phase"] not in {"EVENT", "IDENTITIES"}:
+            legacy_check = review and review["source"] == "check-photo" and review["session_id"] is None and review["review_phase"] == "LEGACY"
+            if review is None or review["status"] != "IN_PROGRESS" or (not legacy_check and review["review_phase"] not in {"EVENT", "IDENTITIES"}):
                 raise ValueError("Event details can only be saved for the active Event review")
             if review["target_observation_id"]:
                 raise ValueError("Use Correct Event to change finalized Event details")
@@ -2309,6 +2312,7 @@ class SQLiteIdentityStore:
 
     def complete_encounter_identity_review(self, review_id: str) -> dict:
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             review = conn.execute("SELECT * FROM photo_reviews WHERE review_id = ?", (review_id,)).fetchone()
             if review is None or review["status"] != "IN_PROGRESS" or review["review_phase"] != "IDENTITIES" or not review["event_details_complete"]:
                 raise ValueError("Complete Event details and identity review first")
@@ -2321,6 +2325,20 @@ class SQLiteIdentityStore:
             result["relation_candidates"] = candidates
             return result
 
+    def reopen_check_identities(self, review_id: str) -> dict:
+        """Reopen only a single-photo registration and require fresh pair confirmation."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            updated = conn.execute(
+                "UPDATE photo_reviews SET review_phase='IDENTITIES' WHERE review_id=? "
+                "AND source='check-photo' AND session_id IS NULL AND status='IN_PROGRESS' AND review_phase='RELATIONS'",
+                (review_id,),
+            )
+            if not updated.rowcount:
+                raise ValueError("Only an active Check a photo relationship review can be reopened")
+            conn.execute("UPDATE encounter_relation_decisions SET active=0 WHERE review_id=? AND observation_id IS NULL", (review_id,))
+            return _encounter_review_read(conn, review_id)
+
     def set_encounter_relation_decision(
         self, review_id: str, first_ref: str, second_ref: str, disposition: str,
     ) -> dict:
@@ -2331,6 +2349,7 @@ class SQLiteIdentityStore:
         if pair[0] == pair[1]:
             raise ValueError("A Person cannot have a Relation to themselves")
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             review = conn.execute("SELECT * FROM photo_reviews WHERE review_id = ?", (review_id,)).fetchone()
             if review is None or review["status"] != "IN_PROGRESS" or review["review_phase"] != "RELATIONS":
                 raise ValueError("Relations can only be decided after identity review")
@@ -2339,11 +2358,11 @@ class SQLiteIdentityStore:
             if candidate is None:
                 raise ValueError("Relation pair is not a final participant candidate")
             previous = conn.execute(
-                "SELECT decision_id, disposition FROM encounter_relation_decisions "
+                "SELECT decision_id, disposition, support FROM encounter_relation_decisions "
                 "WHERE review_id = ? AND first_ref = ? AND second_ref = ? AND active = 1",
                 (review_id, *pair),
             ).fetchone()
-            if previous is not None and previous["disposition"] == normalized_disposition:
+            if previous is not None and previous["disposition"] == normalized_disposition and previous["support"] == candidate["support"]:
                 return _encounter_review_read(conn, review_id)
             if previous is not None:
                 conn.execute("UPDATE encounter_relation_decisions SET active = 0 WHERE decision_id = ?", (previous["decision_id"],))
@@ -2383,8 +2402,10 @@ class SQLiteIdentityStore:
         )
         mention_ids = sorted({str(item).strip() for item in (mentioned_person_ids or []) if str(item).strip()})
         with self._connect() if _conn is None else nullcontext(_conn) as conn:
+            if _conn is None:
+                conn.execute("BEGIN IMMEDIATE")
             review = conn.execute(
-                "SELECT status, review_phase FROM photo_reviews WHERE review_id = ?", (review_id,),
+                "SELECT status, review_phase, session_id FROM photo_reviews WHERE review_id = ?", (review_id,),
             ).fetchone()
             if review is None:
                 raise KeyError(f"Unknown photo review: {review_id}")
@@ -2392,7 +2413,7 @@ class SQLiteIdentityStore:
                 raise ValueError("Only an in-progress review can be changed")
             if review["review_phase"] != "LEGACY" and review["review_phase"] != "IDENTITIES":
                 raise ValueError("Complete Event details before deciding identities")
-            if review["review_phase"] == "IDENTITIES" and normalized_decision == "SKIP":
+            if review["session_id"] is not None and review["review_phase"] == "IDENTITIES" and normalized_decision == "SKIP":
                 raise ValueError("Skip for now postpones an identity group; it is not a final decision")
             if normalized_decision == "ACCEPT_EXISTING_PERSON":
                 _require_active_review_person(conn, person_id)
@@ -2494,6 +2515,7 @@ class SQLiteIdentityStore:
         actor: dict | None = None,
         source: str | None = None,
         proof_only_duplicate_threshold: float = 0.5,
+        expected_review_revision: str | None = None,
     ) -> dict:
         """Commit a complete review and all authoritative consequences atomically."""
         with self._connect() as conn:
@@ -2526,6 +2548,8 @@ class SQLiteIdentityStore:
             if (not face_rows and not target_observation_id) or any(row["decision"] is None or row["decision"] == "SKIP" for row in face_rows):
                 raise ValueError("Every detected face requires a final decision before completion")
             encounter_review = review["review_phase"] == "RELATIONS"
+            if expected_review_revision is not None and expected_review_revision != _encounter_review_read(conn, review_id)["revision"]:
+                raise ValueError("This review changed. Reload the staged review before finishing.")
             if review["review_phase"] not in {"LEGACY", "RELATIONS"}:
                 raise ValueError("Complete Event details, identity review, and Relations first")
             for media in conn.execute("SELECT media_id, media_path FROM photo_review_media WHERE review_id=?", (review_id,)).fetchall():
@@ -7584,6 +7608,44 @@ class SQLiteIdentityStore:
             expected_encounter_revision=row["expected_encounter_revision"],
         )
 
+    def unresolved_queue_faces(self) -> dict[str, int]:
+        """Count each staged face once in its current planning or identity-review state."""
+        with self._connect() as conn:
+            return dict(conn.execute("""
+                SELECT s.session_id, COUNT(*) FROM init_sessions s
+                JOIN init_faces f ON f.session_id=s.session_id
+                LEFT JOIN init_groups g ON g.session_id=f.session_id AND g.group_id=f.group_id
+                WHERE s.status='pending' AND COALESCE(g.status,'pending')='pending'
+                AND EXISTS (
+                    SELECT 1 FROM init_session_media m WHERE m.session_id=s.session_id
+                    AND m.media_path=f.source_image AND m.excluded=0 AND NOT EXISTS (
+                        SELECT 1 FROM observation_media om JOIN effective_observations o USING (observation_id)
+                        WHERE o.status='FINALIZED' AND (om.media_id=m.media_id OR om.media_path=m.media_path)
+                    )
+                )
+                AND (
+                    (s.target_observation_id IS NULL AND NOT EXISTS (
+                        SELECT 1 FROM photo_reviews r WHERE r.session_id=s.session_id
+                    )) OR EXISTS (
+                        SELECT 1 FROM photo_review_faces rf JOIN photo_reviews r USING (review_id)
+                        WHERE r.session_id=s.session_id AND r.status='IN_PROGRESS'
+                        AND rf.staged_face_type='INIT_FACE' AND rf.staged_face_id=f.init_face_id
+                        AND (rf.decision IS NULL OR rf.decision='SKIP')
+                    )
+                )
+                GROUP BY s.session_id
+            """).fetchall())
+
+    def recently_finished_queue_reviews(self) -> list[dict]:
+        with self._connect() as conn:
+            return [dict(row) for row in conn.execute("""
+                SELECT r.review_id, r.completed_at, r.target_observation_id, r.observation_id,
+                       json_extract(o.context, '$.occasion') AS occasion, o.location
+                FROM photo_reviews r JOIN effective_observations o USING (observation_id)
+                WHERE r.session_id IS NOT NULL AND r.status='COMPLETED' AND o.status='FINALIZED'
+                ORDER BY r.completed_at DESC, r.review_id LIMIT 6
+            """)]
+
     def list_init_sessions(self) -> list[InitSession]:
         with self._connect() as conn:
             rows = conn.execute(
@@ -8362,7 +8424,7 @@ def _encounter_review_read(conn: sqlite3.Connection, review_id: str) -> dict:
         {
             "face_id": str(item["face_id"]), "group_id": str(item["group_id"] or item["face_id"]),
             "source_image": str(item["source_image"]) if item["source_image"] else None,
-            "decision": None if row["review_phase"] != "LEGACY" and item["decision"] == "SKIP" else item["decision"],
+            "decision": None if row["session_id"] and row["review_phase"] != "LEGACY" and item["decision"] == "SKIP" else item["decision"],
             "person_id": item["person_id"], "new_person_key": item["new_person_key"],
             "new_person_name": item["new_person_name"],
             "new_person_metadata": json.loads(item["new_person_metadata"] or "{}"),
@@ -8373,10 +8435,11 @@ def _encounter_review_read(conn: sqlite3.Connection, review_id: str) -> dict:
             "face_erased": item["face_erased_at"] is not None,
         }
         for item in conn.execute(
-            "SELECT f.*, i.group_id, COALESCE(i.source_image, e.source_image) AS source_image, "
-            "i.quality_status, e.erased_at AS face_erased_at "
+            "SELECT f.*, i.group_id, COALESCE(i.source_image, p.source_image, e.source_image) AS source_image, "
+            "COALESCE(i.quality_status, p.quality_status) AS quality_status, e.erased_at AS face_erased_at "
             "FROM photo_review_faces f LEFT JOIN init_faces i "
             "ON f.staged_face_type = 'INIT_FACE' AND i.init_face_id = f.staged_face_id "
+            "LEFT JOIN pending_additions p ON f.staged_face_type = 'PENDING_ADDITION' AND p.pending_id = f.staged_face_id "
             "LEFT JOIN observation_face_assignments a ON a.review_id = f.review_id AND a.face_id = f.face_id "
             "LEFT JOIN embeddings e ON e.embedding_id = a.embedding_id "
             "WHERE f.review_id = ? ORDER BY f.face_id",
@@ -8388,7 +8451,7 @@ def _encounter_review_read(conn: sqlite3.Connection, review_id: str) -> dict:
         "WHERE review_id = ? AND active = 1 ORDER BY first_ref, second_ref",
         (review_id,),
     )]
-    return {
+    result = {
         "review_id": review_id, "session_id": row["session_id"], "sequence_number": row["sequence_number"],
         "status": str(row["status"]), "phase": str(row["review_phase"]),
         "observation_id": row["observation_id"],
@@ -8402,6 +8465,8 @@ def _encounter_review_read(conn: sqlite3.Connection, review_id: str) -> dict:
             if row["status"] == "IN_PROGRESS" and row["review_phase"] == "RELATIONS" else [],
         "relations": relations,
     }
+    result["revision"] = hashlib.sha256(json.dumps(result, sort_keys=True).encode()).hexdigest()
+    return result
 
 
 def _attachment_recovery_state(session: sqlite3.Row, media: list[dict], reviews: list[dict], *, scanning: bool) -> str:

@@ -205,7 +205,7 @@ def test_multi_face_review_persists_only_after_every_face_is_decided(app, multi_
     _check_photo(page, _wide_image(app.tmp / "three.png", 3, 7), occasion="Multi-face check")
     expect(page.get_by_text("3 faces detected")).to_be_visible()
     _new_person_form(page, "Multi Alpha")
-    complete = page.get_by_role("button", name="Complete Review")
+    complete = page.get_by_role("button", name="Review decisions")
     expect(complete).to_be_disabled()
     assert _persons(page) == []
 
@@ -215,11 +215,14 @@ def test_multi_face_review_persists_only_after_every_face_is_decided(app, multi_
     page.reload()
     page.get_by_role("button").filter(has_text=re.compile(r"^Face 03")).first.wait_for()
     assert page.evaluate("window.__sawAnotherWindow") is False
-    expect(page.get_by_role("button", name="Complete Review")).to_be_disabled()
+    expect(page.get_by_role("button", name="Review decisions")).to_be_disabled()
     assert _persons(page) == []
 
     page.get_by_role("button").filter(has_text=re.compile(r"^Face 03")).first.click()
     page.get_by_role("button", name="Discard Face").click()
+    page.get_by_role("button", name="Review decisions").click()
+    expect(page.get_by_text("1 accepted · 2 excluded")).to_be_visible()
+    assert _persons(page) == []
     page.get_by_role("button", name="Complete Review").click()
     expect(page.get_by_text("Review completed")).to_be_visible()
     assert [p.get("display_name") or p.get("name") for p in _persons(page)] == ["Multi Alpha"]
@@ -242,6 +245,7 @@ def test_check_low_quality_photo_retains_operator_choice(app, choice, state):
     warning.get_by_role("button", name=choice).click()
     _confirm_new_person(page, "Quality example")
     assert _persons(page) == []
+    page.get_by_role("button", name="Review decisions").click()
     page.get_by_role("button", name="Complete Review").click()
     expect(page.get_by_role("heading", name="Review finished and saved")).to_be_visible()
     with app.server.engine.store._connect() as conn:
@@ -298,6 +302,12 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     expect(viewer.get_by_role("region", name="Recognition results")).to_be_visible()
     expect(viewer.get_by_role("dialog", name="Event details")).to_be_hidden()
     expect(viewer.get_by_role("button", name="Save as an Event…")).to_have_count(0)
+    assert _api(viewer, "/api/queue-sessions?view=count")["status"] == 403
+    viewer.get_by_role("button", name="Browse People…").click()
+    browse = viewer.get_by_role("dialog", name="Browse People")
+    expect(browse.get_by_placeholder("Search people by name or ID")).to_be_visible()
+    expect(browse.get_by_role("button", name="New person")).to_have_count(0)
+    viewer.keyboard.press("Escape")
     viewer.get_by_role("button", name="Face 2", exact=True).click()
     expect(viewer.get_by_text("Face 2 of 2")).to_be_visible()
     viewer.get_by_text("Face quality and detection", exact=True).click()
@@ -311,6 +321,18 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     with app.server.engine.store._connect() as conn:
         assert conn.execute("SELECT COUNT(*) FROM recognition_details").fetchone()[0] == 0
 
+    profile = app.server.engine.store.create_person("Outside suggestions")
+    viewer.reload()
+    viewer.locator("input[type=file]").first.set_input_files(str(_wide_image(app.tmp / "viewer-again.png", 2, 819)))
+    viewer.get_by_role("button", name="Browse People…").click()
+    browse.get_by_role("combobox", name="Profile type").click()
+    viewer.get_by_role("option", name="No Biometric Profiles").click()
+    browse.get_by_role("button", name=re.compile("Outside suggestions")).click()
+    expect(viewer.get_by_text("Outside suggestions", exact=True).first).to_be_visible()
+    assert len(_persons(viewer)) == 1
+    assert app.server.engine.store.get_person(profile.person_id).biometric_status == "NO_FACE"
+    assert app.server.engine.query_encounters()["events"] == []
+
     technician = app.page()
     _sign_in(technician, "reg-technician", PASSWORD)
     _choose_own_password(technician)
@@ -319,6 +341,7 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     _settings(technician, "Backups & restore")
     expect(technician.get_by_role("button", name=re.compile("^Import")).first).to_be_disabled()
     assert _api(technician, "/api/backups")["status"] == 200
+    assert _api(technician, "/api/queue-sessions?view=count")["status"] == 403
 
     admin.reload()
     _sign_in(admin, "smoke-owner", PASSWORD)
@@ -338,6 +361,7 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
 def _enroll_from_photo(page, tmp, name, occasion, seed):
     _check_photo(page, _image(tmp / f"{seed}.png", seed), occasion=occasion, location=f"Site {seed}")
     _new_person_form(page, name)
+    page.get_by_role("button", name="Review decisions").click()
     page.get_by_role("button", name="Complete Review").click()
     expect(page.get_by_text("Review completed")).to_be_visible()
 
@@ -497,6 +521,13 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
     _new_person_form(page, "Time Alpha")
     page.get_by_role("button").filter(has_text=re.compile(r"^Face 02")).first.click()
     _new_person_form(page, "Time Beta")
+    page.get_by_role("button", name="Review decisions").click()
+    expect(page.get_by_role("button", name="Check and finish")).to_be_disabled()
+    _shot(page, "m3a-check-pair")
+    page.get_by_role("button", name="Include", exact=True).click()
+    page.get_by_role("button", name="Check and finish").click()
+    _shot(page, "m3a-check-summary")
+    assert _persons(page) == []
     page.get_by_role("button", name="Complete Review").click()
     expect(page.get_by_text("Review completed")).to_be_visible()
 
@@ -586,6 +617,7 @@ def _prepare_attachment_for_completion(page):
     expect(page.get_by_text(re.compile("^1 of 1 faces resolved"))).to_be_visible()
     page.get_by_role("button", name="Continue to Relations").click()
     page.get_by_role("button", name="Include", exact=True).click()
+    page.get_by_role("button", name="Check and finish").click()
 
 
 def _attachment_authority(store, event_id):

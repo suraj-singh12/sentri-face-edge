@@ -100,6 +100,7 @@ def expect(locator):
 
 
 def _location(page, dialog, value):
+    _field(dialog, "Location").click()
     _field(dialog, "Location").fill(value)
     try:
         expect(page.get_by_role("option", name=f"Create “{value}”")).to_be_visible()
@@ -142,7 +143,7 @@ def _check_photo(page, tmp):
     # A fully discarded photo explains why it cannot be completed.
     page.get_by_role("button", name="Discard Face").click()
     expect(page.get_by_text("Every face is discarded, so there is nothing to save. Use Clear")).to_be_visible()
-    expect(page.get_by_role("button", name="Complete Review")).to_be_disabled()
+    expect(page.get_by_role("button", name="Review decisions")).to_be_disabled()
     _shot(page, "02-check-all-discarded")
     page.get_by_role("button", name=re.compile(r"^Clear")).click()
     page.get_by_role("button", name="Choose a photo…").wait_for()
@@ -153,6 +154,15 @@ def _review_photos(page, tmp):
     inputs = page.locator("input[type=file][multiple]:not([webkitdirectory])")
     inputs.first.set_input_files([str(_image(tmp / f"queue-{seed}.png", seed)) for seed in (11, 12, 13)])
     page.get_by_role("button", name="Confirm Event grouping").wait_for()
+    count = page.locator(".shell-review-count")
+    expect(count).to_have_text("3")
+    page.get_by_role("button", name="Collapse sidebar").click()
+    expect(count).to_be_visible()
+    page.get_by_role("button", name="Expand sidebar").click()
+    page.get_by_role("button", name="Preview", exact=True).click()
+    preview = page.get_by_role("dialog", name="Batch preview")
+    expect(preview.get_by_role("img", name="Queued photograph")).to_have_count(3)
+    page.keyboard.press("Escape")
     page.get_by_role("button", name="One Event").click()
     page.get_by_role("button", name="Confirm Event grouping").click()
     expect(page.get_by_text("Event 1 of 1")).to_be_visible()
@@ -184,9 +194,11 @@ def _review_photos(page, tmp):
     page.get_by_role("button", name="Skip for now").click()
     resume = page.get_by_role("button", name="Review skipped now (1)")
     expect(resume).to_be_visible()
+    expect(count).to_have_text("1")
     expect(page.get_by_role("button", name="Continue to Relations")).to_be_disabled()
     _shot(page, "04-queue-deferred")
     resume.click()
+    expect(count).to_have_text("2")
     expect(page.get_by_text("Showing 2 of 2 pending groups")).to_be_visible()
 
     for resolved in (2, 3):
@@ -196,9 +208,12 @@ def _review_photos(page, tmp):
         confirm.wait_for(state="hidden")
         expect(page.get_by_text(f"{resolved} of 3 faces resolved")).to_be_visible()
     page.get_by_role("button", name="Continue to Relations").click()
+    expect(count).to_have_count(0)
+    _clear_toasts(page)
     page.get_by_role("button", name="Complete Review").click()
     expect(page.get_by_text("Event finalized")).to_be_visible()
     expect(page.get_by_role("heading", name="Review finished and saved")).to_be_visible()
+    expect(page.get_by_text("Recently finished", exact=True)).to_be_visible()
     _shot(page, "05-queue-completed")
 
 
@@ -784,6 +799,29 @@ def test_people_bin_refreshes_expiry_while_open(served_app):
     assert not errors
 
 
+def test_sidebar_discards_an_older_count_after_refresh(app):
+    page, _, _, _ = app
+    _sign_up(page)
+    responses = []
+    page.route("**/api/queue-sessions?view=count", lambda route: responses.append(route))
+    refresh = page.get_by_role("button", name="Refresh", exact=True)
+    refresh.click()
+    expect(refresh).to_be_enabled()
+    refresh.click()
+    for _ in range(100):
+        if len(responses) >= 2:
+            break
+        page.wait_for_timeout(20)
+    assert len(responses) >= 2
+    responses[-1].fulfill(json={"unresolved_face_count": 2, "by_session": {}})
+    count = page.locator(".shell-review-count")
+    expect(count).to_have_text("2")
+    with page.expect_response(lambda response: "view=count" in response.url):
+        responses[0].fulfill(json={"unresolved_face_count": 9, "by_session": {}})
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    expect(count).to_have_text("2")
+
+
 def test_license_restriction_overrides_saved_destination_and_sidebar(app):
     from sentriface.licensing.authority import LicenseAuthority, MemoryLicenseStore
 
@@ -800,6 +838,9 @@ def test_license_restriction_overrides_saved_destination_and_sidebar(app):
     expect(page.get_by_role("button", name="Expand sidebar")).to_be_visible()
     expect(page.get_by_role("navigation", name="Settings sections")).to_be_visible()
     assert page.evaluate("""async () => (await fetch('/api/persons', {headers: {
+        'X-SentriFace-Session': document.querySelector('meta[name=sentriface-session-token]').content
+    }})).status""") == 402
+    assert page.evaluate("""async () => (await fetch('/api/queue-sessions?view=count', {headers: {
         'X-SentriFace-Session': document.querySelector('meta[name=sentriface-session-token]').content
     }})).status""") == 402
     assert errors == []
