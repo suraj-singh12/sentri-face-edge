@@ -2778,6 +2778,11 @@ class SQLiteIdentityStore:
                 canonical_participants.update({pid: pid for pid in _effective_observation_person_ids(conn, observation_id)})
                 conn.execute("UPDATE observations SET updated_at = ? WHERE observation_id = ?", (finalized_at, observation_id))
             participant_ids = sorted(canonical_participants)
+            # individual_count is a finalization fact: accepted faces in the same
+            # photograph, never a client value or the Event participant total.
+            accepted_faces_by_media: dict[str, int] = {}
+            for media_path in media_by_face.values():
+                accepted_faces_by_media[media_path] = accepted_faces_by_media.get(media_path, 0) + 1
             detail_ids: list[str] = []
             for face_id, person_id, embedding_id, detail, detail_notes, mention_ids, decision in detail_inputs:
                 detail_id = str(uuid.uuid4())
@@ -2802,7 +2807,7 @@ class SQLiteIdentityStore:
                         str(observed_at or "").split("T", 1)[0],
                         str(encounter_context.get("start_time") or ""),
                         str(location or ""),
-                        int(detail["individual_count"] if detail.get("individual_count") is not None else len(participant_ids)),
+                        accepted_faces_by_media[media_by_face[face_id]],
                         str(encounter_context.get("occasion") or ""),
                         _optional_text(detail.get("rank")),
                         _optional_text(detail.get("country")),

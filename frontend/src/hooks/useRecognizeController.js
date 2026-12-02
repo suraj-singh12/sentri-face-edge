@@ -205,7 +205,6 @@ export function useRecognizeController({
       endTime: current.encounterLocked ? current.endTime : "",
       rank: "",
       placeSeen: current.encounterLocked ? current.placeSeen : "",
-      individualCount: "0",
       eventOccasion: current.encounterLocked ? current.eventOccasion : "",
       eventContext: current.encounterLocked ? current.eventContext : "unknown",
       eventNotes: current.encounterLocked ? current.eventNotes : "",
@@ -269,7 +268,6 @@ export function useRecognizeController({
         country: recognitionFollowup.country,
         importance: recognitionFollowup.importance,
         place_seen: recognitionFollowup.placeSeen,
-        individual_count: Number(recognitionFollowup.individualCount),
         event_occasion: recognitionFollowup.eventOccasion,
         added_by: recognitionFollowup.addedBy,
         embedding_state: recognition?.faces?.find((face) => face.index === recognitionFollowup.faceIndex)?.quality?.status === "bad"
@@ -390,7 +388,6 @@ export function useRecognizeController({
       endTime: recognition?.encounterMetadata?.endTime || "",
       rank: "",
       placeSeen: recognition?.encounterMetadata?.placeSeen || "",
-      individualCount: "0",
       eventOccasion: recognition?.encounterMetadata?.eventOccasion || "",
       eventContext: recognition?.encounterMetadata?.eventContext || "unknown",
       eventNotes: recognition?.encounterMetadata?.eventNotes || "",

@@ -32,10 +32,8 @@ test('required forms report missing fields inline instead of browser bubbles', (
   assert.deepEqual(Object.keys(encounterDetailsErrors({ timePrecision: 'exact' })), ['eventOccasion', 'date', 'time', 'endTime', 'placeSeen']);
   assert.deepEqual(Object.keys(encounterDetailsErrors({ timePrecision: 'unknown' })), ['eventOccasion', 'date', 'placeSeen']);
   assert.deepEqual(encounterDetailsErrors({}, true), {});
-  assert.deepEqual(Object.keys(followupErrors({ action: 'new' })), ['rank', 'name', 'country', 'importance', 'individualCount']);
-  assert.deepEqual(Object.keys(followupErrors({ action: 'existing', individualCount: '2' })), []);
-  assert.deepEqual(Object.keys(followupErrors({ action: 'existing', individualCount: '0' })), []);
-  assert.deepEqual(Object.keys(followupErrors({ action: 'existing', individualCount: 0 })), []);
+  assert.deepEqual(Object.keys(followupErrors({ action: 'new' })), ['rank', 'name', 'country', 'importance']);
+  assert.deepEqual(Object.keys(followupErrors({ action: 'existing' })), []);
   for (const file of ['components/AuthGate.jsx', 'components/EncounterDetailsModal.jsx', 'components/RecognitionFollowupForm.jsx']) {
     assert.match(source(file), /noValidate/, file);
   }

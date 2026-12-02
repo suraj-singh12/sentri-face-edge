@@ -1,10 +1,10 @@
 # SentriFace Edge agent handoff
 
-## Current handoff — Product Studio #6 and #4 design gate (2026-11-04)
+## Current handoff — Product Studio #6 and release gates
 
-**Integrated baseline:** `release-v2.0.0-hardening` at `0c5d451424f56ca236f921c08e3e4d6e09236458` incorporates World #31 / merged PR #32 and accepted source QA Foundation #17, Normal #19, Moderate #20 and Advanced #21. **Explore** is the opening World UI, with **Connections** preserving the original Current view. Backend `view=CURRENT` default is unchanged. Identity/evidence authority remains unchanged; the current schema on `v2-hardening-followups` is v36 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`).
+**Integrated baseline:** `release-v2.0.0-hardening` at `0c5d451424f56ca236f921c08e3e4d6e09236458` incorporates World #31 / merged PR #32 and accepted source QA Foundation #17, Normal #19, Moderate #20 and Advanced #21. **Explore** is the opening World UI, with **Connections** preserving the original Current view. Backend `view=CURRENT` default is unchanged. The current integration branch is `v2-hardening-followups`, with schema v37 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`).
 
-**Next v2.0.0 requirement:** #6 professional, Apple-HIG-inspired UI refinement and #4 safe Encounter Split/Merge **both ship before** #5 final release acceptance. #9 `main` CI remains explicitly deferred. Read [UI_UX_DESIGN.md](UI_UX_DESIGN.md), the *sole canonical Product Studio charter and UI design register*, after [FEATURES_BY_TAB.md](FEATURES_BY_TAB.md). The approved design direction is not screen approval. Its UX-00…UX-15 register is source-mapped only and must be expanded against the actual application. Prepare editable Figcraft-first designs and red-team/role/state review, obtain explicit operator approval, then code on issue branches. #4 requires separate domain and Figcraft approval.
+**Next v2.0.0 requirement:** [#6 operator UI/UX refinement](https://github.com/suraj-singh12/sentri-face-edge/issues/6) precedes #5 release acceptance. Follow the approved r4 design and milestone authorization on #6, with [UI_UX_DESIGN.md](UI_UX_DESIGN.md) and [FEATURES_BY_TAB.md](FEATURES_BY_TAB.md) as the charter and implemented feature map. [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0. #9 `main` CI remains explicitly deferred.
 
 **Release limits:** Real ONNX and bounded QA are accepted, not full photographic-volume, actual power loss, installed current-artifact Windows lifecycle or signed release qualification. All merge and `main` boundaries in [AGENTS.md](../AGENTS.md) remain binding.
 

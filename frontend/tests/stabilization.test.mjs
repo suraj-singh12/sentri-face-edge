@@ -84,10 +84,11 @@ test("Event popup confirms before person resolution and keeps person fields", ()
   assert.match(queue, /activeEncounter\?\.phase === "EVENT" && eventDetails\?\.reviewId !== activeEncounter\.review_id/);
   assert.match(read("../src/hooks/useQueueController.js"), /\/api\/queue-encounter-event/);
   assert.match(read("../src/hooks/useQueueController.js"), /setQueueEvent\(null\);\s*setQueueEventDraft\(null\);/);
-  for (const field of ["Rank", "Name", "Tag", "Sighting Notes", "With how many individuals"]) {
+  for (const field of ["Rank", "Name", "Tag", "Sighting Notes"]) {
     assert.ok(personForm.includes(field), field);
   }
   assert.doesNotMatch(personForm, /label="Added by"/);
+  assert.doesNotMatch(personForm, /individual/i);
   assert.match(personForm, /Inherited Event/);
   assert.doesNotMatch(personForm, /<TextInput[^>]*label="Date"/);
   assert.doesNotMatch(personForm, /<Textarea label="Event notes"/);
@@ -178,7 +179,7 @@ test("new-person submission validates the current form and never emits the old f
   assert.match(controller, /followupRef\.current = \{ \.\.\.followupRef\.current, \[field\]: value \}/);
   assert.match(controller, /const queueFollowup = followupRef\.current && \{ \.\.\.followupRef\.current \}/);
   assert.match(controller, /Required: \$\{missing\.join/);
-  assert.match(controller, /Number\.isInteger\(Number\(queueFollowup\.individualCount\)\)/);
+  assert.doesNotMatch(controller, /individual/i);
   assert.doesNotMatch(controller, /Fill new person details/);
   const client = read("../src/hooks/useApiClient.js");
   assert.match(client, /autoClose: options\.autoClose \?\? 4500/);

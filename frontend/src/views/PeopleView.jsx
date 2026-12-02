@@ -2341,7 +2341,6 @@ function newPlaceholderValues(name = "") {
     date,
     time,
     placeSeen: "",
-    individualCount: "0",
     eventOccasion: "",
     addedBy: "",
     notes: "",
@@ -2352,7 +2351,7 @@ function newPlaceholderValues(name = "") {
 
 const PLACEHOLDER_REQUIRED = [
   ["rank", "Rank"], ["name", "Name"], ["country", "Country"], ["importance", "Tag"], ["date", "Date"], ["time", "Time"],
-  ["placeSeen", "Place seen"], ["individualCount", "Number of individuals"], ["eventOccasion", "Event/occasion"],
+  ["placeSeen", "Place seen"], ["eventOccasion", "Event/occasion"],
 ];
 const PROFILE_REQUIRED = [["rank", "Rank"], ["name", "Name"], ["country", "Country"], ["importance", "Tag"]];
 
@@ -2385,7 +2384,6 @@ function PlaceholderPersonFields({ values, onChange, people, errors = {}, onFiel
         <TextInput required label="Date" error={errors.date} type="date" leftSection={<IconCalendar size={18} />} value={values.date} onChange={(event) => update("date", event.currentTarget.value)} />
         <TextInput required label="Time" error={errors.time} type="time" leftSection={<IconCalendar size={18} />} value={values.time} onChange={(event) => update("time", event.currentTarget.value)} />
         <SavedLocationInput required error={errors.placeSeen} label="Place Seen" leftSection={<IconMapPin size={18} />} placeholder="e.g., Office, Gate A, Reception, Building C" value={values.placeSeen || ""} onChange={(value) => update("placeSeen", value)} />
-        <NumberInput required min={0} step={1} label="With how many individuals" error={errors.individualCount} leftSection={<IconUsers size={18} />} placeholder="Select count" value={values.individualCount} onChange={(value) => update("individualCount", value)} />
         <TextInput required label="Event/Occasion" error={errors.eventOccasion} leftSection={<IconCalendar size={18} />} placeholder="e.g., Meeting, Visit, Delivery, Staff Interaction, Security Check" value={values.eventOccasion} onChange={(event) => update("eventOccasion", event.currentTarget.value)} />
       </SimpleGrid>
       <Textarea

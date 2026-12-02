@@ -2556,7 +2556,6 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                             "seen_date": _required(payload, "seen_date"),
                             "seen_time": _required(payload, "seen_time"),
                             "place_seen": _required(payload, "place_seen"),
-                            "individual_count": _safe_count(payload.get("individual_count"), "individual_count", allow_zero=True),
                             "event_occasion": _required(payload, "event_occasion"),
                         },
                     },
@@ -3910,7 +3909,7 @@ def _review_detail_payload(payload: dict[str, Any]) -> dict[str, Any]:
         key: payload.get(key)
         for key in (
             "name", "decision", "date", "time", "rank", "country",
-            "importance", "place_seen", "individual_count",
+            "importance", "place_seen",
             "event_occasion", "event_context", "event_notes", "event_mentioned_person_ids", "end_time", "time_precision", "added_by", "proof_only_duplicate_override",
         )
         if payload.get(key) is not None

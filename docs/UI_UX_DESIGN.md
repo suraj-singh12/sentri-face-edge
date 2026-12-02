@@ -2,7 +2,7 @@
 
 **Status:** Operating charter approved by operator on 2026-11-04. **Source inventory v0.1 only**; no individual screen redesign, interaction specification, Figcraft mockup, or UI implementation is approved by this document.
 **Source baseline:** `release-v2.0.0-hardening` at `0c5d451424f56ca236f921c08e3e4d6e09236458`.
-**Durable work:** [#6 UI/UX refinement](https://github.com/suraj-singh12/sentri-face-edge/issues/6), [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4), then [#5 release acceptance](https://github.com/suraj-singh12/sentri-face-edge/issues/5).
+**Durable work:** [#6 UI/UX refinement](https://github.com/suraj-singh12/sentri-face-edge/issues/6) records the approved r4 design and milestone authorization for work leading to [#5 release acceptance](https://github.com/suraj-singh12/sentri-face-edge/issues/5). [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0.
 **Complementary authority:** [FEATURES_BY_TAB.md](FEATURES_BY_TAB.md) owns implemented user features and permission boundaries; [DOMAIN_MODEL.md](DOMAIN_MODEL.md) owns identity/evidence semantics; [AGENTS.md](../AGENTS.md) owns contributor rules. This document is the **one canonical home for design process, accepted UI decisions, design coverage, and UI review evidence**, not a second issue tracker or source of domain truth.
 
 ## Product aim and design rules
@@ -15,7 +15,7 @@ Make SentriFace **calm, professional, attractive, legible, efficient, reachable,
 4. **Accessible by design.** Keyboard traversal, visible focus, screen-reader labels, contrast, zoom, reduced motion, resizable windows and realistic laptop dimensions are part of design—not late QA.
 5. **Preserve trust.** Clearly distinguish suggestions from decisions, drafts from final authority, original history from corrected state, view-only controls from mutations, and reversible from destructive operations. The application is offline and security/authority boundaries stay unchanged unless separately approved.
 6. **Make completeness inspectable.** Every entry point, command, nested state and failure mode gets an explicit preserve/refine/move/defer decision and a test or justified gap. No silent disappearance of features, permission-based paths or secondary recovery controls.
-7. **Design first, implement only after approval.** #6 sets common UI language and inventories safe entry points for #4; #4 separately owns Split/Merge domain policy and implementation. Both are mandatory for v2.0.0 before #5.
+7. **Design first, implement only after approval.** #6 sets common UI language and inventories safe future entry points for #4. #4 separately owns Split/Merge domain policy and implementation and requires operator authorization to resume.
 
 **Event times are never invented (#56).** Show an Event's date and time only as recorded, through the shared Event time formatter: unknown times read `Time unknown`, approximate times read `About HH:MM`, a missing date reads `Date unknown`, and summary dates show the date only. Never run a date-only value through a clock conversion or substitute a record's creation time. Genuine system timestamps keep their clock time.
 
@@ -143,7 +143,7 @@ The approved [#101](https://github.com/suraj-singh12/sentri-face-edge/issues/101
 - **Restore** is for people. A backup row restores with the restore icon, whose tooltip is **Restore from Backup…** and whose accessible name adds the backup's date. Unavailable backups keep the tooltip that explains why.
 - `frontend/tests/issue59-wording.test.mjs` fails if frontend source outside comments says "Encounter" or "Defer".
 
-## Initial multidisciplinary review and next proposal
+## Historical initial multidisciplinary review and proposal brief
 
 - **Interaction:** Start with a feature-and-role inventory, top frequent tasks and information hierarchy; prevent an overdecorated redesign. Candidate: fewer competing primary actions per step. Must show how every existing action remains discoverable.
 - **Visual:** Evaluate component tokens, hierarchy, compact density, responsive views and overlay anatomy against current screenshots. Candidate: align surfaces; do not impose a wholesale Apple clone.
@@ -152,4 +152,4 @@ The approved [#101](https://github.com/suraj-singh12/sentri-face-edge/issues/101
 - **Domain/security:** Do not redesign evidence meaning, biometric consent, rollback, permission gates or Split/Merge policy by inference.
 - **QA red team:** Challenge “minimal” proposals that strand recovery, history, permission states or advanced graph controls; check long data and failure transitions.
 
-**Next #6 deliverable (not yet produced):** current laptop screenshots and a *complete expanded UX-00…UX-15 control/state ledger*; priority-by-impact UX findings, an architecture/component reuse map, Figcraft-first coherent proposal, red-team results and operator decision points. Stop before implementation. For #4, subsequently present an independent domain correction policy and UI interaction approval using this design language. No automatic coding, PR merge or release follows from this charter.
+**Original proposal brief:** current laptop screenshots and a *complete expanded UX-00…UX-15 control/state ledger*, priority-by-impact UX findings, an architecture/component reuse map, a Figcraft-first coherent proposal, red-team results and operator decision points. The original brief required stopping before implementation and a separate domain correction policy and UI interaction approval for #4. See above for the approved #6 design and #4 deferral.

@@ -199,7 +199,6 @@ export function usePeopleController({
       seen_date: values.date,
       seen_time: values.time,
       place_seen: values.placeSeen,
-      individual_count: Number(values.individualCount),
       event_occasion: values.eventOccasion,
       added_by: values.addedBy,
       operation_id: operationId(),

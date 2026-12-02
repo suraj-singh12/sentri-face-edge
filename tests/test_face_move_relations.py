@@ -111,7 +111,7 @@ def test_inherits_both_dispositions_preserving_evidence_and_history(setup, prior
     independent = store.get_connection_evidence(people["A"], people["B"])
     with store._connect() as db:
         raw = tuple(db.execute("SELECT * FROM recognition_details ORDER BY detail_id"))
-        assert any(row["individual_count"] == 8 for row in raw)
+        assert raw and all(row["individual_count"] == 2 for row in raw)  # client 8 is ignored
         predecessor = db.execute("SELECT decision_id FROM encounter_relation_decisions WHERE observation_id=?", (oid,)).fetchone()[0]
     baseline = snapshot(store)
     preview = store.preview_move_face(embedding, people["C"])
