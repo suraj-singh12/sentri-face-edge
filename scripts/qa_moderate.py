@@ -235,7 +235,7 @@ def execute(args, evidence, report, journey):
                             raise AssertionError(f'{endpoint}: HTTP {response.status}: {response.text()[:500]}')
                         return response.json()
                     verify('original')
-                    page.get_by_role('tab', name='Events', exact=True).click()
+                    page.get_by_role('navigation', name='Main navigation').get_by_role('button', name='Events', exact=True).click()
                     page.locator('.encounter-list-row').filter(has_text='Moderate Location Y' if journey == 'C01' else 'Moderate Location X').first.click()
                     if journey == 'C01':
                         # Cancel a fully filled form, then perform the same UI action.

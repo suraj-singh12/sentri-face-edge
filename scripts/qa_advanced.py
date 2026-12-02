@@ -278,7 +278,7 @@ def execute(args,evidence,report,journey):
                                 original=read('/api/person?person_id='+pid+'&view=raw&include_archived=1')['person']
                                 qa.assert_expected(pid,original['person_id'],'Advanced.HTTP.raw_person')
                                 qa.assert_expected(survivor if pid != survivor else None,original['canonical_person_id'],'Advanced.HTTP.raw_canonical')
-                            page.get_by_role('tab',name='Events',exact=True).click()
+                            page.get_by_role('navigation', name='Main navigation').get_by_role('button',name='Events',exact=True).click()
                             page.reload()
                             verify(store,truth['people'],truth['events'],truth['edges'],truth['canonical'],raw,args.date,read)
                             report['historical_proofs'][-1]['http_verified']=True

@@ -47,11 +47,13 @@ export function releaseWindow() {
 
 export function useApiClient() {
   const showToast = useCallback((message, color = "teal", options = {}) => {
-    notifications.show({
-      message: createElement(ToastContent, null, message),
+    const id = notifications.show({
+      message: createElement(ToastContent, {
+        autoClose: options.autoClose ?? 4500,
+        onExpire: () => notifications.hide(id),
+      }, message),
       color: TOAST_COLORS[color] || "gray",
       title: options.title,
-      autoClose: options.autoClose ?? 4500,
     });
   }, []);
 

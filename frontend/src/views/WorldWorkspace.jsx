@@ -12,7 +12,7 @@ export function WorldWorkspace({ apiGet, active, ...current }) {
     if (mode !== "explore") return;
     const measure = () => setHeight(Math.max(200, window.innerHeight - root.current.getBoundingClientRect().top - 12));
     measure(); window.addEventListener("resize", measure);
-    const observer = new ResizeObserver(measure); observer.observe(document.querySelector(".mantine-AppShell-main"));
+    const observer = new ResizeObserver(measure); observer.observe(root.current.closest("main"));
     return () => { window.removeEventListener("resize", measure); observer.disconnect(); };
   }, [mode]);
   useEffect(() => {

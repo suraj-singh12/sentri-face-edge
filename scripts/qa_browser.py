@@ -51,7 +51,7 @@ def select(page, label, value):
 
 
 def create_person(page, truth):
-    page.get_by_role('tab', name='People', exact=True).click()
+    page.get_by_role('navigation', name='Main navigation').get_by_role('button', name='People', exact=True).click()
     back = page.get_by_role('button', name='Back to people', exact=True)
     if back.count():
         back.click()
@@ -91,7 +91,7 @@ def enroll(page, root, row, actor):
 
 
 def recognize_and_finalize(page, context, root, row, truth, person_id, report):
-    page.get_by_role('tab', name='Check a photo', exact=True).click()
+    page.get_by_role('navigation', name='Main navigation').get_by_role('button', name='Check a photo', exact=True).click()
     inference = action(page, '/api/recognize', lambda: page.locator('input[type=file]').set_input_files(str(root / row['file'])))
     report['inference_executed'] = True
     report['inference'] = inference
@@ -265,14 +265,14 @@ def ordinary_snapshot(context, expected_people, expected_events, date):
 
 def browse_ordinary(page, name, location, person_id, observation_id):
     """Operator navigation; correctness is established separately by ordinary_snapshot."""
-    page.get_by_role('tab', name='Events', exact=True).click()
+    page.get_by_role('navigation', name='Main navigation').get_by_role('button', name='Events', exact=True).click()
     with page.expect_response(lambda r: r.url.split('?')[0].endswith('/api/encounter')) as saved:
         page.locator('.encounter-list-row').filter(has_text=location).click()
     if not saved.value.ok:
         raise AssertionError('Encounter navigation failed')
     assert_expected({'observation_id': observation_id, 'participant_ids': [person_id], 'location': location}, saved.value.json(), 'navigation.Encounter')
     page.get_by_role('button', name='Back to Events', exact=True).click()
-    page.get_by_role('tab', name='World', exact=True).click()
+    page.get_by_role('navigation', name='Main navigation').get_by_role('button', name='World', exact=True).click()
     page.get_by_text('Explore', exact=True).click()
     page.get_by_role('button', name='Recently seen', exact=True).click()
     page.locator('.explore-record').filter(has_text=name).click()

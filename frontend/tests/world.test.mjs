@@ -775,7 +775,7 @@ test("World view renders backend collections and never creates intelligence", as
     read("../src/constants.js"),
   ]);
   assert.match(constants, /"world"/);
-  assert.match(root, /Tabs\.Panel value="world"/);
+  assert.match(root, /selectedView === "world" && \(\s*<WorldWorkspace/);
   assert.match(view, /data\.people/);
   assert.match(view, /data\.clusters/);
   assert.match(view, /data\.relationships/);

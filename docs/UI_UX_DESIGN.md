@@ -1,6 +1,6 @@
 # SentriFace Edge — Product Studio and UI/UX design authority
 
-**Status:** Operating charter approved by operator on 2026-11-04. **Source inventory v0.1 only**; no individual screen redesign, interaction specification, Figcraft mockup, or UI implementation is approved by this document.
+**Status:** The operator approved the operating charter on 2026-11-04 and subsequently froze r4 as the design authority for Issue #6. Implementation proceeds by separately authorized milestone.
 **Source baseline:** `release-v2.0.0-hardening` at `0c5d451424f56ca236f921c08e3e4d6e09236458`.
 **Durable work:** [#6 UI/UX refinement](https://github.com/suraj-singh12/sentri-face-edge/issues/6) records the approved r4 design and milestone authorization for work leading to [#5 release acceptance](https://github.com/suraj-singh12/sentri-face-edge/issues/5). [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0.
 **Complementary authority:** [FEATURES_BY_TAB.md](FEATURES_BY_TAB.md) owns implemented user features and permission boundaries; [DOMAIN_MODEL.md](DOMAIN_MODEL.md) owns identity/evidence semantics; [AGENTS.md](../AGENTS.md) owns contributor rules. This document is the **one canonical home for design process, accepted UI decisions, design coverage, and UI review evidence**, not a second issue tracker or source of domain truth.

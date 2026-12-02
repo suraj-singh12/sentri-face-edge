@@ -217,7 +217,7 @@ function DebugSidebar({ section, onSection, summary, onRefresh, navItems, showSu
     <Stack className="debug-sidebar">
       <Card withBorder radius="md" className="debug-side-card">
         <Text size="xs" c="dimmed" fw={800} tt="uppercase" mb="sm">Settings</Text>
-        <Stack gap={4}>
+        <Stack component="nav" aria-label="Settings sections" className="settings-navigation" gap={4}>
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -227,6 +227,7 @@ function DebugSidebar({ section, onSection, summary, onRefresh, navItems, showSu
                 color={section === item.key ? "teal" : "gray"}
                 leftSection={<Icon size={16} />}
                 justify="flex-start"
+                aria-current={section === item.key ? "page" : undefined}
                 onClick={() => onSection(item.key)}
                 className="debug-nav-button"
               >
