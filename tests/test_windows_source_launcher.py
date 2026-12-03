@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -80,6 +81,9 @@ class WindowsSourceLauncherTest(unittest.TestCase):
             (production / "preserve.txt").write_text("production", encoding="utf-8")
             env = dict(os.environ, LOCALAPPDATA=temporary)
             env.pop("SENTRIFACE_DEV_DATA_DIR", None)
+            # The release suite can invoke its venv Python without activating it.
+            # Make the launcher's PATH fallback find that same locked interpreter.
+            env["PATH"] = os.pathsep.join((str(Path(sys.executable).parent), env.get("PATH", "")))
             result = self._run("reset", "--yes", env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertFalse(development.exists())
