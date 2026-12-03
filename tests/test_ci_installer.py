@@ -96,6 +96,11 @@ def test_workflow_gates_installer_but_not_failure_reports():
     assert 'inspect_installed_variant.ps1' in package
     assert 'installed-inspection-$key.json' in package
     release = (ROOT / '.github/workflows/release-candidates.yml').read_text()
+    candidate, evidence = release.split('- name: Upload exact candidate acceptance evidence')
+    assert 'dist/windows-x64/*/checksums.sha256' in candidate
+    assert 'dist/windows-x64/*/SentriFaceEdge-*-x64.exe\n' in candidate
+    assert 'qa-fixtures/installer-public/' not in candidate
+    assert 'packaging-acceptance.json' in evidence
     assert 'installed-inspection-*.json' in release
     assert 'build.log' in release
     assert 'build-transcript.txt' not in release

@@ -37,12 +37,8 @@ jobs:
         with:
           name: SentriFaceEdge-Windows-x64-${{ inputs.variants }}-unsigned-engineering-candidates
           path: |
-            qa-fixtures/installer-public/SentriFaceEdge-*-x64.exe
-            qa-fixtures/installer-public/SentriFaceEdge-*-x64.exe.sha256
-            qa-fixtures/installer-public/manifest-*.json
-            qa-fixtures/installer-public/packaging-acceptance.json
-            qa-fixtures/installer-public/*-comparison.json
-            qa-fixtures/installer-public/installer-lifecycle-rehearsal.json
+            dist/windows-x64/*/SentriFaceEdge-*-x64.exe
+            dist/windows-x64/*/SentriFaceEdge-*-x64.exe.sha256
             dist/windows-x64/*/*.provenance.json
             dist/windows-x64/*/artifact-inspection-*.json
             dist/windows-x64/*/installed-inspection-*.json
@@ -50,5 +46,16 @@ jobs:
             dist/windows-x64/*/packaged-runtime.json
             dist/windows-x64/*/checksums.sha256
             dist/windows-x64/*/build.log
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload exact candidate acceptance evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-packaging-acceptance-evidence
+          path: |
+            qa-fixtures/installer-public/manifest-*.json
+            qa-fixtures/installer-public/packaging-acceptance.json
+            qa-fixtures/installer-public/*-comparison.json
+            qa-fixtures/installer-public/installer-lifecycle-rehearsal.json
           retention-days: 7
           if-no-files-found: error
