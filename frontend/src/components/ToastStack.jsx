@@ -3,11 +3,19 @@ import { ActionIcon, Tooltip } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";
 import { IconArrowBackUp } from "@tabler/icons-react";
 
-import { EDGE, TOAST_Z_INDEX, clamp, placeToastStack, readSavedToastPosition, saveToastPosition, toastPositionFromRect } from "../utils/toastPlacement.js";
+import { EDGE, TOAST_Z_INDEX, clamp, clearDragPosition, intersects, placeToastStack, readSavedToastPosition, saveToastPosition, toastPositionFromRect, toastRect } from "../utils/toastPlacement.js";
 
 const DRAG_THRESHOLD = 4;
 const STACK_SELECTOR = ".sentriface-toast-stack[data-position='top-right']";
 const GROUPING_STAGE_SELECTOR = ".batch-stage:has(.batch-grouping)";
+const WORKSPACE_SELECTOR = `.review-evidence, .photo-review-canvas, ${GROUPING_STAGE_SELECTOR}, .batch-stage:has(.batch-event-editor)`;
+const NOTICE_HEIGHT = "--review-notice-height";
+const NOTICE_WIDTH = "--review-notice-width";
+const CONTROL_SELECTOR = [
+  "button", "a[href]", "input:not([type='hidden'])", "select", "textarea", "summary", "[role='button']", "[role='radio']",
+  "[role='checkbox']", "[role='tab']", "[role='switch']", "[role='combobox']", "[role='slider']", "[role='option']", "[role='menuitem']",
+  ".review-progress-bar",
+].join(", ");
 
 const ToastPositionContext = createContext({ moved: false, reset: () => {} });
 
@@ -27,6 +35,31 @@ function openDialogRects() {
 
 function stackHeight() {
   return document.querySelector(STACK_SELECTOR)?.getBoundingClientRect().height || 0;
+}
+
+// Controls the operator can currently see, optionally only those inside an area.
+// Hit testing skips the notifications, so a control clipped by a scrolled panel does not count.
+function visibleControlRects(area) {
+  const viewport = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+  const bounds = area || viewport;
+  const rects = [];
+  for (const control of document.querySelectorAll(CONTROL_SELECTOR)) {
+    if (control.closest(".sentriface-toast-stack")) continue;
+    const rect = control.getBoundingClientRect();
+    if (!rect.width || !rect.height || !intersects(rect, bounds) || !intersects(rect, viewport)) continue;
+    const left = Math.max(rect.left, bounds.left, 0);
+    const right = Math.min(rect.right, bounds.right, viewport.right);
+    const top = Math.max(rect.top, bounds.top, 0);
+    const bottom = Math.min(rect.bottom, bounds.bottom, viewport.bottom);
+    const isVisibleAt = (x, y) => {
+      const hit = document.elementsFromPoint(x, y).find((node) => !node.closest(".sentriface-toast-stack"));
+      return hit && (control.contains(hit) || hit.closest("label")?.control === control);
+    };
+    if ([0.5, 0.1, 0.9].some((y) => [0.5, 0.1, 0.9].some((x) => isVisibleAt(left + x * (right - left), top + y * (bottom - top))))) {
+      rects.push(rect);
+    }
+  }
+  return rects;
 }
 
 export function ToastContent({ children, autoClose, onExpire }) {
@@ -65,6 +98,7 @@ export function ToastStack() {
   const frame = useRef(0);
   const dragRef = useRef(null);
   const placementRef = useRef(null);
+  const conflictDock = useRef(null);
   const cancelDrag = useCallback(() => {
     if (!dragRef.current) return;
     dragRef.current = null;
@@ -75,31 +109,55 @@ export function ToastStack() {
   }, [placement]);
 
   const measure = useCallback(() => {
-    window.cancelAnimationFrame(frame.current);
+    if (frame.current) return;
     frame.current = window.requestAnimationFrame(() => {
+      frame.current = 0;
       // Removing a focused close button does not reliably dispatch blur.
       // Resample the live stack on DOM changes as well as pointer/focus transitions.
       const stack = document.querySelector(STACK_SELECTOR);
-      setInteracting(Boolean(stack?.matches(":hover, :focus-within")));
+      const hovered = Boolean(stack?.matches(":hover, :focus-within"));
+      setInteracting(hovered);
       const groupingStage = compactGroupingStage();
-      if (groupingStage) cancelDrag();
-      const next = placeToastStack({
-        viewport: { width: window.innerWidth, height: window.innerHeight },
-        saved: groupingStage ? null : saved,
-        stackHeight: stackHeight(),
-        dialogs: openDialogRects(),
-      });
-      next.dragLocked = Boolean(groupingStage);
       const main = document.querySelector(".shell-main");
-      const canvas = groupingStage || main?.querySelector(`.review-evidence, .photo-review-canvas, ${GROUPING_STAGE_SELECTOR}`);
+      const canvas = groupingStage || main?.querySelector(WORKSPACE_SELECTOR);
+      const height = stack?.getBoundingClientRect().height || 0;
+      const viewport = { width: window.innerWidth, height: window.innerHeight };
+      const dialogs = openDialogRects();
+      if (groupingStage || dialogs.length || (dragRef.current && dragRef.current.canvas !== canvas)) cancelDrag();
+      if (!height || !canvas || !saved || groupingStage) conflictDock.current = null;
+      // Measure the saved position with enough room for the whole stack, including any
+      // messages that are currently below the fold of the scrollable dock.
+      const homeHeight = Math.min(Math.max(height, stack?.scrollHeight || 0), viewport.height - EDGE);
+      const next = placeToastStack({
+        viewport,
+        saved: groupingStage ? null : saved,
+        stackHeight: dialogs.length ? height : homeHeight,
+        dialogs,
+      });
+      if (canvas && height && saved && !groupingStage && !next.dialog && !dragRef.current?.active) {
+        const step = main.querySelector(".review-steps [aria-current]")?.textContent;
+        const dock = conflictDock.current;
+        const layoutChanged = dock && (dock.canvas !== canvas || dock.step !== step ||
+          dock.width !== viewport.width || dock.height !== viewport.height);
+        if (layoutChanged && !hovered) {
+          // Read the normal layout once at a stage change or resize. A docked layout
+          // moves the very controls we are checking, so it cannot prove home is clear.
+          main.style.removeProperty(NOTICE_HEIGHT);
+          main.style.removeProperty(NOTICE_WIDTH);
+          conflictDock.current = null;
+        }
+        if (!conflictDock.current && visibleControlRects(toastRect(next, homeHeight)).length) {
+          conflictDock.current = { canvas, step, ...viewport };
+        }
+      }
+      next.dragLocked = Boolean(groupingStage);
       let reserved = "";
       let sideSpace = "";
-      if (canvas && (groupingStage || !saved) && !next.dialog) {
+      if (canvas && (groupingStage || !saved || conflictDock.current) && !next.dialog) {
         const area = canvas.getBoundingClientRect();
         if (area.top >= 0 && area.width > 0 && area.height > 0) {
-          const height = stackHeight();
           next.docked = true;
-          const besidePhoto = !canvas.classList.contains("batch-stage") && window.innerWidth < 1000 && area.width >= 640;
+          const besidePhoto = canvas.matches(".review-evidence, .photo-review-canvas") && window.innerWidth < 1000 && area.width >= 640;
           next.width = Math.min(next.width, besidePhoto ? Math.floor(area.width * 0.37) : area.width - 2 * EDGE);
           next.left = besidePhoto ? area.right - next.width - EDGE : area.left + (area.width - next.width) / 2;
           next.top = area.top + 6;
@@ -107,11 +165,11 @@ export function ToastStack() {
           else if (height) reserved = `${height + 12}px`;
         }
       }
-      if (main && main.style.getPropertyValue("--review-notice-height") !== reserved) {
-        main.style.setProperty("--review-notice-height", reserved);
+      if (main && main.style.getPropertyValue(NOTICE_HEIGHT) !== reserved) {
+        main.style.setProperty(NOTICE_HEIGHT, reserved);
       }
-      if (main && main.style.getPropertyValue("--review-notice-width") !== sideSpace) {
-        main.style.setProperty("--review-notice-width", sideSpace);
+      if (main && main.style.getPropertyValue(NOTICE_WIDTH) !== sideSpace) {
+        main.style.setProperty(NOTICE_WIDTH, sideSpace);
       }
       setPlacement((previous) => (samePlacement(previous, next) ? previous : next));
     });
@@ -125,19 +183,24 @@ export function ToastStack() {
     const stack = document.querySelector(STACK_SELECTOR);
     if (stack) resize.observe(stack);
     const onWindowResize = () => {
-      if (compactGroupingStage()) cancelDrag();
+      if (dragRef.current?.canvas || compactGroupingStage()) cancelDrag();
+      measure();
+    };
+    const onScroll = (event) => {
+      if (dragRef.current?.canvas && !event.target.closest?.(STACK_SELECTOR)) cancelDrag();
       measure();
     };
     document.addEventListener("transitionend", measure);
     window.addEventListener("resize", onWindowResize);
-    document.addEventListener("scroll", measure, true);
+    document.addEventListener("scroll", onScroll, true);
     return () => {
       observer.disconnect();
       resize.disconnect();
       window.removeEventListener("resize", onWindowResize);
-      document.removeEventListener("scroll", measure, true);
+      document.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("transitionend", measure);
       window.cancelAnimationFrame(frame.current);
+      frame.current = 0;
     };
   }, [cancelDrag, measure]);
 
@@ -152,12 +215,17 @@ export function ToastStack() {
       const current = placementRef.current;
       const toast = event.target.closest?.(`${STACK_SELECTOR} .mantine-Notification-root`);
       if (!toast || event.button !== 0 || !current || current.dialog || compactGroupingStage() || event.target.closest("button, a, input, textarea, select")) return;
-      dragRef.current = { startX: event.clientX, startY: event.clientY, left: current.left, top: current.top, width: current.width, narrow: current.narrow, active: false };
+      const canvas = document.querySelector(".shell-main")?.querySelector(WORKSPACE_SELECTOR);
+      dragRef.current = {
+        startX: event.clientX, startY: event.clientY, left: current.left, top: current.top, currentLeft: current.left, currentTop: current.top,
+        width: current.width, height: stackHeight(), narrow: current.narrow, canvas, blocked: canvas ? visibleControlRects() : [], active: false,
+      };
     };
     const onPointerMove = (event) => {
       const state = dragRef.current;
       if (!state) return;
-      if (compactGroupingStage()) {
+      const height = stackHeight();
+      if (compactGroupingStage() || (state.canvas && height !== state.height)) {
         cancelDrag();
         return;
       }
@@ -167,9 +235,13 @@ export function ToastStack() {
       if (!state.active) window.getSelection?.()?.removeAllRanges();
       state.active = true;
       event.preventDefault();
-      const height = stackHeight();
-      state.currentLeft = clamp(state.left + dx, EDGE, window.innerWidth - EDGE - state.width);
-      state.currentTop = clamp(state.top + dy, EDGE / 2, window.innerHeight - EDGE / 2 - height);
+      const target = {
+        left: clamp(state.left + dx, EDGE, window.innerWidth - EDGE - state.width),
+        top: clamp(state.top + dy, EDGE / 2, window.innerHeight - EDGE / 2 - height),
+      };
+      const position = clearDragPosition({ from: { left: state.currentLeft, top: state.currentTop }, to: target, width: state.width, height, blocked: state.blocked });
+      state.currentLeft = position.left;
+      state.currentTop = position.top;
       setDrag({ left: state.currentLeft, top: state.currentTop });
     };
     const onPointerUp = () => {
@@ -184,7 +256,24 @@ export function ToastStack() {
       const next = toastPositionFromRect({ left: state.currentLeft, top: state.currentTop, width: state.width, height: stackHeight() }, viewport);
       if (state.narrow && saved) next.x = saved.x;
       else if (state.narrow) next.x = 1;
+      if (state.canvas) {
+        const stack = document.querySelector(STACK_SELECTOR);
+        const height = Math.min(Math.max(stackHeight(), stack?.scrollHeight || 0), viewport.height - EDGE);
+        const home = placeToastStack({ viewport, saved: next, stackHeight: height });
+        // Dropping leaves the dock, so check the placement against the unreserved layout.
+        const mainStyle = state.canvas.closest(".shell-main")?.style;
+        const reserved = mainStyle?.removeProperty(NOTICE_HEIGHT);
+        const sideSpace = mainStyle?.removeProperty(NOTICE_WIDTH);
+        if (visibleControlRects(toastRect(home, height)).length) {
+          if (reserved) mainStyle.setProperty(NOTICE_HEIGHT, reserved);
+          if (sideSpace) mainStyle.setProperty(NOTICE_WIDTH, sideSpace);
+          setDrag(null);
+          measure();
+          return;
+        }
+      }
       saveToastPosition(next);
+      conflictDock.current = null;
       setPlacement((previous) => ({ ...previous, left: state.currentLeft, top: state.currentTop }));
       setSaved(next);
       setDrag(null);
@@ -192,14 +281,14 @@ export function ToastStack() {
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("pointermove", onPointerMove);
     document.addEventListener("pointerup", onPointerUp);
-    document.addEventListener("pointercancel", onPointerUp);
+    document.addEventListener("pointercancel", cancelDrag);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerup", onPointerUp);
-      document.removeEventListener("pointercancel", onPointerUp);
+      document.removeEventListener("pointercancel", cancelDrag);
     };
-  }, [cancelDrag, saved]);
+  }, [cancelDrag, measure, saved]);
 
   const dragging = drag && !placement?.dragLocked;
   const current = placement && dragging ? { ...placement, ...drag } : placement;

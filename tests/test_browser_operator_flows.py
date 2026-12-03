@@ -1091,7 +1091,7 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
             const rect = document.querySelector('.sentriface-toast-stack[data-position="top-right"]').getBoundingClientRect();
             const edge = saved.x === 0 ? rect.left : innerWidth - rect.right;
             const y = saved.y < .5 ? rect.top : rect.bottom;
-            return Math.abs(edge - 16) < 2 && Math.abs(y - saved.y * innerHeight) < 3;
+            return rect.height > 0 && Math.abs(edge - 16) < 2 && Math.abs(y - saved.y * innerHeight) < 3;
         }""", arg=preferred)
 
     page.get_by_role("button", name="Refresh", exact=True).click()
@@ -1145,7 +1145,7 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
     expect(refresh).to_be_visible()
     for _ in range(2):
         page.set_viewport_size({"width": 1200, "height": 900})
-        assert_saved_restored()
+        expect(stack).not_to_have_attribute("data-drag-locked", "true")
         refresh.hover(position={"x": 52, "y": 24})
         page.mouse.down()
         page.mouse.move(600, 400, steps=6)
@@ -1157,9 +1157,142 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
         assert_docked()
     cancel.click()
     expect(heading).to_be_hidden()
-    assert_saved_restored()
     page.get_by_role("button", name="Back to grouping", exact=True).click()
     assert_docked()
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    _tab(page, "People")
+    assert_saved_restored()
+
+
+
+@pytest.mark.parametrize("width, height, theme", [(800, 700, "light"), (1280, 800, "dark"), (1440, 900, "light")])
+@pytest.mark.parametrize("position", ["default", "footer", "heading"])
+def test_saved_notification_position_never_covers_review_controls(app, multi_face, width, height, theme, position):
+    page = app.page()
+    _sign_up(page)
+    preferred = {"default": None, "footer": {"x": 1, "y": 0.99}, "heading": {"x": 0, "y": 0.12}}[position]
+    if preferred:
+        page.evaluate("([key, value]) => localStorage.setItem(key, JSON.stringify(value))", [TOAST_KEY, preferred])
+    page.reload()
+    page.set_viewport_size({"width": width, "height": height})
+    page.get_by_role("button", name=re.compile("^Switch to (light|dark) mode$")).wait_for()
+    theme_switch = page.get_by_role("button", name=f"Switch to {theme} mode")
+    if theme_switch.count():
+        theme_switch.click()
+    expect(page.locator("html")).to_have_attribute("data-mantine-color-scheme", theme)
+    stack = page.locator(".sentriface-toast-stack[data-position='top-right']")
+    notices = page.locator(TOAST)
+
+    def assert_clear(*names, stacked=False):
+        _clear_toasts(page)
+        page.get_by_role("button", name="Refresh", exact=True).click()
+        expect(notices.filter(has_text="App data refreshed")).to_be_visible()
+        if stacked:
+            page.get_by_role("button", name="Create backup now").click()
+            page.get_by_role("dialog", name="Create a backup?").get_by_role("button", name="Create backup").click()
+            expect(notices).to_have_count(2)
+            page.mouse.move(width / 2, 4)
+        page.wait_for_timeout(300)
+        controls = [page.get_by_role("button", name=name, exact=True).first for name in names]
+        _assert_notification_clear(page.locator(".review-steps"))
+        for control in controls:
+            _assert_notification_clear(control, scroll=True)
+            control.click(trial=True)
+        assert page.evaluate("key => JSON.parse(localStorage.getItem(key))", TOAST_KEY) == preferred
+
+    # Check a Photo: faces, Relationships and Check and finish, with stacked notices and resizing.
+    _check_photo(page, _wide_image(app.tmp / "pair.png", 2, 300), occasion="Placement check", location="Pune")
+    assert_clear("Create new person", "Event details")
+    for index, name in enumerate(("Placement Alpha", "Placement Beta"), 1):
+        page.get_by_role("button", name=re.compile(f"^Face {index} ·")).click()
+        _new_person_form(page, name)
+    page.get_by_role("button", name="Review decisions").click()
+    assert_clear("Include", "Back to faces")
+    page.get_by_role("button", name="Include", exact=True).click()
+    page.get_by_role("button", name="Check and finish").click()
+    assert_clear("Complete Review", "Back to relationships", stacked=True)
+    for size in ({"width": 800, "height": 760}, {"width": 1366, "height": 768}, {"width": width, "height": height}):
+        page.set_viewport_size(size)
+        for name in ("Complete Review", "Back to relationships"):
+            _assert_notification_clear(page.get_by_role("button", name=name, exact=True))
+    if position == "footer":
+        _shot(page, f"placement-check-finish-{width}x{height}-{theme}")
+
+    page.get_by_role("button", name="Complete Review", exact=True).click()
+    page.get_by_role("button", name="Check another photo").wait_for()
+
+    # Review Photos: grouping, Event details and reconfirmation.
+    _tab(page, "Review photos")
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files([
+        str(_wide_image(app.tmp / "placement-first.png", 2, 310)),
+        str(_wide_image(app.tmp / "placement-second.png", 1, 311)),
+    ])
+    page.get_by_role("button", name="Multiple Events", exact=True).click()
+    assert_clear("Confirm Event grouping", "One Event")
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    form = page.get_by_role("region", name="Event details")
+    assert_clear("Back to grouping", "Confirm Event")
+    if position == "heading":
+        _shot(page, f"placement-event-details-{width}x{height}-{theme}")
+    _event_details(page, form, "Placement batch", "Lobby")
+    page.get_by_role("button", name="Back to grouping", exact=True).click()
+    page.get_by_role("button", name="One Event", exact=True).click()
+    assert_clear("Confirm Event grouping", "Cancel", stacked=True)
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    assert_clear("Create new person", "Event details")
+    for index, name in enumerate(("Batch Alpha", "Batch Beta"), 1):
+        page.get_by_role("button", name=re.compile(f"^Photo 1, face {index} ·")).click()
+        _new_person_form(page, name)
+    page.get_by_role("button", name="Continue to Relations").click()
+    assert_clear("Include", "Back to faces")
+    page.get_by_role("button", name="Include", exact=True).click()
+    page.get_by_role("button", name="Check and finish").click()
+    assert_clear("Complete Review", "Back to relationships")
+
+    # The active notification returns to its saved position when the review closes.
+    _tab(page, "People")
+    expect(notices.filter(has_text="App data refreshed")).to_be_visible()
+    expect(stack).not_to_have_attribute("data-review-dock", "true")
+    if preferred:
+        page.wait_for_function("""saved => {
+            const rect = document.querySelector('.sentriface-toast-stack[data-position="top-right"]').getBoundingClientRect();
+            const edge = saved.x === 0 ? rect.left : innerWidth - rect.right;
+            const y = saved.y < .5 ? rect.top : rect.bottom;
+            return Math.abs(edge - 16) < 2 && Math.abs(y - saved.y * innerHeight) < 3;
+        }""", arg=preferred)
+
+    # Attach Media: faces, Relationships and Check and finish for a saved Event.
+    _open_event(page, "Placement check")
+    _attach_file(page, _wide_image(app.tmp / "placement-attach.png", 1, 320))
+    page.get_by_role("button", name="Review faces").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    assert_clear("Create new person")
+    _new_person_form(page, "Placement Gamma")
+    page.get_by_role("button", name="Continue to Relations").click()
+    assert_clear("Include all pairs", "Back to faces")
+    page.get_by_role("button", name="Include all pairs").click()
+    page.get_by_role("button", name="Check and finish").click()
+    assert_clear("Complete Review", "Back to relationships", stacked=True)
+    if position == "footer":
+        _shot(page, f"placement-attach-finish-{width}x{height}-{theme}")
+
+    # Dragging slides along the protected footer instead of covering it.
+    complete = page.get_by_role("button", name="Complete Review", exact=True)
+    _clear_toasts(page)
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    refresh = notices.filter(has_text="App data refreshed")
+    expect(refresh).to_be_visible()
+    target = complete.bounding_box()
+    refresh.hover(position={"x": 52, "y": 24})
+    page.mouse.down()
+    page.mouse.move(target["x"] + target["width"] / 2, target["y"] + target["height"] / 2, steps=12)
+    expect(stack).to_have_attribute("data-dragging", "true")
+    _assert_notification_clear(complete)
+    page.mouse.up()
+    page.evaluate("window.getSelection().removeAllRanges()")
+    _assert_notification_clear(complete)
+    complete.click(trial=True)
 
 
 def test_stale_grouping_keeps_editor_and_supports_reload(app, multi_face):

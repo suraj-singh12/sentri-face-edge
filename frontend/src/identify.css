@@ -155,7 +155,7 @@ i[data-decision="EXCLUDE"] { background:var(--sf-muted); }
 .batch-workspace { flex:1; min-height:0; display:flex; flex-direction:column; }
 .batch-nav { flex:none; display:flex; align-items:center; justify-content:space-between; padding:4px 16px; border-bottom:1px solid var(--sf-line); color:var(--sf-muted); font-size:12px; }
 .batch-stage { flex:1; min-height:0; }
-.batch-stage:has(.batch-grouping) { padding-top:var(--review-notice-height,0); }
+.batch-stage:has(.batch-grouping,.batch-event-editor) { padding-top:var(--review-notice-height,0); }
 .batch-stage-content { height:100%; overflow:auto; }
 .batch-stage-content>.review-finish { height:100%; }
 .batch-stage .attach-recovery,.batch-stage .queue-review-list[data-processing],.batch-grouping,.batch-event-editor { width:min(100%,62rem); margin:0 auto; padding:20px; }

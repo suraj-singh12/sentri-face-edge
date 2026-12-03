@@ -6,6 +6,7 @@ import {
   NARROW_WIDTH,
   TOAST_Z_INDEX,
   TOAST_POSITION_KEY,
+  clearDragPosition,
   placeToastStack,
   readSavedToastPosition,
   saveToastPosition,
@@ -17,6 +18,18 @@ const wide = { width: 1280, height: 800 };
 const memory = (value) => ({ getItem: (key) => (key === TOAST_POSITION_KEY ? value : null) });
 const overlaps = (stack, height, dialog) =>
   stack.left < dialog.right && stack.left + stack.width > dialog.left && stack.top < dialog.bottom && stack.top + height > dialog.top;
+
+test("dragging can slide along a protected control or stop at the last clear position", () => {
+  const from = { left: 16, top: 84 };
+  const to = { left: 260, top: 400 };
+  const footer = { left: 250, right: 650, top: 400, bottom: 480 };
+  const sidebar = { left: 250, right: 650, top: 64, bottom: 180 };
+  const drag = { from, to, width: 200, height: 60 };
+  assert.deepEqual(clearDragPosition({ ...drag, blocked: [] }), to);
+  assert.deepEqual(clearDragPosition({ ...drag, blocked: [footer] }), { left: 260, top: 84 });
+  assert.deepEqual(clearDragPosition({ ...drag, blocked: [footer, sidebar] }), { left: 16, top: 400 });
+  assert.deepEqual(clearDragPosition({ ...drag, blocked: [footer, sidebar, { ...footer, left: 0, right: 240 }] }), from);
+});
 
 test("the stack opens at the top right, below the header", () => {
   const place = placeToastStack({ viewport: wide, saved: null, stackHeight: 120 });
