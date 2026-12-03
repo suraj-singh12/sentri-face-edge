@@ -32,6 +32,9 @@ DUAL_FILES = {
     "scripts/prepare_ci_installer.py",
     "scripts/rehearse_windows_installer_lifecycle.ps1",
     "scripts/write_release_metadata.py",
+    "src/sentriface/model_activation.py",
+    "src/sentriface/model_bundle.py",
+    "src/sentriface/model_provisioning.py",
     "src/sentriface/model_setup.py",
     "src/sentriface/release_self_test.py",
 }
@@ -47,6 +50,7 @@ COMMERCIAL_FILES = {
     "src/sentriface/_version.py",
     "scripts/smoke_installed_package.py",
     "src/sentriface/os_network_policy.py",
+    "src/sentriface/runtime_hardening.py",
     "src/sentriface/secure_storage.py",
     "src/sentriface/ui.py",
     "src/sentriface/windows_shutdown.py",
@@ -58,11 +62,9 @@ def classify(paths: list[str], target: str) -> str:
         path in DUAL_FILES or path.startswith(DUAL_PREFIXES) for path in paths
     ):
         return "dual"
-    if (
-        target == "refs/heads/main"
-        or target.startswith("refs/heads/release-")
-        or any(path in COMMERCIAL_FILES or path.startswith("frontend/vite.config.") for path in paths)
-    ):
+    if target == "refs/heads/main" or target.startswith("refs/heads/release-"):
+        return "commercial"
+    if any(path in COMMERCIAL_FILES or path.startswith("frontend/vite.config.") for path in paths):
         return "commercial"
     return "none"
 

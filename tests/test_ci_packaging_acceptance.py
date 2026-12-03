@@ -1,16 +1,24 @@
 """Exercise the CI scope and immutable checkout contracts without a runner."""
 
+import importlib.util
 import json
 from pathlib import Path
 import subprocess
-import sys
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
-import ci_candidate as candidate
-import ci_packaging_scope as scope
+
+
+def load_script(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+candidate = load_script("ci_candidate")
+scope = load_script("ci_packaging_scope")
 
 
 @pytest.mark.parametrize(("paths", "target", "expected"), [

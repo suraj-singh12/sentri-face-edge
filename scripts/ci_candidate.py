@@ -92,6 +92,7 @@ def acceptance(root: Path, commit: str, scope: str, pr_head: str = "", base: str
     inventory = dist / "dependency-inventory.json"
     runtime_sha = digest(runtime)
     inventory_sha = digest(inventory)
+    build_tools = read_json(inventory)["build_tools"]
     if read_json(runtime).get("status") != "PASS":
         raise ValueError("The packaged native runtime did not pass")
     for _, provenance in pairs:
@@ -134,6 +135,8 @@ def acceptance(root: Path, commit: str, scope: str, pr_head: str = "", base: str
             "python": pairs[0][1]["builder_python"],
             "platform": pairs[0][1]["builder_platform"],
             "node": subprocess.check_output(["node", "--version"], text=True).strip(),
+            "nuitka": next(tool["version"] for tool in build_tools if tool["name"].casefold() == "nuitka"),
+            "runner_architecture": os.environ.get("RUNNER_ARCH"),
             "runner_image": os.environ.get("ImageOS"),
             "runner_image_version": os.environ.get("ImageVersion"),
         },
