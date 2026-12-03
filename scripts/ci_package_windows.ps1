@@ -30,10 +30,13 @@ if ($LASTEXITCODE -ne 0 -or $version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
 $dist = Join-Path "dist\windows-x64" $version
 $public = "qa-fixtures\installer-public"
 $scratch = Join-Path $env:RUNNER_TEMP ("sentriface-acceptance-" + [guid]::NewGuid())
-$variants = switch ($Scope) {
+[string[]]$variants = switch ($Scope) {
     "commercial" { "Commercial" }
     "research" { "Research" }
-    "dual" { "Commercial"; "Research" }
+    "dual" {
+        "Commercial"
+        "Research"
+    }
 }
 $build = @("-NoProfile", "-File", ".\build_release.ps1", "-InstallerVariants")
 $build += $(if ($Scope -eq "dual") { "Both" } else { $variants[0] })
