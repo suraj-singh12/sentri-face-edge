@@ -1,0 +1,134 @@
+name: Bounded Windows CI performance trial
+
+on:
+  push:
+    branches: [ci/windows-performance-trial]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-pytest-trial:
+    if: github.repository == 'suraj-singh12/sentri-face-edge'
+    runs-on: windows-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install engineering test environment and pinned trial dependencies
+        run: |
+          python -m pip install -c requirements-release.lock ".[test]" "pytest-xdist==3.8.0" "execnet==2.1.1"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip check
+      - run: python scripts/ci_trial_windows_tests.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-pytest-timings
+          path: qa-fixtures/windows-trial/test-benchmark.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  windows-compiler-cold:
+    if: github.repository == 'suraj-singh12/sentri-face-edge'
+    runs-on: windows-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fingerprint compiler cache namespace
+        id: cache
+        shell: pwsh
+        env:
+          RECIPE: ${{ hashFiles('requirements-release.lock', 'build_release.ps1', 'scripts/ci_package_windows.ps1', '.github/actions/windows-acceptance/action.yml') }}
+        run: |
+          $vc = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vc) { throw "Visual Studio compiler unavailable" }
+          $versions = (Get-ChildItem "$vc\VC\Tools\MSVC" -Directory | Sort-Object Name).Name -join ","
+          $sdks = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Include" -Directory | Sort-Object Name).Name -join ","
+          $abi = & python -c "import platform,sys; print(platform.machine(),sys.implementation.cache_tag,platform.python_version())"
+          if ($LASTEXITCODE -ne 0 -or -not $versions -or -not $sdks -or -not $env:ImageVersion) { throw "Incomplete compiler namespace" }
+          $identity = "$env:ImageOS|${env:ImageVersion}|$abi|$versions|$sdks|$env:RECIPE"
+          $fingerprint = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($identity)))
+          "key=sfe-clcache-trial-${{ github.run_id }}-${{ github.run_attempt }}-$env:GITHUB_SHA-$fingerprint" >> $env:GITHUB_OUTPUT
+          "CLCACHE_DIR=$env:RUNNER_TEMP\sfe-compiler-objects" >> $env:GITHUB_ENV
+          "NUITKA_CACHE_DIR=$env:RUNNER_TEMP\sfe-other-nuitka-cache" >> $env:GITHUB_ENV
+          Write-Host "Compiler namespace inputs: $identity"
+      - uses: ./.github/actions/windows-acceptance
+        with:
+          scope: commercial
+          commit: ${{ github.sha }}
+      - name: Record cold-build verification
+        run: python scripts/ci_trial_compiler_cache.py qa-fixtures/windows-trial/cold.json
+      - name: Save object cache
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CLCACHE_DIR }}
+          key: ${{ steps.cache.outputs.key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-compiler-cold
+          path: qa-fixtures/windows-trial/cold.json
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-compiler-warm:
+    needs: windows-compiler-cold
+    runs-on: windows-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fingerprint compiler cache namespace
+        id: cache
+        shell: pwsh
+        env:
+          RECIPE: ${{ hashFiles('requirements-release.lock', 'build_release.ps1', 'scripts/ci_package_windows.ps1', '.github/actions/windows-acceptance/action.yml') }}
+        run: |
+          $vc = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vc) { throw "Visual Studio compiler unavailable" }
+          $versions = (Get-ChildItem "$vc\VC\Tools\MSVC" -Directory | Sort-Object Name).Name -join ","
+          $sdks = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Include" -Directory | Sort-Object Name).Name -join ","
+          $abi = & python -c "import platform,sys; print(platform.machine(),sys.implementation.cache_tag,platform.python_version())"
+          if ($LASTEXITCODE -ne 0 -or -not $versions -or -not $sdks -or -not $env:ImageVersion) { throw "Incomplete compiler namespace" }
+          $identity = "$env:ImageOS|${env:ImageVersion}|$abi|$versions|$sdks|$env:RECIPE"
+          $fingerprint = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($identity)))
+          "key=sfe-clcache-trial-${{ github.run_id }}-${{ github.run_attempt }}-$env:GITHUB_SHA-$fingerprint" >> $env:GITHUB_OUTPUT
+          "CLCACHE_DIR=$env:RUNNER_TEMP\sfe-compiler-objects" >> $env:GITHUB_ENV
+          "NUITKA_CACHE_DIR=$env:RUNNER_TEMP\sfe-other-nuitka-cache" >> $env:GITHUB_ENV
+          Write-Host "Compiler namespace inputs: $identity"
+      - name: Restore exact cold compiler object cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CLCACHE_DIR }}
+          key: ${{ steps.cache.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-compiler-cold
+          path: qa-fixtures/windows-trial/control
+      - uses: ./.github/actions/windows-acceptance
+        with:
+          scope: commercial
+          commit: ${{ github.sha }}
+      - name: Compare independently built artifacts
+        run: python scripts/ci_trial_compiler_cache.py qa-fixtures/windows-trial/warm.json --compare-to qa-fixtures/windows-trial/control/cold.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-compiler-warm
+          path: qa-fixtures/windows-trial/warm.json
+          if-no-files-found: warn
+          retention-days: 7
