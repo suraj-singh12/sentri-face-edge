@@ -63,9 +63,24 @@ export function useRecognizeController({
     let active = true;
     const generation = reviewReadGeneration.current;
     apiGet(`/api/photo-review?view=event&review_id=${encodeURIComponent(recognition.reviewId)}`, { dedupe: false })
-      .then((review) => { if (active && generation === reviewReadGeneration.current) applyReview(review); }).catch(() => {});
+      .then((review) => {
+        if (!active || generation !== reviewReadGeneration.current) return;
+        if (review.status === "COMPLETED" && review.observation_id) {
+          setRecognitionCompletion({
+            title: review.event_details?.event_occasion || "Event",
+            participantIds: review.participant_ids,
+            observationId: review.observation_id,
+          });
+          setRecognition(null);
+          setEventDraft(null);
+          setRecognitionFollowup(null);
+          setRecognitionTargetPerson(null);
+          return;
+        }
+        applyReview(review);
+      }).catch(() => {});
     return () => { active = false; };
-  }, [canReview, recognition?.reviewId, apiGet, applyReview]);
+  }, [canReview, recognition?.reviewId, apiGet, applyReview, setRecognition, setEventDraft, setRecognitionFollowup, setRecognitionTargetPerson]);
 
   const applyRecognition = useCallback((payload, path, file) => {
     setRecognitionCompletion(null);

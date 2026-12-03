@@ -1103,3 +1103,35 @@ def test_second_regroup_keeps_confirmed_details_over_superseded_partial_form(app
     confirm.click()
     open_review.click()
     expect(_field(form, "Event / occasion")).to_have_value("Confirmed title")
+
+
+def test_check_receipt_recovers_committed_pair_after_lost_completion_response(app, multi_face):
+    page = app.page()
+    _sign_up(page)
+    _check_photo(page, _wide_image(app.tmp / "pair-receipt.png", 2, 144), occasion="Pair at reception")
+    for index, name in enumerate(("Visitor One", "Visitor Two"), start=1):
+        page.get_by_role("button", name=re.compile(f"^Face {index} ·")).click()
+        _new_person_form(page, name)
+    page.get_by_role("button", name="Review decisions").click()
+    page.get_by_role("button", name="Include", exact=True).click()
+    page.get_by_role("button", name="Check and finish").click()
+    completions = []
+
+    def drop_response(route):
+        response = route.fetch()
+        assert response.ok
+        completions.append(response.json())
+        route.abort("failed")
+
+    page.route("**/api/photo-review-complete", drop_response)
+    with page.expect_event("requestfailed", predicate=lambda r: r.url.endswith("/api/photo-review-complete")):
+        page.get_by_role("button", name="Complete Review").click()
+    page.reload()
+    receipt = page.get_by_role("region", name="Saved Event")
+    expect(receipt).to_contain_text("“Pair at reception” was saved with 2 people recorded.")
+    for name in ("Visitor One", "Visitor Two"):
+        expect(receipt.get_by_role("button", name=name, exact=True)).to_be_enabled()
+    assert len(completions) == 1
+    assert len(app.server.engine.query_encounters()["events"]) == 1
+    receipt.get_by_role("button", name="Check another photo").click()
+    expect(page.get_by_role("button", name="Choose a photo…")).to_be_visible()

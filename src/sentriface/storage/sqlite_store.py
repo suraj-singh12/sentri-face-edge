@@ -2414,7 +2414,10 @@ class SQLiteIdentityStore:
 
     def get_encounter_review(self, review_id: str) -> dict:
         with self._connect() as conn:
-            return _encounter_review_read(conn, review_id)
+            review = _encounter_review_read(conn, review_id)
+            if review["status"] == "COMPLETED" and review["observation_id"]:
+                review["participant_ids"] = _effective_observation_person_ids(conn, review["observation_id"])
+            return review
 
     def list_encounter_draft_references(self, review_id: str) -> list[dict]:
         """Read accepted draft faces for transient in-session matching only."""
