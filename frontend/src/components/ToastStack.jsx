@@ -78,7 +78,7 @@ export function ToastStack() {
         dialogs: openDialogRects(),
       });
       const main = document.querySelector(".shell-main");
-      const canvas = main?.querySelector(".review-evidence, .photo-review-canvas");
+      const canvas = main?.querySelector(".review-evidence, .photo-review-canvas, .batch-stage:has(.batch-grouping)");
       let reserved = "";
       let sideSpace = "";
       if (canvas && !saved && !next.dialog) {
@@ -86,7 +86,7 @@ export function ToastStack() {
         if (area.top >= 0 && area.width > 0 && area.height > 0) {
           const height = stackHeight();
           next.docked = true;
-          const besidePhoto = window.innerWidth < 1000 && area.width >= 640;
+          const besidePhoto = !canvas.classList.contains("batch-stage") && window.innerWidth < 1000 && area.width >= 640;
           next.width = Math.min(next.width, besidePhoto ? Math.floor(area.width * 0.37) : area.width - 2 * EDGE);
           next.left = besidePhoto ? area.right - next.width - EDGE : area.left + (area.width - next.width) / 2;
           next.top = area.top + 6;

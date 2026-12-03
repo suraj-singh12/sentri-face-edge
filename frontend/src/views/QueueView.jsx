@@ -8,6 +8,7 @@ import { ReviewSteps } from "../components/ReviewSteps.jsx";
 import { ReviewFinish } from "../components/ReviewFinish.jsx";
 import { ReviewFaces, faceLabel, Portrait } from "../components/ReviewFaces.jsx";
 import { fileDateHint } from "../fileDates.js";
+import { groupingDetailPlan } from "../groupingDraft.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -145,6 +146,8 @@ export function QueueView({
   onGalleryImage,
   onGalleryBack,
   onBack,
+  grouping,
+  onLoadGrouping,
 }) {
   const [discardSessionId, setDiscardSessionId] = useState(null);
   const [discardEncounterOpen, setDiscardEncounterOpen] = useState(false);
@@ -162,13 +165,30 @@ export function QueueView({
   const step = attaching ? 0 : activeEncounter ? (activeEncounter.event_details_complete ? 2 : 1) : 0;
   const [librarySession, setLibrarySession] = useState(null);
   const [editingEvent, setEditingEvent] = useState(null);
+  const [groupingEditor, setGroupingEditor] = useState(null);
+  const [loadingGrouping, setLoadingGrouping] = useState(false);
+  const [groupingError, setGroupingError] = useState("");
+  const viewingGrouping = groupingEditor?.sessionId === queueSessionId;
+  const groupingEditable = grouping?.editable && encounterReviews.every(review => review.status === "IN_PROGRESS" && review.faces.every(face => face.decision == null));
+  const openGrouping = async () => {
+    if (loadingGrouping) return;
+    setLoadingGrouping(true);
+    setGroupingError("");
+    try {
+      const payload = await onLoadGrouping();
+      if (payload?.session_id === queueSessionId) setGroupingEditor({ sessionId: queueSessionId,
+        media: payload.media.map(item => ({ ...item, fileHints: encounterMedia.find(photo => photo.media_id === item.media_id)?.fileHints })),
+        reviews: payload.reviews, grouping: payload.grouping });
+    } catch (failure) { setGroupingError(failure.message); }
+    finally { setLoadingGrouping(false); }
+  };
   const revisiting = Boolean(editingEvent && editingEvent.review_id === activeEncounter?.review_id && !attaching && activeEncounter.phase === "IDENTITIES");
   const [focusedFaceId, setFocusedFaceId] = useState(null);
   const processing = ["running", "cancelling"].includes(queueProgress?.status);
   const recovering = recoveryState && recoveryState !== "active_review" && !processing;
   const showLibrary = recovering || processing || (queueProgress?.status !== "failed" && (!queueSessionId || librarySession === queueSessionId));
   const showEventForm = queueSelectedGroup && activeEncounter?.phase === "EVENT" && eventDetails?.reviewId !== activeEncounter.review_id;
-  const faceReview = activeEncounter?.phase === "IDENTITIES" && !revisiting;
+  const faceReview = activeEncounter?.phase === "IDENTITIES" && !revisiting && !viewingGrouping;
   const Stage = faceReview ? ReviewShortcutScope : "div";
   const focusedFace = activeEncounter?.faces.find(face => face.face_id === focusedFaceId);
   const groupFaces = queueSelectedGroup?.faces || [];
@@ -230,9 +250,13 @@ export function QueueView({
             disabled={processing || Boolean(queueFollowup) || revisiting} onClick={() => setLibrarySession(queueSessionId)}>Batches</Button>
           {!attaching && faceReview && <Button size="compact-sm" variant="default" disabled={Boolean(queueFollowup)}
             onClick={() => setEditingEvent(activeEncounter)}>Event details</Button>}
-          {activeEncounter && <span>Event {activeEncounter.sequence_number + 1} of {encounterReviews.length}</span>}
+          {!attaching && encounterReviews.length > 0 && !viewingGrouping && <Button size="compact-sm" variant="default" loading={loadingGrouping} disabled={Boolean(queueFollowup)}
+            onClick={openGrouping}>
+            {groupingEditable ? "Back to grouping" : "View grouping"}</Button>}
+          {groupingError && <Text size="sm" c="red" role="alert">{groupingError}</Text>}
+          {activeEncounter && !viewingGrouping && <span>Event {activeEncounter.sequence_number + 1} of {encounterReviews.length}</span>}
         </div>}
-        {!showLibrary && queueSessionId && !relations && <ReviewSteps labels={stepLabels} current={revisiting ? 1 : step} />}
+        {!showLibrary && queueSessionId && (!relations || viewingGrouping) && <ReviewSteps labels={stepLabels} current={viewingGrouping ? 0 : revisiting ? 1 : step} />}
         {showLibrary && <>
           <div className="batch-intro"><h2>Review photos</h2><p>Group photos by Event, then review who was there. You can return to an unfinished batch at any time.</p></div>
             <QueueInputPanel
@@ -256,7 +280,11 @@ export function QueueView({
             selectedId={selectedId}
             disabled={Boolean(queueFollowup)} onFace={inspect} />}
           <div className={faceReview ? "batch-inspector" : "batch-stage-content"}>
-          {!attachment && encounterMedia.length > 0 && encounterReviews.length === 0 && !["running", "cancelling"].includes(queueProgress?.status) ? (
+          {viewingGrouping ? <EncounterGrouping key={`regroup-${queueSessionId}`} media={groupingEditor.media}
+            initialReviews={groupingEditor.reviews} grouping={groupingEditor.grouping} onConfirm={async (...args) => {
+              await onPlanEncounters(...args); setGroupingEditor(null); setEditingEvent(null);
+            }} onCancel={() => setGroupingEditor(null)} onReload={async () => { await onRefresh(); setGroupingEditor(null); }} /> :
+          !attachment && encounterMedia.length > 0 && encounterReviews.length === 0 && !["running", "cancelling"].includes(queueProgress?.status) ? (
             <EncounterGrouping key={queueSessionId} media={encounterMedia} onConfirm={onPlanEncounters} onExclude={onMediaExcluded} />
           ) : activeEncounter?.phase === "RELATIONS" ? (
             <ReviewFinish key={activeEncounter.review_id} review={activeEncounter} people={people} steps={stepLabels} onBack={reopen} onDecide={onDecideRelation} onComplete={onCompleteEncounter} onDiscard={() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true)} />
@@ -405,18 +433,26 @@ function mediaDays(item) {
   return item.fileHints?.length ? item.fileHints.map(hint => hint.day) : [null];
 }
 
-function EncounterGrouping({ media, onConfirm, onExclude }) {
-  const [mode, setMode] = useState("one");
-  const [assignment, setAssignment] = useState({});
-  const [count, setCount] = useState(2);
+function EncounterGrouping({ media, onConfirm, onExclude, initialReviews = [], grouping, onCancel, onReload }) {
+  const regrouping = initialReviews.length > 0;
+  const readOnly = regrouping && !grouping?.editable;
+  const [mode, setMode] = useState(initialReviews.length > 1 ? "multiple" : "one");
+  const [assignment, setAssignment] = useState(() => Object.fromEntries(initialReviews.flatMap((review, index) => review.media.map(item => [item.media_id, index + 1]))));
+  const [count, setCount] = useState(Math.max(2, initialReviews.length));
+  const [exclusions, setExclusions] = useState({});
+  const [detailChoices, setDetailChoices] = useState({});
+  const [error, setError] = useState("");
+  const request = useRef(null);
   const [busy, setBusy] = useState(false);
   const [inspectPhoto, setInspectPhoto] = useState(null);
   const togglePhoto = async (item, excluded) => {
+    if (regrouping) { setExclusions(current => ({ ...current, [item.media_id]: excluded })); return; }
     setBusy(true);
     try { await onExclude(item.media_id, excluded); }
     finally { setBusy(false); }
   };
-  const ordered = [...media].sort((left, right) => String(left.media_path).localeCompare(String(right.media_path)));
+  const ordered = media.map(item => ({ ...item, excluded: exclusions[item.media_id] ?? item.excluded }))
+    .sort((left, right) => String(left.media_path).localeCompare(String(right.media_path)));
   const usable = ordered.filter((item) => !item.excluded && !item.finalized_encounter);
   const faceMediaCount = usable.filter((item) => item.face_count === undefined || item.face_count > 0).length;
   const maxCount = Math.max(1, faceMediaCount);
@@ -431,29 +467,39 @@ function EncounterGrouping({ media, onConfirm, onExclude }) {
   const buckets = Array.from({ length: mode === "one" ? 1 : encounterCount }, (_, index) =>
     assigned.filter(({ number }) => number === index + 1).map(({ item }) => item));
   const validBuckets = buckets.every((bucket) => bucket.length && bucket.some((item) => item.face_count === undefined || item.face_count > 0));
+  const details = groupingDetailPlan(buckets, initialReviews, detailChoices);
+  const sources = details.map(item => item.source).filter(source => source && source !== "new");
+  const validSources = details.every(item => item.source) && sources.length === new Set(sources).size;
+  const removedDetails = initialReviews.filter(review => Object.keys(review.event_details || {}).length && !sources.includes(review.review_id));
   const confirm = async () => {
+    if (busy || readOnly) return;
     setBusy(true);
-    try { await onConfirm(buckets.map((bucket) => bucket.map((item) => item.media_id))); }
+    setError("");
+    const groups = buckets.map(bucket => bucket.map(item => item.media_id));
+    const values = regrouping ? { expected_grouping_revision: grouping.revision, detail_sources: details.map(item => item.source === "new" ? null : item.source) } : {};
+    const key = JSON.stringify([groups, values]);
+    if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
+    try { await onConfirm(groups, regrouping ? { ...values, operation_id: request.current.id } : {}); }
+    catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   };
-  return <Stack gap="md" className="batch-grouping">
-    <Box><Title order={2} size="h3">Group photos by Event</Title><Text size="sm" c="dimmed">Confirm which photos belong to each real-world occurrence before reviewing people.</Text></Box>
-    <Group align="flex-end">
-      <Button variant={mode === "one" ? "filled" : "light"} onClick={() => setMode("one")}>One Event</Button>
-      <Group gap="xs" align="flex-end"><Button variant={mode === "multiple" ? "filled" : "light"} disabled={maxCount < 2} title={maxCount < 2 ? "At least two photos with detected faces are needed" : undefined} onClick={() => setMode("multiple")}>Multiple Events</Button>
-        {mode === "multiple" && <NumberInput label="How many?" aria-label="Number of Events" min={2} max={maxCount} clampBehavior="strict" allowDecimal={false} allowNegative={false} w={95} value={encounterCount} onChange={(value) => setCount(Number(value) || 2)} />}</Group>
-      <Button variant="default" disabled={!canSuggest} title={canSuggest ? "Suggest Events from the uploaded folder structure" : "No distinct uploaded subfolders with detected faces are available for this batch"} onClick={() => {
+  return <Stack gap="sm" className="batch-grouping">
+    <Box><Title order={2} size="h3">{readOnly ? "View grouping" : "Group photos by Event"}</Title><Text size="sm" c="dimmed">{readOnly ? grouping.reason : "Confirm which photos belong to each real-world occurrence before reviewing people."}</Text></Box>
+    {!readOnly && <Group align="flex-end">
+      <Button size="sm" disabled={busy} variant={mode === "one" ? "filled" : "light"} onClick={() => setMode("one")}>One Event</Button>
+      <Group gap="xs" align="center"><Button size="sm" variant={mode === "multiple" ? "filled" : "light"} disabled={busy || maxCount < 2} title={maxCount < 2 ? "At least two photos with detected faces are needed" : undefined} onClick={() => setMode("multiple")}>Multiple Events</Button>
+        {mode === "multiple" && <NumberInput label="How many?" className="grouping-count" size="sm" disabled={busy} aria-label="Number of Events" min={2} max={maxCount} clampBehavior="strict" allowDecimal={false} allowNegative={false} value={encounterCount} onChange={(value) => setCount(Number(value) || 2)} />}</Group>
+      <Button size="sm" variant="default" disabled={busy || !canSuggest} title={canSuggest ? "Suggest Events from the uploaded folder structure" : "No distinct uploaded subfolders with detected faces are available for this batch"} onClick={() => {
         const folderNumbers = new Map(folders.map((folder, index) => [folder, index + 1]));
         setCount(folders.length);
         setAssignment(Object.fromEntries(usable.map((item) => [item.media_id, folderNumbers.get(groupingFolder(item))])));
         setMode("multiple");
       }}>Suggest grouping</Button>
-    </Group>
-    {!canSuggest && <Text size="xs" c="dimmed">Suggestions need distinct uploaded subfolders. You can group these photos manually.</Text>}
+    </Group>}
+    {!readOnly && !canSuggest && <Text size="xs" c="dimmed">Suggestions need distinct uploaded subfolders. You can group these photos manually.</Text>}
     {ordered.some((item) => item.finalized_encounter) && <Text size="sm" c="red">Photos already in a finalized Event are automatically excluded. The other photos can continue.</Text>}
     {usable.length === 0 && <Text size="sm" c="orange">No usable photos remain for a new Event.</Text>}
-    {mode === "multiple" && usable.length > 0 && <Group gap="xs">{buckets.map((bucket, index) => <Badge key={index} color={bucket.some((item) => item.face_count === undefined || item.face_count > 0) ? "teal" : "red"} variant="light">Event {index + 1}: {bucket.length} photo{bucket.length === 1 ? "" : "s"}</Badge>)}</Group>}
-    <Text size="sm" c="dimmed">{fileDateHint(usable.flatMap(mediaDays))}</Text>
+    {!readOnly && mode === "multiple" && usable.length > 0 && <div className="grouping-totals">{buckets.map((bucket, index) => <span key={index}><strong>Event {index + 1}</strong> {photoCountLabel(bucket.length)}</span>)}</div>}
     <div className="batch-allocation-list">
       {ordered.map((item, index) => {
         const name = item.fileHints?.[0]?.name || `Photo ${index + 1}`;
@@ -465,10 +511,10 @@ function EncounterGrouping({ media, onConfirm, onExclude }) {
             <span>{[groupingFolder(item), fileDateHint(mediaDays(item)), `${item.face_count} detected`].filter(Boolean).join(" · ")}</span>
             {item.finalized_encounter && <span>In finalized Event {item.finalized_encounter.occasion || item.finalized_encounter.observation_id} · {formatEventWhen(item.finalized_encounter.event_time || { date: item.finalized_encounter.observed_at })}</span>}
           </div>
-          {item.finalized_encounter ? <span>Already finalized — excluded</span> : item.excluded
+          {readOnly ? <span>{assignment[item.media_id] ? `Event ${assignment[item.media_id]}` : "Left out"}</span> : item.finalized_encounter ? <span>Already finalized — excluded</span> : item.excluded
             ? <Button size="compact-sm" variant="default" disabled={busy} onClick={() => togglePhoto(item, false)}>Restore photo</Button>
             : <>
-              {mode === "multiple" && <Select aria-label={`Event for ${name}`} allowDeselect={false}
+              {mode === "multiple" && <Select disabled={busy} aria-label={`Event for ${name}`} allowDeselect={false}
                 value={String(assigned.find(entry => entry.item === item).number)}
                 onChange={value => setAssignment(current => ({ ...current, [item.media_id]: Number(value) }))}
                 data={buckets.map((_, i) => ({ value: String(i + 1), label: `Event ${i + 1}` }))} />}
@@ -477,11 +523,28 @@ function EncounterGrouping({ media, onConfirm, onExclude }) {
         </div>;
       })}
     </div>
+    {regrouping && !readOnly && details.some(item => !item.exact) && <Stack gap="sm" className="grouping-details">
+      <Text fw={600}>Confirm Event details after regrouping</Text>
+      <Text size="sm" c="dimmed">Changed Events will return to Event details. Choose which entered details to retain. Each draft can supply details to one Event.</Text>
+      {details.filter(item => !item.exact).map(item => {
+        const index = details.indexOf(item);
+        return <Select disabled={busy} key={item.key || index} label={`Event ${index + 1} details`} placeholder="Choose the details to retain" allowDeselect={false}
+          value={item.source || null} onChange={value => setDetailChoices(current => ({ ...current, [item.key]: value }))}
+          data={[...item.candidates.map(review => ({ value: review.review_id, label: `From Event ${review.sequence_number + 1}${review.event_details?.event_occasion ? ` · ${review.event_details.event_occasion}` : ""}` })), { value: "new", label: "Enter new Event details" }]} />;
+      })}
+      {!validSources && <Text size="sm" c="red">Choose a distinct detail source for each Event.</Text>}
+      {removedDetails.map(review => <div key={review.review_id}><Text size="sm" c="orange">The entered details from Event {review.sequence_number + 1} will be removed when you confirm this grouping.</Text>
+        <details><summary>Review entered details</summary><dl>{Object.entries(review.event_details).map(([key, value]) => <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd>{Array.isArray(value) ? value.join(", ") : String(value)}</dd></div>)}</dl></details></div>)}
+    </Stack>}
     <Modal opened={Boolean(inspectPhoto)} onClose={() => setInspectPhoto(null)} title={inspectPhoto?.name} size="lg" centered>
       {inspectPhoto && <Image src={mediaUrl(inspectPhoto.item.media_path)} alt={inspectPhoto.name} fit="contain" mah="65dvh" />}
     </Modal>
-    {!validBuckets && usable.length > 0 && <Text size="sm" c="red">Each Event needs a photo with a detected face. Adjust the allocations or Event count.</Text>}
-    <Group justify="flex-end" className="batch-grouping-footer"><Text size="xs" c="dimmed">{usable.length} of {ordered.length} photos will be reviewed</Text><Button onClick={confirm} loading={busy} disabled={!usable.length || !validBuckets || (mode === "multiple" && encounterCount < 2)}>Confirm Event grouping</Button></Group>
+    {!readOnly && !validBuckets && usable.length > 0 && <Text size="sm" c="red">Each Event needs a photo with a detected face. Adjust the allocations or Event count.</Text>}
+    {error && <Text role="alert" size="sm" c="red">{error}</Text>}
+    <Group justify="flex-end" className="batch-grouping-footer"><Text size="xs" c="dimmed">{readOnly ? `${ordered.length} photographs` : `${usable.length} of ${ordered.length} photos will be reviewed`}</Text>
+      {onCancel && <Button variant="default" disabled={busy} onClick={onCancel}>{readOnly ? "Back to review" : "Cancel"}</Button>}
+      {error && onReload && <Button variant="default" disabled={busy} onClick={onReload}>Reload grouping</Button>}
+      {!readOnly && <Button onClick={confirm} loading={busy} disabled={!usable.length || !validBuckets || (regrouping && !validSources) || (mode === "multiple" && encounterCount < 2)}>Confirm Event grouping</Button>}</Group>
   </Stack>;
 }
 

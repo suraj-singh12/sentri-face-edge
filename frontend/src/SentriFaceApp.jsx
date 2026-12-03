@@ -308,7 +308,9 @@ function SentriFaceShell({ user, logout, changePassword }) {
             eventDraft={state.queueEventDraft}
             onEventChange={actions.updateQueueEvent}
             onEventConfirm={actions.confirmQueueEvent}
-            onPlanEncounters={guarded(actions.planQueueEncounters)}
+            onPlanEncounters={actions.planQueueEncounters}
+            grouping={state.queueGrouping}
+            onLoadGrouping={actions.loadQueueGrouping}
             onMediaExcluded={guarded(actions.setQueueMediaExcluded)}
             onCompleteIdentities={guarded(actions.completeQueueIdentities)}
             onDecideRelation={actions.decideQueueRelation}

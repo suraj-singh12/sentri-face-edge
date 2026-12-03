@@ -740,8 +740,14 @@ class IdentityStore(Protocol):
     def delete_init_faces(self, init_face_ids: list[str]) -> None:
         """Remove reviewed faces from an initialization/queue group."""
 
-    def update_init_face_groups(self, assignments: dict[str, str]) -> None:
+    def update_init_face_groups(self, assignments: dict[str, str], *, review_id=None, expected_review_revision=None, unplanned_session_id=None) -> None:
         """Move pending initialization/queue faces into review groups."""
+
+    def replan_init_session_encounters(
+        self, session_id: str, media_groups: list[list[str]], *, expected_grouping_revision: str,
+        operation_id: str, detail_sources: list[str | None], cluster_faces: Callable,
+    ) -> list[dict]:
+        """Atomically regroup eligible drafts using existing staged faces and vectors."""
 
     def add_init_face_person_exclusions(
         self,

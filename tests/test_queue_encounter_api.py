@@ -19,6 +19,35 @@ from tests.api_auth_helpers import bootstrap_admin_cookie, clear_required_passwo
 
 
 class QueueEncounterApiTest(unittest.TestCase):
+    def test_revision_checked_regrouping_contract_and_retry(self):
+        with self._attachment_server() as server:
+            server._test_admin_cookie = bootstrap_admin_cookie(server)
+            store = server.engine.store
+            session = store.create_init_session("/managed/regroup-api")
+            paths = [f"/managed/regroup-api-{index}.jpg" for index in range(2)]
+            store.save_init_session_media(session.session_id, paths)
+            vector = (1., *([0.] * (server.engine.config.embedding_dim - 1)))
+            store.save_init_faces([InitFace(
+                init_face_id=f"regroup-api-{index}", session_id=session.session_id, group_id="scan",
+                source_image=path, face=DetectedFace(FaceBox(0, 0, 20, 20, .9), .9),
+                vector=vector, quality=QualityReport(QualityStatus.GOOD, .9),
+            ) for index, path in enumerate(paths)])
+            ids = [item["media_id"] for item in store.list_init_session_media(session.session_id)]
+            server.engine.plan_init_session_encounters(session.session_id, [ids])
+            endpoint = f"/api/queue-encounters?session_id={session.session_id}"
+            status, queue = self._request(server, "GET", endpoint)
+            self.assertEqual(status, 200)
+            payload = {"session_id": session.session_id, "media_groups": [[item] for item in ids],
+                       "expected_grouping_revision": queue["grouping"]["revision"], "operation_id": "regroup-api", "detail_sources": [None, None]}
+            plan = "/api/queue-encounters-plan"
+            self.assertEqual(self._request(server, "POST", plan, {**payload, "operation_id": ""})[0], 400)
+            self.assertEqual(self._request(server, "POST", plan, {**payload, "detail_sources": [[]]})[0], 400)
+            status, result = self._request(server, "POST", plan, payload)
+            self.assertEqual(status, 200)
+            self.assertEqual(len(result["reviews"]), 2)
+            self.assertEqual(self._request(server, "POST", plan, payload), (status, result))
+            self.assertEqual(self._request(server, "POST", plan, {**payload, "operation_id": "stale-api"})[0], 400)
+
     def test_draft_endpoints_commit_only_after_relations(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             server = create_server(port=0, data_dir=Path(temp) / "data", runtime="dev", debug=False)

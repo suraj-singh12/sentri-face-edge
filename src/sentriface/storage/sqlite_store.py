@@ -2278,6 +2278,140 @@ class SQLiteIdentityStore:
         with self._connect() as conn:
             return _list_init_session_encounter_reviews(conn, session_id)
 
+    @staticmethod
+    def _init_session_grouping_state(conn, session_id, reviews, media):
+        session = conn.execute("SELECT * FROM init_sessions WHERE session_id = ?", (session_id,)).fetchone()
+        reason = ""
+        if session["target_observation_id"] or any(review["target_observation_id"] for review in reviews):
+            reason = "These photographs belong to an Attach Media draft."
+        elif session["status"] == "closed" or any(review["status"] != "IN_PROGRESS" or review["observation_id"] for review in reviews):
+            reason = "Grouping is read-only because an Event in this batch has been finalized or closed."
+        elif any(face["decision"] is not None for review in reviews for face in review["faces"]) or conn.execute(
+            "SELECT 1 FROM photo_review_faces f JOIN photo_reviews r ON r.review_id=f.review_id "
+            "WHERE r.session_id=? AND f.decision IS NOT NULL", (session_id,),
+        ).fetchone() or conn.execute(
+            "SELECT 1 FROM encounter_relation_decisions d JOIN photo_reviews r ON r.review_id=d.review_id "
+            "WHERE r.session_id=?", (session_id,),
+        ).fetchone() or conn.execute(
+            "SELECT 1 FROM person_operations WHERE operation_id=?", (f"grouping-locked:{session_id}",),
+        ).fetchone() or conn.execute(
+            "SELECT 1 FROM init_face_person_exclusions WHERE session_id=?", (session_id,),
+        ).fetchone():
+            reason = "Grouping is read-only because face review has started in this batch."
+        elif any(review["phase"] not in {"EVENT", "IDENTITIES", "WAITING"} for review in reviews):
+            reason = "Grouping is read-only because this batch has advanced beyond Event details."
+        elif conn.execute("SELECT 1 FROM init_groups WHERE session_id=? AND status != 'pending'", (session_id,)).fetchone():
+            reason = "Grouping is read-only because face review has started in this batch."
+        # Include the last regroup receipt to prevent an A → B → A revision replay.
+        receipt = conn.execute(
+            "SELECT MAX(rowid) FROM person_operations WHERE operation_type=?",
+            (f"regroup:{session_id}",),
+        ).fetchone()[0]
+        revision = hashlib.sha256(json.dumps({
+            "reviews": {review["review_id"]: review["revision"] for review in reviews},
+            "media": media, "receipt": receipt, "reason": reason,
+        }, sort_keys=True).encode()).hexdigest()
+        return {"editable": not reason, "reason": reason, "revision": revision}
+
+    def replan_init_session_encounters(
+        self, session_id, media_groups, *, expected_grouping_revision, operation_id,
+        detail_sources, cluster_faces,
+    ):
+        """Reconcile unfinished drafts and stored-vector groups in one write transaction."""
+        request_hash = hashlib.sha256(json.dumps(
+            [session_id, media_groups, expected_grouping_revision, detail_sources], sort_keys=True,
+        ).encode()).hexdigest()
+        operation_type = f"regroup:{session_id}"
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            previous = _existing_person_operation(conn, operation_id, operation_type)
+            if previous:
+                if previous["request_hash"] != request_hash:
+                    raise ValueError("This regrouping operation ID was already used for another request")
+                return _list_init_session_encounter_reviews(conn, session_id)
+            reviews = _list_init_session_encounter_reviews(conn, session_id)
+            if not reviews:
+                raise ValueError("Confirm the initial Event grouping first")
+            media = self._init_session_media(conn, session_id)
+            state = self._init_session_grouping_state(conn, session_id, reviews, media)
+            if not state["editable"]:
+                raise ValueError(state["reason"])
+            if not expected_grouping_revision or state["revision"] != expected_grouping_revision:
+                raise ValueError("This batch changed. Reload its grouping before confirming again.")
+            known = {item["media_id"]: item for item in media}
+            supplied = [item for group in media_groups for item in group]
+            if (not media_groups or any(not group for group in media_groups)
+                    or any(not isinstance(item, str) for item in supplied)
+                    or len(set(supplied)) != len(supplied) or not set(supplied).issubset(known)):
+                raise ValueError("Every selected media item must belong to exactly one Event")
+            if any(known[item]["finalized_encounter"] for item in supplied):
+                raise ValueError("A photograph already belongs to a finalized Event")
+            if (not isinstance(detail_sources, list) or len(detail_sources) != len(media_groups)
+                    or any(source is not None and not isinstance(source, str) for source in detail_sources)):
+                raise ValueError("Confirm the Event detail source for each allocation")
+            by_id = {review["review_id"]: review for review in reviews}
+            used = set()
+            planned = []
+            for group, source in zip(media_groups, detail_sources):
+                members = set(group)
+                exact = next((review for review in reviews if {item["media_id"] for item in review["media"]} == members), None)
+                if exact and source != exact["review_id"]:
+                    raise ValueError("An unchanged Event must retain its own draft and details")
+                original = by_id.get(source) if source else None
+                if source and (original is None or source in used or not members.intersection(item["media_id"] for item in original["media"])):
+                    raise ValueError("Event details must come from a distinct overlapping Event")
+                if original:
+                    used.add(source)
+                paths = [known[item]["media_path"] for item in group]
+                placeholders = ",".join("?" for _ in paths)
+                faces = [_init_face_from_row(row) for row in conn.execute(
+                    f"SELECT * FROM init_faces WHERE session_id=? AND source_image IN ({placeholders}) ORDER BY created_at, init_face_id",
+                    (session_id, *paths),
+                )]
+                if not faces:
+                    raise ValueError("Each Event needs at least one detected face")
+                planned.append((group, original, exact is not None, faces))
+            now = utc_now()
+            # Temporary sequence numbers permit exact drafts to follow their photographs.
+            conn.execute("UPDATE photo_reviews SET sequence_number=-sequence_number-1 WHERE session_id=?", (session_id,))
+            changed_ids = [review["review_id"] for review in reviews if not any(
+                exact and original["review_id"] == review["review_id"] for _, original, exact, _ in planned
+            )]
+            for review_id in changed_ids:
+                conn.execute("DELETE FROM photo_review_faces WHERE review_id=?", (review_id,))
+                conn.execute("DELETE FROM photo_review_media WHERE review_id=?", (review_id,))
+                conn.execute("DELETE FROM photo_reviews WHERE review_id=?", (review_id,))
+            for sequence, (group, original, exact, faces) in enumerate(planned):
+                # A changed draft gets a new ID so older decision/detail requests cannot address it.
+                review_id = original["review_id"] if exact else str(uuid.uuid4())
+                complete = bool(exact and original["event_details_complete"])
+                phase = ("IDENTITIES" if complete else "EVENT") if sequence == 0 else "WAITING"
+                if exact:
+                    conn.execute("UPDATE photo_reviews SET sequence_number=?, review_phase=?, event_details_complete=?, media_id=?, media_path=? WHERE review_id=?",
+                                 (sequence, phase, int(complete), group[0], known[group[0]]["media_path"], review_id))
+                else:
+                    conn.execute("INSERT INTO photo_reviews(review_id, media_id, media_path, source, status, created_at, session_id, sequence_number, review_phase, event_details) "
+                                 "VALUES (?, ?, ?, 'queue', 'IN_PROGRESS', ?, ?, ?, ?, ?)",
+                                 (review_id, group[0], known[group[0]]["media_path"], now, session_id, sequence, phase,
+                                  json.dumps(original["event_details"] if original else {})))
+                if exact:
+                    continue
+                for ordinal, media_id in enumerate(group):
+                    conn.execute("INSERT INTO photo_review_media VALUES (?, ?, ?, ?)", (review_id, media_id, known[media_id]["media_path"], ordinal))
+                for face in faces:
+                    conn.execute("INSERT INTO photo_review_faces(review_id, face_id, staged_face_type, staged_face_id, created_at, updated_at) "
+                                 "VALUES (?, ?, 'INIT_FACE', ?, ?, ?)", (review_id, face.init_face_id, face.init_face_id, now, now))
+                # Clustering consumes the original stored vectors. Namespacing keeps every group Event-local.
+                for face in cluster_faces(faces):
+                    group_id = f"event_{review_id}_{face.group_id}"
+                    conn.execute("UPDATE init_faces SET group_id=? WHERE init_face_id=?", (group_id, face.init_face_id))
+                    conn.execute("INSERT OR IGNORE INTO init_groups VALUES (?, ?, 'pending', ?)", (session_id, group_id, now))
+            conn.executemany("UPDATE init_session_media SET excluded=? WHERE session_id=? AND media_id=?",
+                             [(int(item not in supplied), session_id, item) for item in known])
+            result = _list_init_session_encounter_reviews(conn, session_id)
+            _record_person_operation(conn, operation_id, operation_type, {"request_hash": request_hash})
+            return result
+
     def get_encounter_review(self, review_id: str) -> dict:
         with self._connect() as conn:
             return _encounter_review_read(conn, review_id)
@@ -2302,7 +2436,7 @@ class SQLiteIdentityStore:
                 raise ValueError("Use Correct Event to change finalized Event details")
             previous = json.loads(review["event_details"] or "{}")
             if expected_review_revision is not None or (review["event_details_complete"] and event_details != previous):
-                self._editable_event_review(conn, review_id, session_id, expected_review_revision, "IDENTITIES")
+                self._editable_event_review(conn, review_id, session_id, expected_review_revision, review["review_phase"])
             context_fields = ("event_occasion", "place_seen", "date", "time", "end_time", "time_precision", "event_context")
             if review["event_details_complete"] and any(previous.get(k) != event_details.get(k) for k in context_fields):
                 conn.execute("UPDATE encounter_relation_decisions SET active=0 WHERE review_id=? AND observation_id IS NULL",
@@ -7649,7 +7783,8 @@ class SQLiteIdentityStore:
                     "source_path": session["source_path"],
                     "recovery_state": state,
                 }
-            queue = {"session_id": session_id, "media": media, "reviews": reviews, "attachment": attachment}
+            queue = {"session_id": session_id, "media": media, "reviews": reviews, "attachment": attachment,
+                     "grouping": self._init_session_grouping_state(conn, session_id, reviews, media)}
             return queue, session["source_path"]
 
     @staticmethod
@@ -7847,6 +7982,10 @@ class SQLiteIdentityStore:
 
     def mark_init_group_status(self, session_id: str, group_id: str, status: str) -> None:
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if status != "pending" and conn.execute("SELECT 1 FROM photo_reviews WHERE session_id=?", (session_id,)).fetchone():
+                conn.execute("INSERT OR IGNORE INTO person_operations(operation_id, operation_type, result, created_at) VALUES (?, 'grouping-lock', '{}', ?)",
+                             (f"grouping-locked:{session_id}", utc_now()))
             conn.execute(
                 """
                 INSERT INTO init_groups(session_id, group_id, status, updated_at)
@@ -8015,13 +8154,26 @@ class SQLiteIdentityStore:
         with self._connect() as conn:
             conn.executemany("DELETE FROM init_faces WHERE init_face_id = ?", [(face_id,) for face_id in init_face_ids])
 
-    def update_init_face_groups(self, assignments: dict[str, str]) -> None:
+    def update_init_face_groups(self, assignments: dict[str, str], *, review_id=None, expected_review_revision=None, unplanned_session_id=None) -> None:
         if not assignments:
             return
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if unplanned_session_id and conn.execute("SELECT 1 FROM photo_reviews WHERE session_id=?", (unplanned_session_id,)).fetchone():
+                return
+            if review_id:
+                row = conn.execute("SELECT 1 FROM photo_reviews WHERE review_id=?", (review_id,)).fetchone()
+                if row is None or _encounter_review_read(conn, review_id)["revision"] != expected_review_revision:
+                    return
             conn.executemany(
                 "UPDATE init_faces SET group_id = ? WHERE init_face_id = ?",
                 [(group_id, face_id) for face_id, group_id in assignments.items()],
+            )
+            conn.executemany(
+                "INSERT INTO init_groups(session_id, group_id, status, updated_at) "
+                "SELECT session_id, ?, 'pending', ? FROM init_faces WHERE init_face_id=? "
+                "ON CONFLICT(session_id, group_id) DO UPDATE SET status='pending', updated_at=excluded.updated_at",
+                [(group_id, utc_now(), face_id) for face_id, group_id in assignments.items()],
             )
 
     def add_init_face_person_exclusions(

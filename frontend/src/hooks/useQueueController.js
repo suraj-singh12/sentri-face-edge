@@ -41,6 +41,7 @@ export function useQueueController({
   const [queueEncounterMedia, setQueueEncounterMedia] = useState([]);
   const [queueAttachment, setQueueAttachment] = useState(null);
   const [queueEncounterReviews, setQueueEncounterReviews] = useState([]);
+  const [queueGrouping, setQueueGrouping] = useState(null);
   useEffect(() => {
     void refreshQueueCount();
     return () => { ++countGeneration.current; };
@@ -93,6 +94,7 @@ export function useQueueController({
     if (generation !== queueLoadGeneration.current || payload.session_id !== sessionId) return payload;
     setQueueEncounterMedia(payload.media || []);
     setQueueEncounterReviews(payload.reviews || []);
+    setQueueGrouping(payload.grouping || null);
     setQueueAttachment(payload.attachment ? { ...payload.attachment, session_id: payload.session_id } : null);
     return payload;
   }, [apiGet]);
@@ -513,7 +515,7 @@ export function useQueueController({
     if (activeEncounter && !activeEncounter.event_details_complete) {
       const { date } = currentDateTimeParts();
       setQueueEvent(null);
-      setQueueEventDraft((current) => current?.reviewId === activeEncounter.review_id ? current : { reviewId: activeEncounter.review_id, date, time: "", endTime: "", timePrecision: "unknown", placeSeen: "", eventOccasion: "", eventContext: "unknown", eventNotes: "", eventMentionedPersonIds: [] });
+      setQueueEventDraft((current) => current?.reviewId === activeEncounter.review_id ? current : { ...eventFromApi({ date, ...activeEncounter.event_details }), reviewId: activeEncounter.review_id });
     } else if (activeEncounter?.event_details_complete) {
       setQueueEvent({ ...eventFromApi(activeEncounter.event_details), reviewId: activeEncounter.review_id });
       setQueueEventDraft(null);
@@ -690,8 +692,8 @@ export function useQueueController({
     if (!values || !activeEncounter) return;
     const details = eventToApi(values);
     const payload = await apiPost("/api/queue-encounter-event", {
-      review_id: snapshot?.review_id || activeEncounter.review_id, expected_review_revision: snapshot?.revision,
-      session_id: snapshot?.session_id, event_details: details,
+      review_id: snapshot?.review_id || activeEncounter.review_id, expected_review_revision: snapshot?.revision || activeEncounter.revision,
+      session_id: snapshot?.session_id || activeEncounter.session_id, event_details: details,
     });
     if (queueSessionIdRef.current !== payload.review.session_id) return;
     setQueueEncounterReviews((current) => current.map((review) => review.review_id === payload.review.review_id ? payload.review : review));
@@ -1076,6 +1078,7 @@ export function useQueueController({
         ...item, fileHints: hintsBySession[queueSessionId]?.get(item.media_path) || [],
       })),
       queueEncounterReviews,
+      queueGrouping,
       queueAttachment,
       queueActiveEncounter: activeEncounter,
       queueVisibleGroups: visibleQueueGroups,
@@ -1123,8 +1126,17 @@ export function useQueueController({
       cancelQueueAttachment: (attachment) => discardQueueSession(attachment.session_id, {
         dismissAttachment: attachment.recovery_state === "already_attached",
       }),
-      planQueueEncounters: async (mediaGroups) => {
-        const payload = await apiPost("/api/queue-encounters-plan", { session_id: queueSessionId, media_groups: mediaGroups });
+      planQueueEncounters: async (mediaGroups, regroup = {}) => {
+        const payload = await apiPost("/api/queue-encounters-plan", { session_id: queueSessionId, media_groups: mediaGroups, ...regroup });
+        if (queueSessionIdRef.current !== queueSessionId) return payload;
+        setQueueEvent(null);
+        if (regroup.detail_sources) setQueueEventDraft(current => {
+          const index = regroup.detail_sources.indexOf(current?.reviewId);
+          const review = payload.reviews[index];
+          const requested = mediaGroups[index];
+          const samePhotos = review && requested && review.media.length === requested.length && review.media.every(photo => requested.includes(photo.media_id));
+          return current && samePhotos && !review.event_details_complete ? { ...current, reviewId: review.review_id } : null;
+        });
         setQueueSelectedGroup(null);
         selectedGroupIdRef.current = "";
         setQueueSelectedGroupId("");
@@ -1132,6 +1144,7 @@ export function useQueueController({
         await loadQueueGroups(queueSessionId);
         return payload;
       },
+      loadQueueGrouping: () => loadQueueEncounters(queueSessionId),
       setQueueMediaExcluded: async (mediaId, excluded) => {
         const payload = await apiPost("/api/queue-media-selection", { session_id: queueSessionId, media_id: mediaId, excluded });
         setQueueEncounterMedia(payload.media || []);

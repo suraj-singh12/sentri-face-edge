@@ -830,6 +830,20 @@ class FaceEngine:
         self._regroup_pending_init_session(session_id)
         return self.store.list_init_session_encounter_reviews(session_id)
 
+    def replan_init_session_encounters(self, session_id, media_groups, **values):
+        with self._attachment_scan_lock:
+            if session_id in self._attachment_scans:
+                raise ValueError("Wait for the attachment scan to finish before reviewing photos.")
+            faces = [face for group in self.store.list_init_groups(session_id) for face in group.faces]
+            matches = self._matches_for_init_faces(faces)
+            return self.store.replan_init_session_encounters(
+                session_id, media_groups, **values,
+                cluster_faces=lambda members: _assign_groups(
+                    members, threshold=self.config.high_confidence,
+                    medium_threshold=self.config.medium_confidence, matches_by_face_id=matches,
+                ),
+            )
+
     def skip_encounter_identity_group(self, review_id: str, group_id: str) -> int:
         review = self.store.get_encounter_review(review_id)
         if review["status"] != "IN_PROGRESS" or review["phase"] != "IDENTITIES":
@@ -1969,9 +1983,6 @@ class FaceEngine:
         }
         with self.metrics.timer("db_update_init_face_groups_ms"):
             self.store.update_init_face_groups(assignments)
-        for group_id in set(assignments.values()):
-            with self.metrics.timer("db_mark_init_group_ms"):
-                self.store.mark_init_group_status(session_id, group_id, "pending")
 
     def _regroup_pending_init_session(self, session_id: str) -> None:
         reviews = self.store.list_init_session_encounter_reviews(session_id)
@@ -2015,10 +2026,9 @@ class FaceEngine:
             for face in regrouped
         }
         with self.metrics.timer("db_update_init_face_groups_ms"):
-            self.store.update_init_face_groups(assignments)
-        for group_id in set(assignments.values()):
-            with self.metrics.timer("db_mark_init_group_ms"):
-                self.store.mark_init_group_status(session_id, group_id, "pending")
+            self.store.update_init_face_groups(assignments, review_id=active["review_id"] if active else None,
+                                               expected_review_revision=active["revision"] if active else None,
+                                               unplanned_session_id=None if active else session_id)
 
     def _matches_for_init_faces(self, faces: list[InitFace]) -> dict[str, list[PersonMatch]]:
         session = self.store.get_init_session(faces[0].session_id) if faces else None

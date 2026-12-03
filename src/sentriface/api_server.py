@@ -2915,9 +2915,15 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 groups = payload.get("media_groups")
                 if not isinstance(groups, list) or any(not isinstance(group, list) for group in groups):
                     raise ValueError("media_groups must be a list of media ID lists")
-                self._json({"reviews": self.server.engine.plan_init_session_encounters(
-                    _required(payload, "session_id"), groups,
-                )})
+                if "expected_grouping_revision" in payload:
+                    reviews = self.server.engine.replan_init_session_encounters(
+                        _required(payload, "session_id"), groups,
+                        expected_grouping_revision=payload.get("expected_grouping_revision"),
+                        operation_id=_required(payload, "operation_id"), detail_sources=payload.get("detail_sources"),
+                    )
+                else:
+                    reviews = self.server.engine.plan_init_session_encounters(_required(payload, "session_id"), groups)
+                self._json({"reviews": reviews})
                 return
             if parsed.path == "/api/queue-encounter-event":
                 self._json({"review": self.server.engine.save_encounter_review_event(
