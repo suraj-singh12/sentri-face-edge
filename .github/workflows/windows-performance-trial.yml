@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   windows-pytest-trial:
-    if: github.repository == 'suraj-singh12/sentri-face-edge'
+    if: github.repository == 'suraj-singh12/sentri-face-edge' && !contains(github.event.head_commit.message, '[compiler-only]')
     runs-on: windows-latest
     timeout-minutes: 55
     steps:
