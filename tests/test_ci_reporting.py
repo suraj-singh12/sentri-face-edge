@@ -151,7 +151,7 @@ def test_workflow_preserves_checks_and_publication_allowlist():
     assert text.count('retention-days: 7') == 4
     assert text.count('python-version: "3.12"') == 3
     assert 'os: [ubuntu-latest, macos-latest, windows-latest]' in text
-    assert 'exit $LASTEXITCODE' in text
+    assert '.github/actions/windows-acceptance' in text
     assert 'dist/windows-x64/2.0.0/*' not in text
     assert text.count('qa-fixtures/ci-public/report.json') == 3
     assert text.count('qa-fixtures/ci-public/summary.md') == 3

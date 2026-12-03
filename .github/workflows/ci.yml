@@ -4,20 +4,22 @@ name: CI and Windows packaging
 # integration branches; feature/bug-fix/docs branches run through PRs only.
 # All jobs are read-only except artifact upload. No workflow merges or pushes code.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 on:
   push:
     branches:
       - main
-      - release-v2.0.0-hardening
+      - 'release-*'
       - v2-hardening-followups
   pull_request:
     branches:
       - main
-      - release-v2.0.0-hardening
+      - 'release-*'
       - v2-hardening-followups
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -137,53 +139,61 @@ jobs:
           SENTRIFACE_BROWSER_SMOKE: "1"
         run: python -m pytest -q tests/test_browser_smoke.py tests/test_browser_operator_flows.py
 
+  packaging-scope:
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Identify required Windows acceptance
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          TARGET_REF: ${{ github.base_ref && format('refs/heads/{0}', github.base_ref) || github.event.merge_group.base_ref || github.ref }}
+        run: python scripts/ci_packaging_scope.py --base "$BASE_SHA" --target "$TARGET_REF"
+
   windows-package:
+    needs: packaging-scope
+    # Keep the required release check's context and execute it even when scope
+    # detection fails. A cancelled workflow cannot supply acceptance evidence.
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.mode != 'none') }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         id: checkout
-      - uses: actions/setup-python@v5
-        id: python-toolchain
         with:
-          python-version: "3.12"
-          cache: pip
-      - uses: actions/setup-node@v4
-        id: node-toolchain
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - id: install
-        run: python scripts/ci_report.py run install -- python -m pip install ".[test,release]"
-      - name: Install Inno Setup 7 x64
-        id: inno
-        run: python scripts/ci_report.py run inno -- winget install --id JRSoftware.InnoSetup.7 -e --source winget --silent --accept-package-agreements --accept-source-agreements --scope machine
-      - name: Build unsigned acceptance installer
+          persist-credentials: false
+      - uses: ./.github/actions/windows-acceptance
         id: package
-        shell: powershell
-        run: |
-          python scripts/ci_report.py run package -- powershell -NoProfile -File .\build_release.ps1
-          exit $LASTEXITCODE
-      - name: Inspect installed Commercial artifact
-        id: installed-artifact
-        shell: powershell
-        run: |
-          python scripts/ci_report.py run installed-artifact -- powershell -NoProfile -File .\scripts\inspect_installed_variant.ps1 -Variant Commercial -Installer ".\dist\windows-x64\2.0.0\SentriFaceEdge-2.0.0-Commercial-x64.exe" -InstallDir "$env:TEMP\sentriface-commercial-inspect" -ReportPath ".\qa-fixtures\installer-public\installed-inspection-commercial.json"
-          exit $LASTEXITCODE
-      - name: Verify installer publication inputs
-        id: installer-evidence
-        run: python scripts/prepare_ci_installer.py
+        with:
+          commit: ${{ github.sha }}
+          pr-head: ${{ github.event.pull_request.head.sha }}
+          base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          scope: ${{ needs.packaging-scope.result == 'success' && needs.packaging-scope.outputs.mode || 'dual' }}
       - name: Upload validated unsigned Windows candidate
         id: installer-upload
-        if: success() && steps.package.outcome == 'success' && steps.installer-evidence.outcome == 'success'
+        if: success() && steps.package.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: SentriFaceEdge-Windows-x64-Commercial-unsigned-engineering-candidate
+          name: SentriFaceEdge-Windows-x64-${{ steps.package.outputs.variants }}-unsigned-engineering-candidate
           path: |
-            qa-fixtures/installer-public/${{ steps.installer-evidence.outputs.installer }}
-            qa-fixtures/installer-public/${{ steps.installer-evidence.outputs.checksum }}
-            qa-fixtures/installer-public/manifest-commercial.json
-            qa-fixtures/installer-public/installed-inspection-commercial.json
+            qa-fixtures/installer-public/SentriFaceEdge-*-x64.exe
+            qa-fixtures/installer-public/SentriFaceEdge-*-x64.exe.sha256
+            qa-fixtures/installer-public/manifest-*.json
+            qa-fixtures/installer-public/installed-inspection-*.json
+            qa-fixtures/installer-public/packaging-acceptance.json
+            qa-fixtures/installer-public/installer-lifecycle-rehearsal.json
+            qa-fixtures/installer-public/*-comparison.json
+            dist/windows-x64/*/*.provenance.json
+            dist/windows-x64/*/artifact-inspection-*.json
+            dist/windows-x64/*/dependency-inventory.json
+            dist/windows-x64/*/packaged-runtime.json
           retention-days: 7
           if-no-files-found: error
       - name: Publish concise QA summary
