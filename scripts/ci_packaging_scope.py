@@ -16,6 +16,7 @@ DUAL_PREFIXES = (
     "src/sentriface/licensing/",
 )
 DUAL_FILES = {
+    ".gitattributes",
     ".github/workflows/ci.yml",
     ".github/workflows/pr-release-validation.yml",
     ".github/workflows/release-candidates.yml",
@@ -38,7 +39,10 @@ DUAL_FILES = {
     "src/sentriface/model_setup.py",
     "src/sentriface/release_self_test.py",
 }
+COMMERCIAL_PREFIXES = ("frontend/public/", "frontend/vite.config.")
 COMMERCIAL_FILES = {
+    "MANIFEST.in",
+    "frontend/index.html",
     "frontend/package-lock.json",
     "frontend/package.json",
     "pyproject.toml",
@@ -48,6 +52,7 @@ COMMERCIAL_FILES = {
     "scripts/windows_packaged_smoke.py",
     "scripts/write_dependency_inventory.py",
     "src/sentriface/_version.py",
+    "src/sentriface/offline_guard.py",
     "scripts/smoke_installed_package.py",
     "src/sentriface/os_network_policy.py",
     "src/sentriface/runtime_hardening.py",
@@ -64,7 +69,7 @@ def classify(paths: list[str], target: str) -> str:
         return "dual"
     if target == "refs/heads/main" or target.startswith("refs/heads/release-"):
         return "commercial"
-    if any(path in COMMERCIAL_FILES or path.startswith("frontend/vite.config.") for path in paths):
+    if any(path in COMMERCIAL_FILES or path.startswith(COMMERCIAL_PREFIXES) for path in paths):
         return "commercial"
     return "none"
 

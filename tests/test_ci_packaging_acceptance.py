@@ -26,6 +26,9 @@ scope = load_script("ci_packaging_scope")
     (["src/sentriface/engine.py"], "refs/heads/release-v2.0.0-hardening", "commercial"),
     ([], "refs/heads/main", "commercial"),
     (["frontend/package-lock.json"], "refs/heads/v2-hardening-followups", "commercial"),
+    (["frontend/index.html"], "refs/heads/v2-hardening-followups", "commercial"),
+    (["frontend/public/new-icon.png"], "refs/heads/v2-hardening-followups", "commercial"),
+    (["src/sentriface/offline_guard.py"], "refs/heads/v2-hardening-followups", "commercial"),
     (["installer/SentriFaceEdge.iss", "pyproject.toml"], "refs/heads/main", "dual"),
     (["scripts/rehearse_windows_installer_lifecycle.ps1"], "refs/heads/v2-hardening-followups", "dual"),
 ])
