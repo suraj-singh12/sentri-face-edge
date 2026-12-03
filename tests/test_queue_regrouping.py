@@ -190,24 +190,41 @@ class QueueRegroupingTest(unittest.TestCase):
         first = self.store.save_encounter_review_event(self.reviews[0]["review_id"], {"date": "2026-12-03"})
         revision = self.snapshot()["grouping"]["revision"]
         barrier = Barrier(2)
+
         def decide():
             barrier.wait()
             try:
                 self.store.set_photo_review_face_decision(first["review_id"], "face-0", "EXCLUDE")
-                return "decision"
-            except ValueError:
-                return "refused"
+            except KeyError as error:
+                self.assertEqual(error.args, (f"Unknown photo review: {first['review_id']}",))
+                return False
+            return True
+
         def regroup():
             barrier.wait()
             try:
                 self.regroup([self.ids], revision=revision)
-                return "grouping"
-            except ValueError:
-                return "refused"
+            except ValueError as error:
+                self.assertIn("face review has started", str(error))
+                return False
+            return True
+
         with ThreadPoolExecutor(max_workers=2) as pool:
-            futures = [pool.submit(decide), pool.submit(regroup)]
-            results = [future.result() for future in futures]
-        self.assertEqual(results.count("refused"), 1)
+            decision = pool.submit(decide)
+            regrouping = pool.submit(regroup)
+            decision_won = decision.result()
+            self.assertNotEqual(decision_won, regrouping.result())
+
+        reviews = self.snapshot()["reviews"]
+        if decision_won:
+            self.assertEqual(len(reviews), 2)
+            self.assertEqual(reviews[0]["review_id"], first["review_id"])
+            face = next(face for face in reviews[0]["faces"] if face["face_id"] == "face-0")
+            self.assertEqual(face["decision"], "EXCLUDE")
+        else:
+            self.assertEqual(len(reviews), 1)
+            self.assertNotEqual(reviews[0]["review_id"], first["review_id"])
+            self.assertTrue(all(face["decision"] is None for face in reviews[0]["faces"]))
 
     def test_delayed_suggestion_refresh_cannot_cross_new_event_boundaries(self):
         first = self.reviews[0]
