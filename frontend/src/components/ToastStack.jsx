@@ -7,11 +7,16 @@ import { EDGE, TOAST_Z_INDEX, clamp, placeToastStack, readSavedToastPosition, sa
 
 const DRAG_THRESHOLD = 4;
 const STACK_SELECTOR = ".sentriface-toast-stack[data-position='top-right']";
+const GROUPING_STAGE_SELECTOR = ".batch-stage:has(.batch-grouping)";
 
 const ToastPositionContext = createContext({ moved: false, reset: () => {} });
 
 function samePlacement(a, b) {
-  return Boolean(a) && ["left", "top", "width", "narrow", "dialog", "docked"].every((key) => a[key] === b[key]);
+  return Boolean(a) && ["left", "top", "width", "narrow", "dialog", "docked", "dragLocked"].every((key) => a[key] === b[key]);
+}
+
+function compactGroupingStage() {
+  return window.innerWidth < 1000 ? document.querySelector(GROUPING_STAGE_SELECTOR) : null;
 }
 
 function openDialogRects() {
@@ -60,6 +65,11 @@ export function ToastStack() {
   const frame = useRef(0);
   const dragRef = useRef(null);
   const placementRef = useRef(null);
+  const cancelDrag = useCallback(() => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setDrag(null);
+  }, []);
   useEffect(() => {
     placementRef.current = placement;
   }, [placement]);
@@ -71,17 +81,20 @@ export function ToastStack() {
       // Resample the live stack on DOM changes as well as pointer/focus transitions.
       const stack = document.querySelector(STACK_SELECTOR);
       setInteracting(Boolean(stack?.matches(":hover, :focus-within")));
+      const groupingStage = compactGroupingStage();
+      if (groupingStage) cancelDrag();
       const next = placeToastStack({
         viewport: { width: window.innerWidth, height: window.innerHeight },
-        saved,
+        saved: groupingStage ? null : saved,
         stackHeight: stackHeight(),
         dialogs: openDialogRects(),
       });
+      next.dragLocked = Boolean(groupingStage);
       const main = document.querySelector(".shell-main");
-      const canvas = main?.querySelector(".review-evidence, .photo-review-canvas, .batch-stage:has(.batch-grouping)");
+      const canvas = groupingStage || main?.querySelector(`.review-evidence, .photo-review-canvas, ${GROUPING_STAGE_SELECTOR}`);
       let reserved = "";
       let sideSpace = "";
-      if (canvas && !saved && !next.dialog) {
+      if (canvas && (groupingStage || !saved) && !next.dialog) {
         const area = canvas.getBoundingClientRect();
         if (area.top >= 0 && area.width > 0 && area.height > 0) {
           const height = stackHeight();
@@ -102,7 +115,7 @@ export function ToastStack() {
       }
       setPlacement((previous) => (samePlacement(previous, next) ? previous : next));
     });
-  }, [saved]);
+  }, [cancelDrag, saved]);
 
   useEffect(() => {
     measure();
@@ -111,20 +124,25 @@ export function ToastStack() {
     const resize = new ResizeObserver(measure);
     const stack = document.querySelector(STACK_SELECTOR);
     if (stack) resize.observe(stack);
+    const onWindowResize = () => {
+      if (compactGroupingStage()) cancelDrag();
+      measure();
+    };
     document.addEventListener("transitionend", measure);
-    window.addEventListener("resize", measure);
+    window.addEventListener("resize", onWindowResize);
     document.addEventListener("scroll", measure, true);
     return () => {
       observer.disconnect();
       resize.disconnect();
-      window.removeEventListener("resize", measure);
+      window.removeEventListener("resize", onWindowResize);
       document.removeEventListener("scroll", measure, true);
       document.removeEventListener("transitionend", measure);
       window.cancelAnimationFrame(frame.current);
     };
-  }, [measure]);
+  }, [cancelDrag, measure]);
 
   const reset = useCallback(() => {
+    if (compactGroupingStage()) return;
     saveToastPosition(null);
     setSaved(null);
   }, []);
@@ -133,12 +151,16 @@ export function ToastStack() {
     const onPointerDown = (event) => {
       const current = placementRef.current;
       const toast = event.target.closest?.(`${STACK_SELECTOR} .mantine-Notification-root`);
-      if (!toast || event.button !== 0 || !current || current.dialog || event.target.closest("button, a, input, textarea, select")) return;
+      if (!toast || event.button !== 0 || !current || current.dialog || compactGroupingStage() || event.target.closest("button, a, input, textarea, select")) return;
       dragRef.current = { startX: event.clientX, startY: event.clientY, left: current.left, top: current.top, width: current.width, narrow: current.narrow, active: false };
     };
     const onPointerMove = (event) => {
       const state = dragRef.current;
       if (!state) return;
+      if (compactGroupingStage()) {
+        cancelDrag();
+        return;
+      }
       const dx = state.narrow ? 0 : event.clientX - state.startX;
       const dy = event.clientY - state.startY;
       if (!state.active && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
@@ -152,6 +174,10 @@ export function ToastStack() {
     };
     const onPointerUp = () => {
       const state = dragRef.current;
+      if (state && compactGroupingStage()) {
+        cancelDrag();
+        return;
+      }
       dragRef.current = null;
       if (!state?.active) return;
       const viewport = { width: window.innerWidth, height: window.innerHeight };
@@ -173,10 +199,11 @@ export function ToastStack() {
       document.removeEventListener("pointerup", onPointerUp);
       document.removeEventListener("pointercancel", onPointerUp);
     };
-  }, [saved]);
+  }, [cancelDrag, saved]);
 
-  const current = placement && drag ? { ...placement, ...drag } : placement;
-  const context = { moved: Boolean(saved) && !placement?.dialog, paused: interacting || Boolean(placement?.dialog), reset };
+  const dragging = drag && !placement?.dragLocked;
+  const current = placement && dragging ? { ...placement, ...drag } : placement;
+  const context = { moved: Boolean(saved) && !placement?.dialog && !placement?.dragLocked, paused: interacting || Boolean(placement?.dialog), reset };
   return (
     <ToastPositionContext.Provider value={context}>
       <Notifications
@@ -190,7 +217,8 @@ export function ToastStack() {
         onBlurCapture={measure}
         allowDragDismiss={false}
         className="sentriface-toast-stack"
-        data-dragging={drag ? "true" : undefined}
+        data-dragging={dragging ? "true" : undefined}
+        data-drag-locked={placement?.dragLocked || undefined}
         data-review-dock={current?.docked || undefined}
         style={current ? { top: current.top, left: current.left, right: "auto", width: current.width, maxWidth: current.width } : undefined}
       />

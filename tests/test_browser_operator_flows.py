@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from test_browser_smoke import PASSWORD, _edit_staged_face, _field, _image, _location, _revisit_event, _shot, _sign_up, _watch_for_window_block, expect, served_app
+from test_browser_smoke import PASSWORD, TOAST, TOAST_KEY, _clear_toasts, _edit_staged_face, _field, _image, _location, _revisit_event, _shot, _sign_up, _watch_for_window_block, expect, served_app
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("SENTRIFACE_BROWSER_SMOKE"),
@@ -1020,6 +1020,146 @@ def test_regroup_cancel_retry_reload_and_read_only_after_decision(app, multi_fac
     expect(page.get_by_role("button", name="Confirm Event grouping")).to_have_count(0)
     expect(page.get_by_role("combobox", name="Event for photo-0.png")).to_have_count(0)
     page.get_by_role("button", name="Back to review").click()
+
+
+def _assert_notification_clear(target, scroll=False):
+    if scroll:
+        target.evaluate("element => element.scrollIntoView({block: 'center'})")
+    expect(target).to_be_in_viewport(ratio=1)
+    assert target.evaluate("""element => {
+        const rect = element.getBoundingClientRect();
+        return [.12, .5, .88].every(x => [.25, .5, .75].every(y =>
+            element.contains(document.elementFromPoint(rect.x + x * rect.width, rect.y + y * rect.height))));
+    }"""), target
+
+
+@pytest.mark.parametrize("height, theme", [(700, "light"), (700, "dark"), (760, "light"), (760, "dark")])
+@pytest.mark.parametrize("position", ["heading", "footer"])
+def test_compact_grouping_docks_saved_notifications(app, multi_face, height, theme, position):
+    page = app.page()
+    _sign_up(page)
+    preferred = {"x": 0, "y": 0.265} if position == "heading" else {"x": 1, "y": 0.99}
+    page.evaluate("([key, value]) => localStorage.setItem(key, JSON.stringify(value))", [TOAST_KEY, preferred])
+    page.reload()
+    page.set_viewport_size({"width": 800, "height": height})
+    _tab(page, "Review photos")
+    theme_switch = page.get_by_role("button", name=f"Switch to {theme} mode")
+    if theme_switch.count():
+        theme_switch.click()
+    expect(page.locator("html")).to_have_attribute("data-mantine-color-scheme", theme)
+    filenames = ("lobby-1452.jpg", "carpark-east.jpg", "visitor-desk.jpg")
+    paths = [str(_wide_image(app.tmp / name, 1, 200 + index)) for index, name in enumerate(filenames)]
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(paths)
+    page.get_by_role("button", name="Multiple Events", exact=True).click()
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    form = page.get_by_role("region", name="Event details")
+    _event_details(page, form, "Morning briefing", "Studio")
+    page.get_by_role("button", name="Back to grouping", exact=True).click()
+    _clear_toasts(page)
+
+    stack = page.locator(".sentriface-toast-stack[data-position='top-right']")
+    notices = page.locator(TOAST)
+    refresh = notices.filter(has_text="App data refreshed")
+    reset = page.get_by_role("button", name="Move messages back to the top right")
+    steps = page.locator(".review-steps")
+    stage = page.locator(".batch-stage-content")
+    heading = page.get_by_role("heading", name="Group photos by Event", exact=True)
+    confirm = page.get_by_role("button", name="Confirm Event grouping")
+    cancel = page.get_by_role("button", name="Cancel", exact=True)
+
+    def assert_docked():
+        expect(stack).to_have_attribute("data-drag-locked", "true")
+        expect(stack).to_have_attribute("data-review-dock", "true")
+        expect(reset).to_have_count(0)
+        page.wait_for_function("""() => {
+            const stack = document.querySelector('.sentriface-toast-stack[data-position="top-right"]').getBoundingClientRect();
+            const steps = document.querySelector('.review-steps').getBoundingClientRect();
+            const content = document.querySelector('.batch-stage-content').getBoundingClientRect();
+            return stack.height > 0 && steps.bottom <= stack.top && stack.bottom <= content.top;
+        }""")
+        _assert_notification_clear(steps)
+        for button in (cancel, confirm):
+            _assert_notification_clear(button)
+            button.click(trial=True)
+        assert page.evaluate("(key) => JSON.parse(localStorage.getItem(key))", TOAST_KEY) == preferred
+
+    def assert_saved_restored():
+        expect(stack).not_to_have_attribute("data-drag-locked", "true")
+        expect(reset.first).to_be_visible()
+        page.wait_for_function("""saved => {
+            const rect = document.querySelector('.sentriface-toast-stack[data-position="top-right"]').getBoundingClientRect();
+            const edge = saved.x === 0 ? rect.left : innerWidth - rect.right;
+            const y = saved.y < .5 ? rect.top : rect.bottom;
+            return Math.abs(edge - 16) < 2 && Math.abs(y - saved.y * innerHeight) < 3;
+        }""", arg=preferred)
+
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    expect(refresh).to_be_visible()
+    assert_docked()
+    _assert_notification_clear(heading)
+    _assert_notification_clear(page.get_by_role("button", name="Multiple Events", exact=True))
+    for path in paths:
+        selector = page.get_by_role("combobox", name=f"Event for {Path(path).name}", exact=True)
+        _assert_notification_clear(selector, scroll=True)
+        selector.click(trial=True)
+    stage.evaluate("element => element.scrollTop = 0")
+
+    # Attempts to drag in the protected workspace leave its position and preference intact.
+    refresh.hover(position={"x": 52, "y": 24})
+    page.mouse.down()
+    page.mouse.move(740, height - 20, steps=6)
+    page.mouse.up()
+    page.evaluate("window.getSelection().removeAllRanges()")
+    assert_docked()
+    if position == "heading":
+        _shot(page, f"compact-regrouping-800x{height}-{theme}")
+
+    # A distinct backup notice plus Refresh exercises the shared scrollable stack.
+    page.get_by_role("button", name="Create backup now").click()
+    page.get_by_role("dialog", name="Create a backup?").get_by_role("button", name="Create backup").click()
+    expect(notices.filter(has_text=re.compile("backup created|Backup created"))).to_be_visible()
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    expect(notices).to_have_count(2)
+    page.mouse.move(26, height - 30)
+    assert_docked()
+    _assert_notification_clear(heading)
+    page.get_by_role("button", name="One Event", exact=True).click()
+    details = page.get_by_text("Confirm Event details after regrouping", exact=True)
+    source = page.get_by_role("combobox", name="Event 1 details", exact=True)
+    _assert_notification_clear(details, scroll=True)
+    _assert_notification_clear(source, scroll=True)
+    source.click(trial=True)
+    assert_docked()
+    if position == "footer":
+        _shot(page, f"compact-reconfirmation-800x{height}-{theme}")
+    for notice in notices.all():
+        close = notice.locator(".mantine-Notification-closeButton")
+        close.focus()
+        expect(close).to_be_focused()
+        _assert_notification_clear(close, scroll=True)
+
+    # Keep the stack in use across repeated resizes and cancel a drag on entering compact mode.
+    _clear_toasts(page)
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    expect(refresh).to_be_visible()
+    for _ in range(2):
+        page.set_viewport_size({"width": 1200, "height": 900})
+        assert_saved_restored()
+        refresh.hover(position={"x": 52, "y": 24})
+        page.mouse.down()
+        page.mouse.move(600, 400, steps=6)
+        expect(stack).to_have_attribute("data-dragging", "true")
+        page.set_viewport_size({"width": 800, "height": height})
+        expect(stack).not_to_have_attribute("data-dragging", "true")
+        page.mouse.move(730, 460)
+        page.mouse.up()
+        assert_docked()
+    cancel.click()
+    expect(heading).to_be_hidden()
+    assert_saved_restored()
+    page.get_by_role("button", name="Back to grouping", exact=True).click()
+    assert_docked()
 
 
 def test_stale_grouping_keeps_editor_and_supports_reload(app, multi_face):
