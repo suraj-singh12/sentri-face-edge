@@ -165,6 +165,7 @@ export function QueueView({
   const step = attaching ? 0 : activeEncounter ? (activeEncounter.event_details_complete ? 2 : 1) : 0;
   const [librarySession, setLibrarySession] = useState(null);
   const [editingEvent, setEditingEvent] = useState(null);
+  const [eventEditStarted, setEventEditStarted] = useState(false);
   const [groupingEditor, setGroupingEditor] = useState(null);
   const [loadingGrouping, setLoadingGrouping] = useState(false);
   const [groupingError, setGroupingError] = useState("");
@@ -247,10 +248,11 @@ export function QueueView({
       <section className={showLibrary ? "batch-library" : "batch-workspace"}>
         {!showLibrary && <div className="batch-nav">
           <Button size="compact-sm" variant="subtle" leftSection={<IconArrowLeft size={15} />}
-            disabled={processing || Boolean(queueFollowup) || revisiting} onClick={() => setLibrarySession(queueSessionId)}>Batches</Button>
+            disabled={processing || Boolean(queueFollowup) || revisiting} onClick={() => { setGroupingEditor(null); setLibrarySession(queueSessionId); }}>Batches</Button>
           {!attaching && faceReview && <Button size="compact-sm" variant="default" disabled={Boolean(queueFollowup)}
-            onClick={() => setEditingEvent(activeEncounter)}>Event details</Button>}
-          {!attaching && encounterReviews.length > 0 && !viewingGrouping && <Button size="compact-sm" variant="default" loading={loadingGrouping} disabled={Boolean(queueFollowup)}
+            onClick={() => { setEventEditStarted(false); setEditingEvent(activeEncounter); }}>Event details</Button>}
+          {!attaching && encounterReviews.length > 0 && !viewingGrouping && <Button size="compact-sm" variant="default" loading={loadingGrouping} disabled={Boolean(queueFollowup) || (revisiting && eventEditStarted)}
+            title={revisiting && eventEditStarted ? "Confirm or cancel your Event details edit first" : undefined}
             onClick={openGrouping}>
             {groupingEditable ? "Back to grouping" : "View grouping"}</Button>}
           {groupingError && <Text size="sm" c="red" role="alert">{groupingError}</Text>}
@@ -294,7 +296,7 @@ export function QueueView({
               <p>Confirm when and where these photos were taken.</p>
               <div className="batch-event-card"><span>Event {activeEncounter.sequence_number + 1} · {photoCountLabel(activeEncounter.media.length)}</span><div className="batch-event-photos">{activeEncounter.media.map(item => <img key={item.media_id} src={mediaUrl(item.media_path)} alt="Event photograph" />)}</div>
               {revisiting ? <DraftEventDetails snapshot={editingEvent} heading="" dateHint={fileDateHint(eventDays)} people={people}
-                onConfirm={onEventConfirm} onClose={() => setEditingEvent(null)} /> :
+                onConfirm={onEventConfirm} onEdit={() => setEventEditStarted(true)} onClose={() => setEditingEvent(null)} /> :
                 <EncounterDetailsModal inline heading="" opened values={eventDraft} dateHint={fileDateHint(eventDays)} people={people} onChange={onEventChange} onConfirm={onEventConfirm} onClose={onBack} />}</div>
             </div>
           ) : queueSelectedGroup ? (
@@ -454,6 +456,7 @@ function EncounterGrouping({ media, onConfirm, onExclude, initialReviews = [], g
   const ordered = media.map(item => ({ ...item, excluded: exclusions[item.media_id] ?? item.excluded }))
     .sort((left, right) => String(left.media_path).localeCompare(String(right.media_path)));
   const usable = ordered.filter((item) => !item.excluded && !item.finalized_encounter);
+  const fileDays = usable.flatMap(mediaDays);
   const faceMediaCount = usable.filter((item) => item.face_count === undefined || item.face_count > 0).length;
   const maxCount = Math.max(1, faceMediaCount);
   const encounterCount = Math.min(count, maxCount);
@@ -497,9 +500,11 @@ function EncounterGrouping({ media, onConfirm, onExclude, initialReviews = [], g
       }}>Suggest grouping</Button>
     </Group>}
     {!readOnly && !canSuggest && <Text size="xs" c="dimmed">Suggestions need distinct uploaded subfolders. You can group these photos manually.</Text>}
-    {ordered.some((item) => item.finalized_encounter) && <Text size="sm" c="red">Photos already in a finalized Event are automatically excluded. The other photos can continue.</Text>}
-    {usable.length === 0 && <Text size="sm" c="orange">No usable photos remain for a new Event.</Text>}
-    {!readOnly && mode === "multiple" && usable.length > 0 && <div className="grouping-totals">{buckets.map((bucket, index) => <span key={index}><strong>Event {index + 1}</strong> {photoCountLabel(bucket.length)}</span>)}</div>}
+    {!readOnly && usable.length > 0 && (new Set(fileDays).size > 1 || fileDays.every(day => !day)) &&
+      <Text size="sm" c="dimmed">{fileDateHint(fileDays)}</Text>}
+    {!readOnly && ordered.some((item) => item.finalized_encounter) && <Text size="sm" c="red">Photos already in a finalized Event are automatically excluded. The other photos can continue.</Text>}
+    {!readOnly && usable.length === 0 && <Text size="sm" c="orange">No usable photos remain for a new Event.</Text>}
+    {!readOnly && mode === "multiple" && usable.length > 0 && <div className="grouping-totals">{buckets.map((bucket, index) => <span key={index}><strong>Event {index + 1}:</strong> {photoCountLabel(bucket.length)}</span>)}</div>}
     <div className="batch-allocation-list">
       {ordered.map((item, index) => {
         const name = item.fileHints?.[0]?.name || `Photo ${index + 1}`;

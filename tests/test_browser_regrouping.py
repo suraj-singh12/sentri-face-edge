@@ -25,12 +25,14 @@ def test_regroup_cancel_retry_reload_and_read_only_after_decision(app, multi_fac
     session = _api(page, "/api/queue-sessions")["body"]["sessions"][0]["session_id"]
     read = lambda: _api(page, f"/api/queue-encounters?session_id={session}")["body"]
     before = read()
+    _field(form, "Event / occasion").fill("Unconfirmed briefing")
     requests = []
     page.on("request", lambda request: requests.append((request.url, request.post_data)) if request.method == "POST" else None)
     page.get_by_role("button", name="Back to grouping", exact=True).click()
     page.get_by_role("button", name="Leave photo 1 out of this Event", exact=True).click()
     page.get_by_role("button", name="Cancel", exact=True).click()
     assert read() == before
+    expect(_field(form, "Event / occasion")).to_have_value("Unconfirmed briefing")
     assert not any("queue-media-selection" in url or "queue-encounters-plan" in url for url, _ in requests)
     _event_details(page, form, "Morning briefing", "Studio")
     page.get_by_role("button", name="Back to grouping", exact=True).click()
@@ -96,3 +98,34 @@ def test_stale_grouping_keeps_editor_and_supports_reload(app, multi_face):
     page.get_by_role("button", name="Reload grouping").click()
     expect(page.get_by_role("heading", name="Group photos by Event", exact=True)).to_be_hidden()
     assert len(app.server.engine.store.list_init_session_encounter_reviews(session)) == 1
+
+
+def test_unconfirmed_details_follow_only_the_chosen_waiting_event_across_reload(app, multi_face):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files([
+        str(_wide_image(app.tmp / f"partial-{index}.png", 1, 80 + index)) for index in range(2)
+    ])
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    form = page.get_by_role("region", name="Event details")
+    _field(form, "Event / occasion").fill("Partial briefing")
+    page.get_by_role("button", name="Back to grouping", exact=True).click()
+    page.get_by_role("button", name="Multiple Events").click()
+    page.locator(".batch-allocation .mantine-Select-input").last.click()
+    page.get_by_role("option", name="Event 2", exact=True).click()
+    page.get_by_role("combobox", name="Event 1 details", exact=True).click()
+    page.get_by_role("option", name="Enter new Event details", exact=True).click()
+    expect(page.get_by_role("combobox", name="Event 2 details")).to_have_value("From Event 1 · Partial briefing")
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    expect(_field(form, "Event / occasion")).to_have_value("")
+    session = _api(page, "/api/queue-sessions")["body"]["sessions"][0]["session_id"]
+    first, second = app.server.engine.store.list_init_session_encounter_reviews(session)
+    assert not first["event_details_complete"] and not second["event_details_complete"]
+    app.server.engine.store.cancel_photo_review(first["review_id"])
+    page.reload()
+    _tab(page, "Review photos")
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    expect(_field(form, "Event / occasion")).to_have_value("Partial briefing")

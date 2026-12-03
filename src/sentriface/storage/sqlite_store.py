@@ -2309,7 +2309,7 @@ class SQLiteIdentityStore:
         ).fetchone()[0]
         revision = hashlib.sha256(json.dumps({
             "reviews": {review["review_id"]: review["revision"] for review in reviews},
-            "media": media, "receipt": receipt, "reason": reason,
+            "media": media, "receipt": receipt, "reason": reason, "quality_only": session["quality_only"],
         }, sort_keys=True).encode()).hexdigest()
         return {"editable": not reason, "reason": reason, "revision": revision}
 
@@ -2743,7 +2743,8 @@ class SQLiteIdentityStore:
                     (row["session_id"],),
                 ).fetchone()
                 if next_review is not None:
-                    conn.execute("UPDATE photo_reviews SET review_phase = 'EVENT' WHERE review_id = ?", (next_review["review_id"],))
+                    conn.execute("UPDATE photo_reviews SET review_phase = CASE WHEN event_details_complete THEN 'IDENTITIES' ELSE 'EVENT' END "
+                                 "WHERE review_id = ?", (next_review["review_id"],))
             if row["session_id"] is not None and conn.execute(
                 "SELECT 1 FROM photo_reviews WHERE session_id = ? AND status = 'IN_PROGRESS' LIMIT 1",
                 (row["session_id"],),
@@ -3177,7 +3178,8 @@ class SQLiteIdentityStore:
                     (review["session_id"],),
                 ).fetchone()
                 if next_review is not None:
-                    conn.execute("UPDATE photo_reviews SET review_phase = 'EVENT' WHERE review_id = ?", (next_review["review_id"],))
+                    conn.execute("UPDATE photo_reviews SET review_phase = CASE WHEN event_details_complete THEN 'IDENTITIES' ELSE 'EVENT' END "
+                                 "WHERE review_id = ?", (next_review["review_id"],))
                 else:
                     conn.execute("UPDATE init_sessions SET status = 'closed' WHERE session_id = ?", (review["session_id"],))
             result = {
@@ -7980,9 +7982,13 @@ class SQLiteIdentityStore:
             groups[group_id].faces.append(_init_face_from_row(row))
         return list(groups.values())
 
-    def mark_init_group_status(self, session_id: str, group_id: str, status: str) -> None:
+    def mark_init_group_status(self, session_id: str, group_id: str, status: str, *, review_id=None, expected_review_revision=None) -> None:
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            if review_id:
+                current = self._editable_event_review(conn, review_id, session_id, expected_review_revision, "IDENTITIES")
+                if not any(face["group_id"] == group_id and face["decision"] in (None, "SKIP") for face in current["faces"]):
+                    raise ValueError("This identity group is no longer pending")
             if status != "pending" and conn.execute("SELECT 1 FROM photo_reviews WHERE session_id=?", (session_id,)).fetchone():
                 conn.execute("INSERT OR IGNORE INTO person_operations(operation_id, operation_type, result, created_at) VALUES (?, 'grouping-lock', '{}', ?)",
                              (f"grouping-locked:{session_id}", utc_now()))

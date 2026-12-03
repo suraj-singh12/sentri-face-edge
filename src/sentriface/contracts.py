@@ -764,5 +764,5 @@ class IdentityStore(Protocol):
     ) -> dict[str, set[str]]:
         """Load suppressed person suggestions for queue faces."""
 
-    def mark_init_group_status(self, session_id: str, group_id: str, status: str) -> None:
+    def mark_init_group_status(self, session_id: str, group_id: str, status: str, *, review_id=None, expected_review_revision=None) -> None:
         """Mark an initialization group reviewed or rejected."""

@@ -7,7 +7,7 @@ import { eventFromApi } from "../eventDraft.js";
 import { activeMentionQuery, replaceMentionQuery } from "./RecognitionFollowupForm.jsx";
 import { requiredFieldErrors } from "../utils.js";
 
-export function DraftEventDetails({ snapshot, dateHint, people, onConfirm, onClose, heading }) {
+export function DraftEventDetails({ snapshot, dateHint, people, onConfirm, onClose, heading, onEdit }) {
   const [values, setValues] = useState(() => eventFromApi(snapshot.event_details));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +27,7 @@ export function DraftEventDetails({ snapshot, dateHint, people, onConfirm, onClo
   };
   return <EncounterDetailsModal inline opened heading={heading} values={values} people={people} dateHint={dateHint}
     busy={busy} error={error} onConfirm={submit} onClose={() => { if (!busy) onClose(); }}
-    onChange={(field, value) => setValues(current => ({ ...current, [field]: value }))} />;
+    onChange={(field, value) => { onEdit?.(); setValues(current => ({ ...current, [field]: value })); }} />;
 }
 
 export function encounterDetailsErrors(values, correction = false) {

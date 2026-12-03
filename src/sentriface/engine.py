@@ -852,7 +852,8 @@ class FaceEngine:
         group = self._get_init_group(review["session_id"], group_id)
         if group.status != "pending" or not any(face.init_face_id in unresolved_ids for face in group.faces):
             raise ValueError("This identity group is not pending")
-        self.store.mark_init_group_status(review["session_id"], group_id, "skipped")
+        self.store.mark_init_group_status(review["session_id"], group_id, "skipped", review_id=review_id,
+                                          expected_review_revision=review["revision"])
         return self.resume_deferred_encounter_groups(review_id)
 
     def resume_deferred_encounter_groups(self, review_id: str) -> int:

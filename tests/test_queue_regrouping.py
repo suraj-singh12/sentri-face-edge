@@ -68,6 +68,20 @@ class QueueRegroupingTest(unittest.TestCase):
                 self.regroup(groups, sources)
             self.assertEqual(self.snapshot(), before)
 
+    def test_unchanged_confirmed_event_resumes_at_faces_after_its_new_predecessor(self):
+        first, second = self.reviews
+        self.store.save_encounter_review_event(first["review_id"], {"date": "2026-12-03"})
+        self.regroup([self.ids[2:], self.ids[:2]], [second["review_id"], first["review_id"]])
+        self.store.save_encounter_review_event(second["review_id"], {"date": "2026-12-04"})
+        self.store.set_photo_review_face_decision(second["review_id"], "face-2", "ACCEPT_NEW_PERSON", new_person_name="Visitor")
+        self.store.set_photo_review_face_decision(second["review_id"], "face-3", "EXCLUDE")
+        self.store.complete_encounter_identity_review(second["review_id"])
+        self.store.complete_photo_review(second["review_id"], "finish-reordered")
+        resumed = self.store.get_encounter_review(first["review_id"])
+        self.assertEqual(resumed["phase"], "IDENTITIES")
+        self.assertEqual(resumed["event_details"], {"date": "2026-12-03"})
+        self.assertTrue(all(face["decision"] is None for face in resumed["faces"]))
+
     def test_reconciles_memberships_and_rejoins_vectors_inside_each_event(self):
         before_faces = [face for group in self.store.list_init_groups(self.session) for face in group.faces]
         before_media = self.store.list_init_session_media(self.session)
@@ -203,6 +217,9 @@ class QueueRegroupingTest(unittest.TestCase):
                                            review_id=first["review_id"], expected_review_revision=first["revision"])
         self.store.update_init_face_groups({"face-0": "before-planning", "face-1": "before-planning"},
                                           unplanned_session_id=self.session)
+        with self.assertRaisesRegex(ValueError, "active Event review"):
+            self.store.mark_init_group_status(self.session, first["faces"][0]["group_id"], "skipped",
+                                              review_id=first["review_id"], expected_review_revision=first["revision"])
         self.assertEqual(self.snapshot(), before)
 
     def test_engine_uses_stored_vectors_without_inference(self):
