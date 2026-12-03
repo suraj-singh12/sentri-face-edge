@@ -1074,3 +1074,32 @@ def test_unconfirmed_details_follow_only_the_chosen_waiting_event_across_reload(
     _tab(page, "Review photos")
     page.get_by_role("button", name="Review", exact=True).first.click()
     expect(_field(form, "Event / occasion")).to_have_value("Partial briefing")
+
+
+def test_second_regroup_keeps_confirmed_details_over_superseded_partial_form(app, multi_face):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files([
+        str(_wide_image(app.tmp / f"revision-{index}.png", 1, 210 + index)) for index in range(2)
+    ])
+    confirm = page.get_by_role("button", name="Confirm Event grouping")
+    open_review = page.get_by_role("button", name="Review", exact=True).first
+    regroup = page.get_by_role("button", name="Back to grouping", exact=True)
+    form = page.get_by_role("region", name="Event details")
+    confirm.click()
+    open_review.click()
+    _field(form, "Event / occasion").fill("Early draft")
+    regroup.click()
+    page.get_by_role("button", name="Multiple Events").click()
+    page.locator(".batch-allocation .mantine-Select-input").last.click()
+    page.get_by_role("option", name="Event 2", exact=True).click()
+    confirm.click()
+    open_review.click()
+    expect(_field(form, "Event / occasion")).to_have_value("Early draft")
+    _event_details(page, form, "Confirmed title", "Reception")
+    regroup.click()
+    page.get_by_role("button", name="One Event", exact=True).click()
+    confirm.click()
+    open_review.click()
+    expect(_field(form, "Event / occasion")).to_have_value("Confirmed title")

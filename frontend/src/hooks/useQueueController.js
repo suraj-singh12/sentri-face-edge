@@ -1134,8 +1134,12 @@ export function useQueueController({
         if (queueSessionIdRef.current !== queueSessionId) return payload;
         setQueueEvent(null);
         if (regroup.detail_sources) {
-          const prior = { ...regroupedDrafts[queueSessionId] };
-          if (queueEventDraft?.edited) prior[queueEventDraft.reviewId] = queueEventDraft;
+          const prior = {};
+          for (const source of queueEncounterReviews) {
+            if (source.event_details_complete) continue;
+            const draft = queueEventDraft?.reviewId === source.review_id ? queueEventDraft : regroupedDrafts[queueSessionId]?.[source.review_id];
+            if (draft?.edited) prior[source.review_id] = draft;
+          }
           const retained = {};
           payload.reviews.forEach((review, index) => {
             const draft = prior[regroup.detail_sources[index]];
