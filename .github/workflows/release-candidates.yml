@@ -3,8 +3,12 @@ name: release-candidates
 on:
   workflow_dispatch:
     inputs:
+      candidate_sha:
+        description: Full commit SHA of the selected ref to package
+        required: true
+        type: string
       variants:
-        description: Installer variants to build
+        description: Both includes full installer lifecycle rehearsal
         required: true
         default: Both
         type: choice
@@ -21,64 +25,37 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-          cache: pip
-      - uses: actions/setup-node@v4
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/windows-acceptance
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Cache approved research model archives
-        uses: actions/cache@v4
-        with:
-          path: .model-cache
-          key: sentriface-research-models-v1
-      - run: python -m pip install ".[test,release]"
-      - name: Install Inno Setup 7 x64
-        run: winget install --id JRSoftware.InnoSetup.7 -e --source winget --silent --accept-package-agreements --accept-source-agreements --scope machine
-      - name: Build installer variants
-        shell: powershell
-        run: |
-          powershell -NoProfile -File .\build_release.ps1 -InstallerVariants ${{ inputs.variants }}
-          exit $LASTEXITCODE
-      - name: Verify Commercial installer publication inputs
-        if: inputs.variants != 'Research'
-        run: python scripts/prepare_ci_installer.py
-        env:
-          SENTRIFACE_CI_VARIANT: Commercial
-      - name: Verify Research installer publication inputs
-        if: inputs.variants != 'Commercial'
-        run: python scripts/prepare_ci_installer.py
-        env:
-          SENTRIFACE_CI_VARIANT: Research
-      - name: Inspect installed Commercial artifact
-        if: inputs.variants != 'Research'
-        shell: powershell
-        run: |
-          powershell -NoProfile -File .\scripts\inspect_installed_variant.ps1 -Variant Commercial -Installer ".\dist\windows-x64\2.0.0\SentriFaceEdge-2.0.0-Commercial-x64.exe" -InstallDir "$env:TEMP\sentriface-commercial-inspect" -ReportPath ".\dist\windows-x64\2.0.0\installed-inspection-commercial.json"
-          exit $LASTEXITCODE
-      - name: Inspect installed Research artifact
-        if: inputs.variants != 'Commercial'
-        shell: powershell
-        run: |
-          powershell -NoProfile -File .\scripts\inspect_installed_variant.ps1 -Variant Research -Installer ".\dist\windows-x64\2.0.0\SentriFaceEdge-2.0.0-Research-x64.exe" -InstallDir "$env:TEMP\sentriface-research-inspect" -ReportPath ".\dist\windows-x64\2.0.0\installed-inspection-research.json"
-          exit $LASTEXITCODE
+          commit: ${{ inputs.candidate_sha }}
+          scope: ${{ inputs.variants == 'Both' && 'dual' || inputs.variants == 'Commercial' && 'commercial' || 'research' }}
       - name: Upload unsigned release engineering candidates
-        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: SentriFaceEdge-2.0.0-${{ inputs.variants }}-unsigned-engineering-candidates
+          name: SentriFaceEdge-Windows-x64-${{ inputs.variants }}-unsigned-engineering-candidates
           path: |
-            dist/windows-x64/2.0.0/*.exe
-            dist/windows-x64/2.0.0/*.sha256
-            dist/windows-x64/2.0.0/*.provenance.json
-            dist/windows-x64/2.0.0/artifact-inspection-*.json
-            dist/windows-x64/2.0.0/installed-inspection-*.json
-            dist/windows-x64/2.0.0/dependency-inventory.json
-            dist/windows-x64/2.0.0/packaged-runtime.json
-            dist/windows-x64/2.0.0/checksums.sha256
-            dist/windows-x64/2.0.0/build.log
+            dist/windows-x64/*/SentriFaceEdge-*-x64.exe
+            dist/windows-x64/*/SentriFaceEdge-*-x64.exe.sha256
+            dist/windows-x64/*/*.provenance.json
+            dist/windows-x64/*/artifact-inspection-*.json
+            dist/windows-x64/*/installed-inspection-*.json
+            dist/windows-x64/*/dependency-inventory.json
+            dist/windows-x64/*/packaged-runtime.json
+            dist/windows-x64/*/checksums.sha256
+            dist/windows-x64/*/build.log
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload exact candidate acceptance evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-packaging-acceptance-evidence
+          path: |
+            qa-fixtures/installer-public/manifest-*.json
+            qa-fixtures/installer-public/packaging-acceptance.json
+            qa-fixtures/installer-public/*-comparison.json
+            qa-fixtures/installer-public/installer-lifecycle-rehearsal.json
           retention-days: 7
           if-no-files-found: error

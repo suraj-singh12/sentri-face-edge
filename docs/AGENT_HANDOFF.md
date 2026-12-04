@@ -10,6 +10,72 @@
 
 **Follow-up integration (2026-11-22):** a takeover audit of `release-v2.0.0-hardening` at `b457f0a` produced #35 (docs/setup sync), #36 (workflow and UI defects) and #37 (maintainability). By operator instruction, their issue branches start from and open PRs into `v2-hardening-followups`, where CI also runs. Baseline there: backend 959 passed / 56 skipped / 137 subtests; frontend 141 passed. Linux synthetic prerequisites are in [DEVELOPMENT_MODE](DEVELOPMENT_MODE.md#linux-synthetic-development).
 
+### CI and Windows acceptance
+
+Engineering CI runs on PRs, protected branch pushes and merge groups. It retains
+backend tests on Ubuntu, macOS and Windows, frontend tests and lint, the
+production build and generated-asset comparison, Ruff and Chromium workflows.
+The change-scope job compares the tested tree with the event's base. An unavailable
+comparison requires dual-variant acceptance.
+
+Scope follows the affected contract. Windows data-root selection, instance locks,
+installer shutdown and vault/data-preservation contracts require both variants
+and lifecycle rehearsal. CI execution/reporting helpers, workflow actions and
+release-acceptance fixtures receive the same scope. Dependency and distribution
+metadata, notices, native runtime inputs and frontend build configuration require
+Commercial acceptance.
+
+Data-authority, secure-storage and recovery modules receive dual scope because
+their helpers determine vault custody and preservation across installer transitions.
+For shared API and CLI modules, the classifier compares
+the protected definitions and module-level wiring in both committed trees.
+Server construction, listener admission, startup, shutdown, model initialization
+and HTTP host/origin/session admission are protected. An ordinary API handler or
+CLI presentation change retains engineering CI. Imports, constants and executable
+module wiring escalate conservatively. Missing files or unparseable comparison
+inputs require dual acceptance. Keep the protected symbol sets and their focused
+regression coverage aligned when extracting or adding bootstrap helpers.
+
+| Candidate | Windows acceptance |
+| --- | --- |
+| Ordinary integration revision | Packaging not requested. |
+| Packaging-sensitive revision | Automatic `windows-package` on the tested tree. Dependency, native runtime and frontend build inputs require Commercial. Installer, Research model and release acceptance contracts require both variants and the lifecycle rehearsal. |
+| PR, push or merge group targeting `main` or `release-*` | A real `windows-package` job. At least Commercial, with the same escalation for contract changes. |
+| Final ordinary M4–M7 milestone | Apply `packaging-acceptance` to build the exact PR head as Commercial. Reuse automatic evidence if it meets the identity and scope checks below. |
+| M8, release qualification, or installer lifecycle changes | Apply `release-validation` for the exact PR head when equivalent dual-scope evidence is unavailable. Both installers must contain the same application binary and pass installed inspection and lifecycle rehearsal. |
+
+Use one explicit label when needed. Labels follow new PR heads and superseded
+label-triggered builds are cancelled. A manually dispatched `release-candidates`
+workflow, where registered on the repository's default branch, accepts the full
+SHA of the selected ref. Choose **Both** for dual acceptance. A Research-only
+dispatch is an engineering build for diagnostics.
+
+Administrator confirmation of effective classic protection, repository and
+organization rulesets, required contexts and expected GitHub App, and merge-queue
+behavior is a rollout prerequisite for `v2-hardening-followups`, `main` and
+`release-*`. Retain the real `windows-package` requirement on protected release
+paths and verify that an active queue runs it for the merge-group candidate.
+The label-triggered route remains available for exact-head acceptance while
+manual dispatch awaits default-branch workflow registration.
+
+Accept only evidence from a successful package-producing job and its matching run
+attempt. Read `packaging-acceptance.json` and verify the expected SHA against
+`checkout_sha` and the full tree with `git rev-parse '<approved-sha>^{tree}'`.
+GitHub's PR merge-ref and merge-queue checkouts can differ from the PR head. If
+SHAs differ, require identical full tree IDs, the required variant scope and
+matching dependency locks, build inputs and environment policy. Verify the
+published installer hashes against their manifests and inspection results.
+Use the check's conclusion and the evidence together. A skipped, pending,
+cancelled, missing or stale result supplies no acceptance. A green GitHub merge
+box alone supplies no acceptance. Keep the run link, attempt, manifest and
+installer checksums with the milestone acceptance record.
+
+This evidence qualifies unsigned engineering artifacts. The signing, current
+installed lifecycle, previous-version upgrade and actual model evidence required
+for release remain in [P14 release acceptance](p14/P14_RELEASE_ACCEPTANCE.md).
+The Windows release script still runs its locked Python and frontend tests and
+builds the assets within the release job.
+
 Earlier dated sections below are historical checkpoints, not active instructions.
 
 ## Historical handoff — 2026-10-29 (superseded)
