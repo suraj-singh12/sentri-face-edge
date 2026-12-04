@@ -1288,9 +1288,9 @@ function PeopleGalleryView({
     if (viewer.keys) selectPhoto(record.key);
     setViewer({ ...viewer, key: record.key });
   };
-  const openViewer = (key, keys, trigger) => {
+  const openViewer = (key, trigger, { keys, original = false } = {}) => {
     viewerTrigger.current = trigger;
-    setViewer({ key, keys, original: false });
+    setViewer({ key, keys, original });
   };
   const closeViewer = () => {
     setViewer(null);
@@ -1431,7 +1431,9 @@ function PeopleGalleryView({
       </Alert>}
       <Group align="flex-start" wrap="nowrap" className="people-profile-hero">
         <ProfilePhoto path={representativePath} name={payload.person.name} onOpen={representativeRecord
-          ? () => setViewer({ key: representativeRecord.key, original: representativePath === representativeRecord.path })
+          ? (event) => openViewer(representativeRecord.key, event.currentTarget, {
+            original: representativePath === representativeRecord.path,
+          })
           : undefined} />
         <Box miw={0} className="people-profile-heading">
           <Group gap="xs" align="center">
@@ -1487,7 +1489,7 @@ function PeopleGalleryView({
             relationships={relationships}
             onOpenGraph={onOpenGraph}
             onOpenConnection={openConnection}
-            onPhoto={(key, trigger) => openViewer(key, null, trigger)}
+            onPhoto={openViewer}
             onAllPhotos={() => changeTab("photos")}
             onOpenEncounter={onOpenEncounter}
             imageRecords={imageRecords}
@@ -2015,7 +2017,7 @@ function PeopleProfilePhotos({
     return sort === "oldest" ? first.date.localeCompare(second.date) : second.date.localeCompare(first.date);
   });
   const selectedIndex = visibleRecords.findIndex(record => record.key === selectedRecord?.key);
-  const openFullSize = (key, trigger) => onOpenViewer(key, visibleRecords.map(record => record.key), trigger);
+  const openFullSize = (key, trigger) => onOpenViewer(key, trigger, { keys: visibleRecords.map(record => record.key) });
   // The selection belongs to the displayed record. Filters can hide it without transferring actions to another face.
   const detail = visibleRecords[selectedIndex]?.detail || {};
   const event = selectedRecord?.event;
