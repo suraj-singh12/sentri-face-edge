@@ -1,18 +1,82 @@
 # SentriFace Edge contributor guidance
 
+## Implementation and Acceptance Discipline
+
+You are responsible for delivering a complete, production-quality milestone, not merely implementing individual instructions.
+
+### Before implementation
+
+Perform a comprehensive comparison of the approved design, production architecture, existing workflows and applicable tests.
+
+Identify all missing capabilities, implementation constraints, architectural risks and required operator decisions.
+
+Consolidate material questions into one approval request. Do not discover foreseeable design-to-production discrepancies incrementally during implementation.
+
+### During implementation
+
+Work autonomously within the approved scope.
+
+Identify and resolve implementation deficiencies, visual inconsistencies, interaction problems and related regressions without requiring repeated operator instructions.
+
+The frozen approved design is the visual and interaction authority.
+
+Do not substitute generic functional layouts for the approved experience.
+
+Do not silently omit approved capabilities.
+
+### Before submission
+
+Act as your own independent reviewer.
+
+Inspect the actual running application.
+
+Compare every affected screen and workflow with its approved counterpart.
+
+Verify functional correctness, visual quality, responsive behaviour, accessibility, permissions, persistence, failure recovery and architectural integrity.
+
+Investigate problems by their underlying cause, not merely their individual symptoms.
+
+Resolve material deficiencies before presenting the milestone.
+
+Passing automated tests alone does not establish completion.
+
+### Decision boundaries
+
+Routine implementation decisions, visual refinements, necessary refactoring and regression fixes do not require separate approval.
+
+Seek approval for material design deviations, changes to product behaviour, schema changes, significant architectural changes or scope expansion.
+
+Batch related questions together.
+
+### Resource efficiency
+
+Use focused local verification during development.
+
+Consolidate implementation changes before publication.
+
+Avoid redundant CI runs, repeated full-suite execution without justification and unnecessary regeneration of evidence.
+
+### Submission
+
+Provide one comprehensive acceptance report containing the exact revision, design coverage, implementation details, test results, visual comparisons, remaining limitations and any explicitly approved deviations.
+
+Do not submit work as complete when known material deficiencies remain.
+
+The objective is to minimize operator intervention while maintaining the highest engineering and design standards.
+
 ## Current baseline and implementation workflow
 
 World Explore (#13 / merged PR #26) and the original World view are implemented. Following merged [PR #32](https://github.com/suraj-singh12/sentri-face-edge/pull/32), the World selector is **Explore | Connections**: Explore opens by default and Connections is the original user-facing Current view. Internal `CURRENT`/`EXPLORE` identifiers, API defaults and graph authority are unchanged. The current schema is v37 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`). Normal QA #19 (PR #28), Moderate QA #20 (PR #29) and Advanced QA #21 (PR #30) have been operator-accepted, merged into `release-v2.0.0-hardening` and closed, along with Foundation #17; #22 was fixed by PR #24. **PR #32/#31 is merged/closed** and release readiness, signing and current-artifact Windows lifecycle are separate gates. See [documentation map](docs/README.md) and GitHub Issues for live state.
 
 GitHub Issues are the durable source for approved implementation work ([roadmap](https://github.com/suraj-singh12/sentri-face-edge/issues/3)); issue priority labels in titles P0/P1/P2/etc. are roadmap priorities, not the repository's historical P0–P14 engineering phases. Before **each feature**, inspect the current code and docs, present a bounded issue review of exact scope, reuse opportunities, tests and material unanswered decisions, then obtain operator agreement. Recommend defaults and resolve the important decisions in one focused review round when practical; do not endlessly reopen trivial implementation choices. If product truth/authority cannot safely be inferred, ask rather than invent.
 
-Once an issue is approved, create a dedicated issue-linked branch (`fix/issue-N-...`, `feature/issue-N-...`, `docs/issue-N-...`) from the current `v2-hardening-followups` head and target that integration branch unless the operator explicitly authorizes another target. Implement a coherent batch with tests, self-review and updates to existing canonical documentation; run relevant automated checks before merging, and do not call red CI green. **Do not merge a PR until the operator explicitly approves that exact merge.** Never modify, commit, push, merge, cherry-pick or retarget to `main` unless the operator gives separate **explicit permission for that action**. Neither feature completion nor release readiness implies permission to touch `main`. Do not install unattended auto-merge policies. Present a Figcraft-first design for any substantial UI/interaction refinement **before coding**. Do not silently implement other open issues or commit/tag/push unless authorized.
+Once an issue is approved, create a dedicated issue-linked branch (`fix/issue-N-...`, `feature/issue-N-...`, `docs/issue-N-...`) from the current `v2-hardening-followups` head and target that integration branch unless the operator explicitly authorizes another target. Implement a coherent batch with tests, self-review and updates to existing canonical documentation; run relevant automated checks before merging, and do not call red CI green. **Do not merge a PR until the operator explicitly approves that exact merge.** Never modify, commit, push, merge, cherry-pick or retarget to `main` unless the operator gives separate **explicit permission for that action**. Neither feature completion nor release readiness implies permission to touch `main`. Do not install unattended auto-merge policies. Do not silently implement other open issues or commit/tag/push unless authorized.
 
 ## Product Studio design operating charter (#6 / #4)
 
 **Before any UI-affecting change**, read [docs/UI_UX_DESIGN.md](docs/UI_UX_DESIGN.md), the canonical Product Studio charter and living UI design/coverage ledger, alongside [FEATURES_BY_TAB.md](docs/FEATURES_BY_TAB.md) and the domain model. Operate as coordinated **review disciplines**, not fictional Apple staff or autonomous agents: product/interaction, visual, accessibility, frontend/platform, domain, security and adversarial QA. The human operator owns final design approval and PR merge decisions.
 
-Audit **the real current application and all feature/role/state paths** before drafting designs. Reuse existing components, controllers, backend domain services, navigation and design tokens; preserve secondary/recovery routes. Make interactions calm, predictable, reachable and Apple-HIG-inspired while respecting Windows/macOS conventions. Record source-to-control coverage, accessibility/responsive states, cross-feature behavior, tradeoffs and independent red-team challenges. Present an **editable Figcraft-first** proposal and stop for explicit operator approval **before UI implementation**. Any approved change updates this canonical design document, existing feature map and tests; no competing design/management files.
+Audit **the real current application and all feature/role/state paths** before drafting designs. Reuse existing components, controllers, backend domain services, navigation and design tokens; preserve secondary/recovery routes. Make interactions calm, predictable, reachable and Apple-HIG-inspired while respecting Windows/macOS conventions. Record source-to-control coverage, accessibility/responsive states, cross-feature behavior, tradeoffs and independent red-team challenges. Present an **editable Figcraft-first** proposal and obtain explicit operator approval before implementing a new design or a material deviation from the approved UI or interaction design. Routine refinements within the approved design follow the decision boundaries above. Update the canonical design document, existing feature map and tests for UI changes. Keep this guidance in the existing documents.
 
 [#6 operator UI/UX](https://github.com/suraj-singh12/sentri-face-edge/issues/6) remains required for v2.0.0 before [#5 release acceptance](https://github.com/suraj-singh12/sentri-face-edge/issues/5). The operator accepted frozen r4 as the design gate for the approved #6 scope and authorizes implementation one milestone at a time. [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0 and requires separate operator authorization to resume its domain and design work.
 
@@ -72,7 +136,7 @@ Follow `docs/IMPLEMENTATION_PLAN.md` for original P0–P14 architectural prerequ
 
 ## Verification
 
-Run focused tests while developing, then the full relevant suites:
+Run focused tests while developing. Run the relevant full suites when the change warrants broader verification:
 
 ```bash
 python -m pytest -q
