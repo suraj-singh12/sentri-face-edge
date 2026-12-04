@@ -1513,7 +1513,7 @@ function PeopleGalleryView({
                     currentPersonId={payload.person.person_id}
                     people={people}
                   />}
-                  <Badge size="xs" variant="light" color={event.person_status === "MENTIONED" ? "gray" : "teal"}>
+                  <Badge size="xs" className="people-sighting-status-badge" data-status={event.person_status}>
                     {event.person_status === "BOTH" ? "Present + Mentioned" : event.person_status === "PRESENT" ? "Present" : "Mentioned · not present"}
                   </Badge>
                   <IconChevronRight size={14} aria-hidden="true" />
@@ -2023,7 +2023,7 @@ function PeopleProfilePhotos({
         {visibleRecords.map((record, index) => <button type="button" key={record.key} className="people-photo-tile" aria-label={`Inspect photo ${index + 1}`} aria-description={record.label} aria-pressed={selectedRecord?.key === record.key} onClick={() => onImage(record.key)} onDoubleClick={() => { onImage(record.key); setShowOriginal(false); setFullSize(true); }}>
           <SafeImage src={mediaUrl(record.thumbPath)} alt={payload.person.name} fit="cover" h={138} />
           {record.sampleMedia && record.embeddingId === representativeEmbeddingId
-            ? <Badge size="xs" className="people-photo-tile-badge">Profile photo</Badge>
+            ? <Badge size="xs" className="people-photo-tile-badge" data-profile-photo>Profile photo</Badge>
             : !!record.references?.length && <Badge color="gray" size="xs" className="people-photo-tile-badge">Reference Only</Badge>}
           <span className="people-photo-caption">
             {record.label}

@@ -24,6 +24,7 @@
 .shell-people-collections button[aria-current] { background: var(--sf-accent-soft); color: var(--sf-accent); }
 .shell-collection-toggle { display: grid; place-items: center; width: 100%; height: 18px; color: var(--sf-muted); }
 .people-workspace {
+  --mantine-color-dimmed: var(--sf-muted);
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -181,8 +182,29 @@ button.people-profile-avatar { cursor: zoom-in; }
 .people-photo-grid[data-layout="grid"] .people-photo-tile .image-frame,
 .people-photo-grid[data-layout="grid"] .people-photo-tile .mantine-Image-root { aspect-ratio: 1; height: auto !important; }
 .people-photo-tile[aria-pressed="true"] { outline: 2px solid var(--sf-accent); outline-offset: 3px; }
-.people-photo-caption { position: absolute; inset: auto 0 0; color: white; background: linear-gradient(transparent, rgb(0 0 0 / 85%)); padding: 18px 7px 6px; text-align: left; font-size: 11px; }
+.people-photo-caption {
+  position: absolute;
+  inset: auto 0 0;
+  color: white;
+  /* Keep the gradient above the text and a dark scrim behind every line. */
+  background: linear-gradient(transparent, rgb(0 0 0 / 65%) 16px, rgb(0 0 0 / 85%));
+  padding: 18px 7px 6px;
+  text-align: left;
+  font-size: 11px;
+}
 .people-photo-tile-badge { position: absolute; left: 5px; top: 5px; }
+.people-photo-tile-badge[data-profile-photo] {
+  background: var(--sf-accent-soft);
+  color: var(--sf-accent);
+}
+.people-sighting-status-badge {
+  background: var(--sf-accent-soft);
+  color: var(--sf-accent);
+}
+.people-sighting-status-badge[data-status="MENTIONED"] {
+  background: var(--sf-sunken);
+  color: var(--sf-muted);
+}
 .people-photo-inspector { position: sticky; top: 0; background: var(--sf-surface); }
 .people-photo-details-jump { display: none; }
 .people-photo-inspector-content { margin-top: 10px; min-width: 0; }
