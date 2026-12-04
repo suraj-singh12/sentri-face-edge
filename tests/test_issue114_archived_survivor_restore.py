@@ -56,7 +56,24 @@ ACTOR = {"user_id": "issue114-operator", "display_name": "Issue 114 Operator"}
 KEY = hashlib.sha256(b"issue-114-disposable-synthetic-key").digest()
 PASSPHRASE = "issue-114 synthetic passphrase"
 ARTIFACTS = Path(__file__).parent / "fixtures" / "issue114"
-_MEDIA = re.compile(r"[^\"\\]*?(?:/|\\\\)(?:media|restored-media)(?:/|\\\\)[^\"\\]*")
+_MEDIA_PATH = re.compile(r"[\\/](?:restored-)?media[\\/]")
+
+
+def _normalized(value):
+    """Replace installation-specific media paths (POSIX or Windows) at any JSON depth."""
+    if isinstance(value, dict):
+        return {key: _normalized(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_normalized(item) for item in value]
+    if isinstance(value, str):
+        if value[:1] in "{[":
+            try:
+                return json.dumps(_normalized(json.loads(value)), sort_keys=True)
+            except ValueError:
+                pass
+        if _MEDIA_PATH.search(value):
+            return "<MEDIA>"
+    return value
 
 
 def legacy_contract():
@@ -204,7 +221,7 @@ def tables(store_or_path, key=KEY) -> dict[str, set[str]]:
     with closing(connect_database(path, key, row_factory=True)) as conn:
         names = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
         return {
-            name: {_MEDIA.sub("<MEDIA>", json.dumps(dict(r), sort_keys=True, default=str))
+            name: {json.dumps(_normalized(dict(r)), sort_keys=True, default=str)
                    for r in conn.execute(f"SELECT * FROM {name}")}
             for name in names if name != "sqlite_sequence"
         }
