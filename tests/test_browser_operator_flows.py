@@ -31,8 +31,8 @@ class _App:
         self.browser, self.base, self.tmp = browser, base, tmp
         self.server = server
 
-    def page(self):
-        context = self.browser.new_context(viewport={"width": 1440, "height": 1000})
+    def page(self, **context_options):
+        context = self.browser.new_context(viewport={"width": 1440, "height": 1000}, **context_options)
         context.set_default_timeout(15000)
         page = context.new_page()
         page.goto(self.base)
@@ -783,6 +783,35 @@ def test_removed_face_can_be_undone_from_its_confirmation_message(app):
     restored = _api(page, person_path)["body"]
     assert [sample["embedding_id"] for sample in restored["embeddings"]] == [embedding_id]
     assert "representative_embedding_id" not in restored["person"]["metadata"]
+
+
+def test_people_last_seen_cutoff_uses_utc_in_a_non_utc_browser(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+    for name, minutes in [("Inside cutoff", 75), ("Outside cutoff", -75)]:
+        person = store.create_person(name)
+        event_id, _ = finalize_move_event(
+            store, app.tmp, app.server.config.embedding_dim, {"A": person.person_id}, ["A"], {},
+        )
+        seen_at = cutoff + timedelta(minutes=minutes)
+        store.correct_encounter(
+            event_id, f"cutoff-{minutes}", expected_revision=store.get_encounter_read(event_id)["revision"],
+            event_details={"date": seen_at.strftime("%Y-%m-%d"), "time": seen_at.strftime("%H:%M"), "time_precision": "exact"},
+        )
+    page = app.page(timezone_id="America/Los_Angeles")
+    _sign_up(page)
+    _tab(page, "People")
+    read_model = _api(page, "/api/persons")["body"]
+    assert read_model["statistics"]["active"]["seen_last_7_days_count"] == 1
+    seen_at = next(person["last_seen_at"] for person in read_model["persons"] if person["name"] == "Inside cutoff")
+    assert datetime.fromisoformat(seen_at).tzinfo is None
+    page.get_by_role("button", name="Filter", exact=True).click()
+    page.get_by_role("menuitemradio", name="In the last 7 days", exact=True).click()
+    expect(page.get_by_text("Showing 1 of 1 person", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Open Inside cutoff", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Open Outside cutoff", exact=True)).to_have_count(0)
 
 
 def test_event_return_skips_unavailable_profiles_in_the_people_trail(app):

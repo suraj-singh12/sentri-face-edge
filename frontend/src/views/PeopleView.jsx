@@ -228,7 +228,10 @@ export function PeopleView({
         if (country && person.metadata?.country !== country) return false;
         if (priority && person.presentation?.priority_label !== priority) return false;
         if (lastSeen) {
-          const elapsed = now - Date.parse(person.last_seen_at);
+          const seenAt = person.last_seen_at || "";
+          // The People statistics interpret legacy timestamps without an offset as UTC.
+          const utcSeenAt = seenAt.length > 10 && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(seenAt) ? `${seenAt}Z` : seenAt;
+          const elapsed = now - Date.parse(utcSeenAt);
           if (!(elapsed >= 0 && elapsed <= Number(lastSeen) * 86_400_000)) return false;
         }
         if (filter === "favorites" && !person.favorite) return false;
