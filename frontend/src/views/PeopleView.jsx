@@ -88,6 +88,9 @@ import {
   personProfile,
   personAllows,
   requirePersonContract, plural, requiredFieldErrors, noteMentionIdsForContent } from "../utils.js";
+
+const PEOPLE_BROWSE_BATCH_SIZE = 24;
+
 function photoMovePairs(preview) {
   return preview.affected_events.flatMap((event) => event.unresolved_pairs.map((pair) => ({
     ...pair,
@@ -157,8 +160,7 @@ export function PeopleView({
   const [groupBy, setGroupBy] = useState("none");
   const [sort, setSort] = usePersistentState("sentriface.peopleSort", "seen");
   const [viewMode, setViewMode] = useState("grid");
-  const browseBatchSize = 24;
-  const [visibleLimit, setVisibleLimit] = useState(browseBatchSize);
+  const [visibleLimit, setVisibleLimit] = useState(PEOPLE_BROWSE_BATCH_SIZE);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [restoreTarget, setRestoreTarget] = useState(null);
   const [placeholderOpen, setPlaceholderOpen] = useState(false);
@@ -267,7 +269,7 @@ export function PeopleView({
   );
 
   useEffect(() => {
-    setVisibleLimit(browseBatchSize);
+    setVisibleLimit(PEOPLE_BROWSE_BATCH_SIZE);
     resultsRef.current?.scrollTo({ top: 0 });
   }, [filter, binFilter, country, priority, lastSeen, groupBy, normalizedQuery, sort, viewMode]);
   useEffect(() => {
@@ -435,8 +437,8 @@ export function PeopleView({
                     <Group justify="space-between" className="people-browse-footer">
                       <Text size="xs" c="dimmed" ref={browseCountRef} tabIndex={-1} aria-live="polite">Showing {shownPeople.length} of {visiblePeople.length} {visiblePeople.length === 1 ? "person" : "people"}</Text>
                       {shownPeople.length < visiblePeople.length && <Button size="compact-xs" variant="default" onClick={() => {
-                        if (visibleLimit + browseBatchSize >= visiblePeople.length) browseCountRef.current?.focus({ preventScroll: true });
-                        setVisibleLimit(limit => limit + browseBatchSize);
+                          if (visibleLimit + PEOPLE_BROWSE_BATCH_SIZE >= visiblePeople.length) browseCountRef.current?.focus({ preventScroll: true });
+                          setVisibleLimit(limit => limit + PEOPLE_BROWSE_BATCH_SIZE);
                       }}>Show more people</Button>}
                     </Group>
                   </Box>
@@ -825,10 +827,12 @@ function PeopleResults({ people, groupBy, viewMode, canEdit, canDestroy, now, on
   );
 
   if (groupBy === "none") return cards(people);
+  const firstBatchGroups = new Set(people.slice(0, PEOPLE_BROWSE_BATCH_SIZE).map(person => groupLabelForPerson(person, groupBy)));
+  const defaultOpenGroup = groups.find(group => firstBatchGroups.has(group.label))?.label;
   return (
     <Stack gap="xs" className="people-group-stack">
-      {groups.map((group, index) => {
-        const closed = groupOverrides.get(group.label) ?? index > 0;
+      {groups.map(group => {
+        const closed = groupOverrides.get(group.label) ?? group.label !== defaultOpenGroup;
         return (
           <Paper key={group.label} withBorder radius="md" className="people-group-section">
             <Box

@@ -814,6 +814,26 @@ def test_people_last_seen_cutoff_uses_utc_in_a_non_utc_browser(app):
     expect(page.get_by_role("button", name="Open Outside cutoff", exact=True)).to_have_count(0)
 
 
+def test_people_show_more_keeps_the_initial_group_open(app):
+    store = app.server.engine.store
+    for index in range(24):
+        store.create_person(f"Alpha {index:02}", {"country": "Zimbabwe"})
+    store.create_person("Zulu arrival", {"country": "Canada"})
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "People")
+    page.get_by_role("button", name=re.compile(r"^Sort:")).click()
+    page.get_by_role("menuitem", name="Name", exact=True).click()
+    page.get_by_role("button", name=re.compile(r"^Group by:")).click()
+    page.get_by_role("menu", name=re.compile(r"^Group by:")).get_by_role("menuitem", name="Country", exact=True).click()
+    group = page.get_by_role("button", name=re.compile(r"^Zimbabwe"))
+    expect(group).to_have_attribute("aria-expanded", "true")
+    page.get_by_role("button", name="Show more people", exact=True).click()
+    expect(page.get_by_role("button", name=re.compile(r"^Canada"))).to_have_attribute("aria-expanded", "false")
+    expect(group).to_have_attribute("aria-expanded", "true")
+    expect(page.get_by_role("button", name="Open Alpha 00", exact=True)).to_be_visible()
+
+
 def test_event_return_skips_unavailable_profiles_in_the_people_trail(app):
     from tests.test_face_move_relations import finalize_move_event
 
