@@ -805,6 +805,8 @@ def test_overview_opens_the_exact_photo_without_leaving_the_tab(app):
     assert first_src != second_src
     source.press("Enter")
     viewer = page.get_by_role("dialog", name="Photograph")
+    expect(viewer).to_have_css("background-color", "rgba(8, 8, 8, 0.93)")
+    expect(viewer.get_by_role("button", name="Close viewer")).to_be_focused()
     photo = viewer.get_by_role("img", name=person.name, exact=True)
     expect(photo).to_have_attribute("src", second_src)
     page.keyboard.press("ArrowLeft")

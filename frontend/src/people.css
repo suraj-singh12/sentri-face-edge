@@ -213,10 +213,13 @@ button.people-profile-avatar { cursor: zoom-in; }
 .people-photo-preview { padding: 0; border: 0; border-radius: 9px; overflow: hidden; width: 100%; aspect-ratio: 4 / 3; background: var(--sf-sunken); cursor: zoom-in; }
 .people-photo-preview .mantine-Image-root { height: 100% !important; object-position: 50% 25%; }
 .people-photo-viewer {
-  background: rgb(8 8 8 / 93%);
+  --sentriface-solid-card-bg: rgb(8 8 8 / 93%);
+  border: 0;
+  box-shadow: none;
   color: #f1f1ee;
   --sf-focus: #8ab4f8;
 }
+.people-photo-viewer :focus-visible { outline: 2px solid var(--sf-focus); outline-offset: 2px; }
 .people-photo-viewer-body {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
