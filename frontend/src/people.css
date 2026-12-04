@@ -13,6 +13,12 @@
 .people-merge-review > * { flex-shrink: 0; }
 .people-merge-disclosure,
 .people-merge-layout > .mantine-Group-root { flex-shrink: 0; }
+
+@media (max-height: 500px), (max-width: 500px) {
+  .people-merge-dialog-body { display: block; overflow-y: auto; }
+  .people-merge-review { overflow: visible; }
+}
+
 .people-merge-identity > p { overflow-wrap: anywhere; }
 .people-merge-portrait {
   display: grid;

@@ -145,6 +145,8 @@ This is runtime observation, not Gate 1 completion or acceptance. Not exercised:
 
 Every destructive or important confirmation uses `frontend/src/components/ConfirmDialog.jsx`. Forms and required choices stay outside it: Merge, Move photo, Add person without photo, Event details and corrections, accounts, Change password, Browse People, previews, Unlock encrypted backup, and **Possible existing profile** (a required choice with no Escape).
 
+Merge keeps its provenance warning and decision buttons visible while the review scrolls at desktop sizes. In a very short or narrow viewport, the dialog body scrolls so operators can reach the warning and both actions.
+
 - **Anatomy:** a question title, one concise consequence line (about 1.5 lines), an optional item card (name and real date only), an optional note, an optional typed word, then **Back** (flow dialogs only, bottom-left), **Cancel** and the action (right). Labels are sentence case, verb plus object, matching the title.
 - **Color has one meaning and is never the only signal:** red removes data or cannot be undone; orange is caution, reversible, or proceeds despite a warning; teal is safe (restore, create, activate); gray is Cancel, Back, Keep draft, Keep as proof only and neutral notes.
 - **Closing:** Cancel, Escape or the top-right ×. Clicking outside never closes it.

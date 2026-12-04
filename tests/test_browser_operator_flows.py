@@ -543,11 +543,20 @@ def test_newly_merged_card_opens_the_survivor_and_explains_the_alias(app, theme)
             const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
             return bounds.top >= 0 && bounds.bottom <= innerHeight && button.contains(hit);
         }""")
+
+    # A zoomed desktop window can have this effective CSS viewport.
+    page.set_viewport_size({"width": 320, "height": 220})
+    confirm = dialog.get_by_role("button", name="Merge people", exact=True)
+    page.mouse.move(160, 135)
+    page.mouse.wheel(0, 1800)
+    expect(disclosure).to_be_in_viewport()
+    expect(confirm).to_be_in_viewport()
     with page.expect_response(lambda response: response.url.endswith("/api/person-merge")) as merged:
-        dialog.get_by_role("button", name="Merge people").click()
+        confirm.click()
     assert merged.value.status == 200
     expect(dialog).to_be_hidden()
 
+    page.set_viewport_size({"width": 900, "height": 700})
     page.get_by_role("button", name="Expand sidebar", exact=True).click()
     page.get_by_role("button", name=re.compile(r"^Archived \d")).click()
     card = page.get_by_role("button", name=f"Historical identity {alias.name}", exact=True)
