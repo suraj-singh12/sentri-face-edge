@@ -785,6 +785,36 @@ def test_removed_face_can_be_undone_from_its_confirmation_message(app):
     assert "representative_embedding_id" not in restored["person"]["metadata"]
 
 
+def test_overview_opens_the_exact_photo_without_leaving_the_tab(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    person = store.create_person("Overview viewer")
+    finalize_move_event(
+        store, app.tmp, app.server.config.embedding_dim, {"A": person.person_id}, ["A", "A"], {},
+    )
+    page = app.page()
+    _sign_up(page)
+    _open_profile(page, person.name)
+    overview = page.get_by_role("tabpanel", name="Overview")
+    tiles = overview.get_by_role("button", name="Open photo", exact=True)
+    expect(tiles).to_have_count(2)
+    source = tiles.nth(1)
+    first_src = tiles.first.get_by_role("img").get_attribute("src")
+    second_src = source.get_by_role("img").get_attribute("src")
+    assert first_src != second_src
+    source.press("Enter")
+    viewer = page.get_by_role("dialog", name="Photograph")
+    photo = viewer.get_by_role("img", name=person.name, exact=True)
+    expect(photo).to_have_attribute("src", second_src)
+    page.keyboard.press("ArrowLeft")
+    expect(photo).to_have_attribute("src", first_src)
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    expect(overview).to_be_visible()
+    expect(source).to_be_focused()
+
+
 def test_people_last_seen_cutoff_uses_utc_in_a_non_utc_browser(app):
     from tests.test_face_move_relations import finalize_move_event
 

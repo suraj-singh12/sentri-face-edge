@@ -1058,7 +1058,7 @@ function PeopleGalleryView({
 }) {
   const imageRecords = profileImageRecords(payload);
   const [imageSelection, setImageSelection] = useState(selectedImage);
-  const [openPhotoViewer, setOpenPhotoViewer] = useState(false);
+  const [viewer, setViewer] = useState(null);
   const [activeTab, setActiveTab] = useState("overview");
   const [selectedConnectionId, setSelectedConnectionId] = useState(null);
   const [referenceOpen, setReferenceOpen] = useState(false);
@@ -1101,12 +1101,15 @@ function PeopleGalleryView({
   const mergedInto = normalizedPerson.canonical_person_id || "";
   const favorite = Boolean(payload.person.favorite || payload.person.metadata?.favorite);
   const selectedRecord = selectedPhotoRecord(imageRecords, imageSelection);
+  const photosByKey = viewer?.keys && new Map(imageRecords.map(record => [record.key, record]));
+  const viewerRecords = viewer?.keys
+    ? viewer.keys.map(key => photosByKey.get(key)).filter(Boolean)
+    : imageRecords;
   const representativePath = payload.person.representative_image;
   const representativeRecord = representativePath
     ? imageRecords.find(record => record.embeddingId === payload.person.metadata?.representative_embedding_id
       && [record.path, record.thumbPath].includes(representativePath)) || selectedPhotoRecord(imageRecords, representativePath)
     : null;
-  const selectedPath = selectedRecord?.path || "";
   const summaryProfile = personProfile(payload);
   const latestSightings = payload.sightings || [];
   const recentSightings = latestSightings.slice(0, 3);
@@ -1271,6 +1274,10 @@ function PeopleGalleryView({
     onImage(path);
     setActiveTab("photos");
   };
+  const navigateViewer = (record) => {
+    if (viewer.keys) selectPhoto(record.key);
+    setViewer({ ...viewer, key: record.key });
+  };
   const selectSightingPhoto = (detail) => {
     const matchingSource = imageRecords.filter(item => [item.path, item.thumbPath].includes(detail.image_path));
     const record = detail.embedding_id
@@ -1390,10 +1397,9 @@ function PeopleGalleryView({
         </Group>
       </Group>, toolbar)}
       <Group align="flex-start" wrap="nowrap" className="people-profile-hero">
-        <ProfilePhoto path={representativePath} name={payload.person.name} onOpen={representativeRecord ? () => {
-          selectPhoto(representativeRecord.key);
-          setOpenPhotoViewer(true);
-        } : undefined} />
+        <ProfilePhoto path={representativePath} name={payload.person.name} onOpen={representativeRecord
+          ? () => setViewer({ key: representativeRecord.key, original: representativePath === representativeRecord.path })
+          : undefined} />
         <Box miw={0} className="people-profile-heading">
           <Group gap="xs" align="center">
             <Title order={2} size="h3" style={{ overflowWrap: "anywhere" }}>{payload.person.name}</Title>
@@ -1448,9 +1454,9 @@ function PeopleGalleryView({
             relationships={relationships}
             onOpenGraph={onOpenGraph}
             onOpenConnection={setSelectedConnectionId}
-            onPhoto={selectPhoto}
+            onPhoto={key => setViewer({ key, original: false })}
+            onAllPhotos={() => changeTab("photos")}
             onOpenEncounter={onOpenEncounter}
-            selectedPath={payload.person.representative_image || selectedPath}
             imageRecords={imageRecords}
             latestSightings={latestSightings}
             recentSightings={recentSightings}
@@ -1460,15 +1466,12 @@ function PeopleGalleryView({
         </Tabs.Panel>
         <Tabs.Panel value="photos" keepMounted>
           <PeopleProfilePhotos
-            active={active && activeTab === "photos"}
-            openPhotoViewer={openPhotoViewer}
-            onPhotoViewerOpened={() => setOpenPhotoViewer(false)}
+            onOpenViewer={(key, keys) => setViewer({ key, keys, original: false })}
             payload={payload}
             canEdit={canEdit}
             canDestroy={canDestroy}
             records={imageRecords}
             selectedRecord={selectedRecord}
-            selectedPath={selectedPath}
             details={payload.details}
             onImage={selectPhoto}
             onOpenEncounter={onOpenEncounter}
@@ -1553,6 +1556,16 @@ function PeopleGalleryView({
         </Tabs.Panel>
         </Box>
       </Tabs>
+      <PeoplePhotoViewer
+        opened={active && Boolean(viewer)}
+        personName={payload.person.name}
+        records={viewerRecords}
+        selectedKey={viewer?.key}
+        showOriginal={viewer?.original}
+        onToggleOriginal={() => setViewer({ ...viewer, original: !viewer.original })}
+        onNavigate={navigateViewer}
+        onClose={() => setViewer(null)}
+      />
 
       <Drawer opened={active && editOpen} onClose={() => setEditOpen(false)} position="right" size={380} title="Edit Person" className="people-edit-drawer">
         <form onSubmit={saveEdit} noValidate>
@@ -1899,7 +1912,7 @@ function connectionEvidenceLabel({ evidence_type_counts: counts = {}, presentati
   return types.join(" · ") || presentation_label;
 }
 
-function PeopleProfileOverview({ person, people, note, canEditNotes, onEditNotes, relationships, onOpenGraph, onOpenConnection, onOpen, imageRecords, recentSightings, onSighting, onSightings, onPhoto, onOpenEncounter }) {
+function PeopleProfileOverview({ person, people, note, canEditNotes, onEditNotes, relationships, onOpenGraph, onOpenConnection, onOpen, imageRecords, recentSightings, onSighting, onSightings, onPhoto, onAllPhotos, onOpenEncounter }) {
   return <div className="people-overview-columns">
     <Stack gap="lg">
       <section>
@@ -1928,34 +1941,23 @@ function PeopleProfileOverview({ person, people, note, canEditNotes, onEditNotes
         </button>) : <Text size="sm" c="dimmed" p="sm">No connections recorded.</Text>}</Paper>
       </section>
       {!!imageRecords.length && <section>
-        <Group justify="space-between" mb="xs"><Text fw={600} size="sm">Photos</Text><Button size="compact-xs" variant="subtle" onClick={() => onPhoto(imageRecords[0].key)}>See all {imageRecords.length}</Button></Group>
+        <Group justify="space-between" mb="xs"><Text fw={600} size="sm">Photos</Text><Button size="compact-xs" variant="subtle" onClick={onAllPhotos}>See all {imageRecords.length}</Button></Group>
         <div className="people-overview-photos">{imageRecords.slice(0, 4).map(record => <button type="button" key={record.key} aria-label="Open photo" onClick={() => onPhoto(record.key)}><SafeImage src={mediaUrl(record.thumbPath)} alt={person.name} fit="cover" /></button>)}</div>
       </section>}
     </Stack>
   </div>;
 }
 function PeopleProfilePhotos({
-  active,
-  openPhotoViewer, onPhotoViewerOpened,
-  canEdit, canDestroy, payload, records, selectedRecord, selectedPath, details,
+  onOpenViewer,
+  canEdit, canDestroy, payload, records, selectedRecord, details,
   onImage, onOpenEncounter, onReferences, archived, representativeEmbeddingId,
   onSetRepresentative, onMove, onDelete,
 }) {
-  const [fullSize, setFullSize] = useState(false);
-  const [showOriginal, setShowOriginal] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("newest");
   const [layout, setLayout] = useState("grid");
   const photoDetailsRef = useRef(null);
-  useEffect(() => {
-    if (!active || !openPhotoViewer) return;
-    setShowOriginal(payload.person.representative_image === selectedRecord?.path);
-    setSearch("");
-    setFilter("all");
-    setFullSize(true);
-    onPhotoViewerOpened();
-  }, [active, openPhotoViewer, onPhotoViewerOpened, payload.person.representative_image, selectedRecord?.path]);
   const detailForRecord = record => {
     if (!record?.embeddingId) return {};
     const matches = detailsForEmbedding(details, record.embeddingId)
@@ -1978,6 +1980,7 @@ function PeopleProfilePhotos({
     return sort === "oldest" ? first.date.localeCompare(second.date) : second.date.localeCompare(first.date);
   });
   const selectedIndex = visibleRecords.findIndex(record => record.key === selectedRecord?.key);
+  const openFullSize = key => onOpenViewer(key, visibleRecords.map(record => record.key));
   // The selection belongs to the displayed record. Filters can hide it without transferring actions to another face.
   const detail = visibleRecords[selectedIndex]?.detail || {};
   const event = selectedRecord?.event;
@@ -2025,7 +2028,7 @@ function PeopleProfilePhotos({
     </Group>
     <div className="people-photo-layout">
       <div className="people-photo-grid" data-layout={layout}>
-        {visibleRecords.map((record, index) => <button type="button" key={record.key} className="people-photo-tile" aria-label={`Inspect photo ${index + 1}`} aria-description={record.label} aria-pressed={selectedRecord?.key === record.key} onClick={() => onImage(record.key)} onDoubleClick={() => { onImage(record.key); setShowOriginal(false); setFullSize(true); }}>
+        {visibleRecords.map((record, index) => <button type="button" key={record.key} className="people-photo-tile" aria-label={`Inspect photo ${index + 1}`} aria-description={record.label} aria-pressed={selectedRecord?.key === record.key} onClick={() => onImage(record.key)} onDoubleClick={() => openFullSize(record.key)}>
           <SafeImage src={mediaUrl(record.thumbPath)} alt={payload.person.name} fit="cover" h={138} />
           {record.sampleMedia && record.embeddingId === representativeEmbeddingId
             ? <Badge size="xs" className="people-photo-tile-badge" data-profile-photo>Profile photo</Badge>
@@ -2038,7 +2041,7 @@ function PeopleProfilePhotos({
         {!visibleRecords.length && <EmptyCard text={records.length ? "No matching photos." : "No photographs on file."} />}
       </div>
       {selectedIndex >= 0 && <Paper component="aside" aria-label="Photo details" tabIndex={-1} ref={photoDetailsRef} withBorder radius="md" p="sm" className="people-photo-inspector">
-        <button type="button" className="people-photo-preview" onClick={() => { setShowOriginal(false); setFullSize(true); }} aria-label="Open selected photo full size">
+        <button type="button" className="people-photo-preview" onClick={() => openFullSize(selectedRecord.key)} aria-label="Open selected photo full size">
           <SafeImage src={mediaUrl(selectedRecord.thumbPath)} alt={payload.person.name} h={190} fit="cover" fallback={<Text size="sm">Photo unavailable. Refresh or restore the source from a safety copy.</Text>} />
         </button>
         <div className="people-photo-inspector-content">
@@ -2056,7 +2059,7 @@ function PeopleProfilePhotos({
         {!selectedRecord.embeddingId && <Text size="xs" c="dimmed" mt="xs">This retained source has no unambiguous face sample to manage here.</Text>}
         <Stack gap={6} mt="sm">
           <Group grow gap={6}><Button size="compact-xs" variant="default" disabled={visibleRecords.length < 2} onClick={() => navigate(-1)}>Previous photo</Button><Button size="compact-xs" variant="default" disabled={visibleRecords.length < 2} onClick={() => navigate(1)}>Next photo</Button></Group>
-          <Button size="compact-xs" variant="default" onClick={() => { setShowOriginal(false); setFullSize(true); }}>Open full size</Button>
+          <Button size="compact-xs" variant="default" onClick={() => openFullSize(selectedRecord.key)}>Open full size</Button>
           {!!eventId && <Button size="compact-xs" variant="default" onClick={() => onOpenEncounter?.(eventId)}>Open Event</Button>}
           {canSetRepresentative && <Button size="compact-xs" variant="default" disabled={!canEdit || selectedRecord.embeddingId === representativeEmbeddingId} onClick={onSetRepresentative}>{selectedRecord.embeddingId === representativeEmbeddingId ? "Current profile photo" : "Set as profile photo"}</Button>}
           {canManageFace && <>
@@ -2067,20 +2070,30 @@ function PeopleProfilePhotos({
         </div>
       </Paper>}
     </div>
-    <Modal opened={active && fullSize} onClose={() => setFullSize(false)} size="90%" title="Photograph" centered onKeyDown={event => {
-        if (visibleRecords.length < 2 || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-        event.preventDefault();
-        navigate(event.key === "ArrowLeft" ? -1 : 1);
-    }}>
-      {selectedIndex >= 0 && <Stack>
-        <Group justify="space-between">
-          <Group><Button size="xs" variant="default" disabled={visibleRecords.length < 2} onClick={() => navigate(-1)}>Previous photo</Button><Text size="xs" aria-live="polite">{selectedIndex + 1} / {visibleRecords.length}</Text><Button size="xs" variant="default" disabled={visibleRecords.length < 2} onClick={() => navigate(1)}>Next photo</Button></Group>
-          {selectedPath !== selectedRecord.thumbPath && <Button size="xs" variant="default" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? "Show face crop" : "Show full original"}</Button>}
-        </Group>
-        <SafeImage src={mediaUrl(showOriginal ? selectedPath : selectedRecord.thumbPath)} alt={payload.person.name} fit="contain" h="70dvh" fallback={<Text>Photograph unavailable</Text>} />
-      </Stack>}
-    </Modal>
   </Stack>;
+}
+
+function PeoplePhotoViewer({ opened, personName, records, selectedKey, showOriginal, onToggleOriginal, onNavigate, onClose }) {
+  const selectedIndex = records.findIndex(record => record.key === selectedKey);
+  const record = records[selectedIndex];
+  const navigate = offset => {
+    onNavigate(records[(selectedIndex + offset + records.length) % records.length]);
+  };
+  return (
+    <Modal opened={opened} onClose={onClose} size="90%" title="Photograph" centered onKeyDown={event => {
+      if (!record || records.length < 2 || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      navigate(event.key === "ArrowLeft" ? -1 : 1);
+    }}>
+      {record ? <Stack>
+        <Group justify="space-between">
+          <Group><Button size="xs" variant="default" disabled={records.length < 2} onClick={() => navigate(-1)}>Previous photo</Button><Text size="xs" aria-live="polite">{selectedIndex + 1} / {records.length}</Text><Button size="xs" variant="default" disabled={records.length < 2} onClick={() => navigate(1)}>Next photo</Button></Group>
+          {record.path !== record.thumbPath && <Button size="xs" variant="default" onClick={onToggleOriginal}>{showOriginal ? "Show face crop" : "Show full original"}</Button>}
+        </Group>
+        <SafeImage src={mediaUrl(showOriginal ? record.path : record.thumbPath)} alt={personName} fit="contain" h="70dvh" fallback={<Text>Photograph unavailable</Text>} />
+      </Stack> : <Text>Photograph unavailable</Text>}
+    </Modal>
+  );
 }
 function PeopleProfileAssociations({ active, selectedId, onSelect, person, people = [], canEdit, associations, evidenceRelationships = [], sightings, profileNote, onOpen, onOpenEncounter, onOpenGraph, onCreate, onRetire }) {
   const [adding, setAdding] = useState(false);
