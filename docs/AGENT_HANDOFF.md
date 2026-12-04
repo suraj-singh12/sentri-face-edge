@@ -25,10 +25,12 @@ release-acceptance fixtures receive the same scope. Dependency and distribution
 metadata, notices, native runtime inputs and frontend build configuration require
 Commercial acceptance.
 
-For shared API, CLI, recovery and secure-storage modules, the classifier compares
+Data-authority, secure-storage and recovery modules receive dual scope because
+their helpers determine vault custody and preservation across installer transitions.
+For shared API and CLI modules, the classifier compares
 the protected definitions and module-level wiring in both committed trees.
 Server construction, listener admission, startup, shutdown, model initialization
-and native vault/destination helpers are protected. An ordinary API handler or
+and HTTP host/origin/session admission are protected. An ordinary API handler or
 CLI presentation change retains engineering CI. Imports, constants and executable
 module wiring escalate conservatively. Missing files or unparseable comparison
 inputs require dual acceptance. Keep the protected symbol sets and their focused

@@ -39,6 +39,8 @@ DUAL_FILES = {
     "scripts/node_ci_reporter.mjs",
     "src/sentriface/paths.py",
     "src/sentriface/runtime_hardening.py",
+    "src/sentriface/recovery.py",
+    "src/sentriface/secure_storage.py",
     "src/sentriface/model_activation.py",
     "src/sentriface/model_bundle.py",
     "src/sentriface/model_provisioning.py",
@@ -84,7 +86,6 @@ COMMERCIAL_FILES = {
     "src/sentriface/offline_guard.py",
     "scripts/smoke_installed_package.py",
     "src/sentriface/os_network_policy.py",
-    "src/sentriface/secure_storage.py",
     "src/sentriface/ui.py",
     "src/sentriface/windows_shutdown.py",
     "tests/test_os_network_policy.py",
@@ -95,7 +96,7 @@ COMMERCIAL_FILES = {
 # bootstrap/native contracts, plus module-level wiring, in both committed trees.
 # Moving or deleting a protected definition changes the snapshot too.
 SHARED_CONTRACTS = {
-    "src/sentriface/api_server.py": ("dual", {
+    "src/sentriface/api_server.py": {
         "OperationGate", "create_server", "main", "_startup_network_policy",
         "_install_shutdown_signal_handlers", "_show_packaged_startup_error",
         "_license_exempt_endpoint",
@@ -106,22 +107,19 @@ SHARED_CONTRACTS = {
         "SentriFaceApiServer._scavenge_stale_files",
         "SentriFaceApiServer._model_files", "SentriFaceApiServer._capture_model_fingerprints",
         "SentriFaceApiServer.models_available", "SentriFaceApiServer.sync_model_runtime_state",
+        "SentriFaceApiHandler._valid_host", "SentriFaceApiHandler._reject_invalid_host",
+        "SentriFaceApiHandler._valid_origin", "SentriFaceApiHandler._reject_invalid_origin",
+        "SentriFaceApiHandler._valid_session", "SentriFaceApiHandler._reject_invalid_session",
         "SentriFaceApiHandler._reject_license_policy",
-    }),
-    "src/sentriface/cli.py": ("dual", {
+        "SentriFaceApiHandler._reject_model_readiness",
+        "SentriFaceApiHandler.do_GET", "SentriFaceApiHandler.do_POST",
+        "SentriFaceApiHandler.do_DELETE",
+    },
+    "src/sentriface/cli.py": {
         "build_dev_engine", "build_onnx_engine", "build_onnx_recognition_runtime",
         "build_onnx_recognition_runtime_from_config", "_apply_similarity_calibration",
         "_face_index", "_identity_store",
-    }),
-    "src/sentriface/recovery.py": ("commercial", {
-        "available_recovery_destinations", "_require_local_destination", "_shares_volume",
-        "_account", "_store_recovery_code", "_load_recovery_code",
-    }),
-    "src/sentriface/secure_storage.py": ("dual", {
-        "load_or_create_master_key", "store_master_key", "_keyring_account",
-        "validate_recovered_master_key", "ensure_encrypted_database",
-        "protect_existing_managed_data",
-    }),
+    },
 }
 
 
@@ -155,13 +153,12 @@ def classify(paths: list[str], target: str, base: str = "") -> str:
         path in DUAL_FILES or path.startswith(DUAL_PREFIXES) for path in paths
     ):
         return "dual"
-    shared_modes = set()
     for path in paths:
         if path not in SHARED_CONTRACTS:
             continue
         if not base:
             return "dual"
-        mode, symbols = SHARED_CONTRACTS[path]
+        symbols = SHARED_CONTRACTS[path]
         before = subprocess.check_output(
             ["git", "show", f"{base}:{path}"], stderr=subprocess.DEVNULL,
         )
@@ -169,12 +166,10 @@ def classify(paths: list[str], target: str, base: str = "") -> str:
             ["git", "show", f"HEAD:{path}"], stderr=subprocess.DEVNULL,
         )
         if contract_snapshot(before, symbols) != contract_snapshot(after, symbols):
-            shared_modes.add(mode)
-    if "dual" in shared_modes:
-        return "dual"
+            return "dual"
     if target == "refs/heads/main" or target.startswith("refs/heads/release-"):
         return "commercial"
-    if shared_modes or any(
+    if any(
         path in COMMERCIAL_FILES or path.startswith(COMMERCIAL_PREFIXES) for path in paths
     ):
         return "commercial"

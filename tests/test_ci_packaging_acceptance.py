@@ -40,6 +40,8 @@ def test_acceptance_scope(paths, target, expected):
 @pytest.mark.parametrize("path", [
     "src/sentriface/paths.py",
     "src/sentriface/runtime_hardening.py",
+    "src/sentriface/secure_storage.py",
+    "src/sentriface/recovery.py",
     "scripts/ci_report.py",
     "scripts/ci_new_execution_helper.py",
     "scripts/node_ci_reporter.mjs",
@@ -91,8 +93,28 @@ def replace_symbol(source, symbol):
 
 
 @pytest.mark.parametrize(("path", "symbol"), [
+    ("src/sentriface/api_server.py", "SentriFaceApiHandler._valid_host"),
+    ("src/sentriface/api_server.py", "SentriFaceApiHandler._reject_invalid_origin"),
+    ("src/sentriface/api_server.py", "SentriFaceApiHandler.do_POST"),
+    ("src/sentriface/recovery.py", "recover_master_key"),
+    ("src/sentriface/recovery.py", "_store_recovery_code"),
+    ("src/sentriface/recovery.py", "_load_recovery_code"),
+    ("src/sentriface/secure_storage.py", "connect_database"),
+    ("src/sentriface/secure_storage.py", "_SerializedConnection.close"),
+])
+def test_admission_and_vault_lifecycle_helpers_require_dual(path, symbol, monkeypatch):
+    before = (ROOT / path).read_bytes()
+    after = replace_symbol(before, symbol)
+    monkeypatch.setattr(
+        scope.subprocess, "check_output",
+        lambda args, **_: before if args[2].startswith("base:") else after,
+    )
+    assert scope.classify([path], "refs/heads/v2-hardening-followups", "base") == "dual"
+
+
+@pytest.mark.parametrize(("path", "symbol"), [
     (path, symbol)
-    for path, (_, symbols) in scope.SHARED_CONTRACTS.items()
+    for path, symbols in scope.SHARED_CONTRACTS.items()
     for symbol in sorted(symbols)
 ])
 def test_each_protected_definition_escalates_from_real_source(path, symbol, monkeypatch):
@@ -102,7 +124,7 @@ def test_each_protected_definition_escalates_from_real_source(path, symbol, monk
         scope.subprocess, "check_output",
         lambda args, **_: before if args[2].startswith("base:") else after,
     )
-    assert scope.classify([path], "refs/heads/v2-hardening-followups", "base") == scope.SHARED_CONTRACTS[path][0]
+    assert scope.classify([path], "refs/heads/v2-hardening-followups", "base") == "dual"
 
 
 @pytest.mark.parametrize(("path", "symbol", "expected"), [
@@ -110,8 +132,6 @@ def test_each_protected_definition_escalates_from_real_source(path, symbol, monk
     ("src/sentriface/api_server.py", "SentriFaceApiServer.queue_progress_snapshot", "none"),
     ("src/sentriface/api_server.py", "_recognition", "none"),
     ("src/sentriface/cli.py", "_print_match_rows", "none"),
-    ("src/sentriface/recovery.py", "_new_recovery_code", "none"),
-    ("src/sentriface/secure_storage.py", "connect_database", "commercial"),
 ])
 def test_ordinary_shared_workflows_avoid_lifecycle_escalation(path, symbol, expected, monkeypatch):
     before = (ROOT / path).read_bytes()
