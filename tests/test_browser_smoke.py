@@ -918,7 +918,8 @@ def test_license_restriction_overrides_saved_destination_and_sidebar(app):
     assert errors == []
 
 
-def test_escape_from_nested_placeholder_preserves_unsaved_note(app):
+@pytest.mark.parametrize("dismissal", ["escape", "cancel", "create"])
+def test_nested_placeholder_returns_to_the_note_draft(app, dismissal):
     page, errors, _, server = app
     server.engine.store.create_person("Note example")
     _sign_up(page)
@@ -932,11 +933,25 @@ def test_escape_from_nested_placeholder_preserves_unsaved_note(app):
     drawer.get_by_role("button", name="Create profile").click()
     nested = page.get_by_role("dialog", name=re.compile("without a photograph"))
     expect(nested).to_be_visible()
-    page.keyboard.press("Escape")
+    if dismissal == "escape":
+        page.keyboard.press("Escape")
+    elif dismissal == "cancel":
+        nested.get_by_role("button", name="Cancel", exact=True).click()
+    else:
+        _field(nested, "Rank").fill("Inspector")
+        _field(nested, "Country").fill("India")
+        page.get_by_role("option", name="India", exact=True).click()
+        _field(nested, "Place Seen").fill("Office")
+        _field(nested, "Event/Occasion").fill("Staff meeting")
+        with page.expect_response(lambda response: response.url.endswith("/api/person-create")) as created:
+            nested.get_by_role("button", name="Create profile without photo").click()
+        assert created.value.status == 200, created.value.text()
+        expect(drawer.get_by_role("button", name="Remove mention Unknownname")).to_be_visible()
     expect(nested).to_be_hidden()
     expect(drawer).to_be_visible()
-    expect(drawer.locator(":focus")).to_have_count(1)
-    expect(notes).to_have_value("@Unknownname")
+    expect(notes).to_be_focused()
+    expected_note = "@Unknownname, " if dismissal == "create" else "@Unknownname"
+    expect(notes).to_have_value(expected_note)
     drawer.get_by_role("button", name="Cancel").click()
     expect(drawer).to_be_hidden()
     assert errors == []

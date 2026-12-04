@@ -1619,7 +1619,7 @@ function PeopleGalleryView({
       <Drawer opened={active && notesEditOpen} closeOnEscape={!notePlaceholderOpen} trapFocus={!notePlaceholderOpen} onClose={() => !notesBusy && cancelNotesEdit()} position="right" size={420} title="Edit Notes" className="people-edit-drawer">
         <Stack>
           <Textarea
-            autoFocus
+            data-autofocus
             autosize
             minRows={7}
             maxRows={16}
@@ -1704,6 +1704,7 @@ function PeopleGalleryView({
       <Modal
         opened={active && notePlaceholderOpen}
         onClose={() => !notePlaceholderBusy && setNotePlaceholderOpen(false)}
+        returnFocus={false}
         title={`Create “${notePlaceholderValues.name || activeMentionQuery}” without a photograph?`}
         size="xl"
         centered
