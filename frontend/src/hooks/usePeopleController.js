@@ -418,32 +418,40 @@ export function usePeopleController({
   };
 
   const deletePersonPhoto = async (personId, embeddingId) => {
+    const deleteOperationId = operationId();
     const result = await apiPost("/api/person-photo-delete", {
       embedding_id: embeddingId,
-      operation_id: operationId(),
+      operation_id: deleteOperationId,
     });
     await invalidatePersonGraph(result);
     await loadPeople({ dedupe: false });
     const removed = await loadDeletedFaces({ dedupe: false });
     await refreshPeopleProfile(personId);
     setPeopleGalleryImage(null);
-    const canRestore = removed.deleted_faces?.some(face => face.embedding_id === embeddingId && face.person_lifecycle_status === "ACTIVE");
+    const canRestore = removed.deleted_faces?.some(face =>
+      face.embedding_id === embeddingId && face.deleted_at === result.deleted_at &&
+      face.person_id === result.person_id && face.person_lifecycle_status === "ACTIVE",
+    );
     showToast(
       `Face moved to Removed faces for 30 days. ${result.retained_sightings || 0} linked sighting${result.retained_sightings === 1 ? "" : "s"} retained.`,
       "yellow",
       {
         title: "Face safely deleted",
         autoClose: 9000,
-        action: canRestore ? { label: "Undo", run: guarded(() => restoreDeletedFace(embeddingId, personId)) } : undefined,
+        action: canRestore ? {
+          label: "Undo",
+          run: guarded(() => restoreDeletedFace(embeddingId, personId, deleteOperationId)),
+        } : undefined,
       },
     );
     return result;
   };
 
-  const restoreDeletedFace = async (embeddingId, personId) => {
+  const restoreDeletedFace = async (embeddingId, personId, undoDeleteOperationId) => {
     const result = await apiPost("/api/person-photo-restore", {
       embedding_id: embeddingId,
       operation_id: operationId(),
+      ...(undoDeleteOperationId ? { undo_delete_operation_id: undoDeleteOperationId } : {}),
     });
     await invalidatePersonGraph(result);
     await loadPeople({ dedupe: false });

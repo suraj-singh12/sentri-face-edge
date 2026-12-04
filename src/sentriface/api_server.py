@@ -2719,6 +2719,10 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     _operation_id(payload),
                     actor=self._operation_actor(),
                     source=parsed.path,
+                    undo_delete_operation_id=(
+                        _operation_id(payload, "undo_delete_operation_id")
+                        if "undo_delete_operation_id" in payload else None
+                    ),
                 )
                 self.server.log_event("person-photo-restore", **result)
                 self._json(result)
@@ -4010,12 +4014,12 @@ def _safe_rejection_reasons(value: Any) -> dict[str, int]:
     return reasons or {"invalid_input": 1}
 
 
-def _operation_id(payload: dict[str, Any]) -> str:
-    value = _required(payload, "operation_id")
+def _operation_id(payload: dict[str, Any], field: str = "operation_id") -> str:
+    value = _required(payload, field)
     try:
         return str(uuid.UUID(value))
     except ValueError as exc:
-        raise KeyError("operation_id must be a UUID") from exc
+        raise KeyError(f"{field} must be a UUID") from exc
 
 
 def _integrity_reason(payload: dict[str, Any]) -> str:

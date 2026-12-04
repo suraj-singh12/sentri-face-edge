@@ -780,7 +780,9 @@ def test_removed_face_can_be_undone_from_its_confirmation_message(app):
     assert _api(page, person_path)["body"]["embeddings"] == []
     undo.click()
     expect(page.get_by_text("Face restored to the person’s photo library", exact=True)).to_be_visible()
-    assert [sample["embedding_id"] for sample in _api(page, person_path)["body"]["embeddings"]] == [embedding_id]
+    restored = _api(page, person_path)["body"]
+    assert [sample["embedding_id"] for sample in restored["embeddings"]] == [embedding_id]
+    assert "representative_embedding_id" not in restored["person"]["metadata"]
 
 
 def test_event_return_skips_unavailable_profiles_in_the_people_trail(app):

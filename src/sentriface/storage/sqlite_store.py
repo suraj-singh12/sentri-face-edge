@@ -6414,7 +6414,8 @@ class SQLiteIdentityStore:
                 (deleted_at, purge_after, embedding_id),
             )
             metadata = json.loads(effective_person["metadata"])
-            if metadata.get("representative_embedding_id") == embedding_id:
+            was_representative = metadata.get("representative_embedding_id") == embedding_id
+            if was_representative:
                 metadata.pop("representative_embedding_id", None)
                 conn.execute(
                     "UPDATE persons SET metadata = ? WHERE person_id = ?",
@@ -6429,6 +6430,7 @@ class SQLiteIdentityStore:
                 "retained_sightings": detail_count,
                 "deleted_at": deleted_at,
                 "purge_after": purge_after,
+                "was_representative": was_representative,
                 "source_image": row["source_image"],
                 "crop_path": row["crop_path"],
             }
@@ -6478,6 +6480,7 @@ class SQLiteIdentityStore:
     def restore_deleted_embedding(
         self, embedding_id: str, operation_id: str,
         actor: dict | None = None, source: str | None = None,
+        *, undo_delete_operation_id: str | None = None,
     ) -> dict:
         with self._connect() as conn:
             existing = _begin_person_operation(conn, operation_id, "restore-deleted-embedding")
@@ -6509,6 +6512,16 @@ class SQLiteIdentityStore:
                 or effective_person["deleted_at"] is not None
             ):
                 raise KeyError("Only an active identity can receive a restored face")
+            undo = None
+            if undo_delete_operation_id is not None:
+                undo = _existing_person_operation(conn, undo_delete_operation_id, "soft-delete-embedding")
+                if (
+                    not undo
+                    or undo["embedding_id"] != embedding_id
+                    or undo["person_id"] != effective_person_id
+                    or undo["deleted_at"] != row["deleted_at"]
+                ):
+                    raise KeyError("The face removal has changed. Open Removed faces to review it.")
             _begin_journal_operation(
                 conn, "biometric.face.restore", operation_id=operation_id,
                 actor=actor, source=_optional_text(source) or "identity-service",
@@ -6526,7 +6539,7 @@ class SQLiteIdentityStore:
                 (embedding_id,),
             )
             metadata = json.loads(effective_person["metadata"])
-            if not metadata.get("representative_embedding_id"):
+            if not metadata.get("representative_embedding_id") and (undo is None or undo.get("was_representative")):
                 metadata["representative_embedding_id"] = embedding_id
                 conn.execute(
                     "UPDATE persons SET metadata = ? WHERE person_id = ?",
@@ -6539,6 +6552,8 @@ class SQLiteIdentityStore:
                 "restored": True,
                 "previously_deleted_at": row["deleted_at"],
             }
+            if undo_delete_operation_id is not None:
+                result["undo_delete_operation_id"] = undo_delete_operation_id
             _record_person_operation(conn, operation_id, "restore-deleted-embedding", result)
             _refresh_source_biometric_status(conn)
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)
