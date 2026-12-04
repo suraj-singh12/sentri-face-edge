@@ -546,11 +546,14 @@ def test_newly_merged_card_opens_the_survivor_and_explains_the_alias(app, theme)
 
     # A zoomed desktop window can have this effective CSS viewport.
     page.set_viewport_size({"width": 320, "height": 220})
+    body = dialog.locator(".people-merge-dialog-body")
+    expect(body).to_have_css("overflow-y", "auto")
+    assert body.evaluate("element => element.scrollHeight > element.clientHeight")
+    disclosure.scroll_into_view_if_needed()
+    expect(disclosure).to_be_in_viewport(ratio=1)
     confirm = dialog.get_by_role("button", name="Merge people", exact=True)
-    page.mouse.move(160, 135)
-    page.mouse.wheel(0, 1800)
-    expect(disclosure).to_be_in_viewport()
-    expect(confirm).to_be_in_viewport()
+    body.evaluate("element => element.scrollTop = element.scrollHeight")
+    expect(confirm).to_be_in_viewport(ratio=1)
     with page.expect_response(lambda response: response.url.endswith("/api/person-merge")) as merged:
         confirm.click()
     assert merged.value.status == 200
@@ -586,6 +589,7 @@ def test_card_delete_returns_focus_to_its_more_button(app, dismissal):
     page.get_by_role("menuitem", name="Delete Person…", exact=True).click()
     dialog = page.get_by_role("dialog", name=f"Delete {person.name}?")
     if dismissal == "escape":
+        expect(dialog.get_by_role("textbox", name="Type DELETE to confirm")).to_be_focused()
         page.keyboard.press("Escape")
     else:
         dialog.get_by_role("button", name="Cancel" if dismissal == "cancel" else "Close", exact=True).click()
