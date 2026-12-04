@@ -17,6 +17,10 @@ function operationId() {
     });
 }
 
+function isUnknownPerson(error, personId) {
+  return error.status === 400 && error.code === "invalid_input" && error.message === `Unknown person: ${personId}`;
+}
+
 export function usePeopleController({
   activeView,
   apiGet,
@@ -24,10 +28,13 @@ export function usePeopleController({
   uploadFile,
   loadPeople,
   loadDeletedFaces,
+  guarded,
   showToast,
   onWorldMutation,
 }) {
   const [peopleGallery, setPeopleGallery] = useState(null);
+  const [peopleProfileHistory, setPeopleProfileHistory] = useState([]);
+  const profileRequestRef = useRef(0);
   const galleryRef = useRef(peopleGallery);
   galleryRef.current = peopleGallery;
   const [peopleGalleryImage, setPeopleGalleryImage] = useState(null);
@@ -45,10 +52,10 @@ export function usePeopleController({
   const previousActiveViewRef = useRef(activeView);
   personGraphRef.current = personGraph;
 
-  const loadPerson = async (personId, archived = false) => {
+  const loadPerson = async (personId, archived = false, { silent = false } = {}) => {
     const payload = await apiGet(
       `/api/person?person_id=${encodeURIComponent(personId)}&view=${archived ? "raw" : "effective"}${archived ? "&include_archived=1" : ""}`,
-      { dedupe: false },
+      { dedupe: false, silent },
     );
     requirePersonContract(payload.person);
     return payload;
@@ -56,14 +63,37 @@ export function usePeopleController({
 
   const peopleOpen = async (personId, options = {}) => {
     if (!personId) return;
-    setPeopleGallery(await loadPerson(personId, Boolean(options.archived)));
+    const generation = ++profileRequestRef.current;
+    const isCurrent = () => generation === profileRequestRef.current && options.isCurrent?.() !== false;
+    let profile;
+    try {
+      profile = await loadPerson(personId, Boolean(options.archived), { silent: Boolean(options.merged) });
+    } catch (error) {
+      if (!options.merged || !isUnknownPerson(error, personId)) throw error;
+      if (isCurrent()) showToast("The surviving profile is no longer available.", "yellow");
+      return false;
+    }
+    if (!isCurrent()) return false;
+    if (options.keepHistory === false) {
+      setPeopleProfileHistory([]);
+    } else if (peopleGallery && peopleGallery.person.person_id !== profile.person.person_id) {
+      setPeopleProfileHistory(current => {
+        const existing = current.findIndex(item => item.person.person_id === profile.person.person_id);
+        return existing >= 0 ? current.slice(0, existing) : [...current, peopleGallery];
+      });
+    }
+    setPeopleGallery(profile);
     setPeopleGalleryImage(null);
+    return profile;
   };
 
   const refreshPeopleProfile = async (personId) => {
-    const payload = await loadPerson(personId);
-    setPeopleGallery((current) => current?.person?.person_id === personId ? payload : current);
-    setPeopleGalleryImage(null);
+    const generation = profileRequestRef.current;
+    const archived = galleryRef.current?.person?.lifecycle_status === "ARCHIVED";
+    const payload = await loadPerson(personId, archived);
+    if (generation === profileRequestRef.current) {
+      setPeopleGallery((current) => current?.person?.person_id === personId ? payload : current);
+    }
     return payload;
   };
 
@@ -115,11 +145,15 @@ export function usePeopleController({
     setPersonGraph((current) => invalidatePersonGraphSnapshot(current, mutation));
     const gallery = galleryRef.current;
     if (gallery) {
+      const generation = profileRequestRef.current;
       if (mutation?.person_id === gallery.person.person_id && mutation?.lifecycle_status === "DELETED") {
         setPeopleGallery(null);
       } else {
         const archived = (mutation?.person_id === gallery.person.person_id ? mutation.lifecycle_status : gallery.person.lifecycle_status) === "ARCHIVED";
-        setPeopleGallery(await loadPerson(gallery.person.person_id, archived));
+        const profile = await loadPerson(gallery.person.person_id, archived);
+        if (generation === profileRequestRef.current) {
+          setPeopleGallery(current => current?.person.person_id === gallery.person.person_id ? profile : current);
+        }
       }
     }
     await onWorldMutation?.(mutation);
@@ -276,6 +310,12 @@ export function usePeopleController({
     showToast(favorite ? "Added to favorites" : "Removed from favorites");
   };
 
+  const copyPeopleId = async (personId) => {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable.");
+    await navigator.clipboard.writeText(personId);
+    showToast("Person ID copied");
+  };
+
   const setRepresentativePhoto = async (personId, embeddingId) => {
     const requestId = operationId();
     const result = await apiPost("/api/person-preferences", {
@@ -346,17 +386,19 @@ export function usePeopleController({
     return result;
   };
 
-  const mergePeople = async (sourcePersonId, targetPersonId) => {
-    const preview = await apiPost("/api/person-merge-preview", {
+  const previewMergePeople = (sourcePersonId, targetPersonId) =>
+    apiPost("/api/person-merge-preview", {
       source_person_id: sourcePersonId,
       target_person_id: targetPersonId,
-    });
+    }, { silent: true });
+
+  const mergePeople = async (sourcePersonId, targetPersonId, preview) => {
     const result = await apiPost("/api/person-merge", {
       source_person_id: sourcePersonId,
       target_person_id: targetPersonId,
       operation_id: operationId(),
       conflict_resolutions: preview.proposed_conflict_resolutions,
-    });
+    }, { silent: true });
     await invalidatePersonGraph(result);
     setPeopleGallery(null);
     setPeopleGalleryImage(null);
@@ -388,27 +430,40 @@ export function usePeopleController({
   };
 
   const deletePersonPhoto = async (personId, embeddingId) => {
+    const deleteOperationId = operationId();
     const result = await apiPost("/api/person-photo-delete", {
       embedding_id: embeddingId,
-      operation_id: operationId(),
+      operation_id: deleteOperationId,
     });
     await invalidatePersonGraph(result);
     await loadPeople({ dedupe: false });
-    await loadDeletedFaces({ dedupe: false });
+    const removed = await loadDeletedFaces({ dedupe: false });
     await refreshPeopleProfile(personId);
     setPeopleGalleryImage(null);
+    const canRestore = removed.deleted_faces?.some(face =>
+      face.embedding_id === embeddingId && face.deleted_at === result.deleted_at &&
+      face.person_id === result.person_id && face.person_lifecycle_status === "ACTIVE",
+    );
     showToast(
-      `Face moved to Deleted Faces for 30 days. ${result.retained_sightings || 0} linked sighting${result.retained_sightings === 1 ? "" : "s"} retained.`,
+      `Face moved to Removed faces for 30 days. ${result.retained_sightings || 0} linked sighting${result.retained_sightings === 1 ? "" : "s"} retained.`,
       "yellow",
-      { title: "Face safely deleted" },
+      {
+        title: "Face safely deleted",
+        autoClose: 9000,
+        action: canRestore ? {
+          label: "Undo",
+          run: guarded(() => restoreDeletedFace(embeddingId, personId, deleteOperationId)),
+        } : undefined,
+      },
     );
     return result;
   };
 
-  const restoreDeletedFace = async (embeddingId, personId) => {
+  const restoreDeletedFace = async (embeddingId, personId, undoDeleteOperationId) => {
     const result = await apiPost("/api/person-photo-restore", {
       embedding_id: embeddingId,
       operation_id: operationId(),
+      ...(undoDeleteOperationId ? { undo_delete_operation_id: undoDeleteOperationId } : {}),
     });
     await invalidatePersonGraph(result);
     await loadPeople({ dedupe: false });
@@ -434,13 +489,58 @@ export function usePeopleController({
     return result;
   };
 
-  const peopleBack = () => {
-    setPeopleGalleryImage(null);
-    setPeopleGallery(null);
+  const restorePeopleContext = async ({ person, history, image }, isCurrent) => {
+    const generation = ++profileRequestRef.current;
+    const stillCurrent = () => generation === profileRequestRef.current && isCurrent?.() !== false;
+    const read = async (candidate, archived = false) => {
+      try {
+        return await loadPerson(candidate.person_id, archived, { silent: true });
+      } catch (error) {
+        if (isUnknownPerson(error, candidate.person_id)) return null;
+        throw error;
+      }
+    };
+    // Revalidate each destination before restoring editable data. Skip records that
+    // are no longer accessible and keep transient errors retryable by the caller.
+    let profile = null;
+    let index = history.length;
+    let skipped = false;
+    try {
+      for (let candidate = person; candidate; candidate = history[--index]?.person) {
+        if (!stillCurrent()) return false;
+        profile = await read(candidate);
+        if (!profile && stillCurrent() && candidate.lifecycle_status === "ARCHIVED") {
+          const historical = await read(candidate, true);
+          if (historical?.person.lifecycle_status === "ARCHIVED") profile = historical;
+        }
+        if (profile) break;
+        skipped = true;
+      }
+    } catch (error) {
+      if (!stillCurrent()) return false;
+      throw error;
+    }
+    if (!stillCurrent()) return false;
+    const samePerson = index === history.length && person?.person_id === profile?.person.person_id;
+    const existing = history.findIndex(item => item.person.person_id === profile?.person.person_id);
+    setPeopleProfileHistory(profile ? history.slice(0, existing >= 0 ? Math.min(index, existing) : index) : []);
+    setPeopleGallery(profile);
+    setPeopleGalleryImage(samePerson ? image : null);
+    if (skipped) showToast("This profile is no longer available here.", "yellow");
+    return true;
+  };
+
+  const peopleBack = ({ clear = false } = {}) => {
+    const previous = clear ? null : peopleProfileHistory.at(-1);
+    return restorePeopleContext({
+      person: previous?.person,
+      history: previous ? peopleProfileHistory.slice(0, -1) : [],
+      image: null,
+    });
   };
 
   return {
-    state: { peopleGallery, peopleGalleryImage, personGraph },
+    state: { peopleGallery, peopleGalleryImage, peopleProfileHistory, personGraph },
     actions: {
       referencePrepare: async (personId, file) => {
         const upload = await uploadFile(file);
@@ -478,6 +578,7 @@ export function usePeopleController({
       invalidatePersonGraph,
       createIdentifiedPerson,
       setPeopleGalleryImage,
+      restorePeopleContext,
       peopleBack,
       savePeopleProfile,
       createManualAssociation: async (firstPersonId, secondPersonId, operationId) => {
@@ -496,10 +597,12 @@ export function usePeopleController({
       },
       savePersonNotes,
       setPeopleFavorite: setFavorite,
+      copyPeopleId,
       setRepresentativePhoto,
       archivePerson,
       restorePerson,
       permanentlyDeletePerson,
+      previewMergePeople,
       mergePeople,
       previewPersonPhotoMove,
       movePersonPhoto,

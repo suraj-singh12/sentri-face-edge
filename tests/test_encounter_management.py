@@ -11,6 +11,7 @@ from sentriface.storage.sqlite_store import SQLiteIdentityStore, SCHEMA_VERSION,
 from sentriface.integrity import ReadOnlyIntegrityChecker
 from sentriface.models import WorldGraphRequest, WorldDetailLevel
 from sentriface.errors import EncounterRelationConflict, OperationRevertRefused
+from sentriface.merge_service import IdentityMergeService
 from tests import test_identity_corrections as correction_helpers
 
 
@@ -35,6 +36,47 @@ class EncounterManagementTest(unittest.TestCase):
     def evidence(self):
         with self.store._connect() as conn:
             return [dict(row) for row in conn.execute("SELECT * FROM relationship_evidence WHERE active = 1 AND evidence_type = 'CO_OBSERVED'")]
+
+    def test_sighting_mention_read_retains_raw_target_and_resolves_current_profile(self):
+        review_id = "structured-sighting"
+        self._pending(self.store, review_id, (0.0, 1.0))
+        self.store.create_photo_review(review_id, f"{review_id}.jpg", [{
+            "face_id": "face",
+            "staged_face_type": "PENDING_ADDITION",
+            "staged_face_id": review_id,
+        }], media_path=f"/managed/{review_id}.jpg")
+        self.store.set_photo_review_face_decision(
+            review_id, "face", "ACCEPT_EXISTING_PERSON", person_id=self.a.person_id,
+            notes="Selected @C. Literal @B.", mentioned_person_ids=[self.c.person_id],
+            recognition_detail={"image_id": "sighting-image"},
+        )
+        observation_id = self.store.complete_photo_review(review_id, "save-structured-sighting")["observation_id"]
+
+        def check_target(target, status):
+            detail = self.store.get_encounter_read(observation_id)
+            self.assertEqual(detail["participant_ids"], [self.a.person_id])
+            self.assertEqual(detail["mentioned_person_ids"], [])
+            note, = detail["sighting_notes"]
+            self.assertEqual(note["content"], "Selected @C. Literal @B.")
+            self.assertEqual(note["mentions"], [{
+                "raw_person_id": self.c.person_id,
+                "person_id": target.person_id,
+                "name": target.name,
+                "lifecycle_status": status,
+            }])
+            rows = self.store.query_encounters(person_id=self.a.person_id)["events"]
+            sighting = next(row for row in rows if row["observation_id"] == observation_id)
+            self.assertEqual(sighting["person_status"], "PRESENT")
+            self.assertEqual(sighting["sighting_note_details"], [note])
+            self.assertEqual(sighting["sighting_notes"], [note["content"]])
+
+        check_target(self.c, "ACTIVE")
+        IdentityMergeService(self.store).execute(self.c.person_id, self.d.person_id, "merge-mentioned")
+        check_target(self.d, "ACTIVE")
+        self.store.archive_person(self.d.person_id, "archive-mentioned")
+        check_target(self.d, "ARCHIVED")
+        self.store.permanently_delete_person(self.d.person_id, "delete-mentioned")
+        check_target(self.d, "DELETED")
 
     def test_metadata_mentions_history_stale_and_retry(self):
         previous = self.store.get_encounter_read(self.oid)

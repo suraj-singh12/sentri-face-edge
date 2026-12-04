@@ -276,8 +276,8 @@ def _review_photos(page, tmp):
     expect(page.get_by_role("button", name="Open the Event")).to_be_enabled()
     page.get_by_role("button", name="Smoke Person", exact=True).click()
     expect(page.get_by_role("main", name="People")).to_be_visible()
-    page.get_by_role("button", name="Back to people", exact=True).click()
-    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Review photos", exact=True).click()
+    page.get_by_role("button", name="Back to Review photos", exact=True).click()
+    expect(page.get_by_role("heading", name="Review finished and saved")).to_be_visible()
     page.get_by_role("button", name="Back to Review photos").click()
     expect(page.get_by_text("Recently finished", exact=True)).to_be_visible()
     _shot(page, "05-queue-completed")
@@ -289,7 +289,8 @@ def _review_photos(page, tmp):
 def _saved_location_suggestions(page):
     # The finalized Encounter's location is offered after three letters; unmatched text offers one create option.
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).click()
-    page.get_by_role("button", name="Add without photo", exact=True).click()
+    page.get_by_role("button", name="Add person", exact=True).click()
+    page.get_by_role("menuitem", name="Add without photo", exact=True).click()
     dialog = page.get_by_role("dialog", name="Add person without a photograph")
     place = _field(dialog, "Place Seen")
     place.fill("mum")
@@ -343,7 +344,7 @@ def _erase_face(page, server):
     engine.delete_embedding(embedding.embedding_id, "smoke-erase-remove", actor={"username": "smoke-owner"}, source="smoke")
     page.reload()
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).click()
-    page.get_by_role("button", name=re.compile(r"^Deleted Faces")).click()
+    page.get_by_role("button", name=re.compile(r"^Removed faces")).click()
     page.get_by_role("button", name="Erase from live library").first.click()
     dialog = page.get_by_role("dialog", name="Erase this face?")
     typed = _field(dialog, "Type ERASE to confirm")
@@ -446,7 +447,7 @@ def test_deleted_people_move_to_bin_and_restore_to_active(app):
     expect(page.get_by_text("No recoverable profiles.")).to_be_visible()
     restored = store.get_person(binned.person_id)
     assert restored is not None and restored.deleted_at is None
-    page.get_by_role("button", name=re.compile(r"^All People")).click()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).click()
     expect(_people_card(page, "Bin Keeper")).to_be_visible()
     _shot(page, "bin-03-restored")
     assert not errors, errors
@@ -917,13 +918,14 @@ def test_license_restriction_overrides_saved_destination_and_sidebar(app):
     assert errors == []
 
 
-def test_escape_from_nested_placeholder_preserves_unsaved_note(app):
+@pytest.mark.parametrize("dismissal", ["escape", "cancel", "create"])
+def test_nested_placeholder_returns_to_the_note_draft(app, dismissal):
     page, errors, _, server = app
     server.engine.store.create_person("Note example")
     _sign_up(page)
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).click()
-    page.get_by_role("button", name="Open profile", exact=True).click()
-    page.get_by_role("button", name="Edit", exact=True).click()
+    page.get_by_role("button", name="Open Note example", exact=True).click()
+    page.get_by_role("button", name="More", exact=True).click()
     page.get_by_role("menuitem", name="Edit notes").click()
     drawer = page.get_by_role("dialog", name="Edit Notes")
     notes = drawer.get_by_role("textbox", name="Notes")
@@ -931,11 +933,25 @@ def test_escape_from_nested_placeholder_preserves_unsaved_note(app):
     drawer.get_by_role("button", name="Create profile").click()
     nested = page.get_by_role("dialog", name=re.compile("without a photograph"))
     expect(nested).to_be_visible()
-    page.keyboard.press("Escape")
+    if dismissal == "escape":
+        page.keyboard.press("Escape")
+    elif dismissal == "cancel":
+        nested.get_by_role("button", name="Cancel", exact=True).click()
+    else:
+        _field(nested, "Rank").fill("Inspector")
+        _field(nested, "Country").fill("India")
+        page.get_by_role("option", name="India", exact=True).click()
+        _field(nested, "Place Seen").fill("Office")
+        _field(nested, "Event/Occasion").fill("Staff meeting")
+        with page.expect_response(lambda response: response.url.endswith("/api/person-create")) as created:
+            nested.get_by_role("button", name="Create profile without photo").click()
+        assert created.value.status == 200, created.value.text()
+        expect(drawer.get_by_role("button", name="Remove mention Unknownname")).to_be_visible()
     expect(nested).to_be_hidden()
     expect(drawer).to_be_visible()
-    expect(drawer.locator(":focus")).to_have_count(1)
-    expect(notes).to_have_value("@Unknownname")
+    expect(notes).to_be_focused()
+    expected_note = "@Unknownname, " if dismissal == "create" else "@Unknownname"
+    expect(notes).to_have_value(expected_note)
     drawer.get_by_role("button", name="Cancel").click()
     expect(drawer).to_be_hidden()
     assert errors == []

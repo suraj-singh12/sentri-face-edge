@@ -625,17 +625,20 @@ def _note_row(conn: sqlite3.Connection, note_id: str) -> sqlite3.Row | None:
     ).fetchone()
 
 
-def _note_from_row(conn: sqlite3.Connection, row: sqlite3.Row) -> Note:
-    mention_rows = conn.execute(
+def _note_revision_mention_ids(conn: sqlite3.Connection, revision_id: str) -> tuple[str, ...]:
+    return tuple(str(item[0]) for item in conn.execute(
         """
         SELECT referenced_person_id
         FROM note_revision_mentions
         WHERE revision_id = ?
         ORDER BY referenced_person_id
         """,
-        (row["revision_id"],),
-    ).fetchall()
-    raw_mentioned_person_ids = tuple(str(item[0]) for item in mention_rows)
+        (revision_id,),
+    ))
+
+
+def _note_from_row(conn: sqlite3.Connection, row: sqlite3.Row) -> Note:
+    raw_mentioned_person_ids = _note_revision_mention_ids(conn, row["revision_id"])
     effective_mentioned_person_ids = tuple(sorted({
         _resolve_canonical_person_id(conn, person_id)
         for person_id in raw_mentioned_person_ids
@@ -1970,6 +1973,49 @@ def _encounter_detail_person(conn, observation_id, detail):
         if assignment["embedding_id"] == detail["embedding_id"]:
             return _resolve_canonical_person_id(conn, assignment["current_person_id"])
     return _resolve_canonical_person_id(conn, str(detail["person_id"]))
+
+
+def _encounter_sighting_notes(conn, observation_id, *, person_id=None):
+    notes = conn.execute(
+        """
+        SELECT d.person_id, d.embedding_id, n.note_id, r.revision_id, r.content
+        FROM recognition_details d
+        JOIN notes n ON n.subject_id = d.detail_id
+        JOIN note_revisions r ON r.note_id = n.note_id
+        WHERE d.observation_id = ? AND n.subject_type = 'RECOGNITION_DETAIL'
+          AND n.status = 'ACTIVE' AND r.revision_number = (
+              SELECT MAX(latest.revision_number) FROM note_revisions latest
+              WHERE latest.note_id = n.note_id
+          )
+        ORDER BY d.created_at, d.detail_id
+        """,
+        (observation_id,),
+    )
+    records = []
+    for note in notes:
+        effective_owner_id = _encounter_detail_person(conn, observation_id, note)
+        if person_id is not None and effective_owner_id != person_id:
+            continue
+        mentions = []
+        for raw_id in _note_revision_mention_ids(conn, note["revision_id"]):
+            effective_id = _resolve_canonical_person_id(conn, raw_id)
+            target = conn.execute(
+                "SELECT name, lifecycle_status FROM persons WHERE person_id = ?", (effective_id,),
+            ).fetchone()
+            mentions.append({
+                "raw_person_id": raw_id,
+                "person_id": effective_id,
+                "name": target["name"],
+                "lifecycle_status": target["lifecycle_status"],
+            })
+        records.append({
+            "note_id": note["note_id"],
+            "person_id": effective_owner_id,
+            "raw_person_id": str(note["person_id"]),
+            "content": str(note["content"]),
+            "mentions": mentions,
+        })
+    return records
 
 
 def _append_participant_revision(conn, observation_id, person_id, disposition, operation_id):

@@ -76,6 +76,7 @@ const ATTACHMENT_RECOVERY_MESSAGES = {
 };
 
 export function QueueView({
+  active = true,
   people = [],
   queueSessions,
   recentReviews = [],
@@ -221,14 +222,14 @@ export function QueueView({
     onContinue={onDismissReceipt} continueLabel={activeEncounter ? "Continue to next Event" : "Back to Review photos"} />;
   return (
     <>
-      <Modal opened={processing} title="Preparing photos" size={560} centered
+      <Modal opened={active && processing} title="Preparing photos" size={560} centered
         classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }}
         onClose={() => {}} withCloseButton={false} closeOnClickOutside={false} closeOnEscape={false}>
         <Stack gap="md"><Text size="sm">Finding faces and grouping people who appear more than once.</Text>
           <PhotoPreparation progress={queueProgress} onCancel={onCancelProcessing} />
         </Stack>
       </Modal>
-      <Modal opened={proofOnlyDuplicateCandidates.length > 0} onClose={() => {}} title="Possible existing profile" centered>
+      <Modal opened={active && proofOnlyDuplicateCandidates.length > 0} onClose={() => {}} title="Possible existing profile" centered>
         <Stack gap="md">
           <Text size="sm">A proof-only face may match an existing Person. It was not used in normal recognition.</Text>
           {proofOnlyDuplicateCandidates.map((candidate) => (
@@ -301,6 +302,7 @@ export function QueueView({
             </div>
           ) : queueSelectedGroup ? (
             <QueueGroupReview key={faceReview ? JSON.stringify([queueSelectedGroup.group_id, selectedId]) : queueSelectedGroup.group_id}
+              active={active}
               review={faceReview ? activeEncounter : null} focusedId={selectedId}
               people={people}
               group={queueSelectedGroup}
@@ -372,7 +374,7 @@ export function QueueView({
         </Stage>}
       </section>
       <ConfirmDialog
-        opened={Boolean(discardSessionId)}
+        opened={active && Boolean(discardSessionId)}
         title="Discard this session?"
         message="All pending photos in this session are removed. Saved people stay."
         actionLabel="Discard session"
@@ -383,7 +385,7 @@ export function QueueView({
         }}
       />
       <ConfirmDialog
-        opened={Boolean(groupPendingDiscard)}
+        opened={active && Boolean(groupPendingDiscard)}
         title="Discard this group?"
         message={(groupPendingDiscard?.faces?.length || 0) === 1
           ? "The 1 pending face in this group is removed. Saved people stay."
@@ -396,7 +398,7 @@ export function QueueView({
         }}
       />
       <ConfirmDialog
-        opened={discardEncounterOpen}
+        opened={active && discardEncounterOpen}
         title="Discard this Event draft?"
         message="Pending review decisions for this Event are removed. Uploaded photos and saved people stay on this device."
         actionLabel="Discard Event"
@@ -407,7 +409,7 @@ export function QueueView({
         }}
       />
       <ConfirmDialog
-        opened={Boolean(attachmentToClose)}
+        opened={active && Boolean(attachmentToClose)}
         title={dismissingAttachment ? "Dismiss this attachment draft?" : attachmentPhotoCount ? `Cancel attaching ${photoCountLabel(attachmentPhotoCount)}?` : "Cancel attaching these photos?"}
         message={dismissingAttachment ? "The photos stay on the Event. Only this draft is removed." : attachmentPhotoCount
           ? `${attachmentPhotoCount === 1 ? "This photo won't" : `These ${attachmentPhotoCount} photos won't`} be added. The Event stays as it is.`
@@ -826,7 +828,7 @@ function QueuePreviewMosaic({ faces }) {
   );
 }
 
-function QueueGroupReview({ targetDetails = null, review, focusedId,
+function QueueGroupReview({ active, targetDetails = null, review, focusedId,
   people,
   group,
   groups,
@@ -1070,7 +1072,7 @@ function QueueGroupReview({ targetDetails = null, review, focusedId,
       {review && <footer className="batch-face-footer"><Button variant="default" onClick={onBack}>Back to review queue</Button>
         <span>{review.identity_total - review.identity_resolved} faces still need a decision</span></footer>}
 
-      {peoplePickerOpen && <ReviewPeoplePicker face={<Portrait path={face?.crop_path} label="Selected face" large />} loadProfile={onGallery} onOpenProfile={onOpenProfile}
+      {peoplePickerOpen && <ReviewPeoplePicker active={active} face={<Portrait path={face?.crop_path} label="Selected face" large />} loadProfile={onGallery} onOpenProfile={onOpenProfile}
         people={peopleCandidates}
         allPeople={people}
         mode={peoplePickerMode}

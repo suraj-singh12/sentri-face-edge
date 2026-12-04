@@ -11,7 +11,7 @@ import json
 import os
 import re
 import threading
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -31,8 +31,8 @@ class _App:
         self.browser, self.base, self.tmp = browser, base, tmp
         self.server = server
 
-    def page(self):
-        context = self.browser.new_context(viewport={"width": 1440, "height": 1000})
+    def page(self, **context_options):
+        context = self.browser.new_context(viewport={"width": 1440, "height": 1000}, **context_options)
         context.set_default_timeout(15000)
         page = context.new_page()
         page.goto(self.base)
@@ -270,7 +270,7 @@ def test_multi_face_review_persists_only_after_every_face_is_decided(app, multi_
     expect(page.get_by_text("Review completed")).to_be_visible()
     assert [p.get("display_name") or p.get("name") for p in _persons(page)] == ["Multi Alpha"]
     _tab(page, "Events")
-    expect(page.get_by_text("Multi-face check")).to_be_visible()
+    expect(page.get_by_role("main", name="Events").get_by_role("button", name=re.compile("^Multi-face check"))).to_be_visible()
 
 
 def test_cancel_check_drops_late_result_and_releases_its_staging(app, multi_face):
@@ -361,7 +361,9 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     _sign_in(viewer, "reg-viewer", PASSWORD)
     _choose_own_password(viewer)
     viewer.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
-    assert viewer.get_by_role("navigation", name="Main navigation").get_by_role("button").all_inner_texts() == ["Check a photo", "People", "Events", "World"]
+    nav = viewer.get_by_role("navigation", name="Main navigation")
+    assert nav.locator(".shell-destination").all_inner_texts() == ["Check a photo", "People", "Events", "World"]
+    expect(nav.get_by_role("button", name=re.compile(r"^Removed faces"))).to_have_count(0)
     assert _api(viewer, "/api/backups")["status"] == 403
     viewer.locator("input[type=file]").first.set_input_files(str(_wide_image(app.tmp / "viewer.png", 2, 818)))
     expect(viewer.get_by_role("region", name="Recognition results")).to_be_visible()
@@ -437,7 +439,12 @@ def _enroll_from_photo(page, tmp, name, occasion, seed):
 
 def _open_event(page, occasion):
     _tab(page, "Events")
-    page.get_by_text(occasion).first.click()
+    events = page.get_by_role("main", name="Events")
+    if not events.get_by_role("heading", name=occasion, exact=True).is_visible():
+        back = events.get_by_role("button", name="Back to Events", exact=True)
+        if back.is_visible():
+            back.click()
+        events.get_by_role("button", name=re.compile("^" + re.escape(occasion))).click()
     page.get_by_role("button", name="Correct Event").wait_for()
 
 
@@ -484,7 +491,7 @@ def test_encounter_correction_persists_history_and_refuses_stale_revision(app):
 
 def _open_profile(page, name):
     _tab(page, "People")
-    page.get_by_text(name).first.click()
+    page.get_by_role("button", name=f"Open {name}", exact=True).click()
     page.get_by_role("button", name="More", exact=True).wait_for()
 
 
@@ -496,6 +503,99 @@ def _backups(page):
 def _person(page, name):
     body = _api(page, "/api/persons")["body"]
     return next(p for p in body["persons"] + body["archived_persons"] if p.get("name") == name or name in str(p))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_newly_merged_card_opens_the_survivor_and_explains_the_alias(app, theme):
+    store = app.server.engine.store
+    alias = store.create_person("Duplicate identity")
+    survivor = store.create_person("Surviving identity")
+    page = app.page()
+    page.set_viewport_size({"width": 900, "height": 700})
+    _sign_up(page)
+    theme_switch = page.get_by_role("button", name=f"Switch to {theme} mode")
+    if theme_switch.count():
+        theme_switch.click()
+    _open_profile(page, alias.name)
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Merge into another person").click()
+    dialog = page.get_by_role("dialog", name="Merge duplicate person")
+    dialog.get_by_label("Keep this person").click()
+    page.get_by_role("option", name=survivor.name, exact=False).click()
+    identities = dialog.get_by_role("group", name="Merge identities")
+    expect(identities.get_by_text(alias.name, exact=True)).to_be_visible()
+    expect(identities.get_by_text(survivor.name, exact=True)).to_be_visible()
+    expect(identities.get_by_text("Will be folded in", exact=True)).to_be_visible()
+    expect(identities.get_by_text("Will be kept", exact=True)).to_be_visible()
+    dialog.get_by_role("button", name="Review merge").click()
+    disclosure = dialog.get_by_text(re.compile("Both records and the full history are kept"))
+    assert disclosure.evaluate("""text => {
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const bounds = range.getBoundingClientRect();
+        const clip = text.closest(".people-merge-dialog").getBoundingClientRect();
+        return bounds.top >= clip.top && bounds.bottom <= Math.min(clip.bottom, innerHeight) &&
+            text.scrollHeight <= text.clientHeight;
+    }""")
+    for action in ["Cancel", "Merge people"]:
+        assert dialog.get_by_role("button", name=action, exact=True).evaluate("""button => {
+            const bounds = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            return bounds.top >= 0 && bounds.bottom <= innerHeight && button.contains(hit);
+        }""")
+
+    # A zoomed desktop window can have this effective CSS viewport.
+    page.set_viewport_size({"width": 320, "height": 220})
+    body = dialog.locator(".people-merge-dialog-body")
+    expect(body).to_have_css("overflow-y", "auto")
+    assert body.evaluate("element => element.scrollHeight > element.clientHeight")
+    disclosure.scroll_into_view_if_needed()
+    expect(disclosure).to_be_in_viewport(ratio=1)
+    confirm = dialog.get_by_role("button", name="Merge people", exact=True)
+    body.evaluate("element => element.scrollTop = element.scrollHeight")
+    expect(confirm).to_be_in_viewport(ratio=1)
+    with page.expect_response(lambda response: response.url.endswith("/api/person-merge")) as merged:
+        confirm.click()
+    assert merged.value.status == 200
+    expect(dialog).to_be_hidden()
+
+    page.set_viewport_size({"width": 900, "height": 700})
+    page.get_by_role("button", name="Expand sidebar", exact=True).click()
+    page.get_by_role("button", name=re.compile(r"^Archived \d")).click()
+    card = page.get_by_role("button", name=f"Historical identity {alias.name}", exact=True)
+    with page.expect_response(lambda response: f"/api/person?person_id={alias.person_id}" in response.url) as opened:
+        card.click()
+    assert opened.value.status == 200
+    assert opened.value.json()["person"]["person_id"] == survivor.person_id
+    expect(page.get_by_role("status").filter(has_text=f"{alias.name} was merged into {survivor.name}.")).to_be_visible()
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    expect(card).to_be_focused()
+
+    store.archive_person(survivor.person_id, "archive-merged-survivor")
+    card.click()
+    expect(page.get_by_text("The surviving profile is no longer available.", exact=True)).to_be_visible()
+    expect(card).to_be_visible()
+
+
+@pytest.mark.parametrize("dismissal", ["cancel", "escape", "close"])
+def test_card_delete_returns_focus_to_its_more_button(app, dismissal):
+    person = app.server.engine.store.create_person("Card deletion")
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "People")
+    card = page.locator(".people-person-card").filter(has=page.get_by_role("button", name=f"Open {person.name}", exact=True))
+    more = card.get_by_role("button", name="More actions", exact=True)
+    more.press("Enter")
+    page.get_by_role("menuitem", name="Delete Person…", exact=True).click()
+    dialog = page.get_by_role("dialog", name=f"Delete {person.name}?")
+    if dismissal == "escape":
+        expect(dialog.get_by_role("textbox", name="Type DELETE to confirm")).to_be_focused()
+        page.keyboard.press("Escape")
+    else:
+        dialog.get_by_role("button", name="Cancel" if dismissal == "cancel" else "Close", exact=True).click()
+    expect(dialog).to_be_hidden()
+    expect(more).to_be_focused()
+    assert _person(page, person.name)["lifecycle_status"] == "ACTIVE"
 
 
 def test_archive_restore_and_delete_keep_history(app):
@@ -518,7 +618,7 @@ def test_archive_restore_and_delete_keep_history(app):
     assert _person(page, "Life Alpha")["archived"] is True
 
     page.get_by_role("button", name=re.compile(r"^Archived \d")).click()
-    page.get_by_text("Life Alpha").first.click()
+    page.get_by_role("button", name="Historical identity Life Alpha", exact=True).click()
     page.get_by_role("button", name="Restore", exact=True).click()
     restore = page.get_by_role("dialog", name="Restore Life Alpha?")
     restore.get_by_role("button", name=re.compile("^Restore")).click()
@@ -530,18 +630,23 @@ def test_archive_restore_and_delete_keep_history(app):
     page.get_by_role("menuitem", name=re.compile("^Delete Person")).click()
     dialog = page.get_by_role("dialog", name="Delete Life Alpha?")
     expect(dialog.get_by_text("Life Alpha moves to Bin")).to_be_visible()
+    expect(dialog.get_by_text(re.compile("sightings stay in their Events, marked as a deleted person"))).to_be_visible()
+    expect(dialog.get_by_text(re.compile("A safety backup is made first"))).to_be_visible()
     confirm = dialog.get_by_role("button", name=re.compile("^Delete"))
     dialog.get_by_label("Type DELETE to confirm").fill("delete")
     expect(confirm).to_be_disabled()
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("button", name="More", exact=True)).to_be_focused()
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name=re.compile("^Delete Person")).click()
     dialog.get_by_label("Type DELETE to confirm").fill("DELETE")
     confirm.click()
     dialog.wait_for(state="hidden")
     assert _person(page, "Life Alpha")["deleted"] is True
     page.get_by_role("button", name=re.compile(r"^Bin \d")).click()
-    expect(page.get_by_text("Life Alpha").first).to_be_visible()
-    _tab(page, "Events")
-    page.get_by_text("Lifecycle event").first.click()
-    expect(page.get_by_text(re.compile(r"Life Alpha.*\(deleted\)")).first).to_be_visible()
+    expect(page.get_by_role("main", name="People").get_by_text("Life Alpha")).to_be_visible()
+    _open_event(page, "Lifecycle event")
+    expect(page.get_by_role("main", name="Events").get_by_text(re.compile(r"Life Alpha.*\(deleted\)"))).to_be_visible()
 
 
 def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
@@ -653,14 +758,377 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
     assert "12:00 AM" not in neighbour_text
 
     _open_profile(page, "Time Alpha")
-    page.get_by_role("button", name="Open Person Graph").first.click()
+    page.get_by_role("button", name="Open Person Graph", exact=True).click()
     page.locator("[aria-label='Open graph for Time Alpha']").first.click()
-    last_seen = _row_value(page, "Last seen")
+    inspector = page.locator(".person-graph-inspector")
+    last_seen = _row_value(inspector, "Last seen")
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", last_seen), last_seen
     page.locator(".person-graph-edge-hit").first.click(force=True)
     for label in ("First occurrence", "Last occurrence", "Latest shared Event"):
-        value = _row_value(page, label)
+        value = _row_value(inspector, label)
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", value), (label, value)
+
+
+def test_return_from_world_reloads_profile_before_editing(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    person = store.create_person(
+        "Return Alpha", {"rank": "Observer", "country": "Canada", "importance": "Regular"},
+    )
+    peer = store.create_person("Return Beta")
+    finalize_move_event(
+        store, app.tmp, app.server.config.embedding_dim,
+        {"A": person.person_id, "B": peer.person_id}, ["BA"], {"AB": "INCLUDE"},
+        name="Return Event",
+    )
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    _open_profile(page, "Return Alpha")
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Show in World").click()
+    page.get_by_role("button", name="Open profile", exact=True).click()
+
+    def edit_profile(field, value):
+        page.get_by_role("button", name="Edit", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Edit Person")
+        dialog.get_by_role("textbox", name=field).fill(value)
+        dialog.get_by_role("button", name="Save Changes").click()
+        expect(dialog).to_be_hidden()
+
+    edit_profile("Rank", "Coordinator")
+    page.get_by_role("button", name="Back to World", exact=True).click()
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    expect(page.get_by_text("Coordinator", exact=True)).to_be_visible()
+    edit_profile("Name", "Return Alpha renamed")
+    fresh = _api(page, f"/api/person?person_id={person.person_id}")["body"]["person"]
+    assert fresh["name"] == "Return Alpha renamed"
+    assert fresh["metadata"]["rank"] == "Coordinator"
+
+
+def test_people_filters_and_photo_browse_keep_the_current_collection(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    for index in range(25):
+        store.create_person(f"Library fixture {index:02}")
+    for name, age in [("Recent match", 2), ("Earlier match", 15)]:
+        person = store.create_person(name, {"importance": "Watch", "country": "Canada"})
+        event_id, _ = finalize_move_event(
+            store, app.tmp, app.server.config.embedding_dim, {"A": person.person_id}, ["A"], {},
+            name=f"{name} Event",
+        )
+        event = store.get_encounter_read(event_id)
+        store.correct_encounter(
+            event_id, f"set-{age}-day-event", expected_revision=event["revision"],
+            event_details={"date": (datetime.now(timezone.utc).date() - timedelta(days=age)).isoformat()},
+        )
+    store.create_person("Undated match", {"importance": "Suspicious", "country": "Canada"})
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "People")
+    people = page.get_by_role("main", name="People")
+    expect(people.get_by_text("Showing 24 of 28 people")).to_be_visible()
+    people.get_by_role("button", name="Show more people").click()
+    expect(people.get_by_text("Showing 28 of 28 people")).to_be_focused()
+
+    for value in ["Suspicious", "Canada", "In the last 7 days"]:
+        people.get_by_role("button", name=re.compile(r"^Filter")).click()
+        page.get_by_role("menuitemradio", name=value, exact=True).click()
+    expect(people.get_by_text("Showing 1 of 1 person")).to_be_visible()
+    expect(people.get_by_role("button", name="Open Recent match")).to_be_visible()
+    people.get_by_role("button", name="Filter (3)", exact=True).click()
+    page.get_by_role("menuitemradio", name="In the last 30 days", exact=True).click()
+    expect(people.get_by_text("Showing 2 of 2 people")).to_be_visible()
+    expect(people.get_by_role("button", name="Open Undated match")).to_have_count(0)
+
+    people.get_by_role("button", name="Open Recent match").click()
+    people.get_by_role("tab", name=re.compile(r"^Photos \(")).click()
+    people.get_by_role("button", name="Browse photos", exact=True).click()
+    page.get_by_role("textbox", name="Search photos").fill("unmatched")
+    expect(people.get_by_text("No matching photos.")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(people.get_by_role("button", name="Browse photos (filtered)", exact=True)).to_be_focused()
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    expect(people.get_by_text("Showing 2 of 2 people")).to_be_visible()
+    expect(people.get_by_role("button", name="Filter (3)", exact=True)).to_be_visible()
+    expect(people.get_by_role("button", name="Open Recent match")).to_be_focused()
+
+
+def test_removed_face_can_be_undone_from_its_confirmation_message(app):
+    page = app.page()
+    _sign_up(page)
+    _enroll_from_photo(page, app.tmp, "Undo Alpha", "Undo Event", 37)
+    _open_profile(page, "Undo Alpha")
+    person_id = _person(page, "Undo Alpha")["person_id"]
+    person_path = f"/api/person?person_id={person_id}"
+    person = _api(page, person_path)["body"]
+    embedding_id, = [sample["embedding_id"] for sample in person["embeddings"]]
+    page.get_by_role("tab", name=re.compile(r"^Photos \(")).click()
+    page.get_by_role("button", name="Move face to Removed faces", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Remove this face?")
+    dialog.get_by_role("button", name="Remove face", exact=True).click()
+    undo = page.get_by_role("button", name="Undo", exact=True)
+    expect(undo).to_be_visible()
+    assert _api(page, person_path)["body"]["embeddings"] == []
+    undo.click()
+    expect(page.get_by_text("Face restored to the person’s photo library", exact=True)).to_be_visible()
+    restored = _api(page, person_path)["body"]
+    assert [sample["embedding_id"] for sample in restored["embeddings"]] == [embedding_id]
+    assert "representative_embedding_id" not in restored["person"]["metadata"]
+
+
+def test_overview_opens_the_exact_photo_without_leaving_the_tab(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    person = store.create_person("Overview viewer")
+    finalize_move_event(
+        store, app.tmp, app.server.config.embedding_dim, {"A": person.person_id}, ["A", "A"], {},
+    )
+    page = app.page()
+    _sign_up(page)
+    _open_profile(page, person.name)
+    viewer = page.get_by_role("dialog", name="Photograph")
+    photo = viewer.get_by_role("img", name=person.name, exact=True)
+    portrait = page.get_by_role("button", name="Open profile photo", exact=True)
+    portrait_src = portrait.get_by_role("img").get_attribute("src")
+    portrait.press("Enter")
+    expect(photo).to_have_attribute("src", portrait_src)
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    expect(portrait).to_be_focused()
+
+    overview = page.get_by_role("tabpanel", name="Overview")
+    tiles = overview.get_by_role("button", name="Open photo", exact=True)
+    expect(tiles).to_have_count(2)
+    source = tiles.nth(1)
+    first_src = tiles.first.get_by_role("img").get_attribute("src")
+    second_src = source.get_by_role("img").get_attribute("src")
+    assert first_src != second_src
+    source.press("Enter")
+    expect(viewer).to_have_css("background-color", "rgba(8, 8, 8, 0.93)")
+    expect(viewer.get_by_role("button", name="Close viewer")).to_be_focused()
+    expect(photo).to_have_attribute("src", second_src)
+    page.keyboard.press("ArrowLeft")
+    expect(photo).to_have_attribute("src", first_src)
+    viewer.get_by_role("button", name="Next photo").press("Enter")
+    expect(photo).to_have_attribute("src", second_src)
+    expect(viewer.get_by_role("button", name="Close viewer")).to_be_focused()
+    viewer.get_by_role("button", name="Previous photo").press("Enter")
+    expect(photo).to_have_attribute("src", first_src)
+    expect(viewer.get_by_role("button", name="Close viewer")).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    expect(photo).to_have_attribute("src", second_src)
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    expect(overview).to_be_visible()
+    expect(source).to_be_focused()
+
+    page.get_by_role("tab", name=re.compile(r"^Photos \(")).click()
+    page.get_by_role("button", name="Inspect photo 1", exact=True).click()
+    inspector = page.get_by_role("button", name="Open selected photo full size")
+    inspector.press("Enter")
+    expect(viewer.get_by_role("button", name="Close viewer")).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    expect(inspector).to_be_focused()
+
+
+def test_people_last_seen_cutoff_uses_utc_in_a_non_utc_browser(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+    for name, minutes in [("Inside cutoff", 75), ("Outside cutoff", -75)]:
+        person = store.create_person(name)
+        event_id, _ = finalize_move_event(
+            store, app.tmp, app.server.config.embedding_dim, {"A": person.person_id}, ["A"], {},
+        )
+        seen_at = cutoff + timedelta(minutes=minutes)
+        store.correct_encounter(
+            event_id, f"cutoff-{minutes}", expected_revision=store.get_encounter_read(event_id)["revision"],
+            event_details={"date": seen_at.strftime("%Y-%m-%d"), "time": seen_at.strftime("%H:%M"), "time_precision": "exact"},
+        )
+    page = app.page(timezone_id="America/Los_Angeles")
+    _sign_up(page)
+    _tab(page, "People")
+    read_model = _api(page, "/api/persons")["body"]
+    assert read_model["statistics"]["active"]["seen_last_7_days_count"] == 1
+    seen_at = next(person["last_seen_at"] for person in read_model["persons"] if person["name"] == "Inside cutoff")
+    assert datetime.fromisoformat(seen_at).tzinfo is None
+    page.get_by_role("button", name="Filter", exact=True).click()
+    page.get_by_role("menuitemradio", name="In the last 7 days", exact=True).click()
+    expect(page.get_by_text("Showing 1 of 1 person", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Open Inside cutoff", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Open Outside cutoff", exact=True)).to_have_count(0)
+
+
+def test_people_show_more_keeps_the_initial_group_open(app):
+    store = app.server.engine.store
+    for index in range(24):
+        store.create_person(f"Alpha {index:02}", {"country": "Zimbabwe"})
+    store.create_person("Zulu arrival", {"country": "Canada"})
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "People")
+    page.get_by_role("button", name=re.compile(r"^Sort:")).click()
+    page.get_by_role("menuitem", name="Name", exact=True).click()
+    page.get_by_role("button", name=re.compile(r"^Group by:")).click()
+    page.get_by_role("menu", name=re.compile(r"^Group by:")).get_by_role("menuitem", name="Country", exact=True).click()
+    group = page.get_by_role("button", name=re.compile(r"^Zimbabwe"))
+    expect(group).to_have_attribute("aria-expanded", "true")
+    page.get_by_role("button", name="Show more people", exact=True).click()
+    expect(page.get_by_role("button", name=re.compile(r"^Canada"))).to_have_attribute("aria-expanded", "false")
+    expect(group).to_have_attribute("aria-expanded", "true")
+    expect(page.get_by_role("button", name="Open Alpha 00", exact=True)).to_be_visible()
+
+
+def test_connection_evidence_dialog_can_be_dismissed_after_event_return(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    person = store.create_person("Evidence Alpha")
+    other = store.create_person("Evidence Beta")
+    finalize_move_event(
+        store, app.tmp, app.server.config.embedding_dim,
+        {"A": person.person_id, "B": other.person_id}, ["A", "B"], {"AB": "INCLUDE"},
+        name="Shared Evidence Event",
+    )
+    page = app.page()
+    _sign_up(page)
+    _open_profile(page, person.name)
+    page.get_by_role("tab", name=re.compile(r"^Connections \(")).click()
+    page.get_by_role("button", name="Link to another person…").click()
+    add = page.get_by_role("dialog", name="Link to another person")
+    add.get_by_label("Person", exact=True).click()
+    page.get_by_role("option", name=other.name, exact=True).click()
+    add.get_by_role("button", name="Add Association").click()
+    expect(add).to_be_hidden()
+    row = page.get_by_role("button", name=re.compile(other.name))
+    dialog = page.get_by_role("dialog", name="Why are they connected?")
+    row.press("Enter")
+    dialog.get_by_role("button", name="Remove manual association").click()
+    expect(dialog.get_by_role("button", name="Remove manual association")).to_be_hidden()
+    for dismiss in ("Escape", "Close"):
+        dialog.get_by_role("button", name="Open Event").click()
+        expect(dialog).to_be_hidden()
+        expect(page.get_by_role("main", name="Events")).to_be_visible()
+        page.get_by_role("button", name="Back to People", exact=True).click()
+        expect(dialog).to_be_visible()
+        close = dialog.get_by_role("button", name="Close", exact=True)
+        expect(close).to_be_focused()
+        if dismiss == "Escape":
+            page.keyboard.press("Escape")
+        else:
+            close.click()
+        expect(dialog).to_be_hidden()
+        expect(row).to_be_focused()
+        if dismiss == "Escape":
+            row.press("Enter")
+
+
+@pytest.mark.parametrize("target_archived_during_visit", [False, True])
+def test_sighting_note_links_only_the_selected_person_and_retains_the_event(app, target_archived_during_visit):
+    store = app.server.engine.store
+    selected = store.create_person("Henrik Selected")
+    store.create_person("Adaeze Literal")
+    page = app.page()
+    _sign_up(page)
+    _check_photo(page, _wide_image(app.tmp / "sighting-mention.png", 1, 780), occasion="Selected Sighting")
+    page.get_by_role("button", name="Create new person").click()
+    _field(page, "Sighting Notes").fill("Literal @Adaeze Literal. Selected @Henrik")
+    page.get_by_role("button", name=re.compile(r"^Henrik Selected")).click()
+    _confirm_new_person(page, "Sighting Owner")
+    page.get_by_role("button", name="Review decisions").click()
+    page.get_by_role("button", name="Complete Review").click()
+    expect(page.get_by_text("Review completed")).to_be_visible()
+
+    _open_profile(page, "Sighting Owner")
+    page.get_by_role("tab", name=re.compile(r"^Sightings")).click()
+    mentions = page.get_by_role("group", name="Selected Sighting Note mentions")
+    links = mentions.get_by_role("button")
+    expect(links).to_have_count(1)
+    expect(links).to_have_text(selected.name)
+    links.press("Enter")
+    expect(page.get_by_role("heading", name=selected.name, exact=True, level=2)).to_be_visible()
+    if target_archived_during_visit:
+        store.archive_person(selected.person_id, "archive-sighting-mention")
+    page.get_by_role("button", name="Back to People").click()
+    sighting = page.get_by_role("button", name=re.compile("Selected Sighting.*Sighting note"))
+    if target_archived_during_visit:
+        expect(mentions.get_by_text(f"{selected.name} (archived)", exact=True)).to_be_visible()
+        expect(links).to_have_count(0)
+        expect(sighting).to_be_focused()
+        return
+    expect(links).to_be_focused()
+
+    sighting.click()
+    detail = page.get_by_role("main", name="Events")
+    mentions = detail.get_by_role("group", name="Selected Sighting Note mentions")
+    expect(mentions.get_by_role("button")).to_have_count(1)
+    mentions.get_by_role("button", name=selected.name, exact=True).press("Enter")
+    expect(page.get_by_role("heading", name=selected.name, exact=True, level=2)).to_be_visible()
+    page.get_by_role("button", name="Back to Events").click()
+    expect(detail.get_by_role("heading", name="Selected Sighting", exact=True)).to_be_visible()
+    expect(mentions.get_by_role("button", name=selected.name, exact=True)).to_be_focused()
+
+
+def test_event_return_skips_unavailable_profiles_in_the_people_trail(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    first = store.create_person("Trail First")
+    middle = store.create_person("Trail Middle")
+    origin = store.create_person("Trail Origin")
+    store.update_person_notes(first.person_id, "@Trail Middle", "", "Fixture", "trail-note-first", [middle.person_id])
+    store.update_person_notes(middle.person_id, "@Trail Origin", "", "Fixture", "trail-note-middle", [origin.person_id])
+    finalize_move_event(
+        store, app.tmp, app.server.config.embedding_dim, {"A": origin.person_id}, ["A"], {}, name="Trail Event",
+    )
+    page = app.page()
+    _sign_up(page)
+    _open_profile(page, "Trail First")
+    page.get_by_role("button", name="@Trail Middle", exact=True).click()
+    page.get_by_role("button", name="@Trail Origin", exact=True).click()
+    page.get_by_role("tab", name=re.compile(r"^Sightings \(")).click()
+    page.get_by_role("button", name=re.compile("Trail Event")).click()
+    store.archive_person(origin.person_id, "archive-trail-origin")
+    store.archive_person(middle.person_id, "archive-trail-middle")
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    people = page.get_by_role("main", name="People")
+    expect(people.get_by_role("heading", name="Trail First", exact=True)).to_be_visible()
+    expect(page.get_by_text("This profile is no longer available here.", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    expect(people.get_by_role("heading", name="All people", exact=True)).to_be_visible()
+
+
+@pytest.mark.parametrize(("action", "historical_flag"), [("Archive", "archived"), ("Delete", "deleted")])
+def test_event_return_opens_people_library_after_profile_becomes_inactive(app, action, historical_flag):
+    page = app.page()
+    _sign_up(page)
+    _enroll_from_photo(page, app.tmp, "Historical Alpha", "Historical Event", 31)
+    _open_profile(page, "Historical Alpha")
+    page.get_by_role("tab", name=re.compile(r"^Sightings \(")).click()
+    page.get_by_role("button", name=re.compile("Historical Event")).click()
+    page.get_by_role("main", name="Events").get_by_role("button", name="Historical Alpha", exact=True).click()
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name=re.compile(f"^{action}")).click()
+    dialog = page.get_by_role("dialog", name=f"{action} Historical Alpha?")
+    if action == "Delete":
+        dialog.get_by_label("Type DELETE to confirm").fill("DELETE")
+    dialog.get_by_role("button", name=re.compile(f"^{action}")).click()
+    dialog.wait_for(state="hidden")
+    assert _person(page, "Historical Alpha")[historical_flag]
+
+    page.get_by_role("button", name="Back to Events", exact=True).click()
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    people = page.get_by_role("main", name="People")
+    expect(people.get_by_role("heading", name="All people", exact=True)).to_be_visible()
+    expect(people.get_by_role("button", name="Open Historical Alpha", exact=True)).to_have_count(0)
 
 
 @pytest.mark.parametrize("requires_choice", [False, True], ids=["automatic", "conflict"])

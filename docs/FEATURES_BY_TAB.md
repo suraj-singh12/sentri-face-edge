@@ -77,16 +77,17 @@ The 2026-10-01 correction persists Remove/Restore selection across restart befor
 
 **Meaning and purpose:** manage real Persons, including people who have no enrolled face. **Implemented:** browse/search, create without photo, metadata edit, canonical/lifecycle views, selected-ID Person Notes, Add Face, correction/merge controls as permitted, and Person Profile. `NO_FACE` means no usable ordinary-recognition sample; it does not mean unknown/deleted. A Person with only PROOF_ONLY or conflicted samples may remain NO_FACE. Standalone **Add Face** uses the shared Reference Only operation for an existing Person and records `STANDALONE_ENROLLMENT`; it creates no Encounter, sighting, participant, or co-observation.
 
+The library combines priority, last-seen and country filters with search and the active collection. Grid and list share the same results. **Show more people** extends the current results in place, and the library retains the selected sort across restarts.
+
 Person Profile sub-tabs are:
 
 | Sub-tab | What it shows/does | Authority boundary |
 | --- | --- | --- |
 | Overview | Person identity, metadata, lifecycle, presence and note controls | General editable `PERSON_NOTE`; Person changes use authorized commands |
 | Photos | Effective face/media gallery, recognition quality and origin | `ENCOUNTER`, `STANDALONE_ENROLLMENT`, or `UNKNOWN_LEGACY` are durable provenance reads; a photo does not by itself imply a new Encounter |
-| Sightings | Confirmed Person + finalized Encounter history and detail | Derived from effective participants, never mention-only references |
-| Events | Newest-first occurrences where the Person is `PRESENT`, `MENTIONED`, or `BOTH`; filters, relevant observed media, Sighting/Event Note context | Compact rows open Global Encounter detail; mention-only media is never claimed to depict the Person |
-| Associations | Evidence-backed Person relationships/Person Graph entry | Reads independent evidence; Add Association and per-assertion removal use normalized commands; no UI-owned edges |
-| Activity | Existing journaled Person changes | Historical read, not an Event/Encounter list |
+| Sightings | Newest-first Events with All, Present only, Mentioned only, and Present + Mentioned filters. Rows open shared Event detail. Selected Sighting Note mentions open the active canonical Person through a separate control in Sightings and Event detail. | Effective participation determines confirmed sightings. Selected Event Note mentions are searchable and never imply attendance or observed photos. Literal @names remain text and historical targets have no profile action here. |
+| Connections | Evidence-backed relationships with Person Graph and World entry points | Reads independent evidence. Add Association and per-assertion removal use existing commands. Show in World resolves against the current authorized scope. |
+| History | Existing journaled Person changes and lifecycle records | Historical read of Person changes |
 
 Archive, tombstone delete, and merge retain raw historical IDs; effective reads resolve the canonical survivor. Access to reads uses `view`; create/edit/Add Face uses `add`; destructive lifecycle actions use `destroy` where exposed. Historical summary reads now include named tombstones; deleted identities remain inactive and unavailable to active selection/recognition.
 
@@ -94,11 +95,13 @@ Archive, tombstone delete, and merge retain raw historical IDs; effective reads 
 
 Photos distinguishes reference-face enrollment from accepted Encounter photos; it uses managed references and unique image tiles, not copied assets. A reused embedding does not substitute its original reference photo for the accepted Encounter photo. Read uses `view`; Add Face uses `add`; Move Face/delete use `destroy`. Face origin is displayed once with understandable labels. Mention-only Events supply no observed photos.
 
+**Browse photos** contains gallery search, details filters, sorting and layout controls. After a successful face removal, **Undo** calls the existing restore operation for that sample when it is still eligible in Removed faces.
+
 Move photo stays in the People profile. It applies supported Event Relation decisions automatically and asks for explicit Include or Exclude choices only for unresolved pairs. The review lists affected Events and shows conflicting decisions. If Event authority changes during review, refresh the preview before saving.
 
-Events answers where the Person is PRESENT, MENTIONED or BOTH and opens the shared Encounter detail. Sightings answers confirmed participation and Person-specific Sighting Notes, excluding mention-only history. Both are newest-first backend reads under `view`; they change no authority. Search/date/location/context/status filters belong to the existing Events query.
+Sightings uses the existing bounded Events query for search, date, location, context and status. All includes present and mentioned Events. Confirmed participation and Person-specific Sighting Notes remain tied to the underlying sighting.
 
-Associations explains independent evidence and opens Person Graph. Add Association chooses a distinct active Person and creates one standing manual assertion under `add`; another request for the same active canonical pair reuses it. Remove manual association uses `add` and retires only that assertion. Encounter/note evidence can keep the relationship visible. A blocked identity merge offers Open conflicting Encounter, where `destroy` permits explicit Relation correction before retry.
+Connections explains independent evidence and opens Person Graph. Add Association chooses a distinct active Person and creates one standing manual assertion under `add`. Another request for the same active canonical pair reuses it. Remove manual association uses `add` and retires only that assertion. Encounter and note evidence can keep the relationship visible. A blocked identity merge offers Open conflicting Encounter, where `destroy` permits explicit Relation correction before retry.
 
 ## Events (`encounters`)
 

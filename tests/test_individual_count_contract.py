@@ -119,6 +119,9 @@ def test_case_01_two_accepted_one_discarded_store_two(store):
     a, b = people(store, "AB")
     oid, _ = finalize(store, [[("existing", a), ("existing", b), ("exclude",)]])
     assert counts(store, oid) == [[2, 2]]
+    event, = store.query_encounters(person_id=a)["events"]
+    assert event["observation_id"] == oid
+    assert event["person_media_individual_count"] == 2
 
 
 def test_case_02_detected_only_faces_do_not_count(store):

@@ -37,6 +37,7 @@ const PERSON_COLLECTIONS = [
 ];
 
 export function WorldPersonDrilldownView({
+  onOpenProfile,
   person,
   onBack,
   onRefresh,
@@ -76,6 +77,7 @@ export function WorldPersonDrilldownView({
 
   return (
     <Stack gap="sm" className="world-person-shell" data-world-level="PERSON">
+      {root.allowed_actions?.includes("OPEN") && onOpenProfile && <Button size="compact-xs" variant="subtle" onClick={() => onOpenProfile(root.canonical_person_id)}>Open profile</Button>}
       <PersonHeader person={root} binding={person.binding} origin={person.origin} state={collectionState} page={page} onBack={onBack} onRefresh={onRefresh} />
 
       {collectionState?.error ? (
@@ -317,5 +319,3 @@ function shortId(value) {
   const text = String(value || "");
   return text.length > 18 ? `${text.slice(0, 9)}…${text.slice(-6)}` : text;
 }
-
-

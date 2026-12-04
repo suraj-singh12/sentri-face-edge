@@ -178,7 +178,7 @@ from sentriface.storage.sqlite_helpers import (
     _add_observation_participant,
     _list_observation_media,
     _table_exists,
-    _encounter_detail_person,
+    _encounter_sighting_notes,
     _append_participant_revision,
     _encounter_event_details,
     _encounter_revision,
@@ -4332,13 +4332,22 @@ class SQLiteIdentityStore:
                             continue
                         record["person_media"] = []
                         record["sighting_notes"] = []
+                        record["sighting_note_details"] = []
                         if selected in participant_ids:
                             record["person_media"] = _encounter_person_media(conn, record["observation_id"], selected)
-                            record["sighting_notes"] = [str(note["content"]) for note in conn.execute(
-                                "SELECT d.person_id, d.embedding_id, r.content FROM recognition_details d JOIN notes n ON n.subject_id = d.detail_id "
-                                "JOIN note_revisions r ON r.note_id = n.note_id WHERE d.observation_id = ? AND n.status = 'ACTIVE' "
-                                "AND r.revision_number = (SELECT MAX(r2.revision_number) FROM note_revisions r2 WHERE r2.note_id = n.note_id)",
-                                (record["observation_id"],)) if _encounter_detail_person(conn, record["observation_id"], note) == selected]
+                            if record["person_media"]:
+                                # Show the stored count for the displayed frame only. An
+                                # ambiguous legacy frame has no reliable count to display.
+                                counts = conn.execute(
+                                    "SELECT DISTINCT individual_count FROM recognition_details "
+                                    "WHERE observation_id = ? AND image_path = ?",
+                                    (record["observation_id"], record["person_media"][0]),
+                                ).fetchall()
+                                if len(counts) == 1:
+                                    record["person_media_individual_count"] = counts[0][0]
+                            notes = _encounter_sighting_notes(conn, record["observation_id"], person_id=selected)
+                            record["sighting_note_details"] = notes
+                            record["sighting_notes"] = [note["content"] for note in notes]
                     items.append(record)
                     if len(items) > page_size:
                         break
@@ -4366,6 +4375,12 @@ class SQLiteIdentityStore:
             record = _encounter_read_record(conn, row)
             record["revision"] = _encounter_revision(conn, observation_id)
             record["event_details"] = _encounter_event_details(row)
+            record["removed_face_count"] = int(conn.execute(
+                "SELECT COUNT(*) FROM observation_face_assignments a "
+                "JOIN embeddings e ON e.embedding_id = a.embedding_id "
+                "WHERE a.observation_id = ? AND e.erased_at IS NOT NULL",
+                (observation_id,),
+            ).fetchone()[0])
             record["historical_people"] = [{"person_id": str(person[0]), "name": str(person[1]), "lifecycle_status": str(person[2])}
                 for person in conn.execute("SELECT person_id, name, lifecycle_status FROM persons WHERE person_id IN ("
                     "SELECT person_id FROM observation_participants WHERE observation_id = ? UNION SELECT from_person_id FROM identity_corrections WHERE observation_id = ? "
@@ -4392,22 +4407,7 @@ class SQLiteIdentityStore:
                 {"media_id": item.media_id, "media_path": item.media_path}
                 for item in _list_observation_media(conn, observation_id)
             ]
-            record["sighting_notes"] = [
-                {
-                    "person_id": _encounter_detail_person(conn, observation_id, item),
-                    "raw_person_id": str(item["person_id"]),
-                    "content": str(item["content"]),
-                }
-                for item in conn.execute(
-                    "SELECT d.person_id, d.embedding_id, n.content FROM recognition_details d "
-                    "JOIN (SELECT notes.subject_id, revisions.content FROM notes "
-                    "JOIN note_revisions revisions ON revisions.note_id = notes.note_id "
-                    "WHERE notes.subject_type = 'RECOGNITION_DETAIL' AND notes.status = 'ACTIVE' "
-                    "AND revisions.revision_number = (SELECT MAX(r2.revision_number) FROM note_revisions r2 WHERE r2.note_id = notes.note_id)) n "
-                    "ON n.subject_id = d.detail_id WHERE d.observation_id = ? ORDER BY d.created_at, d.detail_id",
-                    (observation_id,),
-                )
-            ]
+            record["sighting_notes"] = _encounter_sighting_notes(conn, observation_id)
             return record
 
     def _finalize_observation_without_graph_evidence(
@@ -6398,7 +6398,8 @@ class SQLiteIdentityStore:
                 (deleted_at, purge_after, embedding_id),
             )
             metadata = json.loads(effective_person["metadata"])
-            if metadata.get("representative_embedding_id") == embedding_id:
+            was_representative = metadata.get("representative_embedding_id") == embedding_id
+            if was_representative:
                 metadata.pop("representative_embedding_id", None)
                 conn.execute(
                     "UPDATE persons SET metadata = ? WHERE person_id = ?",
@@ -6413,6 +6414,7 @@ class SQLiteIdentityStore:
                 "retained_sightings": detail_count,
                 "deleted_at": deleted_at,
                 "purge_after": purge_after,
+                "was_representative": was_representative,
                 "source_image": row["source_image"],
                 "crop_path": row["crop_path"],
             }
@@ -6462,6 +6464,7 @@ class SQLiteIdentityStore:
     def restore_deleted_embedding(
         self, embedding_id: str, operation_id: str,
         actor: dict | None = None, source: str | None = None,
+        *, undo_delete_operation_id: str | None = None,
     ) -> dict:
         with self._connect() as conn:
             existing = _begin_person_operation(conn, operation_id, "restore-deleted-embedding")
@@ -6493,6 +6496,16 @@ class SQLiteIdentityStore:
                 or effective_person["deleted_at"] is not None
             ):
                 raise KeyError("Only an active identity can receive a restored face")
+            undo = None
+            if undo_delete_operation_id is not None:
+                undo = _existing_person_operation(conn, undo_delete_operation_id, "soft-delete-embedding")
+                if (
+                    not undo
+                    or undo["embedding_id"] != embedding_id
+                    or undo["person_id"] != effective_person_id
+                    or undo["deleted_at"] != row["deleted_at"]
+                ):
+                    raise KeyError("The face removal has changed. Open Removed faces to review it.")
             _begin_journal_operation(
                 conn, "biometric.face.restore", operation_id=operation_id,
                 actor=actor, source=_optional_text(source) or "identity-service",
@@ -6510,7 +6523,7 @@ class SQLiteIdentityStore:
                 (embedding_id,),
             )
             metadata = json.loads(effective_person["metadata"])
-            if not metadata.get("representative_embedding_id"):
+            if not metadata.get("representative_embedding_id") and (undo is None or undo.get("was_representative")):
                 metadata["representative_embedding_id"] = embedding_id
                 conn.execute(
                     "UPDATE persons SET metadata = ? WHERE person_id = ?",
@@ -6523,6 +6536,8 @@ class SQLiteIdentityStore:
                 "restored": True,
                 "previously_deleted_at": row["deleted_at"],
             }
+            if undo_delete_operation_id is not None:
+                result["undo_delete_operation_id"] = undo_delete_operation_id
             _record_person_operation(conn, operation_id, "restore-deleted-embedding", result)
             _refresh_source_biometric_status(conn)
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)

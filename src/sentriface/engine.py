@@ -1175,6 +1175,7 @@ class FaceEngine:
         embedding_id: str,
         operation_id: str | None = None,
         *, actor: dict | None = None, source: str | None = None,
+        undo_delete_operation_id: str | None = None,
     ) -> dict:
         _require_mutation_context(operation_id, actor)
         with self.metrics.timer("db_restore_deleted_embedding_ms"):
@@ -1183,6 +1184,7 @@ class FaceEngine:
                 operation_id or str(uuid.uuid4()),
                 actor,
                 source,
+                undo_delete_operation_id=undo_delete_operation_id,
             )
         self._rebuild_index()
         return result

@@ -15,6 +15,7 @@ export function RecognitionReferences({ opened, onClose, person, data = {}, acti
     if (opened) {
       setAdding(startAdding || Boolean(data.drafts?.length));
       setDraft(data.drafts?.[0] || null);
+      setQuality("PROOF_ONLY");
       setAcknowledged(false);
       setError("");
     }
@@ -41,16 +42,16 @@ export function RecognitionReferences({ opened, onClose, person, data = {}, acti
           Select cropped Reference image
           <input type="file" accept="image/*" hidden disabled={!acknowledged || busy || data.active_count >= 4}
             onChange={e => { const file=e.target.files?.[0]; e.target.value=""; if (file) run(async () => {
-              const result=await actions.prepare(person.person_id,file); setDraft(result);
+              const result=await actions.prepare(person.person_id,file); setDraft(result); setQuality("PROOF_ONLY");
               setCommands(c => ({...c, [result.review_id]: crypto.randomUUID()}));
             }); }} />
         </Button>}
         {draft && <>
           <Image src={mediaUrl(draft.image_path)} h={160} fit="contain" alt="Staged Reference Only image" />
           <Text>Detected one face · quality {draft.quality}</Text>
-          {String(draft.quality).toLowerCase()==="bad" && <Select label="Poor-quality Reference decision" value={quality} onChange={setQuality}
+          {String(draft.quality).toLowerCase()==="bad" && <Select allowDeselect={false} label="Poor-quality Reference decision" value={quality} onChange={setQuality}
             data={[{value:"POOR_ACCEPTED",label:"Accept poor quality for recognition"},{value:"PROOF_ONLY",label:"Proof Only — excluded from recognition"}]} />}
-          <Group><Button disabled={!canMutate || !acknowledged || busy} onClick={() => run(async () => {
+          <Group><Button disabled={!canMutate || !acknowledged || busy || (String(draft.quality).toLowerCase() === "bad" && !quality)} onClick={() => run(async () => {
             const id=commands[draft.review_id] || crypto.randomUUID();
             setCommands(c => ({...c, [draft.review_id]: id}));
             let result;
@@ -74,7 +75,7 @@ export function RecognitionReferences({ opened, onClose, person, data = {}, acti
         <Title order={4}>{heading}</Title>
         {references.filter(r=>r.active===(index===0)).map(r=><Stack key={r.reference_id} gap="xs">
           <Group><Image src={mediaUrl(r.crop_path || r.source_image)} w={72} h={72} fit="contain" alt="Reference Only" />
-            <Badge>Reference Only</Badge><Text size="sm">{r.recognition_state}</Text>
+            <Badge>Reference Only</Badge><Text size="sm">{{ GOOD: "Good", POOR_ACCEPTED: "Low quality · accepted", PROOF_ONLY: "Proof Only" }[r.recognition_state] || "Quality unavailable"}</Text>
             <Button size="xs" variant="default" disabled={!canMutate || busy || (!r.active && data.active_count>=4)}
               onClick={()=>run(()=>actions.lifecycle(person.person_id,r.reference_id,!r.active,crypto.randomUUID()))}>{r.active ? 'Retire' : 'Restore Reference'}</Button></Group>
           {r.recognition_conflict && <Alert color="yellow">This Reference shares a biometric sample with another source assigned to a different Person. It remains assigned to {person.name} and occupies its slot, but the shared sample is excluded from recognition until the conflict is resolved.</Alert>}

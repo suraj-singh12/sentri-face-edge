@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { ActionIcon, Avatar, Box, Group, Menu, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import { IconCalendarEvent, IconCamera, IconChevronDown, IconKey, IconLayoutSidebar, IconLogout, IconLibraryPhoto, IconSettings, IconSocial, IconUsers } from "@tabler/icons-react";
 import { tabLabel } from "../utils.js";
@@ -8,7 +9,7 @@ const GROUPS = [
   ["Connections", [["world", IconSocial]]],
 ];
 
-export function ShellSidebar({ visibleViews, selectedView, onNavigate, collapsed, onToggle, user, accountRef, onChangePassword, onLogout, backupAttention, unresolvedFaceCount }) {
+export function ShellSidebar({ visibleViews, selectedView, onNavigate, collapsed, onToggle, user, accountRef, onChangePassword, onLogout, backupAttention, unresolvedFaceCount, peopleCollection, onPeopleCollection, people = [], archivedPeople = [], removedFaceCount = 0, canDestroy = false }) {
   const destination = ([view, Icon]) => {
     if (!visibleViews.includes(view)) return null;
     const label = tabLabel(view);
@@ -32,6 +33,14 @@ export function ShellSidebar({ visibleViews, selectedView, onNavigate, collapsed
     );
   };
 
+  const collections = [
+    ["favorites", "Favorites", people.filter(person => person.favorite).length],
+    ["withoutPhotos", "No photo", people.filter(person => person.biometric_status !== "ENROLLED").length],
+    ["archived", "Archived", archivedPeople.filter(person => person.lifecycle_status !== "DELETED").length],
+    ["bin", "Bin", archivedPeople.filter(person => person.lifecycle_status === "DELETED").length],
+    ...(canDestroy ? [["deleted", "Removed faces", removedFaceCount]] : []),
+  ];
+  const collectionLinks = <div className="shell-people-collections" aria-label="People collections">{collections.map(([value, label, count]) => <UnstyledButton key={value} aria-current={selectedView === "people" && peopleCollection === value ? "page" : undefined} onClick={() => onPeopleCollection(value)}><span>{label}</span><span>{count}</span></UnstyledButton>)}</div>;
   return (
     <aside className="shell-sidebar">
       <div className="shell-brand">
@@ -48,7 +57,9 @@ export function ShellSidebar({ visibleViews, selectedView, onNavigate, collapsed
           {GROUPS.filter(([, items]) => items.some(([view]) => visibleViews.includes(view))).map(([group, items]) => (
             <div key={group} role="group" aria-label={group} className="shell-group">
               <div aria-hidden="true" className="shell-group-title">{group}</div>
-              {items.map(destination)}
+              {items.map(([view, Icon]) => <Fragment key={view}>{destination([view, Icon])}{view === "people" && visibleViews.includes("people") && (
+                collapsed ? <Menu position="right-start"><Menu.Target><UnstyledButton className="shell-collection-toggle" aria-label="People collections"><IconChevronDown size={13} /></UnstyledButton></Menu.Target><Menu.Dropdown>{collections.map(([value, label, count]) => <Menu.Item key={value} onClick={() => onPeopleCollection(value)}>{label} · {count}</Menu.Item>)}</Menu.Dropdown></Menu> : collectionLinks
+              )}</Fragment>)}
             </div>
           ))}
         </div>

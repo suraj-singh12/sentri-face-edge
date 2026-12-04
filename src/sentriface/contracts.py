@@ -638,6 +638,7 @@ class IdentityStore(Protocol):
     def restore_deleted_embedding(
         self, embedding_id: str, operation_id: str,
         actor: dict | None = None, source: str | None = None,
+        *, undo_delete_operation_id: str | None = None,
     ) -> dict:
         """Restore one soft-deleted face."""
 

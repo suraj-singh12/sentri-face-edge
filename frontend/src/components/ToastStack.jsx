@@ -7,6 +7,7 @@ import { EDGE, TOAST_Z_INDEX, clamp, clearDragPosition, intersects, placeToastSt
 
 const DRAG_THRESHOLD = 4;
 const STACK_SELECTOR = ".sentriface-toast-stack[data-position='top-right']";
+const ACTIVE_WORKSPACE = ".shell-main > .shell-retained-workspace:not([hidden])";
 const GROUPING_STAGE_SELECTOR = ".batch-stage:has(.batch-grouping)";
 const WORKSPACE_SELECTOR = `.review-evidence, .photo-review-canvas, ${GROUPING_STAGE_SELECTOR}, .batch-stage:has(.batch-event-editor)`;
 const NOTICE_HEIGHT = "--review-notice-height";
@@ -23,8 +24,12 @@ function samePlacement(a, b) {
   return Boolean(a) && ["left", "top", "width", "narrow", "dialog", "docked", "dragLocked"].every((key) => a[key] === b[key]);
 }
 
+function activeWorkspaceMatch(selector) {
+  return document.querySelector(`${ACTIVE_WORKSPACE} :is(${selector})`);
+}
+
 function compactGroupingStage() {
-  return window.innerWidth < 1000 ? document.querySelector(GROUPING_STAGE_SELECTOR) : null;
+  return window.innerWidth < 1000 ? activeWorkspaceMatch(GROUPING_STAGE_SELECTOR) : null;
 }
 
 function openDialogRects() {
@@ -62,7 +67,7 @@ function visibleControlRects(area) {
   return rects;
 }
 
-export function ToastContent({ children, autoClose, onExpire }) {
+export function ToastContent({ children, action, autoClose, onExpire }) {
   const { moved, reset, paused } = useContext(ToastPositionContext);
   // Keep messages and their actions available until the operator leaves the dialog.
   useEffect(() => {
@@ -70,11 +75,11 @@ export function ToastContent({ children, autoClose, onExpire }) {
     const timer = window.setTimeout(onExpire, autoClose);
     return () => window.clearTimeout(timer);
   }, [paused, autoClose, onExpire]);
-  if (!moved) return children;
   return (
     <>
       {children}
-      <Tooltip label="Move messages back to the top right" withinPortal openDelay={300}>
+      {action}
+      {moved && <Tooltip label="Move messages back to the top right" withinPortal openDelay={300}>
         <ActionIcon
           variant="subtle"
           color="gray"
@@ -85,7 +90,7 @@ export function ToastContent({ children, autoClose, onExpire }) {
         >
           <IconArrowBackUp size={16} aria-hidden="true" />
         </ActionIcon>
-      </Tooltip>
+      </Tooltip>}
     </>
   );
 }
@@ -119,7 +124,7 @@ export function ToastStack() {
       setInteracting(hovered);
       const groupingStage = compactGroupingStage();
       const main = document.querySelector(".shell-main");
-      const canvas = groupingStage || main?.querySelector(WORKSPACE_SELECTOR);
+      const canvas = groupingStage || activeWorkspaceMatch(WORKSPACE_SELECTOR);
       const height = stack?.getBoundingClientRect().height || 0;
       const viewport = { width: window.innerWidth, height: window.innerHeight };
       const dialogs = openDialogRects();
@@ -135,7 +140,7 @@ export function ToastStack() {
         dialogs,
       });
       if (canvas && height && saved && !groupingStage && !next.dialog && !dragRef.current?.active) {
-        const step = main.querySelector(".review-steps [aria-current]")?.textContent;
+        const step = activeWorkspaceMatch(".review-steps [aria-current]")?.textContent;
         const dock = conflictDock.current;
         const layoutChanged = dock && (dock.canvas !== canvas || dock.step !== step ||
           dock.width !== viewport.width || dock.height !== viewport.height);
@@ -178,7 +183,7 @@ export function ToastStack() {
   useEffect(() => {
     measure();
     const observer = new MutationObserver(measure);
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "hidden"] });
     const resize = new ResizeObserver(measure);
     const stack = document.querySelector(STACK_SELECTOR);
     if (stack) resize.observe(stack);
@@ -215,7 +220,7 @@ export function ToastStack() {
       const current = placementRef.current;
       const toast = event.target.closest?.(`${STACK_SELECTOR} .mantine-Notification-root`);
       if (!toast || event.button !== 0 || !current || current.dialog || compactGroupingStage() || event.target.closest("button, a, input, textarea, select")) return;
-      const canvas = document.querySelector(".shell-main")?.querySelector(WORKSPACE_SELECTOR);
+      const canvas = activeWorkspaceMatch(WORKSPACE_SELECTOR);
       dragRef.current = {
         startX: event.clientX, startY: event.clientY, left: current.left, top: current.top, currentLeft: current.left, currentTop: current.top,
         width: current.width, height: stackHeight(), narrow: current.narrow, canvas, blocked: canvas ? visibleControlRects() : [], active: false,

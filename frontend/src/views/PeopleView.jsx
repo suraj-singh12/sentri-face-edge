@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { profileImageRecords, selectedPhotoRecord } from "../peopleMedia.js";
 import {
   ActionIcon,
   Alert,
@@ -17,7 +19,9 @@ import {
   Modal,
   NumberInput,
   Paper,
+  Popover,
   ScrollArea,
+  SegmentedControl,
   Select,
   SimpleGrid,
   Stack,
@@ -29,13 +33,17 @@ import {
   ThemeIcon,
   Title,
   Tooltip,
+  VisuallyHidden,
 } from "@mantine/core";
 import {
   IconArrowLeft,
+  IconAddressBook,
   IconArchive,
   IconCalendar,
   IconChartDots,
   IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
   IconCopy,
   IconDots,
   IconEdit,
@@ -70,9 +78,10 @@ import { ConfirmDialog } from "../components/ConfirmDialog.jsx";
 import { CountrySelect } from "../components/CountrySelect.jsx";
 import { SavedLocationInput } from "../components/SavedLocationInput.jsx";
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
+import { usePersistentState } from "../hooks/usePersistentState.js";
 import { PersonGraphView } from "./PersonGraphView.jsx";
 import { RecognitionReferences } from "./RecognitionReferences.jsx";
-import { eventDateTime } from "./EventsView.jsx";
+import { eventDateTime, SightingMentionLinks } from "./EventsView.jsx";
 import {
   currentDateTimeParts,
   detailsForEmbedding,
@@ -81,6 +90,9 @@ import {
   personProfile,
   personAllows,
   requirePersonContract, plural, requiredFieldErrors, noteMentionIdsForContent } from "../utils.js";
+
+const PEOPLE_BROWSE_BATCH_SIZE = 24;
+
 function photoMovePairs(preview) {
   return preview.affected_events.flatMap((event) => event.unresolved_pairs.map((pair) => ({
     ...pair,
@@ -90,6 +102,14 @@ function photoMovePairs(preview) {
 }
 
 export function PeopleView({
+  active = true,
+  profileToolbar,
+  peopleToolbar,
+  onAddFromPhoto,
+  backLabel,
+  collection = "all",
+  onCollection,
+  peopleProfileHistory = [],
   canEdit = false,
   canDestroy = false,
   people,
@@ -101,6 +121,7 @@ export function PeopleView({
   personGraph,
   onRefresh,
   onPeopleRefresh,
+  onCopyId,
   onOpen,
   onCreateIdentifiedPerson,
   onOpenGraph,
@@ -113,6 +134,7 @@ export function PeopleView({
   onSaveNotes,
   onQueryEncounters,
   onOpenEncounter,
+  onShowInWorld,
   onCreateAssociation,
   onRetireAssociation,
   referenceActions,
@@ -121,6 +143,7 @@ export function PeopleView({
   onArchive,
   onRestore,
   onDelete,
+  onPreviewMerge,
   onMerge,
   onPreviewMovePhoto,
   onMovePhoto,
@@ -129,21 +152,33 @@ export function PeopleView({
   onPermanentlyDeleteFace,
 }) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
+  const [country, setCountry] = useState("");
+  const [priority, setPriority] = useState("");
+  const [lastSeen, setLastSeen] = useState("");
+  const [density, setDensity] = useState("medium");
+  const filter = collection;
+  const setFilter = onCollection;
   const [binFilter, setBinFilter] = useState("RECOVERABLE");
-  const [groupBy, setGroupBy] = useState("country");
-  const [sort, setSort] = useState("priority");
+  const [groupBy, setGroupBy] = useState("none");
+  const [sort, setSort] = usePersistentState("sentriface.peopleSort", "seen");
   const [viewMode, setViewMode] = useState("grid");
-  const [pageSize, setPageSize] = useState("12");
-  const [page, setPage] = useState(1);
+  const [visibleLimit, setVisibleLimit] = useState(PEOPLE_BROWSE_BATCH_SIZE);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [restoreTarget, setRestoreTarget] = useState(null);
+  const cardActionTrigger = useRef(null);
+  const restoreCardActionFocus = () => {
+    const trigger = cardActionTrigger.current;
+    cardActionTrigger.current = null;
+    if (active) (trigger?.isConnected ? trigger : browseCountRef.current)?.focus({ preventScroll: true });
+  };
   const [placeholderOpen, setPlaceholderOpen] = useState(false);
   const [placeholderBusy, setPlaceholderBusy] = useState(false);
   const [placeholderValues, setPlaceholderValues] = useState(() => newPlaceholderValues());
   const [placeholderErrorsState, setPlaceholderErrors] = useState({});
   useEffect(() => { if (!placeholderOpen) setPlaceholderErrors({}); }, [placeholderOpen]);
   const resultsRef = useRef(null);
+  const browseCountRef = useRef(null);
+  const libraryFocusRef = useRef(null);
   const normalizedQuery = query.trim().toLowerCase();
   const collectionKey = filter === "archived" || filter === "bin" ? filter : "active";
   const archivedCollection = useMemo(() => archivedPeople.filter((person) => !isBinned(person)), [archivedPeople]);
@@ -197,11 +232,21 @@ export function PeopleView({
   } : peopleReadModel?.statistics?.[collectionKey] || {};
   const visiblePeople = useMemo(() => {
     const collection = filter === "archived" ? archivedCollection : filter === "bin" ? selectedBinProfiles : people;
+    const now = Date.now();
     const filtered = collection
       .filter((person) => {
+        if (country && person.metadata?.country !== country) return false;
+        if (priority && person.presentation?.priority_label !== priority) return false;
+        if (lastSeen) {
+          const seenAt = person.last_seen_at || "";
+          // The People statistics interpret legacy timestamps without an offset as UTC.
+          const utcSeenAt = seenAt.length > 10 && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(seenAt) ? `${seenAt}Z` : seenAt;
+          const elapsed = now - Date.parse(utcSeenAt);
+          if (!(elapsed >= 0 && elapsed <= Number(lastSeen) * 86_400_000)) return false;
+        }
         if (filter === "favorites" && !person.favorite) return false;
-        if (filter === "withPhotos" && !Number(person.embedding_count || 0)) return false;
-        if (filter === "withoutPhotos" && Number(person.embedding_count || 0)) return false;
+        if (filter === "withPhotos" && person.biometric_status !== "ENROLLED") return false;
+        if (filter === "withoutPhotos" && person.biometric_status === "ENROLLED") return false;
         if (!normalizedQuery) return true;
         return [
           person.name,
@@ -220,12 +265,8 @@ export function PeopleView({
       (rank.get(left.person_id) ?? Number.MAX_SAFE_INTEGER)
       - (rank.get(right.person_id) ?? Number.MAX_SAFE_INTEGER)
     ));
-  }, [archivedCollection, selectedBinProfiles, collectionKey, filter, normalizedQuery, people, peopleReadModel, sort]);
-  const pageCount = Number(pageSize);
-  const totalPages = Math.max(1, Math.ceil(visiblePeople.length / pageCount));
-  const safePage = Math.min(page, totalPages);
-  const pageStart = (safePage - 1) * pageCount;
-  const pagePeople = visiblePeople.slice(pageStart, pageStart + pageCount);
+  }, [archivedCollection, selectedBinProfiles, collectionKey, filter, country, priority, lastSeen, normalizedQuery, people, peopleReadModel, sort]);
+  const shownPeople = visiblePeople.slice(0, visibleLimit);
   const visibleDeletedFaces = useMemo(
     () => deletedFaces.filter((face) => [
       face.person_name,
@@ -236,42 +277,50 @@ export function PeopleView({
   );
 
   useEffect(() => {
-    setPage(1);
+    setVisibleLimit(PEOPLE_BROWSE_BATCH_SIZE);
     resultsRef.current?.scrollTo({ top: 0 });
-  }, [filter, binFilter, groupBy, normalizedQuery, pageSize, sort, viewMode]);
-
+  }, [filter, binFilter, country, priority, lastSeen, groupBy, normalizedQuery, sort, viewMode]);
   useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
-
-  useEffect(() => {
-    resultsRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-  }, [safePage]);
+    if (!active || peopleGallery || personGraph?.active) return;
+    const target = libraryFocusRef.current;
+    libraryFocusRef.current = null;
+    if (target?.isConnected) target.focus({ preventScroll: true });
+  }, [active, peopleGallery, personGraph?.active]);
   const toggleFavorite = (person) => { if (canEdit) onFavorite(person.person_id, !person.favorite); };
 
   return (
-    <Paper withBorder radius="md" p="md" className="people-workspace">
-      {personGraph?.active && personGraph.personId ? (
+    <Paper withBorder radius="md" p="md" className="people-workspace" data-density={density}>
+      {personGraph?.active && personGraph.personId && (
         <PersonGraphView
           state={personGraph}
           onBack={onCloseGraph}
           onRefresh={onRefreshGraph}
           onOpenNode={onOpenGraphNode}
         />
-      ) : peopleGallery ? (
+      )}
+      {peopleGallery && <div className="people-profile-page" hidden={personGraph?.active}>
+        {[...peopleProfileHistory, peopleGallery].map(profilePayload => <div key={profilePayload.person.person_id} hidden={profilePayload !== peopleGallery} className="people-profile-page">
         <PeopleGalleryView
-          payload={peopleGallery}
+          active={active && !personGraph?.active && profilePayload === peopleGallery}
+          toolbar={profileToolbar}
+          backLabel={backLabel}
+          payload={profilePayload}
+          mergedSource={profilePayload.requested_person_id !== profilePayload.person.person_id
+            ? archivedCollection.find(person => person.person_id === profilePayload.requested_person_id && person.lifecycle_status === "MERGED")
+            : null}
           people={people}
           selectedImage={peopleGalleryImage}
           onImage={onImage}
           onOpen={onOpen}
           onBack={onBack}
+          onCopyId={onCopyId}
           canEdit={canEdit}
           canDestroy={canDestroy}
           onSave={onSave}
           onSaveNotes={onSaveNotes}
           onQueryEncounters={onQueryEncounters}
           onOpenEncounter={onOpenEncounter}
+          onShowInWorld={onShowInWorld}
           onCreateAssociation={onCreateAssociation}
           onRetireAssociation={onRetireAssociation}
           referenceActions={referenceActions}
@@ -282,35 +331,28 @@ export function PeopleView({
           onArchive={onArchive}
           onRestore={onRestore}
           onDelete={onDelete}
+          onPreviewMerge={onPreviewMerge}
           onMerge={onMerge}
           onPreviewMovePhoto={onPreviewMovePhoto}
           onMovePhoto={onMovePhoto}
           onDeletePhoto={onDeletePhoto}
-        />
-      ) : (
+        /></div>)}
+      </div>}
+      {active && peopleToolbar && canEdit && !peopleGallery && !personGraph?.active && ["all", "favorites", "withPhotos", "withoutPhotos"].includes(filter) &&
+        createPortal(<Menu position="bottom-end">
+          <Menu.Target><Button variant="default" size="xs" leftSection={<IconUserPlus size={15} />} rightSection={<IconChevronDown size={14} />}>Add person</Button></Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Item onClick={() => { setPlaceholderValues(newPlaceholderValues()); setPlaceholderOpen(true); }}>Add without photo</Menu.Item>
+            <Menu.Item onClick={onAddFromPhoto}>From a photo</Menu.Item>
+          </Menu.Dropdown>
+        </Menu>, peopleToolbar)}
+      <div className="people-library-retained" hidden={Boolean(peopleGallery) || personGraph?.active}>
         <Grid gutter="lg" className="people-library-shell">
-          <Grid.Col span={{ base: 12, md: "content" }} className="people-library-sidebar-col">
-            <PeopleLibrarySidebar
-              people={people}
-              archivedCount={archivedCollection.length}
-              binCount={binCollection.length}
-              deletedFaces={deletedFaces}
-              activeFilter={filter}
-              canDestroy={canDestroy}
-              onFilter={setFilter}
-              onRefresh={onRefresh}
-            />
-          </Grid.Col>
           <Grid.Col span="auto" className="people-library-main-col">
             <Stack gap="md" className="people-library-main">
               <Group justify="space-between" align="flex-start" gap="md" className="people-library-header">
                 <Box>
-                  <Group gap="xs" align="baseline">
-                    <Title order={3} size="h4">{filter === "deleted" ? "Deleted Faces" : filter === "bin" ? "Bin" : filter === "archived" ? "Archived" : "People"}</Title>
-                    <Text size="xs" c="dimmed">
-                      ({filter === "deleted" ? deletedFaces.length : filter === "archived" ? archivedCollection.length : filter === "bin" ? selectedBinProfiles.length : people.length})
-                    </Text>
-                  </Group>
+                  <Title order={3} size="h4">{filter === "deleted" ? "Removed faces" : filter === "bin" ? "Bin" : filter === "archived" ? "Archived" : filter === "favorites" ? "Favorites" : filter === "withoutPhotos" ? "No photo" : filter === "withPhotos" ? "With photos" : "All people"}</Title>
                   <Text size="sm" c="dimmed">
                     {filter === "deleted"
                       ? "Restore faces or permanently delete them before automatic cleanup"
@@ -318,9 +360,10 @@ export function PeopleView({
                         ? "Restore archived identities or review their history"
                         : filter === "bin"
                           ? "Deleted people keep their photos and history. Restore is available for 30 days."
-                          : "Manage and browse all known identities"}
+                          : filter === "withoutPhotos" ? "Profiles without a recognition-eligible photo. A Proof Only portrait may still be displayed." : "Everyone on file."}
                   </Text>
                 </Box>
+                {filter !== "deleted" && <PeopleStatsStrip statistics={collectionStats} collection={collectionKey} />}
                 {filter === "deleted" ? (
                   <Group gap="sm">
                     <TextInput
@@ -346,6 +389,16 @@ export function PeopleView({
                     )}
                     <PeopleToolbar
                       query={query}
+                      count={visiblePeople.length}
+                      country={country}
+                      countries={[...new Set([...people, ...archivedPeople].map(person => person.metadata?.country).filter(Boolean))].sort()}
+                      onCountry={setCountry}
+                      priority={priority}
+                      onPriority={setPriority}
+                      lastSeen={lastSeen}
+                      onLastSeen={setLastSeen}
+                      density={density}
+                      onDensity={setDensity}
                       filter={filter}
                       groupBy={groupBy}
                       sort={sort}
@@ -356,14 +409,6 @@ export function PeopleView({
                       onSort={setSort}
                       onViewMode={setViewMode}
                     />
-                    {canEdit && filter !== "archived" && filter !== "bin" && (
-                      <Button leftSection={<IconUserPlus size={16} />} onClick={() => {
-                        setPlaceholderValues(newPlaceholderValues());
-                        setPlaceholderOpen(true);
-                      }}>
-                        Add without photo
-                      </Button>
-                    )}
                   </Group>
                 )}
               </Group>
@@ -376,46 +421,46 @@ export function PeopleView({
                 />
               ) : (
                 <>
-                  <PeopleStatsStrip
-                    statistics={collectionStats}
-                    collection={collectionKey}
-                  />
+
                   <Box ref={resultsRef} className="people-results-scroll">
-                    {pagePeople.length ? (
+                    {shownPeople.length ? (
                       <PeopleResults
-                        people={pagePeople}
+                        people={shownPeople}
                         groupBy={groupBy}
                         viewMode={viewMode}
+                        canEdit={canEdit}
                         canDestroy={canDestroy}
                         now={recoveryNow}
-                        onOpen={onOpen}
+                        onOpen={(...args) => {
+                          libraryFocusRef.current = document.activeElement;
+                          onOpen(...args);
+                        }}
+                        onCopyId={onCopyId}
                         onFavorite={toggleFavorite}
-                        onDelete={setDeleteTarget}
-                        onRestore={setRestoreTarget}
+                        onDelete={(person, trigger) => { cardActionTrigger.current = trigger; setDeleteTarget(person); }}
+                        onRestore={(person, trigger) => { cardActionTrigger.current = trigger; setRestoreTarget(person); }}
                       />
                     ) : (
                       <EmptyCard text={filter === "bin" && !selectedBinProfiles.length
                         ? BIN_EMPTY_MESSAGES[binFilter]
                         : "No people match the current search."} />
                     )}
+                    <Group justify="space-between" className="people-browse-footer">
+                      <Text size="xs" c="dimmed" ref={browseCountRef} tabIndex={-1} aria-live="polite">Showing {shownPeople.length} of {visiblePeople.length} {visiblePeople.length === 1 ? "person" : "people"}</Text>
+                      {shownPeople.length < visiblePeople.length && <Button size="compact-xs" variant="default" onClick={() => {
+                          if (visibleLimit + PEOPLE_BROWSE_BATCH_SIZE >= visiblePeople.length) browseCountRef.current?.focus({ preventScroll: true });
+                          setVisibleLimit(limit => limit + PEOPLE_BROWSE_BATCH_SIZE);
+                      }}>Show more people</Button>}
+                    </Group>
                   </Box>
-                  <PeoplePagination
-                    total={visiblePeople.length}
-                    shown={pagePeople.length}
-                    start={pageStart}
-                    page={safePage}
-                    pageSize={pageSize}
-                    onPage={setPage}
-                    onPageSize={setPageSize}
-                  />
                 </>
               )}
             </Stack>
           </Grid.Col>
         </Grid>
-      )}
+      </div>
       <Modal
-        opened={placeholderOpen}
+        opened={active && placeholderOpen}
         onClose={() => !placeholderBusy && setPlaceholderOpen(false)}
         title="Add person without a photograph"
         size="xl"
@@ -454,6 +499,7 @@ export function PeopleView({
         typed="DELETE"
         actionLabel="Delete person"
         onClose={() => setDeleteTarget(null)}
+        onExitTransitionEnd={restoreCardActionFocus}
         onConfirm={async () => {
           await onDelete(deleteTarget.person_id);
           setDeleteTarget(null);
@@ -466,6 +512,7 @@ export function PeopleView({
         message={`${restoreTarget?.name || "This person"} ${RESTORE_PERSON_MESSAGE}`}
         actionLabel="Restore person"
         onClose={() => setRestoreTarget(null)}
+        onExitTransitionEnd={restoreCardActionFocus}
         onConfirm={async () => {
           await onRestore(restoreTarget.person_id, { openProfile: false });
           setRestoreTarget(null);
@@ -485,14 +532,15 @@ const BIN_EMPTY_MESSAGES = {
   EVENT_DELETED: "No profiles deleted through an Event.",
   EXPIRED: "No permanently deleted profiles.",
 };
-const DELETE_PERSON_MESSAGE = "moves to Bin and can be restored for 30 days. Photos and history are kept.";
+const DELETE_PERSON_MESSAGE = "moves to Bin and can be restored for 30 days. Photos and history are kept. Their sightings stay in their Events, marked as a deleted person. A safety backup is made first.";
 const RESTORE_PERSON_MESSAGE = "returns to People and recognition, with all photos and history.";
 
 function isBinned(person) {
   return person?.lifecycle_status === "DELETED";
 }
 
-function PeopleToolbar({ query, filter, groupBy, sort, viewMode, onQuery, onFilter, onGroupBy, onSort, onViewMode }) {
+function PeopleToolbar({ query, count, country, countries, onCountry, priority, onPriority, lastSeen, onLastSeen, density, onDensity, filter, groupBy, sort, viewMode, onQuery, onFilter, onGroupBy, onSort, onViewMode }) {
+  const activeFilters = [country, priority, lastSeen].filter(Boolean).length;
   const filterLabel = {
     all: "Filter",
     favorites: "Favorites",
@@ -525,21 +573,41 @@ function PeopleToolbar({ query, filter, groupBy, sort, viewMode, onQuery, onFilt
       <TextInput
         value={query}
         onChange={(event) => onQuery(event.currentTarget.value)}
-        placeholder="Search by name, ID or tag..."
+        placeholder="Search name, ID, role, country or Labels"
         leftSection={<IconSearch size={18} />}
         className="people-search"
       />
       <Menu withinPortal position="bottom-start">
         <Menu.Target>
-          <Button variant="default" leftSection={<IconFilter size={16} />} rightSection={<IconChevronDown size={15} />}>{filterLabel}</Button>
+          <Button variant="default" leftSection={<IconFilter size={16} />} rightSection={<IconChevronDown size={15} />}>{filterLabel}{activeFilters ? ` (${activeFilters})` : ""}</Button>
         </Menu.Target>
-        <Menu.Dropdown>
+        <Menu.Dropdown className="people-library-filters">
           <Menu.Item onClick={() => onFilter("all")}>All People</Menu.Item>
           <Menu.Item onClick={() => onFilter("favorites")}>Favorites</Menu.Item>
           <Menu.Item onClick={() => onFilter("withPhotos")}>With Photos</Menu.Item>
           <Menu.Item onClick={() => onFilter("withoutPhotos")}>No Photos</Menu.Item>
+          <Menu.Divider />
+          <Menu.Label>Priority</Menu.Label>
+          <Menu.RadioGroup value={priority} onChange={onPriority}>
+            <Menu.RadioItem value="">Any priority</Menu.RadioItem>
+            <Menu.RadioItem value="HIGH">Important</Menu.RadioItem>
+            <Menu.RadioItem value="WATCH">Suspicious</Menu.RadioItem>
+            <Menu.RadioItem value="REGULAR">Regular</Menu.RadioItem>
+          </Menu.RadioGroup>
+          <Menu.Label>Last seen</Menu.Label>
+          <Menu.RadioGroup value={lastSeen} onChange={onLastSeen}>
+            <Menu.RadioItem value="">Any time</Menu.RadioItem>
+            <Menu.RadioItem value="7">In the last 7 days</Menu.RadioItem>
+            <Menu.RadioItem value="30">In the last 30 days</Menu.RadioItem>
+          </Menu.RadioGroup>
+          <Menu.Label>Country</Menu.Label>
+          <Menu.RadioGroup value={country} onChange={onCountry}>
+            <Menu.RadioItem value="">Any country</Menu.RadioItem>
+            {countries.map(value => <Menu.RadioItem key={value} value={value}>{value}</Menu.RadioItem>)}
+          </Menu.RadioGroup>
         </Menu.Dropdown>
       </Menu>
+      <Text className="people-results-count" size="xs" c="dimmed" aria-live="polite">{count} {count === 1 ? "person" : "people"}</Text>
       <Menu withinPortal position="bottom-start">
         <Menu.Target>
           <Button variant="default" rightSection={<IconChevronDown size={15} />}>Group by: {groupLabel}</Button>
@@ -569,6 +637,7 @@ function PeopleToolbar({ query, filter, groupBy, sort, viewMode, onQuery, onFilt
           <Menu.Item onClick={() => onSort("frequent")}>Frequently Seen</Menu.Item>
         </Menu.Dropdown>
       </Menu>
+      <SegmentedControl size="xs" aria-label="Card size" value={density} onChange={onDensity} data={[{ value: "small", label: "S" }, { value: "medium", label: "M" }, { value: "large", label: "L" }]} />
       <Group gap={0} className="people-view-toggle">
         <Tooltip label="Grid view">
           <ActionIcon variant={viewMode === "grid" ? "light" : "default"} onClick={() => onViewMode("grid")} aria-label="Grid view"><IconGridDots size={17} /></ActionIcon>
@@ -578,63 +647,6 @@ function PeopleToolbar({ query, filter, groupBy, sort, viewMode, onQuery, onFilt
         </Tooltip>
       </Group>
     </Group>
-  );
-}
-
-function PeopleLibrarySidebar({
-  canDestroy,
-  people,
-  archivedCount,
-  binCount,
-  deletedFaces,
-  activeFilter,
-  onFilter,
-  onRefresh,
-}) {
-  const collectionItems = [
-    { key: "all", label: "All People", icon: IconImageInPicture, count: people.length },
-    { key: "favorites", label: "Favorites", icon: IconStar, count: people.filter((person) => person.favorite).length },
-    { key: "withPhotos", label: "With Photos", icon: IconPhoto, count: people.filter((person) => Number(person.embedding_count || 0)).length },
-    { key: "withoutPhotos", label: "No Photos", icon: IconUser, count: people.filter((person) => !Number(person.embedding_count || 0)).length },
-    { key: "archived", label: "Archived", icon: IconArchive, count: archivedCount },
-    { key: "bin", label: "Bin", icon: IconTrash, count: binCount },
-    ...(canDestroy ? [{ key: "deleted", label: "Deleted Faces", icon: IconFaceIdError, count: deletedFaces.length }] : []),
-  ];
-  return (
-    <Stack className="people-library-sidebar">
-      <Box>
-        <Text size="xs" c="dimmed" fw={800} tt="uppercase" mb="sm">Collections</Text>
-        <Stack gap={4}>
-          {collectionItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Button
-                key={item.key}
-                variant={activeFilter === item.key ? "light" : "subtle"}
-                color={activeFilter === item.key ? "teal" : "gray"}
-                justify="space-between"
-                leftSection={<Icon size={16} />}
-                rightSection={<Text size="xs" c={activeFilter === item.key ? "teal.3" : "dimmed"}>{item.count}</Text>}
-                onClick={() => onFilter(item.key)}
-                className="people-sidebar-button"
-              >
-                {item.label}
-              </Button>
-            );
-          })}
-        </Stack>
-      </Box>
-      <Divider />
-      <Paper withBorder radius="md" p="sm" className="people-refresh-card">
-        <Group justify="space-between" wrap="nowrap">
-          <Box>
-            <Text size="xs" c="dimmed">Last refreshed</Text>
-            <Text size="xs">{new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Text>
-          </Box>
-          <ActionIcon variant="subtle" onClick={onRefresh} aria-label="Refresh people"><IconRefresh size={18} /></ActionIcon>
-        </Group>
-      </Paper>
-    </Stack>
   );
 }
 
@@ -747,7 +759,7 @@ function DeletedFacesPanel({ faces, onOpenPerson, onRestore, onPurge }) {
       <ConfirmDialog
         opened={Boolean(pendingPurge)}
         title="Erase this face?"
-        message="The face is erased for good, and Events show “Face removed”. No undo. Its sightings are removed too. A safety backup is made first."
+        message="This permanently erases the face sample and removes its linked recognition details. Events that retain a record of this face show “Face removed”. Event history and original media are kept. A safety backup is made first."
         note={{ tone: "caution", text: "Older backups may still contain this face." }}
         typed="ERASE"
         actionLabel="Erase face"
@@ -796,14 +808,11 @@ function PeopleStatsStrip({ statistics, collection }) {
   );
 }
 
-function PeopleResults({ people, groupBy, viewMode, canDestroy, now, onOpen, onFavorite, onDelete, onRestore }) {
+function PeopleResults({ people, groupBy, viewMode, canEdit, canDestroy, now, onOpen, onCopyId, onFavorite, onDelete, onRestore }) {
   const groups = useMemo(() => groupPeople(people, groupBy), [groupBy, people]);
-  const groupSignature = groups.map((group) => group.label).join("\u0000");
-  const [closedGroups, setClosedGroups] = useState(new Set());
+  const [groupOverrides, setGroupOverrides] = useState(new Map());
 
-  useEffect(() => {
-    setClosedGroups(new Set(groupBy === "none" ? [] : groups.slice(1).map((group) => group.label)));
-  }, [groupBy, groupSignature]);
+  useEffect(() => { setGroupOverrides(new Map()); }, [groupBy]);
 
   const cards = (items) => (
     <Box className={viewMode === "list" ? "people-card-list" : "people-card-grid"}>
@@ -816,12 +825,17 @@ function PeopleResults({ people, groupBy, viewMode, canDestroy, now, onOpen, onF
             person={person}
             favorite={Boolean(person.favorite)}
             viewMode={viewMode}
+            canEdit={canEdit}
             canDestroy={canDestroy}
             now={now}
-            onOpen={() => onOpen(person.person_id, { archived: isHistorical })}
+            onOpen={() => onOpen(person.person_id, {
+              archived: isHistorical && lifecycleStatus !== "MERGED",
+              merged: lifecycleStatus === "MERGED",
+            })}
+            onCopyId={onCopyId}
             onFavorite={() => onFavorite(person)}
-            onDelete={() => onDelete(person)}
-            onRestore={() => onRestore(person)}
+            onDelete={(trigger) => onDelete(person, trigger)}
+            onRestore={(trigger) => onRestore(person, trigger)}
           />
         );
       })}
@@ -829,22 +843,19 @@ function PeopleResults({ people, groupBy, viewMode, canDestroy, now, onOpen, onF
   );
 
   if (groupBy === "none") return cards(people);
+  const firstBatchGroups = new Set(people.slice(0, PEOPLE_BROWSE_BATCH_SIZE).map(person => groupLabelForPerson(person, groupBy)));
+  const defaultOpenGroup = groups.find(group => firstBatchGroups.has(group.label))?.label;
   return (
     <Stack gap="xs" className="people-group-stack">
-      {groups.map((group) => {
-        const closed = closedGroups.has(group.label);
+      {groups.map(group => {
+        const closed = groupOverrides.get(group.label) ?? group.label !== defaultOpenGroup;
         return (
           <Paper key={group.label} withBorder radius="md" className="people-group-section">
             <Box
               component="button"
               type="button"
               className="people-group-header"
-              onClick={() => setClosedGroups((current) => {
-                const next = new Set(current);
-                if (next.has(group.label)) next.delete(group.label);
-                else next.add(group.label);
-                return next;
-              })}
+              onClick={() => setGroupOverrides(current => new Map(current).set(group.label, !closed))}
               aria-expanded={!closed}
             >
               <Group gap="sm" wrap="nowrap">
@@ -864,12 +875,13 @@ function PeopleResults({ people, groupBy, viewMode, canDestroy, now, onOpen, onF
   );
 }
 
-function PersonCard({ person, favorite, viewMode, canDestroy, now, onOpen, onFavorite, onDelete, onRestore }) {
+function PersonCard({ person, favorite, viewMode, canEdit, canDestroy, now, onOpen, onCopyId, onFavorite, onDelete, onRestore }) {
+  const moreActionsRef = useRef(null);
   const expired = person.recovery_status === "EXPIRED";
   const cardClass = `people-person-card${viewMode === "list" ? " people-person-card--list" : ""}${expired ? " people-person-card--expired" : ""}`;
   const lifecycleStatus = requirePersonContract(person).lifecycle_status;
   const historical = lifecycleStatus !== "ACTIVE";
-  const canOpen = lifecycleStatus === "ACTIVE" || (lifecycleStatus === "ARCHIVED" && personAllows(person, "VIEW_HISTORY"));
+  const canOpen = personAllows(person, "OPEN") || personAllows(person, "OPEN_CANONICAL") || (lifecycleStatus === "ARCHIVED" && personAllows(person, "VIEW_HISTORY"));
   const recoverable = person.recovery_status === "RECOVERABLE";
   const restoreFromBin = recoverable && personAllows(person, "RESTORE");
   const remainingHours = recoverable ? Math.ceil((Date.parse(person.restore_until) - (now || Date.now())) / 3_600_000) : 0;
@@ -880,7 +892,6 @@ function PersonCard({ person, favorite, viewMode, canDestroy, now, onOpen, onFav
     event.stopPropagation();
     onFavorite();
   };
-  const photoCount = Number(person.embedding_count || 0);
   const sightings = sightingCount(person);
   const rank = profileValue(person, "rank") || "—";
   const priority = priorityDetails(person);
@@ -891,6 +902,7 @@ function PersonCard({ person, favorite, viewMode, canDestroy, now, onOpen, onFav
         <Tooltip label={person.name} {...NAME_TOOLTIP_PROPS} events={{ hover: false, focus: canOpen, touch: false }}>
         <Box component={canOpen ? "button" : "div"} type={canOpen ? "button" : undefined} className="people-card-main" onClick={canOpen ? openPerson : undefined} aria-label={canOpen ? `${historical ? "Historical identity" : "Open"} ${person.name}` : undefined}>
           <Box className="people-card-image-wrap">
+            {priority && <Badge color={priority.color} variant="light" size="xs" className="people-card-priority">{priority.label}</Badge>}
             <ImageFrame variant="peopleCard">
               <SafeImage
                 src={person.representative_image ? mediaUrl(person.representative_image) : ""}
@@ -905,13 +917,10 @@ function PersonCard({ person, favorite, viewMode, canDestroy, now, onOpen, onFav
             <PersonName name={person.name} fw={800} focusable={!canOpen} />
             {historical && <Badge color="gray" variant="light" mt={4} style={{ flexShrink: 0 }}>{lifecycleStatusLabel(lifecycleStatus)}</Badge>}
             <Group gap="xs" mt={4} wrap="wrap">
-              <Text size="xs" c="dimmed" fw={700}>{rank}</Text>
-              <Badge color={priority.color} variant="light" size="xs">{priority.label}</Badge>
+              <Text size="xs" c="dimmed">{[rank, profileValue(person, "country")].filter(Boolean).join(" · ")}</Text>
             </Group>
-            <Text size="xs" c="dimmed" mt={5}>
-              {person.is_placeholder ? "No usable recognition sample" : <>{photoCount} {photoCount === 1 ? "photo" : "photos"} <Text span mx={5}>·</Text> {sightings} {sightings === 1 ? "sighting" : "sightings"}</>}
-            </Text>
-            <Text size="xs" c={person.last_seen_at ? "teal.4" : "dimmed"} mt={3}>{lastSeenLabelForCard(person.last_seen_at, person.sighting_count)}</Text>
+            <Text size="xs" c="dimmed">{plural(sightings, "sighting")} · {lastSeenLabelForCard(person.last_seen_at, person.sighting_count)}</Text>
+            {person.biometric_status !== "ENROLLED" && <Text size="xs" c="dimmed">No recognition-eligible photo</Text>}
             {recoverable && (
               <Text size="xs" c="dimmed" mt={5}>
                 {remainingHours >= 24 ? `${plural(Math.ceil(remainingHours / 24), "day")} left`
@@ -922,41 +931,38 @@ function PersonCard({ person, favorite, viewMode, canDestroy, now, onOpen, onFav
           </Box>
         </Box>
         </Tooltip>
-        {isBinned(person) ? null : <ActionIcon
+        {!isBinned(person) && !historical && (canEdit || favorite) && <ActionIcon
           size="sm"
           radius="xl"
           color={favorite ? "yellow" : "teal"}
           variant="filled"
           className="people-card-star"
+          aria-pressed={favorite}
           onClick={toggleFavorite}
-          disabled={historical}
-          aria-label={historical ? "Historical identity" : favorite ? "Remove favorite" : "Add favorite"}
+          disabled={!canEdit}
+          aria-label={favorite ? "Remove favorite" : "Add favorite"}
         >
           {favorite ? <IconStar size={15} fill="currentColor" /> : <IconStar size={15} />}
         </ActionIcon>}
         {!expired && (
-          <Group justify="space-between" wrap="nowrap" className="people-card-actions">
-            {restoreFromBin ? (
-              <Button fullWidth size="compact-xs" variant="subtle" leftSection={<IconRestore size={14} />} disabled={!canDestroy} onClick={(event) => { event.stopPropagation(); onRestore(); }}>
+          <Group justify="flex-end" wrap="nowrap" className={restoreFromBin ? "people-card-actions" : "people-card-menu"}>
+            {restoreFromBin && (
+              <Button fullWidth size="compact-xs" variant="subtle" leftSection={<IconRestore size={14} />} disabled={!canDestroy} onClick={(event) => { event.stopPropagation(); onRestore(event.currentTarget); }}>
                 Restore
-              </Button>
-            ) : (
-              <Button fullWidth size="compact-xs" variant="subtle" disabled={!canOpen} onClick={(event) => { event.stopPropagation(); openPerson(); }}>
-                {canOpen ? "Open profile" : lifecycleStatusLabel(lifecycleStatus)}
               </Button>
             )}
             <Menu withinPortal position="bottom-end">
               <Menu.Target>
-                <ActionIcon variant="subtle" onClick={(event) => event.stopPropagation()} aria-label="More actions"><IconDots size={16} /></ActionIcon>
+                <ActionIcon ref={moreActionsRef} variant="subtle" onClick={(event) => event.stopPropagation()} aria-label="More actions"><IconDots size={16} /></ActionIcon>
               </Menu.Target>
               <Menu.Dropdown onClick={(event) => event.stopPropagation()}>
-                <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => navigator.clipboard?.writeText(person.person_id)}>
+                <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => onCopyId(person.person_id)}>
                   Copy ID
                 </Menu.Item>
                 {personAllows(person, "DELETE") && (
                   <>
                     <Menu.Divider />
-                    <Menu.Item color="red" leftSection={<IconTrash size={14} />} disabled={!canDestroy} onClick={onDelete}>
+                    <Menu.Item color="red" leftSection={<IconTrash size={14} />} disabled={!canDestroy} onClick={() => onDelete(moreActionsRef.current)}>
                       Delete Person…
                     </Menu.Item>
                   </>
@@ -970,43 +976,6 @@ function PersonCard({ person, favorite, viewMode, canDestroy, now, onOpen, onFav
   );
 }
 
-function PeoplePagination({ total, shown, start, page, pageSize, onPage, onPageSize }) {
-  const size = Number(pageSize) || 12;
-  const totalPages = Math.max(1, Math.ceil(total / size));
-  const firstVisiblePage = Math.max(1, Math.min(page - 2, totalPages - 4));
-  const visiblePages = Array.from(
-    { length: Math.min(totalPages, 5) },
-    (_, index) => firstVisiblePage + index,
-  );
-  return (
-    <Paper withBorder radius="md" p="sm" className="people-pagination">
-      <Group justify="space-between">
-        <Group gap="sm">
-          <Text size="sm" c="dimmed">Show</Text>
-          <Select value={pageSize} onChange={(value) => onPageSize(value || "12")} data={["8", "12", "24"]} w={80} />
-          <Text size="sm" c="dimmed">Showing {shown ? `${start + 1} to ${start + shown}` : "0"} of {total} people</Text>
-        </Group>
-        <Group gap="xs">
-          <ActionIcon variant="default" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page"><IconArrowLeft size={16} /></ActionIcon>
-          {visiblePages.map((pageNumber) => (
-            <ActionIcon
-              key={pageNumber}
-              variant={pageNumber === page ? "filled" : "light"}
-              onClick={() => onPage(pageNumber)}
-              aria-label={`Page ${pageNumber}`}
-              aria-current={pageNumber === page ? "page" : undefined}
-            >
-              {pageNumber}
-            </ActionIcon>
-          ))}
-          {totalPages > 5 && firstVisiblePage + visiblePages.length - 1 < totalPages && <Text c="dimmed">...</Text>}
-          <ActionIcon variant="default" disabled={page >= totalPages} onClick={() => onPage(page + 1)} aria-label="Next page"><IconChevronDown size={16} style={{ transform: "rotate(-90deg)" }} /></ActionIcon>
-        </Group>
-      </Group>
-    </Paper>
-  );
-}
-
 function groupPeople(people, groupBy) {
   if (groupBy === "none") return [{ label: "All People", people }];
   const grouped = new Map();
@@ -1015,7 +984,7 @@ function groupPeople(people, groupBy) {
     grouped.set(label, [...(grouped.get(label) || []), person]);
   });
   const preferredOrder = {
-    priority: ["High Priority", "Watch Priority", "Regular Priority", "Unspecified Priority"],
+    priority: ["Important", "Suspicious", "Regular", "Unspecified Priority"],
     frequency: ["Very Frequent", "Frequent", "Occasional", "Rare", "Never Seen"],
     frequent: ["Frequently Seen", "Seen Occasionally", "Not Seen Yet"],
   }[groupBy];
@@ -1030,6 +999,7 @@ function groupPeople(people, groupBy) {
 }
 
 function groupLabelForPerson(person, groupBy) {
+  if (groupBy === "priority") return priorityDetails(person)?.label || (person.presentation?.priority_label === "REGULAR" ? "Regular" : "Unspecified Priority");
   if (groupBy !== "none") return person.presentation?.group_labels?.[groupBy] || "Unspecified";
   return "All People";
 }
@@ -1053,9 +1023,10 @@ function sightingCount(person) {
 }
 
 function priorityDetails(person) {
-  const label = person.presentation?.priority_label || "UNSPECIFIED";
-  const color = { HIGH: "red", WATCH: "orange", REGULAR: "yellow" }[label] || "gray";
-  return { label, color };
+  return {
+    HIGH: { label: "Important", color: "blue" },
+    WATCH: { label: "Suspicious", color: "yellow" },
+  }[person.presentation?.priority_label];
 }
 
 function lastSeenLabelForCard(value, sightingCount = 0) {
@@ -1068,18 +1039,24 @@ function lastSeenLabelForCard(value, sightingCount = 0) {
 }
 
 function PeopleGalleryView({
+  active = true,
+  toolbar,
+  backLabel,
   canEdit,
   canDestroy,
   payload,
+  mergedSource,
   people,
   selectedImage,
   onImage,
   onOpen,
   onBack,
+  onCopyId,
   onSave,
   onSaveNotes,
   onQueryEncounters,
   onOpenEncounter,
+  onShowInWorld,
   onCreateAssociation,
   onRetireAssociation,
   referenceActions,
@@ -1090,22 +1067,39 @@ function PeopleGalleryView({
   onArchive,
   onRestore,
   onDelete,
+  onPreviewMerge,
   onMerge,
   onPreviewMovePhoto,
   onMovePhoto,
   onDeletePhoto,
 }) {
   const imageRecords = profileImageRecords(payload);
-  const tabContentRef = useRef(null);
+  const [imageSelection, setImageSelection] = useState(selectedImage);
+  const [viewer, setViewer] = useState(null);
+  const viewerTrigger = useRef(null);
   const [activeTab, setActiveTab] = useState("overview");
+  const [selectedConnectionId, setSelectedConnectionId] = useState(null);
+  const connectionTrigger = useRef(null);
   const [referenceOpen, setReferenceOpen] = useState(false);
   const [referenceAdding, setReferenceAdding] = useState(false);
   const [personEvents, setPersonEvents] = useState({ events: [], next_cursor: null });
+  const sightingFocusAnchor = useRef(null);
+  const sightingRowsRef = useRef(null);
+  const sightingsTabRef = useRef(null);
+  const [sightingFocusRequest, setSightingFocusRequest] = useState(null);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventsError, setEventsError] = useState("");
+  const [eventsRetry, setEventsRetry] = useState(0);
   const [personEventFilters, setPersonEventFilters] = useState({ search: "", date_from: "", date_to: "", location: "", context: "", person_status: "" });
   const [personEventPageCursors, setPersonEventPageCursors] = useState([""]);
   const [editOpen, setEditOpen] = useState(false);
   const [notesEditOpen, setNotesEditOpen] = useState(false);
   const [managementDialog, setManagementDialog] = useState(null);
+  const [mergePreview, setMergePreview] = useState(null);
+  const [mergeError, setMergeError] = useState("");
+  const moreActionsRef = useRef(null);
+  const restoreMoreFocus = () => { if (active) moreActionsRef.current?.focus({ preventScroll: true }); };
+  const [managementSample, setManagementSample] = useState(null);
   const [managementConflict, setManagementConflict] = useState(null);
   const [targetPersonId, setTargetPersonId] = useState("");
   const [movePreview, setMovePreview] = useState(null);
@@ -1129,16 +1123,22 @@ function PeopleGalleryView({
   const canRestore = lifecycleStatus === "ARCHIVED";
   const mergedInto = normalizedPerson.canonical_person_id || "";
   const favorite = Boolean(payload.person.favorite || payload.person.metadata?.favorite);
-  const selectedRecord = selectedImage
-    ? imageRecords.find((record) => record.path === selectedImage || record.thumbPath === selectedImage) || imageRecords[0]
-    : imageRecords[0] || null;
-  const selectedPath = selectedRecord?.path || "";
-  const selectedDetails = selectedRecord ? detailsForEmbedding(payload.details || [], selectedRecord.embeddingId) : [];
-  const profile = personProfile(payload, Boolean(selectedRecord));
+  const selectedRecord = selectedPhotoRecord(imageRecords, imageSelection);
+  const photosByKey = viewer?.keys && new Map(imageRecords.map(record => [record.key, record]));
+  const viewerRecords = viewer?.keys
+    ? viewer.keys.map(key => photosByKey.get(key)).filter(Boolean)
+    : imageRecords;
+  const representativePath = payload.person.representative_image;
+  const representativeRecord = representativePath
+    ? imageRecords.find(record => record.embeddingId === payload.person.metadata?.representative_embedding_id
+      && [record.path, record.thumbPath].includes(representativePath)) || selectedPhotoRecord(imageRecords, representativePath)
+    : null;
   const summaryProfile = personProfile(payload);
   const latestSightings = payload.sightings || [];
   const recentSightings = latestSightings.slice(0, 3);
   const latestSightingLabel = lastSeenLabel(latestSightings[0]);
+  const earliestSighting = latestSightings.slice().reverse().find(sighting => sighting.date);
+  const recordedSightings = payload.person.sighting_count ?? latestSightings.length;
   const activity = payload.activity || [];
   const relationships = payload.relationships || [];
   const activeMentionQuery = noteMentionQuery(notesDraft);
@@ -1192,13 +1192,47 @@ function PeopleGalleryView({
   }, [payload.person.person_id]);
 
   useEffect(() => {
-    if (activeTab !== "events" || !onQueryEncounters) return;
-    let active = true;
+    if (!active || activeTab !== "sightings" || !onQueryEncounters) return;
+    let currentRequest = true;
+    const focusAnchor = sightingFocusAnchor.current;
+    setEventsLoading(true);
+    setEventsError("");
     onQueryEncounters({ person_id: payload.person.person_id, ...personEventFilters, cursor: personEventPageCursors.at(-1) })
-      .then((page) => { if (active) setPersonEvents(page); })
-      .catch(() => { if (active) setPersonEvents({ events: [], next_cursor: null }); });
-    return () => { active = false; };
-  }, [activeTab, onQueryEncounters, payload.person.person_id, JSON.stringify(personEventFilters), JSON.stringify(personEventPageCursors)]);
+      .then((page) => { if (currentRequest) setPersonEvents(page); })
+      .catch(error => { if (currentRequest) setEventsError(error.message || "Events are unavailable."); })
+      .finally(() => {
+        if (!currentRequest) return;
+        setEventsLoading(false);
+        if (focusAnchor && sightingFocusAnchor.current === focusAnchor) {
+          sightingFocusAnchor.current = null;
+          setSightingFocusRequest(focusAnchor);
+        }
+      });
+    return () => { currentRequest = false; };
+  }, [active, activeTab, onQueryEncounters, payload.person.person_id, JSON.stringify(personEventFilters), JSON.stringify(personEventPageCursors), eventsRetry]);
+
+  useEffect(() => {
+    if (!active || !sightingFocusRequest) return;
+    setSightingFocusRequest(null);
+    const { observationId, personId } = sightingFocusRequest;
+    const row = sightingRowsRef.current?.querySelector(`[data-sighting-id="${CSS.escape(observationId)}"]`);
+    const mention = row?.querySelector(`[data-sighting-mention-id="${CSS.escape(personId)}"]`);
+    (mention || row?.querySelector(".people-sighting-row") || sightingsTabRef.current)?.focus();
+  }, [active, sightingFocusRequest]);
+
+  const openSightingMention = async (observationId, personId) => {
+    if (personId === payload.person.person_id) return;
+    const anchor = { observationId, personId };
+    sightingFocusAnchor.current = anchor;
+    if (!await onOpen?.(personId) && sightingFocusAnchor.current === anchor) {
+      sightingFocusAnchor.current = null;
+    }
+  };
+
+  const changePersonEventFilter = (field, value) => {
+    setPersonEventFilters(current => ({ ...current, [field]: value }));
+    setPersonEventPageCursors([""]);
+  };
 
   useEffect(() => {
     setNotesDraft(profileNote.content);
@@ -1285,24 +1319,41 @@ function PeopleGalleryView({
     }
   };
   const selectPhoto = (path) => {
+    setImageSelection(path);
     onImage(path);
-    if (activeTab === "overview") setActiveTab("photos");
+    setActiveTab("photos");
+  };
+  const navigateViewer = (record) => {
+    if (viewer.keys) selectPhoto(record.key);
+    setViewer({ ...viewer, key: record.key });
+  };
+  const openViewer = (key, trigger, { keys, original = false } = {}) => {
+    viewerTrigger.current = trigger;
+    setViewer({ key, keys, original });
+  };
+  const restoreViewerFocus = () => {
+    if (viewer) return;
+    const trigger = viewerTrigger.current;
+    viewerTrigger.current = null;
+    if (active && trigger?.isConnected) trigger.focus({ preventScroll: true });
   };
   const selectSightingPhoto = (detail) => {
-    const record = imageRecords.find((item) => (
-      item.embeddingId === detail.embedding_id
-      || item.path === detail.image_path
-      || item.thumbPath === detail.image_path
-    ));
-    if (record?.path) onImage(record.path);
-    setActiveTab("photos");
-    window.setTimeout(() => tabContentRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 0);
+    const matchingSource = imageRecords.filter(item => [item.path, item.thumbPath].includes(detail.image_path));
+    const record = detail.embedding_id
+      ? matchingSource.find(item => item.embeddingId === detail.embedding_id) || matchingSource.find(item => !item.embeddingId)
+      : matchingSource.length === 1 && matchingSource[0];
+    if (record) selectPhoto(record.key);
   };
-  const changeTab = (value) => {
-    setActiveTab(value || "overview");
-    if (value && value !== "overview") {
-      window.setTimeout(() => tabContentRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 0);
-    }
+  const changeTab = value => setActiveTab(value || "overview");
+  const openConnection = (id, trigger) => {
+    connectionTrigger.current = trigger;
+    setSelectedConnectionId(id);
+  };
+  const closeConnection = () => {
+    setSelectedConnectionId(null);
+    const trigger = connectionTrigger.current;
+    connectionTrigger.current = null;
+    requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
   };
   const targetOptions = people
     .filter((person) => person.person_id !== payload.person.person_id && personAllows(person, "OPEN"))
@@ -1310,6 +1361,7 @@ function PeopleGalleryView({
       value: person.person_id,
       label: `${person.name} · ${person.embedding_count || 0} photos`,
     }));
+  const mergeTarget = people.find((person) => person.person_id === targetPersonId);
   const runManagement = async (action, rethrow = false) => {
     if (actionBusy) return;
     setManagementConflict(null);
@@ -1341,12 +1393,12 @@ function PeopleGalleryView({
     setManagementDialog(null);
   };
   const submitPhotoMove = async () => {
-    if (actionBusy || !targetPersonId || !selectedRecord) return;
+    if (actionBusy || !targetPersonId || !managementSample?.embeddingId) return;
     setActionBusy(true);
     setMoveError("");
     try {
       if (!moveAttempt.current) {
-        const preview = movePreview || await onPreviewMovePhoto(selectedRecord.embeddingId, targetPersonId);
+        const preview = movePreview || await onPreviewMovePhoto(managementSample.embeddingId, targetPersonId);
         const pairs = photoMovePairs(preview);
         if (!movePreview && pairs.length) {
           setMovePreview(preview);
@@ -1362,7 +1414,7 @@ function PeopleGalleryView({
         moveAttempt.current = { preview, decisions };
       }
       const { preview, decisions } = moveAttempt.current;
-      await onMovePhoto(payload.person.person_id, selectedRecord.embeddingId, targetPersonId, preview, decisions);
+      await onMovePhoto(payload.person.person_id, managementSample.embeddingId, targetPersonId, preview, decisions);
       closePhotoMove();
     } catch (error) {
       if (error.status >= 400 && error.status < 500) resetPhotoMoveReview();
@@ -1378,127 +1430,60 @@ function PeopleGalleryView({
 
   return (
     <Stack className="people-profile-shell">
-      {referenceActions && <RecognitionReferences opened={referenceOpen} onClose={() => setReferenceOpen(false)}
+      {referenceActions && <RecognitionReferences opened={active && referenceOpen} onClose={() => setReferenceOpen(false)}
         person={payload.person} data={payload.recognition_references} actions={referenceActions}
         canMutate={canEdit && lifecycleStatus === "ACTIVE"} startAdding={referenceAdding} />}
-      <Group justify="space-between" align="flex-start" wrap="nowrap" className="people-profile-topbar">
-        <Group gap="xs">
-          <ActionIcon variant="subtle" onClick={onBack} aria-label="Back to people"><IconArrowLeft size={18} /></ActionIcon>
-          <Text size="xs" c="dimmed">All People</Text>
-          <Text size="xs" c="dimmed">/</Text>
-          <Text size="xs">{payload.person.name}</Text>
+      {active && toolbar && createPortal(<Group justify="space-between" gap="xs" wrap="nowrap" className="people-profile-topbar">
+        <Group gap={6}>
+          <ActionIcon variant="subtle" onClick={onBack} aria-label={backLabel}><IconArrowLeft size={18} /></ActionIcon>
+          <Text size="xs" c="dimmed">People</Text><Text size="xs" c="dimmed">/</Text>
+          <Title order={1} className="people-profile-breadcrumb">{payload.person.name}</Title>
         </Group>
-        <Group gap="xs">
-          <Button
-            size="xs"
-            variant="default"
-            leftSection={<IconChartDots size={15} />}
-            onClick={() => onOpenGraph(payload.person.person_id)}
-          >
-            Open Person Graph
-          </Button>
-          {personAllows(payload.person, "EDIT") && (
-            <>
-              {payload.person.is_placeholder && (
-                <Button size="xs" leftSection={<IconPhoto size={14} />} disabled={!canEdit} onClick={() => {setReferenceAdding(true);setReferenceOpen(true);}}>
-                  Add Face
-                </Button>
-              )}
-              <Button size="xs" variant="default" leftSection={<IconPhoto size={14} />} disabled={!canEdit && !canDestroy} onClick={() => changeTab("photos")}>
-                Manage faces
-              </Button>
-              <Menu withinPortal position="bottom-end">
-                <Menu.Target>
-                  <Button size="xs" disabled={!canEdit} rightSection={<IconChevronDown size={14} />}>Edit</Button>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  <Menu.Item leftSection={<IconEdit size={14} />} onClick={openProfileEdit}>Edit profile</Menu.Item>
-                  <Menu.Item leftSection={<IconNotes size={14} />} onClick={openNotesEdit}>Edit notes</Menu.Item>
-                </Menu.Dropdown>
-              </Menu>
-              <Button
-                size="xs"
-                variant="light"
-                color="orange"
-                leftSection={<IconArchive size={14} />}
-                disabled={!canDestroy}
-                onClick={() => setManagementDialog("archive")}
-              >
-                Archive
-              </Button>
-            </>
-          )}
-          <Button size="xs" variant="subtle" onClick={() => {setReferenceAdding(false);setReferenceOpen(true);}}>Manage Recognition References</Button>
-          {canRestore && personAllows(payload.person, "RESTORE") && (
-            <Button size="xs" leftSection={<IconRestore size={14} />} disabled={!canDestroy} onClick={() => setManagementDialog("restore")}>
-              Restore
-            </Button>
-          )}
-          {lifecycleStatus === "MERGED" && mergedInto && (
-              <Button
-                size="xs"
-                variant="default"
-                leftSection={<IconSwitchHorizontal size={14} />}
-                onClick={() => onOpen(mergedInto)}
-              >
-                View merged person
-              </Button>
-          )}
+          <Group gap="xs">
+            {!archived && (canEdit || favorite) && <ActionIcon variant="subtle" color={favorite ? "yellow" : "gray"} size="sm"
+              onClick={() => onFavorite(payload.person.person_id, !favorite)} disabled={!canEdit}
+              aria-label={favorite ? "Remove favorite" : "Add favorite"}>
+              <IconStar size={16} fill={favorite ? "currentColor" : "none"} />
+            </ActionIcon>}
+          {canEdit && personAllows(payload.person, "EDIT") && <Button size="xs" variant="default" leftSection={<IconEdit size={14} />} onClick={openProfileEdit}>Edit</Button>}
+          {canRestore && canDestroy && <Button size="xs" onClick={() => setManagementDialog("restore")}>Restore</Button>}
           <Menu withinPortal position="bottom-end">
-            <Menu.Target>
-              <Button size="xs" variant="default" rightSection={<IconChevronDown size={14} />}>More</Button>
-            </Menu.Target>
+            <Menu.Target><ActionIcon ref={moreActionsRef} variant="subtle" aria-label="More"><IconDots size={18} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
-              <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => navigator.clipboard?.writeText(payload.person.person_id)}>Copy ID</Menu.Item>
-              {personAllows(payload.person, "FAVORITE") && (
-                <>
-                  <Menu.Item leftSection={<IconStar size={14} />} disabled={!canEdit} onClick={() => onFavorite(payload.person.person_id, !favorite)}>
-                    {favorite ? "Remove favorite" : "Add favorite"}
-                  </Menu.Item>
-                  <Menu.Item leftSection={<IconSwitchHorizontal size={14} />} disabled={!canDestroy} onClick={() => setManagementDialog("merge")}>
-                    Merge into another person
-                  </Menu.Item>
-                  <Menu.Divider />
-                  <Menu.Item color="red" leftSection={<IconArchive size={14} />} disabled={!canDestroy} onClick={() => setManagementDialog("archive")}>
-                    Archive person
-                  </Menu.Item>
-                </>
-              )}
-              {archived && <Menu.Divider />}
-              {personAllows(payload.person, "DELETE") && (
-                <Menu.Item color="red" leftSection={<IconTrash size={14} />} disabled={!canDestroy} onClick={() => {
-                  setManagementDialog("delete-profile");
-                }}>
-                  Delete Person…
-                </Menu.Item>
-              )}
+              <Menu.Item leftSection={<IconChartDots size={14} />} onClick={() => onOpenGraph(payload.person.person_id)}>Open Person Graph</Menu.Item>
+              <Menu.Item leftSection={<IconGlobe size={14} />} disabled={archived} onClick={() => onShowInWorld?.(payload.person)}>Show in World</Menu.Item>
+              <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => onCopyId(payload.person.person_id)}>Copy ID</Menu.Item>
+              <Menu.Item leftSection={<IconPhoto size={14} />} onClick={() => { setReferenceAdding(false); setReferenceOpen(true); }}>Manage Recognition References</Menu.Item>
+              {canEdit && personAllows(payload.person, "EDIT") && <>
+                <Menu.Divider />
+                <Menu.Item leftSection={<IconNotes size={14} />} onClick={openNotesEdit}>Edit notes</Menu.Item>
+                <Menu.Item leftSection={<IconStar size={14} />} onClick={() => onFavorite(payload.person.person_id, !favorite)}>{favorite ? "Remove favorite" : "Add favorite"}</Menu.Item>
+              </>}
+              {canDestroy && personAllows(payload.person, "MERGE") && <Menu.Item leftSection={<IconSwitchHorizontal size={14} />} onClick={() => { setTargetPersonId(""); setMergePreview(null); setMergeError(""); setManagementConflict(null); setManagementDialog("merge"); }}>Merge into another person</Menu.Item>}
+              {canDestroy && personAllows(payload.person, "ARCHIVE") && <Menu.Item leftSection={<IconArchive size={14} />} onClick={() => setManagementDialog("archive")}>Archive person</Menu.Item>}
+              {canDestroy && personAllows(payload.person, "DELETE") && <><Menu.Divider /><Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => setManagementDialog("delete-profile")}>Delete Person…</Menu.Item></>}
             </Menu.Dropdown>
           </Menu>
         </Group>
-      </Group>
-      {!canEdit && !canDestroy && <Text size="sm" c="dimmed">Read-only access: profile editing, notes, face management, and lifecycle actions require an Operator or Administrator account.</Text>}
-
+      </Group>, toolbar)}
+      {mergedSource && <Alert role="status" color="blue" icon={<IconSwitchHorizontal size={16} />}>
+        {mergedSource.name} was merged into {payload.person.name}.
+      </Alert>}
       <Group align="flex-start" wrap="nowrap" className="people-profile-hero">
-        <ProfilePhoto path={selectedRecord?.thumbPath || payload.person.representative_image || selectedPath} name={payload.person.name} />
+        <ProfilePhoto path={representativePath} name={payload.person.name} onOpen={representativeRecord
+          ? (event) => openViewer(representativeRecord.key, event.currentTarget, {
+            original: representativePath === representativeRecord.path,
+          })
+          : undefined} />
         <Box miw={0} className="people-profile-heading">
           <Group gap="xs" align="center">
             <Title order={2} size="h3" style={{ overflowWrap: "anywhere" }}>{payload.person.name}</Title>
-            <ActionIcon
-              variant="subtle"
-              color={favorite ? "yellow" : "gray"}
-              size="sm"
-              onClick={() => onFavorite(payload.person.person_id, !favorite)}
-              disabled={archived}
-              aria-label={favorite ? "Remove favorite" : "Add favorite"}
-            >
-              <IconStar size={16} fill={favorite ? "currentColor" : "none"} />
-            </ActionIcon>
           </Group>
           <Group gap="xs" mt={4}>
             <Text size="sm">{summaryProfile.rank || "Unknown role"}</Text>
             <Text size="sm" c="dimmed">•</Text>
             <Text size="sm">{summaryProfile.country || "Unknown country"}</Text>
-            <Badge color={importanceColor(summaryProfile.importance)} variant="light">{summaryProfile.importance || "Regular"}</Badge>
+            {priorityDetails(payload.person) && <Badge color={priorityDetails(payload.person).color} variant="light">{priorityDetails(payload.person).label}</Badge>}
             {archived && <Badge color="gray">{lifecycleStatusLabel(lifecycleStatus)}</Badge>}
           </Group>
           {(payload.person.tags || payload.person.metadata?.tags || []).length > 0 && (
@@ -1508,42 +1493,45 @@ function PeopleGalleryView({
               ))}
             </Group>
           )}
-          <Group gap="sm" mt="sm">
-            <Badge variant="outline" leftSection={<IconImageInPicture size={13} />}>
-              {imageRecords.length} {imageRecords.length === 1 ? "Photo" : "Photos"}
-            </Badge>
-            <Badge variant="outline">{latestSightingLabel}</Badge>
-            {payload.person.is_placeholder && <Badge color="gray" variant="light">No ordinary recognition sample</Badge>}
-          </Group>
+          <dl className="people-profile-facts">
+            <div><dt>Last seen</dt><dd>{[latestSightingLabel, latestSightings[0]?.place_seen].filter(Boolean).join(" · ")}</dd></div>
+            <div><dt>Sightings</dt><dd>{recordedSightings}</dd></div>
+            <div><dt>Photos</dt><dd>{imageRecords.length}</dd></div>
+            <div><dt>Connections</dt><dd>{relationships.length}</dd></div>
+            <div><dt>First recorded</dt><dd>{compactChangeDate(earliestSighting ? earliestSighting.date + "T00:00:00" : payload.person.created_at, { dateOnly: true })}</dd></div>
+          </dl>
+          {payload.person.biometric_status !== "ENROLLED" && <Text size="sm" c="dimmed" mt="sm">
+            {payload.person.representative_image ? "This portrait is kept as evidence. Proof Only, retired or conflicted samples cannot make this person eligible for recognition." : "Without an eligible face, recognition cannot suggest this person."}
+          </Text>}
+          {canEdit && !archived && payload.person.biometric_status !== "ENROLLED" && <Button size="xs" mt="sm" variant="default" onClick={() => { setReferenceAdding(true); setReferenceOpen(true); }}>Add Face</Button>}
         </Box>
-        <Card withBorder radius="md" p="sm" className="people-profile-notes">
-          <Group justify="space-between" align="center" mb="xs" wrap="nowrap">
-            <Text size="sm" fw={800}>Notes</Text>
-            {canEditNotes && profileNote.content.trim() ? <Button size="compact-xs" variant="default" onClick={openNotesEdit}>Edit note</Button> : null}
-          </Group>
-          {profileNote.content.trim() ? <ProfileNoteSummary note={profileNote} onOpen={onOpen} /> : canEditNotes ? (
-            <Stack align="center" justify="center" gap={6} className="people-profile-notes-empty">
-              <Text size="xs" c="dimmed">No notes yet</Text>
-              <Button size="compact-xs" onClick={openNotesEdit}>Add note</Button>
-            </Stack>
-          ) : <Text size="sm" c="dimmed">No notes added.</Text>}
-        </Card>
       </Group>
 
-      <Tabs value={activeTab} onChange={changeTab} className="people-profile-tabs" keepMounted={false}>
+      {!canEdit && !archived && <Text size="xs" c="dimmed">Read-only access: profile editing, notes, face management and relationship changes require the appropriate role.</Text>}
+      <Tabs value={activeTab} onChange={changeTab} className="people-profile-tabs" keepMounted={false} keepMountedMode="display-none">
         <Tabs.List>
           <Tabs.Tab value="overview">Overview</Tabs.Tab>
-          <Tabs.Tab value="photos">Photos ({imageRecords.length})</Tabs.Tab>
-          <Tabs.Tab value="sightings">Sightings ({latestSightings.length})</Tabs.Tab>
-          <Tabs.Tab value="events">Events</Tabs.Tab>
-          <Tabs.Tab value="associations">Associations ({relationships.length})</Tabs.Tab>
-          <Tabs.Tab value="changes">Activity ({activity.length})</Tabs.Tab>
+          <Tabs.Tab value="photos" aria-label={`Photos (${imageRecords.length})`}>Photos<span aria-hidden="true" className="people-tab-count">{imageRecords.length}</span></Tabs.Tab>
+          <Tabs.Tab ref={sightingsTabRef} value="sightings" aria-label={`Sightings (${recordedSightings})`}>Sightings<span aria-hidden="true" className="people-tab-count">{recordedSightings}</span></Tabs.Tab>
+          <Tabs.Tab value="associations" aria-label={`Connections (${relationships.length})`}>Connections<span aria-hidden="true" className="people-tab-count">{relationships.length}</span></Tabs.Tab>
+          <Tabs.Tab value="changes">History</Tabs.Tab>
         </Tabs.List>
-        <Box ref={tabContentRef} className="people-profile-tab-content">
+        <Box className="people-profile-tab-content">
         <Tabs.Panel value="overview">
           <PeopleProfileOverview
             profile={summaryProfile}
-            selectedPath={payload.person.representative_image || selectedPath}
+            person={payload.person}
+            note={profileNote}
+            canEditNotes={canEditNotes}
+            onEditNotes={openNotesEdit}
+            onOpen={onOpen}
+            people={people}
+            relationships={relationships}
+            onOpenGraph={onOpenGraph}
+            onOpenConnection={openConnection}
+            onPhoto={openViewer}
+            onAllPhotos={() => changeTab("photos")}
+            onOpenEncounter={onOpenEncounter}
             imageRecords={imageRecords}
             latestSightings={latestSightings}
             recentSightings={recentSightings}
@@ -1551,72 +1539,116 @@ function PeopleGalleryView({
             onSightings={() => changeTab("sightings")}
           />
         </Tabs.Panel>
-        <Tabs.Panel value="photos">
+        <Tabs.Panel value="photos" keepMounted>
           <PeopleProfilePhotos
+            onOpenViewer={openViewer}
             payload={payload}
             canEdit={canEdit}
             canDestroy={canDestroy}
             records={imageRecords}
             selectedRecord={selectedRecord}
-            selectedPath={selectedPath}
-            selectedDetails={selectedDetails}
-            profile={profile}
+            details={payload.details}
             onImage={selectPhoto}
+            onOpenEncounter={onOpenEncounter}
+            onReferences={() => { setReferenceAdding(false); setReferenceOpen(true); }}
             people={people}
             archived={archived}
-            representativeEmbeddingId={payload.person.metadata?.representative_embedding_id}
+            representativeEmbeddingId={representativeRecord?.embeddingId}
             onSetRepresentative={() => selectedRecord && onSetRepresentative(payload.person.person_id, selectedRecord.embeddingId)}
-            onMove={() => setManagementDialog("move-photo")}
-            onDelete={() => setManagementDialog("delete-photo")}
+            onMove={() => { setManagementSample(selectedRecord); setManagementDialog("move-photo"); }}
+            onDelete={() => { setManagementSample(selectedRecord); setManagementDialog("delete-photo"); }}
           />
         </Tabs.Panel>
         <Tabs.Panel value="sightings">
-          <PeopleProfileSightings details={latestSightings} imageRecords={imageRecords} onSighting={selectSightingPhoto} />
-        </Tabs.Panel>
-        <Tabs.Panel value="events">
-          <Stack mt="md">
-            <Text size="sm" c="dimmed">Occurrences where this Person was present, mentioned in an Event Note, or both.</Text>
-            <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
-              <TextInput label="Event or location" value={personEventFilters.search} onChange={(event) => setPersonEventFilters((current) => ({ ...current, search: event.currentTarget.value }))} />
-              <TextInput type="date" label="From date" value={personEventFilters.date_from} onChange={(event) => setPersonEventFilters((current) => ({ ...current, date_from: event.currentTarget.value }))} />
-              <TextInput type="date" label="To date" value={personEventFilters.date_to} onChange={(event) => setPersonEventFilters((current) => ({ ...current, date_to: event.currentTarget.value }))} />
-              <TextInput label="Location" value={personEventFilters.location} onChange={(event) => setPersonEventFilters((current) => ({ ...current, location: event.currentTarget.value }))} />
-              <Select clearable label="Context" data={[{ value: "ordinary", label: "Ordinary / small" }, { value: "public", label: "Public / group" }, { value: "unknown", label: "Unknown" }]} value={personEventFilters.context || null} onChange={(value) => setPersonEventFilters((current) => ({ ...current, context: value || "" }))} />
-              <Select clearable label="Status" data={[{ value: "PRESENT", label: "Present" }, { value: "MENTIONED", label: "Mentioned" }, { value: "BOTH", label: "Present + Mentioned" }]} value={personEventFilters.person_status || null} onChange={(value) => setPersonEventFilters((current) => ({ ...current, person_status: value || "" }))} />
-            </SimpleGrid>
-            {(personEvents.events || []).map((event) => (
-              <Paper key={event.observation_id} className="encounter-list-row" component="button" onClick={() => onOpenEncounter?.(event.observation_id)} style={{ textAlign: "left" }}>
-                <Group justify="space-between"><Text fw={800}>{event.occasion || "Unnamed Event"}</Text><Badge>{event.person_status === "BOTH" ? "Present + Mentioned" : event.person_status === "PRESENT" ? "Present" : "Mentioned"}</Badge></Group>
-                <Text size="sm">{eventDateTime(event)} · {event.location || "Location unknown"} · {event.context}</Text>
-                {!!event.sighting_notes?.length && <Text size="sm">Sighting note: {event.sighting_notes.join(" · ")}</Text>}
-                {event.person_status !== "PRESENT" && event.event_notes && <Text size="sm">Event Note: {event.event_notes}</Text>}
-                <Text size="xs" c="dimmed">{event.person_media?.length || 0} observed media · {plural(event.participant_ids?.length || 0, "participant")}</Text>
-              </Paper>
-            ))}
-            {!personEvents.events?.length && <Text c="dimmed">No matching Events.</Text>}
-            <Group><Button variant="default" disabled={personEventPageCursors.length < 2} onClick={() => setPersonEventPageCursors((current) => current.slice(0, -1))}>Previous</Button><Button variant="default" disabled={!personEvents.next_cursor} onClick={() => setPersonEventPageCursors((current) => [...current, personEvents.next_cursor])}>Next</Button></Group>
+          <Stack mt="md" gap="sm">
+            <Group justify="space-between" gap="xs">
+              <SegmentedControl size="xs" className="people-sighting-status" aria-label="Status" data={[{ value: "ALL", label: "All" }, { value: "PRESENT", label: "Present only" }, { value: "MENTIONED", label: "Mentioned only" }, { value: "BOTH", label: "Present + Mentioned" }]} value={personEventFilters.person_status || "ALL"} onChange={value => changePersonEventFilter("person_status", value === "ALL" ? "" : value)} />
+              {!eventsLoading && !eventsError && <Text size="xs" c="dimmed" aria-live="polite">{personEvents.events.length} shown</Text>}
+            </Group>
+            <div className="people-sighting-filters">
+              <TextInput size="xs" label="Event or location" value={personEventFilters.search} onChange={event => changePersonEventFilter("search", event.currentTarget.value)} />
+              <TextInput size="xs" type="date" label="From date" value={personEventFilters.date_from} onChange={event => changePersonEventFilter("date_from", event.currentTarget.value)} />
+              <TextInput size="xs" type="date" label="To date" value={personEventFilters.date_to} onChange={event => changePersonEventFilter("date_to", event.currentTarget.value)} />
+              <TextInput size="xs" label="Location" placeholder="Any place" value={personEventFilters.location} onChange={event => changePersonEventFilter("location", event.currentTarget.value)} />
+              <Select size="xs" clearable label="Context" placeholder="Any context" data={[{ value: "ordinary", label: "Ordinary / small" }, { value: "public", label: "Public / group" }, { value: "unknown", label: "Unknown" }]} value={personEventFilters.context || null} onChange={value => changePersonEventFilter("context", value || "")} />
+            </div>
+            {eventsLoading && <Loader size="sm" aria-label="Loading sightings" />}
+            {eventsError && <Alert color="red" role="alert">{eventsError}<Button size="xs" variant="subtle" onClick={() => setEventsRetry(value => value + 1)}>Try again</Button></Alert>}
+            {!eventsError && !eventsLoading && personEvents.events.length > 0 && <Paper ref={sightingRowsRef} withBorder className="people-profile-rows">
+            {personEvents.events.map(event => {
+              const frame = event.person_media?.[0];
+              const recordedCount = event.person_media_individual_count;
+              return (
+                <div key={event.observation_id} className="people-sighting-entry" data-sighting-id={event.observation_id}>
+                  <button type="button" className="people-overview-row people-sighting-row" onClick={() => onOpenEncounter?.(event.observation_id)}>
+                    {frame && <SafeImage src={mediaUrl(frame)} alt="Recorded Event source" w={60} h={46} radius="sm" fit="cover" />}
+                    <span className="people-sighting-copy">
+                      <Text component="span" display="block" size="sm" fw={600}>{event.occasion || "Unnamed Event"}</Text>
+                      <Text component="span" display="block" size="xs" c="dimmed">{eventDateTime(event)} · {event.location || "Location unknown"}{event.context !== "unknown" && ` · ${event.context === "public" ? "Public / group" : "Ordinary / small"}`}{recordedCount != null && ` · ${plural(recordedCount, "individual")}`}</Text>
+                      {!!event.sighting_notes?.length && <Text component="span" display="block" size="xs">Sighting note · {event.sighting_notes.join(" · ")}</Text>}
+                      {event.person_status !== "PRESENT" && event.event_notes && <Text component="span" display="block" size="xs">Event Note · {event.event_notes}</Text>}
+                    </span>
+                    {event.person_status !== "MENTIONED" && <SightingParticipants
+                      ids={event.participant_ids}
+                      currentPersonId={payload.person.person_id}
+                      people={people}
+                    />}
+                    <Badge size="xs" className="people-sighting-status-badge" data-status={event.person_status}>
+                      {event.person_status === "BOTH" ? "Present + Mentioned" : event.person_status === "PRESENT" ? "Present" : "Mentioned · not present"}
+                    </Badge>
+                    <IconChevronRight size={14} aria-hidden="true" />
+                  </button>
+                  <SightingMentionLinks notes={event.sighting_note_details || []} onOpen={personId => openSightingMention(event.observation_id, personId)} />
+                </div>
+              );
+            })}
+            </Paper>}
+            {!eventsError && !eventsLoading && !personEvents.events?.length && <Text c="dimmed">No matching Events.</Text>}
+            {(personEventPageCursors.length > 1 || personEvents.next_cursor) && <Group>
+              <Button size="xs" variant="default" disabled={eventsLoading || personEventPageCursors.length < 2} onClick={() => setPersonEventPageCursors((current) => current.slice(0, -1))}>Previous</Button>
+              <Button size="xs" variant="default" disabled={eventsLoading || Boolean(eventsError) || !personEvents.next_cursor} onClick={() => setPersonEventPageCursors((current) => [...current, personEvents.next_cursor])}>Next</Button>
+            </Group>}
           </Stack>
         </Tabs.Panel>
-        <Tabs.Panel value="associations">
+        <Tabs.Panel value="associations" keepMounted>
           <PeopleProfileAssociations
+            active={active && ["overview", "associations"].includes(activeTab)}
+            selectedId={selectedConnectionId}
+            onSelect={openConnection}
+            onClose={closeConnection}
             person={payload.person}
             people={people}
             canEdit={canEdit && !archived}
             onCreate={onCreateAssociation}
             onRetire={onRetireAssociation}
             associations={relationships}
-            associationCount={payload.relationship_count}
+            evidenceRelationships={payload.intelligence?.relationships}
+            sightings={latestSightings}
+            profileNote={profileNote}
+            onOpenEncounter={onOpenEncounter}
             onOpen={onOpen}
             onOpenGraph={onOpenGraph}
           />
         </Tabs.Panel>
         <Tabs.Panel value="changes">
-          <PeopleProfileChanges activity={activity} currentProfile={summaryProfile} />
+          <PeopleProfileChanges activity={activity} currentProfile={summaryProfile} createdAt={payload.person.created_at} sightings={latestSightings} onOpenEncounter={onOpenEncounter} />
         </Tabs.Panel>
         </Box>
       </Tabs>
+      <PeoplePhotoViewer
+        opened={active && Boolean(viewer)}
+        personName={payload.person.name}
+        records={viewerRecords}
+        selectedKey={viewer?.key}
+        showOriginal={viewer?.original}
+        onToggleOriginal={() => setViewer({ ...viewer, original: !viewer.original })}
+        onNavigate={navigateViewer}
+        onOpenEncounter={onOpenEncounter}
+        onClose={() => setViewer(null)}
+        onExitTransitionEnd={restoreViewerFocus}
+      />
 
-      <Drawer opened={editOpen} onClose={() => setEditOpen(false)} position="right" size={380} title="Edit Person" className="people-edit-drawer">
+      <Drawer opened={active && editOpen} onClose={() => setEditOpen(false)} position="right" size={380} title="Edit Person" className="people-edit-drawer">
         <form onSubmit={saveEdit} noValidate>
           <Stack>
             <PeopleEditableFields values={editValues} errors={editErrors} onChange={updateEditValue} />
@@ -1628,10 +1660,10 @@ function PeopleGalleryView({
         </form>
       </Drawer>
 
-      <Drawer opened={notesEditOpen} closeOnEscape={!notePlaceholderOpen} trapFocus={!notePlaceholderOpen} onClose={() => !notesBusy && cancelNotesEdit()} position="right" size={420} title="Edit Notes" className="people-edit-drawer">
+      <Drawer opened={active && notesEditOpen} closeOnEscape={!notePlaceholderOpen} trapFocus={!notePlaceholderOpen} onClose={() => !notesBusy && cancelNotesEdit()} position="right" size={420} title="Edit Notes" className="people-edit-drawer">
         <Stack>
           <Textarea
-            autoFocus
+            data-autofocus
             autosize
             minRows={7}
             maxRows={16}
@@ -1714,8 +1746,9 @@ function PeopleGalleryView({
       </Drawer>
 
       <Modal
-        opened={notePlaceholderOpen}
+        opened={active && notePlaceholderOpen}
         onClose={() => !notePlaceholderBusy && setNotePlaceholderOpen(false)}
+        returnFocus={false}
         title={`Create “${notePlaceholderValues.name || activeMentionQuery}” without a photograph?`}
         size="xl"
         centered
@@ -1753,17 +1786,18 @@ function PeopleGalleryView({
       </Modal>
 
       <ConfirmDialog
-        opened={managementDialog === "archive"}
+        opened={active && managementDialog === "archive"}
         tone="caution"
         title={`Archive ${payload.person.name}?`}
         message={`${payload.person.name} is hidden from recognition. Everything is kept; restore anytime.`}
         actionLabel="Archive person"
         onClose={() => setManagementDialog(null)}
+        onExitTransitionEnd={restoreMoreFocus}
         onConfirm={() => runManagement(() => onArchive(payload.person.person_id), true)}
       />
 
       <ConfirmDialog
-        opened={managementDialog === "restore"}
+        opened={active && managementDialog === "restore"}
         tone="safe"
         title={`Restore ${payload.person.name}?`}
         message={`${payload.person.name} ${RESTORE_PERSON_MESSAGE}`}
@@ -1773,22 +1807,29 @@ function PeopleGalleryView({
       />
 
       <ConfirmDialog
-        opened={managementDialog === "delete-profile"}
+        opened={active && managementDialog === "delete-profile"}
         title={`Delete ${payload.person.name}?`}
         message={`${payload.person.name} ${DELETE_PERSON_MESSAGE}`}
         typed="DELETE"
         actionLabel="Delete person"
         onClose={() => setManagementDialog(null)}
+        onExitTransitionEnd={restoreMoreFocus}
         onConfirm={() => runManagement(() => onDelete(payload.person.person_id), true)}
       />
 
       <Modal
-        opened={managementDialog === "merge"}
+        opened={active && managementDialog === "merge"}
         onClose={() => !actionBusy && setManagementDialog(null)}
+        onExitTransitionEnd={restoreMoreFocus}
         title="Merge duplicate person"
+        size={560}
+        closeOnClickOutside={false}
+        closeButtonProps={{ disabled: actionBusy }}
+        classNames={{ content: "people-merge-dialog", body: "people-merge-dialog-body" }}
         centered
       >
-        <Stack>
+        <Stack className="people-merge-layout">
+          <Stack className="people-merge-review">
           {managementConflict && <Box>
             <Text size="sm" c="red" role="alert">This merge would combine contradictory Event Relations. Correct the affected Event before retrying.</Text>
             <Button mt="xs" variant="light" onClick={() => { setManagementDialog(null); onOpenEncounter?.(managementConflict); }}>Open conflicting Event</Button>
@@ -1802,25 +1843,72 @@ function PeopleGalleryView({
             searchable
             data={targetOptions}
             value={targetPersonId}
-            onChange={(value) => setTargetPersonId(value || "")}
+            disabled={actionBusy}
+            onChange={(value) => { setTargetPersonId(value || ""); setMergePreview(null); setMergeError(""); setManagementConflict(null); }}
             nothingFoundMessage="No other active people"
           />
+          {mergeTarget && <>
+            <Group justify="center" align="flex-start" gap="xl" wrap="nowrap" role="group" aria-label="Merge identities" className="people-merge-identities">
+              {[{ person: payload.person, disposition: "Will be folded in" }, { person: mergeTarget, disposition: "Will be kept" }].map(({ person, disposition }) => (
+                <Stack key={person.person_id} gap={5} align="center" className="people-merge-identity">
+                  <Box className="people-merge-portrait">
+                    <SafeImage src={person.representative_image ? mediaUrl(person.representative_image) : ""} alt={person.name}
+                      h="100%" w="100%" fit="cover" radius="sm" fallback={<IconUser size={48} aria-hidden="true" />} />
+                  </Box>
+                  <Text size="sm" fw={600} ta="center">{person.name}</Text>
+                  <Text size="xs" c="dimmed" ta="center">{disposition}</Text>
+                </Stack>
+              ))}
+            </Group>
+          </>}
+          {mergeError && <Alert color="red" role="alert">{mergeError}</Alert>}
+          {mergePreview && <Stack gap="xs">
+            <Text size="sm" fw={600}>{plural(mergePreview.affected_item_count, "record")} affected</Text>
+            {mergePreview.conflicts.map(conflict => <Text size="sm" key={conflict.conflict_id}>
+              {(conflict.field_name === "tags" ? "Labels" : conflict.field_name.replaceAll("_", " "))} · {conflict.strategy.replaceAll("_", " ").toLowerCase()}
+            </Text>)}
+          </Stack>}
+          </Stack>
+          {mergeTarget && <Alert className="people-merge-disclosure" color="blue" icon={<IconSwitchHorizontal size={16} />}>
+            {payload.person.name}’s photos, sightings, notes and connections will appear under {mergeTarget.name}. Both records and the full history are kept.
+          </Alert>}
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setManagementDialog(null)} disabled={actionBusy}>Cancel</Button>
             <Button
+              color="orange"
               loading={actionBusy}
               disabled={!targetPersonId}
               leftSection={<IconSwitchHorizontal size={16} />}
-              onClick={() => runManagement(() => onMerge(payload.person.person_id, targetPersonId))}
+              onClick={async () => {
+                setActionBusy(true);
+                setMergeError("");
+                setManagementConflict(null);
+                try {
+                  const current = await onPreviewMerge(payload.person.person_id, targetPersonId);
+                  if (!mergePreview || JSON.stringify(mergePreview) !== JSON.stringify(current)) {
+                    if (mergePreview) setMergeError("The merge preview changed. Review it again before merging.");
+                    setMergePreview(current);
+                    return;
+                  }
+                  await onMerge(payload.person.person_id, targetPersonId, current);
+                  setManagementDialog(null);
+                } catch (error) {
+                  setMergePreview(null);
+                  setMergeError(error.message);
+                  if (error.code === "encounter_relation_conflict") setManagementConflict(error.payload?.observation_id);
+                } finally {
+                  setActionBusy(false);
+                }
+              }}
             >
-              Merge people
+              {mergePreview ? "Merge people" : "Review merge"}
             </Button>
           </Group>
         </Stack>
       </Modal>
 
       <Modal
-        opened={managementDialog === "move-photo"}
+        opened={active && managementDialog === "move-photo"}
         onClose={() => !actionBusy && closePhotoMove()}
         closeOnClickOutside={false}
         withCloseButton={!actionBusy}
@@ -1879,7 +1967,7 @@ function PeopleGalleryView({
               <Button variant="default" onClick={closePhotoMove} disabled={actionBusy}>Cancel</Button>
               <Button
                 loading={actionBusy}
-                disabled={!targetPersonId || !selectedRecord || (movePreview && photoMovePairs(movePreview).some((pair) => !moveChoices[pair.key]))}
+                disabled={!targetPersonId || !managementSample?.embeddingId || (movePreview && photoMovePairs(movePreview).some((pair) => !moveChoices[pair.key]))}
                 leftSection={<IconSwitchHorizontal size={16} />}
                 onClick={submitPhotoMove}
               >
@@ -1891,175 +1979,269 @@ function PeopleGalleryView({
       </Modal>
 
       <ConfirmDialog
-        opened={managementDialog === "delete-photo"}
+        opened={active && managementDialog === "delete-photo"}
         title="Remove this face?"
         message="This face stops being used for recognition. Restore it within 30 days."
         actionLabel="Remove face"
-        confirmDisabled={!selectedRecord}
+        confirmDisabled={!managementSample?.embeddingId}
         onClose={() => setManagementDialog(null)}
-        onConfirm={() => runManagement(() => onDeletePhoto(payload.person.person_id, selectedRecord.embeddingId), true)}
+        onConfirm={() => runManagement(() => onDeletePhoto(payload.person.person_id, managementSample.embeddingId), true)}
       />
     </Stack>
   );
 }
 
-function PeopleProfileOverview({ profile, selectedPath, imageRecords, latestSightings, recentSightings, onSighting, onSightings }) {
-  const latest = latestSightings[0];
-  return (
-    <Grid mt="md" className="people-profile-content-grid">
-      <Grid.Col span={{ base: 12, md: 4 }}>
-        <Card withBorder radius="md" className="people-profile-panel">
-          <Text fw={800} mb="md">Identity Information</Text>
-          <ProfileInfoRows rows={[
-            ["Rank", profile.rank || "-"],
-            ["Country", profile.country || "-"],
-            ["Tag", profile.importance || "-"],
-            ["Created", compactChangeDate(profile.createdAt)],
-            ["Added by", profile.addedBy || "-"],
-          ]} />
-        </Card>
-      </Grid.Col>
-      <Grid.Col span={{ base: 12, md: 4 }}>
-        <Card withBorder radius="md" className="people-profile-panel">
-          <Text fw={800} mb="md">Latest Sighting</Text>
-          {latest ? (
-            <Paper withBorder radius="md" p="sm" component="button" className="mantine-click-card recent-sighting-row" onClick={() => onSighting(latest)}>
-              <SightingSummary detail={latest} />
-            </Paper>
-          ) : <Text size="sm" c="dimmed">No sightings recorded.</Text>}
-        </Card>
-      </Grid.Col>
-      <Grid.Col span={{ base: 12, md: 4 }}>
-        <Card withBorder radius="md" className="people-profile-panel">
-          <Text fw={800} mb="md">Recent Sightings</Text>
-          <Stack gap="xs">
-            {recentSightings.length ? recentSightings.map((detail) => (
-              <Group key={detail.detail_id} gap="sm" wrap="nowrap" component="button" className="mantine-click-card recent-sighting-row" onClick={() => onSighting(detail)}>
-                <ThemeIcon variant="light" color="gray" size="sm"><IconMapPin size={13} /></ThemeIcon>
-                <Box miw={0}>
-                  <Text size="xs" truncate>{formatSeenDateTime(detail)}</Text>
-                  <Text size="xs" c="dimmed" truncate>{detail.place_seen || detail.event_occasion || "-"}</Text>
-                </Box>
-                <SightingImage detail={detail} imageRecords={imageRecords} fallbackPath={selectedPath} size={40} />
-              </Group>
-            )) : <Text size="sm" c="dimmed">No recent sightings.</Text>}
-          </Stack>
-          <Button fullWidth mt="md" variant="default" rightSection={<IconArrowLeft size={14} style={{ transform: "rotate(180deg)" }} />} onClick={onSightings}>View All Sightings</Button>
-        </Card>
-      </Grid.Col>
-    </Grid>
-  );
+function SightingParticipants({ ids = [], currentPersonId, people }) {
+  const others = ids.filter(id => id !== currentPersonId);
+  if (!others.length) return null;
+  const participants = others.slice(0, 4).map(id => ({ id, person: people.find(item => item.person_id === id) }));
+  return <span className="people-sighting-participants" title={participants.map(({ person }) => person?.name || "Historical person").join(", ")}>
+    <VisuallyHidden component="span">{plural(others.length, "other participant")}</VisuallyHidden>
+    <span className="people-sighting-portraits" aria-hidden="true">{participants.map(({ id, person }) => person?.representative_image
+      ? <SafeImage key={id} src={mediaUrl(person.representative_image)} alt="" h={24} w={24} radius="xl" fallback={<IconUser size={14} aria-hidden="true" />} />
+      : <span className="people-participant-placeholder" key={id}><IconUser size={14} aria-hidden="true" /></span>)}</span>
+  </span>;
 }
 
-function PeopleProfilePhotos({
-  canEdit,
-  canDestroy,
-  payload,
-  records,
-  selectedRecord,
-  selectedPath,
-  selectedDetails,
-  profile,
-  onImage,
-  archived,
-  representativeEmbeddingId,
-  onSetRepresentative,
-  onMove,
-  onDelete,
-}) {
-  const photoDetail = selectedDetails[0] || {};
-  return (
-    <Grid mt="md" className="people-profile-photos-grid">
-      <Grid.Col span={{ base: 12, lg: 8 }}>
-        <Group justify="space-between" mb="sm">
-          <Box>
-            <Text size="sm" fw={700}>Photos ({records.length})</Text>
-            <Text size="xs" c="dimmed">Reference faces and Event photos where this Person was observed. Select a photo to inspect its origin; enrolled faces can be managed below.</Text>
-          </Box>
-        </Group>
-        <Group gap="sm" mb="md" className="people-profile-thumb-row">
-          {records.map((record) => (
-            <Card
-              key={record.path}
-              withBorder
-              p={0}
-              component="button"
-              className="mantine-click-card people-profile-thumb"
-              data-selected={selectedRecord?.path === record.path}
-              onClick={() => onImage(record.path)}
-            >
-              <Image src={mediaUrl(record.thumbPath || record.path)} alt={payload.person.name} fit="cover" radius="sm" />
-            </Card>
-          ))}
-        </Group>
-        <Paper withBorder radius="md" className="people-profile-selected-photo">
-          {selectedPath
-            ? <img src={mediaUrl(selectedPath)} alt={payload.person.name} className="people-profile-selected-photo-image" />
-            : <Stack align="center" gap={4}><ThemeIcon size={54} radius="xl" variant="light" color="gray"><IconUser size={30} /></ThemeIcon><Text c="dimmed">No photograph</Text><Text size="xs" c="dimmed">No biometric data is stored for this person.</Text></Stack>}
-        </Paper>
-      </Grid.Col>
-      <Grid.Col span={{ base: 12, lg: 4 }}>
-        <Card withBorder radius="md" className="people-profile-panel">
-          <Group justify="space-between" mb="md">
-            <Text fw={800}>Photo Details</Text>
-            {selectedRecord && selectedRecord.embeddingId === representativeEmbeddingId && <Badge color="teal">Profile photo</Badge>}
-          </Group>
-          <ProfileInfoRows rows={[
-            ["Added", Object.keys(photoDetail).length ? formatSeenDateTime(photoDetail) : compactChangeDate(selectedRecord?.createdAt)],
-            ["Source", photoDetail.event_occasion || "-"],
-            ["Location", photoDetail.place_seen || "-"],
-            ["Quality", selectedRecord?.qualityScore == null ? "-" : `${Math.round(selectedRecord.qualityScore * 100)}%`],
-            ["Embedding", selectedRecord?.embeddingId ? "Indexed" : "-"],
-            ["Face origin", [...new Set(selectedRecord?.faceOrigins?.map((origin) => ({ ENCOUNTER: "Added from Event", STANDALONE_ENROLLMENT: "Reference Only", UNKNOWN_LEGACY: "Legacy origin unknown" })[origin.face_origin] || "Legacy origin unknown") || [])].join(", ") || "Legacy origin unknown"],
-            ["Face samples", selectedRecord?.embeddingIds?.length || "Historical media"],
-            ["Rank", profile.rank || "-"],
-          ]} />
-          {photoDetail.notes && <Text size="sm" mt="md" style={{ whiteSpace: "pre-wrap" }}><Text span fw={700}>Notes: </Text>{photoDetail.notes}</Text>}
-          {!archived && selectedRecord?.embeddingId && (
-            <Stack gap="xs" mt="lg">
-              <Button
-                variant="light"
-                leftSection={<IconPhotoStar size={16} />}
-                disabled={!canEdit || selectedRecord.embeddingId === representativeEmbeddingId}
-                onClick={onSetRepresentative}
-              >
-                {selectedRecord.embeddingId === representativeEmbeddingId ? "Current profile photo" : "Set as profile photo"}
-              </Button>
-              <Button variant="default" leftSection={<IconSwitchHorizontal size={16} />} disabled={!canDestroy || selectedRecord.faceOrigins?.some(o => o.face_origin === "STANDALONE_ENROLLMENT")} onClick={onMove}>
-                Move to another person
-              </Button>
-              <Button color="red" variant="light" leftSection={<IconTrash size={16} />} disabled={!canDestroy || selectedRecord.faceOrigins?.some(o => o.face_origin === "STANDALONE_ENROLLMENT")} onClick={onDelete}>
-                Move face to Deleted Faces
-              </Button>
-            </Stack>
-          )}
-        </Card>
-      </Grid.Col>
-    </Grid>
-  );
+function ConnectionWeight({ count }) {
+  return <span className="people-connection-weight" title={plural(count, "evidence source")}>
+    <VisuallyHidden component="span">{plural(count, "evidence source")}</VisuallyHidden>
+    {[0, 1, 2, 3].map(index => <span key={index} data-supported={index < count} aria-hidden="true" />)}
+  </span>;
 }
 
-function PeopleProfileSightings({ details, imageRecords, onSighting }) {
-  return (
-    <Stack mt="md" className="people-profile-list-panel">
-      {details.length ? details.map((detail) => (
-        <Paper key={detail.detail_id} withBorder radius="sm" p="sm" component="button" className="mantine-click-card people-sighting-card" onClick={() => onSighting(detail)}>
-          <Group justify="space-between" align="center" wrap="nowrap">
-            <SightingSummary detail={detail} />
-            <SightingImage detail={detail} imageRecords={imageRecords} size={56} />
-          </Group>
+function connectionEvidenceLabel({ evidence_type_counts: counts = {}, presentation_label }) {
+  const types = [];
+  if (counts.CO_OBSERVED) types.push(counts.CO_OBSERVED === 1 ? "Seen together" : `Seen together ${counts.CO_OBSERVED} times`);
+  if (counts.NOTE_REFERENCE) types.push("Mentioned in a note");
+  if (counts.MANUAL_ASSOCIATION) types.push("Linked by an operator");
+  return types.join(" · ") || presentation_label;
+}
+
+function PeopleProfileOverview({ person, people, note, canEditNotes, onEditNotes, relationships, onOpenGraph, onOpenConnection, onOpen, imageRecords, recentSightings, onSighting, onSightings, onPhoto, onAllPhotos, onOpenEncounter }) {
+  return <div className="people-overview-columns">
+    <Stack gap="lg">
+      <section>
+        <Group justify="space-between" mb="xs"><Text fw={600} size="sm">Notes</Text>{canEditNotes && <Button size="compact-xs" variant="default" onClick={onEditNotes}>{note.content.trim() ? "Edit note" : "Add note"}</Button>}</Group>
+        <Paper withBorder p="sm" radius="md" className={note.content.trim() ? undefined : "people-profile-notes-empty"}><ProfileNoteSummary note={note} onOpen={onOpen} /></Paper>
+      </section>
+      <section>
+        <Group justify="space-between" mb="xs"><Text fw={600} size="sm">Recent sightings</Text><Button size="compact-xs" variant="subtle" onClick={onSightings}>See all</Button></Group>
+        <Paper withBorder radius="md" className="people-overview-rows">
+          {recentSightings.length ? recentSightings.map(detail => <button type="button" key={detail.detail_id} className="people-overview-row" onClick={() => detail.observation_id ? onOpenEncounter?.(detail.observation_id) : onSighting(detail)}>
+            <SightingImage detail={detail} imageRecords={imageRecords} size={44} />
+            <span className="people-sighting-copy"><Text component="span" display="block" size="sm" fw={600}>{detail.event_occasion || detail.place_seen || "Sighting"}</Text><Text component="span" display="block" size="xs" c="dimmed">{formatSeenDateTime(detail)} · {detail.place_seen || "Location unknown"}</Text>{detail.notes && <Text component="span" display="block" size="xs">{detail.notes}</Text>}</span>
+            <SightingParticipants ids={detail.effective_participant_person_ids} currentPersonId={person.person_id} people={people} />
+            <IconChevronRight size={14} aria-hidden="true" />
+          </button>) : <Text size="sm" c="dimmed" p="sm">Not seen in any Event yet.</Text>}
         </Paper>
-      )) : <EmptyCard text="No sightings recorded yet." />}
+      </section>
     </Stack>
-  );
+    <Stack gap="lg">
+      <section>
+        <Group justify="space-between" mb="xs"><Text fw={600} size="sm">Closest connections</Text><Button size="compact-xs" variant="subtle" aria-label="Open Person Graph" onClick={() => onOpenGraph(person.person_id)}>Open graph</Button></Group>
+        <Paper withBorder radius="md" className="people-overview-rows">{relationships.length ? relationships.slice(0, 5).map(relationship => <button type="button" className="people-overview-row people-connection-row" key={relationship.relationship_id} onClick={(event) => onOpenConnection(relationship.relationship_id, event.currentTarget)}>
+          <AssociationIdentity person={relationship.person} relationship={connectionEvidenceLabel(relationship)} />
+          <ConnectionWeight count={relationship.evidence_count} />
+          <IconChevronRight size={14} aria-hidden="true" />
+        </button>) : <Text size="sm" c="dimmed" p="sm">No connections recorded.</Text>}</Paper>
+      </section>
+      {!!imageRecords.length && <section>
+        <Group justify="space-between" mb="xs"><Text fw={600} size="sm">Photos</Text><Button size="compact-xs" variant="subtle" onClick={onAllPhotos}>See all {imageRecords.length}</Button></Group>
+        <div className="people-overview-photos">{imageRecords.slice(0, 4).map(record => <button type="button" key={record.key} aria-label="Open photo" onClick={(event) => onPhoto(record.key, event.currentTarget)}><SafeImage src={mediaUrl(record.thumbPath)} alt={person.name} fit="cover" /></button>)}</div>
+      </section>}
+    </Stack>
+  </div>;
+}
+function PeopleProfilePhotos({
+  onOpenViewer,
+  canEdit, canDestroy, payload, records, selectedRecord, details,
+  onImage, onOpenEncounter, onReferences, archived, representativeEmbeddingId,
+  onSetRepresentative, onMove, onDelete,
+}) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState("newest");
+  const [layout, setLayout] = useState("grid");
+  const photoDetailsRef = useRef(null);
+  const detailForRecord = record => {
+    if (!record?.embeddingId) return {};
+    const matches = detailsForEmbedding(details, record.embeddingId)
+      .filter(detail => [record.path, record.thumbPath].includes(detail.image_path));
+    return matches.length === 1 ? matches[0] : {};
+  };
+  const visibleRecords = records.map(record => {
+    const detail = detailForRecord(record);
+    const label = record.event?.event_occasion || detail.event_occasion
+      || (record.references?.length ? "Reference Only" : record.observationIds?.length ? "Event" : "Stored face");
+    const date = record.event?.date || detail.date || record.createdAt || "";
+    return { ...record, detail, label, date };
+  }).filter(record => {
+    const hasDetails = Boolean(record.event || record.detail.detail_id);
+    const text = [record.label, record.date, record.event?.place_seen || record.detail.place_seen, record.detail.notes].join(" ");
+    return (filter === "all" || (filter === "with") === hasDetails)
+      && text.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
+  }).sort((first, second) => {
+    if (sort === "label") return first.label.localeCompare(second.label);
+    return sort === "oldest" ? first.date.localeCompare(second.date) : second.date.localeCompare(first.date);
+  });
+  const selectedIndex = visibleRecords.findIndex(record => record.key === selectedRecord?.key);
+  const openFullSize = (key, trigger) => onOpenViewer(key, trigger, { keys: visibleRecords.map(record => record.key) });
+  // The selection belongs to the displayed record. Filters can hide it without transferring actions to another face.
+  const detail = visibleRecords[selectedIndex]?.detail || {};
+  const event = selectedRecord?.event;
+  const origins = selectedRecord?.faceOrigins || [];
+  const sourceReferences = selectedRecord?.references || [];
+  const reference = sourceReferences.find(item => item.active) || sourceReferences[0];
+  const sourceEvents = selectedRecord?.observationIds || [];
+  const eventId = detail.observation_id || (sourceEvents.length === 1 ? sourceEvents[0] : null);
+  const standalone = Boolean(reference);
+  const referenceCount = records.filter(record => record.references?.some(item => item.active)).length;
+  const eventCount = records.filter(record => record.observationIds?.length).length;
+  const canSetRepresentative = selectedRecord?.sampleMedia && !archived;
+  const canManageFace = canSetRepresentative && !origins.some(origin => origin.face_origin === "STANDALONE_ENROLLMENT");
+  const navigate = (offset) => {
+    const record = visibleRecords[(selectedIndex + offset + visibleRecords.length) % visibleRecords.length];
+    if (record) onImage(record.key);
+  };
+  const recognition = reference
+    ? reference.recognition_eligible ? "Eligible" : reference.recognition_conflict ? "Conflicted" : reference.active ? "Excluded from ordinary recognition" : "Retired"
+    : selectedRecord?.recognitionState === "PROOF_ONLY" ? "Proof Only" : "See source eligibility";
+  const photosFiltered = Boolean(search.trim() || filter !== "all");
+  const browseLabel = photosFiltered ? "Browse photos (filtered)" : "Browse photos";
+  return <Stack mt="md" gap="sm">
+    <Group justify="space-between" gap="xs" className="people-photo-toolbar">
+      <Text size="xs" c="dimmed">{eventCount} from Events · {referenceCount} Reference Only</Text>
+      <Group gap="xs">
+        <Popover position="bottom-end" width={260} trapFocus returnFocus>
+          <Popover.Target>
+            <ActionIcon size={24} variant={photosFiltered ? "light" : "default"} aria-label={browseLabel} title={browseLabel}>
+              <IconFilter size={14} />
+            </ActionIcon>
+          </Popover.Target>
+          <Popover.Dropdown aria-label="Browse photos">
+            <Stack gap="xs">
+              <TextInput size="xs" label="Search photos" value={search} onChange={event => setSearch(event.currentTarget.value)} />
+              <Select size="xs" label="Filter photos" allowDeselect={false} value={filter} onChange={setFilter} comboboxProps={{ withinPortal: false }} data={[{ value: "all", label: "All photos" }, { value: "with", label: "With details" }, { value: "without", label: "Without details" }]} />
+              <Select size="xs" label="Sort photos" allowDeselect={false} value={sort} onChange={setSort} comboboxProps={{ withinPortal: false }} data={[{ value: "newest", label: "Newest" }, { value: "oldest", label: "Oldest" }, { value: "label", label: "Label" }]} />
+              <SegmentedControl size="xs" aria-label="Photo layout" value={layout} onChange={setLayout} data={[{ value: "grid", label: "Grid" }, { value: "list", label: "List" }]} />
+            </Stack>
+          </Popover.Dropdown>
+        </Popover>
+        <Button size="compact-xs" variant="default" leftSection={<IconAddressBook size={13} />} onClick={onReferences}>Reference photos…</Button>
+        {selectedIndex >= 0 && <Button size="compact-xs" variant="default" className="people-photo-details-jump" onClick={() => photoDetailsRef.current?.focus()}>Skip to photo details</Button>}
+      </Group>
+    </Group>
+    <div className="people-photo-layout">
+      <div className="people-photo-grid" data-layout={layout}>
+        {visibleRecords.map((record, index) => <button type="button" key={record.key} className="people-photo-tile" aria-label={`Inspect photo ${index + 1}`} aria-description={record.label} aria-pressed={selectedRecord?.key === record.key} onClick={() => onImage(record.key)} onDoubleClick={(event) => openFullSize(record.key, event.currentTarget)}>
+          <SafeImage src={mediaUrl(record.thumbPath)} alt={payload.person.name} fit="cover" h={138} />
+          {record.sampleMedia && record.embeddingId === representativeEmbeddingId
+            ? <Badge size="xs" className="people-photo-tile-badge" data-profile-photo>Profile photo</Badge>
+            : !!record.references?.length && <Badge color="gray" size="xs" className="people-photo-tile-badge">Reference Only</Badge>}
+          <span className="people-photo-caption">
+            {record.label}
+            {record.date ? ` · ${compactChangeDate(record.date.length === 10 ? record.date + "T00:00:00" : record.date, { dateOnly: true })}` : ""}
+          </span>
+        </button>)}
+        {!visibleRecords.length && <EmptyCard text={records.length ? "No matching photos." : "No photographs on file."} />}
+      </div>
+      {selectedIndex >= 0 && <Paper component="aside" aria-label="Photo details" tabIndex={-1} ref={photoDetailsRef} withBorder radius="md" p="sm" className="people-photo-inspector">
+        <button type="button" className="people-photo-preview" onClick={(event) => openFullSize(selectedRecord.key, event.currentTarget)} aria-label="Open selected photo full size">
+          <SafeImage src={mediaUrl(selectedRecord.thumbPath)} alt={payload.person.name} h={190} fit="cover" fallback={<Text size="sm">Photo unavailable. Refresh or restore the source from a safety copy.</Text>} />
+        </button>
+        <div className="people-photo-inspector-content">
+        <Text size="sm" fw={600} mb="xs">Photo details</Text>
+        <ProfileInfoRows compact rows={[
+          ["Added", selectedRecord.createdAt ? compactChangeDate(selectedRecord.createdAt, { dateOnly: true }) : "Unknown"],
+          ["Source", event?.event_occasion || detail.event_occasion || (standalone ? "Reference Only" : sourceEvents.length ? "Event media" : "Stored face source")],
+          ["Place", event?.place_seen || detail.place_seen || "Unknown"],
+          ["Origin", [...new Set(origins.map(origin => ({ ENCOUNTER: "Added from an Event", STANDALONE_ENROLLMENT: "Reference Only", UNKNOWN_LEGACY: "Legacy origin unknown" })[origin.face_origin]))].join(", ")],
+          ["Quality", reference?.recognition_state?.replaceAll("_", " ") || (selectedRecord.qualityScore == null ? "Unknown" : `${Math.round(selectedRecord.qualityScore * 100)}%`)],
+          ["Recognition", recognition],
+          ["Role at the time", detail.rank || "Unknown"],
+        ]} />
+        {detail.notes && <Text size="sm" mt="xs">{detail.notes}</Text>}
+        {!selectedRecord.embeddingId && <Text size="xs" c="dimmed" mt="xs">This retained source has no unambiguous face sample to manage here.</Text>}
+        <Stack gap={6} mt="sm">
+          <Group grow gap={6}><Button size="compact-xs" variant="default" disabled={visibleRecords.length < 2} onClick={() => navigate(-1)}>Previous photo</Button><Button size="compact-xs" variant="default" disabled={visibleRecords.length < 2} onClick={() => navigate(1)}>Next photo</Button></Group>
+          <Button size="compact-xs" variant="default" onClick={(event) => openFullSize(selectedRecord.key, event.currentTarget)}>Open full size</Button>
+          {!!eventId && <Button size="compact-xs" variant="default" onClick={() => onOpenEncounter?.(eventId)}>Open Event</Button>}
+          {canSetRepresentative && <Button size="compact-xs" variant="default" disabled={!canEdit || selectedRecord.embeddingId === representativeEmbeddingId} onClick={onSetRepresentative}>{selectedRecord.embeddingId === representativeEmbeddingId ? "Current profile photo" : "Set as profile photo"}</Button>}
+          {canManageFace && <>
+            <Button size="compact-xs" variant="default" disabled={!canDestroy} onClick={onMove}>Move to another person</Button>
+            <Button size="compact-xs" color="red" variant="subtle" disabled={!canDestroy} onClick={onDelete}>Move face to Removed faces</Button>
+          </>}
+        </Stack>
+        </div>
+      </Paper>}
+    </div>
+  </Stack>;
 }
 
-function PeopleProfileAssociations({ person, people = [], canEdit, associations, associationCount = 0, onOpen, onOpenGraph, onCreate, onRetire }) {
+function PeoplePhotoViewer({ opened, personName, records, selectedKey, showOriginal, onToggleOriginal, onNavigate, onOpenEncounter, onClose, onExitTransitionEnd }) {
+  const closeRef = useRef(null);
+  const previousRef = useRef(null);
+  const nextRef = useRef(null);
+  const selectedIndex = records.findIndex(record => record.key === selectedKey);
+  const record = records[selectedIndex];
+  const event = record?.event;
+  const eventId = record?.observationIds?.length === 1 ? record.observationIds[0] : null;
+  const navigate = offset => {
+    const targetIndex = selectedIndex + offset;
+    const next = records[targetIndex];
+    if (!record || !next) return;
+    const focused = document.activeElement;
+    if ((targetIndex === 0 && focused === previousRef.current) ||
+        (targetIndex === records.length - 1 && focused === nextRef.current)) {
+      closeRef.current?.focus();
+    }
+    onNavigate(next);
+  };
+  return (
+    <Modal.Root opened={opened} onClose={onClose} onExitTransitionEnd={onExitTransitionEnd} returnFocus={false} fullScreen transitionProps={{ transition: "fade" }}
+      classNames={{ content: "people-photo-viewer" }} onKeyDown={event => {
+        if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+        event.preventDefault();
+        navigate(event.key === "ArrowLeft" ? -1 : 1);
+      }}>
+      <Modal.Content aria-label="Photograph">
+        <Modal.Body className="people-photo-viewer-body">
+          <Group gap="xs" className="people-photo-viewer-toolbar">
+            <Box flex={1} miw={0}>
+              <Text size="sm" fw={600}>{event?.event_occasion || (eventId ? "Event photo" : record?.references?.length ? "Reference Only" : "Photograph")}</Text>
+              {event && <Text size="xs" className="people-photo-viewer-secondary">{formatSeenDateTime(event)}{event.place_seen && ` · ${event.place_seen}`}</Text>}
+            </Box>
+            {record && <Text size="xs" className="people-photo-viewer-secondary" aria-live="polite">{selectedIndex + 1} of {records.length}</Text>}
+            {record && record.path !== record.thumbPath && <Button size="compact-xs" variant="default" onClick={onToggleOriginal}>{showOriginal ? "Show face crop" : "Show full original"}</Button>}
+            {eventId && onOpenEncounter && <Button size="compact-xs" variant="default" leftSection={<IconCalendar size={14} />} onClick={() => { onClose(); onOpenEncounter(eventId); }}>Open Event</Button>}
+            <ActionIcon ref={closeRef} size="md" variant="default" aria-label="Close viewer" data-autofocus onClick={onClose}><IconX size={16} /></ActionIcon>
+          </Group>
+          <div className="people-photo-viewer-stage">
+            <ActionIcon ref={previousRef} variant="default" radius="xl" size={40} className="people-photo-viewer-previous" aria-label="Previous photo" disabled={selectedIndex <= 0} onClick={() => navigate(-1)}><IconChevronLeft size={18} /></ActionIcon>
+            {record
+              ? <SafeImage src={mediaUrl(showOriginal ? record.path : record.thumbPath)} alt={personName} fit="contain" fallback={<Text>Photograph unavailable</Text>} />
+              : <Text>Photograph unavailable</Text>}
+            <ActionIcon ref={nextRef} variant="default" radius="xl" size={40} className="people-photo-viewer-next" aria-label="Next photo" disabled={selectedIndex < 0 || selectedIndex >= records.length - 1} onClick={() => navigate(1)}><IconChevronRight size={18} /></ActionIcon>
+          </div>
+          <Text size="xs" className="people-photo-viewer-caption people-photo-viewer-secondary">
+            {eventId ? (showOriginal || !record.embeddingId ? "Photo from this Event" : "Face from this Event") : record?.references?.length ? "Reference Only · not from an Event" : ""}
+          </Text>
+        </Modal.Body>
+      </Modal.Content>
+    </Modal.Root>
+  );
+}
+function PeopleProfileAssociations({ active, selectedId, onSelect, onClose, person, people = [], canEdit, associations, evidenceRelationships = [], sightings, profileNote, onOpen, onOpenEncounter, onOpenGraph, onCreate, onRetire }) {
   const [adding, setAdding] = useState(false);
   const [target, setTarget] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const operationRef = useRef({});
+  const selected = associations.find(item => item.relationship_id === selectedId);
+  const evidence = evidenceRelationships.find(item => item.person_id === selected?.person_id
+    && item.source_person_id === selected?.source_person_id && item.target_person_id === selected?.target_person_id
+    && item.directionality === selected?.directionality && item.relationship_type === selected?.relationship_type)?.evidence || [];
   const create = async () => {
     setBusy(true); setError("");
     const key = `create:${target}`;
@@ -2078,10 +2260,8 @@ function PeopleProfileAssociations({ person, people = [], canEdit, associations,
   return (
     <Stack mt="md" gap="md" className="people-associations-panel">
       <Box>
-        {canEdit && <Button size="sm" mb="sm" onClick={() => setAdding(true)}>Add Association</Button>}
-        {error && <Text role="alert" c="red">{error}</Text>}
-        <Group justify="space-between" mb="md">
-          <Text fw={800}>Associated people ({associationCount})</Text>
+        <Group gap="xs" mb="sm">
+          <Text size="xs" c="dimmed" style={{ flex: 1 }}>Select a connection to see the Events, notes or manual links behind it.</Text>
           <Button
             size="xs"
             variant="default"
@@ -2090,48 +2270,57 @@ function PeopleProfileAssociations({ person, people = [], canEdit, associations,
           >
             Open Person Graph
           </Button>
+          {canEdit && <Button size="xs" variant="default" onClick={() => { setError(""); setAdding(true); }}>Link to another person…</Button>}
         </Group>
-        <Text size="xs" c="dimmed" mb="sm">Removing a manual assertion preserves Event and note evidence. The relationship may remain visible.</Text>
-        <Stack gap="xs">
-          {associations.length ? associations.map((association) => {
-            const associationHistorical = !personAllows(association.person, "OPEN");
-            return (
-            <Paper
-              key={association.relationship_id}
-              p="sm"
-              component="div"
-              role={associationHistorical ? undefined : "button"}
-              tabIndex={associationHistorical ? undefined : 0}
-              className={associationHistorical ? "association-person-row" : "mantine-click-card association-person-row"}
-              onClick={() => {
-                if (!associationHistorical) onOpen(association.person.person_id, { archived: false });
-              }}
-              onKeyDown={(event) => {
-                if (!associationHistorical && (event.key === "Enter" || event.key === " ")) {
-                  event.preventDefault();
-                  onOpen(association.person.person_id, { archived: false });
-                }
-              }}
-            >
-              <Group justify="space-between" wrap="wrap">
-                <AssociationIdentity person={association.person} />
-                <Group gap="xs" wrap="wrap">
-                  <Badge
-                    variant="light"
-                    color={association.evidence_type_counts?.NOTE_REFERENCE ? "violet" : "teal"}
-                  >
-                    {association.presentation_label}
-                  </Badge>
-                  <Badge variant="outline" color="gray">{association.evidence_count} evidence</Badge>
-                  {canEdit && (association.manual_evidence || []).map((evidence) => <Button key={evidence.evidence_id} size="compact-xs" variant="subtle" color="red" disabled={busy} onClick={(event) => { event.stopPropagation(); retire(evidence.evidence_id); }}>Remove manual association</Button>)}
-                </Group>
-              </Group>
-            </Paper>
-            );
-          }) : <EmptyCard text="No person associations recorded yet." />}
-        </Stack>
+        {associations.length ? <Paper withBorder className="people-profile-rows">
+          {associations.map(association => <Box
+            key={association.relationship_id}
+            component="button"
+            type="button"
+            className="people-overview-row people-connection-row"
+            onClick={(event) => { setError(""); onSelect(association.relationship_id, event.currentTarget); }}
+          >
+            <AssociationIdentity person={association.person} relationship={connectionEvidenceLabel(association)} />
+            <ConnectionWeight count={association.evidence_count} />
+            <IconChevronRight size={14} aria-hidden="true" />
+          </Box>)}
+        </Paper> : <EmptyCard text="No person associations recorded yet." />}
       </Box>
-      <Modal opened={adding} onClose={() => !busy && setAdding(false)} title="Add Association" centered>
+      <Modal opened={active && Boolean(selected)} returnFocus={false} closeButtonProps={{ "aria-label": "Close", "data-autofocus": true }} onClose={() => {
+        setError("");
+        onClose();
+      }} title="Why are they connected?" centered>
+        {selected && <Stack>
+          <Group justify="space-between">
+            <Text fw={600}>{person.name} · {selected.person.name}</Text>
+            {personAllows(selected.person, "OPEN") && <Button size="xs" variant="default" onClick={() => onOpen(selected.person.person_id)}>Open profile</Button>}
+          </Group>
+          {evidence.map(source => {
+            const sighting = source.source_entity_type === "OBSERVATION"
+              ? sightings.find(item => item.observation_id === source.source_entity_id)
+              : null;
+            const note = source.source_entity_type === "NOTE" && source.source_entity_id === profileNote.note_id
+              ? profileNote.content : null;
+            const sourceLabel = {
+              CO_OBSERVED: sighting?.event_occasion || "Shared Event",
+              NOTE_REFERENCE: "Selected Person mention",
+              MANUAL_ASSOCIATION: "Linked by an operator",
+            }[source.evidence_type] || "Evidence record";
+            return <Paper withBorder p="xs" key={source.evidence_id}>
+              <Group justify="space-between" gap="xs">
+                <Text size="sm" fw={600}>{sourceLabel}</Text>
+                {source.source_entity_type === "OBSERVATION" && <Button size="compact-xs" variant="subtle" onClick={() => onOpenEncounter(source.source_entity_id)}>Open Event</Button>}
+                {canEdit && source.evidence_type === "MANUAL_ASSOCIATION" && <Button size="compact-xs" variant="subtle" color="red" disabled={busy} onClick={() => retire(source.evidence_id)}>Remove manual association</Button>}
+              </Group>
+              <Text size="xs" c="dimmed">{sighting?.date ? formatSeenDateTime(sighting) : compactChangeDate(source.created_at, { dateOnly: true })}{sighting?.place_seen ? ` · ${sighting.place_seen}` : ""}</Text>
+              {note && <Text size="sm" lineClamp={3}>{note}</Text>}
+            </Paper>;
+          })}
+          {error && <Text role="alert" c="red">{error}</Text>}
+          <Text size="xs" c="dimmed">Each source stands on its own. Removing a manual link preserves Event and note evidence.</Text>
+        </Stack>}
+      </Modal>
+      <Modal opened={active && adding} onClose={() => !busy && setAdding(false)} title="Link to another person" centered>
         <Stack><Text size="sm" c="dimmed">Record an operator assertion. It creates Manual Association evidence independently of Events and selected note mentions.</Text>
           <Select searchable label="Person" value={target} onChange={setTarget} data={people.filter((p) => p.lifecycle_status === "ACTIVE" && p.person_id !== person.person_id).map((p) => ({ value: p.person_id, label: p.name }))} />
           {error && <Text c="red" role="alert">{error}</Text>}
@@ -2142,15 +2331,13 @@ function PeopleProfileAssociations({ person, people = [], canEdit, associations,
   );
 }
 
-function AssociationIdentity({ person }) {
-  const rank = person.metadata?.rank || "No role";
-  const country = person.metadata?.country || "No country";
+function AssociationIdentity({ person, relationship }) {
   return (
     <Group gap="sm" wrap="nowrap" miw={0}>
       {person.representative_image ? (
-        <Image src={mediaUrl(person.representative_image)} alt={person.name} h={42} w={42} radius="xl" fit="cover" />
+        <Image src={mediaUrl(person.representative_image)} alt="" h={36} w={36} radius="xl" fit="cover" />
       ) : (
-        <ThemeIcon size={42} radius="xl" variant="light" color="gray"><IconUser size={22} /></ThemeIcon>
+        <ThemeIcon size={36} radius="xl" variant="light" color="gray"><IconUser size={19} /></ThemeIcon>
       )}
       <Box miw={0}>
         <PersonName name={person.name} fw={800} />
@@ -2160,20 +2347,53 @@ function AssociationIdentity({ person }) {
             <Badge size="xs" color="gray">{lifecycleStatusLabel(person.lifecycle_status)}</Badge>
           )}
         </Group>
-        <Text size="xs" c="dimmed" truncate>{rank} · {country} · {plural(person.embedding_count || 0, "photo")}</Text>
+        <Text size="xs" c="dimmed" truncate>{relationship}</Text>
       </Box>
     </Group>
   );
 }
 
-function PeopleProfileChanges({ activity, currentProfile }) {
-  const historyCards = activity.map(normalizeManagementChange);
+function PeopleProfileChanges({ activity, currentProfile, createdAt, sightings, onOpenEncounter }) {
+  const eventsById = new Map(sightings.filter(sighting => sighting.observation_id).map(sighting => [sighting.observation_id, sighting]));
+  const historyCards = [
+    ...activity.map(normalizeManagementChange),
+    ...Array.from(eventsById.values(), sighting => ({
+      id: sighting.observation_id,
+      operationType: "review.complete",
+      createdAt: sighting.date ? sighting.date + "T00:00:00" : sighting.finalized_at,
+      dateRecorded: Boolean(sighting.date),
+      title: `Recorded in “${sighting.event_occasion || "Unnamed Event"}”.`,
+      detail: sighting.place_seen || "",
+      observationId: sighting.observation_id,
+    })),
+    ...(!activity.some(event => event.operation_type === "identity.create") && createdAt ? [{
+      id: "person-created", createdAt, operationType: "identity.create", title: "Profile created.",
+    }] : []),
+  ].sort((first, second) => (second.createdAt || "").localeCompare(first.createdAt || ""));
   const [historyFilter, setHistoryFilter] = useState("all");
-  const [historyView, setHistoryView] = useState("cards");
+  const [historyView, setHistoryView] = useState("list");
   const [activeIndex, setActiveIndex] = useState(0);
   const filteredHistoryCards = historyCards.filter((change) => historyChangeMatchesFilter(change, historyFilter));
   const activeHistory = filteredHistoryCards[activeIndex] || null;
   useEffect(() => setActiveIndex(0), [historyFilter]);
+  if (historyView === "list") return (
+    <Stack mt="md" gap="sm">
+      <Group justify="space-between" gap="xs">
+        <Select size="xs" aria-label="Filter profile history" allowDeselect={false} value={historyFilter} onChange={setHistoryFilter}
+          data={["all", "identity", "metadata", "photos", "management"].map(value => ({ value, label: historyFilterLabel(value) }))} />
+        <Button size="xs" variant="default" onClick={() => setHistoryView("cards")}>Card view</Button>
+      </Group>
+      {filteredHistoryCards.length ? <ol className="people-history-list">
+        {filteredHistoryCards.map(change => <li key={change.id}>
+          <Text size="xs" c="dimmed">{change.dateRecorded === false ? "Event date unknown" : compactChangeDate(change.createdAt, { dateOnly: true })}{change.editor && change.editor !== "System" ? ` · ${change.editor}` : ""}</Text>
+          <Group gap="xs">
+            <Text size="sm">{change.title}</Text>
+            {change.observationId && <Button size="compact-xs" variant="subtle" onClick={() => onOpenEncounter(change.observationId)}>Open Event</Button>}
+          </Group>
+        </li>)}
+      </ol> : <EmptyCard text="No activity matches this filter." />}
+    </Stack>
+  );
   return (
     <Box mt="md" className="people-change-history-shell">
       <Card withBorder radius="md" className="people-profile-panel people-current-diff-card">
@@ -2260,7 +2480,6 @@ function PeopleProfileChanges({ activity, currentProfile }) {
                 <Text fw={800}>{change.title}</Text>
                 <Text size="sm" c="dimmed">{change.detail}</Text>
               </Stack>
-              {/* <Button mt="md" size="xs" variant="default" rightSection={<IconArrowLeft size={13} style={{ transform: "rotate(135deg)" }} />}>View Full Details</Button> */}
             </Card>
           )) : <EmptyCard text="No activity matches this filter." />}
         </Box>
@@ -2276,9 +2495,9 @@ function PeopleProfileChanges({ activity, currentProfile }) {
   );
 }
 
-function ProfilePhoto({ path, name }) {
+function ProfilePhoto({ path, name, onOpen }) {
   return (
-    <Paper withBorder radius="md" className="people-profile-avatar">
+    <Paper component={onOpen ? "button" : "div"} type={onOpen ? "button" : undefined} onClick={onOpen} aria-label={onOpen ? "Open profile photo" : undefined} withBorder radius="md" className="people-profile-avatar">
       {path ? (
         <img src={mediaUrl(path)} alt={name} className="people-profile-avatar-image" />
       ) : (
@@ -2422,7 +2641,7 @@ function PlaceholderPersonFields({ values, onChange, people, errors = {}, onFiel
 
 function SightingImage({ detail, imageRecords, fallbackPath, size = 56 }) {
   const record = imageRecords.find((item) => item.embeddingId === detail.embedding_id);
-  const path = detail.image_path || record?.thumbPath || record?.path || fallbackPath;
+  const path = detail.image_path || (!detail.observation_id ? record?.thumbPath || record?.path || fallbackPath : "");
   if (!path) return null;
   return <Image src={mediaUrl(path)} alt={detail.place_seen || "sighting"} h={size} w={size} fit="cover" radius="sm" className="sighting-thumb" />;
 }
@@ -2453,13 +2672,13 @@ function IconCalendarMini() {
   return <Text component="span" size="xs" c="dimmed">▣</Text>;
 }
 
-function ProfileInfoRows({ rows }) {
+function ProfileInfoRows({ rows, compact = false }) {
   return (
-    <Stack gap="sm">
+    <Stack gap={compact ? 0 : "sm"}>
       {rows.map(([label, value]) => (
-        <Group key={label} justify="space-between" wrap="nowrap">
+        <Group key={label} className="people-profile-info-row" justify="space-between" wrap="nowrap">
           <Text size="xs" c="dimmed">{label}</Text>
-          <Text size="xs" fw={700} ta="right">{value || "-"}</Text>
+          <Text size="xs" fw={compact ? 400 : 700} ta={compact ? "left" : "right"}>{value || "-"}</Text>
         </Group>
       ))}
     </Stack>
@@ -2495,15 +2714,15 @@ function sightingTimestamp(detail) {
 function lastSeenLabel(detail) {
   if (!detail) return "No sightings";
   const timestamp = sightingTimestamp(detail);
-  if (!timestamp) return "Last seen · date unknown";
+  if (!timestamp) return "Date unknown";
   const seen = new Date(timestamp);
   const today = new Date();
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   const startOfSeen = new Date(seen.getFullYear(), seen.getMonth(), seen.getDate()).getTime();
   const dayDifference = Math.round((startOfToday - startOfSeen) / 86_400_000);
-  if (dayDifference === 0) return "Last seen today";
-  if (dayDifference === 1) return "Last seen yesterday";
-  return `Last seen ${seen.toLocaleDateString([], { day: "2-digit", month: "short", year: seen.getFullYear() === today.getFullYear() ? undefined : "numeric" })}`;
+  if (dayDifference === 0) return "Today";
+  if (dayDifference === 1) return "Yesterday";
+  return seen.toLocaleDateString([], { day: "2-digit", month: "short", year: seen.getFullYear() === today.getFullYear() ? undefined : "numeric" });
 }
 
 function importanceColor(value) {
@@ -2513,25 +2732,6 @@ function importanceColor(value) {
   return "teal";
 }
 
-function profileImageRecords(payload) {
-  const byPath = new Map();
-  for (const record of payload.embeddings || []) {
-    const path = record.source_image || record.crop_path;
-    if (!path) continue;
-    const item = byPath.get(path);
-    if (item) {
-      item.embeddingIds.push(record.embedding_id);
-      item.faceOrigins.push(...(record.face_origins || []));
-    } else byPath.set(path, { embeddingId: record.embedding_id, embeddingIds: [record.embedding_id], path,
-      thumbPath: record.crop_path || path, qualityScore: record.quality_score,
-      faceOrigins: [...(record.face_origins || [])], createdAt: record.created_at });
-  }
-  for (const media of payload.encounter_media || []) {
-    if (!byPath.has(media.media_path)) byPath.set(media.media_path, { path: media.media_path, thumbPath: media.media_path,
-      embeddingId: null, embeddingIds: [], faceOrigins: [{ face_origin: "ENCOUNTER" }], observationIds: media.observation_ids });
-  }
-  return [...byPath.values()];
-}
 
 function managementEventLabel(event) {
   if (event.operation_type === "person-preferences" || event.operation_type === "identity.preferences.update") {
@@ -2543,12 +2743,18 @@ function managementEventLabel(event) {
   }
   return {
     "identity.archive": "Person archived",
+    "identity.create": "Profile created",
+    "identity.delete": "Person deleted",
     "identity.restore": "Person restored",
     "identity.merge": "People merged",
     "identity.merge.revert": "People merge undone",
     "identity.face.move": "Photo moved",
     "biometric.face.delete": "Photo removed",
     "identity.profile.update": "Profile updated",
+    "identity.note.update": "Notes updated",
+    "manual_association.create": "Manual association added",
+    "manual_association.remove": "Manual association removed",
+    "review.complete": "Photo review completed",
     "identity.preferences.update": "Favorite or profile photo changed",
     "identity.observation.correct": "Recognition identity corrected",
     "create-person-association": "Person association added",
@@ -2624,7 +2830,7 @@ function historyFilterLabel(filter) {
   }[filter] || "All Changes";
 }
 
-function compactChangeDate(value) {
+function compactChangeDate(value, { dateOnly = false } = {}) {
   if (!value) return "-";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return String(value).split("T").join(", ").slice(0, 22);
@@ -2632,8 +2838,7 @@ function compactChangeDate(value) {
     day: "2-digit",
     month: "short",
     year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
+    ...(!dateOnly && { hour: "2-digit", minute: "2-digit" }),
   });
 }
 

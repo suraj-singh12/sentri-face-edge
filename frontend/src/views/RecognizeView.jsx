@@ -46,6 +46,7 @@ import { isNewPersonSuggestion, matchDisplay, mediaUrl, qualityColor } from "../
 const FACE_COLORS = ["#35d6d0", "#bd83ff", "#f5a623", "#59a7ff", "#f472b6", "#a3e635"];
 
 export function RecognizeView({
+  active = true,
   people = [],
   canAdd = false,
   unresolvedFaceCount = 0, onOpenQueue, onOpenProfile,
@@ -350,7 +351,7 @@ export function RecognizeView({
       </section>
     </ReviewShortcutScope>
 
-    {peoplePickerFace && <ReviewPeoplePicker face={<FaceCrop src={imageSrc} face={selectedFace} imageSize={imageSize} />} loadProfile={onGallery} onOpenProfile={onOpenProfile} inspection suggestions={selectedFace.matches} allPeople={people} mode={peoplePickerMode} onMode={setPeoplePickerMode}
+    {peoplePickerFace && <ReviewPeoplePicker active={active} face={<FaceCrop src={imageSrc} face={selectedFace} imageSize={imageSize} />} loadProfile={onGallery} onOpenProfile={onOpenProfile} inspection suggestions={selectedFace.matches} allPeople={people} mode={peoplePickerMode} onMode={setPeoplePickerMode}
       query={peopleQuery} onQuery={setPeopleQuery} onClose={() => setPeoplePickerFace(null)}
       />}
   </>;
@@ -420,12 +421,12 @@ export function RecognizeView({
           </footer>
         </section>
       </ReviewShortcutScope>
-      <ConfirmDialog opened={clearRequested} title="Clear this photo review?"
+      <ConfirmDialog opened={active && clearRequested} title="Clear this photo review?"
         message="Your Event details and staged face decisions for this photo will be discarded."
         cancelLabel="Keep reviewing" actionLabel="Clear review" tone="danger"
         onClose={() => setClearRequested(false)} onConfirm={async () => { await onClear(); setClearRequested(false); }} />
       <ConfirmDialog
-        opened={Boolean(qualityOverride)}
+        opened={active && Boolean(qualityOverride)}
         tone="caution"
         title="Use this low-quality face?"
         message={`Face ${faceNumber(qualityOverride?.face?.index)} ${qualityOverride?.face?.quality?.reasons?.length
@@ -439,7 +440,7 @@ export function RecognizeView({
       >
         <FaceCrop src={imageSrc} face={qualityOverride?.face} imageSize={imageSize} className="quality-override-thumb" />
       </ConfirmDialog>
-      {peoplePickerFace && <ReviewPeoplePicker face={<FaceCrop src={imageSrc} face={selectedFace} imageSize={imageSize} />} loadProfile={onGallery} onOpenProfile={onOpenProfile}
+      {peoplePickerFace && <ReviewPeoplePicker active={active} face={<FaceCrop src={imageSrc} face={selectedFace} imageSize={imageSize} />} loadProfile={onGallery} onOpenProfile={onOpenProfile}
         people={peopleCandidates[peoplePickerFace] || []}
         allPeople={people}
         mode={peoplePickerMode}
@@ -451,7 +452,7 @@ export function RecognizeView({
         onNewPerson={chooseNewPerson}
         onSelect={choosePerson}
       />}
-      <Modal opened={proofOnlyDuplicateCandidates.length > 0} onClose={() => {}} title="Possible existing profile" centered>
+      <Modal opened={active && proofOnlyDuplicateCandidates.length > 0} onClose={() => {}} title="Possible existing profile" centered>
         <Stack gap="md">
           <Text size="sm">A proof-only face may match an existing Person. It was not used in normal recognition.</Text>
           {proofOnlyDuplicateCandidates.map((candidate) => (
@@ -461,7 +462,7 @@ export function RecognizeView({
         </Stack>
       </Modal>
       <ConfirmDialog
-        opened={Boolean(targetConflict)}
+        opened={active && Boolean(targetConflict)}
         tone="caution"
         title={`Add to ${targetPerson?.name || "this person"}?`}
         message={`This face looks more like ${targetConflict?.conflict?.name || "another person"}. Add only if you're sure.`}

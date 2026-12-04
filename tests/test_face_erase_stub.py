@@ -38,6 +38,7 @@ def test_event_face_erase_keeps_stub_and_event_photo(store):
         conn.execute('UPDATE embeddings SET crop_path=? WHERE embedding_id=?', (str(image.parent / 'crop.jpg'), eid))
     store.delete_embedding(eid, op())
     revision = store.get_encounter_read(observation_id)['revision']
+    assert store.get_encounter_read(observation_id)['removed_face_count'] == 0
     operation_id = op()
     result = store.permanently_delete_embedding(eid, operation_id)
     assert result['stub_retained'] is True
@@ -49,6 +50,7 @@ def test_event_face_erase_keeps_stub_and_event_photo(store):
     assert str(image) in store.list_all_file_references()
     assert str(image.parent / 'crop.jpg') not in store.list_all_file_references()
     assert store.get_encounter_read(observation_id)['revision'] == revision
+    assert store.get_encounter_read(observation_id)['removed_face_count'] == 1
     assert store.list_deleted_embeddings() == []
     assert eid not in {e.embedding_id for e in store.list_embeddings()}
     with pytest.raises(KeyError, match="can't be restored"):
@@ -75,6 +77,31 @@ def test_unreferenced_face_is_still_fully_erased(store):
     store.delete_embedding(eid, op())
     assert store.permanently_delete_embedding(eid, op())['stub_retained'] is False
     assert row(store, eid) is None
+
+
+@pytest.mark.parametrize("explicit_portrait", [False, True])
+def test_face_removal_undo_preserves_portrait_choice_and_refuses_stale_removal(store, explicit_portrait):
+    person = store.create_person("Portrait owner")
+    other_id = store.add_embedding(person.person_id, (1.0, 0.0), 0.9).embedding_id
+    removed_id = store.add_embedding(person.person_id, (0.0, 1.0), 0.9).embedding_id
+    if explicit_portrait:
+        store.update_person_preferences(person.person_id, op(), representative_embedding_id=removed_id)
+
+    first_removal = op()
+    store.delete_embedding(removed_id, first_removal)
+    store.restore_deleted_embedding(removed_id, op(), undo_delete_operation_id=first_removal)
+    restored = store.get_person(person.person_id)
+    assert restored.metadata.get("representative_embedding_id") == (removed_id if explicit_portrait else None)
+
+    current_removal = op()
+    store.delete_embedding(removed_id, current_removal)
+    with pytest.raises(KeyError, match="The face removal has changed"):
+        store.restore_deleted_embedding(removed_id, op(), undo_delete_operation_id=first_removal)
+    assert row(store, removed_id)["deleted_at"]
+    store.update_person_preferences(person.person_id, op(), representative_embedding_id=other_id)
+    store.restore_deleted_embedding(removed_id, op(), undo_delete_operation_id=current_removal)
+    assert row(store, removed_id)["deleted_at"] is None
+    assert store.get_person(person.person_id).metadata["representative_embedding_id"] == other_id
 
 
 def test_retention_cleanup_erases_mixed_batch_in_one_pass(store):

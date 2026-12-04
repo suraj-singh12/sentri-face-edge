@@ -1,4 +1,5 @@
 import { createElement, useCallback } from "react";
+import { Button } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { ToastContent } from "../components/ToastStack.jsx";
 
@@ -52,6 +53,15 @@ export function useApiClient() {
       message: createElement(ToastContent, {
         autoClose: options.autoClose ?? 4500,
         onExpire: () => notifications.hide(id),
+        action: options.action && createElement(Button, {
+          size: "compact-xs",
+          variant: "subtle",
+          ml: "xs",
+          onClick: () => {
+            notifications.hide(id);
+            options.action.run();
+          },
+        }, options.action.label),
       }, message),
       color: TOAST_COLORS[color] || "gray",
       title: options.title,
