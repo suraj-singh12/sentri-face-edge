@@ -460,35 +460,41 @@ export function usePeopleController({
   const restorePeopleContext = async ({ person, history, image }, isCurrent) => {
     const generation = ++profileRequestRef.current;
     const stillCurrent = () => generation === profileRequestRef.current && isCurrent?.() !== false;
-    // Keep the origin's navigation state, but use a fresh authorized read for editable data.
-    let profile = null;
-    if (person) {
-      const read = async (archived = false) => {
-        try {
-          return await loadPerson(person.person_id, archived, { silent: true });
-        } catch (error) {
-          if (error.status === 400 && error.code === "invalid_input" && error.message === `Unknown person: ${person.person_id}`) return null;
-          throw error;
-        }
-      };
+    const read = async (candidate, archived = false) => {
       try {
-        profile = await read();
-        if (!profile && stillCurrent() && person.lifecycle_status === "ARCHIVED") {
-          const historical = await read(true);
-          if (historical?.person.lifecycle_status === "ARCHIVED") profile = historical;
-        }
+        return await loadPerson(candidate.person_id, archived, { silent: true });
       } catch (error) {
-        if (!stillCurrent()) return false;
+        if (error.status === 400 && error.code === "invalid_input" && error.message === `Unknown person: ${candidate.person_id}`) return null;
         throw error;
       }
+    };
+    // Revalidate each destination before restoring editable data. Skip records that
+    // are no longer accessible and keep transient errors retryable by the caller.
+    let profile = null;
+    let index = history.length;
+    let skipped = false;
+    try {
+      for (let candidate = person; candidate; candidate = history[--index]?.person) {
+        if (!stillCurrent()) return false;
+        profile = await read(candidate);
+        if (!profile && stillCurrent() && candidate.lifecycle_status === "ARCHIVED") {
+          const historical = await read(candidate, true);
+          if (historical?.person.lifecycle_status === "ARCHIVED") profile = historical;
+        }
+        if (profile) break;
+        skipped = true;
+      }
+    } catch (error) {
+      if (!stillCurrent()) return false;
+      throw error;
     }
     if (!stillCurrent()) return false;
-    const samePerson = person?.person_id === profile?.person.person_id;
+    const samePerson = index === history.length && person?.person_id === profile?.person.person_id;
     const existing = history.findIndex(item => item.person.person_id === profile?.person.person_id);
-    setPeopleProfileHistory(!profile ? [] : existing >= 0 ? history.slice(0, existing) : history);
+    setPeopleProfileHistory(profile ? history.slice(0, existing >= 0 ? Math.min(index, existing) : index) : []);
     setPeopleGallery(profile);
     setPeopleGalleryImage(samePerson ? image : null);
-    if (person && !profile) showToast("This profile is no longer available here.", "yellow");
+    if (skipped) showToast("This profile is no longer available here.", "yellow");
     return true;
   };
 

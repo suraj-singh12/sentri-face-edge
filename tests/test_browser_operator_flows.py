@@ -713,6 +713,35 @@ def test_return_from_world_reloads_profile_before_editing(app):
     assert fresh["metadata"]["rank"] == "Coordinator"
 
 
+def test_event_return_skips_unavailable_profiles_in_the_people_trail(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    first = store.create_person("Trail First")
+    middle = store.create_person("Trail Middle")
+    origin = store.create_person("Trail Origin")
+    store.update_person_notes(first.person_id, "@Trail Middle", "", "Fixture", "trail-note-first", [middle.person_id])
+    store.update_person_notes(middle.person_id, "@Trail Origin", "", "Fixture", "trail-note-middle", [origin.person_id])
+    finalize_move_event(
+        store, app.tmp, app.server.config.embedding_dim, {"A": origin.person_id}, ["A"], {}, name="Trail Event",
+    )
+    page = app.page()
+    _sign_up(page)
+    _open_profile(page, "Trail First")
+    page.get_by_role("button", name="@Trail Middle", exact=True).click()
+    page.get_by_role("button", name="@Trail Origin", exact=True).click()
+    page.get_by_role("tab", name=re.compile(r"^Sightings \(")).click()
+    page.get_by_role("button", name=re.compile("Trail Event")).click()
+    store.archive_person(origin.person_id, "archive-trail-origin")
+    store.archive_person(middle.person_id, "archive-trail-middle")
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    people = page.get_by_role("main", name="People")
+    expect(people.get_by_role("heading", name="Trail First", exact=True)).to_be_visible()
+    expect(page.get_by_text("This profile is no longer available here.", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    expect(people.get_by_role("heading", name="All people", exact=True)).to_be_visible()
+
+
 @pytest.mark.parametrize(("action", "historical_flag"), [("Archive", "archived"), ("Delete", "deleted")])
 def test_event_return_opens_people_library_after_profile_becomes_inactive(app, action, historical_flag):
     page = app.page()
