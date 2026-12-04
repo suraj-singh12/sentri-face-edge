@@ -455,6 +455,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             personGraph={state.personGraph}
             onRefresh={guarded(() => actions.refreshAll({ force: true }))}
             onPeopleRefresh={guarded(() => actions.loadPeople({ dedupe: false }))}
+            onCopyId={guarded(actions.copyPeopleId)}
             onOpen={guarded(actions.peopleOpen)}
             onCreateIdentifiedPerson={guarded(actions.createIdentifiedPerson)}
             onOpenGraph={guarded(actions.openPersonGraph)}

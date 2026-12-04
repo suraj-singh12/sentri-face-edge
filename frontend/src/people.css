@@ -46,6 +46,8 @@
 .people-toolbar .mantine-Input-input { height: 30px; min-height: 30px; font-size: 12px; }
 .people-toolbar .mantine-Button-root { height: 30px; padding-inline: 9px; font-size: 12px; max-width: 230px; }
 .people-toolbar .mantine-Button-section { margin-inline: 3px; }
+.people-library-filters { max-height: min(75dvh, 460px); overflow-y: auto; }
+.people-library-filters [aria-checked="true"] { color: var(--sf-accent); font-weight: 650; }
 .people-toolbar .people-view-toggle { padding: 0; gap: 0; }
 .people-view-toggle .mantine-ActionIcon-root { width: 30px; height: 28px; border: 0; background: transparent; }
 .people-workspace .people-stats-strip {
@@ -97,9 +99,12 @@
 .people-card-actions > .mantine-Button-root .mantine-Button-inner { justify-content: start; }
 .people-card-menu { position: absolute; inset: auto 0 0 auto; }
 .people-person-card:has(.people-card-menu) .people-card-copy { padding-inline-end: 22px; }
+@media (hover: hover) {
+  .people-person-card:not(.people-person-card--list):not(:hover):not(:focus-within) .people-card-menu:not(:has([aria-expanded="true"])) { opacity: 0; }
+}
 .people-card-list .people-person-card { padding: 8px 0; border-bottom: 1px solid var(--sf-line); }
 .people-card-list .people-card-image-wrap { border-radius: 7px; overflow: hidden; }
-.people-pagination { position: static; border: 0; border-top: 1px solid var(--sf-line); box-shadow: none; background: transparent; margin-top: 16px; padding: 8px 0 !important; }
+.people-browse-footer { border-top: 1px solid var(--sf-line); margin-top: 16px; padding-block: 8px; }
 .people-profile-shell { padding: 0 3px 20px 0; gap: 14px; }
 .people-profile-topbar .mantine-Button-root { height: 28px; }
 .people-profile-hero {
@@ -168,8 +173,6 @@ button.people-profile-avatar { cursor: zoom-in; }
 .people-overview-photos button { padding: 0; border: 0; border-radius: 8px; overflow: hidden; cursor: pointer; }
 .people-photo-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; align-items: start; gap: 20px; }
 .people-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; align-content: start; }
-.people-photo-controls .mantine-Select-root { max-width: 126px; }
-.people-photo-controls > :last-child { margin-inline-start: auto; }
 .people-photo-grid[data-layout="list"] { grid-template-columns: 1fr; }
 .people-photo-grid[data-layout="list"] .people-photo-tile { display: flex; align-items: center; text-align: left; }
 .people-photo-grid[data-layout="list"] .mantine-Image-root { width: 68px; height: 60px !important; }
@@ -185,8 +188,8 @@ button.people-profile-avatar { cursor: zoom-in; }
 .people-photo-inspector-content { margin-top: 10px; min-width: 0; }
 .people-photo-preview { padding: 0; border: 0; border-radius: 9px; overflow: hidden; width: 100%; aspect-ratio: 4 / 3; background: var(--sf-sunken); cursor: zoom-in; }
 .people-photo-preview .mantine-Image-root { height: 100% !important; object-position: 50% 25%; }
-.people-photo-inspector .people-profile-info-row { font-size: 12px; border-bottom: 1px solid var(--sf-line); }
-.people-photo-inspector .people-profile-info-row > :last-child { text-align: start; font-weight: 400; }
+.people-photo-inspector .people-profile-info-row { display: grid; grid-template-columns: min(32%, 118px) minmax(0, 1fr); align-items: start; gap: 8px; padding-block: 4px; border-bottom: 1px solid var(--sf-line); }
+.people-photo-inspector .people-profile-info-row > * { overflow-wrap: anywhere; }
 .people-overview-columns .mantine-Paper-root { box-shadow: none; }
 .people-overview-columns .people-profile-notes-empty { min-height: 0; border-style: solid; background: var(--sf-surface); }
 @media (min-width: 1600px) {
@@ -202,7 +205,7 @@ button.people-profile-avatar { cursor: zoom-in; }
 }
 @media (max-width: 1100px) {
   .people-photo-layout { grid-template-columns: 1fr; }
-  .people-photo-inspector { position: static; display: grid; grid-template-columns: minmax(104px, 160px) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .people-photo-inspector { position: static; display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 14px; align-items: start; }
   .people-photo-inspector-content { margin-top: 0; }
   .people-photo-details-jump { display: inline-flex; }
   .people-sighting-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }

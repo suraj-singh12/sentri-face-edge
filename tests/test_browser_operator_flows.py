@@ -11,7 +11,7 @@ import json
 import os
 import re
 import threading
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -711,6 +711,76 @@ def test_return_from_world_reloads_profile_before_editing(app):
     fresh = _api(page, f"/api/person?person_id={person.person_id}")["body"]["person"]
     assert fresh["name"] == "Return Alpha renamed"
     assert fresh["metadata"]["rank"] == "Coordinator"
+
+
+def test_people_filters_and_photo_browse_keep_the_current_collection(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    for index in range(25):
+        store.create_person(f"Library fixture {index:02}")
+    for name, age in [("Recent match", 2), ("Earlier match", 15)]:
+        person = store.create_person(name, {"importance": "Watch", "country": "Canada"})
+        event_id, _ = finalize_move_event(
+            store, app.tmp, app.server.config.embedding_dim, {"A": person.person_id}, ["A"], {},
+            name=f"{name} Event",
+        )
+        event = store.get_encounter_read(event_id)
+        store.correct_encounter(
+            event_id, f"set-{age}-day-event", expected_revision=event["revision"],
+            event_details={"date": (datetime.now(timezone.utc).date() - timedelta(days=age)).isoformat()},
+        )
+    store.create_person("Undated match", {"importance": "Suspicious", "country": "Canada"})
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "People")
+    people = page.get_by_role("main", name="People")
+    expect(people.get_by_text("Showing 24 of 28 people")).to_be_visible()
+    people.get_by_role("button", name="Show more people").click()
+    expect(people.get_by_text("Showing 28 of 28 people")).to_be_focused()
+
+    for value in ["Suspicious", "Canada", "In the last 7 days"]:
+        people.get_by_role("button", name=re.compile(r"^Filter")).click()
+        page.get_by_role("menuitemradio", name=value, exact=True).click()
+    expect(people.get_by_text("Showing 1 of 1 person")).to_be_visible()
+    expect(people.get_by_role("button", name="Open Recent match")).to_be_visible()
+    people.get_by_role("button", name="Filter (3)", exact=True).click()
+    page.get_by_role("menuitemradio", name="In the last 30 days", exact=True).click()
+    expect(people.get_by_text("Showing 2 of 2 people")).to_be_visible()
+    expect(people.get_by_role("button", name="Open Undated match")).to_have_count(0)
+
+    people.get_by_role("button", name="Open Recent match").click()
+    people.get_by_role("tab", name=re.compile(r"^Photos \(")).click()
+    people.get_by_role("button", name="Browse photos", exact=True).click()
+    page.get_by_role("textbox", name="Search photos").fill("unmatched")
+    expect(people.get_by_text("No matching photos.")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(people.get_by_role("button", name="Browse photos (filtered)", exact=True)).to_be_focused()
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    expect(people.get_by_text("Showing 2 of 2 people")).to_be_visible()
+    expect(people.get_by_role("button", name="Filter (3)", exact=True)).to_be_visible()
+    expect(people.get_by_role("button", name="Open Recent match")).to_be_focused()
+
+
+def test_removed_face_can_be_undone_from_its_confirmation_message(app):
+    page = app.page()
+    _sign_up(page)
+    _enroll_from_photo(page, app.tmp, "Undo Alpha", "Undo Event", 37)
+    _open_profile(page, "Undo Alpha")
+    person_id = _person(page, "Undo Alpha")["person_id"]
+    person_path = f"/api/person?person_id={person_id}"
+    person = _api(page, person_path)["body"]
+    embedding_id, = [sample["embedding_id"] for sample in person["embeddings"]]
+    page.get_by_role("tab", name=re.compile(r"^Photos \(")).click()
+    page.get_by_role("button", name="Move face to Removed faces", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Remove this face?")
+    dialog.get_by_role("button", name="Remove face", exact=True).click()
+    undo = page.get_by_role("button", name="Undo", exact=True)
+    expect(undo).to_be_visible()
+    assert _api(page, person_path)["body"]["embeddings"] == []
+    undo.click()
+    expect(page.get_by_text("Face restored to the person’s photo library", exact=True)).to_be_visible()
+    assert [sample["embedding_id"] for sample in _api(page, person_path)["body"]["embeddings"]] == [embedding_id]
 
 
 def test_event_return_skips_unavailable_profiles_in_the_people_trail(app):

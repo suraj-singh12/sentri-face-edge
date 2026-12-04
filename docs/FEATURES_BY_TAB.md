@@ -77,6 +77,8 @@ The 2026-10-01 correction persists Remove/Restore selection across restart befor
 
 **Meaning and purpose:** manage real Persons, including people who have no enrolled face. **Implemented:** browse/search, create without photo, metadata edit, canonical/lifecycle views, selected-ID Person Notes, Add Face, correction/merge controls as permitted, and Person Profile. `NO_FACE` means no usable ordinary-recognition sample; it does not mean unknown/deleted. A Person with only PROOF_ONLY or conflicted samples may remain NO_FACE. Standalone **Add Face** uses the shared Reference Only operation for an existing Person and records `STANDALONE_ENROLLMENT`; it creates no Encounter, sighting, participant, or co-observation.
 
+The library combines priority, last-seen and country filters with search and the active collection. Grid and list share the same results. **Show more people** extends the current results in place, and the library retains the selected sort across restarts.
+
 Person Profile sub-tabs are:
 
 | Sub-tab | What it shows/does | Authority boundary |
@@ -92,6 +94,8 @@ Archive, tombstone delete, and merge retain raw historical IDs; effective reads 
 ### Profile surfaces and actions (implemented now)
 
 Photos distinguishes reference-face enrollment from accepted Encounter photos; it uses managed references and unique image tiles, not copied assets. A reused embedding does not substitute its original reference photo for the accepted Encounter photo. Read uses `view`; Add Face uses `add`; Move Face/delete use `destroy`. Face origin is displayed once with understandable labels. Mention-only Events supply no observed photos.
+
+**Browse photos** contains gallery search, details filters, sorting and layout controls. After a successful face removal, **Undo** calls the existing restore operation for that sample when it is still eligible in Removed faces.
 
 Move photo stays in the People profile. It applies supported Event Relation decisions automatically and asks for explicit Include or Exclude choices only for unresolved pairs. The review lists affected Events and shows conflicting decisions. If Event authority changes during review, refresh the preview before saving.
 

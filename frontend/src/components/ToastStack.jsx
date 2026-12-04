@@ -67,7 +67,7 @@ function visibleControlRects(area) {
   return rects;
 }
 
-export function ToastContent({ children, autoClose, onExpire }) {
+export function ToastContent({ children, action, autoClose, onExpire }) {
   const { moved, reset, paused } = useContext(ToastPositionContext);
   // Keep messages and their actions available until the operator leaves the dialog.
   useEffect(() => {
@@ -75,11 +75,11 @@ export function ToastContent({ children, autoClose, onExpire }) {
     const timer = window.setTimeout(onExpire, autoClose);
     return () => window.clearTimeout(timer);
   }, [paused, autoClose, onExpire]);
-  if (!moved) return children;
   return (
     <>
       {children}
-      <Tooltip label="Move messages back to the top right" withinPortal openDelay={300}>
+      {action}
+      {moved && <Tooltip label="Move messages back to the top right" withinPortal openDelay={300}>
         <ActionIcon
           variant="subtle"
           color="gray"
@@ -90,7 +90,7 @@ export function ToastContent({ children, autoClose, onExpire }) {
         >
           <IconArrowBackUp size={16} aria-hidden="true" />
         </ActionIcon>
-      </Tooltip>
+      </Tooltip>}
     </>
   );
 }

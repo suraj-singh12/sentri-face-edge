@@ -19,6 +19,7 @@ import {
   Modal,
   NumberInput,
   Paper,
+  Popover,
   ScrollArea,
   SegmentedControl,
   Select,
@@ -75,6 +76,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog.jsx";
 import { CountrySelect } from "../components/CountrySelect.jsx";
 import { SavedLocationInput } from "../components/SavedLocationInput.jsx";
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
+import { usePersistentState } from "../hooks/usePersistentState.js";
 import { PersonGraphView } from "./PersonGraphView.jsx";
 import { RecognitionReferences } from "./RecognitionReferences.jsx";
 import { eventDateTime } from "./EventsView.jsx";
@@ -114,6 +116,7 @@ export function PeopleView({
   personGraph,
   onRefresh,
   onPeopleRefresh,
+  onCopyId,
   onOpen,
   onCreateIdentifiedPerson,
   onOpenGraph,
@@ -145,15 +148,17 @@ export function PeopleView({
 }) {
   const [query, setQuery] = useState("");
   const [country, setCountry] = useState("");
+  const [priority, setPriority] = useState("");
+  const [lastSeen, setLastSeen] = useState("");
   const [density, setDensity] = useState("medium");
   const filter = collection;
   const setFilter = onCollection;
   const [binFilter, setBinFilter] = useState("RECOVERABLE");
   const [groupBy, setGroupBy] = useState("none");
-  const [sort, setSort] = useState("seen");
+  const [sort, setSort] = usePersistentState("sentriface.peopleSort", "seen");
   const [viewMode, setViewMode] = useState("grid");
-  const [pageSize, setPageSize] = useState("24");
-  const [page, setPage] = useState(1);
+  const browseBatchSize = 24;
+  const [visibleLimit, setVisibleLimit] = useState(browseBatchSize);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [restoreTarget, setRestoreTarget] = useState(null);
   const [placeholderOpen, setPlaceholderOpen] = useState(false);
@@ -162,6 +167,8 @@ export function PeopleView({
   const [placeholderErrorsState, setPlaceholderErrors] = useState({});
   useEffect(() => { if (!placeholderOpen) setPlaceholderErrors({}); }, [placeholderOpen]);
   const resultsRef = useRef(null);
+  const browseCountRef = useRef(null);
+  const libraryFocusRef = useRef(null);
   const normalizedQuery = query.trim().toLowerCase();
   const collectionKey = filter === "archived" || filter === "bin" ? filter : "active";
   const archivedCollection = useMemo(() => archivedPeople.filter((person) => !isBinned(person)), [archivedPeople]);
@@ -215,9 +222,15 @@ export function PeopleView({
   } : peopleReadModel?.statistics?.[collectionKey] || {};
   const visiblePeople = useMemo(() => {
     const collection = filter === "archived" ? archivedCollection : filter === "bin" ? selectedBinProfiles : people;
+    const now = Date.now();
     const filtered = collection
       .filter((person) => {
         if (country && person.metadata?.country !== country) return false;
+        if (priority && person.presentation?.priority_label !== priority) return false;
+        if (lastSeen) {
+          const elapsed = now - Date.parse(person.last_seen_at);
+          if (!(elapsed >= 0 && elapsed <= Number(lastSeen) * 86_400_000)) return false;
+        }
         if (filter === "favorites" && !person.favorite) return false;
         if (filter === "withPhotos" && person.biometric_status !== "ENROLLED") return false;
         if (filter === "withoutPhotos" && person.biometric_status === "ENROLLED") return false;
@@ -239,12 +252,8 @@ export function PeopleView({
       (rank.get(left.person_id) ?? Number.MAX_SAFE_INTEGER)
       - (rank.get(right.person_id) ?? Number.MAX_SAFE_INTEGER)
     ));
-  }, [archivedCollection, selectedBinProfiles, collectionKey, filter, country, normalizedQuery, people, peopleReadModel, sort]);
-  const pageCount = Number(pageSize);
-  const totalPages = Math.max(1, Math.ceil(visiblePeople.length / pageCount));
-  const safePage = Math.min(page, totalPages);
-  const pageStart = (safePage - 1) * pageCount;
-  const pagePeople = visiblePeople.slice(pageStart, pageStart + pageCount);
+  }, [archivedCollection, selectedBinProfiles, collectionKey, filter, country, priority, lastSeen, normalizedQuery, people, peopleReadModel, sort]);
+  const shownPeople = visiblePeople.slice(0, visibleLimit);
   const visibleDeletedFaces = useMemo(
     () => deletedFaces.filter((face) => [
       face.person_name,
@@ -255,17 +264,15 @@ export function PeopleView({
   );
 
   useEffect(() => {
-    setPage(1);
+    setVisibleLimit(browseBatchSize);
     resultsRef.current?.scrollTo({ top: 0 });
-  }, [filter, binFilter, country, groupBy, normalizedQuery, pageSize, sort, viewMode]);
-
+  }, [filter, binFilter, country, priority, lastSeen, groupBy, normalizedQuery, sort, viewMode]);
   useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
-
-  useEffect(() => {
-    resultsRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-  }, [safePage]);
+    if (!active || peopleGallery || personGraph?.active) return;
+    const target = libraryFocusRef.current;
+    libraryFocusRef.current = null;
+    if (target?.isConnected) target.focus({ preventScroll: true });
+  }, [active, peopleGallery, personGraph?.active]);
   const toggleFavorite = (person) => { if (canEdit) onFavorite(person.person_id, !person.favorite); };
 
   return (
@@ -290,6 +297,7 @@ export function PeopleView({
           onImage={onImage}
           onOpen={onOpen}
           onBack={onBack}
+          onCopyId={onCopyId}
           canEdit={canEdit}
           canDestroy={canDestroy}
           onSave={onSave}
@@ -369,6 +377,10 @@ export function PeopleView({
                       country={country}
                       countries={[...new Set([...people, ...archivedPeople].map(person => person.metadata?.country).filter(Boolean))].sort()}
                       onCountry={setCountry}
+                      priority={priority}
+                      onPriority={setPriority}
+                      lastSeen={lastSeen}
+                      onLastSeen={setLastSeen}
                       density={density}
                       onDensity={setDensity}
                       filter={filter}
@@ -395,15 +407,19 @@ export function PeopleView({
                 <>
 
                   <Box ref={resultsRef} className="people-results-scroll">
-                    {pagePeople.length ? (
+                    {shownPeople.length ? (
                       <PeopleResults
-                        people={pagePeople}
+                        people={shownPeople}
                         groupBy={groupBy}
                         viewMode={viewMode}
                         canEdit={canEdit}
                         canDestroy={canDestroy}
                         now={recoveryNow}
-                        onOpen={onOpen}
+                        onOpen={(...args) => {
+                          libraryFocusRef.current = document.activeElement;
+                          onOpen(...args);
+                        }}
+                        onCopyId={onCopyId}
                         onFavorite={toggleFavorite}
                         onDelete={setDeleteTarget}
                         onRestore={setRestoreTarget}
@@ -413,15 +429,13 @@ export function PeopleView({
                         ? BIN_EMPTY_MESSAGES[binFilter]
                         : "No people match the current search."} />
                     )}
-                    <PeoplePagination
-                      total={visiblePeople.length}
-                      shown={pagePeople.length}
-                      start={pageStart}
-                      page={safePage}
-                      pageSize={pageSize}
-                      onPage={setPage}
-                      onPageSize={setPageSize}
-                    />
+                    <Group justify="space-between" className="people-browse-footer">
+                      <Text size="xs" c="dimmed" ref={browseCountRef} tabIndex={-1} aria-live="polite">Showing {shownPeople.length} of {visiblePeople.length} {visiblePeople.length === 1 ? "person" : "people"}</Text>
+                      {shownPeople.length < visiblePeople.length && <Button size="compact-xs" variant="default" onClick={() => {
+                        if (visibleLimit + browseBatchSize >= visiblePeople.length) browseCountRef.current?.focus({ preventScroll: true });
+                        setVisibleLimit(limit => limit + browseBatchSize);
+                      }}>Show more people</Button>}
+                    </Group>
                   </Box>
                 </>
               )}
@@ -507,7 +521,8 @@ function isBinned(person) {
   return person?.lifecycle_status === "DELETED";
 }
 
-function PeopleToolbar({ query, count, country, countries, onCountry, density, onDensity, filter, groupBy, sort, viewMode, onQuery, onFilter, onGroupBy, onSort, onViewMode }) {
+function PeopleToolbar({ query, count, country, countries, onCountry, priority, onPriority, lastSeen, onLastSeen, density, onDensity, filter, groupBy, sort, viewMode, onQuery, onFilter, onGroupBy, onSort, onViewMode }) {
+  const activeFilters = [country, priority, lastSeen].filter(Boolean).length;
   const filterLabel = {
     all: "Filter",
     favorites: "Favorites",
@@ -546,17 +561,32 @@ function PeopleToolbar({ query, count, country, countries, onCountry, density, o
       />
       <Menu withinPortal position="bottom-start">
         <Menu.Target>
-          <Button variant="default" leftSection={<IconFilter size={16} />} rightSection={<IconChevronDown size={15} />}>{country ? `Country: ${country}` : filterLabel}</Button>
+          <Button variant="default" leftSection={<IconFilter size={16} />} rightSection={<IconChevronDown size={15} />}>{filterLabel}{activeFilters ? ` (${activeFilters})` : ""}</Button>
         </Menu.Target>
-        <Menu.Dropdown>
+        <Menu.Dropdown className="people-library-filters">
           <Menu.Item onClick={() => onFilter("all")}>All People</Menu.Item>
           <Menu.Item onClick={() => onFilter("favorites")}>Favorites</Menu.Item>
           <Menu.Item onClick={() => onFilter("withPhotos")}>With Photos</Menu.Item>
           <Menu.Item onClick={() => onFilter("withoutPhotos")}>No Photos</Menu.Item>
           <Menu.Divider />
+          <Menu.Label>Priority</Menu.Label>
+          <Menu.RadioGroup value={priority} onChange={onPriority}>
+            <Menu.RadioItem value="">Any priority</Menu.RadioItem>
+            <Menu.RadioItem value="HIGH">Important</Menu.RadioItem>
+            <Menu.RadioItem value="WATCH">Suspicious</Menu.RadioItem>
+            <Menu.RadioItem value="REGULAR">Regular</Menu.RadioItem>
+          </Menu.RadioGroup>
+          <Menu.Label>Last seen</Menu.Label>
+          <Menu.RadioGroup value={lastSeen} onChange={onLastSeen}>
+            <Menu.RadioItem value="">Any time</Menu.RadioItem>
+            <Menu.RadioItem value="7">In the last 7 days</Menu.RadioItem>
+            <Menu.RadioItem value="30">In the last 30 days</Menu.RadioItem>
+          </Menu.RadioGroup>
           <Menu.Label>Country</Menu.Label>
-          <Menu.Item onClick={() => onCountry("")}>Any country</Menu.Item>
-          {countries.map(value => <Menu.Item key={value} onClick={() => onCountry(value)}>{value}{country === value ? " ✓" : ""}</Menu.Item>)}
+          <Menu.RadioGroup value={country} onChange={onCountry}>
+            <Menu.RadioItem value="">Any country</Menu.RadioItem>
+            {countries.map(value => <Menu.RadioItem key={value} value={value}>{value}</Menu.RadioItem>)}
+          </Menu.RadioGroup>
         </Menu.Dropdown>
       </Menu>
       <Text className="people-results-count" size="xs" c="dimmed" aria-live="polite">{count} {count === 1 ? "person" : "people"}</Text>
@@ -760,14 +790,11 @@ function PeopleStatsStrip({ statistics, collection }) {
   );
 }
 
-function PeopleResults({ people, groupBy, viewMode, canEdit, canDestroy, now, onOpen, onFavorite, onDelete, onRestore }) {
+function PeopleResults({ people, groupBy, viewMode, canEdit, canDestroy, now, onOpen, onCopyId, onFavorite, onDelete, onRestore }) {
   const groups = useMemo(() => groupPeople(people, groupBy), [groupBy, people]);
-  const groupSignature = groups.map((group) => group.label).join("\u0000");
-  const [closedGroups, setClosedGroups] = useState(new Set());
+  const [groupOverrides, setGroupOverrides] = useState(new Map());
 
-  useEffect(() => {
-    setClosedGroups(new Set(groupBy === "none" ? [] : groups.slice(1).map((group) => group.label)));
-  }, [groupBy, groupSignature]);
+  useEffect(() => { setGroupOverrides(new Map()); }, [groupBy]);
 
   const cards = (items) => (
     <Box className={viewMode === "list" ? "people-card-list" : "people-card-grid"}>
@@ -784,6 +811,7 @@ function PeopleResults({ people, groupBy, viewMode, canEdit, canDestroy, now, on
             canDestroy={canDestroy}
             now={now}
             onOpen={() => onOpen(person.person_id, { archived: isHistorical && lifecycleStatus !== "MERGED" })}
+            onCopyId={onCopyId}
             onFavorite={() => onFavorite(person)}
             onDelete={() => onDelete(person)}
             onRestore={() => onRestore(person)}
@@ -796,20 +824,15 @@ function PeopleResults({ people, groupBy, viewMode, canEdit, canDestroy, now, on
   if (groupBy === "none") return cards(people);
   return (
     <Stack gap="xs" className="people-group-stack">
-      {groups.map((group) => {
-        const closed = closedGroups.has(group.label);
+      {groups.map((group, index) => {
+        const closed = groupOverrides.get(group.label) ?? index > 0;
         return (
           <Paper key={group.label} withBorder radius="md" className="people-group-section">
             <Box
               component="button"
               type="button"
               className="people-group-header"
-              onClick={() => setClosedGroups((current) => {
-                const next = new Set(current);
-                if (next.has(group.label)) next.delete(group.label);
-                else next.add(group.label);
-                return next;
-              })}
+              onClick={() => setGroupOverrides(current => new Map(current).set(group.label, !closed))}
               aria-expanded={!closed}
             >
               <Group gap="sm" wrap="nowrap">
@@ -829,7 +852,7 @@ function PeopleResults({ people, groupBy, viewMode, canEdit, canDestroy, now, on
   );
 }
 
-function PersonCard({ person, favorite, viewMode, canEdit, canDestroy, now, onOpen, onFavorite, onDelete, onRestore }) {
+function PersonCard({ person, favorite, viewMode, canEdit, canDestroy, now, onOpen, onCopyId, onFavorite, onDelete, onRestore }) {
   const expired = person.recovery_status === "EXPIRED";
   const cardClass = `people-person-card${viewMode === "list" ? " people-person-card--list" : ""}${expired ? " people-person-card--expired" : ""}`;
   const lifecycleStatus = requirePersonContract(person).lifecycle_status;
@@ -909,7 +932,7 @@ function PersonCard({ person, favorite, viewMode, canEdit, canDestroy, now, onOp
                 <ActionIcon variant="subtle" onClick={(event) => event.stopPropagation()} aria-label="More actions"><IconDots size={16} /></ActionIcon>
               </Menu.Target>
               <Menu.Dropdown onClick={(event) => event.stopPropagation()}>
-                <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => navigator.clipboard?.writeText(person.person_id)}>
+                <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => onCopyId(person.person_id)}>
                   Copy ID
                 </Menu.Item>
                 {personAllows(person, "DELETE") && (
@@ -929,43 +952,6 @@ function PersonCard({ person, favorite, viewMode, canEdit, canDestroy, now, onOp
   );
 }
 
-function PeoplePagination({ total, shown, start, page, pageSize, onPage, onPageSize }) {
-  const size = Number(pageSize) || 12;
-  const totalPages = Math.max(1, Math.ceil(total / size));
-  const firstVisiblePage = Math.max(1, Math.min(page - 2, totalPages - 4));
-  const visiblePages = Array.from(
-    { length: Math.min(totalPages, 5) },
-    (_, index) => firstVisiblePage + index,
-  );
-  return (
-    <Paper withBorder radius="md" p="sm" className="people-pagination">
-      <Group justify="space-between">
-        <Group gap="sm">
-          <Text size="sm" c="dimmed">Show</Text>
-          <Select value={pageSize} onChange={(value) => onPageSize(value || "12")} data={["8", "12", "24"]} w={80} />
-          <Text size="sm" c="dimmed">Showing {shown ? `${start + 1} to ${start + shown}` : "0"} of {total} people</Text>
-        </Group>
-        <Group gap="xs">
-          <ActionIcon variant="default" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page"><IconArrowLeft size={16} /></ActionIcon>
-          {visiblePages.map((pageNumber) => (
-            <ActionIcon
-              key={pageNumber}
-              variant={pageNumber === page ? "filled" : "light"}
-              onClick={() => onPage(pageNumber)}
-              aria-label={`Page ${pageNumber}`}
-              aria-current={pageNumber === page ? "page" : undefined}
-            >
-              {pageNumber}
-            </ActionIcon>
-          ))}
-          {totalPages > 5 && firstVisiblePage + visiblePages.length - 1 < totalPages && <Text c="dimmed">...</Text>}
-          <ActionIcon variant="default" disabled={page >= totalPages} onClick={() => onPage(page + 1)} aria-label="Next page"><IconChevronDown size={16} style={{ transform: "rotate(-90deg)" }} /></ActionIcon>
-        </Group>
-      </Group>
-    </Paper>
-  );
-}
-
 function groupPeople(people, groupBy) {
   if (groupBy === "none") return [{ label: "All People", people }];
   const grouped = new Map();
@@ -974,7 +960,7 @@ function groupPeople(people, groupBy) {
     grouped.set(label, [...(grouped.get(label) || []), person]);
   });
   const preferredOrder = {
-    priority: ["High Priority", "Watch Priority", "Regular Priority", "Unspecified Priority"],
+    priority: ["Important", "Suspicious", "Regular", "Unspecified Priority"],
     frequency: ["Very Frequent", "Frequent", "Occasional", "Rare", "Never Seen"],
     frequent: ["Frequently Seen", "Seen Occasionally", "Not Seen Yet"],
   }[groupBy];
@@ -989,6 +975,7 @@ function groupPeople(people, groupBy) {
 }
 
 function groupLabelForPerson(person, groupBy) {
+  if (groupBy === "priority") return priorityDetails(person)?.label || (person.presentation?.priority_label === "REGULAR" ? "Regular" : "Unspecified Priority");
   if (groupBy !== "none") return person.presentation?.group_labels?.[groupBy] || "Unspecified";
   return "All People";
 }
@@ -1039,6 +1026,7 @@ function PeopleGalleryView({
   onImage,
   onOpen,
   onBack,
+  onCopyId,
   onSave,
   onSaveNotes,
   onQueryEncounters,
@@ -1379,7 +1367,7 @@ function PeopleGalleryView({
             <Menu.Dropdown>
               <Menu.Item leftSection={<IconChartDots size={14} />} onClick={() => onOpenGraph(payload.person.person_id)}>Open Person Graph</Menu.Item>
               <Menu.Item leftSection={<IconGlobe size={14} />} disabled={archived} onClick={() => onShowInWorld?.(payload.person)}>Show in World</Menu.Item>
-              <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => navigator.clipboard?.writeText(payload.person.person_id)}>Copy ID</Menu.Item>
+              <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => onCopyId(payload.person.person_id)}>Copy ID</Menu.Item>
               <Menu.Item leftSection={<IconPhoto size={14} />} onClick={() => { setReferenceAdding(false); setReferenceOpen(true); }}>Manage Recognition References</Menu.Item>
               {canEdit && personAllows(payload.person, "EDIT") && <>
                 <Menu.Divider />
@@ -2005,20 +1993,31 @@ function PeopleProfilePhotos({
   return <Stack mt="md" gap="sm">
     <Group justify="space-between" gap="xs">
       <Text size="xs" c="dimmed">{eventCount} from Events · {referenceCount} Reference Only</Text>
-      <Button size="compact-xs" variant="default" onClick={onReferences}>Reference photos…</Button>
-    </Group>
-    <Group className="people-photo-controls" gap="xs">
-      <TextInput size="xs" aria-label="Search photos" placeholder="Search photos" value={search} onChange={event => setSearch(event.currentTarget.value)} />
-      <Select size="xs" aria-label="Filter photos" allowDeselect={false} value={filter} onChange={setFilter} data={[{ value: "all", label: "All photos" }, { value: "with", label: "With details" }, { value: "without", label: "Without details" }]} />
-      <Select size="xs" aria-label="Sort photos" allowDeselect={false} value={sort} onChange={setSort} data={[{ value: "newest", label: "Newest" }, { value: "oldest", label: "Oldest" }, { value: "label", label: "Label" }]} />
-      <SegmentedControl size="xs" aria-label="Photo layout" value={layout} onChange={setLayout} data={[{ value: "grid", label: "Grid" }, { value: "list", label: "List" }]} />
-      {selectedIndex >= 0 && <Button size="compact-xs" variant="subtle" className="people-photo-details-jump" onClick={() => photoDetailsRef.current?.focus()}>Photo details</Button>}
+      <Group gap="xs">
+        <Popover position="bottom-end" width={260} trapFocus returnFocus>
+          <Popover.Target>
+            <Button size="compact-xs" variant="default" leftSection={<IconFilter size={14} />}>Browse photos{(search.trim() || filter !== "all") ? " (filtered)" : ""}</Button>
+          </Popover.Target>
+          <Popover.Dropdown aria-label="Browse photos">
+            <Stack gap="xs">
+              <TextInput size="xs" label="Search photos" value={search} onChange={event => setSearch(event.currentTarget.value)} />
+              <Select size="xs" label="Filter photos" allowDeselect={false} value={filter} onChange={setFilter} comboboxProps={{ withinPortal: false }} data={[{ value: "all", label: "All photos" }, { value: "with", label: "With details" }, { value: "without", label: "Without details" }]} />
+              <Select size="xs" label="Sort photos" allowDeselect={false} value={sort} onChange={setSort} comboboxProps={{ withinPortal: false }} data={[{ value: "newest", label: "Newest" }, { value: "oldest", label: "Oldest" }, { value: "label", label: "Label" }]} />
+              <SegmentedControl size="xs" aria-label="Photo layout" value={layout} onChange={setLayout} data={[{ value: "grid", label: "Grid" }, { value: "list", label: "List" }]} />
+            </Stack>
+          </Popover.Dropdown>
+        </Popover>
+        {selectedIndex >= 0 && <Button size="compact-xs" variant="subtle" className="people-photo-details-jump" onClick={() => photoDetailsRef.current?.focus()}>Photo details</Button>}
+        <Button size="compact-xs" variant="default" onClick={onReferences}>Reference photos…</Button>
+      </Group>
     </Group>
     <div className="people-photo-layout">
       <div className="people-photo-grid" data-layout={layout}>
         {visibleRecords.map((record, index) => <button type="button" key={record.key} className="people-photo-tile" aria-label={`Inspect photo ${index + 1}`} aria-description={record.label} aria-pressed={selectedRecord?.key === record.key} onClick={() => onImage(record.key)} onDoubleClick={() => { onImage(record.key); setShowOriginal(false); setFullSize(true); }}>
           <SafeImage src={mediaUrl(record.thumbPath)} alt={payload.person.name} fit="cover" h={138} />
-          {record.sampleMedia && record.embeddingId === representativeEmbeddingId && <Badge size="xs" className="people-photo-tile-badge">Profile photo</Badge>}
+          {record.sampleMedia && record.embeddingId === representativeEmbeddingId
+            ? <Badge size="xs" className="people-photo-tile-badge">Profile photo</Badge>
+            : !!record.references?.length && <Badge color="gray" size="xs" className="people-photo-tile-badge">Reference Only</Badge>}
           <span className="people-photo-caption">
             {record.label}
             {record.date ? ` · ${compactChangeDate(record.date.length === 10 ? record.date + "T00:00:00" : record.date, { dateOnly: true })}` : ""}
@@ -2028,11 +2027,11 @@ function PeopleProfilePhotos({
       </div>
       {selectedIndex >= 0 && <Paper component="aside" aria-label="Photo details" tabIndex={-1} ref={photoDetailsRef} withBorder radius="md" p="sm" className="people-photo-inspector">
         <button type="button" className="people-photo-preview" onClick={() => { setShowOriginal(false); setFullSize(true); }} aria-label="Open selected photo full size">
-          <SafeImage src={mediaUrl(selectedRecord.thumbPath)} alt={payload.person.name} h={190} fit={selectedRecord.thumbPath !== selectedPath ? "cover" : "contain"} fallback={<Text size="sm">Photo unavailable. Refresh or restore the source from a safety copy.</Text>} />
+          <SafeImage src={mediaUrl(selectedRecord.thumbPath)} alt={payload.person.name} h={190} fit="cover" fallback={<Text size="sm">Photo unavailable. Refresh or restore the source from a safety copy.</Text>} />
         </button>
         <div className="people-photo-inspector-content">
         <Text size="sm" fw={600} mb="xs">Photo details</Text>
-        <ProfileInfoRows rows={[
+        <ProfileInfoRows compact rows={[
           ["Added", selectedRecord.createdAt ? compactChangeDate(selectedRecord.createdAt, { dateOnly: true }) : "Unknown"],
           ["Source", event?.event_occasion || detail.event_occasion || (standalone ? "Reference Only" : sourceEvents.length ? "Event media" : "Stored face source")],
           ["Place", event?.place_seen || detail.place_seen || "Unknown"],
@@ -2512,13 +2511,13 @@ function IconCalendarMini() {
   return <Text component="span" size="xs" c="dimmed">▣</Text>;
 }
 
-function ProfileInfoRows({ rows }) {
+function ProfileInfoRows({ rows, compact = false }) {
   return (
-    <Stack gap="sm">
+    <Stack gap={compact ? 0 : "sm"}>
       {rows.map(([label, value]) => (
-        <Group key={label} justify="space-between" wrap="nowrap">
+        <Group key={label} className="people-profile-info-row" justify="space-between" wrap="nowrap">
           <Text size="xs" c="dimmed">{label}</Text>
-          <Text size="xs" fw={700} ta="right">{value || "-"}</Text>
+          <Text size="xs" fw={compact ? 400 : 700} ta={compact ? "left" : "right"}>{value || "-"}</Text>
         </Group>
       ))}
     </Stack>

@@ -24,6 +24,7 @@ export function usePeopleController({
   uploadFile,
   loadPeople,
   loadDeletedFaces,
+  guarded,
   showToast,
   onWorldMutation,
 }) {
@@ -297,6 +298,12 @@ export function usePeopleController({
     showToast(favorite ? "Added to favorites" : "Removed from favorites");
   };
 
+  const copyPeopleId = async (personId) => {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable.");
+    await navigator.clipboard.writeText(personId);
+    showToast("Person ID copied");
+  };
+
   const setRepresentativePhoto = async (personId, embeddingId) => {
     const requestId = operationId();
     const result = await apiPost("/api/person-preferences", {
@@ -417,13 +424,18 @@ export function usePeopleController({
     });
     await invalidatePersonGraph(result);
     await loadPeople({ dedupe: false });
-    await loadDeletedFaces({ dedupe: false });
+    const removed = await loadDeletedFaces({ dedupe: false });
     await refreshPeopleProfile(personId);
     setPeopleGalleryImage(null);
+    const canRestore = removed.deleted_faces?.some(face => face.embedding_id === embeddingId && face.person_lifecycle_status === "ACTIVE");
     showToast(
-      `Face moved to Deleted Faces for 30 days. ${result.retained_sightings || 0} linked sighting${result.retained_sightings === 1 ? "" : "s"} retained.`,
+      `Face moved to Removed faces for 30 days. ${result.retained_sightings || 0} linked sighting${result.retained_sightings === 1 ? "" : "s"} retained.`,
       "yellow",
-      { title: "Face safely deleted" },
+      {
+        title: "Face safely deleted",
+        autoClose: 9000,
+        action: canRestore ? { label: "Undo", run: guarded(() => restoreDeletedFace(embeddingId, personId)) } : undefined,
+      },
     );
     return result;
   };
@@ -565,6 +577,7 @@ export function usePeopleController({
       },
       savePersonNotes,
       setPeopleFavorite: setFavorite,
+      copyPeopleId,
       setRepresentativePhoto,
       archivePerson,
       restorePerson,
