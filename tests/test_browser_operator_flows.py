@@ -7,14 +7,16 @@ Run with SENTRIFACE_BROWSER_SMOKE=1 (optionally SENTRIFACE_QA_CHROMIUM=<browser 
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
-from test_browser_smoke import PASSWORD, _field, _image, _location, _sign_up, _watch_for_window_block, expect, served_app
+from test_browser_smoke import PASSWORD, TOAST, TOAST_KEY, _clear_toasts, _edit_staged_face, _field, _image, _location, _revisit_event, _shot, _sign_up, _watch_for_window_block, expect, served_app
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("SENTRIFACE_BROWSER_SMOKE"),
@@ -133,13 +135,18 @@ def _event_details(page, dialog, occasion, location):
 def _check_photo(page, path, occasion="Regression event", location="Pune"):
     _tab(page, "Check a photo")
     page.locator("input[type=file]").first.set_input_files(str(path))
-    dialog = page.get_by_role("dialog", name="Event details")
+    page.get_by_role("button", name="Save as an Event…").click()
+    dialog = page.get_by_role("region", name="Event details")
     dialog.wait_for()
     _event_details(page, dialog, occasion, location)
 
 
 def _new_person_form(page, name):
     page.get_by_role("button", name="Create new person").click()
+    _confirm_new_person(page, name)
+
+
+def _confirm_new_person(page, name):
     _field(page, "Rank").fill("Rgr")
     _field(page, "Name").fill(name)
     _field(page, "Country").fill("India")
@@ -170,32 +177,146 @@ def _add_account(page, username, role):
     page.get_by_role("dialog").wait_for(state="hidden")
 
 
+def test_batch_file_dates_are_hints_and_expire_after_reload(app):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    photos = []
+    for day in (3, 8):
+        path = _image(app.tmp / f"file-{day}.png", day)
+        modified = datetime(2020, 5, day, 12).timestamp()
+        os.utime(path, (modified, modified))
+        photos.append(path)
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(photos)
+    expect(page.get_by_text("Different file modification dates", exact=False)).to_be_visible()
+    expect(page.get_by_text("File modified on 2020-05-03.", exact=False)).to_be_visible()
+    expect(page.get_by_text("File modified on 2020-05-08.", exact=False)).to_be_visible()
+    page.reload()
+    expect(page.get_by_text("File modification date unavailable.", exact=True).first).to_be_visible()
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    dialog = page.get_by_role("region", name="Event details")
+    expect(_field(dialog, "Date")).to_have_value(date.today().isoformat())
+    expect(dialog.get_by_text("File modification date unavailable.")).to_be_visible()
+
+
+def test_clicking_a_face_in_a_shared_queue_group_stages_only_that_face(app, multi_face, monkeypatch):
+    from sentriface.components.dev_components import HashFaceEmbedder
+
+    # Keep both detections in one proposed group so selecting a different member matters.
+    monkeypatch.setattr(HashFaceEmbedder, "encode", lambda self, *_: (1.0,) + (0.0,) * (self.dimensions - 1))
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    path = _wide_image(app.tmp / "same-group.png", 2, 704)
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(str(path))
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    page.get_by_role("button", name="Review", exact=True).click()
+    _event_details(page, page.get_by_role("region", name="Event details"), "Group selection", "Reception")
+    page.get_by_text("1 of 2 group faces selected").click()
+    page.get_by_role("button", name="Select all", exact=True).click()
+    expect(page.get_by_text("2 of 2 group faces selected")).to_be_visible()
+    page.get_by_role("button", name="Photo 1, face 2 · Undecided", exact=True).click()
+    expect(page.get_by_text("1 of 2 group faces selected")).to_be_visible()
+    second = page.get_by_role("button", name="Photo 1, face 2 · Undecided", exact=True)
+    second.press("ArrowLeft")
+    expect(page.get_by_role("button", name="Photo 1, face 1 · Undecided")).to_have_attribute("aria-pressed", "true")
+    page.keyboard.press("ArrowRight")
+    expect(second).to_have_attribute("aria-pressed", "true")
+    second.press("n")
+    with page.expect_response(lambda r: r.url.endswith("/api/queue-encounter-decision")) as saved:
+        _confirm_new_person(page, "Second face")
+    assert saved.value.ok
+    review = saved.value.json()["review"]
+    left, right = sorted(review["faces"], key=lambda face: face["box"]["x"])
+    assert left["decision"] is None
+    assert right["new_person_name"] == "Second face"
+    assert saved.value.request.post_data_json["face_ids"] == [right["face_id"]]
+    expect(page.get_by_role("button", name="Photo 1, face 2 · Second face", exact=True)).to_be_visible()
+
+
 def test_multi_face_review_persists_only_after_every_face_is_decided(app, multi_face):
     page = app.page()
     _sign_up(page)
     _check_photo(page, _wide_image(app.tmp / "three.png", 3, 7), occasion="Multi-face check")
     expect(page.get_by_text("3 faces detected")).to_be_visible()
-    _new_person_form(page, "Multi Alpha")
-    complete = page.get_by_role("button", name="Complete Review")
+    first = page.get_by_role("button", name=re.compile("^Face 1 ·"))
+    first.press("b")
+    picker = page.get_by_role("dialog", name="Browse People")
+    picker.get_by_role("textbox").fill("nbs")
+    expect(picker.get_by_role("textbox")).to_have_value("nbs")
+    page.keyboard.press("Escape")
+    first.press("n")
+    _confirm_new_person(page, "Multi Alpha")
+    complete = page.get_by_role("button", name="Review decisions")
     expect(complete).to_be_disabled()
     assert _persons(page) == []
 
-    page.get_by_role("button").filter(has_text=re.compile(r"^Face 02")).first.click()
+    page.get_by_role("button", name=re.compile(r"^Face 2 ·")).click()
     page.get_by_role("button", name="Discard Face").click()
     _watch_for_window_block(page)
     page.reload()
-    page.get_by_role("button").filter(has_text=re.compile(r"^Face 03")).first.wait_for()
+    page.get_by_role("button", name=re.compile(r"^Face 3 ·")).wait_for()
     assert page.evaluate("window.__sawAnotherWindow") is False
-    expect(page.get_by_role("button", name="Complete Review")).to_be_disabled()
+    expect(page.get_by_role("button", name="Review decisions")).to_be_disabled()
     assert _persons(page) == []
 
-    page.get_by_role("button").filter(has_text=re.compile(r"^Face 03")).first.click()
+    page.get_by_role("button", name=re.compile(r"^Face 3 ·")).click()
     page.get_by_role("button", name="Discard Face").click()
+    page.get_by_role("button", name="Review decisions").click()
+    expect(page.get_by_text("1 accepted · 2 excluded")).to_be_visible()
+    assert _persons(page) == []
     page.get_by_role("button", name="Complete Review").click()
     expect(page.get_by_text("Review completed")).to_be_visible()
     assert [p.get("display_name") or p.get("name") for p in _persons(page)] == ["Multi Alpha"]
     _tab(page, "Events")
     expect(page.get_by_text("Multi-face check")).to_be_visible()
+
+
+def test_cancel_check_drops_late_result_and_releases_its_staging(app, multi_face):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Check a photo")
+    held = []
+    page.route("**/api/recognize", lambda route: held.append(route), times=1)
+    with page.expect_request(lambda request: request.url.endswith("/api/recognize")):
+        page.locator("input[type=file]").first.set_input_files(_wide_image(app.tmp / "slow.png", 2, 51))
+    panel = page.get_by_role("dialog", name="Checking the photo")
+    expect(panel.get_by_role("status")).to_contain_text("comparing")
+    panel.get_by_role("button", name="Cancel", exact=True).click()
+    expect(page.get_by_role("button", name="Choose a photo…")).to_be_visible()
+    route, = held
+    response = route.fetch()
+    review_id = response.json()["review_id"]
+    with page.expect_response(lambda reply: reply.url.endswith("/api/upload-file-discard")):
+        route.fulfill(response=response)
+    assert app.server.engine.store.get_encounter_review(review_id)["status"] == "CANCELLED"
+    expect(page.get_by_role("region", name="Recognition results")).to_be_hidden()
+    assert _persons(page) == []
+
+
+@pytest.mark.parametrize(("choice", "state"), [("Keep as proof only", "PROOF_ONLY"), ("Use face", "POOR_ACCEPTED")])
+def test_check_low_quality_photo_retains_operator_choice(app, choice, state):
+    import cv2
+    import numpy as np
+
+    page = app.page()
+    _sign_up(page)
+    path = app.tmp / "dim-photo.png"
+    assert cv2.imwrite(str(path), np.full((240, 240, 3), 10, dtype=np.uint8))
+    _check_photo(page, path, occasion="Low light")
+    page.get_by_role("button", name="Create new person").click()
+    warning = page.get_by_role("dialog", name="Use this low-quality face?")
+    warning.get_by_role("button", name=choice).click()
+    _confirm_new_person(page, "Quality example")
+    assert _persons(page) == []
+    page.get_by_role("button", name="Review decisions").click()
+    page.get_by_role("button", name="Complete Review").click()
+    expect(page.get_by_role("heading", name="Review finished and saved")).to_be_visible()
+    with app.server.engine.store._connect() as conn:
+        assert [tuple(row) for row in conn.execute(
+            "SELECT recognition_state, individual_count FROM embeddings JOIN recognition_details USING (embedding_id)"
+        )] == [(state, 1)]
 
 
 def test_change_password_rejects_bad_input_and_revokes_old_password(app):
@@ -227,7 +348,7 @@ def test_change_password_rejects_bad_input_and_revokes_old_password(app):
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
 
 
-def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app):
+def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_face):
     admin = app.page()
     _sign_up(admin)
     _add_account(admin, "reg-viewer", "Viewer")
@@ -242,6 +363,44 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app):
     viewer.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
     assert viewer.get_by_role("navigation", name="Main navigation").get_by_role("button").all_inner_texts() == ["Check a photo", "People", "Events", "World"]
     assert _api(viewer, "/api/backups")["status"] == 403
+    viewer.locator("input[type=file]").first.set_input_files(str(_wide_image(app.tmp / "viewer.png", 2, 818)))
+    expect(viewer.get_by_role("region", name="Recognition results")).to_be_visible()
+    expect(viewer.get_by_role("region", name="Event details")).to_be_hidden()
+    expect(viewer.get_by_role("button", name="Save as an Event…")).to_have_count(0)
+    assert _api(viewer, "/api/queue-sessions?view=count")["status"] == 403
+    viewer.get_by_role("button", name="Browse People…").click()
+    browse = viewer.get_by_role("dialog", name="Browse People")
+    expect(browse.get_by_placeholder("Search people by name or ID")).to_be_visible()
+    expect(browse.get_by_role("button", name="New person")).to_have_count(0)
+    viewer.keyboard.press("Escape")
+    viewer.get_by_role("button", name="Face 2", exact=True).click()
+    expect(viewer.get_by_text("Face 2 of 2")).to_be_visible()
+    viewer.get_by_text("Face quality and detection", exact=True).click()
+    sort = viewer.get_by_role("combobox", name="Sort detected faces")
+    sort.click()
+    viewer.get_by_role("option", name="Detection", exact=True).click()
+    expect(sort).to_have_value("Detection")
+    viewer.get_by_role("button", name="Check another photo").click()
+    assert _persons(viewer) == []
+    assert app.server.engine.query_encounters()["events"] == []
+    with app.server.engine.store._connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM recognition_details").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM photo_reviews").fetchone()[0] == 0
+
+    profile = app.server.engine.store.create_person("Outside suggestions")
+    viewer.reload()
+    viewer.locator("input[type=file]").first.set_input_files(str(_wide_image(app.tmp / "viewer-again.png", 2, 819)))
+    viewer.get_by_role("button", name="Browse People…").click()
+    browse.get_by_text("No Biometric Profiles", exact=True).click()
+    browse.get_by_role("button", name=re.compile("Outside suggestions")).click()
+    expect(viewer.get_by_role("dialog", name="Outside suggestions").get_by_text("No photos on file")).to_be_visible()
+    viewer.get_by_role("button", name="Open full profile").click()
+    expect(viewer.get_by_role("main", name="People")).to_be_visible()
+    _tab(viewer, "Check a photo")
+    expect(viewer.get_by_role("button", name="Browse People…")).to_be_visible()
+    assert len(_persons(viewer)) == 1
+    assert app.server.engine.store.get_person(profile.person_id).biometric_status == "NO_FACE"
+    assert app.server.engine.query_encounters()["events"] == []
 
     technician = app.page()
     _sign_in(technician, "reg-technician", PASSWORD)
@@ -251,6 +410,7 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app):
     _settings(technician, "Backups & restore")
     expect(technician.get_by_role("button", name=re.compile("^Import")).first).to_be_disabled()
     assert _api(technician, "/api/backups")["status"] == 200
+    assert _api(technician, "/api/queue-sessions?view=count")["status"] == 403
 
     admin.reload()
     _sign_in(admin, "smoke-owner", PASSWORD)
@@ -270,6 +430,7 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app):
 def _enroll_from_photo(page, tmp, name, occasion, seed):
     _check_photo(page, _image(tmp / f"{seed}.png", seed), occasion=occasion, location=f"Site {seed}")
     _new_person_form(page, name)
+    page.get_by_role("button", name="Review decisions").click()
     page.get_by_role("button", name="Complete Review").click()
     expect(page.get_by_text("Review completed")).to_be_visible()
 
@@ -422,13 +583,58 @@ def _row_value(page, label):
     return row.locator("p, span, div").last.inner_text().strip()
 
 
+def test_bulk_pair_failure_keeps_saved_choices_and_resumes(app, multi_face):
+    page = app.page()
+    _sign_up(page)
+    _check_photo(page, _wide_image(app.tmp / "three.png", 3, 94))
+    for i, name in enumerate(("Alpha", "Bravo", "Charlie"), 1):
+        page.get_by_role("button", name=re.compile(f"^Face {i} ·")).click()
+        _new_person_form(page, name)
+    page.get_by_role("button", name="Review decisions").click()
+    path = "**/api/queue-encounter-relation"
+    calls = []
+    def interrupt(route):
+        calls.append(route.request.post_data_json)
+        if len(calls) == 2:
+            route.fulfill(status=503, content_type="application/json", body='{"error":"Temporary failure"}')
+        else:
+            route.continue_()
+    page.route(path, interrupt)
+    page.get_by_role("button", name="Include all pairs").click()
+    expect(page.locator(".review-finish [role=alert]").first).to_contain_text("Temporary failure")
+    expect(page.get_by_role("button", name="Include", exact=True, pressed=True)).to_have_count(1)
+    page.reload()
+    page.get_by_role("button", name="Include all pairs").click()
+    expect(page.get_by_role("button", name="Include", exact=True, pressed=True)).to_have_count(3)
+    page.get_by_role("button", name="Exclude all pairs").click()
+    expect(page.get_by_role("button", name="Exclude", exact=True, pressed=True)).to_have_count(3)
+    page.get_by_role("button", name="Check and finish").click()
+    expect(page.get_by_text("0 of 3", exact=True)).to_be_visible()
+    assert len(calls) == 7
+
+
 def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_face):
     page = app.page()
     _sign_up(page)
     _check_photo(page, _wide_image(app.tmp / "pair.png", 2, 56), occasion="No time recorded")
     _new_person_form(page, "Time Alpha")
-    page.get_by_role("button").filter(has_text=re.compile(r"^Face 02")).first.click()
+    page.get_by_role("button", name=re.compile(r"^Face 2 ·")).click()
     _new_person_form(page, "Time Beta")
+    page.get_by_role("button", name="Review decisions").click()
+    expect(page.get_by_role("button", name="Check and finish")).to_be_disabled()
+    _shot(page, "m3a-check-pair")
+    page.get_by_role("button", name="Include", exact=True).click()
+    page.get_by_role("button", name="Back to faces").click()
+    _revisit_event(page, "No time recorded")
+    page.get_by_role("button", name=re.compile(r"^Face 2 ·")).click()
+    _edit_staged_face(page, new_name="Time Beta")
+    page.reload()
+    page.get_by_role("button", name="Review decisions").click()
+    expect(page.get_by_role("button", name="Check and finish")).to_be_disabled()
+    page.get_by_role("button", name="Include", exact=True).click()
+    page.get_by_role("button", name="Check and finish").click()
+    _shot(page, "m3a-check-summary")
+    assert _persons(page) == []
     page.get_by_role("button", name="Complete Review").click()
     expect(page.get_by_text("Review completed")).to_be_visible()
 
@@ -506,18 +712,25 @@ def test_move_photo_only_prompts_for_unresolved_event_pairs(app, requires_choice
 
 
 def _attach_file(page, *paths):
+    page.get_by_role("button", name="Attach Media", exact=True).click()
     with page.expect_file_chooser() as chooser:
-        page.get_by_role("button", name="Attach Media", exact=True).click()
+        page.get_by_role("button", name="Choose photos…", exact=True).click()
     chooser.value.set_files([str(path) for path in paths])
 
 
 def _prepare_attachment_for_completion(page):
+    preview = page.get_by_role("dialog", name="1 photo chosen")
+    expect(preview.get_by_text("1 face found · will be reviewed")).to_be_visible()
+    preview.get_by_role("button", name="Cancel", exact=True).click()
+    page.get_by_role("dialog", name="Cancel attaching 1 photo?").get_by_role("button", name="Keep going").click()
+    preview.get_by_role("button", name="Review faces").click()
     page.get_by_text(re.compile("^Attaching media to Attachment regression")).wait_for()
     page.get_by_role("button", name="Review", exact=True).click()
     _new_person_form(page, "Attachment Beta")
     expect(page.get_by_text(re.compile("^1 of 1 faces resolved"))).to_be_visible()
     page.get_by_role("button", name="Continue to Relations").click()
     page.get_by_role("button", name="Include", exact=True).click()
+    page.get_by_role("button", name="Check and finish").click()
 
 
 def _attachment_authority(store, event_id):
@@ -573,6 +786,18 @@ def test_attachment_completion_recovers_only_the_selected_session(served_app, va
     _open_event(page, occasion)
     _attach_file(page, photo)
     _prepare_attachment_for_completion(page)
+    if variant == "clean":
+        page.get_by_role("button", name="Back to relationships").click()
+        page.get_by_role("button", name="Back to faces").click()
+        expect(page.get_by_role("button", name="Event details", exact=True)).to_have_count(0)
+        _edit_staged_face(page, queue=True, new_name="Attachment Beta")
+        page.reload()
+        _tab(page, "Review photos")
+        page.get_by_role("button", name="Continue to Relations").click()
+        expect(page.get_by_role("button", name="Check and finish")).to_be_disabled()
+        page.get_by_role("button", name="Include", exact=True).click()
+        page.get_by_role("button", name="Check and finish").click()
+        _shot(page, "attach-ready")
     assert _attachment_authority(store, event_id) == after_original
 
     completion = page.get_by_role("button", name="Complete Review")
@@ -606,6 +831,8 @@ def test_attachment_completion_recovers_only_the_selected_session(served_app, va
             completion.click()
         response = completed.value
         expect(page.get_by_text("Media attached to the existing Event")).to_be_visible()
+        expect(page.get_by_role("button", name="Back to Events")).to_be_visible()
+        _tab(page, "Review photos")
         if first_reply:
             assert response.request.post_data_json == first_reply["operation"]
     assert response.status == 200
@@ -624,6 +851,7 @@ def test_attachment_completion_recovers_only_the_selected_session(served_app, va
     if older_draft:
         expect(page.get_by_text(re.compile("^These photos are already attached to the selected Event"))).to_be_visible()
         expect(dismiss).to_be_visible()
+        _shot(page, "attach-already")
     else:
         expect(panel).to_have_count(0)
     _tab(page, "People")
@@ -713,6 +941,8 @@ def test_mixed_attachment_retries_only_eligible_photos_after_revision_change(ser
     page.get_by_role("button", name="Complete Review").click()
     expect(page.get_by_text("Media attached to the existing Event")).to_be_visible()
     after = _attachment_authority(store, event_id)
+    expect(page.get_by_role("button", name="Back to Events")).to_be_visible()
+    _tab(page, "Review photos")
     with page.expect_response(lambda response: response.url.endswith("/api/encounter-attach-media")) as retried:
         page.get_by_role("button", name="Retry Attach Media").click()
     assert retried.value.status == 200
@@ -724,3 +954,457 @@ def test_mixed_attachment_retries_only_eligible_photos_after_revision_change(ser
     expect(page.get_by_text(re.compile("^Attaching media to Attachment regression"))).to_be_visible()
     assert _attachment_authority(store, event_id) == after
     assert not errors
+
+
+def test_regroup_cancel_retry_reload_and_read_only_after_decision(app, multi_face, monkeypatch):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    paths = [str(_wide_image(app.tmp / f"photo-{index}.png", 1, 200 + index)) for index in range(3)]
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(paths)
+    page.get_by_role("button", name="Multiple Events", exact=True).click()
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    form = page.get_by_role("region", name="Event details")
+    expect(form).to_be_visible()
+    session = _api(page, "/api/queue-sessions")["body"]["sessions"][0]["session_id"]
+    read = lambda: _api(page, f"/api/queue-encounters?session_id={session}")["body"]
+    before = read()
+    _field(form, "Event / occasion").fill("Unconfirmed briefing")
+    requests = []
+    page.on("request", lambda request: requests.append((request.url, request.post_data)) if request.method == "POST" else None)
+    page.get_by_role("button", name="Back to grouping", exact=True).click()
+    page.get_by_role("button", name="Leave photo 1 out of this Event", exact=True).click()
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    assert read() == before
+    expect(_field(form, "Event / occasion")).to_have_value("Unconfirmed briefing")
+    assert not any("queue-media-selection" in url or "queue-encounters-plan" in url for url, _ in requests)
+    _event_details(page, form, "Morning briefing", "Studio")
+    page.get_by_role("button", name="Back to grouping", exact=True).click()
+    page.get_by_role("button", name="One Event", exact=True).click()
+    # Block all inference after the original scan.
+    def inference_forbidden(*args, **kwargs):
+        raise AssertionError("Repeated model inference during regrouping")
+    monkeypatch.setattr(app.server.engine.detector, "detect", inference_forbidden)
+    monkeypatch.setattr(app.server.engine.embedder, "encode", inference_forbidden)
+    committed = []
+    def lost_response(route):
+        response = route.fetch()
+        assert response.ok
+        committed.append(response.json())
+        route.abort("failed")
+    page.route("**/api/queue-encounters-plan", lost_response, times=1)
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    expect(page.locator(".batch-grouping [role=alert]")).to_be_visible()
+    assert len(committed) == 1
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    expect(page.get_by_role("heading", name="Group photos by Event", exact=True)).to_be_hidden()
+    plans = [json.loads(data) for url, data in requests if "queue-encounters-plan" in url]
+    assert plans[-1]["operation_id"] == plans[-2]["operation_id"]
+    current = read()
+    assert len(current["reviews"]) == 1
+    assert len(current["reviews"][0]["faces"]) == 3
+    assert current["reviews"][0]["event_details"]["event_occasion"] == "Morning briefing"
+    assert not current["reviews"][0]["event_details_complete"]
+    page.reload()
+    _tab(page, "Review photos")
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    expect(_field(form, "Event / occasion")).to_have_value("Morning briefing")
+    form.get_by_role("button", name="Confirm Event", exact=True).click()
+    expect(form).to_be_hidden()
+    page.get_by_role("button", name=re.compile(r"^Discard 1 selected face$")).click()
+    dialog = page.get_by_role("dialog", name="Discard 1 selected face?")
+    dialog.get_by_role("button", name="Discard selected", exact=True).click()
+    page.get_by_role("button", name="View grouping", exact=True).click()
+    expect(page.get_by_text("Grouping is read-only because face review has started in this batch.", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Confirm Event grouping")).to_have_count(0)
+    expect(page.get_by_role("combobox", name="Event for photo-0.png")).to_have_count(0)
+    page.get_by_role("button", name="Back to review").click()
+
+
+def _assert_notification_clear(target, scroll=False):
+    if scroll:
+        target.evaluate("element => element.scrollIntoView({block: 'center'})")
+    expect(target).to_be_in_viewport(ratio=1)
+    assert target.evaluate("""element => {
+        const rect = element.getBoundingClientRect();
+        return [.12, .5, .88].every(x => [.25, .5, .75].every(y =>
+            element.contains(document.elementFromPoint(rect.x + x * rect.width, rect.y + y * rect.height))));
+    }"""), target
+
+
+@pytest.mark.parametrize("height, theme", [(700, "light"), (700, "dark"), (760, "light"), (760, "dark")])
+@pytest.mark.parametrize("position", ["heading", "footer"])
+def test_compact_grouping_docks_saved_notifications(app, multi_face, height, theme, position):
+    page = app.page()
+    _sign_up(page)
+    preferred = {"x": 0, "y": 0.265} if position == "heading" else {"x": 1, "y": 0.99}
+    page.evaluate("([key, value]) => localStorage.setItem(key, JSON.stringify(value))", [TOAST_KEY, preferred])
+    page.reload()
+    page.set_viewport_size({"width": 800, "height": height})
+    _tab(page, "Review photos")
+    theme_switch = page.get_by_role("button", name=f"Switch to {theme} mode")
+    if theme_switch.count():
+        theme_switch.click()
+    expect(page.locator("html")).to_have_attribute("data-mantine-color-scheme", theme)
+    filenames = ("lobby-1452.jpg", "carpark-east.jpg", "visitor-desk.jpg")
+    paths = [str(_wide_image(app.tmp / name, 1, 200 + index)) for index, name in enumerate(filenames)]
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(paths)
+    page.get_by_role("button", name="Multiple Events", exact=True).click()
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    form = page.get_by_role("region", name="Event details")
+    _event_details(page, form, "Morning briefing", "Studio")
+    page.get_by_role("button", name="Back to grouping", exact=True).click()
+    _clear_toasts(page)
+
+    stack = page.locator(".sentriface-toast-stack[data-position='top-right']")
+    notices = page.locator(TOAST)
+    refresh = notices.filter(has_text="App data refreshed")
+    reset = page.get_by_role("button", name="Move messages back to the top right")
+    steps = page.locator(".review-steps")
+    stage = page.locator(".batch-stage-content")
+    heading = page.get_by_role("heading", name="Group photos by Event", exact=True)
+    confirm = page.get_by_role("button", name="Confirm Event grouping")
+    cancel = page.get_by_role("button", name="Cancel", exact=True)
+
+    def assert_docked():
+        expect(stack).to_have_attribute("data-drag-locked", "true")
+        expect(stack).to_have_attribute("data-review-dock", "true")
+        expect(reset).to_have_count(0)
+        page.wait_for_function("""() => {
+            const stack = document.querySelector('.sentriface-toast-stack[data-position="top-right"]').getBoundingClientRect();
+            const steps = document.querySelector('.review-steps').getBoundingClientRect();
+            const content = document.querySelector('.batch-stage-content').getBoundingClientRect();
+            return stack.height > 0 && steps.bottom <= stack.top && stack.bottom <= content.top;
+        }""")
+        _assert_notification_clear(steps)
+        for button in (cancel, confirm):
+            _assert_notification_clear(button)
+            button.click(trial=True)
+        assert page.evaluate("(key) => JSON.parse(localStorage.getItem(key))", TOAST_KEY) == preferred
+
+    def assert_saved_restored():
+        expect(stack).not_to_have_attribute("data-drag-locked", "true")
+        expect(reset.first).to_be_visible()
+        page.wait_for_function("""saved => {
+            const rect = document.querySelector('.sentriface-toast-stack[data-position="top-right"]').getBoundingClientRect();
+            const edge = saved.x === 0 ? rect.left : innerWidth - rect.right;
+            const y = saved.y < .5 ? rect.top : rect.bottom;
+            return rect.height > 0 && Math.abs(edge - 16) < 2 && Math.abs(y - saved.y * innerHeight) < 3;
+        }""", arg=preferred)
+
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    expect(refresh).to_be_visible()
+    assert_docked()
+    _assert_notification_clear(heading)
+    _assert_notification_clear(page.get_by_role("button", name="Multiple Events", exact=True))
+    for path in paths:
+        selector = page.get_by_role("combobox", name=f"Event for {Path(path).name}", exact=True)
+        _assert_notification_clear(selector, scroll=True)
+        selector.click(trial=True)
+    stage.evaluate("element => element.scrollTop = 0")
+
+    # Attempts to drag in the protected workspace leave its position and preference intact.
+    refresh.hover(position={"x": 52, "y": 24})
+    page.mouse.down()
+    page.mouse.move(740, height - 20, steps=6)
+    page.mouse.up()
+    page.evaluate("window.getSelection().removeAllRanges()")
+    assert_docked()
+    if position == "heading":
+        _shot(page, f"compact-regrouping-800x{height}-{theme}")
+
+    # A distinct backup notice plus Refresh exercises the shared scrollable stack.
+    page.get_by_role("button", name="Create backup now").click()
+    page.get_by_role("dialog", name="Create a backup?").get_by_role("button", name="Create backup").click()
+    expect(notices.filter(has_text=re.compile("backup created|Backup created"))).to_be_visible()
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    expect(notices).to_have_count(2)
+    page.mouse.move(26, height - 30)
+    assert_docked()
+    _assert_notification_clear(heading)
+    page.get_by_role("button", name="One Event", exact=True).click()
+    details = page.get_by_text("Confirm Event details after regrouping", exact=True)
+    source = page.get_by_role("combobox", name="Event 1 details", exact=True)
+    _assert_notification_clear(details, scroll=True)
+    _assert_notification_clear(source, scroll=True)
+    source.click(trial=True)
+    assert_docked()
+    if position == "footer":
+        _shot(page, f"compact-reconfirmation-800x{height}-{theme}")
+    for notice in notices.all():
+        close = notice.locator(".mantine-Notification-closeButton")
+        close.focus()
+        expect(close).to_be_focused()
+        _assert_notification_clear(close, scroll=True)
+
+    # Keep the stack in use across repeated resizes and cancel a drag on entering compact mode.
+    _clear_toasts(page)
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    expect(refresh).to_be_visible()
+    for _ in range(2):
+        page.set_viewport_size({"width": 1200, "height": 900})
+        expect(stack).not_to_have_attribute("data-drag-locked", "true")
+        refresh.hover(position={"x": 52, "y": 24})
+        page.mouse.down()
+        page.mouse.move(600, 400, steps=6)
+        expect(stack).to_have_attribute("data-dragging", "true")
+        page.set_viewport_size({"width": 800, "height": height})
+        expect(stack).not_to_have_attribute("data-dragging", "true")
+        page.mouse.move(730, 460)
+        page.mouse.up()
+        assert_docked()
+    cancel.click()
+    expect(heading).to_be_hidden()
+    page.get_by_role("button", name="Back to grouping", exact=True).click()
+    assert_docked()
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    _tab(page, "People")
+    assert_saved_restored()
+
+
+
+@pytest.mark.parametrize("width, height, theme", [(800, 700, "light"), (1280, 800, "dark"), (1440, 900, "light")])
+@pytest.mark.parametrize("position", ["default", "footer", "heading"])
+def test_saved_notification_position_never_covers_review_controls(app, multi_face, width, height, theme, position):
+    page = app.page()
+    _sign_up(page)
+    preferred = {"default": None, "footer": {"x": 1, "y": 0.99}, "heading": {"x": 0, "y": 0.12}}[position]
+    if preferred:
+        page.evaluate("([key, value]) => localStorage.setItem(key, JSON.stringify(value))", [TOAST_KEY, preferred])
+    page.reload()
+    page.set_viewport_size({"width": width, "height": height})
+    page.get_by_role("button", name=re.compile("^Switch to (light|dark) mode$")).wait_for()
+    theme_switch = page.get_by_role("button", name=f"Switch to {theme} mode")
+    if theme_switch.count():
+        theme_switch.click()
+    expect(page.locator("html")).to_have_attribute("data-mantine-color-scheme", theme)
+    stack = page.locator(".sentriface-toast-stack[data-position='top-right']")
+    notices = page.locator(TOAST)
+
+    def assert_clear(*names, stacked=False):
+        _clear_toasts(page)
+        page.get_by_role("button", name="Refresh", exact=True).click()
+        expect(notices.filter(has_text="App data refreshed")).to_be_visible()
+        if stacked:
+            page.get_by_role("button", name="Create backup now").click()
+            page.get_by_role("dialog", name="Create a backup?").get_by_role("button", name="Create backup").click()
+            expect(notices).to_have_count(2)
+            page.mouse.move(width / 2, 4)
+        page.wait_for_timeout(300)
+        controls = [page.get_by_role("button", name=name, exact=True).first for name in names]
+        _assert_notification_clear(page.locator(".review-steps"))
+        for control in controls:
+            _assert_notification_clear(control, scroll=True)
+            control.click(trial=True)
+        assert page.evaluate("key => JSON.parse(localStorage.getItem(key))", TOAST_KEY) == preferred
+
+    # Check a Photo: faces, Relationships and Check and finish, with stacked notices and resizing.
+    _check_photo(page, _wide_image(app.tmp / "pair.png", 2, 300), occasion="Placement check", location="Pune")
+    assert_clear("Create new person", "Event details")
+    for index, name in enumerate(("Placement Alpha", "Placement Beta"), 1):
+        page.get_by_role("button", name=re.compile(f"^Face {index} ·")).click()
+        _new_person_form(page, name)
+    page.get_by_role("button", name="Review decisions").click()
+    assert_clear("Include", "Back to faces")
+    page.get_by_role("button", name="Include", exact=True).click()
+    page.get_by_role("button", name="Check and finish").click()
+    assert_clear("Complete Review", "Back to relationships", stacked=True)
+    for size in ({"width": 800, "height": 760}, {"width": 1366, "height": 768}, {"width": width, "height": height}):
+        page.set_viewport_size(size)
+        for name in ("Complete Review", "Back to relationships"):
+            _assert_notification_clear(page.get_by_role("button", name=name, exact=True))
+    if position == "footer":
+        _shot(page, f"placement-check-finish-{width}x{height}-{theme}")
+
+    page.get_by_role("button", name="Complete Review", exact=True).click()
+    page.get_by_role("button", name="Check another photo").wait_for()
+
+    # Review Photos: grouping, Event details and reconfirmation.
+    _tab(page, "Review photos")
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files([
+        str(_wide_image(app.tmp / "placement-first.png", 2, 310)),
+        str(_wide_image(app.tmp / "placement-second.png", 1, 311)),
+    ])
+    page.get_by_role("button", name="Multiple Events", exact=True).click()
+    assert_clear("Confirm Event grouping", "One Event")
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    form = page.get_by_role("region", name="Event details")
+    assert_clear("Back to grouping", "Confirm Event")
+    if position == "heading":
+        _shot(page, f"placement-event-details-{width}x{height}-{theme}")
+    _event_details(page, form, "Placement batch", "Lobby")
+    page.get_by_role("button", name="Back to grouping", exact=True).click()
+    page.get_by_role("button", name="One Event", exact=True).click()
+    assert_clear("Confirm Event grouping", "Cancel", stacked=True)
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    assert_clear("Create new person", "Event details")
+    for index, name in enumerate(("Batch Alpha", "Batch Beta"), 1):
+        page.get_by_role("button", name=re.compile(f"^Photo 1, face {index} ·")).click()
+        _new_person_form(page, name)
+    page.get_by_role("button", name="Continue to Relations").click()
+    assert_clear("Include", "Back to faces")
+    page.get_by_role("button", name="Include", exact=True).click()
+    page.get_by_role("button", name="Check and finish").click()
+    assert_clear("Complete Review", "Back to relationships")
+
+    # The active notification returns to its saved position when the review closes.
+    _tab(page, "People")
+    expect(notices.filter(has_text="App data refreshed")).to_be_visible()
+    expect(stack).not_to_have_attribute("data-review-dock", "true")
+    if preferred:
+        page.wait_for_function("""saved => {
+            const rect = document.querySelector('.sentriface-toast-stack[data-position="top-right"]').getBoundingClientRect();
+            const edge = saved.x === 0 ? rect.left : innerWidth - rect.right;
+            const y = saved.y < .5 ? rect.top : rect.bottom;
+            return Math.abs(edge - 16) < 2 && Math.abs(y - saved.y * innerHeight) < 3;
+        }""", arg=preferred)
+
+    # Attach Media: faces, Relationships and Check and finish for a saved Event.
+    _open_event(page, "Placement check")
+    _attach_file(page, _wide_image(app.tmp / "placement-attach.png", 1, 320))
+    page.get_by_role("button", name="Review faces").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    assert_clear("Create new person")
+    _new_person_form(page, "Placement Gamma")
+    page.get_by_role("button", name="Continue to Relations").click()
+    assert_clear("Include all pairs", "Back to faces")
+    page.get_by_role("button", name="Include all pairs").click()
+    page.get_by_role("button", name="Check and finish").click()
+    assert_clear("Complete Review", "Back to relationships", stacked=True)
+    if position == "footer":
+        _shot(page, f"placement-attach-finish-{width}x{height}-{theme}")
+
+    # Dragging slides along the protected footer instead of covering it.
+    complete = page.get_by_role("button", name="Complete Review", exact=True)
+    _clear_toasts(page)
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    refresh = notices.filter(has_text="App data refreshed")
+    expect(refresh).to_be_visible()
+    target = complete.bounding_box()
+    refresh.hover(position={"x": 52, "y": 24})
+    page.mouse.down()
+    page.mouse.move(target["x"] + target["width"] / 2, target["y"] + target["height"] / 2, steps=12)
+    expect(stack).to_have_attribute("data-dragging", "true")
+    _assert_notification_clear(complete)
+    page.mouse.up()
+    page.evaluate("window.getSelection().removeAllRanges()")
+    _assert_notification_clear(complete)
+    complete.click(trial=True)
+
+
+def test_stale_grouping_keeps_editor_and_supports_reload(app, multi_face):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files([
+        str(_wide_image(app.tmp / f"stale-{index}.png", 1, 50 + index)) for index in range(2)
+    ])
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    page.get_by_role("button", name="Back to grouping", exact=True).click()
+    session = _api(page, "/api/queue-sessions")["body"]["sessions"][0]["session_id"]
+    review = _api(page, f"/api/queue-encounters?session_id={session}")["body"]["reviews"][0]
+    app.server.engine.store.save_encounter_review_event(review["review_id"], {"date": "2026-12-03", "event_occasion": "Changed elsewhere"})
+    page.get_by_role("button", name="Multiple Events").click()
+    page.get_by_role("combobox", name="Event for stale-1.png", exact=True).click()
+    page.get_by_role("option", name="Event 2", exact=True).click()
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    expect(page.locator(".batch-grouping [role=alert]")).to_contain_text("This batch changed")
+    page.get_by_role("button", name="Reload grouping").click()
+    expect(page.get_by_role("heading", name="Group photos by Event", exact=True)).to_be_hidden()
+    assert len(app.server.engine.store.list_init_session_encounter_reviews(session)) == 1
+
+
+def test_unconfirmed_details_follow_only_the_chosen_waiting_event_across_reload(app, multi_face):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files([
+        str(_wide_image(app.tmp / f"partial-{index}.png", 1, 80 + index)) for index in range(2)
+    ])
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    form = page.get_by_role("region", name="Event details")
+    _field(form, "Event / occasion").fill("Partial briefing")
+    page.get_by_role("button", name="Back to grouping", exact=True).click()
+    page.get_by_role("button", name="Multiple Events").click()
+    page.locator(".batch-allocation .mantine-Select-input").last.click()
+    page.get_by_role("option", name="Event 2", exact=True).click()
+    page.get_by_role("combobox", name="Event 1 details", exact=True).click()
+    page.get_by_role("option", name="Enter new Event details", exact=True).click()
+    expect(page.get_by_role("combobox", name="Event 2 details")).to_have_value("From Event 1 · Partial briefing")
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    expect(_field(form, "Event / occasion")).to_have_value("")
+    session = _api(page, "/api/queue-sessions")["body"]["sessions"][0]["session_id"]
+    first, second = app.server.engine.store.list_init_session_encounter_reviews(session)
+    assert not first["event_details_complete"] and not second["event_details_complete"]
+    app.server.engine.store.cancel_photo_review(first["review_id"])
+    page.reload()
+    _tab(page, "Review photos")
+    page.get_by_role("button", name="Review", exact=True).first.click()
+    expect(_field(form, "Event / occasion")).to_have_value("Partial briefing")
+
+
+def test_second_regroup_keeps_confirmed_details_over_superseded_partial_form(app, multi_face):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files([
+        str(_wide_image(app.tmp / f"revision-{index}.png", 1, 210 + index)) for index in range(2)
+    ])
+    confirm = page.get_by_role("button", name="Confirm Event grouping")
+    open_review = page.get_by_role("button", name="Review", exact=True).first
+    regroup = page.get_by_role("button", name="Back to grouping", exact=True)
+    form = page.get_by_role("region", name="Event details")
+    confirm.click()
+    open_review.click()
+    _field(form, "Event / occasion").fill("Early draft")
+    regroup.click()
+    page.get_by_role("button", name="Multiple Events").click()
+    page.locator(".batch-allocation .mantine-Select-input").last.click()
+    page.get_by_role("option", name="Event 2", exact=True).click()
+    confirm.click()
+    open_review.click()
+    expect(_field(form, "Event / occasion")).to_have_value("Early draft")
+    _event_details(page, form, "Confirmed title", "Reception")
+    regroup.click()
+    page.get_by_role("button", name="One Event", exact=True).click()
+    confirm.click()
+    open_review.click()
+    expect(_field(form, "Event / occasion")).to_have_value("Confirmed title")
+
+
+def test_check_receipt_recovers_committed_pair_after_lost_completion_response(app, multi_face):
+    page = app.page()
+    _sign_up(page)
+    _check_photo(page, _wide_image(app.tmp / "pair-receipt.png", 2, 144), occasion="Pair at reception")
+    for index, name in enumerate(("Visitor One", "Visitor Two"), start=1):
+        page.get_by_role("button", name=re.compile(f"^Face {index} ·")).click()
+        _new_person_form(page, name)
+    page.get_by_role("button", name="Review decisions").click()
+    page.get_by_role("button", name="Include", exact=True).click()
+    page.get_by_role("button", name="Check and finish").click()
+    completions = []
+
+    def drop_response(route):
+        response = route.fetch()
+        assert response.ok
+        completions.append(response.json())
+        route.abort("failed")
+
+    page.route("**/api/photo-review-complete", drop_response)
+    with page.expect_event("requestfailed", predicate=lambda r: r.url.endswith("/api/photo-review-complete")):
+        page.get_by_role("button", name="Complete Review").click()
+    page.reload()
+    receipt = page.get_by_role("region", name="Saved Event")
+    expect(receipt).to_contain_text("“Pair at reception” was saved with 2 people recorded.")
+    for name in ("Visitor One", "Visitor Two"):
+        expect(receipt.get_by_role("button", name=name, exact=True)).to_be_enabled()
+    assert len(completions) == 1
+    assert len(app.server.engine.query_encounters()["events"]) == 1
+    receipt.get_by_role("button", name="Check another photo").click()
+    expect(page.get_by_role("button", name="Choose a photo…")).to_be_visible()

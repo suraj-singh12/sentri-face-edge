@@ -9,7 +9,8 @@ test("Attach Media review keeps target Event context visible", async () => {
   assert.match(queue, /Attaching media to \{activeEncounter\.event_details\?\.event_occasion/);
   assert.match(queue, /activeEncounter\.event_details\?\.date/);
   assert.match(queue, /activeEncounter\.event_details\?\.place_seen/);
-  assert.match(queue, /EncounterRelations review=\{activeEncounter\}[\s\S]*targetDetails=/);
+  assert.match(queue, /<ReviewFinish[^>]*review=\{activeEncounter\}/);
+  assert.match(await read("../src/components/ReviewFinish.jsx"), /Attaching media to [^\n]*event\.event_occasion[^\n]*event\.date[^\n]*event\.place_seen/);
 });
 
 test("long Person Notes have an explicit read-only expansion path", async () => {

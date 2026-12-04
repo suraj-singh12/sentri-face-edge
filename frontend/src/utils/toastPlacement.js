@@ -22,8 +22,21 @@ export function readSavedToastPosition(storage) {
   return null;
 }
 
-function intersects(a, b) {
+export function intersects(a, b) {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+export function toastRect({ left, top, width }, height) {
+  return { left, top, right: left + width, bottom: top + height };
+}
+
+// A dragged stack slides along a protected area instead of entering it.
+export function clearDragPosition({ from, to, width, height, blocked }) {
+  const clear = (left, top) => blocked.every((area) => !intersects(toastRect({ left, top, width }, height), area));
+  if (clear(to.left, to.top)) return to;
+  if (clear(to.left, from.top)) return { left: to.left, top: from.top };
+  if (clear(from.left, to.top)) return { left: from.left, top: to.top };
+  return from;
 }
 
 // Saved positions are shares of the free space, so the stack stays on screen when the window is resized.
@@ -58,8 +71,7 @@ export function placeToastStack({ viewport, saved, stackHeight, dialogs = [] }) 
   }
   const home = { left, top, width, narrow, dialog: false };
   if (!dialogs.length) return home;
-  const box = (p) => ({ left: p.left, right: p.left + p.width, top: p.top, bottom: p.top + height });
-  const clear = (p) => dialogs.every((dialog) => !intersects(box(p), dialog));
+  const clear = (p) => dialogs.every((dialog) => !intersects(toastRect(p, height), dialog));
   if (clear(home)) return { ...home, dialog: true };
   const union = dialogs.reduce((all, d) => ({
     left: Math.min(all.left, d.left),

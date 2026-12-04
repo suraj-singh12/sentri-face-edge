@@ -106,6 +106,8 @@
   font-size: 13.5px;
 }
 .shell-destination svg { color: var(--sf-muted); flex: none; }
+.shell-review-count { margin-inline-start: auto; padding: 1px 6px; border-radius: 12px; background: var(--sf-sunken); color: var(--sf-text); font-size: 12px; font-variant-numeric: tabular-nums; }
+[data-collapsed="true"] .shell-review-count { position: absolute; inset: 0 0 auto auto; padding: 0 3px; font-size: 9px; }
 .shell-destination:hover, .shell-account:hover { background: var(--sf-sunken); }
 .shell-destination[aria-current="page"] { background: color-mix(in srgb, var(--sf-text) 10%, transparent); font-weight: 600; }
 .shell-destination[aria-current="page"] svg { color: var(--sf-accent); }

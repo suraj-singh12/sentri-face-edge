@@ -80,7 +80,7 @@ test("Event popup confirms before person resolution and keeps person fields", ()
   assert.match(eventForm, /Confirm Event/);
   assert.match(eventForm, /eventMentionedPersonIds/);
   assert.match(eventForm, /query\.length < 3/);
-  assert.match(recognize, /!recognition\?\.encounterMetadata/);
+  assert.match(recognize, /!recognition\.encounterMetadata/);
   assert.match(queue, /activeEncounter\?\.phase === "EVENT" && eventDetails\?\.reviewId !== activeEncounter\.review_id/);
   assert.match(read("../src/hooks/useQueueController.js"), /\/api\/queue-encounter-event/);
   assert.match(read("../src/hooks/useQueueController.js"), /setQueueEvent\(null\);\s*setQueueEventDraft\(null\);/);
@@ -155,8 +155,9 @@ test("Skip defers Encounter groups while Relations and proof-only review keep ex
   assert.match(controller, /await loadQueueGroups\(queueSelectedGroup\.session_id\)/);
   assert.match(queue, /encounterReview=\{Boolean\(activeEncounter\)\}/);
   assert.match(queue, /!encounterReview && sessionId/);
-  assert.match(queue, /aria-pressed=\{decisions\.get\(key\) === "INCLUDE"\}/);
-  assert.match(queue, /aria-pressed=\{decisions\.get\(key\) === "EXCLUDE"\}/);
+  const finish = read("../src/components/ReviewFinish.jsx");
+  assert.match(finish, /\["INCLUDE", "EXCLUDE"\]\.map/);
+  assert.match(finish, /aria-pressed=\{decisions\.get\(pairKey\(pair\)\)\?\.disposition === value\}/);
   assert.match(queue, /proofOnlyDuplicateCandidates\.map/);
   assert.match(controller, /\/api\/proof-only-duplicate-check/);
 });

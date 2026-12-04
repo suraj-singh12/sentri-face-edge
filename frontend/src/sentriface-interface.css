@@ -4482,6 +4482,11 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
   touch-action: none;
 }
 
+.sentriface-toast-stack[data-drag-locked] .mantine-Notification-root {
+  cursor: auto;
+  touch-action: pan-y;
+}
+
 .sentriface-toast-stack[data-dragging] .mantine-Notification-root {
   cursor: grabbing;
   user-select: none;

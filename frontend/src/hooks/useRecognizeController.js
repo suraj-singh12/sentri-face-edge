@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { fileModifiedDay } from "../fileDates.js";
+import { eventFromApi, eventToApi } from "../eventDraft.js";
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
 import { clearFile, currentDateTimeParts, imageIdFromPath, isNewPersonSuggestion, requirePersonContract } from "../utils.js";
 import { acceptedDecision, recognitionReviewReady, recognitionReviewState } from "../reviewState.js";
@@ -28,35 +30,63 @@ export function useRecognizeController({
   const [recognitionTargetPerson, setRecognitionTargetPerson] = usePersistentState("sentriface.recognize.targetPerson", null);
   const [qualityOnly, setQualityOnly] = usePersistentState("sentriface.recognize.qualityOnly", true);
   const [eventDraft, setEventDraft] = usePersistentState("sentriface.recognize.eventDraft", null);
+  const [recognitionCompletion, setRecognitionCompletion] = useState(null);
   const [proofOnlyDuplicateCandidates, setProofOnlyDuplicateCandidates] = useState([]);
+  const [checkingPhoto, setCheckingPhoto] = useState(null);
   const recognizeFileRef = useRef(null);
   const recognitionRequestRef = useRef(null);
   const reviewReadGeneration = useRef(0);
 
-  useEffect(() => {
-    if (!recognition?.faces?.length || recognition.encounterMetadata || eventDraft || recognitionTargetPerson) return;
+  const beginRecognitionEvent = () => {
+    if (!canReview || !recognition?.faces?.length || recognition.encounterMetadata || eventDraft) return;
     const { date } = currentDateTimeParts();
-    setEventDraft({ date, time: "", endTime: "", timePrecision: "unknown", placeSeen: "", eventOccasion: "", eventContext: "unknown", eventNotes: "", eventMentionedPersonIds: [] });
-  }, [recognition, eventDraft, recognitionTargetPerson, setEventDraft]);
+    setEventDraft({
+      date, time: "", endTime: "", timePrecision: "unknown",
+      placeSeen: "", eventOccasion: "", eventContext: "unknown",
+      eventNotes: "", eventMentionedPersonIds: [],
+    });
+  };
 
   const applyReview = useCallback((review) => {
     ++reviewReadGeneration.current;
     const staged = recognitionReviewState(review);
-    setRecognition((current) => current?.reviewId === review.review_id ? { ...current, ...staged } : current);
+    setRecognition((current) => {
+      if (current?.reviewId !== review.review_id) return current;
+      const next = { ...current, ...staged };
+      if (review.phase) next.eventReview = review;
+      if (review.event_details_complete) next.encounterMetadata = eventFromApi(review.event_details);
+      return next;
+    });
   }, [setRecognition]);
   useEffect(() => {
     if (!canReview || !recognition?.reviewId) return;
     let active = true;
     const generation = reviewReadGeneration.current;
-    apiGet(`/api/photo-review?review_id=${encodeURIComponent(recognition.reviewId)}`, { dedupe: false })
-      .then((review) => { if (active && generation === reviewReadGeneration.current) applyReview(review); }).catch(() => {});
+    apiGet(`/api/photo-review?view=event&review_id=${encodeURIComponent(recognition.reviewId)}`, { dedupe: false })
+      .then((review) => {
+        if (!active || generation !== reviewReadGeneration.current) return;
+        if (review.status === "COMPLETED" && review.observation_id) {
+          setRecognitionCompletion({
+            title: review.event_details?.event_occasion || "Event",
+            participantIds: review.participant_ids,
+            observationId: review.observation_id,
+          });
+          setRecognition(null);
+          setEventDraft(null);
+          setRecognitionFollowup(null);
+          setRecognitionTargetPerson(null);
+          return;
+        }
+        applyReview(review);
+      }).catch(() => {});
     return () => { active = false; };
-  }, [canReview, recognition?.reviewId, apiGet, applyReview]);
+  }, [canReview, recognition?.reviewId, apiGet, applyReview, setRecognition, setEventDraft, setRecognitionFollowup, setRecognitionTargetPerson]);
 
-  const runRecognition = useCallback(async (path, signal) => {
-    const payload = await apiPost("/api/recognize", { path, quality_only: qualityOnly }, { signal, timeoutMs: 10 * 60 * 1000 });
+  const applyRecognition = useCallback((payload, path, file) => {
+    setRecognitionCompletion(null);
     setRecognition({
       inputPath: path,
+      fileDay: fileModifiedDay(file),
       reviewId: payload.review_id,
       completionOperationId: crypto.randomUUID(),
       faces: payload.faces || [],
@@ -68,31 +98,53 @@ export function useRecognizeController({
     setRecognitionFollowup(null);
     setProofOnlyDuplicateCandidates([]);
     setRecognitionFollowupDone(false);
-    const { date } = currentDateTimeParts();
-    setEventDraft({ date, time: "", endTime: "", timePrecision: "unknown", placeSeen: "", eventOccasion: "", eventContext: "unknown", eventNotes: "", eventMentionedPersonIds: [] });
-    showToast(`Recognized ${payload.faces.length} face(s)`);
-  }, [apiPost, qualityOnly, showToast]);
+    setEventDraft(null);
+  }, [setRecognition, setSelectedRecognitionFace, setRecognitionGallery, setRecognitionGalleryImage, setRecognitionFollowup, setRecognitionFollowupDone, setEventDraft]);
 
-  const recognizeLoadedImage = useCallback(async () => {
-    const file = recognizeFileRef.current?.files?.[0];
-    if (!file) return;
-    const prepared = await prepareImageFiles([file], "recognize");
-    if (!prepared.validFiles.length) {
-      clearFile(recognizeFileRef);
-      notifySkippedInputs(prepared.rejected.length, 0);
-      return;
-    }
-    recognitionRequestRef.current?.abort();
-    const controller = new AbortController();
-    recognitionRequestRef.current = controller;
-    const upload = await uploadFile(prepared.validFiles[0], { signal: controller.signal });
-    const rejectedCount = prepared.rejected.length + upload.rejectedFiles;
-    notifySkippedInputs(rejectedCount, upload.uploadedFiles);
-    clearFile(recognizeFileRef);
-    if (!upload.path) return;
-    await runRecognition(upload.path, controller.signal);
+  const cancelPhotoCheck = () => {
     recognitionRequestRef.current = null;
-  }, [notifySkippedInputs, prepareImageFiles, runRecognition, uploadFile]);
+    setCheckingPhoto(null);
+  };
+
+  const recognizeLoadedImage = useCallback(async (selection) => {
+    const file = selection instanceof File ? selection : recognizeFileRef.current?.files?.[0];
+    if (!file || recognitionRequestRef.current) return;
+    const request = Symbol("photo check");
+    recognitionRequestRef.current = request;
+    const active = () => recognitionRequestRef.current === request;
+    let path;
+    try {
+      setCheckingPhoto("Preparing the photograph…");
+      const prepared = await prepareImageFiles([file], "recognize");
+      if (!active()) return;
+      clearFile(recognizeFileRef);
+      if (!prepared.validFiles.length) {
+        notifySkippedInputs(prepared.rejected.length, 0);
+        return;
+      }
+      const upload = await uploadFile(prepared.validFiles[0]);
+      path = upload.path;
+      if (!active()) return;
+      notifySkippedInputs(prepared.rejected.length + upload.rejectedFiles, upload.uploadedFiles);
+      if (!path) return;
+      setCheckingPhoto("Finding faces and comparing them with People…");
+      // Let a synchronous server check return its review ID even after Cancel.
+      // This lets the owning check release its staging through the existing writer.
+      const payload = await apiPost("/api/recognize", { path, quality_only: qualityOnly }, { timeoutMs: 10 * 60 * 1000 });
+      if (!active()) {
+        if (payload.review_id && canReview) await apiPost("/api/photo-review-cancel", { review_id: payload.review_id });
+        return;
+      }
+      applyRecognition(payload, path, file);
+      path = null;
+    } finally {
+      if (active()) {
+        recognitionRequestRef.current = null;
+        setCheckingPhoto(null);
+      }
+      if (path) await apiPost("/api/upload-file-discard", { path }, { silent: true });
+    }
+  }, [apiPost, applyRecognition, canReview, notifySkippedInputs, prepareImageFiles, qualityOnly, uploadFile]);
 
   const recognitionAccept = async (requestedFaceIndex, forceBadQuality = false, selectedPerson = null) => {
     const faceIndex = requestedFaceIndex || selectedRecognitionFace;
@@ -108,7 +160,6 @@ export function useRecognizeController({
       return;
     }
     openRecognitionFollowup({ name: best.name, personId: best.person_id, decision: "existing", action: "existing", faceIndex, faceBox: face.box, forceBadQuality, conflictAcknowledged: Boolean(best.conflict_acknowledged) });
-    showToast(`Fill details for ${best.name}`);
   };
 
   const enrollTargetFace = (faceIndex, forceBadQuality = false, conflictAcknowledged = false) => {
@@ -128,7 +179,6 @@ export function useRecognizeController({
     setRecognitionGallery(null);
     setRecognitionGalleryImage(null);
     openRecognitionFollowup({ name: "", personId: "", decision: "new", action: "new", faceIndex, faceBox: face.box, forceBadQuality });
-    showToast("Fill new person details");
   };
 
   const selectRecognitionFace = (faceIndex) => {
@@ -148,17 +198,15 @@ export function useRecognizeController({
     });
   };
 
-  const recognitionClear = () => {
-    recognitionRequestRef.current?.abort();
-    recognitionRequestRef.current = null;
-    if (recognition?.reviewId) {
-      void apiPost("/api/photo-review-cancel", { review_id: recognition.reviewId }, { silent: true })
-        .catch(() => {});
+  const recognitionClear = async () => {
+    cancelPhotoCheck();
+    if (canReview && recognition?.reviewId) {
+      await apiPost("/api/photo-review-cancel", { review_id: recognition.reviewId });
     }
     if (recognition?.inputPath) {
-      void apiPost("/api/upload-file-discard", { path: recognition.inputPath }, { silent: true })
-        .catch(() => {});
-    }    clearFile(recognizeFileRef);
+      await apiPost("/api/upload-file-discard", { path: recognition.inputPath });
+    }
+    clearFile(recognizeFileRef);
     setRecognition(null);
     setSelectedRecognitionFace(1);
     setRecognitionGallery(null);
@@ -170,8 +218,8 @@ export function useRecognizeController({
   };
 
 
-  const cancelExistingPersonEnrollment = () => {
-    recognitionClear();
+  const cancelExistingPersonEnrollment = async () => {
+    await recognitionClear();
     setRecognitionTargetPerson(null);
   };
 
@@ -183,15 +231,14 @@ export function useRecognizeController({
     setEventDraft((current) => current ? { ...current, [field]: value } : current);
   };
 
-  const confirmRecognitionEvent = (event) => {
+  const confirmRecognitionEvent = async (event, values = eventDraft, snapshot) => {
     event.preventDefault();
-    if (!eventDraft || !recognition) return;
-    const confirmed = {
-      ...eventDraft,
-      time: eventDraft.timePrecision === "unknown" ? "" : eventDraft.time,
-      endTime: eventDraft.timePrecision === "exact" ? eventDraft.endTime : "",
-    };
-    setRecognition((current) => current ? { ...current, encounterMetadata: confirmed } : current);
+    if (!values || !recognition) return;
+    const { review } = await apiPost("/api/queue-encounter-event", {
+      review_id: snapshot?.review_id || recognition.reviewId, expected_review_revision: snapshot?.revision,
+      event_details: eventToApi(values),
+    });
+    applyReview(review);
     setEventDraft(null);
   };
 
@@ -233,6 +280,7 @@ export function useRecognizeController({
       }
     }
     const review = await apiPost("/api/photo-review-decision", {
+      view: addFaceOnly ? undefined : "event",
       review_id: recognition.reviewId,
       face_id: `face-${recognitionFollowup.faceIndex}`,
       decision: recognitionFollowup.action === "new"
@@ -306,7 +354,6 @@ export function useRecognizeController({
       await finalizeRecognitionReview();
       return;
     }
-    showToast("Face decision saved");
   };
 
   const useProofOnlyDuplicatePerson = (candidate) => {
@@ -327,6 +374,7 @@ export function useRecognizeController({
     const review = await apiPost("/api/photo-review-decision", {
       review_id: recognition.reviewId,
       face_id: `face-${faceIndex}`,
+      view: "event",
       decision,
     });
     applyReview(review);
@@ -336,6 +384,7 @@ export function useRecognizeController({
     const result = await apiPost("/api/photo-review-complete", {
       review_id: recognition.reviewId,
       operation_id: recognition.completionOperationId,
+      expected_review_revision: recognition.eventReview?.revision,
       source: recognitionTargetPerson ? "add-face-review" : "check-photo",
       target_person_id: recognitionTargetPerson?.person_id,
     });
@@ -343,6 +392,9 @@ export function useRecognizeController({
     await loadPeople({ dedupe: false });
     if (recognitionTargetPerson?.person_id) {
       await onExistingPersonEnrolled?.(recognitionTargetPerson.person_id);
+    }
+    if (!recognitionTargetPerson) {
+      setRecognitionCompletion({ title: recognition.encounterMetadata?.eventOccasion, participantIds: result.participant_ids, observationId: result.observation_id });
     }
     showToast("Review completed");
     setRecognitionTargetPerson(null);
@@ -356,11 +408,37 @@ export function useRecognizeController({
     await finalizeRecognitionReview();
   };
 
-  const openRecognitionGallery = async (personId) => {
+  const reviewRecognitionIdentities = async () => {
+    if (!recognitionReviewReady(recognition.faces, decisions)) return;
+    // Older in-progress Check drafts kept Event metadata on their accepted face decisions.
+    if (!recognition.eventReview?.event_details_complete) {
+      await apiPost("/api/queue-encounter-event", {
+        review_id: recognition.reviewId, event_details: eventToApi(recognition.encounterMetadata),
+      });
+    }
+    const { review } = await apiPost("/api/queue-encounter-identities-complete", { review_id: recognition.reviewId });
+    applyReview(review);
+  };
+
+  const reopenRecognitionIdentities = async () => {
+    const { review } = await apiPost("/api/review-faces-reopen", { review_id: recognition.reviewId,
+      expected_review_revision: recognition.eventReview.revision });
+    applyReview(review);
+  };
+
+  const decideRecognitionRelation = async (firstRef, secondRef, disposition) => {
+    const { review } = await apiPost("/api/queue-encounter-relation", {
+      review_id: recognition.reviewId, first_ref: firstRef, second_ref: secondRef, disposition,
+    });
+    applyReview(review);
+  };
+
+  const openRecognitionGallery = async (personId, { inspectOnly = false } = {}) => {
     if (!personId) return;
     const payload = await apiGet(`/api/person?person_id=${encodeURIComponent(personId)}&view=effective`, { dedupe: false });
     requirePersonContract(payload.person);
-    setRecognitionGallery(payload);
+    if (!inspectOnly) setRecognitionGallery(payload);
+    return payload;
   };
 
   const recognitionSelectExisting = () => {
@@ -416,6 +494,7 @@ export function useRecognizeController({
   return {
     state: {
       recognition,
+      checkingPhoto,
       selectedRecognitionFace,
       recognitionGallery,
       recognitionGalleryImage,
@@ -428,12 +507,16 @@ export function useRecognizeController({
       recognitionTargetPerson,
       recognitionQualityOnly: qualityOnly,
       recognitionEventDraft: eventDraft,
+      recognitionCompletion,
     },
     refs: { recognizeFileRef },
     actions: {
       recognizeLoadedImage,
+      cancelPhotoCheck,
+      dismissRecognitionReceipt: () => setRecognitionCompletion(null),
       setRecognitionQualityOnly: setQualityOnly,
       updateRecognitionEvent,
+      beginRecognitionEvent,
       confirmRecognitionEvent,
       recognitionAccept,
       enrollTargetFace,
@@ -453,6 +536,15 @@ export function useRecognizeController({
       skipRecognitionFace: (faceIndex) => setRecognitionFaceDecision("SKIP", faceIndex),
       discardRecognitionFace: (faceIndex) => setRecognitionFaceDecision("EXCLUDE", faceIndex),
       completeRecognitionReview,
+      reviewRecognitionIdentities,
+      reopenRecognitionIdentities,
+      editRecognitionFace: async (snapshot, faceId, edit) => {
+        const result = await apiPost("/api/review-face-edit", { ...edit, review_id: snapshot.review_id,
+          expected_review_revision: snapshot.revision, face_id: faceId });
+        if (result.review) applyReview(result.review);
+        return result;
+      },
+      decideRecognitionRelation,
       clearRecognitionFollowupForm,
     },
   };

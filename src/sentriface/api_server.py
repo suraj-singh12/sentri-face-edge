@@ -54,7 +54,7 @@ from sentriface.cli import (
     build_onnx_recognition_runtime,
 )
 from sentriface.config import HardwareProfile, RuntimeConfig, config_for_hardware
-from sentriface.engine import DomainWorkflowUnavailableError, IMAGE_EXTENSIONS, FaceEngine
+from sentriface.engine import DomainWorkflowUnavailableError, IMAGE_EXTENSIONS, FaceEngine, _canonical_source_path
 from sentriface.errors import (
     EncounterRelationConflict,
     FaceMoveReviewRequired,
@@ -372,7 +372,8 @@ def _required_capability(method: str, path: str) -> str | None:
         "/api/placeholder-enroll",
         "/api/recognition-followup", "/api/queue-add", "/api/queue-cancel",
         "/api/photo-review", "/api/photo-review-decision",
-        "/api/photo-review-complete", "/api/photo-review-cancel",
+        "/api/photo-review-complete", "/api/photo-review-cancel", "/api/photo-review-reopen-identities",
+        "/api/review-faces-reopen", "/api/review-face-edit",
         "/api/reference-prepare", "/api/reference-confirm", "/api/reference-lifecycle", "/api/reference-cancel",
         "/api/queue-scan", "/api/queue-confirm-new", "/api/queue-confirm-existing",
         "/api/queue-encounters-plan", "/api/queue-encounter-event",
@@ -1332,6 +1333,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json(self.server.integrity_recovery.list_revert_operations())
                 return
             if parsed.path == "/api/photo-review":
+                if parse_qs(parsed.query).get("view") == ["event"]:
+                    self._json(self.server.engine.get_encounter_review(_query_value(parsed.query, "review_id")))
+                    return
                 review = self.server.engine.store.get_photo_review(_query_value(parsed.query, "review_id"))
                 if review is None:
                     raise KeyError("Unknown photo review")
@@ -1609,18 +1613,42 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json(self.server.queue_progress_snapshot(job_id))
                 return
             if parsed.path == "/api/queue-sessions":
+                counts = self.server.engine.store.unresolved_queue_faces()
+                if parse_qs(parsed.query).get("view") == ["count"]:
+                    self._json({"unresolved_face_count": sum(counts.values()), "by_session": counts})
+                    return
                 sessions = []
                 for session in self.server.engine.list_init_sessions():
                     groups = self.server.engine.list_init_groups(session.session_id)
                     media = self.server.engine.list_init_session_media(session.session_id)
                     reviews = self.server.engine.list_init_session_encounter_reviews(session.session_id)
                     if groups or media or reviews or session.target_observation_id:
-                        sessions.append(_init_session_summary(session, groups))
-                self._json({"sessions": sessions})
+                        summary = _init_session_summary(session, groups)
+                        eligible = [item for item in media if not item["excluded"] and not item["finalized_encounter"]]
+                        faces = [face for review in reviews if review["status"] != "CANCELLED" for face in review["faces"]]
+                        summary.update({
+                            "total_faces": len(faces) if reviews else sum(item["face_count"] for item in eligible),
+                            "decided_faces": sum(face["decision"] not in (None, "SKIP") for face in faces),
+                            "skipped_faces": sum(face["skipped"] for face in faces),
+                            "unresolved_face_count": counts.get(session.session_id, 0),
+                            "photo_count": len(media),
+                            "cover_photos": [item["media_path"] for item in media[:3]],
+                            "event_count": len(reviews),
+                            "finished_events": sum(item["status"] == "COMPLETED" for item in reviews),
+                        })
+                        sessions.append(summary)
+                self._json({"sessions": sessions, "recent_reviews": self.server.engine.store.recently_finished_queue_reviews()})
                 return
             if parsed.path == "/api/queue-encounters":
                 session_id = _query_value(parsed.query, "session_id")
-                self._json(self.server.engine.get_init_session_queue(session_id))
+                queue = self.server.engine.get_init_session_queue(session_id)
+                if parse_qs(parsed.query).get("view") == ["preview"] and not queue["reviews"]:
+                    queue["preview_faces"] = [
+                        {"face_id": face.init_face_id, "source_image": face.source_image,
+                         "crop_path": face.face.crop_path, "decision": None, "skipped": group.status == "skipped"}
+                        for group in self.server.engine.list_init_groups(session_id) for face in group.faces
+                    ]
+                self._json(queue)
                 return
             if parsed.path == "/api/queue-groups":
                 session_id = _query_value(parsed.query, "session_id")
@@ -1811,6 +1839,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json({
                     "path": str(saved_dir),
                     "stored_path": str(saved_path),
+                    "media_path": _canonical_source_path(saved_path, self.server.config.data_dir),
                     "stored_size": saved_path.stat().st_size,
                 })
                 return
@@ -1987,7 +2016,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     mentioned_person_ids=list(payload.get("mentioned_person_ids") or []),
                     recognition_detail=payload.get("recognition_detail"),
                 )
-                self._json(_photo_review(review))
+                self._json(self.server.engine.get_encounter_review(review.review_id)
+                           if payload.get("view") == "event" else _photo_review(review))
                 return
             if parsed.path == "/api/photo-review-complete":
                 target_person_id = str(payload.get("target_person_id") or "").strip()
@@ -2006,9 +2036,22 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         _operation_id(payload),
                         actor=self._operation_actor(),
                         source=str(payload.get("source") or "review-finalisation"),
+                        expected_review_revision=payload.get("expected_review_revision"),
                     )
                 self.server.log_event("photo-review-completed", **result)
                 self._json(result)
+                return
+            if parsed.path in {"/api/review-faces-reopen", "/api/review-face-edit"}:
+                store = self.server.engine.store
+                args = (_required(payload, "review_id"), payload.get("session_id"), _required(payload, "expected_review_revision"))
+                if parsed.path == "/api/review-faces-reopen":
+                    self._json({"review": store.reopen_event_faces(*args)})
+                else:
+                    self._json(store.revise_event_face(*args, _required(payload, "face_id"), payload,
+                        duplicate_threshold=self.server.engine.config.medium_confidence))
+                return
+            if parsed.path == "/api/photo-review-reopen-identities":
+                self._json({"review": self.server.engine.store.reopen_check_identities(_required(payload, "review_id"))})
                 return
             if parsed.path == "/api/photo-review-cancel":
                 review = self.server.engine.cancel_photo_review(_required(payload, "review_id"))
@@ -2413,23 +2456,22 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 image_path = require_local_path(Path(_required(payload, "path")))
                 quality_only = _recognition_quality_only(payload)
                 self.server.engine.reset_metrics()
-                review, pending_faces = self.server.engine.prepare_photo_review(
-                    image_path, quality_only=quality_only,
-                )
-                self.server.log_event("recognize", path=str(image_path), faces=len(pending_faces))
-                self._json(
-                    {
-                        "review_id": review.review_id if review else None,
-                        "faces": [
-                            {
-                                **_pending_recognition(self.server.engine, pending, index),
-                                "staged_face_id": pending.pending_id,
-                            }
-                            for index, pending in enumerate(pending_faces, 1)
-                        ],
-                        "metrics": self.server.engine.metrics_snapshot(),
-                    }
-                )
+                if self.auth_user.has("add"):
+                    review, pending = self.server.engine.prepare_photo_review(
+                        image_path, quality_only=quality_only, event_registration=True,
+                    )
+                    review_id = review.review_id if review else None
+                    faces = [
+                        {**_pending_recognition(self.server.engine, face, index), "staged_face_id": face.pending_id}
+                        for index, face in enumerate(pending, 1)
+                    ]
+                else:
+                    self.server.engine.store.validate_encounter_media(str(image_path))
+                    results = self.server.engine.recognize(image_path, quality_only=quality_only)
+                    review_id = None
+                    faces = [_recognition(self.server.engine, face, index) for index, face in enumerate(results, 1)]
+                self.server.log_event("recognize", path=str(image_path), faces=len(faces))
+                self._json({"review_id": review_id, "faces": faces, "metrics": self.server.engine.metrics_snapshot()})
                 return
             if parsed.path == "/api/recognize-batch":
                 source = require_local_path(Path(_required(payload, "path")))
@@ -2873,13 +2915,20 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 groups = payload.get("media_groups")
                 if not isinstance(groups, list) or any(not isinstance(group, list) for group in groups):
                     raise ValueError("media_groups must be a list of media ID lists")
-                self._json({"reviews": self.server.engine.plan_init_session_encounters(
-                    _required(payload, "session_id"), groups,
-                )})
+                if "expected_grouping_revision" in payload:
+                    reviews = self.server.engine.replan_init_session_encounters(
+                        _required(payload, "session_id"), groups,
+                        expected_grouping_revision=payload.get("expected_grouping_revision"),
+                        operation_id=_required(payload, "operation_id"), detail_sources=payload.get("detail_sources"),
+                    )
+                else:
+                    reviews = self.server.engine.plan_init_session_encounters(_required(payload, "session_id"), groups)
+                self._json({"reviews": reviews})
                 return
             if parsed.path == "/api/queue-encounter-event":
                 self._json({"review": self.server.engine.save_encounter_review_event(
                     _required(payload, "review_id"), payload.get("event_details"),
+                    expected_review_revision=payload.get("expected_review_revision"), session_id=payload.get("session_id"),
                 )})
                 return
             if parsed.path == "/api/queue-encounter-decision":
@@ -2924,6 +2973,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 result = self.server.engine.complete_encounter_review(
                     review_id, _operation_id(payload), actor=self._operation_actor(),
                     source="queue-encounter-review",
+                    expected_review_revision=payload.get("expected_review_revision"),
                 )
                 self.server.log_event("queue-encounter-completed", **result)
                 self._json({"result": result, "review": self.server.engine.get_encounter_review(review_id)})

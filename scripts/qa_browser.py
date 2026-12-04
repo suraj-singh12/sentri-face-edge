@@ -106,6 +106,7 @@ def recognize_and_finalize(page, context, root, row, truth, person_id, report):
     if face['quality']['status'] == 'bad' or face['decision'] == 'unknown' or not matches or not matches[0]['is_known']:
         raise Blocked('Real inference did not yield a usable known match; recognition limitation / unsuitable fixture')
     assert_expected({'person_id': person_id, 'name': truth['actor']}, matches[0], 'recognition.top_match')
+    page.get_by_role('button', name='Save as an Event…').click()
     event = page.get_by_role('dialog', name='Event details', exact=True)
     for label, value in [('Event / occasion', truth['occasion']), ('Date', truth['date']), ('Location', truth['location'])]:
         field(event, label).fill(value)
@@ -117,6 +118,8 @@ def recognize_and_finalize(page, context, root, row, truth, person_id, report):
     decision = action(page, '/api/photo-review-decision', lambda: page.get_by_role('button', name='Confirm', exact=True).click())
     assert_expected([{'decision': 'ACCEPT_EXISTING_PERSON', 'person_id': person_id}], decision['faces'], 'operator.faces')
     assert_expected({'events': []}, get(context, '/api/encounters'), 'before_finalization')
+    page.get_by_role('button', name='Review decisions', exact=True).click()
+    page.get_by_role('heading', name='Check and finish', exact=True).wait_for()
     completed = action(page, '/api/photo-review-complete', lambda: page.get_by_role('button', name='Complete Review', exact=True).click())
     return inference, completed
 

@@ -8,7 +8,7 @@ import { useRecognizeController } from "./useRecognizeController.js";
 import { useRecoveryController } from "./useRecoveryController.js";
 import { useWorldController } from "./useWorldController.js";
 
-export function useSentriFaceController({ capabilities = [] } = {}) {
+export function useSentriFaceController({ capabilities = [], queueLicensed = false } = {}) {
   const [activeView, setActiveView] = usePersistentState("sentriface.activeView", "recognize");
   const api = useApiClient();
   const canAdd = capabilities.includes("add");
@@ -39,6 +39,7 @@ export function useSentriFaceController({ capabilities = [] } = {}) {
   });
   const queue = useQueueController({
     enabled: canAdd && activeView === "queue",
+    countEnabled: canAdd && queueLicensed,
     ...api,
     ...uploads,
     loadPeople: appData.loadPeople,
@@ -82,7 +83,7 @@ export function useSentriFaceController({ capabilities = [] } = {}) {
       setActiveView,
       worldApiGet: api.apiGet,
       refreshAll: appData.refreshAll,
-      reloadAppData: appData.reloadAppData,
+      reloadAppData: () => Promise.all([appData.reloadAppData(), queue.actions.refreshQueueCount()]),
       configureRecovery: appData.configureRecovery,
       loadPeople: appData.loadPeople,
       loadEvents: appData.loadEvents,
@@ -106,8 +107,11 @@ export function useSentriFaceController({ capabilities = [] } = {}) {
         return result;
       },
       notifyNoCorrectionChanges: () => api.showToast("Nothing was changed, so no correction was saved.", "gray", { title: "No changes to save" }),
-      attachEncounterMedia: async (detail, files) => {
-        await queue.actions.scanQueueFiles(files, { targetObservationId: detail.observation_id, expectedRevision: detail.revision });
+      prepareEncounterMedia: (detail, files, jobId) => queue.actions.scanQueueFiles(files, {
+        targetObservationId: detail.observation_id, expectedRevision: detail.revision, previewAttachment: true, jobId,
+      }),
+      reviewEncounterMedia: async (sessionId) => {
+        await queue.actions.selectQueueSession(sessionId);
         setActiveView("queue");
       },
       loadDeletedFaces: appData.loadDeletedFaces,

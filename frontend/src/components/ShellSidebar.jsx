@@ -8,20 +8,24 @@ const GROUPS = [
   ["Connections", [["world", IconSocial]]],
 ];
 
-export function ShellSidebar({ visibleViews, selectedView, onNavigate, collapsed, onToggle, user, accountRef, onChangePassword, onLogout, backupAttention }) {
+export function ShellSidebar({ visibleViews, selectedView, onNavigate, collapsed, onToggle, user, accountRef, onChangePassword, onLogout, backupAttention, unresolvedFaceCount }) {
   const destination = ([view, Icon]) => {
     if (!visibleViews.includes(view)) return null;
     const label = tabLabel(view);
+    const count = view === "queue" ? unresolvedFaceCount : null;
+    const description = count > 0 ? `${count} unresolved ${count === 1 ? "face" : "faces"}` : "";
     return (
-      <Tooltip key={view} label={label} position="right" disabled={!collapsed} openDelay={180}>
+      <Tooltip key={view} label={[label, description].filter(Boolean).join(" · ")} position="right" disabled={!collapsed} openDelay={180}>
         <UnstyledButton
           className="shell-destination"
           aria-label={label}
+          aria-description={description || undefined}
           aria-current={selectedView === view ? "page" : undefined}
           onClick={() => onNavigate(view)}
         >
           <Icon size={18} stroke={1.7} aria-hidden="true" />
           <span className="shell-nav-label">{label}</span>
+          {count > 0 && <span className="shell-review-count" aria-hidden="true">{count > 99 && collapsed ? "99+" : count}</span>}
           {view === "debug" && backupAttention && <span className="shell-attention" title="Backups need attention" />}
         </UnstyledButton>
       </Tooltip>

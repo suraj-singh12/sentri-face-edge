@@ -48,6 +48,7 @@ export function releaseWindow() {
 export function useApiClient() {
   const showToast = useCallback((message, color = "teal", options = {}) => {
     const id = notifications.show({
+      id: options.id,
       message: createElement(ToastContent, {
         autoClose: options.autoClose ?? 4500,
         onExpire: () => notifications.hide(id),

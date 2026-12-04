@@ -63,9 +63,9 @@ test('targeted pre-plan Attach drafts expose Retry/Cancel instead of ordinary En
 });
 test('rendered deferred badge and completion distinguish Skip from accepted/discarded decisions', () => {
   const deferred=render(RecognizeView,recognitionProps({1:'SKIP',2:'ACCEPT_EXISTING_PERSON'}));
-  assert.match(deferred,/>Skipped</);assert.match(namedButton(deferred,'Complete Review'),/disabled=""/);
+  assert.match(deferred,/Face 1 · Skipped/);assert.match(namedButton(deferred,'Review decisions'),/disabled=""/);
   const discarded=render(RecognizeView,recognitionProps({1:'EXCLUDE',2:'ACCEPT_NEW_PERSON'}));
-  assert.match(discarded,/>Discarded</);assert.doesNotMatch(namedButton(discarded,'Complete Review'),/disabled=""/);
+  assert.match(discarded,/Face 1 · Discarded/);assert.doesNotMatch(namedButton(discarded,'Review decisions'),/disabled=""/);
 });
 test('old cached Person enrollment cannot bypass shared Reference Only admission', () => {
   const person={person_id:'target',name:'Explicit target',biometric_status:'NO_FACE'};
@@ -95,11 +95,9 @@ test('accepted recognition identity comes from operator resolution, never an unr
       props.recognition.faces[0]={...face(1),quality:{status,score:.3},decision:'known',matches:[candidate]};
       props.recognition.faceResolutions={1:{decision,person_id,new_person_name,recognition_detail:{name}}};
       const html=render(RecognizeView,props);
-      const summary=html.match(/class="recognition-face-summary"[^]*?<\/button>/)?.[0];
-      assert.match(summary,new RegExp(`>${name}<`));
-      assert.match(summary,/>Accepted</);
-      assert.match(html,/>Skipped</);
-      if (name !== 'Proposal A') assert.doesNotMatch(summary,/>Proposal A</);
+      assert.match(html,new RegExp(`aria-label="Face 1 · ${name} · Accepted"`));
+      assert.match(html,/aria-label="Face 2 · Skipped"/);
+      if (name !== 'Proposal A') assert.doesNotMatch(html,/>Proposal A</);
       if (new_person_name) assert.match(html,/New Person · pending completion/);
       else { assert.match(html,/Existing person/); assert.doesNotMatch(html,new RegExp(`ID ${person_id}`)); }
     }
@@ -117,8 +115,7 @@ test('no proposal and different per-face resolutions retain accepted identities 
   const props=recognitionProps(state.faceDecisions);
   props.recognition={...props.recognition,...state};
   const html=render(RecognizeView,props);
-  assert.match(html,/>Resolved B</);assert.match(html,/>Resolved C</);
-  const summaries=[...html.matchAll(/class="recognition-face-summary"[^]*?<\/button>/g)].map((m)=>m[0]);
-  assert.equal(summaries.filter((summary)=>summary.includes('>Accepted<')).length,2);
+  assert.match(html,/aria-label="Face 1 · Resolved B · Accepted"/);
+  assert.match(html,/aria-label="Face 2 · Resolved C · Accepted"/);
   assert.doesNotMatch(html,/No match found/);
 });

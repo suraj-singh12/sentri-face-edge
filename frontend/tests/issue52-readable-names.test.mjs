@@ -5,14 +5,13 @@ import test from "node:test";
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 test("decision-point names stay on one line with the full name on hover", async () => {
-  const [shared, people, recognize, queue] = await Promise.all([
+  const [shared, people, picker] = await Promise.all([
     read("../src/components/Shared.jsx"),
     read("../src/views/PeopleView.jsx"),
-    read("../src/views/RecognizeView.jsx"),
-    read("../src/views/QueueView.jsx"),
+    read("../src/components/ReviewPeoplePicker.jsx"),
   ]);
   assert.match(shared, /export function PersonName[\s\S]*<Tooltip label=\{name\}[\s\S]*truncate="end"/);
-  for (const source of [people, recognize, queue]) {
+  for (const source of [people, picker]) {
     assert.doesNotMatch(source, /<Text fw=\{800\} (?:truncate|lineClamp=\{\d\})>\{person\.name\}/);
     assert.match(source, /<PersonName name=\{person\.name\}/);
   }
