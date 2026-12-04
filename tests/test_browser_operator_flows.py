@@ -505,24 +505,41 @@ def _person(page, name):
     return next(p for p in body["persons"] + body["archived_persons"] if p.get("name") == name or name in str(p))
 
 
-def test_newly_merged_card_opens_the_survivor_and_explains_the_alias(app):
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_newly_merged_card_opens_the_survivor_and_explains_the_alias(app, theme):
     store = app.server.engine.store
     alias = store.create_person("Duplicate identity")
     survivor = store.create_person("Surviving identity")
     page = app.page()
+    page.set_viewport_size({"width": 900, "height": 700})
     _sign_up(page)
+    theme_switch = page.get_by_role("button", name=f"Switch to {theme} mode")
+    if theme_switch.count():
+        theme_switch.click()
     _open_profile(page, alias.name)
     page.get_by_role("button", name="More", exact=True).click()
     page.get_by_role("menuitem", name="Merge into another person").click()
     dialog = page.get_by_role("dialog", name="Merge duplicate person")
     dialog.get_by_label("Keep this person").click()
     page.get_by_role("option", name=survivor.name, exact=False).click()
+    identities = dialog.get_by_role("group", name="Merge identities")
+    expect(identities.get_by_text(alias.name, exact=True)).to_be_visible()
+    expect(identities.get_by_text(survivor.name, exact=True)).to_be_visible()
+    expect(identities.get_by_text("Will be folded in", exact=True)).to_be_visible()
+    expect(identities.get_by_text("Will be kept", exact=True)).to_be_visible()
     dialog.get_by_role("button", name="Review merge").click()
+    for action in ["Cancel", "Merge people"]:
+        assert dialog.get_by_role("button", name=action, exact=True).evaluate("""button => {
+            const bounds = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            return bounds.top >= 0 && bounds.bottom <= innerHeight && button.contains(hit);
+        }""")
     with page.expect_response(lambda response: response.url.endswith("/api/person-merge")) as merged:
         dialog.get_by_role("button", name="Merge people").click()
     assert merged.value.status == 200
     expect(dialog).to_be_hidden()
 
+    page.get_by_role("button", name="Expand sidebar", exact=True).click()
     page.get_by_role("button", name=re.compile(r"^Archived \d")).click()
     card = page.get_by_role("button", name=f"Historical identity {alias.name}", exact=True)
     with page.expect_response(lambda response: f"/api/person?person_id={alias.person_id}" in response.url) as opened:
@@ -537,6 +554,26 @@ def test_newly_merged_card_opens_the_survivor_and_explains_the_alias(app):
     card.click()
     expect(page.get_by_text("The surviving profile is no longer available.", exact=True)).to_be_visible()
     expect(card).to_be_visible()
+
+
+@pytest.mark.parametrize("dismissal", ["cancel", "escape", "close"])
+def test_card_delete_returns_focus_to_its_more_button(app, dismissal):
+    person = app.server.engine.store.create_person("Card deletion")
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "People")
+    card = page.locator(".people-person-card").filter(has=page.get_by_role("button", name=f"Open {person.name}", exact=True))
+    more = card.get_by_role("button", name="More actions", exact=True)
+    more.press("Enter")
+    page.get_by_role("menuitem", name="Delete Person…", exact=True).click()
+    dialog = page.get_by_role("dialog", name=f"Delete {person.name}?")
+    if dismissal == "escape":
+        page.keyboard.press("Escape")
+    else:
+        dialog.get_by_role("button", name="Cancel" if dismissal == "cancel" else "Close", exact=True).click()
+    expect(dialog).to_be_hidden()
+    expect(more).to_be_focused()
+    assert _person(page, person.name)["lifecycle_status"] == "ACTIVE"
 
 
 def test_archive_restore_and_delete_keep_history(app):
@@ -571,6 +608,8 @@ def test_archive_restore_and_delete_keep_history(app):
     page.get_by_role("menuitem", name=re.compile("^Delete Person")).click()
     dialog = page.get_by_role("dialog", name="Delete Life Alpha?")
     expect(dialog.get_by_text("Life Alpha moves to Bin")).to_be_visible()
+    expect(dialog.get_by_text(re.compile("sightings stay in their Events, marked as a deleted person"))).to_be_visible()
+    expect(dialog.get_by_text(re.compile("A safety backup is made first"))).to_be_visible()
     confirm = dialog.get_by_role("button", name=re.compile("^Delete"))
     dialog.get_by_label("Type DELETE to confirm").fill("delete")
     expect(confirm).to_be_disabled()

@@ -165,6 +165,12 @@ export function PeopleView({
   const [visibleLimit, setVisibleLimit] = useState(PEOPLE_BROWSE_BATCH_SIZE);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [restoreTarget, setRestoreTarget] = useState(null);
+  const cardActionTrigger = useRef(null);
+  const restoreCardActionFocus = () => {
+    const trigger = cardActionTrigger.current;
+    cardActionTrigger.current = null;
+    if (active) (trigger?.isConnected ? trigger : browseCountRef.current)?.focus({ preventScroll: true });
+  };
   const [placeholderOpen, setPlaceholderOpen] = useState(false);
   const [placeholderBusy, setPlaceholderBusy] = useState(false);
   const [placeholderValues, setPlaceholderValues] = useState(() => newPlaceholderValues());
@@ -431,8 +437,8 @@ export function PeopleView({
                         }}
                         onCopyId={onCopyId}
                         onFavorite={toggleFavorite}
-                        onDelete={setDeleteTarget}
-                        onRestore={setRestoreTarget}
+                        onDelete={(person, trigger) => { cardActionTrigger.current = trigger; setDeleteTarget(person); }}
+                        onRestore={(person, trigger) => { cardActionTrigger.current = trigger; setRestoreTarget(person); }}
                       />
                     ) : (
                       <EmptyCard text={filter === "bin" && !selectedBinProfiles.length
@@ -493,6 +499,7 @@ export function PeopleView({
         typed="DELETE"
         actionLabel="Delete person"
         onClose={() => setDeleteTarget(null)}
+        onExitTransitionEnd={restoreCardActionFocus}
         onConfirm={async () => {
           await onDelete(deleteTarget.person_id);
           setDeleteTarget(null);
@@ -505,6 +512,7 @@ export function PeopleView({
         message={`${restoreTarget?.name || "This person"} ${RESTORE_PERSON_MESSAGE}`}
         actionLabel="Restore person"
         onClose={() => setRestoreTarget(null)}
+        onExitTransitionEnd={restoreCardActionFocus}
         onConfirm={async () => {
           await onRestore(restoreTarget.person_id, { openProfile: false });
           setRestoreTarget(null);
@@ -524,7 +532,7 @@ const BIN_EMPTY_MESSAGES = {
   EVENT_DELETED: "No profiles deleted through an Event.",
   EXPIRED: "No permanently deleted profiles.",
 };
-const DELETE_PERSON_MESSAGE = "moves to Bin and can be restored for 30 days. Photos and history are kept.";
+const DELETE_PERSON_MESSAGE = "moves to Bin and can be restored for 30 days. Photos and history are kept. Their sightings stay in their Events, marked as a deleted person. A safety backup is made first.";
 const RESTORE_PERSON_MESSAGE = "returns to People and recognition, with all photos and history.";
 
 function isBinned(person) {
@@ -826,8 +834,8 @@ function PeopleResults({ people, groupBy, viewMode, canEdit, canDestroy, now, on
             })}
             onCopyId={onCopyId}
             onFavorite={() => onFavorite(person)}
-            onDelete={() => onDelete(person)}
-            onRestore={() => onRestore(person)}
+            onDelete={(trigger) => onDelete(person, trigger)}
+            onRestore={(trigger) => onRestore(person, trigger)}
           />
         );
       })}
@@ -868,6 +876,7 @@ function PeopleResults({ people, groupBy, viewMode, canEdit, canDestroy, now, on
 }
 
 function PersonCard({ person, favorite, viewMode, canEdit, canDestroy, now, onOpen, onCopyId, onFavorite, onDelete, onRestore }) {
+  const moreActionsRef = useRef(null);
   const expired = person.recovery_status === "EXPIRED";
   const cardClass = `people-person-card${viewMode === "list" ? " people-person-card--list" : ""}${expired ? " people-person-card--expired" : ""}`;
   const lifecycleStatus = requirePersonContract(person).lifecycle_status;
@@ -938,13 +947,13 @@ function PersonCard({ person, favorite, viewMode, canEdit, canDestroy, now, onOp
         {!expired && (
           <Group justify="flex-end" wrap="nowrap" className={restoreFromBin ? "people-card-actions" : "people-card-menu"}>
             {restoreFromBin && (
-              <Button fullWidth size="compact-xs" variant="subtle" leftSection={<IconRestore size={14} />} disabled={!canDestroy} onClick={(event) => { event.stopPropagation(); onRestore(); }}>
+              <Button fullWidth size="compact-xs" variant="subtle" leftSection={<IconRestore size={14} />} disabled={!canDestroy} onClick={(event) => { event.stopPropagation(); onRestore(event.currentTarget); }}>
                 Restore
               </Button>
             )}
             <Menu withinPortal position="bottom-end">
               <Menu.Target>
-                <ActionIcon variant="subtle" onClick={(event) => event.stopPropagation()} aria-label="More actions"><IconDots size={16} /></ActionIcon>
+                <ActionIcon ref={moreActionsRef} variant="subtle" onClick={(event) => event.stopPropagation()} aria-label="More actions"><IconDots size={16} /></ActionIcon>
               </Menu.Target>
               <Menu.Dropdown onClick={(event) => event.stopPropagation()}>
                 <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => onCopyId(person.person_id)}>
@@ -953,7 +962,7 @@ function PersonCard({ person, favorite, viewMode, canEdit, canDestroy, now, onOp
                 {personAllows(person, "DELETE") && (
                   <>
                     <Menu.Divider />
-                    <Menu.Item color="red" leftSection={<IconTrash size={14} />} disabled={!canDestroy} onClick={onDelete}>
+                    <Menu.Item color="red" leftSection={<IconTrash size={14} />} disabled={!canDestroy} onClick={() => onDelete(moreActionsRef.current)}>
                       Delete Person…
                     </Menu.Item>
                   </>
@@ -1322,6 +1331,7 @@ function PeopleGalleryView({
       value: person.person_id,
       label: `${person.name} · ${person.embedding_count || 0} photos`,
     }));
+  const mergeTarget = people.find((person) => person.person_id === targetPersonId);
   const runManagement = async (action, rethrow = false) => {
     if (actionBusy) return;
     setManagementConflict(null);
@@ -1778,9 +1788,14 @@ function PeopleGalleryView({
         onClose={() => !actionBusy && setManagementDialog(null)}
         onExitTransitionEnd={restoreMoreFocus}
         title="Merge duplicate person"
+        size={560}
+        closeOnClickOutside={false}
+        closeButtonProps={{ disabled: actionBusy }}
+        classNames={{ content: "people-merge-dialog", body: "people-merge-dialog-body" }}
         centered
       >
-        <Stack>
+        <Stack className="people-merge-layout">
+          <Stack className="people-merge-review">
           {managementConflict && <Box>
             <Text size="sm" c="red" role="alert">This merge would combine contradictory Event Relations. Correct the affected Event before retrying.</Text>
             <Button mt="xs" variant="light" onClick={() => { setManagementDialog(null); onOpenEncounter?.(managementConflict); }}>Open conflicting Event</Button>
@@ -1798,6 +1813,23 @@ function PeopleGalleryView({
             onChange={(value) => { setTargetPersonId(value || ""); setMergePreview(null); setMergeError(""); setManagementConflict(null); }}
             nothingFoundMessage="No other active people"
           />
+          {mergeTarget && <>
+            <Group justify="center" align="flex-start" gap="xl" wrap="nowrap" role="group" aria-label="Merge identities" className="people-merge-identities">
+              {[{ person: payload.person, disposition: "Will be folded in" }, { person: mergeTarget, disposition: "Will be kept" }].map(({ person, disposition }) => (
+                <Stack key={person.person_id} gap={5} align="center" className="people-merge-identity">
+                  <Box className="people-merge-portrait">
+                    <SafeImage src={person.representative_image ? mediaUrl(person.representative_image) : ""} alt={person.name}
+                      h="100%" w="100%" fit="cover" radius="sm" fallback={<IconUser size={48} aria-hidden="true" />} />
+                  </Box>
+                  <Text size="sm" fw={600} ta="center">{person.name}</Text>
+                  <Text size="xs" c="dimmed" ta="center">{disposition}</Text>
+                </Stack>
+              ))}
+            </Group>
+            <Alert color="blue" icon={<IconSwitchHorizontal size={16} />}>
+              {payload.person.name}’s photos, sightings, notes and connections will appear under {mergeTarget.name}. Both records and the full history are kept.
+            </Alert>
+          </>}
           {mergeError && <Alert color="red" role="alert">{mergeError}</Alert>}
           {mergePreview && <Stack gap="xs">
             <Text size="sm" fw={600}>{plural(mergePreview.affected_item_count, "record")} affected</Text>
@@ -1805,9 +1837,11 @@ function PeopleGalleryView({
               {(conflict.field_name === "tags" ? "Labels" : conflict.field_name.replaceAll("_", " "))} · {conflict.strategy.replaceAll("_", " ").toLowerCase()}
             </Text>)}
           </Stack>}
+          </Stack>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setManagementDialog(null)} disabled={actionBusy}>Cancel</Button>
             <Button
+              color="orange"
               loading={actionBusy}
               disabled={!targetPersonId}
               leftSection={<IconSwitchHorizontal size={16} />}
