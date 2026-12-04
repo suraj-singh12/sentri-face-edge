@@ -216,7 +216,7 @@ def test_scope_uses_committed_trees_and_detects_moves(tmp_path, monkeypatch):
     path.rename(path.with_name("new_server.py"))
     commit()
     paths = scope.changed_paths(base)
-    assert set(paths) == {str(path), "src/sentriface/new_server.py"}
+    assert set(paths) == {path.as_posix(), "src/sentriface/new_server.py"}
     output = tmp_path / "output"
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
