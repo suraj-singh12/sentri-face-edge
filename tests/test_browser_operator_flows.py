@@ -713,6 +713,31 @@ def test_return_from_world_reloads_profile_before_editing(app):
     assert fresh["metadata"]["rank"] == "Coordinator"
 
 
+@pytest.mark.parametrize(("action", "historical_flag"), [("Archive", "archived"), ("Delete", "deleted")])
+def test_event_return_opens_people_library_after_profile_becomes_inactive(app, action, historical_flag):
+    page = app.page()
+    _sign_up(page)
+    _enroll_from_photo(page, app.tmp, "Historical Alpha", "Historical Event", 31)
+    _open_profile(page, "Historical Alpha")
+    page.get_by_role("tab", name=re.compile(r"^Sightings \(")).click()
+    page.get_by_role("button", name=re.compile("Historical Event")).click()
+    page.get_by_role("main", name="Events").get_by_role("button", name="Historical Alpha", exact=True).click()
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name=re.compile(f"^{action}")).click()
+    dialog = page.get_by_role("dialog", name=f"{action} Historical Alpha?")
+    if action == "Delete":
+        dialog.get_by_label("Type DELETE to confirm").fill("DELETE")
+    dialog.get_by_role("button", name=re.compile(f"^{action}")).click()
+    dialog.wait_for(state="hidden")
+    assert _person(page, "Historical Alpha")[historical_flag]
+
+    page.get_by_role("button", name="Back to Events", exact=True).click()
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    people = page.get_by_role("main", name="People")
+    expect(people.get_by_role("heading", name="All people", exact=True)).to_be_visible()
+    expect(people.get_by_role("button", name="Open Historical Alpha", exact=True)).to_have_count(0)
+
+
 @pytest.mark.parametrize("requires_choice", [False, True], ids=["automatic", "conflict"])
 def test_move_photo_only_prompts_for_unresolved_event_pairs(app, requires_choice):
     from tests.test_face_move_relations import finalize_move_event
