@@ -1067,8 +1067,10 @@ function PeopleGalleryView({
   const imageRecords = profileImageRecords(payload);
   const [imageSelection, setImageSelection] = useState(selectedImage);
   const [viewer, setViewer] = useState(null);
+  const viewerTrigger = useRef(null);
   const [activeTab, setActiveTab] = useState("overview");
   const [selectedConnectionId, setSelectedConnectionId] = useState(null);
+  const connectionTrigger = useRef(null);
   const [referenceOpen, setReferenceOpen] = useState(false);
   const [referenceAdding, setReferenceAdding] = useState(false);
   const [personEvents, setPersonEvents] = useState({ events: [], next_cursor: null });
@@ -1286,6 +1288,16 @@ function PeopleGalleryView({
     if (viewer.keys) selectPhoto(record.key);
     setViewer({ ...viewer, key: record.key });
   };
+  const openViewer = (key, keys, trigger) => {
+    viewerTrigger.current = trigger;
+    setViewer({ key, keys, original: false });
+  };
+  const closeViewer = () => {
+    setViewer(null);
+    const trigger = viewerTrigger.current;
+    viewerTrigger.current = null;
+    requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
+  };
   const selectSightingPhoto = (detail) => {
     const matchingSource = imageRecords.filter(item => [item.path, item.thumbPath].includes(detail.image_path));
     const record = detail.embedding_id
@@ -1294,6 +1306,16 @@ function PeopleGalleryView({
     if (record) selectPhoto(record.key);
   };
   const changeTab = value => setActiveTab(value || "overview");
+  const openConnection = (id, trigger) => {
+    connectionTrigger.current = trigger;
+    setSelectedConnectionId(id);
+  };
+  const closeConnection = () => {
+    setSelectedConnectionId(null);
+    const trigger = connectionTrigger.current;
+    connectionTrigger.current = null;
+    requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
+  };
   const targetOptions = people
     .filter((person) => person.person_id !== payload.person.person_id && personAllows(person, "OPEN"))
     .map((person) => ({
@@ -1464,8 +1486,8 @@ function PeopleGalleryView({
             people={people}
             relationships={relationships}
             onOpenGraph={onOpenGraph}
-            onOpenConnection={setSelectedConnectionId}
-            onPhoto={key => setViewer({ key, original: false })}
+            onOpenConnection={openConnection}
+            onPhoto={(key, trigger) => openViewer(key, null, trigger)}
             onAllPhotos={() => changeTab("photos")}
             onOpenEncounter={onOpenEncounter}
             imageRecords={imageRecords}
@@ -1477,7 +1499,7 @@ function PeopleGalleryView({
         </Tabs.Panel>
         <Tabs.Panel value="photos" keepMounted>
           <PeopleProfilePhotos
-            onOpenViewer={(key, keys) => setViewer({ key, keys, original: false })}
+            onOpenViewer={openViewer}
             payload={payload}
             canEdit={canEdit}
             canDestroy={canDestroy}
@@ -1547,7 +1569,8 @@ function PeopleGalleryView({
           <PeopleProfileAssociations
             active={active && ["overview", "associations"].includes(activeTab)}
             selectedId={selectedConnectionId}
-            onSelect={setSelectedConnectionId}
+            onSelect={openConnection}
+            onClose={closeConnection}
             person={payload.person}
             people={people}
             canEdit={canEdit && !archived}
@@ -1576,7 +1599,7 @@ function PeopleGalleryView({
         onToggleOriginal={() => setViewer({ ...viewer, original: !viewer.original })}
         onNavigate={navigateViewer}
         onOpenEncounter={onOpenEncounter}
-        onClose={() => setViewer(null)}
+        onClose={closeViewer}
       />
 
       <Drawer opened={active && editOpen} onClose={() => setEditOpen(false)} position="right" size={380} title="Edit Person" className="people-edit-drawer">
@@ -1946,7 +1969,7 @@ function PeopleProfileOverview({ person, people, note, canEditNotes, onEditNotes
     <Stack gap="lg">
       <section>
         <Group justify="space-between" mb="xs"><Text fw={600} size="sm">Closest connections</Text><Button size="compact-xs" variant="subtle" aria-label="Open Person Graph" onClick={() => onOpenGraph(person.person_id)}>Open graph</Button></Group>
-        <Paper withBorder radius="md" className="people-overview-rows">{relationships.length ? relationships.slice(0, 5).map(relationship => <button type="button" className="people-overview-row people-connection-row" key={relationship.relationship_id} onClick={() => onOpenConnection(relationship.relationship_id)}>
+        <Paper withBorder radius="md" className="people-overview-rows">{relationships.length ? relationships.slice(0, 5).map(relationship => <button type="button" className="people-overview-row people-connection-row" key={relationship.relationship_id} onClick={(event) => onOpenConnection(relationship.relationship_id, event.currentTarget)}>
           <AssociationIdentity person={relationship.person} relationship={connectionEvidenceLabel(relationship)} />
           <ConnectionWeight count={relationship.evidence_count} />
           <IconChevronRight size={14} aria-hidden="true" />
@@ -1954,7 +1977,7 @@ function PeopleProfileOverview({ person, people, note, canEditNotes, onEditNotes
       </section>
       {!!imageRecords.length && <section>
         <Group justify="space-between" mb="xs"><Text fw={600} size="sm">Photos</Text><Button size="compact-xs" variant="subtle" onClick={onAllPhotos}>See all {imageRecords.length}</Button></Group>
-        <div className="people-overview-photos">{imageRecords.slice(0, 4).map(record => <button type="button" key={record.key} aria-label="Open photo" onClick={() => onPhoto(record.key)}><SafeImage src={mediaUrl(record.thumbPath)} alt={person.name} fit="cover" /></button>)}</div>
+        <div className="people-overview-photos">{imageRecords.slice(0, 4).map(record => <button type="button" key={record.key} aria-label="Open photo" onClick={(event) => onPhoto(record.key, event.currentTarget)}><SafeImage src={mediaUrl(record.thumbPath)} alt={person.name} fit="cover" /></button>)}</div>
       </section>}
     </Stack>
   </div>;
@@ -1992,7 +2015,7 @@ function PeopleProfilePhotos({
     return sort === "oldest" ? first.date.localeCompare(second.date) : second.date.localeCompare(first.date);
   });
   const selectedIndex = visibleRecords.findIndex(record => record.key === selectedRecord?.key);
-  const openFullSize = key => onOpenViewer(key, visibleRecords.map(record => record.key));
+  const openFullSize = (key, trigger) => onOpenViewer(key, visibleRecords.map(record => record.key), trigger);
   // The selection belongs to the displayed record. Filters can hide it without transferring actions to another face.
   const detail = visibleRecords[selectedIndex]?.detail || {};
   const event = selectedRecord?.event;
@@ -2040,7 +2063,7 @@ function PeopleProfilePhotos({
     </Group>
     <div className="people-photo-layout">
       <div className="people-photo-grid" data-layout={layout}>
-        {visibleRecords.map((record, index) => <button type="button" key={record.key} className="people-photo-tile" aria-label={`Inspect photo ${index + 1}`} aria-description={record.label} aria-pressed={selectedRecord?.key === record.key} onClick={() => onImage(record.key)} onDoubleClick={() => openFullSize(record.key)}>
+        {visibleRecords.map((record, index) => <button type="button" key={record.key} className="people-photo-tile" aria-label={`Inspect photo ${index + 1}`} aria-description={record.label} aria-pressed={selectedRecord?.key === record.key} onClick={() => onImage(record.key)} onDoubleClick={(event) => openFullSize(record.key, event.currentTarget)}>
           <SafeImage src={mediaUrl(record.thumbPath)} alt={payload.person.name} fit="cover" h={138} />
           {record.sampleMedia && record.embeddingId === representativeEmbeddingId
             ? <Badge size="xs" className="people-photo-tile-badge" data-profile-photo>Profile photo</Badge>
@@ -2053,7 +2076,7 @@ function PeopleProfilePhotos({
         {!visibleRecords.length && <EmptyCard text={records.length ? "No matching photos." : "No photographs on file."} />}
       </div>
       {selectedIndex >= 0 && <Paper component="aside" aria-label="Photo details" tabIndex={-1} ref={photoDetailsRef} withBorder radius="md" p="sm" className="people-photo-inspector">
-        <button type="button" className="people-photo-preview" onClick={() => openFullSize(selectedRecord.key)} aria-label="Open selected photo full size">
+        <button type="button" className="people-photo-preview" onClick={(event) => openFullSize(selectedRecord.key, event.currentTarget)} aria-label="Open selected photo full size">
           <SafeImage src={mediaUrl(selectedRecord.thumbPath)} alt={payload.person.name} h={190} fit="cover" fallback={<Text size="sm">Photo unavailable. Refresh or restore the source from a safety copy.</Text>} />
         </button>
         <div className="people-photo-inspector-content">
@@ -2071,7 +2094,7 @@ function PeopleProfilePhotos({
         {!selectedRecord.embeddingId && <Text size="xs" c="dimmed" mt="xs">This retained source has no unambiguous face sample to manage here.</Text>}
         <Stack gap={6} mt="sm">
           <Group grow gap={6}><Button size="compact-xs" variant="default" disabled={visibleRecords.length < 2} onClick={() => navigate(-1)}>Previous photo</Button><Button size="compact-xs" variant="default" disabled={visibleRecords.length < 2} onClick={() => navigate(1)}>Next photo</Button></Group>
-          <Button size="compact-xs" variant="default" onClick={() => openFullSize(selectedRecord.key)}>Open full size</Button>
+          <Button size="compact-xs" variant="default" onClick={(event) => openFullSize(selectedRecord.key, event.currentTarget)}>Open full size</Button>
           {!!eventId && <Button size="compact-xs" variant="default" onClick={() => onOpenEncounter?.(eventId)}>Open Event</Button>}
           {canSetRepresentative && <Button size="compact-xs" variant="default" disabled={!canEdit || selectedRecord.embeddingId === representativeEmbeddingId} onClick={onSetRepresentative}>{selectedRecord.embeddingId === representativeEmbeddingId ? "Current profile photo" : "Set as profile photo"}</Button>}
           {canManageFace && <>
@@ -2105,7 +2128,7 @@ function PeoplePhotoViewer({ opened, personName, records, selectedKey, showOrigi
     onNavigate(next);
   };
   return (
-    <Modal.Root opened={opened} onClose={onClose} fullScreen transitionProps={{ transition: "fade" }}
+    <Modal.Root opened={opened} onClose={onClose} returnFocus={false} fullScreen transitionProps={{ transition: "fade" }}
       classNames={{ content: "people-photo-viewer" }} onKeyDown={event => {
         if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
         event.preventDefault();
@@ -2138,7 +2161,7 @@ function PeoplePhotoViewer({ opened, personName, records, selectedKey, showOrigi
     </Modal.Root>
   );
 }
-function PeopleProfileAssociations({ active, selectedId, onSelect, person, people = [], canEdit, associations, evidenceRelationships = [], sightings, profileNote, onOpen, onOpenEncounter, onOpenGraph, onCreate, onRetire }) {
+function PeopleProfileAssociations({ active, selectedId, onSelect, onClose, person, people = [], canEdit, associations, evidenceRelationships = [], sightings, profileNote, onOpen, onOpenEncounter, onOpenGraph, onCreate, onRetire }) {
   const [adding, setAdding] = useState(false);
   const [target, setTarget] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -2184,7 +2207,7 @@ function PeopleProfileAssociations({ active, selectedId, onSelect, person, peopl
             component="button"
             type="button"
             className="people-overview-row people-connection-row"
-            onClick={() => { setError(""); onSelect(association.relationship_id); }}
+            onClick={(event) => { setError(""); onSelect(association.relationship_id, event.currentTarget); }}
           >
             <AssociationIdentity person={association.person} relationship={connectionEvidenceLabel(association)} />
             <ConnectionWeight count={association.evidence_count} />
@@ -2192,10 +2215,9 @@ function PeopleProfileAssociations({ active, selectedId, onSelect, person, peopl
           </Box>)}
         </Paper> : <EmptyCard text="No person associations recorded yet." />}
       </Box>
-      <Modal opened={active && Boolean(selected)} onClose={() => {
-        if (busy) return;
+      <Modal opened={active && Boolean(selected)} returnFocus={false} closeButtonProps={{ "aria-label": "Close", "data-autofocus": true }} onClose={() => {
         setError("");
-        onSelect(null);
+        onClose();
       }} title="Why are they connected?" centered>
         {selected && <Stack>
           <Group justify="space-between">

@@ -858,6 +858,16 @@ def test_overview_opens_the_exact_photo_without_leaving_the_tab(app):
     expect(overview).to_be_visible()
     expect(source).to_be_focused()
 
+    page.get_by_role("tab", name=re.compile(r"^Photos \(")).click()
+    page.get_by_role("button", name="Inspect photo 1", exact=True).click()
+    inspector = page.get_by_role("button", name="Open selected photo full size")
+    inspector.press("Enter")
+    expect(viewer.get_by_role("button", name="Close viewer")).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    expect(inspector).to_be_focused()
+
 
 def test_people_last_seen_cutoff_uses_utc_in_a_non_utc_browser(app):
     from tests.test_face_move_relations import finalize_move_event
@@ -906,6 +916,50 @@ def test_people_show_more_keeps_the_initial_group_open(app):
     expect(page.get_by_role("button", name=re.compile(r"^Canada"))).to_have_attribute("aria-expanded", "false")
     expect(group).to_have_attribute("aria-expanded", "true")
     expect(page.get_by_role("button", name="Open Alpha 00", exact=True)).to_be_visible()
+
+
+def test_connection_evidence_dialog_can_be_dismissed_after_event_return(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    person = store.create_person("Evidence Alpha")
+    other = store.create_person("Evidence Beta")
+    finalize_move_event(
+        store, app.tmp, app.server.config.embedding_dim,
+        {"A": person.person_id, "B": other.person_id}, ["A", "B"], {"AB": "INCLUDE"},
+        name="Shared Evidence Event",
+    )
+    page = app.page()
+    _sign_up(page)
+    _open_profile(page, person.name)
+    page.get_by_role("tab", name=re.compile(r"^Connections \(")).click()
+    page.get_by_role("button", name="Link to another person…").click()
+    add = page.get_by_role("dialog", name="Link to another person")
+    add.get_by_label("Person", exact=True).click()
+    page.get_by_role("option", name=other.name, exact=True).click()
+    add.get_by_role("button", name="Add Association").click()
+    expect(add).to_be_hidden()
+    row = page.get_by_role("button", name=re.compile(other.name))
+    dialog = page.get_by_role("dialog", name="Why are they connected?")
+    row.press("Enter")
+    dialog.get_by_role("button", name="Remove manual association").click()
+    expect(dialog.get_by_role("button", name="Remove manual association")).to_be_hidden()
+    for dismiss in ("Escape", "Close"):
+        dialog.get_by_role("button", name="Open Event").click()
+        expect(dialog).to_be_hidden()
+        expect(page.get_by_role("main", name="Events")).to_be_visible()
+        page.get_by_role("button", name="Back to People", exact=True).click()
+        expect(dialog).to_be_visible()
+        close = dialog.get_by_role("button", name="Close", exact=True)
+        expect(close).to_be_focused()
+        if dismiss == "Escape":
+            page.keyboard.press("Escape")
+        else:
+            close.click()
+        expect(dialog).to_be_hidden()
+        expect(row).to_be_focused()
+        if dismiss == "Escape":
+            row.press("Enter")
 
 
 def test_event_return_skips_unavailable_profiles_in_the_people_trail(app):
