@@ -18,6 +18,35 @@ PASSWORD = "correct horse battery staple"
 
 
 class AuthenticationApiTest(unittest.TestCase):
+    def test_person_notes_save_preserves_an_archived_graph_neighbor(self) -> None:
+        with self._running_server() as server:
+            server.auth.signup_initial("owner", "Owner", PASSWORD)
+            cookie = self._login_cookie(server, "owner", PASSWORD)
+            store = server.engine.store
+            person = store.create_person("Profile owner")
+            archived = store.create_person("Historical contact")
+            active = store.create_person("Current contact")
+            old_note = "Met @Historical contact"
+            store.update_person_notes(
+                person.person_id, old_note, "", "Owner", str(uuid4()), [archived.person_id],
+            )
+            store.archive_person(archived.person_id, str(uuid4()))
+            new_note = old_note + " and @Current contact"
+            status, response, _ = self._request(server, "POST", "/api/person-notes", {
+                "person_id": person.person_id,
+                "notes": new_note,
+                "expected_previous_notes": old_note,
+                "mentioned_person_ids": [archived.person_id, active.person_id],
+                "operation_id": str(uuid4()),
+            }, cookie=cookie)
+            self.assertEqual(status, 200, response)
+            self.assertEqual(response["notes"], new_note)
+            self.assertEqual(
+                {item["person"]["person_id"]: item["person"]["lifecycle_status"]
+                 for item in response["associations"]},
+                {archived.person_id: "ARCHIVED", active.person_id: "ACTIVE"},
+            )
+
     def test_person_profile_defaults_to_effective_view_for_every_entry_point(self) -> None:
         with self._running_server() as server:
             server.auth.signup_initial("owner", "Owner", PASSWORD)

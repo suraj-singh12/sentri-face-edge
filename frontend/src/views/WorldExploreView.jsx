@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Avatar, Badge, Box, Button, Checkbox, Group, Loader, Modal, NumberInput, Paper, Popover, SegmentedControl, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
 import { IconChevronDown } from "@tabler/icons-react";
+import { WorldProfileEntry } from "../components/WorldProfileEntry.jsx";
 import { useWorldExplore } from "../hooks/useWorldExplore.js";
 import { formatEventDate } from "../utils.js";
 import { EXPLORE_DEFAULT_FILTERS, relationshipVisibilityMessages, validateExploreCriteria } from "../utils/world.js";
@@ -55,6 +56,7 @@ export function WorldExploreView(props) {
   const proofProps = {};
   for (const [prop, action] of Object.entries({ onRefresh: "refreshWorld", onApplyScope: "applyWorldScope", onCollection: "selectWorldCollection", onNextPage: "nextWorldPage", onFirstPage: "firstWorldPage", onOpenCluster: "openWorldCluster", onCloseCluster: "closeWorldCluster", onRefreshCluster: "refreshWorldCluster", onClusterCollection: "selectWorldClusterCollection", onNextClusterPage: "nextWorldClusterPage", onOpenPerson: "openWorldPerson", onClosePerson: "closeWorldPerson", onRefreshPerson: "refreshWorldPerson", onPersonCollection: "selectWorldPersonCollection", onNextPersonPage: "nextWorldPersonPage", onOpenEvent: "openWorldEvent", onCloseEvent: "closeWorldEvent", onRefreshEvent: "refreshWorldEvent", onEventCollection: "selectWorldEventCollection", onNextEventPage: "nextWorldEventPage", onOpenEvidence: "openWorldEvidence", onCloseEvidence: "closeWorldEvidence", onRefreshEvidence: "refreshWorldEvidence", onEvidenceCollection: "selectWorldEvidenceCollection", onNextEvidencePage: "nextWorldEvidencePage", onValidateMediaOrigin: "validateWorldMediaOrigin" })) proofProps[prop] = run(controller.actions[action]);
   return <Box className="world-explore">
+    <WorldProfileEntry request={props.focusRequest} active={props.active} scope={scope} apiGet={model.get} onResolved={async person => { setTab("canvas"); await model.focus(person); }} />
     <Paper withBorder p="xs" radius="md" className="explore-toolbar"><Group gap="sm" align="end">
       <NumberInput size="xs" label="Min. evidence strength" aria-label="Minimum evidence strength" min={1} allowDecimal={false} value={draft.min_relationship_strength} onChange={(value) => setDraft({ ...draft, min_relationship_strength: value })} w={180} />
       <ExploreEvidenceControl value={draft.evidence_type} onChange={(evidence_type) => setDraft({ ...draft, evidence_type })} />
@@ -72,9 +74,9 @@ export function WorldExploreView(props) {
         <Group justify="space-between"><Text size="xs" c="dimmed">{page ? `${page.returned_count} of ${page.total_count}` : ""}</Text><Button size="compact-xs" variant="default" disabled={!page?.next_cursor || discovery.loading || scope.loading} onClick={run(clusters ? controller.actions.nextWorldPage : () => model.discover(page.next_cursor))}>Next</Button></Group>
       </Paper>
       <Paper withBorder radius="md" className="explore-graph-panel"><Group justify="space-between" p="xs"><Text size="sm" fw={600}>Canvas</Text><Button size="compact-xs" variant="subtle" onClick={model.resetCanvas}>Reset canvas</Button></Group><WorldExploreCanvas graph={graph} selected={selected} onSelect={inspect} weaker={weaker} /><Group p="xs" gap="xs">{graph.cluster && <Button variant="subtle" size="compact-xs" onClick={() => inspect({ type: "cluster", value: graph.cluster })}>{graph.cluster.member_count} cluster members</Button>}{["MEMBERS", "RELATIONSHIPS"].map((name) => graph.pages?.[name]?.has_more && <Button key={name} size="compact-xs" variant="default" disabled={model.loading} onClick={run(() => model.nextGraphPage(name))}>Next {name.toLowerCase()} page</Button>)}<Text size="xs" c="dimmed">{graph.pages && "Bounded pages; edges require both endpoints on the displayed member page."}</Text></Group></Paper>
-      <WorldExploreInspector selected={selected} people={graph.people} onFocus={run(() => model.focus(selected.value))} onProof={run(showProof)} onSource={run(openSource)} />
+      <WorldExploreInspector onOpenProfile={props.onOpenProfile} selected={selected} people={graph.people} onFocus={run(() => model.focus(selected.value))} onProof={run(showProof)} onSource={run(openSource)} />
     </Box>
-    <Modal opened={proof} onClose={() => { if (document.querySelector(".world-media-modal")) return; setProof(false); controller.actions.closeWorldProof(); }} title="World supporting proof" size="90%" className="explore-proof" centered><Box h="100%">{relationshipProof && selected?.type === "relationship" && scope.data ? <WorldRelationshipProof relationship={selected.value} binding={proofBinding} apiGet={model.get} onStale={controller.actions.refreshWorld} validateMedia={() => controller.actions.validateWorldRevision(proofBinding.revision)} onOpenSource={openSource} /> : hasProofHierarchy ? <WorldView state={scope} {...proofProps} /> : null}</Box></Modal>
+    <Modal opened={props.active && proof} onClose={() => { if (document.querySelector(".world-media-modal")) return; setProof(false); controller.actions.closeWorldProof(); }} title="World supporting proof" size="90%" className="explore-proof" centered><Box h="100%">{relationshipProof && selected?.type === "relationship" && scope.data ? <WorldRelationshipProof relationship={selected.value} binding={proofBinding} apiGet={model.get} onStale={controller.actions.refreshWorld} validateMedia={() => controller.actions.validateWorldRevision(proofBinding.revision)} onOpenSource={openSource} /> : hasProofHierarchy ? <WorldView state={scope} onOpenProfile={props.onOpenProfile} {...proofProps} /> : null}</Box></Modal>
   </Box>;
 }
 
@@ -105,7 +107,7 @@ export function ExploreDiscoveryControls({ collection, onCollection, period, onP
 const countAvailable = (value) => Number.isSafeInteger(value) && value >= 0;
 const humanize = (value) => String(value || "").replaceAll("_", " ").toLowerCase();
 
-export function WorldExploreInspector({ selected, people = [], onFocus, onProof, onSource }) {
+export function WorldExploreInspector({ onOpenProfile, selected, people = [], onFocus, onProof, onSource }) {
   const bodyRef = useRef(null);
   useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; }, [selected?.type, selected?.value]);
   const value = selected?.value;
@@ -137,7 +139,7 @@ export function WorldExploreInspector({ selected, people = [], onFocus, onProof,
       {selected.discovery?.locations?.length > 0 && <InspectorSection title="Recorded locations"><Group gap={4}>{selected.discovery.locations.map((place) => <Badge key={place} size="xs" variant="outline">{place}</Badge>)}</Group></InspectorSection>}
       {selected.discovery?.supporting_encounters?.length > 0 && <InspectorSection title="Source Events"><Stack gap={4}>{selected.discovery.supporting_encounters.map((event) => <Button key={event.event_id} variant="subtle" size="compact-xs" className="explore-inspector-source" onClick={() => onSource(event.event_id)}>{formatEventDate(event.event_time ? event.event_time.date : event.occurred_at)} · {event.location || "Location unknown"}</Button>)}</Stack></InspectorSection>}
     </Stack>}</Box>
-    {selected && <Stack gap={6} className="explore-inspector-actions" data-person={person}>{person && <Button variant="default" size="xs" disabled={!value.allowed_actions?.includes("OPEN")} onClick={onFocus}>Focus Person</Button>}<Button size="sm" onClick={onProof}>Inspect supporting proof</Button></Stack>}
+    {selected && <Stack gap={6} className="explore-inspector-actions" data-person={person}>{person && <><Button variant="default" size="xs" disabled={!value.allowed_actions?.includes("OPEN")} onClick={onFocus}>Focus Person</Button>{value.allowed_actions?.includes("OPEN") && onOpenProfile && <Button variant="default" size="xs" onClick={() => onOpenProfile(value.canonical_person_id)}>Open profile</Button>}</>}<Button size="sm" onClick={onProof}>Inspect supporting proof</Button></Stack>}
   </Paper>;
 }
 

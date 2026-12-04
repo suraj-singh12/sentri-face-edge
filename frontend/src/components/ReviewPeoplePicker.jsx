@@ -6,7 +6,7 @@ import { Portrait } from "./ReviewFaces.jsx";
 import { browsePeopleCandidates, inspectionPeople, PROFILE_BROWSE_MODES } from "../utils/profileBrowse.js";
 import { matchDisplay, mediaUrl } from "../utils.js";
 
-export function ReviewPeoplePicker({ inspection = false, suggestions = [], face, people, allPeople, mode, onMode,
+export function ReviewPeoplePicker({ active = true, inspection = false, suggestions = [], face, people, allPeople, mode, onMode,
   loading, query, onQuery, onClose, onNewPerson, onSelect, loadProfile, onOpenProfile }) {
   const [detail, setDetail] = useState(null);
   const [photo, setPhoto] = useState(0);
@@ -37,7 +37,7 @@ export function ReviewPeoplePicker({ inspection = false, suggestions = [], face,
   const close = () => { back(); onClose(); };
   const choice = person => { back(); onSelect(person); };
   const gallery = detail?.photos || [];
-  return <Modal opened classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }} onClose={detail ? back : close} title={detail ? detail.person.name : "Browse People"} size={860} centered>
+  return <Modal opened={active} classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }} onClose={detail ? back : close} title={detail ? detail.person.name : "Browse People"} size={860} centered>
     {detail ? <>
       <Text size="sm" c="dimmed" mb="md">Compare the face with this profile.</Text>
       <div className="review-profile-inspect">

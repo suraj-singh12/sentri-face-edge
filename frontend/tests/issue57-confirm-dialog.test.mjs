@@ -29,7 +29,7 @@ test("backup deletion uses the shared dialog instead of a browser prompt", async
 test("queue discard and Cancel Attach Media confirm first and let failures reach the dialog", async () => {
   const [queue, app] = await Promise.all([read("../src/views/QueueView.jsx"), read("../src/SentriFaceApp.jsx")]);
   assert.match(queue, /onClick=\{\(\) => setAttachmentToClose\(attachment\)\}/);
-  assert.match(queue, /opened=\{Boolean\(attachmentToClose\)\}[\s\S]*await onCancelAttachment\(attachmentToClose\)/);
+  assert.match(queue, /opened=\{active && Boolean\(attachmentToClose\)\}[\s\S]*await onCancelAttachment\(attachmentToClose\)/);
   assert.match(queue, /actionLabel=\{dismissingAttachment \? "Dismiss draft" : "Cancel attachment"\}/);
   assert.match(queue, /cancelLabel="Keep draft"/);
   assert.match(app, /onCancelAttachment=\{actions\.cancelQueueAttachment\}/);

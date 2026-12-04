@@ -38,6 +38,7 @@ def test_event_face_erase_keeps_stub_and_event_photo(store):
         conn.execute('UPDATE embeddings SET crop_path=? WHERE embedding_id=?', (str(image.parent / 'crop.jpg'), eid))
     store.delete_embedding(eid, op())
     revision = store.get_encounter_read(observation_id)['revision']
+    assert store.get_encounter_read(observation_id)['removed_face_count'] == 0
     operation_id = op()
     result = store.permanently_delete_embedding(eid, operation_id)
     assert result['stub_retained'] is True
@@ -49,6 +50,7 @@ def test_event_face_erase_keeps_stub_and_event_photo(store):
     assert str(image) in store.list_all_file_references()
     assert str(image.parent / 'crop.jpg') not in store.list_all_file_references()
     assert store.get_encounter_read(observation_id)['revision'] == revision
+    assert store.get_encounter_read(observation_id)['removed_face_count'] == 1
     assert store.list_deleted_embeddings() == []
     assert eid not in {e.embedding_id for e in store.list_embeddings()}
     with pytest.raises(KeyError, match="can't be restored"):

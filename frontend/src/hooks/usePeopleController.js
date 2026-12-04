@@ -28,6 +28,8 @@ export function usePeopleController({
   onWorldMutation,
 }) {
   const [peopleGallery, setPeopleGallery] = useState(null);
+  const [peopleProfileHistory, setPeopleProfileHistory] = useState([]);
+  const profileRequestRef = useRef(0);
   const galleryRef = useRef(peopleGallery);
   galleryRef.current = peopleGallery;
   const [peopleGalleryImage, setPeopleGalleryImage] = useState(null);
@@ -56,14 +58,26 @@ export function usePeopleController({
 
   const peopleOpen = async (personId, options = {}) => {
     if (!personId) return;
-    setPeopleGallery(await loadPerson(personId, Boolean(options.archived)));
+    const generation = ++profileRequestRef.current;
+    const profile = await loadPerson(personId, Boolean(options.archived));
+    if (generation !== profileRequestRef.current || options.isCurrent?.() === false) return false;
+    if (options.keepHistory === false) {
+      setPeopleProfileHistory([]);
+    } else if (peopleGallery && peopleGallery.person.person_id !== profile.person.person_id) {
+      setPeopleProfileHistory(current => {
+        const existing = current.findIndex(item => item.person.person_id === profile.person.person_id);
+        return existing >= 0 ? current.slice(0, existing) : [...current, peopleGallery];
+      });
+    }
+    setPeopleGallery(profile);
     setPeopleGalleryImage(null);
+    return profile;
   };
 
   const refreshPeopleProfile = async (personId) => {
-    const payload = await loadPerson(personId);
+    const archived = galleryRef.current?.person?.lifecycle_status === "ARCHIVED";
+    const payload = await loadPerson(personId, archived);
     setPeopleGallery((current) => current?.person?.person_id === personId ? payload : current);
-    setPeopleGalleryImage(null);
     return payload;
   };
 
@@ -346,17 +360,19 @@ export function usePeopleController({
     return result;
   };
 
-  const mergePeople = async (sourcePersonId, targetPersonId) => {
-    const preview = await apiPost("/api/person-merge-preview", {
+  const previewMergePeople = (sourcePersonId, targetPersonId) =>
+    apiPost("/api/person-merge-preview", {
       source_person_id: sourcePersonId,
       target_person_id: targetPersonId,
-    });
+    }, { silent: true });
+
+  const mergePeople = async (sourcePersonId, targetPersonId, preview) => {
     const result = await apiPost("/api/person-merge", {
       source_person_id: sourcePersonId,
       target_person_id: targetPersonId,
       operation_id: operationId(),
       conflict_resolutions: preview.proposed_conflict_resolutions,
-    });
+    }, { silent: true });
     await invalidatePersonGraph(result);
     setPeopleGallery(null);
     setPeopleGalleryImage(null);
@@ -434,13 +450,18 @@ export function usePeopleController({
     return result;
   };
 
-  const peopleBack = () => {
+  const peopleBack = ({ clear = false } = {}) => {
+    ++profileRequestRef.current;
+    const previous = clear ? null : peopleProfileHistory.at(-1);
+    setPeopleProfileHistory(current => clear ? [] : current.slice(0, -1));
+    setPeopleGallery(previous || null);
     setPeopleGalleryImage(null);
-    setPeopleGallery(null);
+    if (previous) refreshPeopleProfile(previous.person.person_id).catch(() => {});
+    return Boolean(previous);
   };
 
   return {
-    state: { peopleGallery, peopleGalleryImage, personGraph },
+    state: { peopleGallery, peopleGalleryImage, peopleProfileHistory, personGraph },
     actions: {
       referencePrepare: async (personId, file) => {
         const upload = await uploadFile(file);
@@ -478,6 +499,12 @@ export function usePeopleController({
       invalidatePersonGraph,
       createIdentifiedPerson,
       setPeopleGalleryImage,
+      restorePeopleContext: context => {
+        ++profileRequestRef.current;
+        setPeopleGallery(context.gallery);
+        setPeopleProfileHistory(context.history);
+        setPeopleGalleryImage(context.image);
+      },
       peopleBack,
       savePeopleProfile,
       createManualAssociation: async (firstPersonId, secondPersonId, operationId) => {
@@ -500,6 +527,7 @@ export function usePeopleController({
       archivePerson,
       restorePerson,
       permanentlyDeletePerson,
+      previewMergePeople,
       mergePeople,
       previewPersonPhotoMove,
       movePersonPhoto,

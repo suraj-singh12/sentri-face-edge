@@ -50,7 +50,7 @@ test("weak queue matches use a human-controlled People picker", () => {
 
 test("batch preparation shows live progress and a cancellable focused dialog", () => {
   const preparation = fs.readFileSync(new URL("../src/components/PhotoPreparation.jsx", import.meta.url), "utf8");
-  assert.match(queue, /<Modal opened=\{processing\} title="Preparing photos"/);
+  assert.match(queue, /<Modal opened=\{active && processing\} title="Preparing photos"/);
   assert.match(queue, /<PhotoPreparation progress=\{queueProgress\} onCancel=\{onCancelProcessing\}/);
   assert.match(preparation, /<progress [^>]*aria-label="Preparing photos"/);
   assert.match(preparation, /role="status"/);

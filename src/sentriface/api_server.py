@@ -2568,7 +2568,13 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     source=parsed.path,
                 )
                 associations = self.server.engine.get_person_graph_neighbors(person.person_id)
-                person_summaries = {item.person.person_id: item for item in self.server.engine.list_persons()}
+                person_summaries = {
+                    item.person.person_id: item
+                    for item in [
+                        *self.server.engine.list_persons(),
+                        *self.server.engine.list_persons(archived=True),
+                    ]
+                }
                 self.server.log_event("person-notes-update", person_id=person.person_id, changed=changed)
                 self._json({
                     "updated": changed,

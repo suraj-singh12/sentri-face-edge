@@ -5,7 +5,7 @@ import { mediaUrl, plural } from "../utils.js";
 import { PhotoPreparation } from "./PhotoPreparation.jsx";
 import { ConfirmDialog } from "./ConfirmDialog.jsx";
 
-export function AttachMediaButton({ detail, disabled, onError, onPrepare, onReview, onCancelDraft, onCancelProcessing, progress }) {
+export function AttachMediaButton({ active = true, detail, disabled, onError, onPrepare, onReview, onCancelDraft, onCancelProcessing, progress }) {
   const [opened, setOpened] = useState(false);
   const [jobId, setJobId] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -60,7 +60,7 @@ export function AttachMediaButton({ detail, disabled, onError, onPrepare, onRevi
   else if (preview) title = usable.length ? plural(preview.media.length, "photo") + " chosen" : "No new photos to add";
   return <>
     <Button disabled={disabled} onClick={() => { onError(""); setOpened(true); }}>Attach Media</Button>
-    <Modal opened={opened && !confirmCancel} centered size={560} title={title} onClose={dismiss}
+    <Modal opened={active && opened && !confirmCancel} centered size={560} title={title} onClose={dismiss}
       classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }} closeOnClickOutside={false} closeOnEscape={!jobId && !working}
       closeButtonProps={{ disabled: Boolean(jobId || working) }}>
       <Stack gap="md">
@@ -82,7 +82,7 @@ export function AttachMediaButton({ detail, disabled, onError, onPrepare, onRevi
           {!!usable.length && <Text size="sm" c="dimmed">Review the new faces and their relationships. The photos are added when you finish.</Text>}
           <Group justify="flex-end">
             <Button variant="default" disabled={working} onClick={dismiss}>Cancel</Button>
-            {usable.length ? <Button disabled={working} onClick={() => act(() => onReview(preview.session_id))}>Review faces</Button>
+            {usable.length ? <Button disabled={working} onClick={() => act(async () => { await onReview(preview.session_id); close(); })}>Review faces</Button>
               : <Button disabled={working} onClick={() => act(async () => { await onCancelDraft(preview); setPreview(null); })}>Choose different photos…</Button>}
           </Group>
         </> : <>
@@ -94,7 +94,7 @@ export function AttachMediaButton({ detail, disabled, onError, onPrepare, onRevi
         {error && <Alert color="red" role="alert">{error}</Alert>}
       </Stack>
     </Modal>
-    <ConfirmDialog opened={confirmCancel} title={"Cancel attaching " + plural(usable.length, "photo") + "?"}
+    <ConfirmDialog opened={active && confirmCancel} title={"Cancel attaching " + plural(usable.length, "photo") + "?"}
       message="The pending photos will be removed from this draft. The saved Event stays as it is."
       actionLabel="Cancel attachment" cancelLabel="Keep going" onConfirm={cancelDraft} onClose={() => setConfirmCancel(false)} />
   </>;

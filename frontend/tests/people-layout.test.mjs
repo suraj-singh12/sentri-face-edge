@@ -4,11 +4,11 @@ import test from "node:test";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-test("people grid preserves the existing compact visual layout", async () => {
-  const [view, css] = await Promise.all([read("../src/views/PeopleView.jsx"), read("../src/sentriface-interface.css")]);
+test("people grid uses the r4 card widths and portrait aspect ratio", async () => {
+  const [view, css] = await Promise.all([read("../src/views/PeopleView.jsx"), read("../src/people.css")]);
   assert.match(view, /<Card withBorder radius="md" p="xs" className=\{cardClass\}>/);
-  assert.match(css, /\.people-card-grid\s*\{[^}]*minmax\(265px, 1fr\)/s);
-  assert.match(css, /\.image-frame--peopleCard\s*\{[^}]*height: 76px;/s);
+  assert.match(css, /\.people-card-grid\s*\{[^}]*minmax\(168px, 1fr\)/s);
+  assert.match(css, /\.people-card-image-wrap\s*\{[^}]*aspect-ratio: 4 \/ 5/s);
 });
 
 test("collection intelligence is rendered from backend presentation and ordering", async () => {
@@ -37,12 +37,9 @@ test("notes preserve backend mention identities and never match names to links",
   assert.match(view, /mention\.occurrence_id/);
   assert.match(view, /mention\.effective_person_id/);
   assert.doesNotMatch(view, /associationByName|escapeRegExp/);
-  assert.match(view, />Edit note</);
-  assert.match(view, />Add note</);
+  assert.match(view, /canEditNotes && <Button[^>]*onClick=\{onEditNotes\}>\{note\.content\.trim\(\) \? "Edit note" : "Add note"\}/);
   assert.match(view, /people-profile-notes-empty/);
-  assert.match(view, /canEditNotes && profileNote\.content\.trim\(\)/);
   assert.match(view, /personAllows\(payload\.person, "EDIT_NOTES"\)/);
-  assert.match(view, /: canEditNotes \?/);
 });
 
 test("lifecycle and graph interactions consume explicit backend permissions", async () => {
@@ -64,7 +61,8 @@ test("lifecycle and graph interactions consume explicit backend permissions", as
 
 test("Manual Association controls use normalized evidence commands", async () => {
   const [view, controller] = await Promise.all([read("../src/views/PeopleView.jsx"), read("../src/hooks/usePeopleController.js")]);
-  assert.equal((view.match(/>\s*Open Person Graph\s*<\/Button>/g) || []).length, 2);
+  assert.match(view, /onClick=\{\(\) => onOpenGraph\(person\.person_id\)\}>Open graph/);
+  assert.match(view, /onClick=\{\(\) => onOpenGraph\(payload\.person\.person_id\)\}>Open Person Graph/);
   assert.doesNotMatch(view, /Link person|Remove association|Create placeholder/);
   assert.match(controller, /apiPost\("\/api\/person-association"/);
   assert.match(controller, /evidence_id: evidenceId/);

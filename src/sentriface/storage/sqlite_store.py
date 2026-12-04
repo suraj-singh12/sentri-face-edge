@@ -4334,6 +4334,16 @@ class SQLiteIdentityStore:
                         record["sighting_notes"] = []
                         if selected in participant_ids:
                             record["person_media"] = _encounter_person_media(conn, record["observation_id"], selected)
+                            if record["person_media"]:
+                                # Show the stored count for the displayed frame only. An
+                                # ambiguous legacy frame has no reliable count to display.
+                                counts = conn.execute(
+                                    "SELECT DISTINCT individual_count FROM recognition_details "
+                                    "WHERE observation_id = ? AND image_path = ?",
+                                    (record["observation_id"], record["person_media"][0]),
+                                ).fetchall()
+                                if len(counts) == 1:
+                                    record["person_media_individual_count"] = counts[0][0]
                             record["sighting_notes"] = [str(note["content"]) for note in conn.execute(
                                 "SELECT d.person_id, d.embedding_id, r.content FROM recognition_details d JOIN notes n ON n.subject_id = d.detail_id "
                                 "JOIN note_revisions r ON r.note_id = n.note_id WHERE d.observation_id = ? AND n.status = 'ACTIVE' "
@@ -4366,6 +4376,12 @@ class SQLiteIdentityStore:
             record = _encounter_read_record(conn, row)
             record["revision"] = _encounter_revision(conn, observation_id)
             record["event_details"] = _encounter_event_details(row)
+            record["removed_face_count"] = int(conn.execute(
+                "SELECT COUNT(*) FROM observation_face_assignments a "
+                "JOIN embeddings e ON e.embedding_id = a.embedding_id "
+                "WHERE a.observation_id = ? AND e.erased_at IS NOT NULL",
+                (observation_id,),
+            ).fetchone()[0])
             record["historical_people"] = [{"person_id": str(person[0]), "name": str(person[1]), "lifecycle_status": str(person[2])}
                 for person in conn.execute("SELECT person_id, name, lifecycle_status FROM persons WHERE person_id IN ("
                     "SELECT person_id FROM observation_participants WHERE observation_id = ? UNION SELECT from_person_id FROM identity_corrections WHERE observation_id = ? "

@@ -60,6 +60,13 @@ export default function SentriFaceApp() {
   );
 }
 
+function RetainedWorkspace({ name, active, children }) {
+  const [visited, setVisited] = useState(active);
+  useEffect(() => { if (active) setVisited(true); }, [active]);
+  if (!active && !visited) return null;
+  return <div className="shell-retained-workspace" data-workspace={name} hidden={!active}>{children}</div>;
+}
+
 function SentriFaceShell({ user, logout, changePassword }) {
   const license = useLicenseController();
   const { state, refs, actions } = useSentriFaceController({
@@ -81,6 +88,46 @@ function SentriFaceShell({ user, logout, changePassword }) {
   const [collapsePreference, setCollapsePreference] = usePersistentState("sentriface.sidebarCollapsed", null);
   const collapsed = collapsePreference ?? compactWindow;
   const accountRef = useRef(null);
+  const mainRef = useRef(null);
+  const [profileToolbar, setProfileToolbar] = useState(null);
+  const [peopleToolbar, setPeopleToolbar] = useState(null);
+  const [peopleCollection, setPeopleCollection] = useState("all");
+  const [returnTrail, setReturnTrail] = useState([]);
+  const [worldFocusRequest, setWorldFocusRequest] = useState(null);
+  const navigationGeneration = useRef(0);
+  const returnToOrigin = () => {
+    ++navigationGeneration.current;
+    const previous = returnTrail.at(-1);
+    if (!previous) return;
+    setReturnTrail(current => current.slice(0, -1));
+    if (previous.peopleContext) actions.restorePeopleContext(previous.peopleContext);
+    actions.setActiveView(previous.view);
+    requestAnimationFrame(() => {
+      if (mainRef.current) mainRef.current.scrollTop = previous.scroll;
+      if (previous.focus?.isConnected) previous.focus.focus({ preventScroll: true });
+    });
+  };
+  const retainOrigin = (entryProfileId = null) => {
+    const origin = {
+      peopleContext: selectedView === "people" ? { gallery: state.peopleGallery, history: state.peopleProfileHistory, image: state.peopleGalleryImage } : null,
+      view: selectedView, scroll: mainRef.current?.scrollTop || 0,
+      focus: document.activeElement,
+      entryProfileId,
+    };
+    setReturnTrail(current => [...current, origin]);
+  };
+  const profileReturnsToOrigin = returnTrail.at(-1)?.entryProfileId === state.peopleGallery?.person?.person_id && Boolean(state.peopleGallery);
+  const selectView = view => {
+    actions.setActiveView(view);
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  };
+  const navigate = view => {
+    ++navigationGeneration.current;
+    setReturnTrail([]);
+    setWorldFocusRequest(null);
+    if (view === "people") { actions.peopleBack({ clear: true }); setPeopleCollection("all"); }
+    selectView(view);
+  };
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -109,13 +156,28 @@ function SentriFaceShell({ user, logout, changePassword }) {
     if (licenseRestricted && state.activeView !== "debug") actions.setActiveView("debug");
   }, [actions, licenseRestricted, state.activeView]);
   const openReviewPerson = guarded(async id => {
-    await actions.peopleOpen(id);
-    actions.setActiveView("people");
+    const generation = ++navigationGeneration.current;
+    const opened = await actions.peopleOpen(id, {
+      keepHistory: selectedView === "people" || returnTrail.some(entry => entry.view === "people"),
+      isCurrent: () => generation === navigationGeneration.current,
+    });
+    if (!opened || generation !== navigationGeneration.current) return;
+    if (selectedView !== "people") retainOrigin(opened.person.person_id);
+    selectView("people");
   });
   const openSavedEvent = guarded(async id => {
-    await actions.loadEncounterDetail(id);
-    actions.setActiveView("encounters");
+    const generation = ++navigationGeneration.current;
+    const detail = await actions.loadEncounterDetail(id);
+    if (!detail?.observation_id) return;
+    if (generation !== navigationGeneration.current) return;
+    if (selectedView !== "encounters") retainOrigin();
+    selectView("encounters");
   });
+  const showInWorld = person => {
+    retainOrigin();
+    setWorldFocusRequest({ personId: person.canonical_person_id || person.person_id, id: crypto.randomUUID() });
+    selectView("world");
+  };
   const submitPassword = guarded(async () => {
     setPasswordError("");
     try {
@@ -135,7 +197,13 @@ function SentriFaceShell({ user, logout, changePassword }) {
       <ShellSidebar
         visibleViews={visibleViews}
         selectedView={selectedView}
-        onNavigate={actions.setActiveView}
+        onNavigate={navigate}
+        peopleCollection={peopleCollection}
+        onPeopleCollection={value => { navigate("people"); setPeopleCollection(value); }}
+        people={state.people}
+        archivedPeople={state.archivedPeople}
+        removedFaceCount={state.deletedFaces.length}
+        canDestroy={can("destroy")}
         collapsed={collapsed}
         onToggle={() => setCollapsePreference(!collapsed)}
         backupAttention={showRecoveryWarning || showBackupReminder}
@@ -146,7 +214,13 @@ function SentriFaceShell({ user, logout, changePassword }) {
         onLogout={logout}
       />
       <header className="shell-toolbar">
-        <Title order={1}>{tabLabel(selectedView)}</Title>
+        {selectedView === "people" && state.peopleGallery && !state.personGraph?.active
+          ? <div ref={setProfileToolbar} className="shell-profile-toolbar" />
+          : <>
+            {returnTrail.length > 0 && <Button size="compact-xs" variant="subtle" onClick={returnToOrigin}>Back to {tabLabel(returnTrail.at(-1).view)}</Button>}
+            <Title order={1}>{tabLabel(selectedView)}</Title>
+            {selectedView === "people" && !state.personGraph?.active && <div ref={setPeopleToolbar} className="shell-people-toolbar" />}
+          </>}
         <Text className="shell-runtime" size="xs" c="dimmed">{profileLine(state.profile)}</Text>
         <Tooltip floatingStrategy="fixed" label={`Switch to ${nextColorScheme} mode`}>
           <ActionIcon
@@ -203,7 +277,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
           </Tooltip>
         ) : null}
       </header>
-      <main key={selectedView} className="shell-main" aria-label={tabLabel(selectedView)}>
+      <main ref={mainRef} className="shell-main" aria-label={tabLabel(selectedView)}>
         <Stack gap={6} mb={10} className="shell-notices">
           {state.connectionError ? (
             <ShellNotice color="red" title="SentriFace is not responding">
@@ -216,8 +290,9 @@ function SentriFaceShell({ user, logout, changePassword }) {
             </ShellNotice>
           ) : null}
         </Stack>
-        {selectedView === "recognize" && (
+        <RetainedWorkspace name="recognize" active={selectedView === "recognize"}>
           <RecognizeView
+            active={selectedView === "recognize"}
             people={state.people}
             canAdd={can("add")}
             recognizeFileRef={refs.recognizeFileRef}
@@ -273,10 +348,11 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onFollowupClear={actions.clearRecognitionFollowupForm}
             onCancelTarget={guarded(actions.cancelExistingPersonEnrollment)}
           />
-        )}
+        </RetainedWorkspace>
 
-        {selectedView === "queue" && (
+        <RetainedWorkspace name="queue" active={selectedView === "queue"}>
           <QueueView
+            active={selectedView === "queue"}
             people={state.people}
             completion={state.queueCompletion} onDismissReceipt={actions.dismissQueueReceipt}
             onOpenProfile={openReviewPerson}
@@ -353,10 +429,18 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onGalleryBack={actions.queueGalleryBack}
             onBack={actions.closeQueueReview}
           />
-        )}
+        </RetainedWorkspace>
 
-        {selectedView === "people" && (
+        <RetainedWorkspace name="people" active={selectedView === "people"}>
           <PeopleView
+            active={selectedView === "people"}
+            profileToolbar={profileToolbar}
+            peopleToolbar={peopleToolbar}
+            onAddFromPhoto={() => navigate("recognize")}
+            backLabel={profileReturnsToOrigin ? `Back to ${tabLabel(returnTrail.at(-1).view)}` : "Back to People"}
+            collection={peopleCollection}
+            onCollection={setPeopleCollection}
+            peopleProfileHistory={state.peopleProfileHistory}
             canEdit={can("add")}
             canDestroy={can("destroy")}
             people={state.people}
@@ -375,11 +459,12 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onRefreshGraph={guarded(actions.refreshPersonGraph)}
             onCloseGraph={actions.closePersonGraph}
             onImage={actions.setPeopleGalleryImage}
-            onBack={actions.peopleBack}
+            onBack={() => { if (profileReturnsToOrigin) returnToOrigin(); else actions.peopleBack(); }}
             onSave={actions.savePeopleProfile}
             onSaveNotes={guarded(actions.savePersonNotes)}
             onQueryEncounters={actions.queryEncounters}
-            onOpenEncounter={guarded(async (id) => { await actions.loadEncounterDetail(id); actions.setActiveView("encounters"); })}
+            onOpenEncounter={openSavedEvent}
+            onShowInWorld={showInWorld}
             onCreateAssociation={actions.createManualAssociation}
             onRetireAssociation={actions.retireManualAssociation}
             referenceActions={{prepare: actions.referencePrepare, confirm: actions.referenceConfirm,
@@ -389,6 +474,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onArchive={actions.archivePerson}
             onRestore={actions.restorePerson}
             onDelete={actions.permanentlyDeletePerson}
+            onPreviewMerge={actions.previewMergePeople}
             onMerge={actions.mergePeople}
             onPreviewMovePhoto={actions.previewPersonPhotoMove}
             onMovePhoto={actions.movePersonPhoto}
@@ -396,10 +482,12 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onRestoreDeletedFace={actions.restoreDeletedFace}
             onPermanentlyDeleteFace={actions.permanentlyDeleteFace}
           />
-        )}
+        </RetainedWorkspace>
 
-        {selectedView === "world" && (
+        <RetainedWorkspace name="world" active={selectedView === "world"}>
           <WorldWorkspace apiGet={actions.worldApiGet} active={state.activeView === "world"}
+            focusRequest={worldFocusRequest}
+            onOpenProfile={openReviewPerson}
             state={state.world}
             onRefresh={guarded(actions.refreshWorld)}
             onApplyScope={guarded(actions.applyWorldScope)}
@@ -428,10 +516,12 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onNextEvidencePage={guarded(actions.nextWorldEvidencePage)}
             onValidateMediaOrigin={actions.validateWorldMediaOrigin}
           />
-        )}
+        </RetainedWorkspace>
 
-        {selectedView === "encounters" && (
+        <RetainedWorkspace name="encounters" active={selectedView === "encounters"}>
           <EventsView
+            active={selectedView === "encounters"}
+            onOpenProfile={openReviewPerson}
             page={state.encounters}
             detail={state.encounterDetail}
             canAttach={can("add")}
@@ -446,9 +536,9 @@ function SentriFaceShell({ user, logout, changePassword }) {
             people={state.people}
             onQuery={guarded(actions.loadEncounters)}
             onOpen={guarded(actions.loadEncounterDetail)}
-            onClose={actions.closeEncounterDetail}
+            onClose={() => { if (returnTrail.at(-1)?.view === "people") returnToOrigin(); else actions.closeEncounterDetail(); }}
           />
-        )}
+        </RetainedWorkspace>
 
         {selectedView === "debug" && (
           <DebugView

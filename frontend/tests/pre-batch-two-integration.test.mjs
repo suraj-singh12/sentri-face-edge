@@ -52,13 +52,15 @@ test("Events reads use one bounded backend query; corrections are explicit", asy
   assert.match(appData, /apiGet\(`\/api\/encounters\?/);
   assert.match(events, /Newest first\. Mentions are shown separately/);
   assert.match(events, /Mentioned: /);
-  assert.match(people, /<Tabs\.Tab value="events">Events<\/Tabs\.Tab>/);
+  assert.match(people, /<Tabs\.Panel value="sightings">[\s\S]*label="Status"[\s\S]*personEventFilters\.person_status/);
+  assert.doesNotMatch(people, /<Tabs\.Tab value="events">/);
   assert.match(people, /person_status/);
 });
 
 test("People separates Archived from Bin; deleted people restore from Bin without opening", async () => {
   const view = await read("../src/views/PeopleView.jsx");
-  assert.match(view, /key: "archived", label: "Archived"[^\n]*\n\s*\{ key: "bin", label: "Bin"/);
+  const sidebar = await read("../src/components/ShellSidebar.jsx");
+  assert.match(sidebar, /\["archived", "Archived"[^\n]*\n\s*\["bin", "Bin"/);
   assert.match(view, /archivedPeople\.filter\(\(person\) => !isBinned\(person\)\)/);
   assert.match(view, /archivedPeople\.filter\(isBinned\)/);
   assert.match(view, /person\.recovery_status === "RECOVERABLE"/);

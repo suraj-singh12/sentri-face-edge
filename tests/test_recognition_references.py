@@ -5,6 +5,8 @@ from unittest.mock import patch
 import pytest
 
 from sentriface.models import DetectedFace, FaceBox, MatchDecision, PendingAddition, QualityReport, QualityStatus
+from sentriface.api_payloads import _people_collection_payload
+from sentriface.cli import build_dev_engine
 from sentriface.storage.sqlite_store import SQLiteIdentityStore, _source_sample_authority
 
 
@@ -56,6 +58,26 @@ def test_bootstrap_and_enrolled_use_one_source_contract_and_independent_vectors(
     refs = catalog(store, a)
     assert refs['active_count'] == 2
     assert all(r['origin']=='STANDALONE_ENROLLMENT' and r['no_context_declared']==1 for r in refs['references'])
+
+
+def test_people_statistics_classify_displayed_proof_portrait_as_no_photo(tmp_path):
+    engine = build_dev_engine(tmp_path / "data")
+    engine.initialize()
+    store = engine.store
+    proof = store.create_person("Proof Only portrait")
+    eligible = store.create_person("Recognition portrait")
+    store.create_person("No portrait")
+    vector = (1.,) + (0.,) * (store.embedding_dim - 1)
+    add(store, proof, "proof-only", vector, "PROOF_ONLY")
+    add(store, eligible, "eligible", tuple(reversed(vector)))
+
+    payload = _people_collection_payload(engine)
+    people = {row["person_id"]: row for row in payload["persons"]}
+    assert people[proof.person_id]["representative_image"]
+    assert people[proof.person_id]["biometric_status"] == "NO_FACE"
+    assert people[eligible.person_id]["biometric_status"] == "ENROLLED"
+    assert payload["statistics"]["active"]["without_photos_count"] == 2
+    assert payload["statistics"]["active"]["with_photos_count"] == 1
     assert len(store.list_embeddings())==2
     assert store.query_encounters()['events']==[]
     assert store.get_global_graph_projection().connections==()

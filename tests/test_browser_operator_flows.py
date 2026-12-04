@@ -270,7 +270,7 @@ def test_multi_face_review_persists_only_after_every_face_is_decided(app, multi_
     expect(page.get_by_text("Review completed")).to_be_visible()
     assert [p.get("display_name") or p.get("name") for p in _persons(page)] == ["Multi Alpha"]
     _tab(page, "Events")
-    expect(page.get_by_text("Multi-face check")).to_be_visible()
+    expect(page.get_by_role("main", name="Events").get_by_role("button", name=re.compile("^Multi-face check"))).to_be_visible()
 
 
 def test_cancel_check_drops_late_result_and_releases_its_staging(app, multi_face):
@@ -361,7 +361,9 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     _sign_in(viewer, "reg-viewer", PASSWORD)
     _choose_own_password(viewer)
     viewer.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
-    assert viewer.get_by_role("navigation", name="Main navigation").get_by_role("button").all_inner_texts() == ["Check a photo", "People", "Events", "World"]
+    nav = viewer.get_by_role("navigation", name="Main navigation")
+    assert nav.locator(".shell-destination").all_inner_texts() == ["Check a photo", "People", "Events", "World"]
+    expect(nav.get_by_role("button", name=re.compile(r"^Removed faces"))).to_have_count(0)
     assert _api(viewer, "/api/backups")["status"] == 403
     viewer.locator("input[type=file]").first.set_input_files(str(_wide_image(app.tmp / "viewer.png", 2, 818)))
     expect(viewer.get_by_role("region", name="Recognition results")).to_be_visible()
@@ -437,7 +439,12 @@ def _enroll_from_photo(page, tmp, name, occasion, seed):
 
 def _open_event(page, occasion):
     _tab(page, "Events")
-    page.get_by_text(occasion).first.click()
+    events = page.get_by_role("main", name="Events")
+    if not events.get_by_role("heading", name=occasion, exact=True).is_visible():
+        back = events.get_by_role("button", name="Back to Events", exact=True)
+        if back.is_visible():
+            back.click()
+        events.get_by_role("button", name=re.compile("^" + re.escape(occasion))).click()
     page.get_by_role("button", name="Correct Event").wait_for()
 
 
@@ -484,7 +491,7 @@ def test_encounter_correction_persists_history_and_refuses_stale_revision(app):
 
 def _open_profile(page, name):
     _tab(page, "People")
-    page.get_by_text(name).first.click()
+    page.get_by_role("button", name=f"Open {name}", exact=True).click()
     page.get_by_role("button", name="More", exact=True).wait_for()
 
 
@@ -518,7 +525,7 @@ def test_archive_restore_and_delete_keep_history(app):
     assert _person(page, "Life Alpha")["archived"] is True
 
     page.get_by_role("button", name=re.compile(r"^Archived \d")).click()
-    page.get_by_text("Life Alpha").first.click()
+    page.get_by_role("button", name="Historical identity Life Alpha", exact=True).click()
     page.get_by_role("button", name="Restore", exact=True).click()
     restore = page.get_by_role("dialog", name="Restore Life Alpha?")
     restore.get_by_role("button", name=re.compile("^Restore")).click()
@@ -533,15 +540,18 @@ def test_archive_restore_and_delete_keep_history(app):
     confirm = dialog.get_by_role("button", name=re.compile("^Delete"))
     dialog.get_by_label("Type DELETE to confirm").fill("delete")
     expect(confirm).to_be_disabled()
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("button", name="More", exact=True)).to_be_focused()
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name=re.compile("^Delete Person")).click()
     dialog.get_by_label("Type DELETE to confirm").fill("DELETE")
     confirm.click()
     dialog.wait_for(state="hidden")
     assert _person(page, "Life Alpha")["deleted"] is True
     page.get_by_role("button", name=re.compile(r"^Bin \d")).click()
-    expect(page.get_by_text("Life Alpha").first).to_be_visible()
-    _tab(page, "Events")
-    page.get_by_text("Lifecycle event").first.click()
-    expect(page.get_by_text(re.compile(r"Life Alpha.*\(deleted\)")).first).to_be_visible()
+    expect(page.get_by_role("main", name="People").get_by_text("Life Alpha")).to_be_visible()
+    _open_event(page, "Lifecycle event")
+    expect(page.get_by_role("main", name="Events").get_by_text(re.compile(r"Life Alpha.*\(deleted\)"))).to_be_visible()
 
 
 def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
@@ -653,13 +663,14 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
     assert "12:00 AM" not in neighbour_text
 
     _open_profile(page, "Time Alpha")
-    page.get_by_role("button", name="Open Person Graph").first.click()
+    page.get_by_role("button", name="Open Person Graph", exact=True).click()
     page.locator("[aria-label='Open graph for Time Alpha']").first.click()
-    last_seen = _row_value(page, "Last seen")
+    inspector = page.locator(".person-graph-inspector")
+    last_seen = _row_value(inspector, "Last seen")
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", last_seen), last_seen
     page.locator(".person-graph-edge-hit").first.click(force=True)
     for label in ("First occurrence", "Last occurrence", "Latest shared Event"):
-        value = _row_value(page, label)
+        value = _row_value(inspector, label)
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", value), (label, value)
 
 

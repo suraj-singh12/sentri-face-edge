@@ -52,6 +52,7 @@ const COLLECTION_TABS = [
 ];
 
 export function WorldView({
+  onOpenProfile,
   state,
   onRefresh,
   onApplyScope,
@@ -124,6 +125,7 @@ export function WorldView({
     return (
       <WorldPersonDrilldownView
         person={state.person}
+        onOpenProfile={onOpenProfile}
         onBack={onClosePerson}
         onRefresh={onRefreshPerson}
         onCollection={onPersonCollection}

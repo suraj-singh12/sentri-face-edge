@@ -83,10 +83,9 @@ Person Profile sub-tabs are:
 | --- | --- | --- |
 | Overview | Person identity, metadata, lifecycle, presence and note controls | General editable `PERSON_NOTE`; Person changes use authorized commands |
 | Photos | Effective face/media gallery, recognition quality and origin | `ENCOUNTER`, `STANDALONE_ENROLLMENT`, or `UNKNOWN_LEGACY` are durable provenance reads; a photo does not by itself imply a new Encounter |
-| Sightings | Confirmed Person + finalized Encounter history and detail | Derived from effective participants, never mention-only references |
-| Events | Newest-first occurrences where the Person is `PRESENT`, `MENTIONED`, or `BOTH`; filters, relevant observed media, Sighting/Event Note context | Compact rows open Global Encounter detail; mention-only media is never claimed to depict the Person |
-| Associations | Evidence-backed Person relationships/Person Graph entry | Reads independent evidence; Add Association and per-assertion removal use normalized commands; no UI-owned edges |
-| Activity | Existing journaled Person changes | Historical read, not an Event/Encounter list |
+| Sightings | Newest-first Events with All, Present only, Mentioned only, and Present + Mentioned filters. Rows open shared Event detail. | Effective participation determines confirmed sightings. Selected Event Note mentions are searchable and never imply attendance or observed photos. |
+| Connections | Evidence-backed relationships with Person Graph and World entry points | Reads independent evidence. Add Association and per-assertion removal use existing commands. Show in World resolves against the current authorized scope. |
+| History | Existing journaled Person changes and lifecycle records | Historical read of Person changes |
 
 Archive, tombstone delete, and merge retain raw historical IDs; effective reads resolve the canonical survivor. Access to reads uses `view`; create/edit/Add Face uses `add`; destructive lifecycle actions use `destroy` where exposed. Historical summary reads now include named tombstones; deleted identities remain inactive and unavailable to active selection/recognition.
 
@@ -96,9 +95,9 @@ Photos distinguishes reference-face enrollment from accepted Encounter photos; i
 
 Move photo stays in the People profile. It applies supported Event Relation decisions automatically and asks for explicit Include or Exclude choices only for unresolved pairs. The review lists affected Events and shows conflicting decisions. If Event authority changes during review, refresh the preview before saving.
 
-Events answers where the Person is PRESENT, MENTIONED or BOTH and opens the shared Encounter detail. Sightings answers confirmed participation and Person-specific Sighting Notes, excluding mention-only history. Both are newest-first backend reads under `view`; they change no authority. Search/date/location/context/status filters belong to the existing Events query.
+Sightings uses the existing bounded Events query for search, date, location, context and status. All includes present and mentioned Events. Confirmed participation and Person-specific Sighting Notes remain tied to the underlying sighting.
 
-Associations explains independent evidence and opens Person Graph. Add Association chooses a distinct active Person and creates one standing manual assertion under `add`; another request for the same active canonical pair reuses it. Remove manual association uses `add` and retires only that assertion. Encounter/note evidence can keep the relationship visible. A blocked identity merge offers Open conflicting Encounter, where `destroy` permits explicit Relation correction before retry.
+Connections explains independent evidence and opens Person Graph. Add Association chooses a distinct active Person and creates one standing manual assertion under `add`. Another request for the same active canonical pair reuses it. Remove manual association uses `add` and retires only that assertion. Encounter and note evidence can keep the relationship visible. A blocked identity merge offers Open conflicting Encounter, where `destroy` permits explicit Relation correction before retry.
 
 ## Events (`encounters`)
 
