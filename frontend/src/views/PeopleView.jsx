@@ -42,6 +42,7 @@ import {
   IconCalendar,
   IconChartDots,
   IconChevronDown,
+  IconChevronLeft,
   IconChevronRight,
   IconCopy,
   IconDots,
@@ -1564,6 +1565,7 @@ function PeopleGalleryView({
         showOriginal={viewer?.original}
         onToggleOriginal={() => setViewer({ ...viewer, original: !viewer.original })}
         onNavigate={navigateViewer}
+        onOpenEncounter={onOpenEncounter}
         onClose={() => setViewer(null)}
       />
 
@@ -2073,26 +2075,47 @@ function PeopleProfilePhotos({
   </Stack>;
 }
 
-function PeoplePhotoViewer({ opened, personName, records, selectedKey, showOriginal, onToggleOriginal, onNavigate, onClose }) {
+function PeoplePhotoViewer({ opened, personName, records, selectedKey, showOriginal, onToggleOriginal, onNavigate, onOpenEncounter, onClose }) {
   const selectedIndex = records.findIndex(record => record.key === selectedKey);
   const record = records[selectedIndex];
+  const event = record?.event;
+  const eventId = record?.observationIds?.length === 1 ? record.observationIds[0] : null;
   const navigate = offset => {
-    onNavigate(records[(selectedIndex + offset + records.length) % records.length]);
+    const next = records[selectedIndex + offset];
+    if (record && next) onNavigate(next);
   };
   return (
-    <Modal opened={opened} onClose={onClose} size="90%" title="Photograph" centered onKeyDown={event => {
-      if (!record || records.length < 2 || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-      event.preventDefault();
-      navigate(event.key === "ArrowLeft" ? -1 : 1);
-    }}>
-      {record ? <Stack>
-        <Group justify="space-between">
-          <Group><Button size="xs" variant="default" disabled={records.length < 2} onClick={() => navigate(-1)}>Previous photo</Button><Text size="xs" aria-live="polite">{selectedIndex + 1} / {records.length}</Text><Button size="xs" variant="default" disabled={records.length < 2} onClick={() => navigate(1)}>Next photo</Button></Group>
-          {record.path !== record.thumbPath && <Button size="xs" variant="default" onClick={onToggleOriginal}>{showOriginal ? "Show face crop" : "Show full original"}</Button>}
-        </Group>
-        <SafeImage src={mediaUrl(showOriginal ? record.path : record.thumbPath)} alt={personName} fit="contain" h="70dvh" fallback={<Text>Photograph unavailable</Text>} />
-      </Stack> : <Text>Photograph unavailable</Text>}
-    </Modal>
+    <Modal.Root opened={opened} onClose={onClose} fullScreen transitionProps={{ transition: "fade" }}
+      classNames={{ content: "people-photo-viewer" }} onKeyDown={event => {
+        if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+        event.preventDefault();
+        navigate(event.key === "ArrowLeft" ? -1 : 1);
+      }}>
+      <Modal.Content aria-label="Photograph">
+        <Modal.Body className="people-photo-viewer-body">
+          <Group gap="xs" className="people-photo-viewer-toolbar">
+            <Box flex={1} miw={0}>
+              <Text size="sm" fw={600}>{event?.event_occasion || (eventId ? "Event photo" : record?.references?.length ? "Reference Only" : "Photograph")}</Text>
+              {event && <Text size="xs" className="people-photo-viewer-secondary">{formatSeenDateTime(event)}{event.place_seen && ` · ${event.place_seen}`}</Text>}
+            </Box>
+            {record && <Text size="xs" className="people-photo-viewer-secondary" aria-live="polite">{selectedIndex + 1} of {records.length}</Text>}
+            {record && record.path !== record.thumbPath && <Button size="compact-xs" variant="default" onClick={onToggleOriginal}>{showOriginal ? "Show face crop" : "Show full original"}</Button>}
+            {eventId && onOpenEncounter && <Button size="compact-xs" variant="default" leftSection={<IconCalendar size={14} />} onClick={() => { onClose(); onOpenEncounter(eventId); }}>Open Event</Button>}
+            <ActionIcon size="md" variant="default" aria-label="Close viewer" data-autofocus onClick={onClose}><IconX size={16} /></ActionIcon>
+          </Group>
+          <div className="people-photo-viewer-stage">
+            <ActionIcon variant="default" radius="xl" size={40} className="people-photo-viewer-previous" aria-label="Previous photo" disabled={selectedIndex <= 0} onClick={() => navigate(-1)}><IconChevronLeft size={18} /></ActionIcon>
+            {record
+              ? <SafeImage src={mediaUrl(showOriginal ? record.path : record.thumbPath)} alt={personName} fit="contain" fallback={<Text>Photograph unavailable</Text>} />
+              : <Text>Photograph unavailable</Text>}
+            <ActionIcon variant="default" radius="xl" size={40} className="people-photo-viewer-next" aria-label="Next photo" disabled={selectedIndex < 0 || selectedIndex >= records.length - 1} onClick={() => navigate(1)}><IconChevronRight size={18} /></ActionIcon>
+          </div>
+          <Text size="xs" className="people-photo-viewer-caption people-photo-viewer-secondary">
+            {eventId ? (showOriginal || !record.embeddingId ? "Photo from this Event" : "Face from this Event") : record?.references?.length ? "Reference Only · not from an Event" : ""}
+          </Text>
+        </Modal.Body>
+      </Modal.Content>
+    </Modal.Root>
   );
 }
 function PeopleProfileAssociations({ active, selectedId, onSelect, person, people = [], canEdit, associations, evidenceRelationships = [], sightings, profileNote, onOpen, onOpenEncounter, onOpenGraph, onCreate, onRetire }) {

@@ -212,6 +212,39 @@ button.people-profile-avatar { cursor: zoom-in; }
 .people-photo-inspector-content { margin-top: 10px; min-width: 0; }
 .people-photo-preview { padding: 0; border: 0; border-radius: 9px; overflow: hidden; width: 100%; aspect-ratio: 4 / 3; background: var(--sf-sunken); cursor: zoom-in; }
 .people-photo-preview .mantine-Image-root { height: 100% !important; object-position: 50% 25%; }
+.people-photo-viewer {
+  background: rgb(8 8 8 / 93%);
+  color: #f1f1ee;
+  --sf-focus: #8ab4f8;
+}
+.people-photo-viewer-body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 100dvh;
+  padding: 0;
+}
+.people-photo-viewer-toolbar { min-height: 52px; padding: 6px 16px; }
+.people-photo-viewer-secondary { color: #c5c5bf; }
+.people-photo-viewer .mantine-Button-root, .people-photo-viewer .mantine-ActionIcon-root {
+  background: rgb(255 255 255 / 12%);
+  border-color: transparent;
+  color: white;
+}
+.people-photo-viewer .mantine-Button-root:hover, .people-photo-viewer .mantine-ActionIcon-root:hover {
+  background: rgb(255 255 255 / 22%);
+}
+.people-photo-viewer-stage { position: relative; display: grid; place-items: center; padding: 8px 60px; }
+.people-photo-viewer-stage .mantine-Image-root {
+  width: auto;
+  max-width: 100%;
+  max-height: calc(100dvh - 170px);
+  border-radius: 6px;
+}
+.people-photo-viewer-previous, .people-photo-viewer-next { position: absolute; top: 50%; transform: translateY(-50%); }
+.people-photo-viewer-previous { inset-inline-start: 12px; }
+.people-photo-viewer-next { inset-inline-end: 12px; }
+.people-photo-viewer-stage button:disabled { visibility: hidden; }
+.people-photo-viewer-caption { min-height: 36px; padding: 8px 16px; text-align: center; }
 .people-photo-inspector .people-profile-info-row { display: grid; grid-template-columns: min(32%, 118px) minmax(0, 1fr); align-items: start; gap: 8px; padding-block: 4px; border-bottom: 1px solid var(--sf-line); }
 .people-photo-inspector .people-profile-info-row > * { overflow-wrap: anywhere; }
 .people-overview-columns .mantine-Paper-root { box-shadow: none; }
