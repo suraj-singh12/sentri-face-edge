@@ -37,6 +37,7 @@ import {
 } from "@mantine/core";
 import {
   IconArrowLeft,
+  IconAddressBook,
   IconArchive,
   IconCalendar,
   IconChartDots,
@@ -1928,7 +1929,7 @@ function PeopleProfileOverview({ person, people, note, canEditNotes, onEditNotes
       </section>
       {!!imageRecords.length && <section>
         <Group justify="space-between" mb="xs"><Text fw={600} size="sm">Photos</Text><Button size="compact-xs" variant="subtle" onClick={() => onPhoto(imageRecords[0].key)}>See all {imageRecords.length}</Button></Group>
-        <div className="people-overview-photos">{imageRecords.slice(0, 4).map(record => <button type="button" key={record.key} aria-label="Open photo" onClick={() => onPhoto(record.key)}><SafeImage src={mediaUrl(record.thumbPath)} alt={person.name} h={104} fit="cover" /></button>)}</div>
+        <div className="people-overview-photos">{imageRecords.slice(0, 4).map(record => <button type="button" key={record.key} aria-label="Open photo" onClick={() => onPhoto(record.key)}><SafeImage src={mediaUrl(record.thumbPath)} alt={person.name} fit="cover" /></button>)}</div>
       </section>}
     </Stack>
   </div>;
@@ -1997,13 +1998,17 @@ function PeopleProfilePhotos({
   const recognition = reference
     ? reference.recognition_eligible ? "Eligible" : reference.recognition_conflict ? "Conflicted" : reference.active ? "Excluded from ordinary recognition" : "Retired"
     : selectedRecord?.recognitionState === "PROOF_ONLY" ? "Proof Only" : "See source eligibility";
+  const photosFiltered = Boolean(search.trim() || filter !== "all");
+  const browseLabel = photosFiltered ? "Browse photos (filtered)" : "Browse photos";
   return <Stack mt="md" gap="sm">
-    <Group justify="space-between" gap="xs">
+    <Group justify="space-between" gap="xs" className="people-photo-toolbar">
       <Text size="xs" c="dimmed">{eventCount} from Events · {referenceCount} Reference Only</Text>
       <Group gap="xs">
         <Popover position="bottom-end" width={260} trapFocus returnFocus>
           <Popover.Target>
-            <Button size="compact-xs" variant="default" leftSection={<IconFilter size={14} />}>Browse photos{(search.trim() || filter !== "all") ? " (filtered)" : ""}</Button>
+            <ActionIcon size={24} variant={photosFiltered ? "light" : "default"} aria-label={browseLabel} title={browseLabel}>
+              <IconFilter size={14} />
+            </ActionIcon>
           </Popover.Target>
           <Popover.Dropdown aria-label="Browse photos">
             <Stack gap="xs">
@@ -2014,8 +2019,8 @@ function PeopleProfilePhotos({
             </Stack>
           </Popover.Dropdown>
         </Popover>
-        {selectedIndex >= 0 && <Button size="compact-xs" variant="subtle" className="people-photo-details-jump" onClick={() => photoDetailsRef.current?.focus()}>Photo details</Button>}
-        <Button size="compact-xs" variant="default" onClick={onReferences}>Reference photos…</Button>
+        <Button size="compact-xs" variant="default" leftSection={<IconAddressBook size={13} />} onClick={onReferences}>Reference photos…</Button>
+        {selectedIndex >= 0 && <Button size="compact-xs" variant="default" className="people-photo-details-jump" onClick={() => photoDetailsRef.current?.focus()}>Skip to photo details</Button>}
       </Group>
     </Group>
     <div className="people-photo-layout">

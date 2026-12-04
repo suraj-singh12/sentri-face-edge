@@ -171,7 +171,9 @@ button.people-profile-avatar { cursor: zoom-in; }
   background: var(--sf-surface);
 }
 .people-overview-photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.people-overview-photos button { padding: 0; border: 0; border-radius: 8px; overflow: hidden; cursor: pointer; }
+.people-overview-photos button { padding: 0; border: 0; border-radius: 8px; aspect-ratio: 1; overflow: hidden; cursor: pointer; }
+.people-overview-photos .mantine-Image-root { display: block; height: 100%; }
+.people-photo-toolbar { position: relative; }
 .people-photo-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; align-items: start; gap: 20px; }
 .people-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; align-content: start; }
 .people-photo-grid[data-layout="list"] { grid-template-columns: 1fr; }
@@ -214,11 +216,14 @@ button.people-profile-avatar { cursor: zoom-in; }
 .people-photo-inspector .people-profile-info-row > * { overflow-wrap: anywhere; }
 .people-overview-columns .mantine-Paper-root { box-shadow: none; }
 .people-overview-columns .people-profile-notes-empty { min-height: 0; border-style: solid; background: var(--sf-surface); }
-@media (min-width: 1600px) {
+@media (min-width: 1680px) {
+  .people-library-retained, .people-profile-shell { max-width: 1496px; margin-inline: auto; }
+  .people-overview-columns { grid-template-columns: minmax(0, 1.6fr) minmax(360px, 1fr); gap: 32px; }
   .people-photo-layout { grid-template-columns: minmax(0, 1fr) 340px; }
   .people-workspace[data-density="medium"] .people-card-grid { grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: 18px; }
 }
 @media (min-width: 2200px) {
+  .people-library-retained, .people-profile-shell { max-width: 1960px; }
   .people-photo-layout { grid-template-columns: minmax(0, 1fr) 400px; }
   .people-workspace[data-density="medium"] .people-card-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; }
 }
@@ -229,7 +234,8 @@ button.people-profile-avatar { cursor: zoom-in; }
   .people-photo-layout { grid-template-columns: 1fr; }
   .people-photo-inspector { position: static; display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 14px; align-items: start; }
   .people-photo-inspector-content { margin-top: 0; }
-  .people-photo-details-jump { display: inline-flex; }
+  .people-photo-details-jump { display: inline-flex; position: absolute; inset-inline-end: 0; z-index: 1; }
+  .people-photo-details-jump:not(:focus-visible) { clip-path: inset(50%); }
   .people-sighting-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @container (max-width: 850px) {
