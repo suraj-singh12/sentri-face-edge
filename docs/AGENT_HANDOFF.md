@@ -18,6 +18,22 @@ production build and generated-asset comparison, Ruff and Chromium workflows.
 The change-scope job compares the tested tree with the event's base. An unavailable
 comparison requires dual-variant acceptance.
 
+Scope follows the affected contract. Windows data-root selection, instance locks,
+installer shutdown and vault/data-preservation contracts require both variants
+and lifecycle rehearsal. CI execution/reporting helpers, workflow actions and
+release-acceptance fixtures receive the same scope. Dependency and distribution
+metadata, notices, native runtime inputs and frontend build configuration require
+Commercial acceptance.
+
+For shared API, CLI, recovery and secure-storage modules, the classifier compares
+the protected definitions and module-level wiring in both committed trees.
+Server construction, listener admission, startup, shutdown, model initialization
+and native vault/destination helpers are protected. An ordinary API handler or
+CLI presentation change retains engineering CI. Imports, constants and executable
+module wiring escalate conservatively. Missing files or unparseable comparison
+inputs require dual acceptance. Keep the protected symbol sets and their focused
+regression coverage aligned when extracting or adding bootstrap helpers.
+
 | Candidate | Windows acceptance |
 | --- | --- |
 | Ordinary integration revision | Packaging not requested. |
@@ -31,6 +47,14 @@ label-triggered builds are cancelled. A manually dispatched `release-candidates`
 workflow, where registered on the repository's default branch, accepts the full
 SHA of the selected ref. Choose **Both** for dual acceptance. A Research-only
 dispatch is an engineering build for diagnostics.
+
+Administrator confirmation of effective classic protection, repository and
+organization rulesets, required contexts and expected GitHub App, and merge-queue
+behavior is a rollout prerequisite for `v2-hardening-followups`, `main` and
+`release-*`. Retain the real `windows-package` requirement on protected release
+paths and verify that an active queue runs it for the merge-group candidate.
+The label-triggered route remains available for exact-head acceptance while
+manual dispatch awaits default-branch workflow registration.
 
 Accept only evidence from a successful package-producing job and its matching run
 attempt. Read `packaging-acceptance.json` and verify the expected SHA against
