@@ -1,0 +1,46 @@
+{
+ "tag": "c4-events",
+ "title": "Events and corrections",
+ "role": "Administrator",
+ "file": "c4-events.mp4",
+ "length": 75.8,
+ "steps": [
+  {
+   "ids": "EVT-01 \u00b7 EVT-02",
+   "caption": "Browse and filter Events: date range and participant (all seven current filters are kept).",
+   "start": 0.0,
+   "dur": 9.0
+  },
+  {
+   "ids": "EVT-03 \u00b7 EVT-04",
+   "caption": "Open an Event: details, participants, Event Note and its selected mentions, media.",
+   "start": 9.0,
+   "dur": 6.2
+  },
+  {
+   "ids": "EVT-08 \u00b7 MEN-01",
+   "caption": "Correct Event details: Context, and an Event Note with a selected mention. Same fields; no 'reason' field.",
+   "start": 15.3,
+   "dur": 42.0
+  },
+  {
+   "ids": "EVT-09",
+   "caption": "Correct participants: wrong person \u2192 correct person, remove, add.",
+   "start": 57.3,
+   "dur": 7.2
+  },
+  {
+   "ids": "EVT-10",
+   "caption": "Correct relations between the participants (Include / Exclude per pair).",
+   "start": 64.5,
+   "dur": 6.9
+  },
+  {
+   "ids": "EVT-07 \u00b7 REV-16",
+   "caption": "Attach more photographs to this Event.",
+   "start": 71.4,
+   "dur": 4.4
+  }
+ ],
+ "fails": []
+}

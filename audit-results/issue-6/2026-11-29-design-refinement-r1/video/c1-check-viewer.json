@@ -1,0 +1,34 @@
+{
+ "tag": "c1-check-viewer",
+ "title": "Check a photo \u2014 Viewer lookup",
+ "role": "Viewer",
+ "file": "c1-check-viewer.mp4",
+ "length": 18.6,
+ "steps": [
+  {
+   "ids": "CHK-01 \u00b7 CHK-18",
+   "caption": "Viewer uploads one photograph to see whether the people in it are already known.",
+   "start": 0.0,
+   "dur": 5.2
+  },
+  {
+   "ids": "CHK-02 \u00b7 CHK-18 \u00b7 decision R2-1",
+   "caption": "Current: Event details must be confirmed before any result is usable. Proposed: results first; nothing is saved.",
+   "start": 5.2,
+   "dur": 5.8
+  },
+  {
+   "ids": "CHK-03 \u00b7 CHK-18",
+   "caption": "Inspect the suggestion. Viewer cannot save in either design (capability: recognize, not add).",
+   "start": 11.0,
+   "dur": 4.5
+  },
+  {
+   "ids": "CHK-13",
+   "caption": "Leave the photo. Nothing was written in either design.",
+   "start": 15.5,
+   "dur": 3.1
+  }
+ ],
+ "fails": []
+}

@@ -1,0 +1,52 @@
+{
+ "tag": "d7-mentions",
+ "title": "Navigation, mentions and roles",
+ "role": "Operator",
+ "file": "d7-mentions.mp4",
+ "length": 140.6,
+ "steps": [
+  {
+   "ids": "SHL-01 \u00b7 SET-18",
+   "caption": "Move between destinations as an Operator: the current app shows no Settings tab. Proposed (open decision): Settings stays, holding only personal General items. Sidebar collapses to icons and remembers it.",
+   "start": 0.0,
+   "dur": 17.2
+  },
+  {
+   "ids": "MEN-06 \u00b7 MEN-07",
+   "caption": "Edit a Person Note: remove one mention, edit the text around the others, save.",
+   "start": 17.2,
+   "dur": 31.1
+  },
+  {
+   "ids": "MEN-08",
+   "caption": "Mention someone with no profile: offer to create them without a photo, then mention them.",
+   "start": 48.3,
+   "dur": 27.6
+  },
+  {
+   "ids": "MEN-09 \u00b7 MEN-10 \u00b7 EVT-05",
+   "caption": "Read mentions; note evidence in connections; open a participant from an Event.",
+   "start": 75.9,
+   "dur": 9.8
+  },
+  {
+   "ids": "MEN-11 \u00b7 MEN-12",
+   "caption": "'@' in search fields does nothing. Merged person resolves to the surviving profile (proposed side).",
+   "start": 85.7,
+   "dur": 21.0
+  },
+  {
+   "ids": "PRF-22",
+   "caption": "Manage faces: header shortcut today; the Photos tab in the proposal.",
+   "start": 106.7,
+   "dur": 14.5
+  },
+  {
+   "ids": "REV-17 \u00b7 SET-18",
+   "caption": "Roles: Viewer and Technician have no Review photos; Proposed: Viewer and Operator see only General (personal) in Settings. Proposed side switches role in the Prototype menu; current side stays Operator.",
+   "start": 121.2,
+   "dur": 19.4
+  }
+ ],
+ "fails": []
+}

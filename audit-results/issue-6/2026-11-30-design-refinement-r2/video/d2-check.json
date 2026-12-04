@@ -1,0 +1,52 @@
+{
+ "tag": "d2-check",
+ "title": "Check a photo: no faces, low quality, browse, skip, discard, reset",
+ "role": "Operator",
+ "file": "d2-check.mp4",
+ "length": 96.4,
+ "steps": [
+  {
+   "ids": "CHK-17",
+   "caption": "A photo with no faces. Nothing is saved.",
+   "start": 0.0,
+   "dur": 11.1
+  },
+  {
+   "ids": "CHK-14",
+   "caption": "The quality preference: off, then on again.",
+   "start": 11.1,
+   "dur": 5.0
+  },
+  {
+   "ids": "CHK-01 \u00b7 CHK-15 \u00b7 decision R2-1",
+   "caption": "A photo with three faces. Current: Event details are required before results. Proposed: results first, compare without saving.",
+   "start": 16.1,
+   "dur": 17.8
+  },
+  {
+   "ids": "CHK-05 \u00b7 r2 Browse People",
+   "caption": "Browse People for a different person, including people without a recognisable photo; inspect before choosing.",
+   "start": 33.9,
+   "dur": 17.0
+  },
+  {
+   "ids": "CHK-06 \u00b7 CHK-07",
+   "caption": "Create a person from a low-quality face. The quality decision is explicit.",
+   "start": 50.9,
+   "dur": 21.9
+  },
+  {
+   "ids": "CHK-09 \u00b7 CHK-10 \u00b7 CHK-11",
+   "caption": "Skip one face, discard another, then change a decision.",
+   "start": 72.8,
+   "dur": 15.4
+  },
+  {
+   "ids": "CHK-13",
+   "caption": "Leave without saving: reset and start again. No Event is written.",
+   "start": 88.2,
+   "dur": 8.1
+  }
+ ],
+ "fails": []
+}

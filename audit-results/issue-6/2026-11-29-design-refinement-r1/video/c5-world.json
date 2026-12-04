@@ -1,0 +1,40 @@
+{
+ "tag": "c5-world",
+ "title": "World: Explore and Connections",
+ "role": "Viewer",
+ "file": "c5-world.mp4",
+ "length": 54.7,
+ "steps": [
+  {
+   "ids": "WLD-01",
+   "caption": "Open World. Explore is the default in both; default criteria are Seen together only, minimum strength 2, weaker links on.",
+   "start": 0.0,
+   "dur": 5.2
+  },
+  {
+   "ids": "WLD-02 \u00b7 WLD-03",
+   "caption": "Discovery collections: Frequent, Multiple locations, Recently seen, Clusters; period 7/30/90 days where it applies.",
+   "start": 5.2,
+   "dur": 11.9
+  },
+  {
+   "ids": "WLD-08 \u00b7 WLD-09",
+   "caption": "Pick a person: their neighbourhood is drawn and can be inspected.",
+   "start": 17.1,
+   "dur": 9.6
+  },
+  {
+   "ids": "WLD-04 \u2026 WLD-07",
+   "caption": "Graph criteria are a draft: evidence kinds, minimum strength, weaker links \u2014 then Apply or Reset.",
+   "start": 26.7,
+   "dur": 13.9
+  },
+  {
+   "ids": "WLD-13 \u00b7 WLD-14 \u00b7 WLD-15",
+   "caption": "Connections: scope filters and More filters, order, then Overview / Clusters / Relationships / Patterns, and Refresh.",
+   "start": 40.6,
+   "dur": 14.1
+  }
+ ],
+ "fails": []
+}

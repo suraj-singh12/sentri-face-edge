@@ -1,0 +1,58 @@
+{
+ "tag": "d1-profile",
+ "title": "Person profile: photos, faces, associations, references, Bin, merged",
+ "role": "Administrator",
+ "file": "d1-profile.mp4",
+ "length": 199.9,
+ "steps": [
+  {
+   "ids": "PRF-05 \u00b7 PRF-06",
+   "caption": "Profile photos: read one photo's details, then make it the profile photo.",
+   "start": 0.0,
+   "dur": 18.8
+  },
+  {
+   "ids": "PRF-07",
+   "caption": "Move a face to another person: choose the person and confirm.",
+   "start": 18.8,
+   "dur": 26.2
+  },
+  {
+   "ids": "PRF-08 \u00b7 PPL-12",
+   "caption": "Remove a face, find it under Deleted (Removed) faces and restore it.",
+   "start": 45.0,
+   "dur": 34.6
+  },
+  {
+   "ids": "PRF-10",
+   "caption": "A person's sightings with filters.",
+   "start": 79.6,
+   "dur": 20.9
+  },
+  {
+   "ids": "PRF-12 \u00b7 PRF-13",
+   "caption": "Add a manual association with a reason, then remove it.",
+   "start": 100.5,
+   "dur": 27.7
+  },
+  {
+   "ids": "REF-03 \u00b7 REF-04",
+   "caption": "Recognition references: retire a reference, then restore it.",
+   "start": 128.2,
+   "dur": 22.3
+  },
+  {
+   "ids": "PRF-17 \u00b7 PPL-11",
+   "caption": "Delete a person (typed confirmation), find them in the Bin, and restore them. A person in the Bin cannot be opened.",
+   "start": 150.5,
+   "dur": 35.1
+  },
+  {
+   "ids": "PRF-21",
+   "caption": "A merged record. Current app: listed under Archived but cannot be opened. Proposed: opening it leads to the surviving person.",
+   "start": 185.6,
+   "dur": 14.3
+  }
+ ],
+ "fails": []
+}

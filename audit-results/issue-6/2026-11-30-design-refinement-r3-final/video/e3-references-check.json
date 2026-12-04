@@ -1,0 +1,34 @@
+{
+ "tag": "e3-references-check",
+ "title": "References and Check a photo gaps (r3)",
+ "role": "Operator",
+ "file": "e3-references-check.mp4",
+ "length": 108.3,
+ "steps": [
+  {
+   "ids": "CHK-16",
+   "caption": "Add a first face to a person who has no photo, start to finish. No Event or sighting is created.",
+   "start": 0.0,
+   "dur": 28.9
+  },
+  {
+   "ids": "REF-05",
+   "caption": "Stage a reference photo, close, come back: the staged photo is still waiting. Then cancel the upload.",
+   "start": 28.9,
+   "dur": 34.8
+  },
+  {
+   "ids": "CHK-08",
+   "caption": "Proposed only (simulated): a low-quality face that may be an existing person. Use that person, or create a new one anyway.",
+   "start": 63.8,
+   "dur": 18.0
+  },
+  {
+   "ids": "CHK-06 (r3) count field",
+   "caption": "'With how many individuals' is asked today. Proposed: not asked; the app sets it to the number of accepted faces in that photo.",
+   "start": 81.8,
+   "dur": 26.5
+  }
+ ],
+ "fails": []
+}
