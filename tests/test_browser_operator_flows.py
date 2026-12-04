@@ -505,6 +505,40 @@ def _person(page, name):
     return next(p for p in body["persons"] + body["archived_persons"] if p.get("name") == name or name in str(p))
 
 
+def test_newly_merged_card_opens_the_survivor_and_explains_the_alias(app):
+    store = app.server.engine.store
+    alias = store.create_person("Duplicate identity")
+    survivor = store.create_person("Surviving identity")
+    page = app.page()
+    _sign_up(page)
+    _open_profile(page, alias.name)
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Merge into another person").click()
+    dialog = page.get_by_role("dialog", name="Merge duplicate person")
+    dialog.get_by_label("Keep this person").click()
+    page.get_by_role("option", name=survivor.name, exact=False).click()
+    dialog.get_by_role("button", name="Review merge").click()
+    with page.expect_response(lambda response: response.url.endswith("/api/person-merge")) as merged:
+        dialog.get_by_role("button", name="Merge people").click()
+    assert merged.value.status == 200
+    expect(dialog).to_be_hidden()
+
+    page.get_by_role("button", name=re.compile(r"^Archived \d")).click()
+    card = page.get_by_role("button", name=f"Historical identity {alias.name}", exact=True)
+    with page.expect_response(lambda response: f"/api/person?person_id={alias.person_id}" in response.url) as opened:
+        card.click()
+    assert opened.value.status == 200
+    assert opened.value.json()["person"]["person_id"] == survivor.person_id
+    expect(page.get_by_role("status").filter(has_text=f"{alias.name} was merged into {survivor.name}.")).to_be_visible()
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    expect(card).to_be_focused()
+
+    store.archive_person(survivor.person_id, "archive-merged-survivor")
+    card.click()
+    expect(page.get_by_text("The surviving profile is no longer available.", exact=True)).to_be_visible()
+    expect(card).to_be_visible()
+
+
 def test_archive_restore_and_delete_keep_history(app):
     page = app.page()
     _sign_up(page)

@@ -299,6 +299,9 @@ export function PeopleView({
           toolbar={profileToolbar}
           backLabel={backLabel}
           payload={profilePayload}
+          mergedSource={profilePayload.requested_person_id !== profilePayload.person.person_id
+            ? archivedCollection.find(person => person.person_id === profilePayload.requested_person_id && person.lifecycle_status === "MERGED")
+            : null}
           people={people}
           selectedImage={peopleGalleryImage}
           onImage={onImage}
@@ -817,7 +820,10 @@ function PeopleResults({ people, groupBy, viewMode, canEdit, canDestroy, now, on
             canEdit={canEdit}
             canDestroy={canDestroy}
             now={now}
-            onOpen={() => onOpen(person.person_id, { archived: isHistorical && lifecycleStatus !== "MERGED" })}
+            onOpen={() => onOpen(person.person_id, {
+              archived: isHistorical && lifecycleStatus !== "MERGED",
+              merged: lifecycleStatus === "MERGED",
+            })}
             onCopyId={onCopyId}
             onFavorite={() => onFavorite(person)}
             onDelete={() => onDelete(person)}
@@ -1030,6 +1036,7 @@ function PeopleGalleryView({
   canEdit,
   canDestroy,
   payload,
+  mergedSource,
   people,
   selectedImage,
   onImage,
@@ -1397,6 +1404,9 @@ function PeopleGalleryView({
           </Menu>
         </Group>
       </Group>, toolbar)}
+      {mergedSource && <Alert role="status" color="blue" icon={<IconSwitchHorizontal size={16} />}>
+        {mergedSource.name} was merged into {payload.person.name}.
+      </Alert>}
       <Group align="flex-start" wrap="nowrap" className="people-profile-hero">
         <ProfilePhoto path={representativePath} name={payload.person.name} onOpen={representativeRecord
           ? () => setViewer({ key: representativeRecord.key, original: representativePath === representativeRecord.path })

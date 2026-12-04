@@ -17,6 +17,10 @@ function operationId() {
     });
 }
 
+function isUnknownPerson(error, personId) {
+  return error.status === 400 && error.code === "invalid_input" && error.message === `Unknown person: ${personId}`;
+}
+
 export function usePeopleController({
   activeView,
   apiGet,
@@ -60,8 +64,16 @@ export function usePeopleController({
   const peopleOpen = async (personId, options = {}) => {
     if (!personId) return;
     const generation = ++profileRequestRef.current;
-    const profile = await loadPerson(personId, Boolean(options.archived));
-    if (generation !== profileRequestRef.current || options.isCurrent?.() === false) return false;
+    const isCurrent = () => generation === profileRequestRef.current && options.isCurrent?.() !== false;
+    let profile;
+    try {
+      profile = await loadPerson(personId, Boolean(options.archived), { silent: Boolean(options.merged) });
+    } catch (error) {
+      if (!options.merged || !isUnknownPerson(error, personId)) throw error;
+      if (isCurrent()) showToast("The surviving profile is no longer available.", "yellow");
+      return false;
+    }
+    if (!isCurrent()) return false;
     if (options.keepHistory === false) {
       setPeopleProfileHistory([]);
     } else if (peopleGallery && peopleGallery.person.person_id !== profile.person.person_id) {
@@ -484,7 +496,7 @@ export function usePeopleController({
       try {
         return await loadPerson(candidate.person_id, archived, { silent: true });
       } catch (error) {
-        if (error.status === 400 && error.code === "invalid_input" && error.message === `Unknown person: ${candidate.person_id}`) return null;
+        if (isUnknownPerson(error, candidate.person_id)) return null;
         throw error;
       }
     };
