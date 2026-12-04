@@ -10,6 +10,8 @@
 .people-merge-dialog-body { display: flex; min-height: 0; overflow: hidden; }
 .people-merge-layout { flex: 1; min-height: 0; }
 .people-merge-review { min-height: 0; overflow-y: auto; padding-inline-end: 4px; }
+.people-merge-review > * { flex-shrink: 0; }
+.people-merge-disclosure,
 .people-merge-layout > .mantine-Group-root { flex-shrink: 0; }
 .people-merge-identity > p { overflow-wrap: anywhere; }
 .people-merge-portrait {

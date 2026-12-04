@@ -528,6 +528,15 @@ def test_newly_merged_card_opens_the_survivor_and_explains_the_alias(app, theme)
     expect(identities.get_by_text("Will be folded in", exact=True)).to_be_visible()
     expect(identities.get_by_text("Will be kept", exact=True)).to_be_visible()
     dialog.get_by_role("button", name="Review merge").click()
+    disclosure = dialog.get_by_text(re.compile("Both records and the full history are kept"))
+    assert disclosure.evaluate("""text => {
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const bounds = range.getBoundingClientRect();
+        const clip = text.closest(".people-merge-dialog").getBoundingClientRect();
+        return bounds.top >= clip.top && bounds.bottom <= Math.min(clip.bottom, innerHeight) &&
+            text.scrollHeight <= text.clientHeight;
+    }""")
     for action in ["Cancel", "Merge people"]:
         assert dialog.get_by_role("button", name=action, exact=True).evaluate("""button => {
             const bounds = button.getBoundingClientRect();
@@ -1009,7 +1018,8 @@ def test_connection_evidence_dialog_can_be_dismissed_after_event_return(app):
             row.press("Enter")
 
 
-def test_sighting_note_links_only_the_selected_person_and_retains_the_event(app):
+@pytest.mark.parametrize("target_archived_during_visit", [False, True])
+def test_sighting_note_links_only_the_selected_person_and_retains_the_event(app, target_archived_during_visit):
     store = app.server.engine.store
     selected = store.create_person("Henrik Selected")
     store.create_person("Adaeze Literal")
@@ -1032,10 +1042,18 @@ def test_sighting_note_links_only_the_selected_person_and_retains_the_event(app)
     expect(links).to_have_text(selected.name)
     links.press("Enter")
     expect(page.get_by_role("heading", name=selected.name, exact=True, level=2)).to_be_visible()
+    if target_archived_during_visit:
+        store.archive_person(selected.person_id, "archive-sighting-mention")
     page.get_by_role("button", name="Back to People").click()
-    expect(links).to_be_visible()
+    sighting = page.get_by_role("button", name=re.compile("Selected Sighting.*Sighting note"))
+    if target_archived_during_visit:
+        expect(mentions.get_by_text(f"{selected.name} (archived)", exact=True)).to_be_visible()
+        expect(links).to_have_count(0)
+        expect(sighting).to_be_focused()
+        return
+    expect(links).to_be_focused()
 
-    page.get_by_role("button", name=re.compile("Selected Sighting.*Sighting note")).click()
+    sighting.click()
     detail = page.get_by_role("main", name="Events")
     mentions = detail.get_by_role("group", name="Selected Sighting Note mentions")
     expect(mentions.get_by_role("button")).to_have_count(1)
@@ -1043,7 +1061,7 @@ def test_sighting_note_links_only_the_selected_person_and_retains_the_event(app)
     expect(page.get_by_role("heading", name=selected.name, exact=True, level=2)).to_be_visible()
     page.get_by_role("button", name="Back to Events").click()
     expect(detail.get_by_role("heading", name="Selected Sighting", exact=True)).to_be_visible()
-    expect(mentions.get_by_role("button", name=selected.name, exact=True)).to_be_visible()
+    expect(mentions.get_by_role("button", name=selected.name, exact=True)).to_be_focused()
 
 
 def test_event_return_skips_unavailable_profiles_in_the_people_trail(app):

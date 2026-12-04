@@ -1083,6 +1083,10 @@ function PeopleGalleryView({
   const [referenceOpen, setReferenceOpen] = useState(false);
   const [referenceAdding, setReferenceAdding] = useState(false);
   const [personEvents, setPersonEvents] = useState({ events: [], next_cursor: null });
+  const sightingFocusAnchor = useRef(null);
+  const sightingRowsRef = useRef(null);
+  const sightingsTabRef = useRef(null);
+  const [sightingFocusRequest, setSightingFocusRequest] = useState(null);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [eventsError, setEventsError] = useState("");
   const [eventsRetry, setEventsRetry] = useState(0);
@@ -1190,14 +1194,40 @@ function PeopleGalleryView({
   useEffect(() => {
     if (!active || activeTab !== "sightings" || !onQueryEncounters) return;
     let currentRequest = true;
+    const focusAnchor = sightingFocusAnchor.current;
     setEventsLoading(true);
     setEventsError("");
     onQueryEncounters({ person_id: payload.person.person_id, ...personEventFilters, cursor: personEventPageCursors.at(-1) })
       .then((page) => { if (currentRequest) setPersonEvents(page); })
       .catch(error => { if (currentRequest) setEventsError(error.message || "Events are unavailable."); })
-      .finally(() => { if (currentRequest) setEventsLoading(false); });
+      .finally(() => {
+        if (!currentRequest) return;
+        setEventsLoading(false);
+        if (focusAnchor && sightingFocusAnchor.current === focusAnchor) {
+          sightingFocusAnchor.current = null;
+          setSightingFocusRequest(focusAnchor);
+        }
+      });
     return () => { currentRequest = false; };
   }, [active, activeTab, onQueryEncounters, payload.person.person_id, JSON.stringify(personEventFilters), JSON.stringify(personEventPageCursors), eventsRetry]);
+
+  useEffect(() => {
+    if (!active || !sightingFocusRequest) return;
+    setSightingFocusRequest(null);
+    const { observationId, personId } = sightingFocusRequest;
+    const row = sightingRowsRef.current?.querySelector(`[data-sighting-id="${CSS.escape(observationId)}"]`);
+    const mention = row?.querySelector(`[data-sighting-mention-id="${CSS.escape(personId)}"]`);
+    (mention || row?.querySelector(".people-sighting-row") || sightingsTabRef.current)?.focus();
+  }, [active, sightingFocusRequest]);
+
+  const openSightingMention = async (observationId, personId) => {
+    if (personId === payload.person.person_id) return;
+    const anchor = { observationId, personId };
+    sightingFocusAnchor.current = anchor;
+    if (!await onOpen?.(personId) && sightingFocusAnchor.current === anchor) {
+      sightingFocusAnchor.current = null;
+    }
+  };
 
   const changePersonEventFilter = (field, value) => {
     setPersonEventFilters(current => ({ ...current, [field]: value }));
@@ -1301,11 +1331,11 @@ function PeopleGalleryView({
     viewerTrigger.current = trigger;
     setViewer({ key, keys, original });
   };
-  const closeViewer = () => {
-    setViewer(null);
+  const restoreViewerFocus = () => {
+    if (viewer) return;
     const trigger = viewerTrigger.current;
     viewerTrigger.current = null;
-    requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
+    if (active && trigger?.isConnected) trigger.focus({ preventScroll: true });
   };
   const selectSightingPhoto = (detail) => {
     const matchingSource = imageRecords.filter(item => [item.path, item.thumbPath].includes(detail.image_path));
@@ -1482,7 +1512,7 @@ function PeopleGalleryView({
         <Tabs.List>
           <Tabs.Tab value="overview">Overview</Tabs.Tab>
           <Tabs.Tab value="photos" aria-label={`Photos (${imageRecords.length})`}>Photos<span aria-hidden="true" className="people-tab-count">{imageRecords.length}</span></Tabs.Tab>
-          <Tabs.Tab value="sightings" aria-label={`Sightings (${recordedSightings})`}>Sightings<span aria-hidden="true" className="people-tab-count">{recordedSightings}</span></Tabs.Tab>
+          <Tabs.Tab ref={sightingsTabRef} value="sightings" aria-label={`Sightings (${recordedSightings})`}>Sightings<span aria-hidden="true" className="people-tab-count">{recordedSightings}</span></Tabs.Tab>
           <Tabs.Tab value="associations" aria-label={`Connections (${relationships.length})`}>Connections<span aria-hidden="true" className="people-tab-count">{relationships.length}</span></Tabs.Tab>
           <Tabs.Tab value="changes">History</Tabs.Tab>
         </Tabs.List>
@@ -1544,12 +1574,12 @@ function PeopleGalleryView({
             </div>
             {eventsLoading && <Loader size="sm" aria-label="Loading sightings" />}
             {eventsError && <Alert color="red" role="alert">{eventsError}<Button size="xs" variant="subtle" onClick={() => setEventsRetry(value => value + 1)}>Try again</Button></Alert>}
-            {!eventsError && !eventsLoading && personEvents.events.length > 0 && <Paper withBorder className="people-profile-rows">
+            {!eventsError && !eventsLoading && personEvents.events.length > 0 && <Paper ref={sightingRowsRef} withBorder className="people-profile-rows">
             {personEvents.events.map(event => {
               const frame = event.person_media?.[0];
               const recordedCount = event.person_media_individual_count;
               return (
-                <div key={event.observation_id} className="people-sighting-entry">
+                <div key={event.observation_id} className="people-sighting-entry" data-sighting-id={event.observation_id}>
                   <button type="button" className="people-overview-row people-sighting-row" onClick={() => onOpenEncounter?.(event.observation_id)}>
                     {frame && <SafeImage src={mediaUrl(frame)} alt="Recorded Event source" w={60} h={46} radius="sm" fit="cover" />}
                     <span className="people-sighting-copy">
@@ -1568,7 +1598,7 @@ function PeopleGalleryView({
                     </Badge>
                     <IconChevronRight size={14} aria-hidden="true" />
                   </button>
-                  <SightingMentionLinks notes={event.sighting_note_details || []} onOpen={onOpen} />
+                  <SightingMentionLinks notes={event.sighting_note_details || []} onOpen={personId => openSightingMention(event.observation_id, personId)} />
                 </div>
               );
             })}
@@ -1614,7 +1644,8 @@ function PeopleGalleryView({
         onToggleOriginal={() => setViewer({ ...viewer, original: !viewer.original })}
         onNavigate={navigateViewer}
         onOpenEncounter={onOpenEncounter}
-        onClose={closeViewer}
+        onClose={() => setViewer(null)}
+        onExitTransitionEnd={restoreViewerFocus}
       />
 
       <Drawer opened={active && editOpen} onClose={() => setEditOpen(false)} position="right" size={380} title="Edit Person" className="people-edit-drawer">
@@ -1829,9 +1860,6 @@ function PeopleGalleryView({
                 </Stack>
               ))}
             </Group>
-            <Alert color="blue" icon={<IconSwitchHorizontal size={16} />}>
-              {payload.person.name}’s photos, sightings, notes and connections will appear under {mergeTarget.name}. Both records and the full history are kept.
-            </Alert>
           </>}
           {mergeError && <Alert color="red" role="alert">{mergeError}</Alert>}
           {mergePreview && <Stack gap="xs">
@@ -1841,6 +1869,9 @@ function PeopleGalleryView({
             </Text>)}
           </Stack>}
           </Stack>
+          {mergeTarget && <Alert className="people-merge-disclosure" color="blue" icon={<IconSwitchHorizontal size={16} />}>
+            {payload.person.name}’s photos, sightings, notes and connections will appear under {mergeTarget.name}. Both records and the full history are kept.
+          </Alert>}
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setManagementDialog(null)} disabled={actionBusy}>Cancel</Button>
             <Button
@@ -2148,7 +2179,7 @@ function PeopleProfilePhotos({
   </Stack>;
 }
 
-function PeoplePhotoViewer({ opened, personName, records, selectedKey, showOriginal, onToggleOriginal, onNavigate, onOpenEncounter, onClose }) {
+function PeoplePhotoViewer({ opened, personName, records, selectedKey, showOriginal, onToggleOriginal, onNavigate, onOpenEncounter, onClose, onExitTransitionEnd }) {
   const closeRef = useRef(null);
   const previousRef = useRef(null);
   const nextRef = useRef(null);
@@ -2168,7 +2199,7 @@ function PeoplePhotoViewer({ opened, personName, records, selectedKey, showOrigi
     onNavigate(next);
   };
   return (
-    <Modal.Root opened={opened} onClose={onClose} returnFocus={false} fullScreen transitionProps={{ transition: "fade" }}
+    <Modal.Root opened={opened} onClose={onClose} onExitTransitionEnd={onExitTransitionEnd} returnFocus={false} fullScreen transitionProps={{ transition: "fade" }}
       classNames={{ content: "people-photo-viewer" }} onKeyDown={event => {
         if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
         event.preventDefault();

@@ -161,9 +161,18 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, canAt
   </Stack>;
 }
 
-function EventPersonLink({ person, onOpen }) {
+function EventPersonLink({ person, onOpen, sightingMention = false }) {
   const mayOpen = person.lifecycle_status === "ACTIVE";
-  return mayOpen && onOpen ? <Button size="compact-xs" variant="subtle" onClick={() => onOpen(person.canonical_person_id || person.person_id)}>{person.name}</Button> : <Text size="sm">{person.name}{person.lifecycle_status !== "ACTIVE" ? ` (${person.lifecycle_status?.toLowerCase() || "historical"})` : ""}</Text>;
+  return mayOpen && onOpen ? (
+    <Button
+      size="compact-xs"
+      variant="subtle"
+      data-sighting-mention-id={sightingMention ? person.person_id : undefined}
+      onClick={() => onOpen(person.canonical_person_id || person.person_id)}
+    >
+      {person.name}
+    </Button>
+  ) : <Text size="sm">{person.name}{person.lifecycle_status !== "ACTIVE" ? ` (${person.lifecycle_status?.toLowerCase() || "historical"})` : ""}</Text>;
 }
 
 export function SightingMentionLinks({ notes, onOpen }) {
@@ -171,7 +180,7 @@ export function SightingMentionLinks({ notes, onOpen }) {
   if (!mentions.size) return null;
   return (
     <Group gap={4} role="group" aria-label="Selected Sighting Note mentions">
-      {[...mentions.values()].map(person => <EventPersonLink key={person.person_id} person={person} onOpen={onOpen} />)}
+      {[...mentions.values()].map(person => <EventPersonLink key={person.person_id} person={person} onOpen={onOpen} sightingMention />)}
     </Group>
   );
 }
