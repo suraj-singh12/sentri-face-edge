@@ -95,6 +95,10 @@ A clean P11-A report is required except isolated `P11-GRAPH-001` projection drif
 13. require final P11-A and live media closure;
 14. publish the durable result receipt and remove intent.
 
+### Recorded integrity versus current eligibility (#114)
+
+The manifest `integrity` block and `restorable` flag are historical facts recorded when the backup was made and are never rewritten. Verification authenticates the recorded block by exact recomputation from the authenticated database under the current P11-A contract or, only when that differs, under the exact pre-#114 active-only survivor contract. Restore eligibility is then decided under the current contract: a record whose only recorded blocker is `P11-IDENTITY-003` is re-evaluated (current schema: full current P11-A; older schema: eligible pending the mandatory staged migration and P11-A). Any other recorded blocker remains final. Listing, import, verification and restore share one evaluator; listing memoizes per backup bound to the manifest fingerprint, database file identity/size/mtime, schema and contract, while import and restore always recompute. The API reports current `restorable`/`integrity_status` plus `recorded_restorable`/`recorded_integrity_status`.
+
 The staged migration validator accepts projection drift only because P11-B immediately follows; foreign keys, lifecycle/canonical state, relationship evidence, and all other domain validation remain strict. Newer schemas and missing/failed migration steps refuse. The imported archive is never modified.
 
 ## Graph and history

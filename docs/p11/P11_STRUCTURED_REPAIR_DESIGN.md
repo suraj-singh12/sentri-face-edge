@@ -1,6 +1,6 @@
 # P11 structured repair authority audit and execution design
 
-Status: **P11-C is complete and frozen: P11C-R01 and P11C-R02 are implemented against the P11-C1/C2A two-command authority model. P11-D is separately complete with one guarded merge-revert subset, and P11-E exposes only these frozen commands through a guarded administrator UI/API.** The first R02 safety stop led P11-A1 to correct `P11-NOTE-002`; the second led P11-C2A to correct `P11-EVIDENCE-001` and shared graph authority while preserving current cardinality validation. Both contradictions remain recorded below. R02 now executes every frozen case without history rewrite. P12 backup/restore does not invoke either repair automatically and does not change the two-command catalog.
+Status: **P11-C is complete and frozen: P11C-R01 and P11C-R02 are implemented against the P11-C1/C2A two-command authority model. P11-D is separately complete with one guarded merge-revert subset, and P11-E exposes only these frozen commands through a guarded administrator UI/API.** The first R02 safety stop led P11-A1 to correct `P11-NOTE-002`; the second led P11-C2A to correct `P11-EVIDENCE-001` and shared graph authority while preserving current cardinality validation. Both contradictions remain recorded below. R02 now executes every frozen case without history rewrite. P12 backup/restore does not invoke either repair automatically and does not change the two-command catalog. **#114 retires R01 from the active catalog:** archived and deleted canonical survivors are legal under the corrected `P11-IDENTITY-003`, so no current finding can select R01 and P11-E offers no R01 action. The R01 code, journal operation type and exact committed-operation replay remain for historical journal validity; the ordinary authorized `identity.restore` is the only reactivation path.
 
 ## Scope and verified implementation basis
 
@@ -23,7 +23,7 @@ The registry-level candidates remain the four invariants below. P11-C2A addition
 | Invariant ID | Registered condition |
 | --- | --- |
 | `P11-IDENTITY-001` | Person lifecycle, timestamp, identity, biometric, and canonical-field shape is legal. |
-| `P11-IDENTITY-003` | A merged chain terminates at a current active, non-deleted canonical person. |
+| `P11-IDENTITY-003` | A merged chain terminates at a canonical person in a legal lifecycle shape (#114: `ARCHIVED`/`DELETED` survivors are legal; historically, the active-only rule below). |
 | `P11-NOTE-002` | Existing note/person occurrence groups have the latest-revision-required current active cardinality while valid inactive rows remain historical. |
 | `P11-NOTE-003` | Current active non-self mentions have exactly one matching active directed `NOTE_REFERENCE`, and inactive mentions have no active support. |
 
@@ -57,6 +57,8 @@ Only these repair IDs may be implemented by P11-C. The repair-spec version is `1
 | `P11C-R02-RECONCILE-NOTE-REFERENCE-STATE` | `P11-NOTE-002`, `P11-NOTE-003`, plus only the fixed stale-active-source shape of `P11-EVIDENCE-001` | Notes, mentions, relationship evidence | `DETERMINISTIC_STRUCTURED_REPAIR` |
 
 ### `P11C-R01-RESTORE-ARCHIVED-CANONICAL-SURVIVOR`
+
+> **Retired by #114.** The specification below is frozen historical record. Its premise, that an archived survivor is drift, was superseded by the approved rule that canonical identity is independent of lifecycle. Restoration must never reactivate a survivor implicitly.
 
 - **Required operator input:** explicit invocation, a fresh operation ID, authenticated actor, selected P11-A finding/terminal person ID, diagnosis fingerprint, and a bounded reason. There is no semantic target choice.
 - **Authoritative sources consulted:** schema version; `persons` rows for the terminal and every source/path ending there; normalized `merge_operations`, affected items/conflicts, and their journal rows; the current graph revision; the complete fresh P11-A report.

@@ -10,7 +10,7 @@ import threading
 import uuid
 import zipfile
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable
@@ -43,6 +43,9 @@ BACKUP_ID_PATTERN = re.compile(
 )
 PORTABLE_BACKUP_FORMAT_VERSION = 3
 LEGACY_PORTABLE_BACKUP_FORMAT_VERSION = 2
+# Invariants whose recorded findings may be reassessed under the current
+# integrity contract (#114). Every other recorded block remains final.
+_CONTRACT_REEVALUATED_INVARIANTS = frozenset({"P11-IDENTITY-003"})
 PORTABLE_BACKUP_EXTENSION = ".sfbackup"
 MAX_ARCHIVE_ENTRIES = 100_000
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 50_000_000_000
@@ -94,6 +97,10 @@ class BackupRecord:
     integrity_status: str = "UNKNOWN"
     imported_from_backup_id: str | None = None
     imported_at: str | None = None
+    # Historical facts recorded in the manifest when the backup was made.
+    # `restorable`/`integrity_status` above are current-contract eligibility.
+    recorded_restorable: bool | None = None
+    recorded_integrity_status: str | None = None
 
 
 class BackupAlreadyPresent(BackupError):
@@ -136,6 +143,8 @@ class BackupService:
         self._now = now or (lambda: datetime.now().astimezone())
         self._logger = logger
         self._create_lock = threading.RLock()
+        self._eligibility_lock = threading.Lock()
+        self._eligibility_cache: dict[str, tuple[tuple[object, ...], tuple[bool, str]]] = {}
 
     def _checkpoint(self, name: str) -> None:
         if self._failure_injector is not None:
@@ -175,7 +184,10 @@ class BackupService:
                 self._write_json_atomic(target_dir / "backup.json", metadata)
                 if not self.verify_backup(backup_id):
                     raise BackupError("Portable backup verification failed")
-                record = self._record_from_metadata(metadata)
+                record = self._with_current_eligibility(
+                    self._record_from_metadata(metadata), metadata, target_db,
+                    use_cache=False,
+                )
             except Exception as exc:
                 shutil.rmtree(target_dir, ignore_errors=True)
                 self._log("backup-failed", backup_id=backup_id, error=str(exc))
@@ -221,9 +233,18 @@ class BackupService:
             if not metadata_path.exists():
                 continue
             try:
-                records.append(self._record_from_metadata(json.loads(metadata_path.read_text(encoding="utf-8"))))
+                metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+                record = self._record_from_metadata(metadata)
             except (json.JSONDecodeError, KeyError, TypeError, ValueError):
                 self._log("backup-metadata-invalid", backup_id=item.name)
+                continue
+            records.append(self._with_current_eligibility(
+                record, metadata, item / self.db_path.name, use_cache=True,
+            ))
+        listed = {record.backup_id for record in records}
+        with self._eligibility_lock:
+            for stale in set(self._eligibility_cache) - listed:
+                self._eligibility_cache.pop(stale, None)
         return sorted(records, key=lambda record: record.created_at, reverse=True)
 
     def verify_backup(self, backup_id: str) -> bool:
@@ -446,7 +467,10 @@ class BackupService:
                     raise BackupError("Imported portable backup failed verification")
                 target = self._backup_path(backup_id)
                 os.replace(imported_root, target)
-                record = self._record_from_metadata(metadata)
+                record = self._with_current_eligibility(
+                    self._record_from_metadata(metadata), metadata,
+                    target / self.db_path.name, use_cache=False,
+                )
                 try:
                     # A duplicate import must not push out the backup it copies.
                     self.enforce_retention(
@@ -562,12 +586,18 @@ class BackupService:
                     "Backup database is newer than this SentriFace version supports",
                     code="incompatible_schema", outcome="REFUSED",
                 )
+            metadata = self._read_metadata(self._backup_path(backup_id))
+            # Decide eligibility afresh under the current integrity contract,
+            # never from a listing cache or the historical manifest flag.
+            record = self._with_current_eligibility(
+                self._record_from_metadata(metadata), metadata,
+                self._database_path(backup_id), use_cache=False,
+            )
             if not record.complete or not record.restorable:
                 raise BackupRestoreError(
                     "This backup is incomplete or failed restore-eligibility validation",
                     code="backup_not_restorable", outcome="REFUSED",
                 )
-            metadata = self._read_metadata(self._backup_path(backup_id))
             manifest_fingerprint = str(
                 metadata.get("manifest_fingerprint")
                 or _canonical_sha256(metadata)
@@ -1266,11 +1296,7 @@ class BackupService:
         }
         return _with_manifest_fingerprint(metadata)
 
-    def _integrity_metadata(
-        self,
-        database_path: Path,
-        database_version: int,
-    ) -> dict[str, object]:
+    def _supported_version(self, database_version: int) -> int:
         supported = self.supported_database_version
         if supported is None:
             try:
@@ -1279,6 +1305,16 @@ class BackupService:
                 supported = SCHEMA_VERSION
             except ImportError:
                 supported = database_version
+        return int(supported)
+
+    def _integrity_metadata(
+        self,
+        database_path: Path,
+        database_version: int,
+        *,
+        survivor_contract: str | None = None,
+    ) -> dict[str, object]:
+        supported = self._supported_version(database_version)
         if database_version != supported:
             payload = {
                 "status": "PENDING_MIGRATION" if database_version < supported else "UNSUPPORTED_NEWER_SCHEMA",
@@ -1293,8 +1329,9 @@ class BackupService:
 
         from sentriface.integrity import ReadOnlyIntegrityChecker
 
+        contract = {"canonical_survivor_contract": survivor_contract} if survivor_contract else {}
         report = ReadOnlyIntegrityChecker(
-            database_path, database_key=self.database_key,
+            database_path, database_key=self.database_key, **contract,
         ).run()
         blocking = sorted({
             finding.invariant_id
@@ -1367,6 +1404,87 @@ class BackupService:
             imported_from_backup_id=str(metadata["imported_from_backup_id"]) if metadata.get("imported_from_backup_id") else None,
             imported_at=str(metadata["imported_at"]) if metadata.get("imported_at") else None,
         )
+
+    def _with_current_eligibility(
+        self,
+        record: BackupRecord,
+        metadata: dict[str, object],
+        database_path: Path,
+        *,
+        use_cache: bool,
+    ) -> BackupRecord:
+        """Attach current-contract eligibility while retaining recorded facts."""
+        restorable, status = self._current_eligibility(
+            record, metadata, database_path, use_cache=use_cache,
+        )
+        return replace(
+            record,
+            restorable=restorable,
+            integrity_status=status,
+            recorded_restorable=record.restorable,
+            recorded_integrity_status=record.integrity_status,
+        )
+
+    def _current_eligibility(
+        self,
+        record: BackupRecord,
+        metadata: dict[str, object],
+        database_path: Path,
+        *,
+        use_cache: bool,
+    ) -> tuple[bool, str]:
+        recorded = metadata.get("integrity")
+        if (
+            record.format_version != PORTABLE_BACKUP_FORMAT_VERSION
+            or not isinstance(recorded, dict)
+            or not record.complete
+            or bool(recorded.get("restore_eligible"))
+        ):
+            # Clean, incomplete and pre-v3 records keep their recorded result;
+            # the current contract only removes findings, never adds them.
+            return record.restorable, record.integrity_status
+        blocking = set(recorded.get("blocking_invariant_ids") or ())
+        if not blocking <= _CONTRACT_REEVALUATED_INVARIANTS:
+            return False, record.integrity_status
+        version = record.database_version
+        supported = self._supported_version(version)
+        if version > supported:
+            return False, "UNSUPPORTED_NEWER_SCHEMA"
+        if version < supported:
+            # The current build never blocks an older schema before migration;
+            # staged restore migrates and runs the full current P11-A check.
+            if recorded.get("findings_truncated"):
+                return False, record.integrity_status
+            return True, "PENDING_MIGRATION"
+        try:
+            stat = database_path.stat()
+        except OSError:
+            return False, "REEVALUATION_FAILED"
+        from sentriface.integrity import CANONICAL_SURVIVOR_CONTRACT
+
+        cache_key = (
+            str(metadata.get("manifest_fingerprint") or ""),
+            str(database_path), stat.st_size, stat.st_mtime_ns, stat.st_ino,
+            supported, CANONICAL_SURVIVOR_CONTRACT, _storage_key_id(self.database_key),
+        )
+        if use_cache:
+            with self._eligibility_lock:
+                cached = self._eligibility_cache.get(record.backup_id)
+            if cached is not None and cached[0] == cache_key:
+                return cached[1]
+        try:
+            current = self._integrity_metadata(database_path, version)
+        except Exception as exc:  # noqa: BLE001 - an unreadable backup is never eligible.
+            self._log(
+                "backup-eligibility-reevaluation-failed",
+                backup_id=record.backup_id, error=_bounded_text(str(exc), 240),
+            )
+            return False, "REEVALUATION_FAILED"
+        result = (bool(current["restore_eligible"]), str(current["status"]))
+        if use_cache:
+            with self._eligibility_lock:
+                self._eligibility_cache[record.backup_id] = (cache_key, result)
+        return result
 
     def _read_metadata(self, backup_path: Path) -> dict[str, object]:
         metadata_path = backup_path / "backup.json"
@@ -1645,8 +1763,25 @@ class BackupService:
             # A backup verified by the app version that owned this older
             # schema keeps its report; restore migrates and re-checks it.
             actual_integrity = recorded_integrity
+        if recorded_integrity != actual_integrity and actual_integrity.get("status") not in {
+            "PENDING_MIGRATION", "UNSUPPORTED_NEWER_SCHEMA",
+        }:
+            # #114: earlier builds recorded P11-IDENTITY-003 under the
+            # active-only survivor contract. Authenticate such metadata only
+            # by exact recomputation of that legacy contract from this same
+            # authenticated database. The recorded block stays historical;
+            # current eligibility is evaluated separately and never rewritten.
+            from sentriface.integrity import LEGACY_CANONICAL_SURVIVOR_CONTRACT
+
+            legacy_integrity = self._integrity_metadata(
+                database_path, actual_database_version,
+                survivor_contract=LEGACY_CANONICAL_SURVIVOR_CONTRACT,
+            )
+            if recorded_integrity == legacy_integrity:
+                actual_integrity = recorded_integrity
         if recorded_integrity != actual_integrity:
             raise BackupError("Portable backup integrity fingerprint is invalid")
+        # The manifest's own restorable flag must agree with its recorded block.
         expected_restorable = complete and bool(actual_integrity["restore_eligible"])
         if bool(metadata.get("restorable")) != expected_restorable:
             raise BackupError("Portable backup restore eligibility is invalid")

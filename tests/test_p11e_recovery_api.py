@@ -25,6 +25,7 @@ from sentriface.integrity import (
 )
 from sentriface.integrity_recovery_service import (
     IntegrityRecoveryApplication,
+    RecoveryPreparationRefused,
     RecoveryTokenError,
 )
 from sentriface.models import utc_now
@@ -196,15 +197,22 @@ class P11ERecoveryApiTest(unittest.TestCase):
             source.person_id, survivor.person_id, str(uuid.uuid4()), actor=ACTOR,
         )
         store.archive_person(survivor.person_id, str(uuid.uuid4()), ACTOR)
+        # #114: an archived canonical survivor is legal, so R01 is retired from
+        # the offered actions and preparation refuses without any mutation.
+        def journal_count() -> int:
+            with store._connect() as connection:
+                return int(connection.execute("SELECT COUNT(*) FROM operation_journal").fetchone()[0])
+
+        journal_before = journal_count()
         report = self.application.check()
-        action = next(item for item in report["actions"] if item["action_type"] == "R01")
-        plan = self.application.prepare_r01(report["report_token"], action["action_id"])
-        r01 = self.application.execute_r01(
-            plan["token"], str(uuid.uuid4()), actor=ACTOR,
-            reason="Restore the proven survivor", source="/api/integrity/repairs/r01/execute",
+        self.assertEqual(report["status"], "PASS")
+        self.assertFalse(any(item["action_type"] == "R01" for item in report["actions"]))
+        with self.assertRaises(RecoveryPreparationRefused):
+            self.application.prepare_r01(report["report_token"], "R01:" + survivor.person_id)
+        self.assertEqual(journal_count(), journal_before)
+        self.assertEqual(
+            store.get_person_lifecycle(survivor.person_id)["lifecycle_status"], "ARCHIVED",
         )
-        self.assertTrue(r01["committed"])
-        self.assertEqual(r01["integrity_report"]["status"], "PASS")
 
         owner = store.create_person("Note owner")
         referenced = store.create_person("Note reference")
