@@ -142,7 +142,15 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, canAt
     {error && !mode && <Text c="red" role="alert">{error}</Text>}
     <Box><Text fw={700}>Participants ({detail.participants?.length || 0})</Text><Group gap="xs">{(detail.participants || []).map((p) => <EventPersonLink key={p.person_id} person={p} onOpen={onOpenProfile} />)}</Group></Box>
     <Box><Text fw={700}>Event Note</Text><Text style={{ whiteSpace: "pre-wrap" }}>{detail.event_notes || "No Event Note"}</Text><Group gap="xs"><Text size="sm" c="dimmed">Selected mentions</Text>{detail.mentioned_people?.length ? detail.mentioned_people.map(person => <EventPersonLink key={person.person_id} person={person} onOpen={onOpenProfile} />) : <Text size="sm" c="dimmed">None</Text>}</Group></Box>
-    <Box><Text fw={700}>Sighting Notes</Text>{detail.sighting_notes?.length ? detail.sighting_notes.map((note, index) => <Text key={index} size="sm">{names[note.person_id] || "Historical Person"}: {note.content}</Text>) : <Text size="sm" c="dimmed">None recorded</Text>}</Box>
+    <Box>
+      <Text fw={700}>Sighting Notes</Text>
+      {detail.sighting_notes?.length ? detail.sighting_notes.map((note, index) => (
+        <Box key={note.note_id || index}>
+          <Text size="sm">{names[note.person_id] || "Historical Person"}: {note.content}</Text>
+          <SightingMentionLinks notes={[note]} onOpen={onOpenProfile} />
+        </Box>
+      )) : <Text size="sm" c="dimmed">None recorded</Text>}
+    </Box>
     <Box><Text fw={700}>Relations</Text>{(detail.relations || []).map((r) => <Group key={`${r.first_person_id}:${r.second_person_id}`} justify="space-between" className="encounter-list-row"><Text size="sm">{names[r.first_person_id]} · {names[r.second_person_id]}</Text><Group gap="xs"><Badge color={r.disposition === "INCLUDE" ? "teal" : "gray"}>{r.disposition === "INCLUDE" ? "Included" : "Excluded"}</Badge><Text size="xs" c="dimmed">{r.support === "SHARED_FRAME" ? "Shared frame" : "Same Event only"}</Text></Group></Group>)}{!detail.relations?.length && <Text size="sm" c="dimmed">No explicit pair decisions recorded.</Text>}</Box>
     <Text fw={700}>All Event media ({detail.media?.length || 0})</Text>
     {detail.removed_face_count > 0 && <Text size="sm" c="dimmed">Face removed{detail.removed_face_count > 1 ? ` · ${detail.removed_face_count} faces` : ""}. The original Event media remains in this record.</Text>}
@@ -156,6 +164,16 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, canAt
 function EventPersonLink({ person, onOpen }) {
   const mayOpen = person.lifecycle_status === "ACTIVE";
   return mayOpen && onOpen ? <Button size="compact-xs" variant="subtle" onClick={() => onOpen(person.canonical_person_id || person.person_id)}>{person.name}</Button> : <Text size="sm">{person.name}{person.lifecycle_status !== "ACTIVE" ? ` (${person.lifecycle_status?.toLowerCase() || "historical"})` : ""}</Text>;
+}
+
+export function SightingMentionLinks({ notes, onOpen }) {
+  const mentions = new Map(notes.flatMap(note => (note.mentions || []).map(person => [person.person_id, person])));
+  if (!mentions.size) return null;
+  return (
+    <Group gap={4} role="group" aria-label="Selected Sighting Note mentions">
+      {[...mentions.values()].map(person => <EventPersonLink key={person.person_id} person={person} onOpen={onOpen} />)}
+    </Group>
+  );
 }
 
 function historyDescription(entry, names) {

@@ -85,7 +85,7 @@ Person Profile sub-tabs are:
 | --- | --- | --- |
 | Overview | Person identity, metadata, lifecycle, presence and note controls | General editable `PERSON_NOTE`; Person changes use authorized commands |
 | Photos | Effective face/media gallery, recognition quality and origin | `ENCOUNTER`, `STANDALONE_ENROLLMENT`, or `UNKNOWN_LEGACY` are durable provenance reads; a photo does not by itself imply a new Encounter |
-| Sightings | Newest-first Events with All, Present only, Mentioned only, and Present + Mentioned filters. Rows open shared Event detail. | Effective participation determines confirmed sightings. Selected Event Note mentions are searchable and never imply attendance or observed photos. |
+| Sightings | Newest-first Events with All, Present only, Mentioned only, and Present + Mentioned filters. Rows open shared Event detail. Selected Sighting Note mentions open the active canonical Person through a separate control in Sightings and Event detail. | Effective participation determines confirmed sightings. Selected Event Note mentions are searchable and never imply attendance or observed photos. Literal @names remain text and historical targets have no profile action here. |
 | Connections | Evidence-backed relationships with Person Graph and World entry points | Reads independent evidence. Add Association and per-assertion removal use existing commands. Show in World resolves against the current authorized scope. |
 | History | Existing journaled Person changes and lifecycle records | Historical read of Person changes |
 

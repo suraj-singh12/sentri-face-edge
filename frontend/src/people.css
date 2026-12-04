@@ -162,6 +162,9 @@ button.people-profile-avatar { cursor: zoom-in; }
   background: var(--sf-surface);
 }
 .people-sighting-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.people-sighting-entry + .people-sighting-entry { border-top: 1px solid var(--sf-line); }
+.people-sighting-entry > .people-sighting-row { border-bottom: 0; }
+.people-sighting-entry > [role="group"] { padding: 0 12px 6px; }
 .people-sighting-row img { flex: none; }
 .people-sighting-participants { flex: none; }
 .people-sighting-portraits { display: flex; align-items: center; padding-inline-start: 4px; }

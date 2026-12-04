@@ -1009,6 +1009,43 @@ def test_connection_evidence_dialog_can_be_dismissed_after_event_return(app):
             row.press("Enter")
 
 
+def test_sighting_note_links_only_the_selected_person_and_retains_the_event(app):
+    store = app.server.engine.store
+    selected = store.create_person("Henrik Selected")
+    store.create_person("Adaeze Literal")
+    page = app.page()
+    _sign_up(page)
+    _check_photo(page, _wide_image(app.tmp / "sighting-mention.png", 1, 780), occasion="Selected Sighting")
+    page.get_by_role("button", name="Create new person").click()
+    _field(page, "Sighting Notes").fill("Literal @Adaeze Literal. Selected @Henrik")
+    page.get_by_role("button", name=re.compile(r"^Henrik Selected")).click()
+    _confirm_new_person(page, "Sighting Owner")
+    page.get_by_role("button", name="Review decisions").click()
+    page.get_by_role("button", name="Complete Review").click()
+    expect(page.get_by_text("Review completed")).to_be_visible()
+
+    _open_profile(page, "Sighting Owner")
+    page.get_by_role("tab", name=re.compile(r"^Sightings")).click()
+    mentions = page.get_by_role("group", name="Selected Sighting Note mentions")
+    links = mentions.get_by_role("button")
+    expect(links).to_have_count(1)
+    expect(links).to_have_text(selected.name)
+    links.press("Enter")
+    expect(page.get_by_role("heading", name=selected.name, exact=True, level=2)).to_be_visible()
+    page.get_by_role("button", name="Back to People").click()
+    expect(links).to_be_visible()
+
+    page.get_by_role("button", name=re.compile("Selected Sighting.*Sighting note")).click()
+    detail = page.get_by_role("main", name="Events")
+    mentions = detail.get_by_role("group", name="Selected Sighting Note mentions")
+    expect(mentions.get_by_role("button")).to_have_count(1)
+    mentions.get_by_role("button", name=selected.name, exact=True).press("Enter")
+    expect(page.get_by_role("heading", name=selected.name, exact=True, level=2)).to_be_visible()
+    page.get_by_role("button", name="Back to Events").click()
+    expect(detail.get_by_role("heading", name="Selected Sighting", exact=True)).to_be_visible()
+    expect(mentions.get_by_role("button", name=selected.name, exact=True)).to_be_visible()
+
+
 def test_event_return_skips_unavailable_profiles_in_the_people_trail(app):
     from tests.test_face_move_relations import finalize_move_event
 

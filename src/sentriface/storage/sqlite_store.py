@@ -178,7 +178,7 @@ from sentriface.storage.sqlite_helpers import (
     _add_observation_participant,
     _list_observation_media,
     _table_exists,
-    _encounter_detail_person,
+    _encounter_sighting_notes,
     _append_participant_revision,
     _encounter_event_details,
     _encounter_revision,
@@ -4332,6 +4332,7 @@ class SQLiteIdentityStore:
                             continue
                         record["person_media"] = []
                         record["sighting_notes"] = []
+                        record["sighting_note_details"] = []
                         if selected in participant_ids:
                             record["person_media"] = _encounter_person_media(conn, record["observation_id"], selected)
                             if record["person_media"]:
@@ -4344,11 +4345,9 @@ class SQLiteIdentityStore:
                                 ).fetchall()
                                 if len(counts) == 1:
                                     record["person_media_individual_count"] = counts[0][0]
-                            record["sighting_notes"] = [str(note["content"]) for note in conn.execute(
-                                "SELECT d.person_id, d.embedding_id, r.content FROM recognition_details d JOIN notes n ON n.subject_id = d.detail_id "
-                                "JOIN note_revisions r ON r.note_id = n.note_id WHERE d.observation_id = ? AND n.status = 'ACTIVE' "
-                                "AND r.revision_number = (SELECT MAX(r2.revision_number) FROM note_revisions r2 WHERE r2.note_id = n.note_id)",
-                                (record["observation_id"],)) if _encounter_detail_person(conn, record["observation_id"], note) == selected]
+                            notes = _encounter_sighting_notes(conn, record["observation_id"], person_id=selected)
+                            record["sighting_note_details"] = notes
+                            record["sighting_notes"] = [note["content"] for note in notes]
                     items.append(record)
                     if len(items) > page_size:
                         break
@@ -4408,22 +4407,7 @@ class SQLiteIdentityStore:
                 {"media_id": item.media_id, "media_path": item.media_path}
                 for item in _list_observation_media(conn, observation_id)
             ]
-            record["sighting_notes"] = [
-                {
-                    "person_id": _encounter_detail_person(conn, observation_id, item),
-                    "raw_person_id": str(item["person_id"]),
-                    "content": str(item["content"]),
-                }
-                for item in conn.execute(
-                    "SELECT d.person_id, d.embedding_id, n.content FROM recognition_details d "
-                    "JOIN (SELECT notes.subject_id, revisions.content FROM notes "
-                    "JOIN note_revisions revisions ON revisions.note_id = notes.note_id "
-                    "WHERE notes.subject_type = 'RECOGNITION_DETAIL' AND notes.status = 'ACTIVE' "
-                    "AND revisions.revision_number = (SELECT MAX(r2.revision_number) FROM note_revisions r2 WHERE r2.note_id = notes.note_id)) n "
-                    "ON n.subject_id = d.detail_id WHERE d.observation_id = ? ORDER BY d.created_at, d.detail_id",
-                    (observation_id,),
-                )
-            ]
+            record["sighting_notes"] = _encounter_sighting_notes(conn, observation_id)
             return record
 
     def _finalize_observation_without_graph_evidence(

@@ -81,7 +81,7 @@ import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
 import { usePersistentState } from "../hooks/usePersistentState.js";
 import { PersonGraphView } from "./PersonGraphView.jsx";
 import { RecognitionReferences } from "./RecognitionReferences.jsx";
-import { eventDateTime } from "./EventsView.jsx";
+import { eventDateTime, SightingMentionLinks } from "./EventsView.jsx";
 import {
   currentDateTimeParts,
   detailsForEmbedding,
@@ -1549,24 +1549,27 @@ function PeopleGalleryView({
               const frame = event.person_media?.[0];
               const recordedCount = event.person_media_individual_count;
               return (
-                <button type="button" key={event.observation_id} className="people-overview-row people-sighting-row" onClick={() => onOpenEncounter?.(event.observation_id)}>
-                  {frame && <SafeImage src={mediaUrl(frame)} alt="Recorded Event source" w={60} h={46} radius="sm" fit="cover" />}
-                  <span className="people-sighting-copy">
-                    <Text component="span" display="block" size="sm" fw={600}>{event.occasion || "Unnamed Event"}</Text>
-                    <Text component="span" display="block" size="xs" c="dimmed">{eventDateTime(event)} · {event.location || "Location unknown"}{event.context !== "unknown" && ` · ${event.context === "public" ? "Public / group" : "Ordinary / small"}`}{recordedCount != null && ` · ${plural(recordedCount, "individual")}`}</Text>
-                    {!!event.sighting_notes?.length && <Text component="span" display="block" size="xs">Sighting note · {event.sighting_notes.join(" · ")}</Text>}
-                    {event.person_status !== "PRESENT" && event.event_notes && <Text component="span" display="block" size="xs">Event Note · {event.event_notes}</Text>}
-                  </span>
-                  {event.person_status !== "MENTIONED" && <SightingParticipants
-                    ids={event.participant_ids}
-                    currentPersonId={payload.person.person_id}
-                    people={people}
-                  />}
-                  <Badge size="xs" className="people-sighting-status-badge" data-status={event.person_status}>
-                    {event.person_status === "BOTH" ? "Present + Mentioned" : event.person_status === "PRESENT" ? "Present" : "Mentioned · not present"}
-                  </Badge>
-                  <IconChevronRight size={14} aria-hidden="true" />
-                </button>
+                <div key={event.observation_id} className="people-sighting-entry">
+                  <button type="button" className="people-overview-row people-sighting-row" onClick={() => onOpenEncounter?.(event.observation_id)}>
+                    {frame && <SafeImage src={mediaUrl(frame)} alt="Recorded Event source" w={60} h={46} radius="sm" fit="cover" />}
+                    <span className="people-sighting-copy">
+                      <Text component="span" display="block" size="sm" fw={600}>{event.occasion || "Unnamed Event"}</Text>
+                      <Text component="span" display="block" size="xs" c="dimmed">{eventDateTime(event)} · {event.location || "Location unknown"}{event.context !== "unknown" && ` · ${event.context === "public" ? "Public / group" : "Ordinary / small"}`}{recordedCount != null && ` · ${plural(recordedCount, "individual")}`}</Text>
+                      {!!event.sighting_notes?.length && <Text component="span" display="block" size="xs">Sighting note · {event.sighting_notes.join(" · ")}</Text>}
+                      {event.person_status !== "PRESENT" && event.event_notes && <Text component="span" display="block" size="xs">Event Note · {event.event_notes}</Text>}
+                    </span>
+                    {event.person_status !== "MENTIONED" && <SightingParticipants
+                      ids={event.participant_ids}
+                      currentPersonId={payload.person.person_id}
+                      people={people}
+                    />}
+                    <Badge size="xs" className="people-sighting-status-badge" data-status={event.person_status}>
+                      {event.person_status === "BOTH" ? "Present + Mentioned" : event.person_status === "PRESENT" ? "Present" : "Mentioned · not present"}
+                    </Badge>
+                    <IconChevronRight size={14} aria-hidden="true" />
+                  </button>
+                  <SightingMentionLinks notes={event.sighting_note_details || []} onOpen={onOpen} />
+                </div>
               );
             })}
             </Paper>}
