@@ -95,21 +95,24 @@ function SentriFaceShell({ user, logout, changePassword }) {
   const [returnTrail, setReturnTrail] = useState([]);
   const [worldFocusRequest, setWorldFocusRequest] = useState(null);
   const navigationGeneration = useRef(0);
-  const returnToOrigin = () => {
-    ++navigationGeneration.current;
+  const returnToOrigin = guarded(async () => {
+    const generation = ++navigationGeneration.current;
     const previous = returnTrail.at(-1);
     if (!previous) return;
+    if (previous.peopleContext && !await actions.restorePeopleContext(
+      previous.peopleContext, () => generation === navigationGeneration.current,
+    )) return;
+    if (generation !== navigationGeneration.current) return;
     setReturnTrail(current => current.slice(0, -1));
-    if (previous.peopleContext) actions.restorePeopleContext(previous.peopleContext);
     actions.setActiveView(previous.view);
     requestAnimationFrame(() => {
       if (mainRef.current) mainRef.current.scrollTop = previous.scroll;
       if (previous.focus?.isConnected) previous.focus.focus({ preventScroll: true });
     });
-  };
+  });
   const retainOrigin = (entryProfileId = null) => {
     const origin = {
-      peopleContext: selectedView === "people" ? { gallery: state.peopleGallery, history: state.peopleProfileHistory, image: state.peopleGalleryImage } : null,
+      peopleContext: selectedView === "people" ? { person: state.peopleGallery?.person, history: state.peopleProfileHistory, image: state.peopleGalleryImage } : null,
       view: selectedView, scroll: mainRef.current?.scrollTop || 0,
       focus: document.activeElement,
       entryProfileId,
@@ -459,7 +462,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onRefreshGraph={guarded(actions.refreshPersonGraph)}
             onCloseGraph={actions.closePersonGraph}
             onImage={actions.setPeopleGalleryImage}
-            onBack={() => { if (profileReturnsToOrigin) returnToOrigin(); else actions.peopleBack(); }}
+            onBack={profileReturnsToOrigin ? returnToOrigin : guarded(() => actions.peopleBack())}
             onSave={actions.savePeopleProfile}
             onSaveNotes={guarded(actions.savePersonNotes)}
             onQueryEncounters={actions.queryEncounters}

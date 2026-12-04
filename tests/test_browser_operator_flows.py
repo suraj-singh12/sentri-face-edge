@@ -674,6 +674,45 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", value), (label, value)
 
 
+def test_return_from_world_reloads_profile_before_editing(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    person = store.create_person(
+        "Return Alpha", {"rank": "Observer", "country": "Canada", "importance": "Regular"},
+    )
+    peer = store.create_person("Return Beta")
+    finalize_move_event(
+        store, app.tmp, app.server.config.embedding_dim,
+        {"A": person.person_id, "B": peer.person_id}, ["BA"], {"AB": "INCLUDE"},
+        name="Return Event",
+    )
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    _open_profile(page, "Return Alpha")
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Show in World").click()
+    page.get_by_role("button", name="Open profile", exact=True).click()
+
+    def edit_profile(field, value):
+        page.get_by_role("button", name="Edit", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Edit Person")
+        dialog.get_by_role("textbox", name=field).fill(value)
+        dialog.get_by_role("button", name="Save Changes").click()
+        expect(dialog).to_be_hidden()
+
+    edit_profile("Rank", "Coordinator")
+    page.get_by_role("button", name="Back to World", exact=True).click()
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    expect(page.get_by_text("Coordinator", exact=True)).to_be_visible()
+    edit_profile("Name", "Return Alpha renamed")
+    fresh = _api(page, f"/api/person?person_id={person.person_id}")["body"]["person"]
+    assert fresh["name"] == "Return Alpha renamed"
+    assert fresh["metadata"]["rank"] == "Coordinator"
+
+
 @pytest.mark.parametrize("requires_choice", [False, True], ids=["automatic", "conflict"])
 def test_move_photo_only_prompts_for_unresolved_event_pairs(app, requires_choice):
     from tests.test_face_move_relations import finalize_move_event

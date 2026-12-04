@@ -75,9 +75,12 @@ export function usePeopleController({
   };
 
   const refreshPeopleProfile = async (personId) => {
+    const generation = profileRequestRef.current;
     const archived = galleryRef.current?.person?.lifecycle_status === "ARCHIVED";
     const payload = await loadPerson(personId, archived);
-    setPeopleGallery((current) => current?.person?.person_id === personId ? payload : current);
+    if (generation === profileRequestRef.current) {
+      setPeopleGallery((current) => current?.person?.person_id === personId ? payload : current);
+    }
     return payload;
   };
 
@@ -129,11 +132,15 @@ export function usePeopleController({
     setPersonGraph((current) => invalidatePersonGraphSnapshot(current, mutation));
     const gallery = galleryRef.current;
     if (gallery) {
+      const generation = profileRequestRef.current;
       if (mutation?.person_id === gallery.person.person_id && mutation?.lifecycle_status === "DELETED") {
         setPeopleGallery(null);
       } else {
         const archived = (mutation?.person_id === gallery.person.person_id ? mutation.lifecycle_status : gallery.person.lifecycle_status) === "ARCHIVED";
-        setPeopleGallery(await loadPerson(gallery.person.person_id, archived));
+        const profile = await loadPerson(gallery.person.person_id, archived);
+        if (generation === profileRequestRef.current) {
+          setPeopleGallery(current => current?.person.person_id === gallery.person.person_id ? profile : current);
+        }
       }
     }
     await onWorldMutation?.(mutation);
@@ -450,14 +457,26 @@ export function usePeopleController({
     return result;
   };
 
+  const restorePeopleContext = async ({ person, history, image }, isCurrent) => {
+    const generation = ++profileRequestRef.current;
+    // Keep the origin's navigation state, but use a fresh authorized read for editable data.
+    const profile = person ? await loadPerson(person.person_id, person.lifecycle_status === "ARCHIVED") : null;
+    if (generation !== profileRequestRef.current || isCurrent?.() === false) return false;
+    const samePerson = person?.person_id === profile?.person.person_id;
+    const existing = history.findIndex(item => item.person.person_id === profile?.person.person_id);
+    setPeopleProfileHistory(existing >= 0 ? history.slice(0, existing) : history);
+    setPeopleGallery(profile);
+    setPeopleGalleryImage(samePerson ? image : null);
+    return true;
+  };
+
   const peopleBack = ({ clear = false } = {}) => {
-    ++profileRequestRef.current;
     const previous = clear ? null : peopleProfileHistory.at(-1);
-    setPeopleProfileHistory(current => clear ? [] : current.slice(0, -1));
-    setPeopleGallery(previous || null);
-    setPeopleGalleryImage(null);
-    if (previous) refreshPeopleProfile(previous.person.person_id).catch(() => {});
-    return Boolean(previous);
+    return restorePeopleContext({
+      person: previous?.person,
+      history: previous ? peopleProfileHistory.slice(0, -1) : [],
+      image: null,
+    });
   };
 
   return {
@@ -499,12 +518,7 @@ export function usePeopleController({
       invalidatePersonGraph,
       createIdentifiedPerson,
       setPeopleGalleryImage,
-      restorePeopleContext: context => {
-        ++profileRequestRef.current;
-        setPeopleGallery(context.gallery);
-        setPeopleProfileHistory(context.history);
-        setPeopleGalleryImage(context.image);
-      },
+      restorePeopleContext,
       peopleBack,
       savePeopleProfile,
       createManualAssociation: async (firstPersonId, secondPersonId, operationId) => {
