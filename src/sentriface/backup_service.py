@@ -229,13 +229,16 @@ class BackupService:
         for item in self.backup_dir.iterdir():
             if not item.is_dir() or not BACKUP_ID_PATTERN.fullmatch(item.name):
                 continue
-            metadata_path = item / "backup.json"
-            if not metadata_path.exists():
+            if not (item / "backup.json").exists():
                 continue
             try:
-                metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+                metadata = self._read_metadata(item)
                 record = self._record_from_metadata(metadata)
-            except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+                if record.backup_id != item.name:
+                    raise BackupError("Backup manifest identity does not match its directory")
+            except (BackupError, KeyError, TypeError, ValueError, AttributeError, OSError):
+                # A malformed manifest affects only its own entry.
+                self._forget_eligibility(item.name)
                 self._log("backup-metadata-invalid", backup_id=item.name)
                 continue
             records.append(self._with_current_eligibility(
@@ -261,6 +264,8 @@ class BackupService:
                 metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
                 raise BackupError(f"Backup manifest is invalid: {exc}") from exc
+            if not isinstance(metadata, dict):
+                raise BackupError("Backup manifest must be an object")
         if metadata and str(metadata.get("backup_id")) != backup_id:
             raise BackupError("Backup manifest identity does not match its directory")
         try:
@@ -270,8 +275,12 @@ class BackupService:
         except Exception as exc:
             raise BackupError(f"Backup verification failed: {exc}") from exc
         verified = result == "ok" and not foreign_key_errors
-        if verified and metadata and int(metadata.get("format_version", 1)) >= 2:
-            verified = self._verify_portable_files(target_dir, target_db, metadata)
+        if verified and metadata:
+            try:
+                if int(metadata.get("format_version", 1)) >= 2:
+                    verified = self._verify_portable_files(target_dir, target_db, metadata)
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                raise BackupError(f"Backup manifest is malformed: {exc}") from exc
         if not verified:
             self._log("backup-verification-failed", backup_id=backup_id, result=result)
         return verified
@@ -570,28 +579,29 @@ class BackupService:
                 raise BackupRestoreError(
                     str(exc), code="restore_refused", outcome="REFUSED",
                 ) from exc
-            record = next(
-                (item for item in self.list_backups() if item.backup_id == backup_id),
-                None,
-            )
-            if record is None:
+            # Use only the selected backup's verified manifest; other entries in
+            # the collection cannot influence or block this restore.
+            try:
+                metadata = self._read_metadata(self._backup_path(backup_id))
+                recorded_record = self._record_from_metadata(metadata)
+                if recorded_record.backup_id != backup_id:
+                    raise BackupError("Backup manifest identity does not match its directory")
+            except (BackupError, KeyError, TypeError, ValueError, AttributeError, OSError) as exc:
                 raise BackupRestoreError(
-                    f"Backup metadata not found: {backup_id}",
+                    f"Backup metadata is invalid: {backup_id}",
                     code="restore_refused", outcome="REFUSED",
-                )
+                ) from exc
             if self.supported_database_version is not None and (
-                record.database_version > self.supported_database_version
+                recorded_record.database_version > self.supported_database_version
             ):
                 raise BackupRestoreError(
                     "Backup database is newer than this SentriFace version supports",
                     code="incompatible_schema", outcome="REFUSED",
                 )
-            metadata = self._read_metadata(self._backup_path(backup_id))
             # Decide eligibility afresh under the current integrity contract,
             # never from a listing cache or the historical manifest flag.
             record = self._with_current_eligibility(
-                self._record_from_metadata(metadata), metadata,
-                self._database_path(backup_id), use_cache=False,
+                recorded_record, metadata, self._database_path(backup_id), use_cache=False,
             )
             if not record.complete or not record.restorable:
                 raise BackupRestoreError(
@@ -1433,58 +1443,127 @@ class BackupService:
         *,
         use_cache: bool,
     ) -> tuple[bool, str]:
-        recorded = metadata.get("integrity")
-        if (
-            record.format_version != PORTABLE_BACKUP_FORMAT_VERSION
-            or not isinstance(recorded, dict)
-            or not record.complete
-            or bool(recorded.get("restore_eligible"))
-        ):
-            # Clean, incomplete and pre-v3 records keep their recorded result;
-            # the current contract only removes findings, never adds them.
+        """Current-contract eligibility; never raises and never trusts the listing alone."""
+        try:
+            return self._evaluate_current_eligibility(
+                record, metadata, database_path, use_cache=use_cache,
+            )
+        except Exception as exc:  # noqa: BLE001 - one damaged backup must not affect others.
+            self._forget_eligibility(record.backup_id)
+            self._log(
+                "backup-eligibility-reevaluation-failed",
+                backup_id=record.backup_id, error=_bounded_text(str(exc), 240),
+            )
+            return False, "REEVALUATION_FAILED"
+
+    def _evaluate_current_eligibility(
+        self,
+        record: BackupRecord,
+        metadata: dict[str, object],
+        database_path: Path,
+        *,
+        use_cache: bool,
+    ) -> tuple[bool, str]:
+        if record.format_version != PORTABLE_BACKUP_FORMAT_VERSION:
+            # Pre-v3 records carry no integrity report; their recorded result stands.
             return record.restorable, record.integrity_status
-        blocking = set(recorded.get("blocking_invariant_ids") or ())
-        if not blocking <= _CONTRACT_REEVALUATED_INVARIANTS:
+        recorded = metadata.get("integrity")
+        if not isinstance(recorded, dict):
+            return False, "INVALID_METADATA"
+        if recorded.get("restore_eligible") is True:
+            # A clean recorded report is eligible only when it is well formed,
+            # self-consistent and the manifest agrees with it.
+            return (
+                _is_well_formed_clean_report(metadata, recorded)
+                and metadata.get("complete") is True
+                and metadata.get("restorable") is True,
+                record.integrity_status,
+            )
+        if not _is_reassessable_legacy_block(metadata, recorded):
+            # Every other recorded block, including empty, malformed, truncated,
+            # inconsistent or mixed blocker data, remains final.
             return False, record.integrity_status
-        version = record.database_version
+        version = int(metadata["database_version"])
         supported = self._supported_version(version)
         if version > supported:
             return False, "UNSUPPORTED_NEWER_SCHEMA"
+        database_digest = self._authenticated_database_digest(metadata, database_path)
+        if database_digest is None:
+            self._forget_eligibility(record.backup_id)
+            return False, "VERIFICATION_FAILED"
         if version < supported:
-            # The current build never blocks an older schema before migration;
-            # staged restore migrates and runs the full current P11-A check.
-            if recorded.get("findings_truncated"):
-                return False, record.integrity_status
+            # The recorded report belongs to an older checker and schema. Staged
+            # restore migrates and requires a clean current P11-A report.
             return True, "PENDING_MIGRATION"
-        try:
-            stat = database_path.stat()
-        except OSError:
-            return False, "REEVALUATION_FAILED"
-        from sentriface.integrity import CANONICAL_SURVIVOR_CONTRACT
 
+        from sentriface.integrity import (
+            CANONICAL_SURVIVOR_CONTRACT,
+            LEGACY_CANONICAL_SURVIVOR_CONTRACT,
+        )
+
+        # Content-addressed key: parsed manifest content and the database bytes,
+        # never filesystem metadata or the manifest's self-declared fingerprint.
         cache_key = (
-            str(metadata.get("manifest_fingerprint") or ""),
-            str(database_path), stat.st_size, stat.st_mtime_ns, stat.st_ino,
-            supported, CANONICAL_SURVIVOR_CONTRACT, _storage_key_id(self.database_key),
+            _canonical_sha256(metadata), database_digest, supported,
+            CANONICAL_SURVIVOR_CONTRACT, _storage_key_id(self.database_key),
         )
         if use_cache:
             with self._eligibility_lock:
                 cached = self._eligibility_cache.get(record.backup_id)
             if cached is not None and cached[0] == cache_key:
                 return cached[1]
-        try:
-            current = self._integrity_metadata(database_path, version)
-        except Exception as exc:  # noqa: BLE001 - an unreadable backup is never eligible.
-            self._log(
-                "backup-eligibility-reevaluation-failed",
-                backup_id=record.backup_id, error=_bounded_text(str(exc), 240),
-            )
+        self._forget_eligibility(record.backup_id)
+        legacy = self._integrity_metadata(
+            database_path, version, survivor_contract=LEGACY_CANONICAL_SURVIVOR_CONTRACT,
+        )
+        if legacy != recorded:
+            # The block must be exactly what the former contract records for
+            # this database; otherwise it is not authentic legacy metadata.
+            return False, "VERIFICATION_FAILED"
+        current = self._integrity_metadata(database_path, version)
+        result = (current.get("restore_eligible") is True, str(current.get("status")))
+        if _sha256_file(database_path) != database_digest:
+            # The file changed while it was evaluated; report nothing stale.
             return False, "REEVALUATION_FAILED"
-        result = (bool(current["restore_eligible"]), str(current["status"]))
         if use_cache:
             with self._eligibility_lock:
                 self._eligibility_cache[record.backup_id] = (cache_key, result)
         return result
+
+    def _authenticated_database_digest(
+        self, metadata: dict[str, object], database_path: Path,
+    ) -> str | None:
+        """Return the database digest only if the manifest and file authenticate."""
+        expected_fingerprint = metadata.get("manifest_fingerprint")
+        if not isinstance(expected_fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_fingerprint):
+            return None
+        unsigned = {key: value for key, value in metadata.items() if key != "manifest_fingerprint"}
+        if _canonical_sha256(unsigned) != expected_fingerprint:
+            return None
+        if metadata.get("storage_key_id") != _storage_key_id(self.database_key):
+            return None
+        database = metadata.get("database")
+        if not isinstance(database, dict):
+            return None
+        expected_digest = database.get("sha256")
+        expected_size = database.get("size_bytes")
+        if (
+            not isinstance(expected_digest, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", expected_digest)
+            or type(expected_size) is not int
+        ):
+            return None
+        try:
+            if not database_path.is_file() or database_path.stat().st_size != expected_size:
+                return None
+            digest = _sha256_file(database_path)
+        except OSError:
+            return None
+        return digest if digest == expected_digest else None
+
+    def _forget_eligibility(self, backup_id: str) -> None:
+        with self._eligibility_lock:
+            self._eligibility_cache.pop(backup_id, None)
 
     def _read_metadata(self, backup_path: Path) -> dict[str, object]:
         metadata_path = backup_path / "backup.json"
@@ -2199,6 +2278,56 @@ def _storage_key_id(key: bytes | None) -> str:
 
 def _binding_key(registry_id: object, identity: object) -> str:
     return f"{registry_id}:{_canonical_sha256(identity)}"
+
+
+def _self_consistent(mapping: dict[str, object], key: str) -> bool:
+    value = mapping.get(key)
+    unsigned = {name: item for name, item in mapping.items() if name != key}
+    return isinstance(value, str) and _canonical_sha256(unsigned) == value
+
+
+def _is_well_formed_clean_report(
+    metadata: dict[str, object], recorded: dict[str, object],
+) -> bool:
+    return (
+        recorded.get("status") in {"PASS", "PROJECTION_DRIFT", "PENDING_MIGRATION"}
+        and recorded.get("blocking_invariant_ids") == []
+        and type(recorded.get("blocking_invariant_ids")) is list
+        and recorded.get("findings_truncated") is False
+        and _self_consistent(recorded, "fingerprint")
+        and _self_consistent(metadata, "manifest_fingerprint")
+    )
+
+
+def _is_reassessable_legacy_block(
+    metadata: dict[str, object], recorded: dict[str, object],
+) -> bool:
+    """True only for a complete, untruncated, self-consistent BLOCKED report whose
+    sole blocker is P11-IDENTITY-003 (#114). Anything else is never promoted."""
+    blocking = recorded.get("blocking_invariant_ids")
+    schema_version = recorded.get("schema_version")
+    database_version = metadata.get("database_version")
+    finding_count = recorded.get("finding_count")
+    fingerprint = recorded.get("fingerprint")
+    if not (
+        metadata.get("complete") is True
+        and metadata.get("restorable") is False
+        and metadata.get("media_closure_status") == "COMPLETE"
+        and recorded.get("status") == "BLOCKED"
+        and recorded.get("restore_eligible") is False
+        and recorded.get("findings_truncated") is False
+        and type(blocking) is list
+        and len(blocking) == 1
+        and blocking[0] in _CONTRACT_REEVALUATED_INVARIANTS
+        and type(schema_version) is int
+        and type(database_version) is int
+        and schema_version == database_version
+        and type(finding_count) is int
+        and finding_count >= 1
+        and isinstance(fingerprint, str)
+    ):
+        return False
+    return _self_consistent(recorded, "fingerprint")
 
 
 def _bounded_text(value: object, limit: int) -> str | None:

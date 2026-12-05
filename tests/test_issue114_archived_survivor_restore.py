@@ -25,9 +25,7 @@ import pytest
 from sentriface.api_server import _required_capability, create_server
 from sentriface.auth import ROLE_CAPABILITIES
 from sentriface.backup_service import (
-    PORTABLE_BACKUP_FORMAT_VERSION,
     BackupError,
-    BackupRecord,
     BackupRestoreError,
     BackupService,
     _canonical_sha256,
@@ -510,58 +508,263 @@ def test_forged_integrity_or_tampered_database_is_refused(tmp_path):
     assert refused.value.code == "restore_refused"
 
 
-def test_listing_memoization_is_invalidated_and_bounded(tmp_path):
+def _manifest_path(service, backup_id):
+    return service._backup_path(backup_id) / "backup.json"
+
+
+def _load(service, backup_id):
+    return json.loads(_manifest_path(service, backup_id).read_text())
+
+
+def _resign(metadata, **integrity_changes):
+    """Return a manifest whose integrity block and fingerprints are self-consistent."""
+    metadata = dict(metadata)
+    integrity = {**metadata["integrity"], **integrity_changes}
+    integrity["fingerprint"] = _canonical_sha256({k: v for k, v in integrity.items() if k != "fingerprint"})
+    metadata["integrity"] = integrity
+    return _with_manifest_fingerprint(metadata)
+
+
+def _eligibility(service, backup_id, metadata):
+    return service._current_eligibility(
+        service._record_from_metadata(metadata), metadata,
+        service._database_path(backup_id), use_cache=False,
+    )
+
+
+def _live_state(store, service):
+    return tables(store), sorted(p.name for p in service.backup_dir.iterdir())
+
+
+@pytest.mark.parametrize("schema", ["current", "older", "newer"])
+def test_strict_reassessment_only_promotes_sole_untruncated_identity_003(tmp_path, schema):
+    store = open_store(tmp_path)
+    record, _survivor = _legacy_blocked_backup(store)
+    offset = {"current": 0, "older": 1, "newer": -1}[schema]
+    service = BackupService(store.db_path, store.backup_dir, database_key=KEY,
+                            data_dir=store.db_path.parent, supported_database_version=SCHEMA_VERSION + offset)
+    authentic = _load(service, record.backup_id)
+    permitted = {"current": (True, "PASS"), "older": (True, "PENDING_MIGRATION"),
+                 "newer": (False, "UNSUPPORTED_NEWER_SCHEMA")}[schema]
+    assert _eligibility(service, record.backup_id, authentic) == permitted
+
+    refused = {
+        "empty blockers": dict(blocking_invariant_ids=[]),
+        "missing blockers": "drop:blocking_invariant_ids",
+        "string blockers": dict(blocking_invariant_ids="P11-IDENTITY-003"),
+        "integer blockers": dict(blocking_invariant_ids=5),
+        "nested blockers": dict(blocking_invariant_ids=[["P11-IDENTITY-003"]]),
+        "duplicated blocker": dict(blocking_invariant_ids=["P11-IDENTITY-003", "P11-IDENTITY-003"]),
+        "additional genuine blocker": dict(blocking_invariant_ids=["P11-IDENTITY-003", "P11-NOTE-003"]),
+        "other blocker only": dict(blocking_invariant_ids=["P11-NOTE-003"]),
+        "truncated": dict(findings_truncated=True),
+        "truncated as string": dict(findings_truncated="false"),
+        "missing truncation flag": "drop:findings_truncated",
+        "status not BLOCKED": dict(status="ERROR"),
+        "eligibility as string": dict(restore_eligible="false"),
+        "zero findings": dict(finding_count=0),
+        "schema mismatch": dict(schema_version=SCHEMA_VERSION - 3),
+    }
+    for label, change in refused.items():
+        if isinstance(change, str):
+            integrity = dict(authentic["integrity"])
+            integrity.pop(change.split(":", 1)[1])
+            metadata = _resign({**authentic, "integrity": integrity})
+        else:
+            metadata = _resign(authentic, **change)
+        assert _eligibility(service, record.backup_id, metadata)[0] is False, label
+
+    inconsistent = {
+        "manifest says restorable": _with_manifest_fingerprint({**authentic, "restorable": True}),
+        "manifest incomplete": _with_manifest_fingerprint({**authentic, "complete": False}),
+        "integrity not an object": _with_manifest_fingerprint({**authentic, "integrity": ["BLOCKED"]}),
+        "self-fingerprint broken": {**authentic, "integrity": {**authentic["integrity"], "finding_count": 9}},
+        "manifest fingerprint stale": {**authentic, "reason": "edited without re-signing"},
+        "wrong storage key": _with_manifest_fingerprint({**authentic, "storage_key_id": "other-key"}),
+    }
+    for label, metadata in inconsistent.items():
+        assert _eligibility(service, record.backup_id, metadata)[0] is False, label
+
+    # A clean recorded report whose manifest flag disagrees is not listed as restorable.
+    clean = _resign(authentic, status="PASS", blocking_invariant_ids=[], restore_eligible=True)
+    assert _eligibility(service, record.backup_id, {**clean, "restorable": False})[0] is False
+
+
+def test_unauthentic_legacy_block_is_not_promoted(tmp_path):
+    """A self-consistent BLOCKED block that the legacy contract would not produce."""
+    store = open_store(tmp_path)
+    simple_merge(store)  # survivor stays active: neither contract reports IDENTITY-003
+    record = backups(store).create_backup(reason="clean")
+    service = backups(store)
+    forged = _with_manifest_fingerprint({**_resign(
+        _load(service, record.backup_id), status="BLOCKED", restore_eligible=False,
+        blocking_invariant_ids=["P11-IDENTITY-003"], finding_count=1,
+    ), "restorable": False})
+    _manifest_path(service, record.backup_id).write_text(json.dumps(forged))
+    assert _eligibility(service, record.backup_id, forged) == (False, "VERIFICATION_FAILED")
+    listed = next(r for r in service.list_backups() if r.backup_id == record.backup_id)
+    assert listed.restorable is False
+    with pytest.raises(BackupRestoreError) as refused:
+        service.restore_backup(record.backup_id, str(uuid.uuid4()), actor=ACTOR)
+    assert refused.value.code == "restore_refused"
+
+
+MALFORMED_MANIFESTS = {
+    "blockers are an integer": lambda m: _resign(m, blocking_invariant_ids=5),
+    "blockers are a mapping": lambda m: _resign(m, blocking_invariant_ids={"P11-IDENTITY-003": 1}),
+    "integrity is a string": lambda m: _with_manifest_fingerprint({**m, "integrity": "BLOCKED"}),
+    "manifest is a list": lambda m: ["not", "an", "object"],
+    "required field missing": lambda m: {k: v for k, v in m.items() if k != "people_count"},
+    "field has wrong type": lambda m: _with_manifest_fingerprint({**m, "database_version": "v37"}),
+    "identity mismatch": lambda m: _with_manifest_fingerprint({**m, "backup_id": "backup_2000-01-01_00-00-00"}),
+    "invalid JSON": lambda m: "{not json",
+}
+
+
+@pytest.mark.parametrize("label", sorted(MALFORMED_MANIFESTS))
+def test_malformed_backup_is_isolated_from_healthy_backups(tmp_path, label):
+    store = open_store(tmp_path)
+    alias, survivor = simple_merge(store)
+    store.archive_person(survivor, "archive", ACTOR)
+    service = backups(store)
+    healthy = service.create_backup(reason="healthy")
+    damaged = service.create_backup(reason="damaged")
+    with legacy_contract():
+        legacy = service.create_backup(reason="legacy")
+    service._eligibility_cache.clear()
+    produced = MALFORMED_MANIFESTS[label](_load(service, damaged.backup_id))
+    _manifest_path(service, damaged.backup_id).write_text(
+        produced if isinstance(produced, str) else json.dumps(produced))
+
+    listed = {r.backup_id: r for r in service.list_backups()}
+    assert listed[healthy.backup_id].restorable
+    assert listed[legacy.backup_id].restorable
+    assert damaged.backup_id not in listed or listed[damaged.backup_id].restorable is False
+
+    before = _live_state(store, service)
+    operation_id = str(uuid.uuid4())
+    with pytest.raises(BackupRestoreError) as refused:
+        service.restore_backup(damaged.backup_id, operation_id, actor=ACTOR)
+    assert refused.value.outcome == "REFUSED"
+    assert _live_state(store, service) == before  # no mutation, no safety backup or staging left
+    assert store.get_operation(operation_id) is None
+
+    result = service.restore_backup(healthy.backup_id, str(uuid.uuid4()), actor=ACTOR)
+    assert result["outcome"] == "COMMITTED" and result["safety_backup_id"]
+    assert service.verify_backup(result["safety_backup_id"])
+    store = open_store(tmp_path)
+    assert store.get_person_lifecycle(survivor)["lifecycle_status"] == "ARCHIVED"
+    assert store.resolve_canonical_person_id(alias) == survivor
+
+
+def _flip_middle_byte_preserving_mtime(path):
+    stat = path.stat()
+    with path.open("r+b") as handle:
+        handle.seek(stat.st_size // 2)
+        value = handle.read(1)[0]
+        handle.seek(stat.st_size // 2)
+        handle.write(bytes([value ^ 1]))
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    assert path.stat().st_size == stat.st_size and path.stat().st_mtime_ns == stat.st_mtime_ns
+
+
+def _listed(service, backup_id):
+    return next((r for r in service.list_backups() if r.backup_id == backup_id), None)
+
+
+def test_listing_cache_is_content_addressed_and_recovers(tmp_path):
     store = open_store(tmp_path)
     record, _survivor = _legacy_blocked_backup(store)
     service = backups(store)
+    database = service._database_path(record.backup_id)
+    manifest = _manifest_path(service, record.backup_id)
+    original_db, original_manifest = database.read_bytes(), manifest.read_bytes()
     calls = []
-    original = BackupService._integrity_metadata
+    real = BackupService._integrity_metadata
 
     def counted(self, *args, **kwargs):
         calls.append(kwargs.get("survivor_contract"))
-        return original(self, *args, **kwargs)
+        return real(self, *args, **kwargs)
+
+    def assert_recovered():
+        database.write_bytes(original_db)
+        manifest.write_bytes(original_manifest)
+        calls.clear()
+        assert _listed(service, record.backup_id).restorable is True
+        assert len(calls) == 2  # legacy authentication + current contract, not cached
+        assert _listed(service, record.backup_id).restorable is True
+        assert len(calls) == 2  # unchanged content is served from the cache
 
     with patch.object(BackupService, "_integrity_metadata", counted):
-        service.list_backups()
-        service.list_backups()
-        assert len(calls) == 1
-        database = service._database_path(record.backup_id)
-        stat = database.stat()
-        os.utime(database, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
-        service.list_backups()
+        assert _listed(service, record.backup_id).restorable is True
+        assert _listed(service, record.backup_id).restorable is True
         assert len(calls) == 2
-        # Restore never trusts the listing cache.
+
+        # Same-size in-place database change with the original mtime restored.
+        _flip_middle_byte_preserving_mtime(database)
+        listed = _listed(service, record.backup_id)
+        assert (listed.restorable, listed.integrity_status) == (False, "VERIFICATION_FAILED")
+        assert record.backup_id not in service._eligibility_cache
+        with pytest.raises(BackupRestoreError):
+            service.restore_backup(record.backup_id, str(uuid.uuid4()), actor=ACTOR)
+        assert_recovered()
+
+        # Changed manifest content with its recorded fingerprint retained.
+        edited = json.loads(original_manifest)
+        edited["reason"] = "edited after creation"
+        manifest.write_text(json.dumps(edited))
+        assert _listed(service, record.backup_id).restorable is False
+        with pytest.raises(BackupRestoreError) as refused:
+            service.restore_backup(record.backup_id, str(uuid.uuid4()), actor=ACTOR)
+        assert refused.value.code == "restore_refused"
+        assert_recovered()
+
+        # Replaced database: a different authentic backup's database file.
+        other = service.create_backup(reason="other")
+        shutil.copyfile(service._database_path(other.backup_id), database)
+        assert _listed(service, record.backup_id).restorable is False
+        assert_recovered()
+
+        # Missing and unreadable database files.
+        database.unlink()
+        assert _listed(service, record.backup_id).restorable is False
+        database.mkdir()
+        assert _listed(service, record.backup_id).restorable is False
+        database.rmdir()
+        assert_recovered()
+
+        # Evaluation failure invalidates the entry; the next listing recovers.
+        with patch.object(BackupService, "_evaluate_current_eligibility", side_effect=RuntimeError("boom")):
+            listed = _listed(service, record.backup_id)
+        assert (listed.restorable, listed.integrity_status) == (False, "REEVALUATION_FAILED")
+        assert record.backup_id not in service._eligibility_cache
+        assert_recovered()
+
+        # A file changing during evaluation (digest differs afterwards) is never cached.
+        service._eligibility_cache.clear()
+        from sentriface import backup_service as backup_module
+        digests = iter(["0" * 64])
+        original_sha = backup_module._sha256_file
+
+        def racing_sha(path):
+            if Path(path) == database and calls:
+                return next(digests, original_sha(path))
+            return original_sha(path)
+
+        calls.clear()
+        with patch.object(backup_module, "_sha256_file", racing_sha):
+            listed = _listed(service, record.backup_id)
+        assert (listed.restorable, listed.integrity_status) == (False, "REEVALUATION_FAILED")
+        assert record.backup_id not in service._eligibility_cache
+
+        # Restore and import never use the listing cache.
+        assert_recovered()
         calls.clear()
         service.restore_backup(record.backup_id, str(uuid.uuid4()), actor=ACTOR)
-        assert None in calls
+        assert calls.count(None) >= 1 and LEGACY_CANONICAL_SURVIVOR_CONTRACT in calls
     service.delete_backup(record.backup_id)
     service.list_backups()
     assert record.backup_id not in service._eligibility_cache
-
-
-def _record(**changes) -> BackupRecord:
-    values = dict(
-        backup_id="backup_2026-01-01_00-00-00", created_at="2026-01-01T00:00:00", size_bytes=1,
-        people_count=1, embedding_count=0, verified=True, database_version=SCHEMA_VERSION - 1,
-        app_version="2.0.0", format_version=PORTABLE_BACKUP_FORMAT_VERSION, portable=True,
-        complete=True, restorable=False, integrity_status="BLOCKED",
-    )
-    values.update(changes)
-    return BackupRecord(**values)
-
-
-@pytest.mark.parametrize("blocking,truncated,version_offset,expected", [
-    (["P11-IDENTITY-003"], False, -1, (True, "PENDING_MIGRATION")),
-    (["P11-IDENTITY-003"], True, -1, (False, "BLOCKED")),
-    (["P11-IDENTITY-003", "P11-NOTE-003"], False, -1, (False, "BLOCKED")),
-    (["P11-IDENTITY-003"], False, 1, (False, "UNSUPPORTED_NEWER_SCHEMA")),
-])
-def test_eligibility_rules_for_recorded_older_or_mixed_blocks(tmp_path, blocking, truncated, version_offset, expected):
-    service = BackupService(tmp_path / "identity.db", tmp_path / "backups")
-    metadata = {"integrity": {"status": "BLOCKED", "restore_eligible": False,
-                              "blocking_invariant_ids": blocking, "findings_truncated": truncated}}
-    record = _record(database_version=SCHEMA_VERSION + version_offset)
-    assert service._current_eligibility(record, metadata, tmp_path / "missing.db", use_cache=False) == expected
 
 
 # --- Original baseline-generated artifacts ----------------------------------------------------------
