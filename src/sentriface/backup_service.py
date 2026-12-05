@@ -162,7 +162,16 @@ class BackupService:
         reason: str | None = None,
         operation_id: str | None = None,
         protected_backup_ids: Iterable[str] = (),
+        *,
+        require_export_headroom: bool = False,
     ) -> BackupRecord:
+        """Create, verify and publish a local snapshot, then apply retention.
+
+        `require_export_headroom` is for callers that export the snapshot
+        immediately (automatic recovery): it refuses before publication and
+        retention, so a snapshot that export would refuse never displaces an
+        older restore point. Other local snapshots need only fit the reader.
+        """
         with self._create_lock:
             if operation_id:
                 existing = self.find_by_operation(operation_id)
@@ -190,7 +199,9 @@ class BackupService:
                 )
                 # Local snapshots (including restore safety and pre-migration
                 # backups) need only fit the bounded reader; import headroom is
-                # enforced at export, the only path producing an archive.
+                # enforced at export, or here when the caller will export.
+                if require_export_headroom:
+                    _require_import_headroom(metadata)
                 self._write_manifest_atomic(target_dir, metadata)
                 if not self.verify_backup(backup_id):
                     raise BackupError("Portable backup verification failed")

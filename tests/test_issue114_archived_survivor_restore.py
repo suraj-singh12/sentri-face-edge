@@ -1129,3 +1129,76 @@ def _compact_size(metadata: dict) -> int:
     from sentriface.backup_service import _compact_manifest_bytes
 
     return _compact_manifest_bytes(metadata)
+
+
+def _recovery(store, retention_limit, stored):
+    from sentriface.recovery import RecoveryService
+
+    service = BackupService(store.db_path, store.backup_dir, retention_limit=retention_limit,
+                            database_key=KEY, data_dir=store.db_path.parent)
+    return service, RecoveryService(store.db_path.parent, KEY, service)
+
+
+def _code_vault(stored):
+    return (
+        patch("sentriface.recovery._store_recovery_code", lambda _path, code: stored.update(code=code)),
+        patch("sentriface.recovery._load_recovery_code", lambda _path: stored.get("code")),
+    )
+
+
+def test_automatic_recovery_refuses_before_rotation_and_recovers_end_to_end(tmp_path):
+    from sentriface import backup_service as backup_module
+    from sentriface.recovery import RECOVERY_KIT_NAME, recover_master_key
+
+    store = open_store(tmp_path / "data")
+    alias, survivor = simple_merge(store)
+    store.archive_person(survivor, "archive", ACTOR)
+    external = tmp_path / "external"
+    stored: dict = {}
+    vault_store, vault_load = _code_vault(stored)
+    with vault_store, vault_load:
+        service, recovery = _recovery(store, 3, stored)
+        configured = recovery.configure(external)
+        first = recovery.automatic_backup_if_due()
+        assert first is not None
+        probe = _load(service, first.backup_id)
+        # The next automatic snapshot has the same shape; a limit a few bytes
+        # above it fits locally but not with the export import headroom.
+        limit = _compact_size(probe) + 8
+        assert limit < _worst_case_import_size(probe)
+        for path in external.glob("*.sfbackup.enc"):
+            path.unlink()  # make the job due again
+        while len(service.list_backups()) < service.retention_limit:
+            service.create_backup(reason="rotation")
+        before_local = _directory_state(store.backup_dir)
+        before_external = _directory_state(external)
+
+        with patch.object(backup_module, "MAX_MANIFEST_BYTES", limit):
+            for _attempt in range(2):  # repeated maintenance passes change nothing
+                with pytest.raises(BackupError, match="remain importable"):
+                    recovery.automatic_backup_if_due()
+                assert _directory_state(store.backup_dir) == before_local
+                assert _directory_state(external) == before_external
+                assert not list(external.glob("*.sfbackup.enc"))
+            # Ordinary local snapshots at the same limit are unaffected.
+            local = service.create_backup(reason="local")
+            assert service.verify_backup(local.backup_id)
+
+        # Under the real limit the automatic job exports an importable archive.
+        made = recovery.automatic_backup_if_due()
+        archives = list(external.glob("*.sfbackup.enc"))
+        assert made is not None and len(archives) == 1
+        assert recovery.automatic_backup_if_due() is None  # not due again
+
+    # Disaster recovery on a fresh installation: kit + recovery code only.
+    key = recover_master_key(external / RECOVERY_KIT_NAME, configured["recovery_code"])
+    assert key == KEY
+    fresh = open_store(tmp_path / "fresh", key=key)
+    fresh_service = backups(fresh)
+    imported = fresh_service.import_encrypted_backup(archives[0], configured["recovery_code"])
+    assert imported.restorable and _listed(fresh_service, imported.backup_id) is not None
+    assert fresh_service.restore_backup(imported.backup_id, str(uuid.uuid4()), actor=ACTOR)["outcome"] == "COMMITTED"
+    fresh = open_store(tmp_path / "fresh", key=key)
+    assert fresh.get_person_lifecycle(survivor)["lifecycle_status"] == "ARCHIVED"
+    assert fresh.resolve_canonical_person_id(alias) == survivor
+    assert invariants(fresh) == set()
