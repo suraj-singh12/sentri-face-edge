@@ -429,8 +429,8 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     expect(signin.get_by_text("This account is disabled")).to_be_visible()
 
 
-def _enroll_from_photo(page, tmp, name, occasion, seed):
-    _check_photo(page, _image(tmp / f"{seed}.png", seed), occasion=occasion, location=f"Site {seed}")
+def _enroll_from_photo(page, tmp, name, occasion, seed, *, location=None):
+    _check_photo(page, _image(tmp / f"{seed}.png", seed), occasion=occasion, location=location or f"Site {seed}")
     _new_person_form(page, name)
     page.get_by_role("button", name="Review decisions").click()
     page.get_by_role("button", name="Complete Review").click()
@@ -445,11 +445,300 @@ def _open_event(page, occasion):
         if back.is_visible():
             back.click()
         events.get_by_role("button", name=re.compile("^" + re.escape(occasion))).click()
-    page.get_by_role("button", name="Correct Event").wait_for()
+    page.get_by_role("button", name="Correct", exact=True).wait_for()
+
+
+def test_events_search_ignores_superseded_failure_and_preserves_loading(app):
+    page = app.page()
+    _sign_up(page)
+    _enroll_from_photo(page, app.tmp, "Search Alpha", "Alpha occasion", 37)
+    _enroll_from_photo(page, app.tmp, "Search Bravo", "Bravo occasion", 38)
+    _tab(page, "Events")
+    library = page.locator(".events-library")
+    search = library.get_by_role("button", name="Search Events", exact=True)
+    alpha = library.get_by_role("button", name=re.compile("^Alpha occasion"))
+    bravo = library.get_by_role("button", name=re.compile("^Bravo occasion"))
+    expect(alpha).to_be_visible()
+    expect(bravo).to_be_visible()
+    library.get_by_role("button", name="Filters").click()
+    library.get_by_label("Participant", exact=True).fill("Search Alpha")
+    page.get_by_role("option", name="Search Alpha", exact=True).click()
+    search.click()
+    remove = library.get_by_role("button", name="Remove Participant filter")
+    expect(remove).to_be_visible()
+    expect(bravo).to_have_count(0)
+    expect(library.get_by_text("1 of 2 Events", exact=True)).to_be_visible()
+
+    pending = []
+    request = re.compile(r"/api/encounters\?.*events_mode=1")
+    page.route(request, lambda route: pending.append(route))
+    library.get_by_role("textbox", name="Search Events").fill("No such occasion")
+    with page.expect_request(request):
+        search.click()
+    expect(library).to_have_attribute("aria-busy", "true")
+    with page.expect_request(request):
+        remove.click()
+    expect(library).to_have_attribute("aria-busy", "true")
+    # A failed superseded response must not clear the newest search's loading
+    # feedback or announce an error while its real response is still pending.
+    with page.expect_response(pending[0].request.url):
+        pending[0].fulfill(status=503, json={"error": "Superseded search failed"})
+    expect(library).to_have_attribute("aria-busy", "true")
+    expect(library.get_by_role("alert")).to_have_count(0)
+    expect(alpha).to_be_visible()
+    pending[1].continue_()
+    expect(library).to_have_attribute("aria-busy", "false")
+    expect(library.get_by_role("alert")).to_have_count(0)
+    expect(page.get_by_text("Superseded search failed", exact=True)).to_have_count(0)
+    expect(library.locator(".events-result-count")).to_have_text("2 Events")
+    expect(bravo).to_be_visible()
+    alpha.click()
+    page.get_by_role("button", name="Back to Events", exact=True).click()
+    expect(alpha).to_be_focused()
+
+
+def test_event_viewer_zoom_doubles_fitted_photograph_and_restores_thumbnail(app):
+    page = app.page()
+    _sign_up(page)
+    _enroll_from_photo(page, app.tmp, "Viewer Person", "Viewer occasion", 35)
+    _open_event(page, "Viewer occasion")
+    trigger = page.get_by_role("button", name="Open photo 1", exact=True)
+    trigger.click()
+    viewer = page.get_by_role("dialog", name="Event photograph viewer")
+    photo = viewer.get_by_role("img", name="Original Event photograph")
+    viewer.locator(".event-image-frame[style*='width']").wait_for()
+    fit = photo.bounding_box()
+    viewer.get_by_role("button", name="Zoom in").click()
+    zoom = photo.bounding_box()
+    assert zoom["width"] == pytest.approx(fit["width"] * 2, abs=1)
+    assert zoom["height"] == pytest.approx(fit["height"] * 2, abs=1)
+    assert zoom["x"] >= 0
+    network = page.context.new_cdp_session(page)
+    network.send("Network.enable")
+    network.send("Network.setCacheDisabled", {"cacheDisabled": True})
+    network.send("Network.emulateNetworkConditions", {
+        "offline": False, "latency": 240, "downloadThroughput": -1, "uploadThroughput": -1,
+    })
+    for person in (viewer.get_by_role("button", name="Viewer Person", exact=True),
+                   viewer.get_by_role("button", name="Viewer Person · Confirmed attendance")):
+        person.press("Enter")
+        expect(page.get_by_role("heading", name="Viewer Person", level=2)).to_be_visible()
+        expect(page.locator(".event-viewer-stage")).to_have_count(0)
+        page.get_by_role("button", name="Back to Events").click()
+        expect(person).to_be_focused()
+        expect(viewer.get_by_role("button", name="Fit photograph")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(trigger).to_be_focused()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_event_viewer_chrome_contrast(app, theme):
+    from sentriface.api_server import _save_upload_bytes
+    from sentriface.models import DetectedFace, FaceBox, MatchDecision, PendingAddition, QualityReport, QualityStatus
+
+    def admit_photo(filename, seed):
+        config = app.server.config
+        image = _image(app.tmp / filename, seed)
+        return _save_upload_bytes(config.data_dir, filename, image.read_bytes(), storage_key=config.storage_key)
+
+    store = app.server.engine.store
+    occasion = "Viewer contrast"
+    person = store.create_person("Viewer Person")
+    path = admit_photo("viewer-first.png", 35)
+    face_id = "viewer-face"
+    store.save_pending_addition(PendingAddition(
+        pending_id=face_id, source_image=str(path), face=DetectedFace(FaceBox(56, 72, 120, 112, .9), .9),
+        vector=tuple(float(i == 0) for i in range(app.server.config.embedding_dim)),
+        matches=[], decision=MatchDecision.UNKNOWN, quality=QualityReport(QualityStatus.GOOD, .9)))
+    store.create_photo_review("viewer-first", path.name, [{
+        "face_id": face_id, "staged_face_type": "PENDING_ADDITION", "staged_face_id": face_id,
+    }], media_path=str(path), source="check-photo")
+    store.set_photo_review_face_decision(
+        "viewer-first", face_id, "ACCEPT_EXISTING_PERSON", person_id=person.person_id,
+        recognition_detail={"event_occasion": occasion})
+    event_id = store.complete_photo_review("viewer-first", "viewer-first-complete")["observation_id"]
+
+    # Seed the second photograph through the normal Event attachment finalization.
+    second = admit_photo("viewer-second.png", 36)
+    revision = store.get_encounter_read(event_id)["revision"]
+    session = store.create_init_session(str(second.parent), target_observation_id=event_id, expected_revision=revision)
+    store.save_init_session_media(session.session_id, [str(second)])
+    [media] = store.list_init_session_media(session.session_id)
+    [review] = store.plan_init_session_encounters(
+        session.session_id, [[media["media_id"]]], target_observation_id=event_id, expected_revision=revision)
+    store.complete_encounter_identity_review(review["review_id"])
+    store.complete_photo_review(review["review_id"], "viewer-second-complete")
+
+    page = app.page(reduced_motion="reduce")
+    _sign_up(page)
+    theme_switch = page.get_by_role("button", name=f"Switch to {theme} mode")
+    if theme_switch.count():
+        theme_switch.click()
+    expect(page.locator("html")).to_have_attribute("data-mantine-color-scheme", theme)
+    _open_event(page, occasion)
+    _clear_toasts(page)
+    page.get_by_role("button", name="Open photo 1", exact=True).click()
+    viewer = page.get_by_role("dialog", name="Event photograph viewer")
+    viewer.locator(".event-image-frame[style*='width']").wait_for()
+    page.wait_for_function("""() => {
+        const viewer = document.querySelector('.event-photo-viewer');
+        return viewer && getComputedStyle(viewer).opacity === '1';
+    }""")
+    _shot(page, f"event-viewer-{theme}")
+    measurements = {}
+
+    def measure(label, element, *, foreground="color", against_parent=False, minimum=4.5):
+        expect(element).to_be_visible()
+        contrast = element.evaluate(
+            """(node, {foreground, againstParent}) => {
+                const rgb = value => value.match(/[\\d.]+/g).map(Number);
+                const luminance = ([r, g, b]) => [r, g, b].map(value => value / 255)
+                    .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+                    .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+                const fg = getComputedStyle(node).getPropertyValue(foreground);
+                for (let surface = againstParent ? node.parentElement : node; surface; surface = surface.parentElement) {
+                    const bg = getComputedStyle(surface).backgroundColor;
+                    const background = rgb(bg);
+                    if (background[3] === 0) continue;
+                    if (background.length !== 3 || rgb(fg).length !== 3) {
+                        throw new Error(`Expected solid viewer colors, got ${fg} on ${bg}`);
+                    }
+                    const levels = [luminance(rgb(fg)), luminance(background)];
+                    return {fg, bg, ratio: (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05)};
+                }
+                throw new Error("Viewer has no opaque background");
+            }""",
+            {"foreground": foreground, "againstParent": against_parent},
+        )
+        measurements[label] = {**contrast, "minimum": minimum}
+
+    previous = viewer.get_by_role("button", name="Previous photo")
+    next_photo = viewer.get_by_role("button", name="Next photo")
+    expect(previous).to_be_disabled()
+    expect(next_photo).to_be_enabled()
+    measure("Previous photo disabled", previous.locator("svg"), foreground="stroke", minimum=3)
+    measure("title", viewer.get_by_text(occasion, exact=True))
+    measure("first position", viewer.get_by_text("1 of 2", exact=True))
+    measure("footer caption", viewer.get_by_text("In this photo", exact=True))
+    measure("face label", viewer.locator(".event-face-box > span"))
+    for name in ("Hide labels", "Zoom in", "Viewer Person"):
+        button = viewer.get_by_role("button", name=name, exact=True)
+        measure(name, button.locator(".mantine-Button-label"))
+        button.hover()
+        measure(f"{name} hover", button.locator(".mantine-Button-label"))
+
+    for name in ("Close viewer", "Next photo"):
+        control = viewer.get_by_role("button", name=name)
+        measure(name, control.locator("svg"), foreground="stroke", minimum=3)
+        control.hover()
+        measure(f"{name} hover", control.locator("svg"), foreground="stroke", minimum=3)
+        measure(f"{name} boundary", control, foreground="border-top-color", against_parent=True, minimum=3)
+    viewer.get_by_role("button", name="Zoom in").hover()
+    page.mouse.down()
+    measure("Zoom in pressed", viewer.get_by_role("button", name="Zoom in").locator(".mantine-Button-label"))
+    page.mouse.up()
+    measure("Fit photograph", viewer.get_by_role("button", name="Fit photograph").locator(".mantine-Button-label"))
+    viewer.get_by_role("button", name="Hide labels").click()
+    expect(viewer.locator(".event-face-box")).to_have_count(0)
+    measure("Show labels", viewer.get_by_role("button", name="Show labels").locator(".mantine-Button-label"))
+
+    next_photo.click()
+    expect(next_photo).to_be_disabled()
+    expect(previous).to_be_enabled()
+    measure("Next photo disabled", next_photo.locator("svg"), foreground="stroke", minimum=3)
+    measure("last position", viewer.get_by_text("2 of 2", exact=True))
+    measure("footer caption without people", viewer.get_by_text("Original Event photograph", exact=True))
+    measure("Previous photo", previous.locator("svg"), foreground="stroke", minimum=3)
+    close = viewer.get_by_role("button", name="Close viewer")
+    expect(close).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Tab")
+    expect(close).to_be_focused()
+    measure("keyboard focus", close, foreground="outline-color", against_parent=True, minimum=3)
+    has_focus_outline = close.evaluate("""node => {
+        const style = getComputedStyle(node);
+        return node.matches(':focus-visible') && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
+    }""")
+
+    # A retained photo can fail to load. Force that state through the viewer's
+    # normal media request so the status is measured on its own visible surface.
+    viewer.get_by_role("button", name="Previous photo").click()
+    photograph = viewer.get_by_role("img", name="Original Event photograph")
+    media_url = photograph.evaluate("(node) => node.src")
+    viewer.get_by_role("button", name="Next photo").click()
+    pending = []
+    page.route(lambda url: url == media_url, lambda route: pending.append(route))
+    with page.expect_request(media_url):
+        viewer.get_by_role("button", name="Previous photo").click()
+    expect(viewer.locator(".event-image-frame")).to_have_attribute("data-loading", "true")
+    measure("title during image load", viewer.get_by_text(occasion, exact=True))
+    pending[0].abort()
+    measure("unavailable photograph", viewer.get_by_role("status").filter(has_text="Photograph unavailable"))
+
+    print(f"{theme} viewer contrast: {json.dumps(measurements)}")
+    assert not {label: value for label, value in measurements.items() if value["ratio"] < value["minimum"]}
+    assert has_focus_outline
+
+
+def test_legacy_event_with_implicit_relation_can_be_corrected(app):
+    from sentriface.models import DetectedFace, FaceBox, MatchDecision, PendingAddition, QualityReport, QualityStatus
+
+    store = app.server.engine.store
+    path = _image(app.tmp / "legacy.png", 87)
+    faces = []
+    people = [store.create_person(name) for name in ("Legacy Alpha", "Legacy Beta")]
+    for index, person in enumerate(people):
+        face_id = f"legacy-{index}"
+        vector = tuple(float(i == index) for i in range(app.server.config.embedding_dim))
+        store.save_pending_addition(PendingAddition(
+            pending_id=face_id, source_image=str(path), face=DetectedFace(FaceBox(index, 1, 12, 12, .9), .9),
+            vector=vector, matches=[], decision=MatchDecision.UNKNOWN, quality=QualityReport(QualityStatus.GOOD, .9)))
+        faces.append({"face_id": face_id, "staged_face_type": "PENDING_ADDITION", "staged_face_id": face_id})
+    store.create_photo_review("legacy", path.name, faces, media_path=str(path))
+    for face, person in zip(faces, people):
+        store.set_photo_review_face_decision("legacy", face["face_id"], "ACCEPT_EXISTING_PERSON", person_id=person.person_id)
+    oid = store.complete_photo_review("legacy", "legacy-complete")["observation_id"]
+    assert store.get_encounter_read(oid)["relations"] == []
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Events")
+    page.locator(f'[data-event-id="{oid}"]').click()
+    page.get_by_role("button", name="Correct", exact=True).click()
+    page.get_by_role("menuitem", name="Correct Relations").click()
+    dialog = page.get_by_role("dialog", name="Correct Relations")
+    dialog.get_by_role("combobox", name=re.compile("Relation Legacy")).click()
+    page.get_by_role("option", name="EXCLUDE").click()
+    dialog.get_by_role("button", name="Save correction").click()
+    expect(dialog).to_be_hidden()
+    assert [pair["disposition"] for pair in store.get_encounter_read(oid)["relations"]] == ["EXCLUDE"]
+
+
+def test_compact_event_facts_wrap_long_person_and_location(app):
+    page = app.page()
+    _sign_up(page)
+    person = "Alexandra " * 7 + "Montgomery"
+    location = "West Observatory " * 5 + "Wing"
+    _enroll_from_photo(page, app.tmp, person, "Compact Event", 36, location=location)
+    _open_event(page, "Compact Event")
+    page.set_viewport_size({"width": 900, "height": 700})
+    facts = page.locator(".events-facts")
+    for action in (person, f"Browse Events at {location}"):
+        button = facts.get_by_role("button", name=action, exact=True)
+        button.focus()
+        expect(button).to_be_focused()
+        assert button.evaluate("""button => {
+            const area = button.closest('.events-facts').getBoundingClientRect();
+            const rect = button.getBoundingClientRect();
+            const label = button.querySelector('.mantine-Button-label');
+            return rect.left >= area.left - 1 && rect.right <= area.right + 1
+                && label.scrollWidth <= label.clientWidth + 1 && label.scrollHeight <= label.clientHeight + 1;
+        }""")
+    assert page.locator(".shell-main").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
 
 
 def _correct_occasion(page, value):
-    page.get_by_role("button", name="Correct Event").click()
+    page.get_by_role("button", name="Correct", exact=True).click()
+    page.get_by_role("menuitem", name="Correct Event", exact=True).click()
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Event / occasion"))
     _field(dialog, "Event / occasion").fill(value)
     return dialog
@@ -646,7 +935,9 @@ def test_archive_restore_and_delete_keep_history(app):
     page.get_by_role("button", name=re.compile(r"^Bin \d")).click()
     expect(page.get_by_role("main", name="People").get_by_text("Life Alpha")).to_be_visible()
     _open_event(page, "Lifecycle event")
-    expect(page.get_by_role("main", name="Events").get_by_text(re.compile(r"Life Alpha.*\(deleted\)"))).to_be_visible()
+    detail = page.get_by_role("main", name="Events")
+    expect(detail.locator(".events-participants").get_by_text("Life Alpha (deleted)", exact=True)).to_be_visible()
+    expect(detail.get_by_role("button", name=re.compile(r"^Life Alpha \(deleted\) ·"))).to_be_disabled()
 
 
 def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
@@ -1075,6 +1366,11 @@ def test_sighting_note_links_only_the_selected_person_and_retains_the_event(app,
     page.get_by_role("button", name="Back to Events").click()
     expect(detail.get_by_role("heading", name="Selected Sighting", exact=True)).to_be_visible()
     expect(mentions.get_by_role("button", name=selected.name, exact=True)).to_be_focused()
+    detail.get_by_role("button", name="Back to Events", exact=True).click()
+    expect(detail.get_by_role("heading", name="Events", exact=True, level=2)).to_be_visible()
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    expect(page.get_by_role("heading", name="Sighting Owner", exact=True, level=2)).to_be_visible()
+    expect(sighting).to_be_focused()
 
 
 def test_event_return_skips_unavailable_profiles_in_the_people_trail(app):
@@ -1184,6 +1480,31 @@ def _attach_file(page, *paths):
     with page.expect_file_chooser() as chooser:
         page.get_by_role("button", name="Choose photos…", exact=True).click()
     chooser.value.set_files([str(path) for path in paths])
+
+
+def test_attachment_cancel_restores_exact_opener_after_nested_dialog(app):
+    page = app.page()
+    _sign_up(page)
+    _enroll_from_photo(page, app.tmp, "Attachment owner", "Cancel focus", 81)
+    _open_event(page, "Cancel focus")
+    for seed, name in ((82, "Attach Media"), (83, "+ Add photos")):
+        opener = page.get_by_role("button", name=name, exact=True)
+        opener.press("Enter")
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role("button", name="Choose photos…").press("Enter")
+        chooser.value.set_files(str(_image(app.tmp / f"{seed}.png", seed)))
+        preview = page.get_by_role("dialog", name="1 photo chosen")
+        cancel = preview.get_by_role("button", name="Cancel", exact=True)
+        cancel.press("Enter")
+        confirm = page.get_by_role("dialog", name="Cancel attaching 1 photo?")
+        expect(preview).to_be_hidden()
+        confirm.get_by_role("button", name="Keep going").press("Enter")
+        expect(cancel).to_be_focused()
+        cancel.press("Enter")
+        expect(preview).to_be_hidden()
+        confirm.get_by_role("button", name="Cancel attachment").press("Enter")
+        expect(confirm).to_be_hidden()
+        expect(opener).to_be_focused()
 
 
 def _prepare_attachment_for_completion(page):
@@ -1313,6 +1634,10 @@ def test_attachment_completion_recovers_only_the_selected_session(served_app, va
     assert store.list_init_session_media(session_id) == []
     after_attachment = _attachment_authority(store, event_id)
     assert len(after_attachment[1]) == 2
+    shown = store.get_encounter_read(event_id)
+    assert {face["media_id"] for face in shown["faces"] if face["geometry"]} == {
+        item["media_id"] for item in shown["media"]
+    }
     assert sorted(after_attachment[2].values()) == [1, 1]
     assert [after - before for before, after in zip(after_original[3], after_attachment[3])] == [0, 1, 1, 1, 1, 1, 1, 2]
 

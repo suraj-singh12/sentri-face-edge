@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, Button, FileButton, Group, Modal, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { mediaUrl, plural } from "../utils.js";
 import { PhotoPreparation } from "./PhotoPreparation.jsx";
 import { ConfirmDialog } from "./ConfirmDialog.jsx";
 
-export function AttachMediaButton({ active = true, detail, disabled, onError, onPrepare, onReview, onCancelDraft, onCancelProcessing, progress }) {
-  const [opened, setOpened] = useState(false);
+export function AttachMediaButton({ opened, onOpen, onClose, origin, active = true, detail, disabled, onError, onPrepare, onReview, onCancelDraft, onCancelProcessing, progress }) {
+  const cancelButton = useRef(null);
+  const resumePreview = useRef(false);
   const [jobId, setJobId] = useState(null);
   const [preview, setPreview] = useState(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -17,7 +18,7 @@ export function AttachMediaButton({ active = true, detail, disabled, onError, on
   const currentProgress = jobId && progress?.jobId === jobId ? progress : null;
   const context = [detail.occasion || "Unnamed Event", detail.event_details?.date, detail.location].filter(Boolean).join(" · ");
   const close = () => {
-    setOpened(false);
+    onClose();
     setPreview(null);
     setConfirmCancel(false);
     setError("");
@@ -59,11 +60,17 @@ export function AttachMediaButton({ active = true, detail, disabled, onError, on
   if (jobId) title = "Preparing photos";
   else if (preview) title = usable.length ? plural(preview.media.length, "photo") + " chosen" : "No new photos to add";
   return <>
-    <Button disabled={disabled} onClick={() => { onError(""); setOpened(true); }}>Attach Media</Button>
+    <Button disabled={disabled} onClick={onOpen}>Attach Media</Button>
     <Modal opened={active && opened && !confirmCancel} centered size={560} title={title} onClose={dismiss}
       classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }} closeOnClickOutside={false} closeOnEscape={!jobId && !working}
-      closeButtonProps={{ disabled: Boolean(jobId || working) }}>
-      <Stack gap="md">
+      returnFocus={false}
+      onEnterTransitionEnd={() => {
+        if (resumePreview.current) cancelButton.current?.focus();
+        resumePreview.current = false;
+      }}
+      onExitTransitionEnd={() => { if (active && !opened) origin.current?.focus(); }}
+      closeButtonProps={{ "aria-label": "Close attachment", disabled: Boolean(jobId || working) }}>
+      <Stack gap="md" className="event-operation-sheet">
         <Text size="sm" c="dimmed">Adding to {context}</Text>
         {jobId ? <PhotoPreparation progress={currentProgress} onCancel={() => act(onCancelProcessing)} /> : preview ? <>
           {!usable.length && <Alert icon={<IconAlertTriangle size={18} />} color="yellow">No new media to attach. Choose different photos or cancel.</Alert>}
@@ -81,7 +88,7 @@ export function AttachMediaButton({ active = true, detail, disabled, onError, on
           })}</div>
           {!!usable.length && <Text size="sm" c="dimmed">Review the new faces and their relationships. The photos are added when you finish.</Text>}
           <Group justify="flex-end">
-            <Button variant="default" disabled={working} onClick={dismiss}>Cancel</Button>
+            <Button ref={cancelButton} variant="default" disabled={working} onClick={dismiss}>Cancel</Button>
             {usable.length ? <Button disabled={working} onClick={() => act(async () => { await onReview(preview.session_id); close(); })}>Review faces</Button>
               : <Button disabled={working} onClick={() => act(async () => { await onCancelDraft(preview); setPreview(null); })}>Choose different photos…</Button>}
           </Group>
@@ -96,6 +103,8 @@ export function AttachMediaButton({ active = true, detail, disabled, onError, on
     </Modal>
     <ConfirmDialog opened={active && confirmCancel} title={"Cancel attaching " + plural(usable.length, "photo") + "?"}
       message="The pending photos will be removed from this draft. The saved Event stays as it is."
-      actionLabel="Cancel attachment" cancelLabel="Keep going" onConfirm={cancelDraft} onClose={() => setConfirmCancel(false)} />
+      actionLabel="Cancel attachment" cancelLabel="Keep going" onConfirm={cancelDraft}
+      returnFocus={false} onExitTransitionEnd={() => { if (active && !opened) origin.current?.focus(); }}
+      onClose={() => { resumePreview.current = true; setConfirmCancel(false); }} />
   </>;
 }

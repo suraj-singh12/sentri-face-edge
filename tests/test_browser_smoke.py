@@ -303,15 +303,17 @@ def _saved_location_suggestions(page):
 
 def _correction_feedback(page):
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Events", exact=True).click()
-    page.locator(".encounter-list-row").first.click()
-    correct = page.get_by_role("button", name="Correct Event", exact=True)
+    page.locator("[data-event-id]").first.click()
+    correct = page.get_by_role("button", name="Correct", exact=True)
     correct.click()
+    page.get_by_role("menuitem", name="Correct Event", exact=True).click()
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Event / occasion"))
     dialog.get_by_role("button", name="Save correction").click()
     dialog.wait_for(state="hidden")
     expect(page.get_by_text("No changes to save")).to_be_visible()
 
     correct.click()
+    page.get_by_role("menuitem", name="Correct Event", exact=True).click()
     _field(dialog, "Event / occasion").fill("Corrected smoke occasion")
     dialog.get_by_role("button", name="Save correction").click()
     dialog.wait_for(state="hidden")

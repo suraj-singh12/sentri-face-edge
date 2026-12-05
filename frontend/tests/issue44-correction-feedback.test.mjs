@@ -16,7 +16,7 @@ test('encounter corrections report success and failure with toasts', () => {
 
 test('unchanged corrections are not sent to the server', () => {
   const events = source('views/EventsView.jsx');
-  assert.match(events, /if \(sameEventDetails\(detail\.event_details, eventDetails\)\) \{\s*onNoChanges\?\.\(\);\s*setMode\(null\);\s*return;/);
+  assert.match(events, /if \(sameEventDetails\(detail\.event_details, eventDetails\)\) \{\s*onNoChanges\?\.\(\);\s*closeCorrection\(\);\s*return;/);
   const modal = source('components/EncounterManagementModal.jsx');
   assert.match(modal, /mode === "relations" && pairs\.every\(\(pair\) => existing\[pair\.key\] === valueFor\(pair\)\)\) \{\s*onNoChanges\?\.\(\);\s*onClose\(\);\s*return;/);
 });

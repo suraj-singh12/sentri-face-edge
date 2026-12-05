@@ -7,12 +7,15 @@ import threading
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import urlencode
 
 from sentriface.api_server import create_server
 from sentriface.auth import AUTH_COOKIE_NAME
 from sentriface.models import DetectedFace, FaceBox, MatchDecision, PendingAddition, QualityReport, QualityStatus
 from sentriface.integrity import ReadOnlyIntegrityChecker
 from api_auth_helpers import SignInEachTime, clear_required_password
+from tests.test_encounter_display_read import photograph
 
 
 class EncounterManagementApiTest(unittest.TestCase):
@@ -32,17 +35,30 @@ class EncounterManagementApiTest(unittest.TestCase):
                 store = server.engine.store
                 a, b = [store.create_person(name) for name in ('Alice', 'Bob')]
                 faces = []
+                paths = [photograph(server.engine.config.data_dir / f"api-{i}.jpg", i+1) for i in range(2)]
                 for index, person in enumerate((a, b)):
                     pending_id = f'api-{index}'
                     vector = tuple([1.0-index*.2, index*.2] + [0.0]*(server.engine.config.embedding_dim-2))
-                    store.save_pending_addition(PendingAddition(pending_id=pending_id, source_image=f'/managed/{pending_id}.jpg',
+                    store.save_pending_addition(PendingAddition(pending_id=pending_id, source_image=str(paths[index]),
                         face=DetectedFace(FaceBox(1, 1, 10, 10, .9), .9), vector=vector, matches=[], decision=MatchDecision.UNKNOWN,
                         quality=QualityReport(QualityStatus.GOOD, .9)))
                     faces.append({'face_id': pending_id, 'staged_face_type': 'PENDING_ADDITION', 'staged_face_id': pending_id})
-                store.create_photo_review('api-encounter', 'api-image', faces, media_path='/managed/api-0.jpg')
+                store.create_photo_review('api-encounter', 'api-image', faces, media_path=str(paths[0]))
                 for index, person in enumerate((a, b)):
-                    store.set_photo_review_face_decision('api-encounter', f'api-{index}', 'ACCEPT_EXISTING_PERSON', person_id=person.person_id)
-                oid = store.complete_photo_review('api-encounter', str(uuid.uuid4()))['observation_id']
+                    store.set_photo_review_face_decision('api-encounter', f'api-{index}', 'ACCEPT_EXISTING_PERSON', person_id=person.person_id,
+                        recognition_detail={'nested': {'face_geometry': {'x': 99}}})
+                completion = str(uuid.uuid4())
+                receipt = store.complete_photo_review('api-encounter', completion)
+                oid = receipt['observation_id']
+                with patch.object(store, "list_all_file_references", wraps=store.list_all_file_references) as references:
+                    connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+                    query = urlencode({"path": str(paths[0]), "session": server.session_token})
+                    connection.request("GET", f"/media?{query}", headers={"Cookie": cookies["viewer"]})
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.read(), paths[0].read_bytes())
+                    connection.close()
+                    references.assert_not_called()
                 def request(method, path, role='administrator', payload=None):
                     connection = http.client.HTTPConnection('127.0.0.1', server.server_address[1], timeout=20)
                     headers = {'X-SentriFace-Session': server.session_token, 'Cookie': cookies[role], 'Content-Type': 'application/json', 'Origin': f'http://127.0.0.1:{server.server_address[1]}'}
@@ -52,7 +68,25 @@ class EncounterManagementApiTest(unittest.TestCase):
                     connection.close()
                     return response.status, body
                 for role in cookies:
-                    self.assertEqual(request('GET', f'/api/encounter?observation_id={oid}', role)[0], 200)
+                    status, event = request('GET', f'/api/encounter?observation_id={oid}', role)
+                    self.assertEqual(status, 200)
+                    self.assertEqual([face['geometry']['box']['x'] for face in event['faces']], [1, 1])
+                    self.assertNotIn('face_geometry', json.dumps(event))
+                    status, page = request('GET', '/api/encounters?events_mode=1', role)
+                    self.assertEqual((status, page['matching_total']), (200, 1))
+                    for suffix in ('', '&view=event'):
+                        status, review = request('GET', '/api/photo-review?review_id=api-encounter' + suffix, role)
+                        self.assertEqual(status, 403 if role in ('viewer', 'technician') else 200)
+                        self.assertNotIn('face_geometry', json.dumps(review))
+                        self.assertNotIn('source_sha256', json.dumps(review))
+                replay = request('POST', '/api/photo-review-complete', payload={'review_id': 'api-encounter', 'operation_id': completion})
+                self.assertEqual(replay, (200, receipt))
+                self.assertNotIn('face_geometry', json.dumps(replay))
+                sample = receipt['embedding_assignments']['api-0']
+                store.delete_embedding(sample, str(uuid.uuid4()))
+                self.assertIsNone(request('GET', f'/api/encounter?observation_id={oid}', 'viewer')[1]['faces'][0]['geometry'])
+                store.restore_deleted_embedding(sample, str(uuid.uuid4()))
+                self.assertIsNotNone(request('GET', f'/api/encounter?observation_id={oid}', 'viewer')[1]['faces'][0]['geometry'])
                 detail = request('GET', f'/api/encounter?observation_id={oid}')[1]
                 correction = {'observation_id': oid, 'operation_id': str(uuid.uuid4()), 'expected_revision': detail['revision'],
                     'event_details': {'place_seen': 'Agra', 'event_mentioned_person_ids': [b.person_id]}}

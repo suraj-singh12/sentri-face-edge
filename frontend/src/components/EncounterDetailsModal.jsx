@@ -58,7 +58,7 @@ export function EncounterDetailsModal({ opened, values, dateHint, people = [], o
       .filter(Boolean).some((item) => String(item).toLocaleLowerCase().includes(query.toLocaleLowerCase()))
   )).slice(0, 6);
   const form = (
-      <form onSubmit={submit} noValidate>
+      <form className={correction ? "event-correction-form" : undefined} onSubmit={submit} noValidate>
         <Stack gap="sm">
           <Text size="sm" c="dimmed">{correction ? "Correct the current Event details. Historical values and selected mentions remain in correction history." : "Confirm these details once for this Event. Person decisions follow on the page."}</Text>
           <TextInput required={!correction} label="Event / occasion" error={errors.eventOccasion} value={values.eventOccasion || ""} onChange={(event) => onChange("eventOccasion", event.currentTarget.value)} />
@@ -91,5 +91,5 @@ export function EncounterDetailsModal({ opened, values, dateHint, people = [], o
   }}>
     {heading && <h2>{heading}</h2>}{form}
   </section>;
-  return <Modal opened={opened} onClose={() => !busy && onClose?.()} withCloseButton={Boolean(onClose)} closeOnEscape={Boolean(onClose) && !busy} closeOnClickOutside={false} title={correction ? "Correct Event" : "Event details"} centered size="lg">{form}</Modal>;
+  return <Modal opened={opened} onClose={() => !busy && onClose?.()} withCloseButton={Boolean(onClose)} closeButtonProps={{ "aria-label": "Close Event details" }} closeOnEscape={Boolean(onClose) && !busy} closeOnClickOutside={false} title={correction ? "Correct Event" : "Event details"} centered size="lg">{form}</Modal>;
 }

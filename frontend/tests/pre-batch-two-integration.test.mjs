@@ -50,8 +50,9 @@ test("Events reads use one bounded backend query; corrections are explicit", asy
     read("../src/views/PeopleView.jsx"),
   ]);
   assert.match(appData, /apiGet\(`\/api\/encounters\?/);
-  assert.match(events, /Newest first\. Mentions are shown separately/);
-  assert.match(events, /Mentioned: /);
+  assert.match(events, /Every recorded occasion, newest first/);
+  assert.match(events, /Selected mentions record a reference to a Person\. Attendance is listed below/);
+  assert.match(events, /Mentioned · /);
   assert.match(people, /<Tabs\.Panel value="sightings">[\s\S]*label="Status"[\s\S]*personEventFilters\.person_status/);
   assert.doesNotMatch(people, /<Tabs\.Tab value="events">/);
   assert.match(people, /person_status/);
