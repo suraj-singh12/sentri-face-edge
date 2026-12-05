@@ -3517,13 +3517,11 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
     def _media(self, raw_path: str, expected_sha256: str | None = None) -> None:
         path = Path(raw_path).resolve()
         data_root = self.server.config.data_dir.resolve()
-        referenced = {
-            Path(item).resolve()
-            for item in self.server.engine.store.list_all_file_references()
-            if item
-        }
         managed = path == data_root or data_root in path.parents
-        if not managed and path not in referenced:
+        if not managed and not any(
+            Path(item).resolve() == path
+            for item in self.server.engine.store.list_all_file_references() if item
+        ):
             self.send_response(HTTPStatus.FORBIDDEN)
             self.send_header("Content-Length", "0")
             self.end_headers()

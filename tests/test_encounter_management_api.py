@@ -7,6 +7,8 @@ import threading
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import urlencode
 
 from sentriface.api_server import create_server
 from sentriface.auth import AUTH_COOKIE_NAME
@@ -48,6 +50,15 @@ class EncounterManagementApiTest(unittest.TestCase):
                 completion = str(uuid.uuid4())
                 receipt = store.complete_photo_review('api-encounter', completion)
                 oid = receipt['observation_id']
+                with patch.object(store, "list_all_file_references", wraps=store.list_all_file_references) as references:
+                    connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+                    query = urlencode({"path": str(paths[0]), "session": server.session_token})
+                    connection.request("GET", f"/media?{query}", headers={"Cookie": cookies["viewer"]})
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.read(), paths[0].read_bytes())
+                    connection.close()
+                    references.assert_not_called()
                 def request(method, path, role='administrator', payload=None):
                     connection = http.client.HTTPConnection('127.0.0.1', server.server_address[1], timeout=20)
                     headers = {'X-SentriFace-Session': server.session_token, 'Cookie': cookies[role], 'Content-Type': 'application/json', 'Origin': f'http://127.0.0.1:{server.server_address[1]}'}
