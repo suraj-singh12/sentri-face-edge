@@ -790,7 +790,8 @@ not repair while reading.
 Recovery is intentionally narrow:
 
 - graph projection rebuild replaces only derived connections;
-- R01 restores an otherwise-valid archived canonical survivor;
+- R01 (retired by #114; archived/deleted survivors are legal) restored an
+  otherwise-valid archived canonical survivor;
 - R02 reconciles one precisely diagnosed note-reference drift shape through
   append/retire history;
 - merge revert supports only a proven no-survivor-mutation,

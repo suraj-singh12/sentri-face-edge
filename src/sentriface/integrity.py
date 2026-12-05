@@ -99,7 +99,7 @@ INTEGRITY_INVARIANTS: tuple[IntegrityInvariant, ...] = (
     _invariant("P11-SCHEMA-003", "SCHEMA", IntegritySeverity.ERROR, "Declared foreign keys", "Authoritative records have no foreign-key violations; projection FK drift is reported separately.", "table, rowid, parent and FK index", FutureIntegrityHandling.MANUAL_REVIEW),
     _invariant("P11-IDENTITY-001", "IDENTITY", IntegritySeverity.CRITICAL, "persons", "Lifecycle, identity, biometric, timestamp and canonical-field combinations are legal.", "person ID and conflicting fields", FutureIntegrityHandling.STRUCTURED_REPAIR),
     _invariant("P11-IDENTITY-002", "IDENTITY", IntegritySeverity.CRITICAL, "persons.canonical_person_id", "Every canonical target exists and every chain terminates without a cycle.", "source ID, path and missing/cyclic target", FutureIntegrityHandling.MANUAL_REVIEW),
-    _invariant("P11-IDENTITY-003", "IDENTITY", IntegritySeverity.ERROR, "persons canonical mapping", "A merged chain terminates at an ACTIVE, non-deleted survivor with no canonical target.", "source ID and terminal ID/state", FutureIntegrityHandling.STRUCTURED_REPAIR),
+    _invariant("P11-IDENTITY-003", "IDENTITY", IntegritySeverity.ERROR, "persons canonical mapping", "A merged chain terminates at an unmapped canonical survivor in a legal lifecycle shape: ACTIVE without a lifecycle timestamp, or ARCHIVED/DELETED with one. Survivor lifecycle is independent of canonical identity.", "source ID and terminal ID/state", FutureIntegrityHandling.MANUAL_REVIEW),
     _invariant("P11-CORRECTION-001", "CORRECTION", IntegritySeverity.CRITICAL, "identity_corrections and original assignment/enrollment ownership", "Correction rows have the required typed scope and each ordered ownership/assignment chain is continuous.", "correction, subject and adjacent endpoint IDs", FutureIntegrityHandling.MANUAL_REVIEW),
     _invariant("P11-CORRECTION-002", "CORRECTION", IntegritySeverity.ERROR, "identity_corrections then persons canonical mapping", "Correction-before-canonical resolution yields existing legal effective identities and observation transformations remain applicable.", "correction/observation and effective IDs", FutureIntegrityHandling.MANUAL_REVIEW),
     _invariant("P11-OBSERVATION-001", "OBSERVATION", IntegritySeverity.ERROR, "observations and observation_participants", "Finalized observations have a finalization timestamp and at least one raw and effective participant; drafts have no finalization timestamp.", "observation ID, status and participant counts", FutureIntegrityHandling.MANUAL_REVIEW),
@@ -126,6 +126,26 @@ _SEVERITY_ORDER = {
     IntegritySeverity.ERROR: 2,
     IntegritySeverity.CRITICAL: 3,
 }
+
+# P11-IDENTITY-003 survivor contracts. The current contract (#114) accepts any
+# legally shaped terminal lifecycle. The legacy contract is the exact pre-#114
+# active-only rule; it exists solely so backup verification can authenticate
+# integrity metadata recorded by earlier builds. It never decides eligibility.
+CANONICAL_SURVIVOR_CONTRACT = "p11-identity-003-lifecycle-independent-v2"
+LEGACY_CANONICAL_SURVIVOR_CONTRACT = "p11-identity-003-active-only-v1"
+_CANONICAL_SURVIVOR_CONTRACTS = frozenset({
+    CANONICAL_SURVIVOR_CONTRACT, LEGACY_CANONICAL_SURVIVOR_CONTRACT,
+})
+
+
+def _legal_canonical_survivor(lifecycle: str, deleted_at: object, contract: str) -> bool:
+    if lifecycle == "ACTIVE":
+        return deleted_at is None
+    if contract == LEGACY_CANONICAL_SURVIVOR_CONTRACT:
+        return False
+    return lifecycle in {"ARCHIVED", "DELETED"} and deleted_at is not None
+
+
 _ALLOWED_TRANSITIONS = {
     "STARTED": {"COMMITTED", "FAILED", "ROLLED_BACK"},
     "FAILED": {"ROLLED_BACK"},
@@ -145,9 +165,13 @@ class ReadOnlyIntegrityChecker:
         database_key: bytes | None = None,
         max_findings: int = 10_000,
         clock: Callable[[], str] = utc_now,
+        canonical_survivor_contract: str = CANONICAL_SURVIVOR_CONTRACT,
     ) -> None:
         if max_findings < 1:
             raise ValueError("max_findings must be positive")
+        if canonical_survivor_contract not in _CANONICAL_SURVIVOR_CONTRACTS:
+            raise ValueError("Unknown canonical survivor contract")
+        self.canonical_survivor_contract = canonical_survivor_contract
         self.db_path = Path(db_path)
         self.database_key = database_key
         self.max_findings = max_findings
@@ -412,8 +436,12 @@ class ReadOnlyIntegrityChecker:
             if error is not None or terminal is None:
                 continue
             terminal_state = self._people[terminal]
-            if terminal_state[0] != "ACTIVE" or terminal_state[2] is not None:
-                self._add("P11-IDENTITY-003", "Merged identity does not terminate at an active canonical survivor", entities={"person_id": pid, "terminal_person_id": terminal}, evidence={"terminal_lifecycle": terminal_state[0], "terminal_deleted_at": terminal_state[2]})
+            if not _legal_canonical_survivor(
+                terminal_state[0], terminal_state[2], self.canonical_survivor_contract,
+            ):
+                # Entity/evidence keys are part of recorded backup fingerprints;
+                # keep them identical across contracts.
+                self._add("P11-IDENTITY-003", "Merged identity does not terminate at a legally shaped canonical survivor", entities={"person_id": pid, "terminal_person_id": terminal}, evidence={"terminal_lifecycle": terminal_state[0], "terminal_deleted_at": terminal_state[2]})
 
     def _check_correction_shape_and_chains(self, conn: sqlite3.Connection) -> None:
         chains: dict[tuple[str, str], list[sqlite3.Row]] = defaultdict(list)
