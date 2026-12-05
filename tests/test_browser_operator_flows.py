@@ -737,7 +737,9 @@ def test_archive_restore_and_delete_keep_history(app):
     page.get_by_role("button", name=re.compile(r"^Bin \d")).click()
     expect(page.get_by_role("main", name="People").get_by_text("Life Alpha")).to_be_visible()
     _open_event(page, "Lifecycle event")
-    expect(page.get_by_role("main", name="Events").get_by_text(re.compile(r"Life Alpha.*\(deleted\)"))).to_be_visible()
+    detail = page.get_by_role("main", name="Events")
+    expect(detail.locator(".events-participants").get_by_text("Life Alpha (deleted)", exact=True)).to_be_visible()
+    expect(detail.get_by_role("button", name=re.compile(r"^Life Alpha \(deleted\) ·"))).to_be_disabled()
 
 
 def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
