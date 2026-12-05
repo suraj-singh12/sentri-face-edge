@@ -177,6 +177,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
     if (generation !== navigationGeneration.current) return;
     if (selectedView !== "encounters") retainOrigin();
     selectView("encounters");
+    return detail;
   });
   const showInWorld = person => {
     retainOrigin();
@@ -544,7 +545,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             people={state.people}
             onQuery={actions.loadEncounters}
             onOpen={actions.loadEncounterDetail}
-            onClose={() => { setReturnTrail([]); actions.closeEncounterDetail(); }}
+            onClose={actions.closeEncounterDetail}
           />
         </RetainedWorkspace>
 

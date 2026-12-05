@@ -1216,7 +1216,7 @@ function PeopleGalleryView({
     setSightingFocusRequest(null);
     const { observationId, personId } = sightingFocusRequest;
     const row = sightingRowsRef.current?.querySelector(`[data-sighting-id="${CSS.escape(observationId)}"]`);
-    const mention = row?.querySelector(`[data-sighting-mention-id="${CSS.escape(personId)}"]`);
+    const mention = personId && row?.querySelector(`[data-sighting-mention-id="${CSS.escape(personId)}"]`);
     (mention || row?.querySelector(".people-sighting-row") || sightingsTabRef.current)?.focus();
   }, [active, sightingFocusRequest]);
 
@@ -1580,7 +1580,13 @@ function PeopleGalleryView({
               const recordedCount = event.person_media_individual_count;
               return (
                 <div key={event.observation_id} className="people-sighting-entry" data-sighting-id={event.observation_id}>
-                  <button type="button" className="people-overview-row people-sighting-row" onClick={() => onOpenEncounter?.(event.observation_id)}>
+                  <button type="button" className="people-overview-row people-sighting-row" onClick={async () => {
+                    const anchor = { observationId: event.observation_id };
+                    sightingFocusAnchor.current = anchor;
+                    if (!await onOpenEncounter?.(event.observation_id) && sightingFocusAnchor.current === anchor) {
+                      sightingFocusAnchor.current = null;
+                    }
+                  }}>
                     {frame && <SafeImage src={mediaUrl(frame)} alt="Recorded Event source" w={60} h={46} radius="sm" fit="cover" />}
                     <span className="people-sighting-copy">
                       <Text component="span" display="block" size="sm" fw={600}>{event.occasion || "Unnamed Event"}</Text>

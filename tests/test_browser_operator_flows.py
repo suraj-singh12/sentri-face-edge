@@ -1166,6 +1166,11 @@ def test_sighting_note_links_only_the_selected_person_and_retains_the_event(app,
     page.get_by_role("button", name="Back to Events").click()
     expect(detail.get_by_role("heading", name="Selected Sighting", exact=True)).to_be_visible()
     expect(mentions.get_by_role("button", name=selected.name, exact=True)).to_be_focused()
+    detail.get_by_role("button", name="Back to Events", exact=True).click()
+    expect(detail.get_by_role("heading", name="Events", exact=True, level=2)).to_be_visible()
+    page.get_by_role("button", name="Back to People", exact=True).click()
+    expect(page.get_by_role("heading", name="Sighting Owner", exact=True, level=2)).to_be_visible()
+    expect(sighting).to_be_focused()
 
 
 def test_event_return_skips_unavailable_profiles_in_the_people_trail(app):
