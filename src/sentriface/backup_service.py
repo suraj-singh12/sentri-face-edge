@@ -53,7 +53,8 @@ MAX_MANIFEST_BYTES = 10_000_000
 # Longest ID `_unique_backup_id` can produce: "backup_" + timestamp, a 96-char
 # slug and a two-digit collision suffix. Import replaces `backup_id` and sets
 # `imported_from_backup_id`/`imported_at`; creation and export reserve room for
-# those bounded fields so every managed backup stays importable.
+# those bounded fields; export reserves room for them so every archive it
+# produces stays importable.
 _MAX_BACKUP_ID_LENGTH = len("backup_0000-00-00_00-00-00") + 1 + 96 + 3
 _MAX_IMPORTED_AT_LENGTH = 32
 IMPORT_SAFETY_MARGIN_BYTES = 2_000_000_000
@@ -187,7 +188,9 @@ class BackupService:
                     reason=reason,
                     operation_id=operation_id,
                 )
-                _require_import_headroom(metadata)
+                # Local snapshots (including restore safety and pre-migration
+                # backups) need only fit the bounded reader; import headroom is
+                # enforced at export, the only path producing an archive.
                 self._write_manifest_atomic(target_dir, metadata)
                 if not self.verify_backup(backup_id):
                     raise BackupError("Portable backup verification failed")

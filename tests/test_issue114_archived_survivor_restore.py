@@ -1021,7 +1021,7 @@ def test_oversized_created_manifest_is_refused_without_residue(tmp_path):
     kept = service.create_backup(reason="kept")
     before = _directory_state(store.backup_dir)
     with patch.object(backup_module, "MAX_MANIFEST_BYTES", 512):
-        with pytest.raises(BackupError, match="remain importable"):
+        with pytest.raises(BackupError, match="exceed the safe size limit"):
             service.create_backup(reason="too-large")
     assert _directory_state(store.backup_dir) == before
     assert [r.backup_id for r in service.list_backups()] == [kept.backup_id]
@@ -1069,15 +1069,63 @@ def test_boundary_backup_round_trips_create_export_import_list(tmp_path):
     assert fresh.get_person_lifecycle(survivor)["lifecycle_status"] == "ARCHIVED"
     assert fresh.resolve_canonical_person_id(alias) == survivor
 
-    # One byte short of the headroom: export and creation refuse cleanly
-    # instead of producing a backup whose recovery import would fail.
-    before = _directory_state(store.backup_dir)
+    # One byte short of the import headroom: export refuses instead of
+    # producing an archive whose recovery import would fail.
     with patch.object(backup_module, "MAX_MANIFEST_BYTES", boundary - 1):
-        assert plain_size <= boundary - 1  # the manifest itself still fits
+        assert plain_size <= boundary - 1
         target = tmp_path / "refused.sfbackup.enc"
+        before = _directory_state(store.backup_dir)
         with pytest.raises(BackupError, match="remain importable"):
             service.export_encrypted_backup(record.backup_id, target, PASSPHRASE)
         assert not target.exists() and not list(tmp_path.glob(".*.sfbackup*"))
+        assert _directory_state(store.backup_dir) == before
+        # The local snapshot itself still fits and remains listable/verifiable.
+        assert _listed(service, record.backup_id) is not None
+        assert service.verify_backup(record.backup_id)
+
+
+def test_local_snapshots_are_not_blocked_by_import_headroom(tmp_path):
+    """Restore safety and pre-migration backups need only fit the bounded reader."""
+    from sentriface import backup_service as backup_module
+
+    store = open_store(tmp_path / "data")
+    alias, survivor = simple_merge(store)
+    store.archive_person(survivor, "archive", ACTOR)
+    service = backups(store)
+    target = service.create_backup(reason="target")
+    probe = service.restore_backup(target.backup_id, str(uuid.uuid4()), actor=ACTOR)
+    probe_safety = _load(service, probe["safety_backup_id"])
+    # Next safety snapshot is the same shape (same reason length); allow a few
+    # bytes of count/suffix variation while staying below the import headroom.
+    limit = _compact_size(probe_safety) + 8
+    assert limit < _worst_case_import_size(probe_safety)
+
+    with patch.object(backup_module, "_require_import_headroom",
+                      side_effect=AssertionError("local snapshot checked import headroom")), \
+            patch.object(backup_module, "MAX_MANIFEST_BYTES", limit):
+        restored = service.restore_backup(target.backup_id, str(uuid.uuid4()), actor=ACTOR)
+        assert restored["outcome"] == "COMMITTED"
+        safety = _load(service, restored["safety_backup_id"])
+        assert _compact_size(safety) <= limit < _worst_case_import_size(safety)
+        assert service.verify_backup(restored["safety_backup_id"])
+        assert _listed(service, restored["safety_backup_id"]) is not None
+    with patch.object(backup_module, "MAX_MANIFEST_BYTES", limit):
         with pytest.raises(BackupError, match="remain importable"):
-            service.create_backup(reason="boundary")
-    assert _directory_state(store.backup_dir) == before
+            service.export_encrypted_backup(restored["safety_backup_id"], tmp_path / "s.sfbackup.enc", PASSPHRASE)
+    store = open_store(tmp_path / "data")
+    assert store.get_person_lifecycle(survivor)["lifecycle_status"] == "ARCHIVED"
+    assert store.resolve_canonical_person_id(alias) == survivor
+
+    # Pre-migration snapshot uses the same local creation path.
+    with patch.object(backup_module, "_require_import_headroom",
+                      side_effect=AssertionError("pre-migration checked import headroom")):
+        store._create_pre_migration_backup(SCHEMA_VERSION - 1)
+    migration = next(r for r in service.list_backups()
+                     if r.operation_id == f"schema-migration-v{SCHEMA_VERSION - 1}-to-v{SCHEMA_VERSION}")
+    assert service.verify_backup(migration.backup_id)
+
+
+def _compact_size(metadata: dict) -> int:
+    from sentriface.backup_service import _compact_manifest_bytes
+
+    return _compact_manifest_bytes(metadata)
