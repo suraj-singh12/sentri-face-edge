@@ -91,5 +91,5 @@ export function EncounterDetailsModal({ opened, values, dateHint, people = [], o
   }}>
     {heading && <h2>{heading}</h2>}{form}
   </section>;
-  return <Modal opened={opened} onClose={() => !busy && onClose?.()} withCloseButton={Boolean(onClose)} closeOnEscape={Boolean(onClose) && !busy} closeOnClickOutside={false} title={correction ? "Correct Event" : "Event details"} centered size="lg">{form}</Modal>;
+  return <Modal opened={opened} onClose={() => !busy && onClose?.()} withCloseButton={Boolean(onClose)} closeButtonProps={{ "aria-label": "Close Event details" }} closeOnEscape={Boolean(onClose) && !busy} closeOnClickOutside={false} title={correction ? "Correct Event" : "Event details"} centered size="lg">{form}</Modal>;
 }

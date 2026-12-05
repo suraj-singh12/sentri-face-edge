@@ -69,7 +69,7 @@ export function AttachMediaButton({ opened, onOpen, onClose, origin, active = tr
         resumePreview.current = false;
       }}
       onExitTransitionEnd={() => { if (active && !opened) origin.current?.focus(); }}
-      closeButtonProps={{ disabled: Boolean(jobId || working) }}>
+      closeButtonProps={{ "aria-label": "Close attachment", disabled: Boolean(jobId || working) }}>
       <Stack gap="md" className="event-operation-sheet">
         <Text size="sm" c="dimmed">Adding to {context}</Text>
         {jobId ? <PhotoPreparation progress={currentProgress} onCancel={() => act(onCancelProcessing)} /> : preview ? <>
