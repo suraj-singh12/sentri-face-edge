@@ -20,6 +20,9 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
   const [encounterDetail, setEncounterDetail] = useState(null);
   const encounterDetailRef = useRef(encounterDetail);
   encounterDetailRef.current = encounterDetail;
+  const encounterQueryRef = useRef({});
+  const encounterRequestRef = useRef(0);
+  const detailRequestRef = useRef(0);
   const [backups, setBackups] = useState([]);
   const [lastDataChange, setLastDataChange] = useState("");
   const [backupModalOpen, setBackupModalOpen] = useState(false);
@@ -58,13 +61,19 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
     const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value != null && value !== ""));
     return apiGet(`/api/encounters?${query.toString()}`, { dedupe: false });
   }, [apiGet]);
-  const loadEncounters = useCallback(async (filters = {}) => {
-    const page = await queryEncounters(filters);
+  const loadEncounters = useCallback(async (filters) => {
+    const selected = filters ?? encounterQueryRef.current;
+    const request = ++encounterRequestRef.current;
+    const page = await queryEncounters({ ...selected, events_mode: "1" });
+    if (request !== encounterRequestRef.current) return null;
+    encounterQueryRef.current = { ...selected };
     setEncounters(page);
     return page;
   }, [queryEncounters]);
   const loadEncounterDetail = useCallback(async (observationId) => {
+    const request = ++detailRequestRef.current;
     const detail = await apiGet(`/api/encounter?observation_id=${encodeURIComponent(observationId)}`, { dedupe: false });
+    if (request !== detailRequestRef.current) return null;
     setEncounterDetail(detail);
     return detail;
   }, [apiGet]);
@@ -405,7 +414,7 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
     queryEncounters,
     loadEncounters,
     loadEncounterDetail,
-    closeEncounterDetail: () => setEncounterDetail(null),
+    closeEncounterDetail: () => { detailRequestRef.current++; setEncounterDetail(null); },
     reconcileDomainReads,
     loadDeletedFaces,
     loadBackups,

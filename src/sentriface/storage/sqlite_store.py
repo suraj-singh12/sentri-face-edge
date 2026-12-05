@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 from sentriface.backup_service import BackupError, BackupService
+from sentriface.event_geometry import display_geometry, finalized_geometry, public_review_metadata, retained_frame
 from sentriface.errors import (
     EncounterRelationConflict,
     FaceMoveReviewRequired,
@@ -2645,7 +2646,7 @@ class SQLiteIdentityStore:
         )
         del metadata
         _, recognition_detail_payload = _journal_json_object(
-            recognition_detail, "recognition detail",
+            public_review_metadata(recognition_detail), "recognition detail",
         )
         mention_ids = sorted({str(item).strip() for item in (mentioned_person_ids or []) if str(item).strip()})
         with self._connect() if _conn is None else nullcontext(_conn) as conn:
@@ -2767,6 +2768,9 @@ class SQLiteIdentityStore:
     ) -> dict:
         """Commit a complete review and all authoritative consequences atomically."""
         with self._connect() as conn:
+            # Decode once per source, before taking the writer lock. The staging
+            # path is checked again inside the atomic assignment write below.
+            frames = _review_source_frames(conn, review_id, self.database_key)
             conn.execute("BEGIN IMMEDIATE")
             existing = _existing_committed_operation_result(
                 conn, operation_id, "review.complete",
@@ -2842,7 +2846,7 @@ class SQLiteIdentityStore:
                     {"entity_type": "review", "entity_id": review_id},
                     {"entity_type": "media", "entity_id": review["media_id"]},
                 ],
-                details={"face_count": len(face_rows)},
+                details={"face_count": len(face_rows), "event_geometry_writer": 1},
             )
             assigned_by_face: dict[str, str] = {}
             created_by_key: dict[str, str] = {}
@@ -2853,6 +2857,7 @@ class SQLiteIdentityStore:
             created_note_keys: set[tuple[str, str, tuple[str, ...]]] = set()
             staged_media_paths: set[str] = set()
             media_by_face: dict[str, str] = {}
+            staged_by_face = {}
             detail_inputs: list[tuple[str, str, str, dict, str, list[str], str]] = []
             for row in face_rows:
                 decision = str(row["decision"])
@@ -2861,6 +2866,7 @@ class SQLiteIdentityStore:
                 staged = _staged_review_face_row(conn, row["staged_face_type"], row["staged_face_id"])
                 staged_media_paths.add(str(staged["source_image"]))
                 media_by_face[str(row["face_id"])] = str(staged["source_image"])
+                staged_by_face[str(row["face_id"])] = staged
                 if decision == "ACCEPT_EXISTING_PERSON":
                     person_id = _require_active_review_person(conn, row["person_id"])
                 else:
@@ -2891,7 +2897,7 @@ class SQLiteIdentityStore:
                         created_by_key[key] = person_id
                         created_person_ids.append(person_id)
                 assigned_by_face[str(row["face_id"])] = person_id
-                detail_payload = json.loads(row["recognition_detail"] or "{}")
+                detail_payload = public_review_metadata(json.loads(row["recognition_detail"] or "{}"))
                 recognition_state = _review_face_recognition_state(staged, detail_payload)
                 duplicate = conn.execute(
                     "SELECT embedding_id, recognition_state FROM embeddings WHERE person_id = ? AND vector = ? AND deleted_at IS NULL",
@@ -3030,11 +3036,13 @@ class SQLiteIdentityStore:
                     "SELECT recognition_detail FROM photo_review_faces WHERE review_id = ? AND face_id = ?",
                     (review_id, face_id),
                 ).fetchone()
-                detail = json.loads(decision[0] or "{}")
+                detail = public_review_metadata(json.loads(decision[0] or "{}"))
                 detail["encounter_media_id"] = str(media[0])
-                staged_face = next(r for r in face_rows if str(r["face_id"]) == face_id)
-                detail["source_recognition_state"] = _review_face_recognition_state(
-                    _staged_review_face_row(conn, staged_face["staged_face_type"], staged_face["staged_face_id"]), detail)
+                staged = staged_by_face[face_id]
+                geometry = finalized_geometry(staged, frames.get(media_path), str(media[0]))
+                if geometry is not None:
+                    detail["face_geometry"] = geometry
+                detail["source_recognition_state"] = _review_face_recognition_state(staged, detail)
                 conn.execute(
                     "UPDATE photo_review_faces SET recognition_detail = ? WHERE review_id = ? AND face_id = ?",
                     (json.dumps(detail), review_id, face_id),
@@ -4259,6 +4267,7 @@ class SQLiteIdentityStore:
         date_from: str = "", date_to: str = "", location: str = "",
         context: str = "", participant_id: str = "", mentioned_person_id: str = "",
         person_id: str = "", person_status: str = "",
+        events_mode: bool = False,
     ) -> dict:
         """Bounded read of finalized observations; mentions never become participants."""
         page_size = max(1, min(int(limit), 50))
@@ -4266,6 +4275,12 @@ class SQLiteIdentityStore:
             raise ValueError("Unknown Event context")
         if person_status and person_status not in {"PRESENT", "MENTIONED", "BOTH"}:
             raise ValueError("Unknown Person Event status")
+        if events_mode and not person_id:
+            with self._connect() as conn:
+                conn.execute("BEGIN")
+                return _events_library_query(conn, limit=page_size, cursor=cursor, search=search,
+                    date_from=date_from, date_to=date_to, location=location, context=context,
+                    participant_id=participant_id, mentioned_person_id=mentioned_person_id)
         with self._connect() as conn:
             conn.execute("BEGIN")
             requested = {
@@ -4408,6 +4423,7 @@ class SQLiteIdentityStore:
                 for item in _list_observation_media(conn, observation_id)
             ]
             record["sighting_notes"] = _encounter_sighting_notes(conn, observation_id)
+            record["faces"] = _encounter_display_faces(conn, observation_id, self.database_key)
             return record
 
     def _finalize_observation_without_graph_evidence(
@@ -8702,6 +8718,194 @@ def _review_relation_candidates(conn: sqlite3.Connection, review_id: str) -> lis
     ]
 
 
+def _events_library_query(conn, *, limit, cursor, search, date_from, date_to, location,
+                          context, participant_id, mentioned_person_id):
+    """Exact library totals from lean candidates, enrich only one bounded page.
+
+    Identity interpretation remains with the existing effective participant
+    authority. A reference superset narrows that work without guessing current
+    attendance from historical rows. Cursors affect the page, never totals.
+    """
+    conditions = ["status='FINALIZED'"]
+    arguments = []
+    for value, predicate in ((date_from, "SUBSTR(COALESCE(observed_at,created_at),1,10)>=?"),
+                             (date_to, "SUBSTR(COALESCE(observed_at,created_at),1,10)<=?"),
+                             (context, "COALESCE(json_extract(context,'$.category'),'unknown')=?")):
+        if value:
+            conditions.append(predicate)
+            arguments.append(value)
+    if location.strip():
+        conditions.append("location=?")
+        arguments.append(location)
+    where = " AND ".join(conditions)
+    needle = search.strip().casefold()
+    people = {}
+    matching_people = set()
+    if needle or participant_id or mentioned_person_id:
+        for row in conn.execute("SELECT person_id,name,lifecycle_status FROM persons"):
+            pid = str(row["person_id"])
+            people[pid] = _resolve_canonical_person_id(conn, pid) if row["lifecycle_status"] == "MERGED" else pid
+            if needle and people[pid] == pid and needle in str(row["name"]).casefold():
+                matching_people.add(pid)
+    participant = _resolve_canonical_person_id(conn, participant_id) if participant_id else ""
+    mentioned = _resolve_canonical_person_id(conn, mentioned_person_id) if mentioned_person_id else ""
+    relevant_people = matching_people | ({participant} if participant else set())
+    raw_ids = [pid for pid, canonical in people.items() if canonical in relevant_people]
+    candidates = set()
+    # json_each avoids SQLite's parameter limit for broad names / many aliases.
+    if raw_ids:
+        ids = json.dumps(raw_ids)
+        for table, columns in (("observation_participants", ("person_id",)),
+                               ("observation_face_assignments", ("original_person_id",)),
+                               ("identity_corrections", ("from_person_id", "to_person_id")),
+                               ("encounter_participant_revisions", ("person_id",))):
+            predicate = " OR ".join(f"{column} IN (SELECT value FROM json_each(?))" for column in columns)
+            candidates.update(str(row[0]) for row in conn.execute(
+                f"SELECT DISTINCT observation_id FROM {table} WHERE {predicate}", [ids] * len(columns)))
+    rows = conn.execute(
+        f"SELECT observation_id,observed_at,COALESCE(observed_at,created_at) AS sort_at,location,context "
+        f"FROM effective_observations WHERE {where} "
+        "ORDER BY COALESCE(observed_at,created_at) DESC,observation_id DESC", arguments)
+    boundary = tuple(cursor.rsplit("|", 1)) if cursor else None
+    if boundary and (len(boundary) != 2 or not all(boundary)):
+        raise ValueError("Invalid Events page; reload the Events list")
+    selected = []
+    total = 0
+    has_more = False
+    months = {}
+    for row in rows:
+        oid = str(row["observation_id"])
+        details = json.loads(row["context"] or "{}") if needle or mentioned else {}
+        metadata_match = needle in str(row["location"] or "").casefold() or needle in str(details.get("occasion") or "").casefold()
+        if (participant or (needle and not metadata_match)) and oid not in candidates:
+            continue
+        if participant or (needle and not metadata_match):
+            effective = set(_effective_observation_person_ids(conn, oid))
+            if participant and participant not in effective:
+                continue
+            if needle and not metadata_match and not effective.intersection(matching_people):
+                continue
+        if mentioned and mentioned not in {people.get(pid, pid) for pid in details.get("event_mentioned_person_ids", [])}:
+            continue
+        sort_at = str(row["sort_at"])
+        total += 1
+        if boundary is None or (sort_at, oid) < boundary:
+            if len(selected) < limit:
+                selected.append((sort_at, oid))
+            else:
+                has_more = True
+        month = str(row["observed_at"])[:7] if row["observed_at"] else "Unknown"
+        months[month] = months.get(month, 0) + 1
+    records = []
+    for _sort_at, oid in selected:
+        row = conn.execute("SELECT * FROM effective_observations WHERE observation_id=?", (oid,)).fetchone()
+        record = _encounter_read_record(conn, row)
+        for person in record["mentioned_people"]:
+            person["lifecycle_status"] = conn.execute("SELECT lifecycle_status FROM persons WHERE person_id=?",
+                                                     (person["person_id"],)).fetchone()[0]
+        cover = conn.execute("SELECT media_id,media_path FROM observation_media WHERE observation_id=? ORDER BY media_id LIMIT 1", (oid,)).fetchone()
+        record["cover"] = dict(cover) if cover else None
+        record["corrected"] = bool(conn.execute(
+            "SELECT 1 FROM operation_journal WHERE operation_type='encounter.correct' AND status='COMMITTED' "
+            "AND operation_id IN (SELECT operation_id FROM encounter_metadata_revisions WHERE observation_id=? "
+            "UNION ALL SELECT operation_id FROM encounter_participant_revisions WHERE observation_id=? "
+            "UNION ALL SELECT operation_id FROM identity_corrections WHERE observation_id=? "
+            "UNION ALL SELECT operation_id FROM encounter_relation_decisions WHERE observation_id=?) LIMIT 1",
+            (oid, oid, oid, oid)).fetchone())
+        records.append(record)
+    overall = int(conn.execute("SELECT COUNT(*) FROM observations WHERE status='FINALIZED'").fetchone()[0])
+    locations = [str(row[0]) for row in conn.execute(
+        "SELECT DISTINCT location FROM effective_observations WHERE status='FINALIZED' AND TRIM(COALESCE(location,''))<>'' ORDER BY location COLLATE NOCASE")]
+    return {"events": records, "next_cursor": "|".join(selected[-1]) if has_more else None,
+            "matching_total": total, "collection_total": overall, "page_count": len(records),
+            "month_counts": months, "locations": locations}
+
+
+def _review_source_frames(conn, review_id, storage_key):
+    """Bind pixels to the server's admission digest, including after a restart."""
+    rows = conn.execute("""
+        SELECT DISTINCT COALESCE(i.source_image, p.source_image) AS path, s.media_id
+        FROM photo_review_faces f
+        JOIN photo_reviews r ON r.review_id=f.review_id AND r.status='IN_PROGRESS'
+        LEFT JOIN init_faces i ON f.staged_face_type='INIT_FACE' AND i.init_face_id=f.staged_face_id
+        LEFT JOIN pending_additions p ON f.staged_face_type='PENDING_ADDITION' AND p.pending_id=f.staged_face_id
+        LEFT JOIN init_session_media s ON s.session_id=i.session_id AND s.media_path=i.source_image
+        WHERE f.review_id=? AND f.decision IN ('ACCEPT_EXISTING_PERSON','ACCEPT_NEW_PERSON')
+    """, (review_id,)).fetchall()
+    frames = {}
+    for row in rows:
+        if not row["path"]:
+            continue
+        path = Path(row["path"])
+        digest = row["media_id"]
+        if path.parent.name == "objects" and path.parent.parent.name == "uploads":
+            digest = path.stem
+        if not digest or len(digest) != 64:
+            continue
+        frame = retained_frame(str(path), storage_key)
+        if frame and frame["sha256"] == digest:
+            frames[str(path)] = frame
+    return frames
+
+
+def _encounter_display_faces(conn, observation_id, storage_key):
+    """The sole finalized-geometry disclosure projection.
+
+    A server-owned immutable journal marker distinguishes prospective capture
+    from arbitrary legacy JSON. Finalization replaces every accepted face's
+    geometry from its staged detection before writing that marker and decision
+    in one transaction. Content is revalidated against actual decrypted bytes.
+    """
+    participants = set(_effective_observation_person_ids(conn, observation_id))
+    effective = {item["assignment_id"]: item for item in _effective_face_assignments(conn, observation_id)}
+    frames = {}
+    faces = []
+    rows = conn.execute(
+        "SELECT a.assignment_id, a.review_id, a.face_id, f.recognition_detail, "
+        "e.deleted_at, e.erased_at, r.media_path AS review_path, r.review_phase, "
+        "j.operation_type, j.status AS operation_status, j.details AS operation_details, "
+        "m.media_id, m.media_path "
+        "FROM observation_face_assignments a "
+        "JOIN embeddings e ON e.embedding_id=a.embedding_id "
+        "JOIN photo_reviews r ON r.review_id=a.review_id AND r.status='COMPLETED' "
+        "AND r.observation_id=a.observation_id AND r.completed_operation_id=a.created_operation_id "
+        "JOIN photo_review_faces f ON f.review_id=a.review_id AND f.face_id=a.face_id "
+        "JOIN operation_journal j ON j.operation_id=a.created_operation_id "
+        "LEFT JOIN observation_media m ON m.observation_id=a.observation_id "
+        "AND m.media_id=json_extract(f.recognition_detail,'$.encounter_media_id') "
+        "WHERE a.observation_id=? ORDER BY a.review_id, a.face_id", (observation_id,),
+    ).fetchall()
+    for row in rows:
+        assignment = effective[str(row["assignment_id"])]
+        person_id = _resolve_canonical_person_id(conn, assignment["current_person_id"])
+        person = conn.execute("SELECT name,lifecycle_status FROM persons WHERE person_id=?", (person_id,)).fetchone()
+        media_id, media_path = row["media_id"], row["media_path"]
+        if media_id is None and row["review_phase"] == "LEGACY":
+            legacy = conn.execute("SELECT media_id,media_path FROM observation_media WHERE observation_id=? LIMIT 2",
+                                  (observation_id,)).fetchall()
+            if len(legacy) == 1 and legacy[0]["media_path"] == row["review_path"]:
+                media_id, media_path = legacy[0]
+        state = "present" if person_id in participants else "removed_attendance"
+        if row["deleted_at"]:
+            state = "removed_sample"
+        if row["erased_at"]:
+            state = "erased_sample"
+        geometry = None
+        writer = json.loads(row["operation_details"] or "{}").get("event_geometry_writer")
+        detail = json.loads(row["recognition_detail"] or "{}")
+        if (media_id is not None and media_path and detail.get("face_geometry") and state not in {"removed_sample", "erased_sample"}
+                and writer == 1 and row["operation_type"] == "review.complete" and row["operation_status"] == "COMMITTED"):
+            if media_path not in frames:
+                frames[media_path] = retained_frame(media_path, storage_key)
+            geometry = display_geometry(detail.get("face_geometry"), frames[media_path], str(media_id))
+        faces.append({"assignment_id": str(row["assignment_id"]), "face_id": str(row["face_id"]),
+                      "media_id": str(media_id) if media_id is not None else None,
+                      "person_id": person_id, "name": str(person["name"]) if person else "Historical Person",
+                      "lifecycle_status": str(person["lifecycle_status"]) if person else "DELETED",
+                      "state": state, "geometry": geometry})
+    return faces
+
+
 def _encounter_review_read(conn: sqlite3.Connection, review_id: str) -> dict:
     row = conn.execute("SELECT * FROM photo_reviews WHERE review_id = ?", (review_id,)).fetchone()
     if row is None:
@@ -8723,7 +8927,7 @@ def _encounter_review_read(conn: sqlite3.Connection, review_id: str) -> dict:
             "new_person_metadata": json.loads(item["new_person_metadata"] or "{}"),
             "notes": str(item["notes"] or ""),
             "mentioned_person_ids": json.loads(item["mentioned_person_ids"] or "[]"),
-            "recognition_detail": json.loads(item["recognition_detail"] or "{}"),
+            "recognition_detail": public_review_metadata(json.loads(item["recognition_detail"] or "{}")),
             "quality_status": item["quality_status"], "crop_path": item["crop_path"],
             "box": {key: item["box_" + key] for key in ("x", "y", "width", "height")} if item["box_width"] else None,
             "skipped": item["group_status"] == "skipped" and item["decision"] in (None, "SKIP"),

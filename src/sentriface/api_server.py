@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, urlparse
 from loguru import logger
 
 from sentriface import __version__
+from sentriface.event_geometry import public_review_metadata
 from sentriface.api_serializers import embedding_record_payload
 from sentriface.auth import (
     AUTH_COOKIE_NAME,
@@ -1348,13 +1349,16 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 query = parse_qs(parsed.query)
                 allowed = {
                     "limit", "cursor", "search", "date_from", "date_to", "location",
-                    "context", "participant_id", "mentioned_person_id", "person_id", "person_status",
+                    "context", "participant_id", "mentioned_person_id", "person_id", "person_status", "events_mode",
                 }
                 if set(query) - allowed:
                     raise ValueError("Unknown Events filter")
-                self._json(self.server.engine.query_encounters(**{
-                    key: values[0] for key, values in query.items() if values
-                }))
+                filters = {key: values[0] for key, values in query.items() if values}
+                if "events_mode" in filters:
+                    if filters["events_mode"] not in {"0", "1"}:
+                        raise ValueError("Unknown Events display mode")
+                    filters["events_mode"] = filters["events_mode"] == "1"
+                self._json(self.server.engine.query_encounters(**filters))
                 return
             if parsed.path == "/api/encounter":
                 self._json(self.server.engine.get_encounter_read(
@@ -1717,7 +1721,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 })
                 return
             if parsed.path == "/media":
-                self._media(_query_value(parsed.query, "path"))
+                self._media(_query_value(parsed.query, "path"), parse_qs(parsed.query).get("sha256", [None])[0])
                 return
             super().do_GET()
         except Exception as exc:  # noqa: BLE001 - local UI should surface errors clearly.
@@ -3282,7 +3286,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def _json(self, payload: dict[str, Any], status: int = 200) -> None:
-        body = json.dumps(payload, separators=(",", ":"), default=str).encode("utf-8")
+        body = json.dumps(public_review_metadata(payload), separators=(",", ":"), default=str).encode("utf-8")
         self.send_response(status)
         if self.pending_auth_cookie:
             self.send_header("Set-Cookie", self.pending_auth_cookie)
@@ -3510,16 +3514,14 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             payload["committed"] = exc.committed
         self._json(payload, status=status)
 
-    def _media(self, raw_path: str) -> None:
+    def _media(self, raw_path: str, expected_sha256: str | None = None) -> None:
         path = Path(raw_path).resolve()
         data_root = self.server.config.data_dir.resolve()
-        referenced = {
-            Path(item).resolve()
-            for item in self.server.engine.store.list_all_file_references()
-            if item
-        }
         managed = path == data_root or data_root in path.parents
-        if not managed and path not in referenced:
+        if not managed and not any(
+            Path(item).resolve() == path
+            for item in self.server.engine.store.list_all_file_references() if item
+        ):
             self.send_response(HTTPStatus.FORBIDDEN)
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -3539,6 +3541,11 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             ".webp": "image/webp",
         }.get(path.suffix.lower(), "application/octet-stream")
         data = read_protected_bytes(path, self.server.config.storage_key)
+        if expected_sha256 and hashlib.sha256(data).hexdigest() != expected_sha256:
+            self.send_response(HTTPStatus.PRECONDITION_FAILED)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))

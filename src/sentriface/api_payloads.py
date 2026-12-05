@@ -1,5 +1,6 @@
 """Response payload builders for the loopback API, re-exported by sentriface.api_server."""
 from __future__ import annotations
+from sentriface.event_geometry import public_review_metadata
 
 import hashlib
 import json
@@ -77,7 +78,7 @@ def _photo_review(review: PhotoReview) -> dict[str, Any]:
                 "new_person_metadata": face.new_person_metadata,
                 "notes": face.notes,
                 "mentioned_person_ids": list(face.mentioned_person_ids),
-                "recognition_detail": face.recognition_detail,
+                "recognition_detail": public_review_metadata(face.recognition_detail),
             }
             for face in review.faces
         ],

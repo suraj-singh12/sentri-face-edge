@@ -47,6 +47,7 @@ export function ConfirmDialog({
   onCancel,
   onBack,
   onExitTransitionEnd,
+  returnFocus = true,
   failureNote = "",
   busy = false,
   confirmDisabled = false,
@@ -99,7 +100,7 @@ export function ConfirmDialog({
       closeOnClickOutside={false}
       closeOnEscape={!locked}
       closeButtonProps={{ disabled: locked, "aria-label": "Close" }}
-      returnFocus
+      returnFocus={returnFocus}
       onExitTransitionEnd={onExitTransitionEnd}
       data-confirm-tone={tone}
     >

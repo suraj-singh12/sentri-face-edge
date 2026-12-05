@@ -1,5 +1,6 @@
 """Transaction-level helpers for reviews, notes, evidence, graph projection, Encounters, merges and people."""
 from __future__ import annotations
+from sentriface.event_geometry import public_review_metadata
 
 import hashlib
 import json
@@ -273,7 +274,7 @@ def _staged_review_face_row(
         row = conn.execute(
             """
             SELECT pending_id AS staged_face_id, vector, quality_score,
-                   source_image, crop_path, quality_status
+                   source_image, crop_path, quality_status, box_x, box_y, box_width, box_height
             FROM pending_additions WHERE pending_id = ?
             """,
             (normalized_id,),
@@ -282,7 +283,7 @@ def _staged_review_face_row(
         row = conn.execute(
             """
             SELECT init_face_id AS staged_face_id, vector, quality_score,
-                   source_image, crop_path, quality_status
+                   source_image, crop_path, quality_status, box_x, box_y, box_width, box_height
             FROM init_faces WHERE init_face_id = ?
             """,
             (normalized_id,),
@@ -488,7 +489,7 @@ def _photo_review_from_conn(conn: sqlite3.Connection, review_id: str) -> PhotoRe
             new_person_metadata=json.loads(item["new_person_metadata"] or "{}"),
             notes=str(item["notes"] or ""),
             mentioned_person_ids=tuple(json.loads(item["mentioned_person_ids"] or "[]")),
-            recognition_detail=json.loads(item["recognition_detail"] or "{}"),
+            recognition_detail=public_review_metadata(json.loads(item["recognition_detail"] or "{}")),
         )
         for item in face_rows
     )
