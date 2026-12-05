@@ -50,6 +50,12 @@ PORTABLE_BACKUP_EXTENSION = ".sfbackup"
 MAX_ARCHIVE_ENTRIES = 100_000
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 50_000_000_000
 MAX_MANIFEST_BYTES = 10_000_000
+# Longest ID `_unique_backup_id` can produce: "backup_" + timestamp, a 96-char
+# slug and a two-digit collision suffix. Import replaces `backup_id` and sets
+# `imported_from_backup_id`/`imported_at`; creation and export reserve room for
+# those bounded fields so every managed backup stays importable.
+_MAX_BACKUP_ID_LENGTH = len("backup_0000-00-00_00-00-00") + 1 + 96 + 3
+_MAX_IMPORTED_AT_LENGTH = 32
 IMPORT_SAFETY_MARGIN_BYTES = 2_000_000_000
 MAX_ARCHIVE_EXPANSION_RATIO = 100
 PATH_REFERENCE_COLUMNS = (
@@ -181,6 +187,7 @@ class BackupService:
                     reason=reason,
                     operation_id=operation_id,
                 )
+                _require_import_headroom(metadata)
                 self._write_manifest_atomic(target_dir, metadata)
                 if not self.verify_backup(backup_id):
                     raise BackupError("Portable backup verification failed")
@@ -342,6 +349,8 @@ class BackupService:
             metadata = self._read_metadata(backup_path)
             if int(metadata.get("format_version", 1)) < LEGACY_PORTABLE_BACKUP_FORMAT_VERSION:
                 raise BackupError("Legacy database-only backups are not portable")
+            # Never produce an archive that a recovery import would have to refuse.
+            _require_import_headroom(metadata)
             destination = destination.with_suffix(PORTABLE_BACKUP_EXTENSION)
             destination.parent.mkdir(parents=True, exist_ok=True)
             temporary = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.tmp")
@@ -2309,6 +2318,31 @@ def _storage_key_id(key: bytes | None) -> str:
 
 def _binding_key(registry_id: object, identity: object) -> str:
     return f"{registry_id}:{_canonical_sha256(identity)}"
+
+
+def _compact_manifest_bytes(metadata: object) -> int:
+    return len(json.dumps(
+        metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
+    ).encode("utf-8")) + 1
+
+
+def _require_import_headroom(metadata: dict[str, object]) -> None:
+    """Refuse a manifest whose worst-case imported copy would exceed the limit."""
+    worst_case = {
+        **metadata,
+        "backup_id": "b" * _MAX_BACKUP_ID_LENGTH,
+        "imported_from_backup_id": "b" * max(
+            _MAX_BACKUP_ID_LENGTH, len(str(metadata.get("backup_id") or "unknown")),
+        ),
+        "imported_at": "t" * _MAX_IMPORTED_AT_LENGTH,
+        "verified": True,
+    }
+    size = _compact_manifest_bytes(worst_case)
+    if size > MAX_MANIFEST_BYTES:
+        raise BackupError(
+            "Backup manifest is too large to remain importable "
+            f"({size} > {MAX_MANIFEST_BYTES} bytes including import metadata)"
+        )
 
 
 def _self_consistent(mapping: dict[str, object], key: str) -> bool:

@@ -970,11 +970,13 @@ def test_near_limit_archive_manifest_stays_importable_after_import_metadata(tmp_
         assert (listed.recorded_restorable, listed.recorded_integrity_status) == (False, "BLOCKED")
         assert service.verify_backup(imported.backup_id)
         manifest_bytes = manifest.read_bytes()
-        result = service.restore_backup(imported.backup_id, str(uuid.uuid4()), actor=ACTOR)
-        assert result["outcome"] == "COMMITTED"
-        assert manifest.read_bytes() == manifest_bytes
-        assert service.verify_backup(result["safety_backup_id"])
-        assert {r.backup_id for r in service.list_backups()} >= {imported.backup_id, result["safety_backup_id"]}
+    # Restore runs under the real limit: its mandatory safety backup captures the
+    # live database, whose manifest is independent of the lowered test limit.
+    result = service.restore_backup(imported.backup_id, str(uuid.uuid4()), actor=ACTOR)
+    assert result["outcome"] == "COMMITTED"
+    assert manifest.read_bytes() == manifest_bytes
+    assert service.verify_backup(result["safety_backup_id"])
+    assert {r.backup_id for r in service.list_backups()} >= {imported.backup_id, result["safety_backup_id"]}
     store = open_store(tmp_path / "data")
     with store._connect() as conn:
         lifecycle = conn.execute("SELECT lifecycle_status FROM persons WHERE name='Person B'").fetchone()[0]
@@ -1019,7 +1021,63 @@ def test_oversized_created_manifest_is_refused_without_residue(tmp_path):
     kept = service.create_backup(reason="kept")
     before = _directory_state(store.backup_dir)
     with patch.object(backup_module, "MAX_MANIFEST_BYTES", 512):
-        with pytest.raises(BackupError, match="exceed the safe size limit"):
+        with pytest.raises(BackupError, match="remain importable"):
             service.create_backup(reason="too-large")
     assert _directory_state(store.backup_dir) == before
     assert [r.backup_id for r in service.list_backups()] == [kept.backup_id]
+
+
+def _worst_case_import_size(metadata: dict) -> int:
+    from sentriface.backup_service import _MAX_BACKUP_ID_LENGTH, _MAX_IMPORTED_AT_LENGTH, _compact_manifest_bytes
+
+    return _compact_manifest_bytes({
+        **metadata, "backup_id": "b" * _MAX_BACKUP_ID_LENGTH,
+        "imported_from_backup_id": "b" * _MAX_BACKUP_ID_LENGTH,
+        "imported_at": "t" * _MAX_IMPORTED_AT_LENGTH, "verified": True,
+    })
+
+
+def test_boundary_backup_round_trips_create_export_import_list(tmp_path):
+    from sentriface import backup_service as backup_module
+
+    store = open_store(tmp_path / "source")
+    alias, survivor = simple_merge(store)
+    store.archive_person(survivor, "archive", ACTOR)
+    service = backups(store)
+    record = service.create_backup(reason="boundary")
+    manifest = _load(service, record.backup_id)
+    boundary = _worst_case_import_size(manifest)
+    plain_size = _manifest_path(service, record.backup_id).stat().st_size
+    assert plain_size < boundary
+
+    # Exactly at the limit with import headroom: export, recovery import into a
+    # fresh installation, listing, verification and restore all succeed.
+    with patch.object(backup_module, "MAX_MANIFEST_BYTES", boundary):
+        exported = service.export_encrypted_backup(record.backup_id, tmp_path / "b.sfbackup.enc", PASSPHRASE)
+        fresh = open_store(tmp_path / "fresh")
+        fresh_service = backups(fresh)
+        imported = fresh_service.import_encrypted_backup(exported, PASSPHRASE)
+        assert _manifest_path(fresh_service, imported.backup_id).stat().st_size <= boundary
+        listed = _listed(fresh_service, imported.backup_id)
+        assert listed is not None and listed.restorable is True
+        assert fresh_service.verify_backup(imported.backup_id)
+        # The imported copy is itself re-exportable under the same limit.
+        fresh_service.export_encrypted_backup(imported.backup_id, tmp_path / "again.sfbackup.enc", PASSPHRASE)
+    restored = fresh_service.restore_backup(imported.backup_id, str(uuid.uuid4()), actor=ACTOR)
+    assert restored["outcome"] == "COMMITTED"
+    fresh = open_store(tmp_path / "fresh")
+    assert fresh.get_person_lifecycle(survivor)["lifecycle_status"] == "ARCHIVED"
+    assert fresh.resolve_canonical_person_id(alias) == survivor
+
+    # One byte short of the headroom: export and creation refuse cleanly
+    # instead of producing a backup whose recovery import would fail.
+    before = _directory_state(store.backup_dir)
+    with patch.object(backup_module, "MAX_MANIFEST_BYTES", boundary - 1):
+        assert plain_size <= boundary - 1  # the manifest itself still fits
+        target = tmp_path / "refused.sfbackup.enc"
+        with pytest.raises(BackupError, match="remain importable"):
+            service.export_encrypted_backup(record.backup_id, target, PASSPHRASE)
+        assert not target.exists() and not list(tmp_path.glob(".*.sfbackup*"))
+        with pytest.raises(BackupError, match="remain importable"):
+            service.create_backup(reason="boundary")
+    assert _directory_state(store.backup_dir) == before
