@@ -213,7 +213,8 @@ class RecoveryService:
         code = self._load_code()
         if not code:
             raise RecoveryError("Automatic recovery backup key is unavailable from the OS vault")
-        backup = self.backups.create_backup(reason="automatic-recovery")
+        # Refuse before publishing/retention if the export below would refuse.
+        backup = self.backups.create_backup(reason="automatic-recovery", require_export_headroom=True)
         target = destination / f"{backup.backup_id}.sfbackup.enc"
         self.backups.export_encrypted_backup(backup.backup_id, target, code)
         self._prune_external_backups(destination)
