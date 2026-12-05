@@ -32,5 +32,5 @@ test("Person Graph edges are keyboard selectable", async () => {
 test("read-only roles see the permission boundary instead of a dead end", async () => {
   const [people, events] = await Promise.all([read("../src/views/PeopleView.jsx"), read("../src/views/EventsView.jsx")]);
   assert.match(people, /Read-only access: profile editing, notes, face management/);
-  assert.match(events, /Read-only access: Attach Media and Event corrections/);
+  assert.match(events, /Read-only access\. Adding photos and correcting Events requires the corresponding permission/);
 });

@@ -42,7 +42,7 @@ export function EncounterManagementModal({ detail, people, mode, onClose, onSave
   };
   const activeOptions = people.filter((p) => p.lifecycle_status === "ACTIVE" && !current.includes(p.person_id)).map((p) => ({ value: p.person_id, label: p.name }));
   return <Modal opened onClose={() => !busy && onClose()} title={mode === "participants" ? "Correct Participants" : "Correct Relations"} size="lg" centered>
-    <Stack gap="sm">
+    <Stack gap="sm" className="event-operation-sheet">
       <Text size="sm" c="dimmed">Current interpretation changes after Save. Original assignments and previous decisions remain in history.</Text>
       {mode === "participants" && <>
         <Select label="Correction" data={[{ value: "REASSIGN", label: "Wrong Person → correct Person" }, { value: "REMOVE", label: "Remove incorrect participant" }, { value: "ADD", label: "Add omitted participant" }]} value={action} onChange={(value) => { clearError(); setAction(value); setPersonId(null); setTargetId(null); setDecisions({}); }} />

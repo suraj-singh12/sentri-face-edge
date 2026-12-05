@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { IconCheck, IconClock, IconPlus, IconX } from "@tabler/icons-react";
 import { mediaUrl } from "../utils.js";
 import { Portrait, faceLabel } from "./ReviewFaces.jsx";
+import { photoBoxStyle } from "./PhotoGeometry.jsx";
 
 export function facesInPhoto(review, path) {
   return review.faces.filter(face => face.source_image === path)
@@ -24,8 +25,7 @@ export function ReviewPhoto({ review, people, annotations, selectedId, disabled,
           onLoad={event => setLoaded({ path, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />
         {ready && annotations && photo?.faces.map((face, index) => face.box &&
           <button type="button" key={face.face_id} disabled={disabled} data-selected={selectedId === face.face_id} className="review-box" aria-label={`Inspect face ${index + 1}`}
-            style={{ left: `${100 * face.box.x / loaded.width}%`, top: `${100 * face.box.y / loaded.height}%`,
-              width: `${100 * face.box.width / loaded.width}%`, height: `${100 * face.box.height / loaded.height}%` }}
+            style={photoBoxStyle(face.box, loaded)}
             onClick={() => onFace(face)}><span>{index + 1}</span></button>)}
       </div> : <span>Photograph unavailable</span>}
     </div>

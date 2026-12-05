@@ -105,6 +105,12 @@ Connections explains independent evidence and opens Person Graph. Add Associatio
 
 ## Events (`encounters`)
 
+The library groups finalized Events by recorded month and groups undated records under Date unknown. Search covers occasion, place and effective participant name. Exact matching and collection totals cover every page. The month headings count matches in that month. The footer counts the current page. Location, date range, Context, Participant and Mentioned Person can be combined.
+
+Open a thumbnail to inspect that exact retained photograph. The viewer supports arrows, fit, 2× zoom, label visibility and Escape. A numbered label uses an accepted face from that photograph. A participant removed by correction can still appear in the original with **Removed from attendance**. A removed facial sample hides its box until restored. A permanently erased facial sample keeps its historical indicator. An Event with unverified attribution retains its available photos, attendance and history.
+
+Schema v37 keeps new source-specific face coordinates as sensitive identity-linked history inside the immutable completed review. Encrypted full-database backups preserve them. The current Event display checks the assignment, media membership, source bytes, frame and sample status. Generic review responses and ordinary exports suppress the reserved geometry. Older v37 applications predate these disclosure checks and may expose the JSON through their review reads.
+
 **Meaning and purpose:** read finalized real-world occurrences, distinct from the technical Activity log. **Implemented:** newest-first bounded pages; occasion, date/range, location, context, participant, and mentioned-Person filters; Event detail with participants, all supporting media, Event Note selected IDs, and Sighting Notes. A selected Event Note ID is structured `Encounter → Person` mention provenance. It is searchable in Events and Person Profile Events, but does not imply attendance or produce Person relationship evidence. Literal unselected `@Name` is inert. An Event with unknown legacy metadata remains unknown. Detail includes explicit Relations, support and bounded human-readable correction history. Attach Media (`add`) reuses Review Photos, skips duplicate finalized media and keeps the same occurrence. Correct metadata/selected mentions, reassign/remove/add participants and revise Relations require `destroy`. Changed Encounters require reload; competing attachment drafts must finish or be discarded. Encounter Split/Merge remains deferred.
 
 ## World (`world`)

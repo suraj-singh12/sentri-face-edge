@@ -58,7 +58,7 @@ export function EncounterDetailsModal({ opened, values, dateHint, people = [], o
       .filter(Boolean).some((item) => String(item).toLocaleLowerCase().includes(query.toLocaleLowerCase()))
   )).slice(0, 6);
   const form = (
-      <form onSubmit={submit} noValidate>
+      <form className={correction ? "event-correction-form" : undefined} onSubmit={submit} noValidate>
         <Stack gap="sm">
           <Text size="sm" c="dimmed">{correction ? "Correct the current Event details. Historical values and selected mentions remain in correction history." : "Confirm these details once for this Event. Person decisions follow on the page."}</Text>
           <TextInput required={!correction} label="Event / occasion" error={errors.eventOccasion} value={values.eventOccasion || ""} onChange={(event) => onChange("eventOccasion", event.currentTarget.value)} />

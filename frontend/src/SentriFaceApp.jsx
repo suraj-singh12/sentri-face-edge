@@ -99,6 +99,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
     const generation = ++navigationGeneration.current;
     const previous = returnTrail.at(-1);
     if (!previous) return;
+    if (previous.observationId && !await actions.loadEncounterDetail(previous.observationId)) return;
     if (previous.peopleContext && !await actions.restorePeopleContext(
       previous.peopleContext, () => generation === navigationGeneration.current,
     )) return;
@@ -114,6 +115,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
     const origin = {
       peopleContext: selectedView === "people" ? { person: state.peopleGallery?.person, history: state.peopleProfileHistory, image: state.peopleGalleryImage } : null,
       view: selectedView, scroll: mainRef.current?.scrollTop || 0,
+      observationId: selectedView === "encounters" ? state.encounterDetail?.observation_id : null,
       focus: document.activeElement,
       entryProfileId,
     };
@@ -524,6 +526,8 @@ function SentriFaceShell({ user, logout, changePassword }) {
 
         <RetainedWorkspace name="encounters" active={selectedView === "encounters"}>
           <EventsView
+            onAddPhotos={() => navigate("queue")}
+            onCheckPhoto={() => navigate("recognize")}
             active={selectedView === "encounters"}
             onOpenProfile={openReviewPerson}
             page={state.encounters}
@@ -538,9 +542,9 @@ function SentriFaceShell({ user, logout, changePassword }) {
               onCancelDraft: actions.cancelQueueAttachment,
             }}
             people={state.people}
-            onQuery={guarded(actions.loadEncounters)}
-            onOpen={guarded(actions.loadEncounterDetail)}
-            onClose={() => { if (returnTrail.at(-1)?.view === "people") returnToOrigin(); else actions.closeEncounterDetail(); }}
+            onQuery={actions.loadEncounters}
+            onOpen={actions.loadEncounterDetail}
+            onClose={() => { setReturnTrail([]); actions.closeEncounterDetail(); }}
           />
         </RetainedWorkspace>
 

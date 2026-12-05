@@ -5,7 +5,7 @@ import { mediaUrl, plural } from "../utils.js";
 import { PhotoPreparation } from "./PhotoPreparation.jsx";
 import { ConfirmDialog } from "./ConfirmDialog.jsx";
 
-export function AttachMediaButton({ active = true, detail, disabled, onError, onPrepare, onReview, onCancelDraft, onCancelProcessing, progress }) {
+export function AttachMediaButton({ triggerRef, active = true, detail, disabled, onError, onPrepare, onReview, onCancelDraft, onCancelProcessing, progress }) {
   const [opened, setOpened] = useState(false);
   const [jobId, setJobId] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -59,11 +59,11 @@ export function AttachMediaButton({ active = true, detail, disabled, onError, on
   if (jobId) title = "Preparing photos";
   else if (preview) title = usable.length ? plural(preview.media.length, "photo") + " chosen" : "No new photos to add";
   return <>
-    <Button disabled={disabled} onClick={() => { onError(""); setOpened(true); }}>Attach Media</Button>
+    <Button ref={triggerRef} disabled={disabled} onClick={() => { onError(""); setOpened(true); }}>Attach Media</Button>
     <Modal opened={active && opened && !confirmCancel} centered size={560} title={title} onClose={dismiss}
       classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }} closeOnClickOutside={false} closeOnEscape={!jobId && !working}
       closeButtonProps={{ disabled: Boolean(jobId || working) }}>
-      <Stack gap="md">
+      <Stack gap="md" className="event-operation-sheet">
         <Text size="sm" c="dimmed">Adding to {context}</Text>
         {jobId ? <PhotoPreparation progress={currentProgress} onCancel={() => act(onCancelProcessing)} /> : preview ? <>
           {!usable.length && <Alert icon={<IconAlertTriangle size={18} />} color="yellow">No new media to attach. Choose different photos or cancel.</Alert>}
