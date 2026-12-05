@@ -448,6 +448,55 @@ def _open_event(page, occasion):
     page.get_by_role("button", name="Correct", exact=True).wait_for()
 
 
+def test_events_search_ignores_superseded_failure_and_preserves_loading(app):
+    page = app.page()
+    _sign_up(page)
+    _enroll_from_photo(page, app.tmp, "Search Alpha", "Alpha occasion", 37)
+    _enroll_from_photo(page, app.tmp, "Search Bravo", "Bravo occasion", 38)
+    _tab(page, "Events")
+    library = page.locator(".events-library")
+    search = library.get_by_role("button", name="Search Events", exact=True)
+    alpha = library.get_by_role("button", name=re.compile("^Alpha occasion"))
+    bravo = library.get_by_role("button", name=re.compile("^Bravo occasion"))
+    expect(alpha).to_be_visible()
+    expect(bravo).to_be_visible()
+    library.get_by_role("button", name="Filters").click()
+    library.get_by_label("Participant", exact=True).fill("Search Alpha")
+    page.get_by_role("option", name="Search Alpha", exact=True).click()
+    search.click()
+    remove = library.get_by_role("button", name="Remove Participant filter")
+    expect(remove).to_be_visible()
+    expect(bravo).to_have_count(0)
+    expect(library.get_by_text("1 of 2 Events", exact=True)).to_be_visible()
+
+    pending = []
+    request = re.compile(r"/api/encounters\?.*events_mode=1")
+    page.route(request, lambda route: pending.append(route))
+    library.get_by_role("textbox", name="Search Events").fill("No such occasion")
+    with page.expect_request(request):
+        search.click()
+    expect(library).to_have_attribute("aria-busy", "true")
+    with page.expect_request(request):
+        remove.click()
+    expect(library).to_have_attribute("aria-busy", "true")
+    # A failed superseded response must not clear the newest search's loading
+    # feedback or announce an error while its real response is still pending.
+    with page.expect_response(pending[0].request.url):
+        pending[0].fulfill(status=503, json={"error": "Superseded search failed"})
+    expect(library).to_have_attribute("aria-busy", "true")
+    expect(library.get_by_role("alert")).to_have_count(0)
+    expect(alpha).to_be_visible()
+    pending[1].continue_()
+    expect(library).to_have_attribute("aria-busy", "false")
+    expect(library.get_by_role("alert")).to_have_count(0)
+    expect(page.get_by_text("Superseded search failed", exact=True)).to_have_count(0)
+    expect(library.locator(".events-result-count")).to_have_text("2 Events")
+    expect(bravo).to_be_visible()
+    alpha.click()
+    page.get_by_role("button", name="Back to Events", exact=True).click()
+    expect(alpha).to_be_focused()
+
+
 def test_event_viewer_zoom_doubles_fitted_photograph_and_restores_thumbnail(app):
     page = app.page()
     _sign_up(page)

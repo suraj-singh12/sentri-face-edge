@@ -23,6 +23,7 @@ export function EventsView({ active = true, onOpenProfile, page, detail, people 
   const [advanced, setAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const queryRequest = useRef(0);
   const origin = useRef(null);
   const listRef = useRef(null);
   const wasDetail = useRef(false);
@@ -44,10 +45,15 @@ export function EventsView({ active = true, onOpenProfile, page, detail, people 
   const peopleById = new Map(people.map(person => [person.person_id, person]));
   const activeFilters = Object.keys(FILTER_LABELS).filter(key => applied[key]);
   const query = async values => {
+    const request = ++queryRequest.current;
     setBusy(true); setError("");
     try { return await onQuery(values); }
-    catch (failure) { setError(failure.message || "Events could not be loaded. Try again."); return null; }
-    finally { setBusy(false); }
+    catch (failure) {
+      if (request === queryRequest.current) setError(failure.message || "Events could not be loaded. Try again.");
+      return null;
+    } finally {
+      if (request === queryRequest.current) setBusy(false);
+    }
   };
   const apply = async (nextFilters) => {
     if (await query(nextFilters)) {

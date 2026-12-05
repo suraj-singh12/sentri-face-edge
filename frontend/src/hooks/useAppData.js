@@ -57,14 +57,18 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
     setEvents(payload.events || []);
     return payload;
   }, [apiGet, canTechnical]);
-  const queryEncounters = useCallback(async (filters = {}) => {
+  const queryEncounters = useCallback(async (filters = {}, options = {}) => {
     const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value != null && value !== ""));
-    return apiGet(`/api/encounters?${query.toString()}`, { dedupe: false });
+    return apiGet(`/api/encounters?${query.toString()}`, { ...options, dedupe: false });
   }, [apiGet]);
   const loadEncounters = useCallback(async (filters) => {
     const selected = filters ?? encounterQueryRef.current;
     const request = ++encounterRequestRef.current;
-    const page = await queryEncounters({ ...selected, events_mode: "1" });
+    const page = await queryEncounters({ ...selected, events_mode: "1" }, { silent: filters != null })
+      .catch(error => {
+        if (request === encounterRequestRef.current) throw error;
+        return null;
+      });
     if (request !== encounterRequestRef.current) return null;
     encounterQueryRef.current = { ...selected };
     setEncounters(page);
