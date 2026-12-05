@@ -99,15 +99,38 @@
 .events-history { margin-top: 24px; }
 .events-history summary { cursor: pointer; font-size: 15px; font-weight: 600; }
 .events-history-entry { padding-left: 13px; border-left: 2px solid var(--mantine-color-default-border); }
-.event-photo-viewer.mantine-Modal-content { background: #10141b; color: #f4f6fa; }
+.event-photo-viewer {
+  /* The shared modal rule reads this token. The photograph viewer stays dark in both themes. */
+  --sentriface-solid-card-bg: var(--mantine-color-dark-9);
+  color: var(--mantine-color-gray-0);
+}
 .event-photo-viewer .event-viewer-body { height: 100dvh; display: flex; flex-direction: column; padding: 0; }
-.event-viewer-toolbar { padding: 14px 20px; flex: none; border-bottom: 1px solid #354153; }
-.event-viewer-toolbar .mantine-Button-root, .event-viewer-toolbar .mantine-ActionIcon-root, .event-viewer-footer .mantine-ActionIcon-root { background: #253040; border-color: #566479; color: #f4f6fa; }
+.event-viewer-toolbar { padding: 14px 20px; flex: none; border-bottom: 1px solid var(--mantine-color-dark-4); }
+.event-photo-viewer :is(.event-viewer-toolbar, .event-viewer-footer) :is(.mantine-Button-root, .mantine-ActionIcon-root) {
+  background: var(--mantine-color-dark-5);
+  border-color: var(--mantine-color-gray-6);
+  color: inherit;
+}
+.event-photo-viewer :is(.event-viewer-toolbar, .event-viewer-footer) :is(.mantine-Button-root, .mantine-ActionIcon-root):enabled:hover {
+  background: var(--mantine-color-dark-4);
+}
+.event-photo-viewer .event-viewer-footer .mantine-ActionIcon-root:disabled {
+  background: var(--mantine-color-dark-7);
+  border-color: var(--mantine-color-dark-4);
+  color: var(--mantine-color-gray-6);
+}
+.event-photo-viewer :is(.event-viewer-toolbar, .event-viewer-footer) button:focus-visible {
+  outline: 2px solid var(--mantine-color-blue-3);
+  outline-offset: 2px;
+}
 .event-viewer-stage { min-height: 0; min-width: 0; flex: 1; overflow: auto; display: flex; padding: 20px; }
 .event-viewer-stage .event-image-frame { flex: none; margin: auto; max-width: none; }
 .event-viewer-stage .event-image-frame > img { width: 100%; height: auto; }
+.event-viewer-stage .event-photo-unavailable {
+  background: var(--mantine-color-dark-7);
+  color: var(--mantine-color-gray-4);
+}
 .event-viewer-footer { padding: 12px; flex: none; }
-.event-viewer-footer .mantine-Button-root { background: #253040; border-color: #566479; color: #f4f6fa; }
 @media (max-width: 1000px) {
   .events-row-people .mantine-AvatarGroup-root { display: none; }
   .events-detail-columns { gap: 20px; grid-template-columns: minmax(0, 1.2fr) minmax(270px, 1fr); }

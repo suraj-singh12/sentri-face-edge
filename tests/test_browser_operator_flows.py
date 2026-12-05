@@ -482,6 +482,155 @@ def test_event_viewer_zoom_doubles_fitted_photograph_and_restores_thumbnail(app)
     expect(trigger).to_be_focused()
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_event_viewer_chrome_contrast(app, theme):
+    from sentriface.api_server import _save_upload_bytes
+    from sentriface.models import DetectedFace, FaceBox, MatchDecision, PendingAddition, QualityReport, QualityStatus
+
+    def admit_photo(filename, seed):
+        config = app.server.config
+        image = _image(app.tmp / filename, seed)
+        return _save_upload_bytes(config.data_dir, filename, image.read_bytes(), storage_key=config.storage_key)
+
+    store = app.server.engine.store
+    occasion = "Viewer contrast"
+    person = store.create_person("Viewer Person")
+    path = admit_photo("viewer-first.png", 35)
+    face_id = "viewer-face"
+    store.save_pending_addition(PendingAddition(
+        pending_id=face_id, source_image=str(path), face=DetectedFace(FaceBox(56, 72, 120, 112, .9), .9),
+        vector=tuple(float(i == 0) for i in range(app.server.config.embedding_dim)),
+        matches=[], decision=MatchDecision.UNKNOWN, quality=QualityReport(QualityStatus.GOOD, .9)))
+    store.create_photo_review("viewer-first", path.name, [{
+        "face_id": face_id, "staged_face_type": "PENDING_ADDITION", "staged_face_id": face_id,
+    }], media_path=str(path), source="check-photo")
+    store.set_photo_review_face_decision(
+        "viewer-first", face_id, "ACCEPT_EXISTING_PERSON", person_id=person.person_id,
+        recognition_detail={"event_occasion": occasion})
+    event_id = store.complete_photo_review("viewer-first", "viewer-first-complete")["observation_id"]
+
+    # Seed the second photograph through the normal Event attachment finalization.
+    second = admit_photo("viewer-second.png", 36)
+    revision = store.get_encounter_read(event_id)["revision"]
+    session = store.create_init_session(str(second.parent), target_observation_id=event_id, expected_revision=revision)
+    store.save_init_session_media(session.session_id, [str(second)])
+    [media] = store.list_init_session_media(session.session_id)
+    [review] = store.plan_init_session_encounters(
+        session.session_id, [[media["media_id"]]], target_observation_id=event_id, expected_revision=revision)
+    store.complete_encounter_identity_review(review["review_id"])
+    store.complete_photo_review(review["review_id"], "viewer-second-complete")
+
+    page = app.page(reduced_motion="reduce")
+    _sign_up(page)
+    theme_switch = page.get_by_role("button", name=f"Switch to {theme} mode")
+    if theme_switch.count():
+        theme_switch.click()
+    expect(page.locator("html")).to_have_attribute("data-mantine-color-scheme", theme)
+    _open_event(page, occasion)
+    _clear_toasts(page)
+    page.get_by_role("button", name="Open photo 1", exact=True).click()
+    viewer = page.get_by_role("dialog", name="Event photograph viewer")
+    viewer.locator(".event-image-frame[style*='width']").wait_for()
+    page.wait_for_function("""() => {
+        const viewer = document.querySelector('.event-photo-viewer');
+        return viewer && getComputedStyle(viewer).opacity === '1';
+    }""")
+    _shot(page, f"event-viewer-{theme}")
+    measurements = {}
+
+    def measure(label, element, *, foreground="color", against_parent=False, minimum=4.5):
+        expect(element).to_be_visible()
+        contrast = element.evaluate(
+            """(node, {foreground, againstParent}) => {
+                const rgb = value => value.match(/[\\d.]+/g).map(Number);
+                const luminance = ([r, g, b]) => [r, g, b].map(value => value / 255)
+                    .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+                    .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+                const fg = getComputedStyle(node).getPropertyValue(foreground);
+                for (let surface = againstParent ? node.parentElement : node; surface; surface = surface.parentElement) {
+                    const bg = getComputedStyle(surface).backgroundColor;
+                    const background = rgb(bg);
+                    if (background[3] === 0) continue;
+                    if (background.length !== 3 || rgb(fg).length !== 3) {
+                        throw new Error(`Expected solid viewer colors, got ${fg} on ${bg}`);
+                    }
+                    const levels = [luminance(rgb(fg)), luminance(background)];
+                    return {fg, bg, ratio: (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05)};
+                }
+                throw new Error("Viewer has no opaque background");
+            }""",
+            {"foreground": foreground, "againstParent": against_parent},
+        )
+        measurements[label] = {**contrast, "minimum": minimum}
+
+    previous = viewer.get_by_role("button", name="Previous photo")
+    next_photo = viewer.get_by_role("button", name="Next photo")
+    expect(previous).to_be_disabled()
+    expect(next_photo).to_be_enabled()
+    measure("Previous photo disabled", previous.locator("svg"), foreground="stroke", minimum=3)
+    measure("title", viewer.get_by_text(occasion, exact=True))
+    measure("first position", viewer.get_by_text("1 of 2", exact=True))
+    measure("footer caption", viewer.get_by_text("In this photo", exact=True))
+    measure("face label", viewer.locator(".event-face-box > span"))
+    for name in ("Hide labels", "Zoom in", "Viewer Person"):
+        button = viewer.get_by_role("button", name=name, exact=True)
+        measure(name, button.locator(".mantine-Button-label"))
+        button.hover()
+        measure(f"{name} hover", button.locator(".mantine-Button-label"))
+
+    for name in ("Close viewer", "Next photo"):
+        control = viewer.get_by_role("button", name=name)
+        measure(name, control.locator("svg"), foreground="stroke", minimum=3)
+        control.hover()
+        measure(f"{name} hover", control.locator("svg"), foreground="stroke", minimum=3)
+        measure(f"{name} boundary", control, foreground="border-top-color", against_parent=True, minimum=3)
+    viewer.get_by_role("button", name="Zoom in").hover()
+    page.mouse.down()
+    measure("Zoom in pressed", viewer.get_by_role("button", name="Zoom in").locator(".mantine-Button-label"))
+    page.mouse.up()
+    measure("Fit photograph", viewer.get_by_role("button", name="Fit photograph").locator(".mantine-Button-label"))
+    viewer.get_by_role("button", name="Hide labels").click()
+    expect(viewer.locator(".event-face-box")).to_have_count(0)
+    measure("Show labels", viewer.get_by_role("button", name="Show labels").locator(".mantine-Button-label"))
+
+    next_photo.click()
+    expect(next_photo).to_be_disabled()
+    expect(previous).to_be_enabled()
+    measure("Next photo disabled", next_photo.locator("svg"), foreground="stroke", minimum=3)
+    measure("last position", viewer.get_by_text("2 of 2", exact=True))
+    measure("footer caption without people", viewer.get_by_text("Original Event photograph", exact=True))
+    measure("Previous photo", previous.locator("svg"), foreground="stroke", minimum=3)
+    close = viewer.get_by_role("button", name="Close viewer")
+    expect(close).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Tab")
+    expect(close).to_be_focused()
+    measure("keyboard focus", close, foreground="outline-color", against_parent=True, minimum=3)
+    has_focus_outline = close.evaluate("""node => {
+        const style = getComputedStyle(node);
+        return node.matches(':focus-visible') && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
+    }""")
+
+    # A retained photo can fail to load. Force that state through the viewer's
+    # normal media request so the status is measured on its own visible surface.
+    viewer.get_by_role("button", name="Previous photo").click()
+    photograph = viewer.get_by_role("img", name="Original Event photograph")
+    media_url = photograph.evaluate("(node) => node.src")
+    viewer.get_by_role("button", name="Next photo").click()
+    pending = []
+    page.route(lambda url: url == media_url, lambda route: pending.append(route))
+    with page.expect_request(media_url):
+        viewer.get_by_role("button", name="Previous photo").click()
+    expect(viewer.locator(".event-image-frame")).to_have_attribute("data-loading", "true")
+    measure("title during image load", viewer.get_by_text(occasion, exact=True))
+    pending[0].abort()
+    measure("unavailable photograph", viewer.get_by_role("status").filter(has_text="Photograph unavailable"))
+
+    print(f"{theme} viewer contrast: {json.dumps(measurements)}")
+    assert not {label: value for label, value in measurements.items() if value["ratio"] < value["minimum"]}
+    assert has_focus_outline
+
+
 def test_legacy_event_with_implicit_relation_can_be_corrected(app):
     from sentriface.models import DetectedFace, FaceBox, MatchDecision, PendingAddition, QualityReport, QualityStatus
 
