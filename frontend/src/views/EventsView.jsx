@@ -159,6 +159,12 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
   const viewerTrigger = useRef(null);
   const correctTrigger = useRef(null);
   const attachTrigger = useRef(null);
+  const [attachmentOpen, setAttachmentOpen] = useState(false);
+  const openAttachment = event => {
+    attachTrigger.current = event.currentTarget;
+    setError("");
+    setAttachmentOpen(true);
+  };
   const headerRef = useRef(null);
   const previousActive = useRef(false);
   useLayoutEffect(() => {
@@ -222,7 +228,7 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
   const participants = new Map(detail.participants.map(person => [person.person_id, person]));
   return <Stack gap="lg" className="encounter-detail events-detail">
     <Group justify="space-between" className="events-detail-toolbar"><Button variant="subtle" onClick={onClose}>Back to Events</Button><Group gap="xs">
-      {canAttach && <AttachMediaButton triggerRef={attachTrigger} active={active} detail={detail} disabled={busy} onError={setError} {...attachMedia} />}
+      {canAttach && <AttachMediaButton opened={attachmentOpen} onOpen={openAttachment} onClose={() => setAttachmentOpen(false)} origin={attachTrigger} active={active} detail={detail} disabled={busy} onError={setError} {...attachMedia} />}
       {canCorrect && <Menu position="bottom-end" returnFocus><Menu.Target><Button ref={correctTrigger} variant="default" leftSection={<IconPencil size={15} />}>Correct</Button></Menu.Target><Menu.Dropdown>
         <Menu.Item onClick={() => open("metadata")}>Correct Event</Menu.Item><Menu.Item onClick={() => open("participants")}>Correct Participants</Menu.Item><Menu.Item onClick={() => open("relations")} disabled={!detail.relations?.length}>Correct Relations</Menu.Item>
       </Menu.Dropdown></Menu>}
@@ -233,7 +239,7 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
       <div className="events-photographs">
         {media[photoIndex] ? <div className="event-hero"><EventPhotograph key={media[photoIndex].media_id} item={media[photoIndex]} faces={faces} onPerson={onOpenProfile} onOpen={event => openViewer(photoIndex, event.currentTarget)} /></div> : <div className="event-photo-unavailable">No photograph retained</div>}
         <section className="events-section"><Title order={3}>Photos ({media.length})</Title><div className="events-photo-strip">{media.map((item, index) => <button key={item.media_id} type="button" aria-label={`Open photo ${index + 1}`} data-selected={photoIndex === index} onClick={event => { setPhotoIndex(index); openViewer(index, event.currentTarget); }}>
-          <Image src={mediaUrl(item.media_path)} alt="" fit="cover" /></button>)}{canAttach && <button type="button" className="event-attach-tile" disabled={busy} onClick={() => attachTrigger.current?.click()}>+ Add photos</button>}</div></section>
+          <Image src={mediaUrl(item.media_path)} alt="" fit="cover" /></button>)}{canAttach && <button type="button" className="event-attach-tile" disabled={busy} onClick={openAttachment}>+ Add photos</button>}</div></section>
         {attributed.some(face => face.media_id === media[photoIndex]?.media_id) && <details className="events-photo-attribution"><summary>People recorded in photo {photoIndex + 1}</summary>
           {attributed.filter(face => face.media_id === media[photoIndex]?.media_id).map(face => <Text key={face.assignment_id} size="sm">{face.name} · {eventFaceState[face.state]}</Text>)}
         </details>}

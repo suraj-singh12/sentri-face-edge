@@ -1244,6 +1244,31 @@ def _attach_file(page, *paths):
     chooser.value.set_files([str(path) for path in paths])
 
 
+def test_attachment_cancel_restores_exact_opener_after_nested_dialog(app):
+    page = app.page()
+    _sign_up(page)
+    _enroll_from_photo(page, app.tmp, "Attachment owner", "Cancel focus", 81)
+    _open_event(page, "Cancel focus")
+    for seed, name in ((82, "Attach Media"), (83, "+ Add photos")):
+        opener = page.get_by_role("button", name=name, exact=True)
+        opener.press("Enter")
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role("button", name="Choose photos…").press("Enter")
+        chooser.value.set_files(str(_image(app.tmp / f"{seed}.png", seed)))
+        preview = page.get_by_role("dialog", name="1 photo chosen")
+        cancel = preview.get_by_role("button", name="Cancel", exact=True)
+        cancel.press("Enter")
+        confirm = page.get_by_role("dialog", name="Cancel attaching 1 photo?")
+        expect(preview).to_be_hidden()
+        confirm.get_by_role("button", name="Keep going").press("Enter")
+        expect(cancel).to_be_focused()
+        cancel.press("Enter")
+        expect(preview).to_be_hidden()
+        confirm.get_by_role("button", name="Cancel attachment").press("Enter")
+        expect(confirm).to_be_hidden()
+        expect(opener).to_be_focused()
+
+
 def _prepare_attachment_for_completion(page):
     preview = page.get_by_role("dialog", name="1 photo chosen")
     expect(preview.get_by_text("1 face found · will be reviewed")).to_be_visible()
