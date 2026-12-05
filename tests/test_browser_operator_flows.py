@@ -482,6 +482,39 @@ def test_event_viewer_zoom_doubles_fitted_photograph_and_restores_thumbnail(app)
     expect(trigger).to_be_focused()
 
 
+def test_legacy_event_with_implicit_relation_can_be_corrected(app):
+    from sentriface.models import DetectedFace, FaceBox, MatchDecision, PendingAddition, QualityReport, QualityStatus
+
+    store = app.server.engine.store
+    path = _image(app.tmp / "legacy.png", 87)
+    faces = []
+    people = [store.create_person(name) for name in ("Legacy Alpha", "Legacy Beta")]
+    for index, person in enumerate(people):
+        face_id = f"legacy-{index}"
+        vector = tuple(float(i == index) for i in range(app.server.config.embedding_dim))
+        store.save_pending_addition(PendingAddition(
+            pending_id=face_id, source_image=str(path), face=DetectedFace(FaceBox(index, 1, 12, 12, .9), .9),
+            vector=vector, matches=[], decision=MatchDecision.UNKNOWN, quality=QualityReport(QualityStatus.GOOD, .9)))
+        faces.append({"face_id": face_id, "staged_face_type": "PENDING_ADDITION", "staged_face_id": face_id})
+    store.create_photo_review("legacy", path.name, faces, media_path=str(path))
+    for face, person in zip(faces, people):
+        store.set_photo_review_face_decision("legacy", face["face_id"], "ACCEPT_EXISTING_PERSON", person_id=person.person_id)
+    oid = store.complete_photo_review("legacy", "legacy-complete")["observation_id"]
+    assert store.get_encounter_read(oid)["relations"] == []
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Events")
+    page.locator(f'[data-event-id="{oid}"]').click()
+    page.get_by_role("button", name="Correct", exact=True).click()
+    page.get_by_role("menuitem", name="Correct Relations").click()
+    dialog = page.get_by_role("dialog", name="Correct Relations")
+    dialog.get_by_role("combobox", name=re.compile("Relation Legacy")).click()
+    page.get_by_role("option", name="EXCLUDE").click()
+    dialog.get_by_role("button", name="Save correction").click()
+    expect(dialog).to_be_hidden()
+    assert [pair["disposition"] for pair in store.get_encounter_read(oid)["relations"]] == ["EXCLUDE"]
+
+
 def test_compact_event_facts_wrap_long_person_and_location(app):
     page = app.page()
     _sign_up(page)

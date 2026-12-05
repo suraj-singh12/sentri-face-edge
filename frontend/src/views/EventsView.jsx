@@ -230,7 +230,7 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
     <Group justify="space-between" className="events-detail-toolbar"><Button variant="subtle" onClick={onClose}>Back to Events</Button><Group gap="xs">
       {canAttach && <AttachMediaButton opened={attachmentOpen} onOpen={openAttachment} onClose={() => setAttachmentOpen(false)} origin={attachTrigger} active={active} detail={detail} disabled={busy} onError={setError} {...attachMedia} />}
       {canCorrect && <Menu position="bottom-end" returnFocus><Menu.Target><Button ref={correctTrigger} variant="default" leftSection={<IconPencil size={15} />}>Correct</Button></Menu.Target><Menu.Dropdown>
-        <Menu.Item onClick={() => open("metadata")}>Correct Event</Menu.Item><Menu.Item onClick={() => open("participants")}>Correct Participants</Menu.Item><Menu.Item onClick={() => open("relations")} disabled={!detail.relations?.length}>Correct Relations</Menu.Item>
+        <Menu.Item onClick={() => open("metadata")}>Correct Event</Menu.Item><Menu.Item onClick={() => open("participants")}>Correct Participants</Menu.Item><Menu.Item onClick={() => open("relations")} disabled={detail.participant_ids.length < 2}>Correct Relations</Menu.Item>
       </Menu.Dropdown></Menu>}
     </Group></Group>
     {(error || queryError) && !mode && <Text c="red" role="alert">{error || queryError}</Text>}
