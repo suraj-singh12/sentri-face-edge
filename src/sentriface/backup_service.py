@@ -181,7 +181,7 @@ class BackupService:
                     reason=reason,
                     operation_id=operation_id,
                 )
-                self._write_json_atomic(target_dir / "backup.json", metadata)
+                self._write_manifest_atomic(target_dir, metadata)
                 if not self.verify_backup(backup_id):
                     raise BackupError("Portable backup verification failed")
                 record = self._with_current_eligibility(
@@ -471,7 +471,10 @@ class BackupService:
                 metadata["verified"] = True
                 if int(metadata.get("format_version", 0)) == PORTABLE_BACKUP_FORMAT_VERSION:
                     metadata = _with_manifest_fingerprint(metadata)
-                self._write_json_atomic(imported_root / "backup.json", metadata)
+                # The managed manifest adds import fields to the archive's
+                # manifest; it must still satisfy the bounded reader before
+                # the backup is published (nothing has been published yet).
+                self._write_manifest_atomic(imported_root, metadata)
                 if not self._verify_directory(imported_root, metadata):
                     raise BackupError("Imported portable backup failed verification")
                 target = self._backup_path(backup_id)
@@ -2146,6 +2149,34 @@ class BackupService:
 
     def _restore_receipt_path(self, backup_id: str, operation_id: str) -> Path:
         return self._backup_path(backup_id) / "restores" / f"{operation_id}.json"
+
+    def _write_manifest_atomic(self, backup_path: Path, metadata: dict[str, object]) -> None:
+        """Write a managed manifest compactly within MAX_MANIFEST_BYTES and read it back.
+
+        Formatting does not affect `manifest_fingerprint`, which hashes the
+        canonical parsed object. Oversized manifests are refused before writing.
+        """
+        payload = json.dumps(
+            metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
+        ).encode("utf-8") + b"\n"
+        if len(payload) > MAX_MANIFEST_BYTES:
+            raise BackupError(
+                "Backup manifest would exceed the safe size limit "
+                f"({len(payload)} > {MAX_MANIFEST_BYTES} bytes)"
+            )
+        path = backup_path / "backup.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            with temporary.open("xb") as output:
+                output.write(payload)
+                output.flush()
+                os.fsync(output.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+        if self._read_metadata(backup_path) != json.loads(payload.decode("utf-8")):
+            raise BackupError("Backup manifest did not read back identically")
 
     def _write_json_atomic(self, path: Path, payload: dict[str, object]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

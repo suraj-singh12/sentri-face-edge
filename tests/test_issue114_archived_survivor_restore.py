@@ -913,3 +913,113 @@ def test_backup_listing_performance_with_legacy_blocked_backups(tmp_path):
     assert len(first) == len(second) == 10 and all(item.restorable for item in second)
     print(f"issue114 listing 10 legacy-blocked backups: cold={cold * 1000:.1f}ms warm={warm * 1000:.1f}ms")
     assert warm < cold
+
+
+# --- Managed manifest size contract (MAX_MANIFEST_BYTES) ------------------------------------------
+
+def _archive_manifest(encrypted: Path, tmp_path: Path) -> tuple[int, dict]:
+    import zipfile
+
+    from sentriface.backup_crypto import decrypt_file
+
+    plain = tmp_path / f".{uuid.uuid4().hex}.sfbackup"
+    try:
+        decrypt_file(encrypted, plain, PASSPHRASE)
+        with zipfile.ZipFile(plain) as archive:
+            info = archive.getinfo("backup.json")
+            return info.file_size, json.loads(archive.read(info))
+    finally:
+        plain.unlink(missing_ok=True)
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _directory_state(root: Path) -> dict[str, str]:
+    return {
+        str(path.relative_to(root)): _sha(path)
+        for path in sorted(root.rglob("*")) if path.is_file()
+    }
+
+
+def test_near_limit_archive_manifest_stays_importable_after_import_metadata(tmp_path):
+    from sentriface import backup_service as backup_module
+
+    artifact = ARTIFACTS / "simple-blocked.sfbackup.enc"
+    artifact_digest = _sha(artifact)
+    archive_size, archive_manifest = _archive_manifest(artifact, tmp_path)
+    store = open_store(tmp_path / "data")
+    service = backups(store)
+    # The archive manifest sits exactly at the limit. The managed copy adds
+    # import fields; the former pretty-printed write would have exceeded it.
+    with patch.object(backup_module, "MAX_MANIFEST_BYTES", archive_size):
+        imported = service.import_encrypted_backup(artifact, PASSPHRASE)
+        manifest = _manifest_path(service, imported.backup_id)
+        managed = json.loads(manifest.read_text(encoding="utf-8"))
+        former = json.dumps(managed, indent=2, sort_keys=True) + "\n"
+        assert len(former.encode("utf-8")) > archive_size
+        assert manifest.stat().st_size <= archive_size
+        assert managed["imported_from_backup_id"] == archive_manifest["backup_id"]
+        assert managed["integrity"] == archive_manifest["integrity"]  # historical block retained
+        assert managed["restorable"] is False and managed["manifest_fingerprint"] == _canonical_sha256(
+            {k: v for k, v in managed.items() if k != "manifest_fingerprint"})
+
+        listed = _listed(service, imported.backup_id)
+        assert listed is not None and listed.restorable is True
+        assert (listed.recorded_restorable, listed.recorded_integrity_status) == (False, "BLOCKED")
+        assert service.verify_backup(imported.backup_id)
+        manifest_bytes = manifest.read_bytes()
+        result = service.restore_backup(imported.backup_id, str(uuid.uuid4()), actor=ACTOR)
+        assert result["outcome"] == "COMMITTED"
+        assert manifest.read_bytes() == manifest_bytes
+        assert service.verify_backup(result["safety_backup_id"])
+        assert {r.backup_id for r in service.list_backups()} >= {imported.backup_id, result["safety_backup_id"]}
+    store = open_store(tmp_path / "data")
+    with store._connect() as conn:
+        lifecycle = conn.execute("SELECT lifecycle_status FROM persons WHERE name='Person B'").fetchone()[0]
+    assert lifecycle == "ARCHIVED"
+    assert _sha(artifact) == artifact_digest
+
+
+def test_oversized_final_manifest_is_refused_before_publication(tmp_path):
+    from sentriface import backup_service as backup_module
+
+    store = open_store(tmp_path / "data")
+    simple_merge(store)
+    seed = BackupService(store.db_path, store.backup_dir, retention_limit=0,
+                         database_key=KEY, data_dir=store.db_path.parent)
+    existing = [seed.create_backup(reason=f"existing-{index}") for index in range(3)]
+    exported = seed.export_encrypted_backup(existing[0].backup_id, tmp_path / "x.sfbackup.enc", PASSPHRASE)
+    artifact_digest = _sha(exported)
+    archive_size, _ = _archive_manifest(exported, tmp_path)
+    before_files = _directory_state(store.backup_dir)
+    before_listing = seed.list_backups()
+    # retention_limit=1 would delete existing backups if the import published.
+    service = BackupService(store.db_path, store.backup_dir, retention_limit=1,
+                            database_key=KEY, data_dir=store.db_path.parent)
+    with patch.object(backup_module, "MAX_MANIFEST_BYTES", archive_size + 10):
+        with pytest.raises(BackupError, match="exceed the safe size limit"):
+            service.import_encrypted_backup(exported, PASSPHRASE, allow_duplicate=True)
+    assert _directory_state(store.backup_dir) == before_files  # no orphan, staging or deletion
+    assert seed.list_backups() == before_listing
+    assert all(seed.verify_backup(record.backup_id) for record in existing)
+    assert _sha(exported) == artifact_digest
+    # Under the normal limit the same artifact imports, proving refusal was size-only.
+    accepted = seed.import_encrypted_backup(exported, PASSPHRASE, allow_duplicate=True)
+    assert seed.verify_backup(accepted.backup_id) and _listed(seed, accepted.backup_id) is not None
+
+
+def test_oversized_created_manifest_is_refused_without_residue(tmp_path):
+    from sentriface import backup_service as backup_module
+
+    store = open_store(tmp_path / "data")
+    simple_merge(store)
+    service = backups(store)
+    kept = service.create_backup(reason="kept")
+    before = _directory_state(store.backup_dir)
+    with patch.object(backup_module, "MAX_MANIFEST_BYTES", 512):
+        with pytest.raises(BackupError, match="exceed the safe size limit"):
+            service.create_backup(reason="too-large")
+    assert _directory_state(store.backup_dir) == before
+    assert [r.backup_id for r in service.list_backups()] == [kept.backup_id]
