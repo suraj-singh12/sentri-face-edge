@@ -120,7 +120,9 @@ export function WorldPersonDrilldownView({
 }
 
 function PersonHeader({ person, binding, origin, state, page, onBack, onRefresh }) {
-  const mediaReference = person.display?.representative_media_reference || person.display?.representative_media || null;
+  const portrait = person.display?.portrait;
+  const mediaReference = portrait?.availability === "AVAILABLE" ? portrait.media_reference
+    : person.display?.representative_media_reference || person.display?.representative_media || null;
   const loaded = person.analytics_state === "LOADED";
   return (
     <Stack gap="xs">
@@ -148,14 +150,21 @@ function PersonHeader({ person, binding, origin, state, page, onBack, onRefresh 
         {loaded ? (
           <>
             <HeaderFact label="Finalized events" value={person.activity_summary.finalized_event_count} />
-            <HeaderFact label="Relationships" value={person.intelligence_summary.relationship_count} />
             <HeaderFact label="Evidence" value={person.intelligence_summary.relationship_evidence_count} />
             <HeaderFact label="Activity" value={humanize(person.activity_summary.activity_bucket)} />
           </>
         ) : <Badge size="xs" color="gray" variant="light">Scoped analytics not loaded</Badge>}
-        <Paper withBorder radius="sm" px="xs" py={5} className="world-person-actions"><Text span size="10px" c="dimmed">Allowed actions </Text><Text span size="xs" fw={700}>{person.allowed_actions.map(humanize).join(", ") || "None"}</Text></Paper>
-        {page?.truncated ? <Badge size="xs" color="yellow" variant="light">Current collection is bounded</Badge> : null}
       </Group>
+      <details className="world-proof-facts">
+        <summary><Text span size="sm" fw={650}>Scoped person summary</Text> <Text span size="xs" c="dimmed">Identity and allowed actions</Text></summary>
+        <Stack gap={5} mt={8}>
+          <InspectorRow label="Canonical identity" value={person.canonical_person_id} />
+          <InspectorRow label="Effective scope" value={effectiveScopeLabel(binding?.filters)} />
+          {loaded && <InspectorRow label="Relationships" value={person.intelligence_summary.relationship_count} />}
+          <InspectorRow label="Allowed actions" value={person.allowed_actions.map(humanize).join(", ") || "None"} />
+        </Stack>
+      </details>
+      {page?.truncated ? <Badge size="xs" color="yellow" variant="light">Current collection is bounded</Badge> : null}
     </Stack>
   );
 }

@@ -2228,19 +2228,18 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
     expect(page.locator(".explore-inspector")).to_have_count(0)
     expect(page.locator(".explore-record[aria-pressed=true]")).to_have_count(0)
     assert all("view=EXPLORE" in url for url in reads)
-    if not graph.is_visible():
-        page.locator(".explore-compact-tabs label", has_text="Canvas").click()
     if not narrow:
         for theme in ("light", "dark"):
             switch = page.get_by_role("button", name=f"Switch to {theme} mode")
             if switch.count():
                 switch.click()
             expect(page.locator("html")).to_have_attribute("data-mantine-color-scheme", theme)
-            for button in ("Clusters", "Weaker links in view"):
-                control = page.get_by_role("button", name=button, exact=True)
-                expect(control).to_be_visible()
-                expect(control).to_have_attribute("aria-pressed", "true")
-                assert _rendered_contrast(control.locator(".mantine-Button-label"))["ratio"] >= 4.5
+            control = page.get_by_role("button", name="Clusters", exact=True)
+            expect(control).to_have_attribute("aria-pressed", "true")
+            assert _rendered_contrast(control.locator(".mantine-Button-label"))["ratio"] >= 4.5
+            switch = page.get_by_role("switch", name="Weaker links in view")
+            expect(switch).to_be_checked()
+            assert _rendered_contrast(page.locator(".explore-weaker-control .mantine-Switch-label"))["ratio"] >= 4.5
             summary = page.get_by_text("Applied · Co-observed · Minimum 2", exact=True)
             expect(summary).to_be_visible()
             assert _rendered_contrast(summary)["ratio"] >= 4.5
@@ -2262,7 +2261,7 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
     inspector.get_by_role("button", name="Inspect supporting proof").click()
     proof = page.get_by_role("dialog" if narrow else "region", name="World supporting proof")
     expect(proof).to_be_visible()
-    proof.get_by_role("button", name=re.compile(r"CO OBSERVED", re.I)).first.click()
+    proof.get_by_role("button", name=re.compile(r"CO[- ]OBSERVED", re.I)).first.click()
     expect(proof.locator('[data-world-level=EVIDENCE]')).to_be_visible()
     proof.get_by_role("button", name="Open Event", exact=True).click()
     page.get_by_role("button", name="Back to World", exact=True).click()
@@ -2277,7 +2276,7 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
 
     if not narrow:
         inspector.get_by_role("button", name="Inspect supporting proof").click()
-        proof.get_by_role("button", name=re.compile(r"CO OBSERVED", re.I)).first.click()
+        proof.get_by_role("button", name=re.compile(r"CO[- ]OBSERVED", re.I)).first.click()
         proof.get_by_role("button", name="Open Event", exact=True).click()
         store.create_person("New identity outside this relationship")
         assert store.get_graph_revision() != revision

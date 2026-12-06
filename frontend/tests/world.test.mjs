@@ -1037,8 +1037,7 @@ test("WORLD_SCOPE and CLUSTER person intents issue fresh World PERSON reads with
     read("../src/hooks/useWorldController.js"),
     read("../src/SentriFaceApp.jsx"),
   ]);
-  assert.match(scopeView, /Open scoped person/);
-  assert.match(scopeView, /onOpenPerson\(value\)/);
+  assert.match(scopeView, /allowed_actions\?\.includes\("OPEN"\)\) onOpenPerson\(item\.value\)/);
   assert.match(clusterView, /onOpenPerson\(person\)/);
   assert.match(controller, /buildWorldPersonQuery/);
   assert.match(controller, /origin: cluster\.active[\s\S]*level: "CLUSTER"[\s\S]*level: "WORLD_SCOPE"/);
@@ -1492,11 +1491,11 @@ test("Explore v2 renders compact criteria and authoritative type-specific Inspec
       assert.doesNotMatch(markup, /type="checkbox"/);
     }
   });
-  await t.test("Weaker links exposes distinguishable native pressed states", () => {
+  await t.test("Weaker links exposes native switch states", () => {
     for (const value of [true, false]) {
       const markup = render(ExploreWeakerControl, { value, onChange: noop });
-      assert.match(markup, new RegExp(`aria-pressed="${value}"`));
-      assert.match(markup, new RegExp(`>${value ? "ON" : "OFF"}<`));
+      assert.match(markup, /role="switch"/);
+      assert.equal(markup.includes('checked=""'), value);
       assert.match(markup, /aria-label="Weaker links in view"/);
     }
   });

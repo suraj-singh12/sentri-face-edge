@@ -1019,34 +1019,45 @@ def _world_representative_portraits(
         row["current_owner"] = assignment_latest.get(
             str(row["assignment_id"]), str(row["original_person_id"]),
         )
-    # An Event face belongs to its current assignment owner while that owner is still
-    # present in the Event, as on the People profile; a later participant revision wins.
-    presence: dict[tuple[str, str], str] = {}
-    observation_ids = sorted({str(row["observation_id"]) for row in assignment_rows})
+    # Interpret corrected participant sets only for Events represented on this page.
+    observation_ids = {str(row["observation_id"]) for row in assignment_rows}
+    corrected_participants = {}
     if observation_ids:
-        observation_marks = ",".join("?" for _ in observation_ids)
-        for revision in conn.execute(
-            f"""SELECT observation_id, person_id, disposition
-                FROM encounter_participant_revisions
-                WHERE observation_id IN ({observation_marks})
-                ORDER BY created_at, rowid""",
-            observation_ids,
-        ).fetchall():
-            presence[(str(revision["observation_id"]), str(revision["person_id"]))] = str(revision["disposition"])
+        selected = "observation_id IN (SELECT value FROM json_each(?))"
+        serialized = json.dumps(sorted(observation_ids))
+        corrected_ids = {
+            str(row[0]) for row in conn.execute(
+                f"""SELECT observation_id FROM encounter_participant_revisions WHERE {selected}
+                    UNION SELECT observation_id FROM identity_corrections
+                    WHERE correction_type = 'OBSERVATION_IDENTITY' AND {selected}""",
+                (serialized, serialized),
+            )
+        }
+        if corrected_ids:
+            raw_participants: dict[str, set[str]] = {oid: set() for oid in corrected_ids}
+            for row in conn.execute(
+                f"SELECT observation_id, person_id FROM observation_participants WHERE {selected}",
+                (json.dumps(sorted(corrected_ids)),),
+            ):
+                raw_participants[str(row["observation_id"])].add(str(row["person_id"]))
+            corrected_participants, _ = _batch_effective_observation_person_ids(
+                conn, corrected_ids, raw_participants, lambda pid: canonical_map.get(pid, pid),
+                selected_observations_only=True,
+            )
     assignment_rows = [
         row for row in assignment_rows
-        if presence.get((str(row["observation_id"]), row["current_owner"]), "PRESENT") == "PRESENT"
+        if str(row["observation_id"]) not in corrected_participants
+        or canonical_map.get(row["current_owner"], row["current_owner"]) in corrected_participants[str(row["observation_id"])]
     ]
     finalized_face_ids = set()
     owned_ids = sorted({str(row["embedding_id"]) for row in rows})
     if owned_ids:
-        owned_marks = ",".join("?" for _ in owned_ids)
         finalized_face_ids = {
             str(row["embedding_id"]) for row in conn.execute(
-                f"""SELECT DISTINCT a.embedding_id FROM observation_face_assignments a
+                """SELECT DISTINCT a.embedding_id FROM observation_face_assignments a
                     JOIN observations o ON o.observation_id = a.observation_id
-                    WHERE o.status = 'FINALIZED' AND a.embedding_id IN ({owned_marks})""",
-                owned_ids,
+                    WHERE o.status = 'FINALIZED' AND a.embedding_id IN (SELECT value FROM json_each(?))""",
+                (json.dumps(owned_ids),),
             ).fetchall()
         }
     embedding_ids = sorted({str(row["embedding_id"]) for row in rows} | {str(row["embedding_id"]) for row in assignment_rows})

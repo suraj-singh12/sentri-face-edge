@@ -19,7 +19,7 @@ import { EventsView } from "./views/EventsView.jsx";
 import { PeopleView } from "./views/PeopleView.jsx";
 import { QueueView } from "./views/QueueView.jsx";
 import { RecognizeView } from "./views/RecognizeView.jsx";
-import { WorldWorkspace } from "./views/WorldWorkspace.jsx";
+import { WorldModeControl, WorldWorkspace } from "./views/WorldWorkspace.jsx";
 
 function ShellNotice({ color, title, children, action }) {
   return (
@@ -237,6 +237,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             <Title order={1}>{tabLabel(selectedView)}</Title>
             {selectedView === "people" && !state.personGraph?.active && <div ref={setPeopleToolbar} className="shell-people-toolbar" />}
           </>}
+        {selectedView === "world" && <WorldModeControl mode={state.worldMode} onMode={actions.setWorldMode} />}
         <Text className="shell-runtime" size="xs" c="dimmed">{profileLine(state.profile)}</Text>
         <Tooltip floatingStrategy="fixed" label={`Switch to ${nextColorScheme} mode`}>
           <ActionIcon
@@ -293,7 +294,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
           </Tooltip>
         ) : null}
       </header>
-      <main ref={mainRef} className="shell-main" aria-label={tabLabel(selectedView)}>
+      <main ref={mainRef} className="shell-main" data-world-active={selectedView === "world" || undefined} aria-label={tabLabel(selectedView)}>
         <Stack gap={6} mb={10} className="shell-notices">
           {state.connectionError ? (
             <ShellNotice color="red" title="SentriFace is not responding">
@@ -502,7 +503,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
         </RetainedWorkspace>
 
         <RetainedWorkspace name="world" active={selectedView === "world"}>
-          <WorldWorkspace apiGet={actions.worldApiGet} active={selectedView === "world"} mode={state.worldMode} onMode={actions.setWorldMode}
+          <WorldWorkspace apiGet={actions.worldApiGet} active={selectedView === "world"} mode={state.worldMode} onMode={actions.setWorldMode} modeInHeader
             onOpenSavedEvent={openSavedEvent} onCloseProof={actions.closeWorldProof} onSetProofEntry={actions.setWorldProofEntry} onValidateRevision={actions.validateWorldRevision} onPrepareReturn={actions.prepareWorldReturn}
             focusRequest={worldFocusRequest}
             onOpenProfile={openReviewPerson}

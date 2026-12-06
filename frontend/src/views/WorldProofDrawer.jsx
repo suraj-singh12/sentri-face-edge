@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { Box, Button, Group, Modal, Text } from "@mantine/core";
+import { ActionIcon, Box, Button, Group, Modal, Text } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
+import { IconArrowLeft, IconChevronRight, IconX } from "@tabler/icons-react";
 
-export function WorldProofDrawer({ levels, active, onClose }) {
+export function WorldProofDrawer({ levels, origin, active, onClose }) {
   const narrow = useMediaQuery("(max-width: 800px)");
   const root = useRef(null);
   const opener = useRef(null);
@@ -42,17 +43,24 @@ export function WorldProofDrawer({ levels, active, onClose }) {
   }, [top?.key, visible]);
   if (!opened) return null;
   const close = () => { if (!document.querySelector(".world-media-modal[role=dialog]")) onClose(); };
+  const parent = levels.at(-2);
   const body = <Box ref={root} tabIndex={-1} className="world-proof-body">
     <Group className="world-proof-header" justify="space-between" wrap="nowrap">
+      <ActionIcon size={28} variant="default" aria-label={`Back to ${parent?.label || origin}`} onClick={parent?.returnTo || close}><IconArrowLeft size={15} /></ActionIcon>
       <nav aria-label="Proof breadcrumb">
-        {levels.map((level, i) => i === levels.length - 1
-          ? <Text key={level.key} component="span" size="sm" fw={700} aria-current="page">{level.label}</Text>
-          : <Button key={level.key} size="compact-xs" variant="subtle" onClick={level.returnTo}>{level.label}</Button>)}
+        <Button size="compact-xs" variant="subtle" onClick={close}>{origin}</Button>
+        {levels.map((level) => <span key={level.key} className="world-proof-crumb"><IconChevronRight size={12} aria-hidden="true" />
+          {level === top ? <Text component="span" size="xs" fw={650} aria-current="page">{level.label}</Text>
+            : <Button size="compact-xs" variant="subtle" onClick={level.returnTo}>{level.label}</Button>}
+        </span>)}
       </nav>
-      <Button size="compact-xs" variant="default" onClick={close}>Close proof</Button>
+      <ActionIcon size={28} variant="default" aria-label="Close proof" onClick={close}><IconX size={15} /></ActionIcon>
     </Group>
-    {levels.map(level => <div key={level.key} className="world-proof-page" hidden={level !== top}
-      onFocusCapture={e => focusByLevel.current.set(level.key, e.target)}>{level.content}</div>)}
+    {levels.map(level => <div key={level.key} className="world-proof-level" hidden={level !== top}
+      onFocusCapture={e => focusByLevel.current.set(level.key, e.target)}>
+      <div className="world-proof-page">{level.content}</div>
+      {level.footer && <Group className="world-proof-footer" justify="flex-end" gap={6}>{level.footer}</Group>}
+    </div>)}
   </Box>;
   if (narrow) return <Modal opened={visible} onClose={close} title="World supporting proof" keepMounted fullScreen
     withCloseButton={false} returnFocus={false} className="world-proof-dialog">{body}</Modal>;
