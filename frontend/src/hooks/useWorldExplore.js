@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorldController } from "./useWorldController.js";
-import { buildWorldScopeQuery, buildWorldPersonQuery, buildWorldClusterQuery, requireWorldClusterProjection, requireWorldPersonContract, requireWorldClusterContract, requireWorldDiscoveryContract, EXPLORE_DEFAULT_FILTERS, exploreRequest, requireExploreResponse, isStaleWorldError } from "../utils/world.js";
+import { buildWorldScopeQuery, buildWorldPersonQuery, buildWorldClusterQuery, focusedWorldMembers, requireWorldClusterProjection, requireWorldPersonContract, requireWorldClusterContract, requireWorldDiscoveryContract, EXPLORE_DEFAULT_FILTERS, exploreRequest, requireExploreResponse, isStaleWorldError } from "../utils/world.js";
 
 export function useWorldExplore({ apiGet, active, mutationRevision, focusRequest }) {
   const get = useCallback(async (path, options) => requireExploreResponse(await apiGet(exploreRequest(path), options), path), [apiGet]);
@@ -113,8 +113,7 @@ export function useWorldExplore({ apiGet, active, mutationRevision, focusRequest
         next = { members: members.people, personPage, relationships: members.relationships, cluster: members.clusters[0], pages: { MEMBERS: members.pagination.MEMBERS, RELATIONSHIPS: members.pagination.RELATIONSHIPS }, binding };
       }
       if (next.members) {
-        const people = next.members.map(member => member.canonical_person_id === person?.canonical_person_id ? person : member);
-        if (person && !people.includes(person)) people.push(person);
+        const people = focusedWorldMembers(next.members, person);
         next = { ...next, people, focusPersonId: person?.canonical_person_id };
       }
       if (abort.signal.aborted || epoch !== generation.current) return;

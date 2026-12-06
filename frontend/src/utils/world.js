@@ -596,6 +596,14 @@ export function worldEntryMode(snapshot) {
   return "VALIDATE";
 }
 
+// The canvas may add one focused member from outside the bounded backend page.
+export function focusedWorldMembers(members, person) {
+  if (!person) return members;
+  const id = person.canonical_person_id;
+  if (!members.some(member => member.canonical_person_id === id)) return [...members, person];
+  return members.map(member => member.canonical_person_id === id ? person : member);
+}
+
 export function invalidateWorldSnapshot(snapshot, mutation = null) {
   return {
     ...snapshot,
