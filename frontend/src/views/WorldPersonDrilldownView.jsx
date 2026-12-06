@@ -43,7 +43,7 @@ export function WorldPersonDrilldownView({
   onRefresh,
   onCollection,
   onNextPage,
-  onOpenEvent,
+  onOpenEvent, onOpenRelationship,
 }) {
   const collectionState = person.collections[person.collection];
   const data = collectionState?.data;
@@ -112,7 +112,7 @@ export function WorldPersonDrilldownView({
 
         <Stack gap="sm" className="world-person-context">
           <Paper withBorder radius="md" className="world-person-clusters"><ClusterMemberships memberships={root.cluster_memberships} /></Paper>
-          <Paper withBorder radius="md" className="world-person-inspector"><PersonSelectionInspector item={selected} binding={person.binding} onOpenEvent={onOpenEvent} /></Paper>
+          <Paper withBorder radius="md" className="world-person-inspector"><PersonSelectionInspector item={selected} binding={person.binding} onOpenEvent={onOpenEvent} onOpenRelationship={onOpenRelationship} /></Paper>
         </Stack>
       </Box>
     </Stack>
@@ -226,7 +226,7 @@ function PersonEmpty({ page, noun }) {
   return <Stack gap={2} align="center" ta="center" p="lg"><Text size="sm" fw={700}>{complete ? `No scoped ${noun}` : `No ${noun} returned on this page`}</Text><Text size="xs" c="dimmed">{page ? `${page.returned_count} returned of ${page.total_count} authoritative ${noun}.` : "Page state is unavailable."}</Text></Stack>;
 }
 
-function PersonSelectionInspector({ item, binding, onOpenEvent }) {
+function PersonSelectionInspector({ item, binding, onOpenEvent, onOpenRelationship }) {
   if (!item) return <Stack gap="xs" p="sm"><Text fw={800}>Selection details</Text><Text size="sm" c="dimmed">Select a relationship or event for its authoritative scoped summary.</Text></Stack>;
   if (item.type === "event") {
     const event = item.value;
@@ -250,7 +250,7 @@ function PersonSelectionInspector({ item, binding, onOpenEvent }) {
   const explanation = relationship.explanation;
   return (
     <Stack gap="sm" p="sm">
-      <Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Relationship</Text><Text fw={800}>{shortId(relationship.source_person_id)} {relationship.directionality === "UNDIRECTED" ? "↔" : "→"} {shortId(relationship.target_person_id)}</Text></Box>
+      <Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Relationship</Text><Text fw={800}>{relationship.source_display_name || shortId(relationship.source_person_id)} {relationship.directionality === "UNDIRECTED" ? "↔" : "→"} {relationship.target_display_name || shortId(relationship.target_person_id)}</Text></Box>
       <Text size="sm">{explanation.summary}</Text>
       <Divider />
       <InspectorRow label="Types" value={relationship.relationship_types.map(humanize).join(", ")} />
@@ -262,7 +262,7 @@ function PersonSelectionInspector({ item, binding, onOpenEvent }) {
       <InspectorRow label="Last occurrence" value={formatEventDate(relationship.last_occurrence_at)} />
       <FactorRows factors={explanation.factual_factors} />
       <Box className="world-limitations"><Text size="xs" fw={700}>Limitations</Text>{explanation.limitations.map((limitation) => <Text key={limitation} size="xs" c="dimmed">{limitation}</Text>)}</Box>
-      <Text size="10px" c="dimmed">Evidence navigation remains reserved for P10-F5.</Text>
+      {onOpenRelationship && <Button size="xs" onClick={() => onOpenRelationship(relationship)}>Inspect supporting proof</Button>}
     </Stack>
   );
 }

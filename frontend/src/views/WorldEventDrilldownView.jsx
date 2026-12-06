@@ -41,7 +41,7 @@ const EVENT_COLLECTIONS = [
   { label: "Media", value: "MEDIA" },
 ];
 
-export function WorldEventDrilldownView({ event, onBack, onRefresh, onCollection, onNextPage, onOpenEvidence, onValidateMediaOrigin }) {
+export function WorldEventDrilldownView({ event, onBack, onRefresh, onCollection, onNextPage, onOpenEvidence, onValidateMediaOrigin, onOpenSavedEvent }) {
   const collectionState = event.collections[event.collection];
   const data = collectionState?.data;
   const summary = event.summary || data?.events?.[0] || null;
@@ -76,6 +76,7 @@ export function WorldEventDrilldownView({ event, onBack, onRefresh, onCollection
   return (
     <Stack gap="sm" className="world-event-shell" data-world-level="EVENT">
       <EventHeader summary={summary} binding={event.binding} state={collectionState} page={page} onBack={onBack} onRefresh={onRefresh} />
+      {onOpenSavedEvent && <Button size="xs" onClick={() => onOpenSavedEvent(summary.event_id)}>Open Event</Button>}
       {collectionState?.error ? <Alert color="yellow" title={`The ${event.collection.toLowerCase()} page could not be loaded`}>{collectionState.error.message}</Alert> : null}
 
       <Box className="world-event-workarea">
@@ -114,7 +115,7 @@ function EventHeader({ summary, binding, state, page, onBack, onRefresh }) {
           <ActionIcon variant="subtle" size={36} onClick={onBack} aria-label="Back to scoped person"><IconArrowLeft size={18} /></ActionIcon>
           <ThemeIcon size={40} radius="md" variant="light" color="teal"><IconCalendarEvent size={21} /></ThemeIcon>
           <Box miw={0}>
-            <Group gap="xs" wrap="wrap"><Title order={2} size="h3">Finalized observation</Title><Badge size="xs" variant="outline" color="gray">{shortId(summary.event_id)}</Badge></Group>
+            <Group gap="xs" wrap="wrap"><Title order={2} size="h3">{summary.context_summary?.occasion || "Finalized observation"}</Title><Badge size="xs" variant="outline" color="gray">{shortId(summary.event_id)}</Badge></Group>
             <Text size="xs" c="dimmed" lineClamp={1}>{formatOccurrence(summary)} · {summary.location || "Location not recorded"} · {effectiveScopeLabel(binding?.filters)}</Text>
             <Text size="10px" c="dimmed" lineClamp={1}>{eventContext(summary.context_summary, summary.source)}</Text>
           </Box>
@@ -149,7 +150,7 @@ function Participants({ items, page, selected, onSelect }) {
   return <ScrollArea.Autosize mah={535}><Stack gap={0}>{items.map((participant) => (
     <button key={participant.person_id} type="button" className="world-row world-event-participant-row" data-selected={selected?.type === "participant" && selected.value.person_id === participant.person_id} onClick={() => onSelect({ type: "participant", value: participant })}>
       <ThemeIcon size={34} radius="xl" variant="light" color="teal"><IconUser size={17} /></ThemeIcon>
-      <span className="world-row-main"><Text component="span" size="sm" fw={800}>{participant.name || shortId(participant.person_id)}</Text><Text component="span" size="10px" c="dimmed">Seen in this event</Text></span>
+      <span className="world-row-main"><Text component="span" size="sm" fw={800}>{participant.display_name || shortId(participant.person_id)}</Text><Text component="span" size="10px" c="dimmed">Seen in this event</Text></span>
       <Badge size="xs" variant="light" color="gray">Effective identity</Badge>
     </button>
   ))}</Stack></ScrollArea.Autosize>;
@@ -160,7 +161,7 @@ function Provenance({ items, page, selected, onSelect }) {
   return <ScrollArea.Autosize mah={535}><Stack gap={0}>{items.map((item, index) => (
     <button key={`${item.raw_person_id}-${index}`} type="button" className="world-row world-event-provenance-row" data-selected={selected?.type === "provenance" && selected.index === index} onClick={() => onSelect({ type: "provenance", value: item, index })}>
       <ThemeIcon size={34} variant="light" color="violet"><IconFingerprint size={17} /></ThemeIcon>
-      <span className="world-row-main"><Text component="span" size="xs" fw={800}>{shortId(item.raw_person_id)} <Text span c="dimmed">→</Text> {shortId(item.effective_person_id)}</Text><Text component="span" size="10px" c="dimmed">{humanize(item.relationship_to_effective_identity)}</Text><Text component="span" size="10px">{item.correction_operation_ids.length ? `${item.correction_operation_ids.length} backend correction operation${item.correction_operation_ids.length === 1 ? "" : "s"}` : "No correction operation supplied"}</Text></span>
+      <span className="world-row-main"><Text component="span" size="xs" fw={800}>{item.raw_display_name || shortId(item.raw_person_id)} <Text span c="dimmed">→</Text> {item.effective_display_name || shortId(item.effective_person_id)}</Text><Text component="span" size="10px" c="dimmed">{humanize(item.relationship_to_effective_identity)}</Text><Text component="span" size="10px">{item.correction_operation_ids.length ? `${item.correction_operation_ids.length} backend correction operation${item.correction_operation_ids.length === 1 ? "" : "s"}` : "No correction operation supplied"}</Text></span>
       <Badge size="xs" variant="outline" color="gray">Raw → effective</Badge>
     </button>
   ))}</Stack></ScrollArea.Autosize>;
@@ -171,7 +172,7 @@ function Evidence({ items, page, selected, onSelect }) {
   return <ScrollArea.Autosize mah={535}><Stack gap={0}>{items.map((item) => (
     <button key={item.evidence_id} type="button" className="world-row world-event-evidence-row" data-selected={selected?.type === "evidence" && selected.value.evidence_id === item.evidence_id} onClick={() => onSelect({ type: "evidence", value: item })}>
       <ThemeIcon size={34} variant="light" color="blue"><IconFileDescription size={17} /></ThemeIcon>
-      <span className="world-row-main"><Text component="span" size="xs" fw={800}>{humanize(item.evidence_type)} · {humanize(item.directionality)}</Text><Text component="span" size="10px" c="dimmed">{endpointLabel(item.effective_endpoints)} · {formatOccurrence(item)}</Text><Text component="span" size="10px">{item.explanation.summary}</Text></span>
+      <span className="world-row-main"><Text component="span" size="xs" fw={800}>{humanize(item.evidence_type)} · {humanize(item.directionality)}</Text><Text component="span" size="10px" c="dimmed">{endpointLabel(item.effective_endpoints, item.endpoint_display_names)} · {formatOccurrence(item)}</Text><Text component="span" size="10px">{item.explanation.summary}</Text></span>
       <Box ta="right"><Badge size="xs" variant="light" color={item.media_summary.availability === "AVAILABLE" ? "teal" : "gray"}>{item.media_summary.total_count} media</Badge><Text size="10px" c="dimmed">{shortId(item.evidence_id)}</Text></Box>
     </button>
   ))}</Stack></ScrollArea.Autosize>;
@@ -201,10 +202,10 @@ function EventExplanation({ summary, binding }) {
 
 function EventSelectionInspector({ item, eventId, binding, onOpenEvidence, onPreviewMedia }) {
   if (!item) return <Stack gap="xs" p="sm"><Text fw={800}>Selection details</Text><Text size="sm" c="dimmed">Select an event child record for its authoritative facts or later-phase navigation intent.</Text></Stack>;
-  if (item.type === "participant") return <Stack gap="sm" p="sm"><Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Effective participant</Text><Text fw={800}>{item.value.person_id}</Text></Box><Text size="xs" c="dimmed">The frozen EVENT participant entry supplies a canonical ID but no allowed actions or person presentation state. PERSON navigation is therefore not enabled here.</Text></Stack>;
+  if (item.type === "participant") return <Stack gap="sm" p="sm"><Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Effective participant</Text><Text fw={800}>{item.value.display_name || item.value.person_id}</Text></Box><InspectorRow label="Canonical identity" value={item.value.person_id} /></Stack>;
   if (item.type === "provenance") {
     const value = item.value;
-    return <Stack gap="sm" p="sm"><Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Raw participant provenance</Text><Text fw={800}>{shortId(value.raw_person_id)} → {shortId(value.effective_person_id)}</Text></Box><InspectorRow label="Interpretation" value={humanize(value.relationship_to_effective_identity)} /><InspectorRow label="Correction operations" value={value.correction_operation_ids.map(shortId).join(", ") || "None supplied"} /><Text size="10px" c="dimmed">This is the backend-provided raw-to-effective mapping. React does not reconstruct correction or merge chains.</Text></Stack>;
+    return <Stack gap="sm" p="sm"><Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Raw participant provenance</Text><Text fw={800}>{value.raw_display_name || shortId(value.raw_person_id)} → {value.effective_display_name || shortId(value.effective_person_id)}</Text></Box><InspectorRow label="Raw identity" value={value.raw_person_id} /><InspectorRow label="Effective identity" value={value.effective_person_id} /><InspectorRow label="Interpretation" value={humanize(value.relationship_to_effective_identity)} /><InspectorRow label="Correction operations" value={value.correction_operation_ids.map(shortId).join(", ") || "None supplied"} /><Text size="10px" c="dimmed">This is the backend-provided raw-to-effective mapping. React does not reconstruct correction or merge chains.</Text></Stack>;
   }
   if (item.type === "media") {
     const value = item.value;
@@ -223,8 +224,8 @@ function InspectorRow({ label, value }) {
   return <Group justify="space-between" align="flex-start" gap="sm" wrap="nowrap" className="world-inspector-row"><Text size="xs" c="dimmed">{label}</Text><Text size="xs" fw={700} ta="right">{value ?? "—"}</Text></Group>;
 }
 
-function endpointLabel(values) {
-  return values?.length ? values.map(shortId).join(" ↔ ") : "No endpoints supplied";
+function endpointLabel(values, names) {
+  return values?.length ? values.map(id => names?.[id] || shortId(id)).join(" ↔ ") : "No endpoints supplied";
 }
 
 function effectiveScopeLabel(filters = {}) {

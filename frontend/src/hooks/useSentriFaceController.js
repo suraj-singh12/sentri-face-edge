@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from "react";
 import { useApiClient } from "./useApiClient.js";
 import { useAppData } from "./useAppData.js";
 import { useFileUploads } from "./useFileUploads.js";
@@ -6,6 +7,7 @@ import { usePeopleController } from "./usePeopleController.js";
 import { useQueueController } from "./useQueueController.js";
 import { useRecognizeController } from "./useRecognizeController.js";
 import { useRecoveryController } from "./useRecoveryController.js";
+import { createWorldReader } from "../utils/worldRequests.js";
 import { useWorldController } from "./useWorldController.js";
 
 export function useSentriFaceController({ capabilities = [], queueLicensed = false } = {}) {
@@ -14,7 +16,9 @@ export function useSentriFaceController({ capabilities = [], queueLicensed = fal
   const canAdd = capabilities.includes("add");
   const uploads = useFileUploads(api);
   const appData = useAppData({ activeView, capabilities, ...api });
-  const world = useWorldController({ activeView, ...api });
+  const [worldMode, setWorldMode] = useState("explore");
+  const worldApiGet = useMemo(() => createWorldReader(api.apiGet), [api.apiGet]);
+  const world = useWorldController({ activeView: worldMode === "current" ? activeView : null, apiGet: worldApiGet });
   const people = usePeopleController({
     activeView,
     ...api,
@@ -37,6 +41,12 @@ export function useSentriFaceController({ capabilities = [], queueLicensed = fal
     },
     onGraphMutation: people.actions.invalidatePersonGraph,
   });
+  const needsRecognitionPeople = activeView === "recognize" && Boolean(
+    recognize.state.recognition?.faces?.length || recognize.state.recognitionCompletion
+  );
+  useEffect(() => {
+    if (needsRecognitionPeople) appData.ensurePeople()?.catch(error => console.error(error));
+  }, [needsRecognitionPeople, appData.ensurePeople]);
   const queue = useQueueController({
     enabled: canAdd && activeView === "queue",
     countEnabled: canAdd && queueLicensed,
@@ -53,12 +63,14 @@ export function useSentriFaceController({ capabilities = [], queueLicensed = fal
   return {
     state: {
       activeView,
+      worldMode,
       profile: appData.profile,
       connectionError: appData.connectionError,
       refreshing: appData.refreshing,
       people: appData.people,
       archivedPeople: appData.archivedPeople,
       peopleReadModel: appData.peopleReadModel,
+      peopleCounts: appData.peopleCounts,
       deletedFaces: appData.deletedFaces,
       events: appData.events,
       encounters: appData.encounters,
@@ -81,7 +93,8 @@ export function useSentriFaceController({ capabilities = [], queueLicensed = fal
     refs: { ...recognize.refs },
     actions: {
       setActiveView,
-      worldApiGet: api.apiGet,
+      setWorldMode,
+      worldApiGet,
       refreshAll: appData.refreshAll,
       reloadAppData: () => Promise.all([appData.reloadAppData(), queue.actions.refreshQueueCount()]),
       configureRecovery: appData.configureRecovery,

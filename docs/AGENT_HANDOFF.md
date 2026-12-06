@@ -1,5 +1,15 @@
 # SentriFace Edge agent handoff
 
+## World M6 verification
+
+Exercise the default Explore projection before opening Connections. Check first-page disclosure, empty selection, both graph cursors, proof breadcrumbs, keyboard return and World → Event → World. The nullable Sighting Note Event link requires a finalized recognition-detail source. Role and media checks continue through the existing endpoints. Measure sparse million-Event, P10 dense-heavy and M6 high-evidence fixtures separately.
+
+On return from Events or People, World checks the retained revision before revealing the workspace. After a revision change it drops old cursors and reopens surviving proof levels from authorized reads. A changed cluster membership or missing record ends the trail at its last verified parent. Installed Windows verification and timings must cite the exact packaged tree under the integrated acceptance policy.
+
+An Event correction can retire and regenerate co-observation evidence even when attendance stays the same. Verify that Back reports the retired evidence ID, retains a surviving relationship and focuses a visible proof control. The replacement evidence has its own ID.
+
+On macOS, the P10 dense-heavy million-Event fixture had four million participant rows and 5,000 evidence rows. A focused 4,502-member cluster page took 3.86 s at the warm median. The separate 50,000-Event fixture had 507,375 evidence rows. Its Explore Person and cluster relationship pages took 1.23 s and 1.80 s. These measurements use synthetic databases and exclude UI rendering. Exact-tree packaging, installed operator results and any remaining acceptance gaps belong in the M6 candidate record under Issue #6.
+
 ## Current handoff — Product Studio #6 and release gates
 
 **Integrated baseline:** `release-v2.0.0-hardening` at `0c5d451424f56ca236f921c08e3e4d6e09236458` incorporates World #31 / merged PR #32 and accepted source QA Foundation #17, Normal #19, Moderate #20 and Advanced #21. **Explore** is the opening World UI, with **Connections** preserving the original Current view. Backend `view=CURRENT` default is unchanged. The current integration branch is `v2-hardening-followups`, with schema v37 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`).

@@ -20,7 +20,7 @@ from sentriface.storage import sqlite_store
 from tests.api_auth_helpers import SignInEachTime, clear_required_password
 
 
-def finalize_move_event(store, root, dimension, people, frames, dispositions, *, name="Move Event"):
+def finalize_move_event(store, root, dimension, people, frames, dispositions, *, name="Move Event", sighting_mentions=None):
     session = store.create_init_session(str(root))
     paths, staged = [], []
     for frame_number, frame in enumerate(frames):
@@ -48,6 +48,7 @@ def finalize_move_event(store, root, dimension, people, frames, dispositions, *,
         store.set_photo_review_face_decision(
             review, face.init_face_id, "ACCEPT_EXISTING_PERSON", person_id=people[label],
             recognition_detail={"individual_count": 8},
+            mentioned_person_ids=(sighting_mentions or {}).get(label),
         )
     candidates = store.complete_encounter_identity_review(review)["relation_candidates"]
     by_refs = {frozenset(f"person:{people[label]}" for label in pair): choice

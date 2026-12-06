@@ -14,6 +14,7 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
   const [people, setPeople] = useState([]);
   const [archivedPeople, setArchivedPeople] = useState([]);
   const [peopleReadModel, setPeopleReadModel] = useState({ statistics: {}, sort_orders: {} });
+  const [peopleCounts, setPeopleCounts] = useState(null);
   const [deletedFaces, setDeletedFaces] = useState([]);
   const [events, setEvents] = useState([]);
   const [encounters, setEncounters] = useState({ events: [], next_cursor: null });
@@ -42,6 +43,7 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
     const payload = await apiGet("/api/persons", options);
     const active = (payload.persons || []).map(requirePersonContract);
     const historical = (payload.archived_persons || []).map(requirePersonContract);
+    setPeopleCounts(null);
     setPeople(active);
     setArchivedPeople(historical);
     setPeopleReadModel({
@@ -49,8 +51,12 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
       statistics: payload.statistics || {},
       sort_orders: payload.sort_orders || {},
     });
+    loadedViews.current.add("people");
     return payload;
   }, [apiGet]);
+  const ensurePeople = useCallback(() => {
+    if (!loadedViews.current.has("people")) return loadPeople();
+  }, [loadPeople]);
   const loadEvents = useCallback(async (options = {}) => {
     if (!canTechnical) { setEvents([]); return { events: [] }; }
     const payload = await apiGet("/api/events", options);
@@ -110,9 +116,12 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
         await loadProfile(options);
         profileLoaded.current = true;
       }
-      if (["people", "recognize", "queue", "encounters"].includes(activeView) && (options.force || !loadedViews.current.has("people"))) {
-        await loadPeople(options);
-        loadedViews.current.add("people");
+      if (["people", "queue", "encounters"].includes(activeView) || (options.force && loadedViews.current.has("people"))) {
+        if (options.force || !loadedViews.current.has("people")) await loadPeople(options);
+      } else if (options.force || (!loadedViews.current.has("counts") && !loadedViews.current.has("people"))) {
+        const counts = await apiGet("/api/persons?view=counts", options);
+        if (!loadedViews.current.has("people")) setPeopleCounts(counts);
+        loadedViews.current.add("counts");
       }
       if (activeView === "people" && (options.force || !loadedViews.current.has("deleted-faces"))) {
         await loadDeletedFaces(options);
@@ -133,7 +142,7 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
       }
       throw error;
     }
-  }, [activeView, loadProfile, loadPeople, loadDeletedFaces, loadEvents, loadBackups, loadEncounters]);
+  }, [activeView, apiGet, loadProfile, loadPeople, loadDeletedFaces, loadEvents, loadBackups, loadEncounters]);
 
   const reloadAppData = useCallback(async () => {
     if (refreshing) return;
@@ -389,6 +398,8 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
     people,
     archivedPeople,
     peopleReadModel,
+    peopleCounts,
+    ensurePeople,
     deletedFaces,
     events,
     encounters,

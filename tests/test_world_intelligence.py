@@ -184,7 +184,11 @@ def test_locations_normalization_missing_values_and_suggestions(store, period):
     assert read(store,C.LOCATION_SUGGESTIONS,location_query='de').available_facets['locations'] == []
     suggestions = read(store,C.LOCATION_SUGGESTIONS,location_query=' DEL ').available_facets['locations']
     assert len(suggestions) == 2
-    assert read(store,C.LOCATION_SUGGESTIONS,location_query='new   d').available_facets['locations'][0]['value'] == 'New Delhi'
+    suggestion = read(store,C.LOCATION_SUGGESTIONS,location_query='new   d').available_facets['locations'][0]
+    assert suggestion == {'value': 'New Delhi', 'count': 2}
+    selected = read(store,C.LOCATION_FACETS,filters=Filter(locations=(suggestion['value'],)))
+    assert selected.available_facets['locations'] == [suggestion]
+    assert selected.scope_totals['finalized_events'] == 2
     paged = read(store,C.LOCATION_SUGGESTIONS,location_query='del',limits=Limits(facets=1))
     assert paged.has_more
     second = read(store,C.LOCATION_SUGGESTIONS,location_query='del',limits=Limits(facets=1),cursor=paged.next_cursor)

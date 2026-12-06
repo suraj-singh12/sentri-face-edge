@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,6 +23,24 @@ from sentriface.storage.sqlite_store import SQLiteIdentityStore
 
 
 class WorldGraphV2Test(unittest.TestCase):
+    def test_interrupted_world_read_releases_snapshot_and_preserves_revision(self):
+        from scripts.benchmark_world_v2 import _seed
+
+        with tempfile.TemporaryDirectory() as root:
+            store = self._store(Path(root))
+            _seed(store, 100, 1_000, participants_per_event=3, relationship_events=100)
+            revision = store.get_graph_revision()
+            calls = 0
+
+            def cancelled():
+                nonlocal calls
+                calls += 1
+                return calls >= 2
+
+            with self.assertRaises(InterruptedError):
+                store.get_world_graph_v2_read(cancelled=cancelled)
+            self.assertEqual(store.get_world_graph_v2_read().graph_revision, revision)
+
     def _store(self, root: Path) -> SQLiteIdentityStore:
         store = SQLiteIdentityStore(root / "sentriface.db", embedding_dim=2)
         store.initialize()
@@ -280,6 +299,34 @@ class WorldGraphV2Test(unittest.TestCase):
             self.assertEqual(model.limits.people, 100)
             self.assertEqual(len(model.people), 100)
             self.assertTrue(model.has_more)
+
+    def test_first_explore_projection_matches_independent_cluster_pages(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = self._store(Path(directory))
+            people = [store.create_person(name).person_id for name in ("Amber", "Birch", "Cedar", "Dune")]
+            for i in range(2):
+                self._observe(store, f"group-{i}", people, observed_at="2026-08-01", location="HQ")
+            request = WorldGraphRequest(
+                view="EXPLORE", collection=WorldCollection.CLUSTERS, include_below_threshold=True,
+                include_cluster_projection=True, limits=WorldReadLimits(people=2, relationships=2),
+                filters=WorldReadFilter(evidence_type=("CO_OBSERVED",), min_relationship_strength=2),
+            )
+            scope = store.get_world_graph_v2_read(request)
+            projection = scope.cluster_projection
+            self.assertEqual(projection.cluster.cluster_id, scope.clusters[0].cluster_id)
+            self.assertEqual(projection.cluster.member_count, 4)
+            for collection, attribute in ((WorldCollection.MEMBERS, "people"),
+                                          (WorldCollection.RELATIONSHIPS, "relationships")):
+                bound = replace(request, detail_level=WorldDetailLevel.CLUSTER,
+                                collection=collection, focus_type="CLUSTER", focus_id=projection.cluster.cluster_id,
+                                revision=scope.graph_revision, as_of=scope.as_of, include_cluster_projection=False)
+                direct = store.get_world_graph_v2_read(bound)
+                self.assertEqual(getattr(projection, attribute), getattr(direct, attribute))
+                self.assertEqual(projection.pagination[collection.value], direct.pagination[collection.value])
+                cursor = projection.pagination[collection.value].next_cursor
+                self.assertIsNotNone(cursor)
+                later = store.get_world_graph_v2_read(replace(bound, cursor=cursor))
+                self.assertNotEqual(getattr(direct, attribute), getattr(later, attribute))
 
     def test_scope_is_bounded_cursor_is_revision_bound_and_effective_filters_echo(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

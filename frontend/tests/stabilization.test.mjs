@@ -53,7 +53,8 @@ test("sighting mention suggestions load People outside the People tab and submit
   for (const controller of ["useRecognizeController.js", "useQueueController.js"]) {
     assert.match(read(`../src/hooks/${controller}`), /mentioned_person_ids:/);
   }
-  assert.match(appData, /\["people", "recognize", "queue", "encounters"\]\.includes\(activeView\)/);
+  assert.match(appData, /\["people", "queue", "encounters"\]\.includes\(activeView\)/);
+  assert.match(read("../src/hooks/useSentriFaceController.js"), /needsRecognitionPeople[\s\S]+recognition\?\.faces[\s\S]+appData\.ensurePeople/);
   assert.match(form, /mentionQuery\.length < 3/);
   assert.match(form, /person\.person_id/);
   assert.match(form, /onChange\("mentionedPersonIds"/);
