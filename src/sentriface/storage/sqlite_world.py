@@ -980,7 +980,7 @@ def _world_representative_portraits(
         raw_ids,
     ).fetchall()
     assignment_rows = conn.execute(
-        f"""SELECT a.assignment_id, a.embedding_id, a.original_person_id,
+        f"""SELECT a.assignment_id, a.observation_id, a.embedding_id, a.original_person_id,
                    e.source_image, e.crop_path, e.created_at
             FROM observation_face_assignments a
             JOIN observations o ON o.observation_id = a.observation_id
@@ -1019,6 +1019,36 @@ def _world_representative_portraits(
         row["current_owner"] = assignment_latest.get(
             str(row["assignment_id"]), str(row["original_person_id"]),
         )
+    # An Event face belongs to its current assignment owner while that owner is still
+    # present in the Event, as on the People profile; a later participant revision wins.
+    presence: dict[tuple[str, str], str] = {}
+    observation_ids = sorted({str(row["observation_id"]) for row in assignment_rows})
+    if observation_ids:
+        observation_marks = ",".join("?" for _ in observation_ids)
+        for revision in conn.execute(
+            f"""SELECT observation_id, person_id, disposition
+                FROM encounter_participant_revisions
+                WHERE observation_id IN ({observation_marks})
+                ORDER BY created_at, rowid""",
+            observation_ids,
+        ).fetchall():
+            presence[(str(revision["observation_id"]), str(revision["person_id"]))] = str(revision["disposition"])
+    assignment_rows = [
+        row for row in assignment_rows
+        if presence.get((str(row["observation_id"]), row["current_owner"]), "PRESENT") == "PRESENT"
+    ]
+    finalized_face_ids = set()
+    owned_ids = sorted({str(row["embedding_id"]) for row in rows})
+    if owned_ids:
+        owned_marks = ",".join("?" for _ in owned_ids)
+        finalized_face_ids = {
+            str(row["embedding_id"]) for row in conn.execute(
+                f"""SELECT DISTINCT a.embedding_id FROM observation_face_assignments a
+                    JOIN observations o ON o.observation_id = a.observation_id
+                    WHERE o.status = 'FINALIZED' AND a.embedding_id IN ({owned_marks})""",
+                owned_ids,
+            ).fetchall()
+        }
     embedding_ids = sorted({str(row["embedding_id"]) for row in rows} | {str(row["embedding_id"]) for row in assignment_rows})
     reference_state = {}
     if embedding_ids:
@@ -1057,6 +1087,11 @@ def _world_representative_portraits(
             "created_at": row["created_at"],
         })
     for row in rows:
+        reference = reference_state.get(str(row["embedding_id"]), {"active": False})
+        if str(row["embedding_id"]) in finalized_face_ids and not reference["active"]:
+            # Event faces take their owner from the current assignment, never the
+            # embedding's original owner, so a reassigned face is not shown twice.
+            continue
         add(row, row["current_owner"])
     for row in assignment_rows:
         add(row, row["current_owner"], assignment_backed=True)

@@ -1432,5 +1432,37 @@ class WorldGraphV2Test(unittest.TestCase):
             self.assertEqual(payload["clusters"], [])
 
 
+def test_world_portrait_follows_event_face_reassignment_and_removal(tmp_path):
+    from test_individual_count_contract import DIM, finalize
+
+    store = SQLiteIdentityStore(tmp_path / "identity.db", embedding_dim=DIM)
+    store.initialize()
+    first, second, corrected = (store.create_person(name).person_id for name in ("First", "Second", "Corrected"))
+    observation_id, _ = finalize(store, [[("existing", first), ("existing", second)]])
+    revision = store.get_encounter_read(observation_id)["revision"]
+    portrait_ids = lambda: {
+        person.canonical_person_id: person.display["portrait"]["embedding_id"]
+        for person in store.get_world_graph_v2_read().people
+    }
+    original = portrait_ids()
+    assert original[first] and original[second] and original[corrected] is None
+
+    store.correct_encounter(observation_id, "reassign-first", expected_revision=revision,
+                            participant_correction={"action": "REASSIGN", "person_id": first, "to_person_id": corrected},
+                            relations=[{"first_person_id": corrected, "second_person_id": second, "disposition": "INCLUDE"}])
+    reassigned = portrait_ids()
+    assert reassigned[corrected] == original[first]
+    assert reassigned[first] is None
+    assert [embedding.embedding_id for embedding in store.list_embeddings_for_person(first)] == []
+
+    store.correct_encounter(observation_id, "remove-second",
+                            expected_revision=store.get_encounter_read(observation_id)["revision"],
+                            participant_correction={"action": "REMOVE", "person_id": second})
+    removed = portrait_ids()
+    assert removed[second] is None
+    assert [embedding.embedding_id for embedding in store.list_embeddings_for_person(second)] == []
+    assert removed[corrected] == original[first]
+
+
 if __name__ == "__main__":
     unittest.main()
