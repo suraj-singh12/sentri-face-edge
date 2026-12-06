@@ -531,6 +531,30 @@ def test_event_viewer_zoom_doubles_fitted_photograph_and_restores_thumbnail(app)
     expect(trigger).to_be_focused()
 
 
+def _rendered_contrast(element, foreground="color", against_parent=False):
+    return element.evaluate(
+        """(node, {foreground, againstParent}) => {
+            const rgb = value => value.match(/[\\d.]+/g).map(Number);
+            const luminance = ([r, g, b]) => [r, g, b].map(value => value / 255)
+                .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+                .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+            const fg = getComputedStyle(node).getPropertyValue(foreground);
+            for (let surface = againstParent ? node.parentElement : node; surface; surface = surface.parentElement) {
+                const bg = getComputedStyle(surface).backgroundColor;
+                const background = rgb(bg);
+                if (background[3] === 0) continue;
+                if (background.length !== 3 || rgb(fg).length !== 3) {
+                    throw new Error(`Expected opaque colors, got ${fg} on ${bg}`);
+                }
+                const levels = [luminance(rgb(fg)), luminance(background)];
+                return {fg, bg, ratio: (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05)};
+            }
+            throw new Error("Element has no opaque background");
+        }""",
+        {"foreground": foreground, "againstParent": against_parent},
+    )
+
+
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_event_viewer_chrome_contrast(app, theme):
     from sentriface.api_server import _save_upload_bytes
@@ -589,27 +613,7 @@ def test_event_viewer_chrome_contrast(app, theme):
 
     def measure(label, element, *, foreground="color", against_parent=False, minimum=4.5):
         expect(element).to_be_visible()
-        contrast = element.evaluate(
-            """(node, {foreground, againstParent}) => {
-                const rgb = value => value.match(/[\\d.]+/g).map(Number);
-                const luminance = ([r, g, b]) => [r, g, b].map(value => value / 255)
-                    .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
-                    .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
-                const fg = getComputedStyle(node).getPropertyValue(foreground);
-                for (let surface = againstParent ? node.parentElement : node; surface; surface = surface.parentElement) {
-                    const bg = getComputedStyle(surface).backgroundColor;
-                    const background = rgb(bg);
-                    if (background[3] === 0) continue;
-                    if (background.length !== 3 || rgb(fg).length !== 3) {
-                        throw new Error(`Expected solid viewer colors, got ${fg} on ${bg}`);
-                    }
-                    const levels = [luminance(rgb(fg)), luminance(background)];
-                    return {fg, bg, ratio: (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05)};
-                }
-                throw new Error("Viewer has no opaque background");
-            }""",
-            {"foreground": foreground, "againstParent": against_parent},
-        )
+        contrast = _rendered_contrast(element, foreground, against_parent)
         measurements[label] = {**contrast, "minimum": minimum}
 
     previous = viewer.get_by_role("button", name="Previous photo")
@@ -2226,6 +2230,23 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
     assert all("view=EXPLORE" in url for url in reads)
     if not graph.is_visible():
         page.locator(".explore-compact-tabs label", has_text="Canvas").click()
+    if not narrow:
+        for theme in ("light", "dark"):
+            switch = page.get_by_role("button", name=f"Switch to {theme} mode")
+            if switch.count():
+                switch.click()
+            expect(page.locator("html")).to_have_attribute("data-mantine-color-scheme", theme)
+            for button in ("Clusters", "Weaker links in view"):
+                control = page.get_by_role("button", name=button, exact=True)
+                expect(control).to_be_visible()
+                expect(control).to_have_attribute("aria-pressed", "true")
+                assert _rendered_contrast(control.locator(".mantine-Button-label"))["ratio"] >= 4.5
+            summary = page.get_by_text("Applied · Co-observed · Minimum 2", exact=True)
+            expect(summary).to_be_visible()
+            assert _rendered_contrast(summary)["ratio"] >= 4.5
+            stroke = graph.locator(".explore-edge[data-weak=false] line:not(.explore-edge-hit)").first
+            expect(stroke.locator("..")).to_be_visible()
+            assert _rendered_contrast(stroke, "stroke")["ratio"] >= 3
     original = graph.get_attribute("viewBox")
     page.get_by_role("button", name="Zoom in", exact=True).click()
     expect(graph).not_to_have_attribute("viewBox", original)
