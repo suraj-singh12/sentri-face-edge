@@ -6,6 +6,8 @@ import hashlib
 import json
 import sqlite3
 
+from pathlib import Path
+
 from dataclasses import (
     asdict,
     dataclass,
@@ -944,6 +946,159 @@ def _world_rank_people(
     return sorted(rows, key=key)
 
 
+def _world_representative_portraits(
+    conn: sqlite3.Connection,
+    person_ids: tuple[str, ...] | list[str],
+    canonical_map: dict[str, str],
+) -> dict[str, dict[str, object]]:
+    """Resolve bounded representative media for already selected canonical people.
+
+    Ownership is evaluated in set-based queries for the returned page only. Explicit
+    representative choice, crop precedence, source precedence and ordering mirror the
+    People profile contract; retired Reference Only material is not authoritative.
+    """
+    canonical_ids = tuple(dict.fromkeys(str(item) for item in person_ids))
+    if not canonical_ids:
+        return {}
+    raw_ids = sorted({
+        raw for raw, canonical in canonical_map.items() if canonical in canonical_ids
+    })
+    if not raw_ids:
+        return {person_id: {"availability": "NO_PORTRAIT", "media_reference": None} for person_id in canonical_ids}
+    marks = ",".join("?" for _ in raw_ids)
+    latest_owner = """COALESCE((
+        SELECT ic.to_person_id FROM identity_corrections ic
+        WHERE ic.embedding_id = e.embedding_id AND ic.correction_type = 'FACE_OWNERSHIP'
+        ORDER BY ic.created_at DESC, ic.correction_id DESC LIMIT 1
+    ), e.person_id)"""
+    rows = conn.execute(
+        f"""SELECT e.embedding_id, e.person_id, e.source_image, e.crop_path, e.created_at,
+                   {latest_owner} AS current_owner
+            FROM embeddings e
+            WHERE e.deleted_at IS NULL AND {latest_owner} IN ({marks})
+            ORDER BY e.created_at ASC, e.embedding_id ASC""",
+        raw_ids,
+    ).fetchall()
+    assignment_rows = conn.execute(
+        f"""SELECT a.assignment_id, a.embedding_id, a.original_person_id,
+                   e.source_image, e.crop_path, e.created_at
+            FROM observation_face_assignments a
+            JOIN observations o ON o.observation_id = a.observation_id
+            JOIN embeddings e ON e.embedding_id = a.embedding_id
+            WHERE o.status = 'FINALIZED' AND e.deleted_at IS NULL
+              AND (
+                a.original_person_id IN ({marks})
+                OR a.embedding_id IN (
+                    SELECT ic.embedding_id FROM identity_corrections ic
+                    WHERE ic.correction_type = 'FACE_ASSIGNMENT'
+                      AND ic.face_assignment_id IS NOT NULL
+                      AND ic.to_person_id IN ({marks})
+                )
+              )
+            ORDER BY e.created_at ASC, a.assignment_id ASC""",
+        [*raw_ids, *raw_ids],
+    ).fetchall()
+    assignment_latest: dict[str, str] = {}
+    assignment_ids = sorted({str(row["assignment_id"]) for row in assignment_rows})
+    if assignment_ids:
+        assignment_marks = ",".join("?" for _ in assignment_ids)
+        correction_rows = conn.execute(
+            f"""SELECT face_assignment_id, to_person_id
+                FROM identity_corrections
+                WHERE correction_type = 'FACE_ASSIGNMENT'
+                  AND face_assignment_id IN ({assignment_marks})
+                ORDER BY created_at DESC, correction_id DESC""",
+            assignment_ids,
+        ).fetchall()
+        for correction in correction_rows:
+            assignment_latest.setdefault(
+                str(correction["face_assignment_id"]), str(correction["to_person_id"]),
+            )
+    assignment_rows = [dict(row) for row in assignment_rows]
+    for row in assignment_rows:
+        row["current_owner"] = assignment_latest.get(
+            str(row["assignment_id"]), str(row["original_person_id"]),
+        )
+    embedding_ids = sorted({str(row["embedding_id"]) for row in rows} | {str(row["embedding_id"]) for row in assignment_rows})
+    reference_state = {}
+    if embedding_ids:
+        embedding_marks = ",".join("?" for _ in embedding_ids)
+        reference_rows = conn.execute(
+            f"""SELECT h.embedding_id, COALESCE((
+                    SELECT v.active FROM recognition_reference_revisions v
+                    WHERE v.enrollment_id = h.enrollment_id
+                    ORDER BY v.created_at DESC, v.rowid DESC LIMIT 1
+                ), 1) AS active
+                FROM biometric_enrollment_history h
+                WHERE h.embedding_id IN ({embedding_marks})""",
+            embedding_ids,
+        ).fetchall()
+        for row in reference_rows:
+            state = reference_state.setdefault(str(row["embedding_id"]), {"count": 0, "active": False})
+            state["count"] += 1
+            state["active"] = state["active"] or bool(row["active"])
+    candidates: dict[str, list[dict[str, object]]] = {person_id: [] for person_id in canonical_ids}
+    seen: dict[str, set[str]] = {person_id: set() for person_id in canonical_ids}
+    def add(row, owner, assignment_backed=False):
+        canonical = canonical_map.get(str(owner))
+        if canonical not in candidates:
+            return
+        embedding_id = str(row["embedding_id"])
+        reference = reference_state.get(embedding_id, {"count": 0, "active": False})
+        if reference["count"] and not reference["active"] and not assignment_backed:
+            return
+        if embedding_id in seen[canonical]:
+            return
+        seen[canonical].add(embedding_id)
+        candidates[canonical].append({
+            "embedding_id": embedding_id,
+            "crop_path": row["crop_path"],
+            "source_image": row["source_image"],
+            "created_at": row["created_at"],
+        })
+    for row in rows:
+        add(row, row["current_owner"])
+    for row in assignment_rows:
+        add(row, row["current_owner"], assignment_backed=True)
+    result = {}
+    for person_id in canonical_ids:
+        ordered = sorted(candidates[person_id], key=lambda item: (str(item.get("created_at") or ""), str(item["embedding_id"])))
+        result[person_id] = {"availability": "NO_PORTRAIT", "media_reference": None, "embedding_id": None, "candidates": ordered}
+    return result
+
+
+def _world_apply_portraits(
+    people: tuple[WorldPerson, ...],
+    portraits: dict[str, dict[str, object]],
+) -> tuple[WorldPerson, ...]:
+    enriched = []
+    for person in people:
+        record = portraits.get(person.canonical_person_id, {"availability": "NO_PORTRAIT", "candidates": []})
+        candidates = list(record.get("candidates", []))
+        # The explicit preference is stored in person metadata and is not part of the
+        # public display contract; remove it after applying the choice.
+        chosen = None
+        explicit = person.display.get("representative_embedding_id")
+        if explicit:
+            chosen = next((item for item in candidates if item["embedding_id"] == explicit), None)
+        if chosen is None:
+            chosen = next((item for item in candidates if item.get("crop_path")), None)
+        if chosen is None:
+            chosen = next((item for item in candidates if item.get("source_image")), None)
+        path = (chosen or {}).get("crop_path") or (chosen or {}).get("source_image")
+        available = bool(path and person.lifecycle_state != "DELETED" and Path(str(path)).is_file())
+        portrait = {
+            "availability": "AVAILABLE" if available else ("UNAVAILABLE" if path else "NO_PORTRAIT"),
+            "media_reference": str(path) if available else None,
+            "embedding_id": chosen.get("embedding_id") if chosen and available else None,
+            "representation": "CROP" if chosen and chosen.get("crop_path") == path else ("SOURCE" if chosen else None),
+        }
+        display = {**person.display, "portrait": portrait}
+        display.pop("representative_embedding_id", None)
+        enriched.append(replace(person, display=display))
+    return tuple(enriched)
+
+
 def _world_person(
     person_id: str,
     row: sqlite3.Row,
@@ -1006,7 +1161,7 @@ def _world_person(
         lifecycle_state=str(row["lifecycle_status"]),
         identity_state=str(row["identity_status"]),
         biometric_state=str(row["biometric_status"]),
-        display={"country": metadata.get("country"), "rank": metadata.get("rank")},
+        display={"country": metadata.get("country"), "rank": metadata.get("rank"), "representative_embedding_id": metadata.get("representative_embedding_id")},
         intelligence_summary={
             "relationship_count": relationships,
             "relationship_evidence_count": evidence_records,

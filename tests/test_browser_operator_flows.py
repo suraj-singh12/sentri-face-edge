@@ -2326,6 +2326,46 @@ def test_world_explore_paging_keeps_keyboard_focus(app):
             expect(expected).to_be_focused()
 
 
+def test_world_portraits_and_later_page_ancillary_navigation(app):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    portrait_person = store.create_person("AAA Portrait")
+    missing_person = store.create_person("MMM Missing")
+    other = store.create_person("ZZZ Other")
+    image = _image(app.tmp / "world-portrait.jpg", 91)
+    store.add_embedding(portrait_person.person_id, (1.0, *([0.0] * 511)), 0.9, source_image=str(image))
+    store.add_embedding(missing_person.person_id, (0.9, *([0.0] * 511)), 0.9, source_image=str(app.tmp / "missing-world-portrait.jpg"))
+    observe(store, "portrait-meeting", [portrait_person, missing_person, other])
+    page = app.page()
+    _sign_up(page)
+    page.route("**/api/world-graph?*", lambda route: route.continue_(url=route.request.url
+               .replace("people_limit=25", "people_limit=1")))
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+
+    row = page.locator(".world-person-row", has_text="AAA Portrait")
+    expect(row).to_be_visible()
+    portrait = row.locator("img")
+    expect(portrait).to_be_visible()
+    expect(portrait).to_have_attribute("src", re.compile(r"/media\?path=.*world-portrait\.jpg"))
+    _shot(page, "world-portrait-connections")
+
+    page.get_by_role("button", name="Next authoritative page", exact=True).click()
+    missing_row = page.locator(".world-person-row", has_text="MMM Missing")
+    expect(missing_row).to_be_visible()
+    expect(missing_row.locator("img")).to_have_count(0)
+    expect(missing_row).to_contain_text("MM")
+
+    page.get_by_role("button", name="Next authoritative page", exact=True).click()
+    expect(page.get_by_text("1 clusters in scope")).to_be_visible()
+    expect(page.get_by_text("Not loaded on this People page", exact=False)).to_be_visible()
+    expect(page.get_by_text("No evidence-connected clusters")).to_have_count(0)
+    _shot(page, "world-ancillary-not-requested")
+    page.get_by_role("button", name="Open clusters", exact=True).click()
+    expect(page.locator(".world-cluster-row").first).to_be_visible()
+
+
 def test_connections_paging_keeps_keyboard_focus(app):
     from tests.test_world_intelligence import observe
 

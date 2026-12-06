@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ActionIcon,
   Alert,
+  Avatar,
   Badge,
   Box,
   Button,
@@ -39,7 +40,7 @@ import {
   IconWorld,
 } from "@tabler/icons-react";
 
-import { formatEventDate } from "../utils.js";
+import { formatEventDate, mediaUrl } from "../utils.js";
 import { EMPTY_WORLD_FILTERS, worldPageFor, worldRetainedHierarchyIsCurrent } from "../utils/world.js";
 import { ClusterDrilldownView } from "./ClusterDrilldownView.jsx";
 import { WorldPersonDrilldownView } from "./WorldPersonDrilldownView.jsx";
@@ -246,7 +247,7 @@ export function WorldView({
           {page && state.pageNumber > 1 && !page.returned_count ? (
             <WorldPageEmpty total={page.total_count} collection={state.collection} onFirstPage={onFirstPage} disabled={state.loading} />
           ) : (
-            <WorldCollection data={data} collection={state.collection} onInspect={inspectScopeRow} onOpenCluster={cluster => {
+            <WorldCollection data={data} collection={state.collection} onInspect={inspectScopeRow} onCollection={onCollection} onOpenCluster={cluster => {
               close();
               setSelected({ type: "cluster", value: cluster });
               onOpenCluster(cluster);
@@ -426,14 +427,14 @@ function WorldTotals({ data }) {
   );
 }
 
-function WorldCollection({ data, collection, onInspect, onOpenCluster, selected }) {
-  if (collection === "PEOPLE") return <WorldOverview data={data} onInspect={onInspect} onOpenCluster={onOpenCluster} selected={selected} />;
+function WorldCollection({ data, collection, onInspect, onOpenCluster, onCollection, selected }) {
+  if (collection === "PEOPLE") return <WorldOverview data={data} onInspect={onInspect} onOpenCluster={onOpenCluster} onCollection={onCollection} selected={selected} />;
   if (collection === "CLUSTERS") return <ClusterGrid clusters={data.clusters} onOpenCluster={onOpenCluster} selected={selected} />;
   if (collection === "RELATIONSHIPS") return <RelationshipList relationships={data.relationships} onInspect={onInspect} selected={selected} />;
   return <PatternList patterns={data.patterns} onInspect={onInspect} selected={selected} />;
 }
 
-function WorldOverview({ data, onInspect, onOpenCluster, selected }) {
+function WorldOverview({ data, onInspect, onOpenCluster, onCollection, selected }) {
   return (
     <Box className="world-overview-grid">
       <WorldSection title="Ranked people" subtitle="People in this scope, ranked by evidence" count={data.pagination.PEOPLE?.total_count}>
@@ -441,10 +442,10 @@ function WorldOverview({ data, onInspect, onOpenCluster, selected }) {
       </WorldSection>
       <Stack gap="sm" className="world-overview-secondary">
         <WorldSection title="Evidence-connected clusters" subtitle="Revision-bound summaries, not affiliations" count={data.pagination.CLUSTERS?.total_count}>
-          <ClusterGrid clusters={data.clusters} onOpenCluster={onOpenCluster} selected={selected} compact />
+          <ClusterGrid clusters={data.clusters} page={data.pagination.CLUSTERS} onOpenCluster={onOpenCluster} onOpenCollection={onCollection} selected={selected} compact />
         </WorldSection>
         <WorldSection title="Measured patterns" subtitle="Deterministic facts returned for this scope" count={data.pagination.PATTERNS?.total_count}>
-          <PatternList patterns={data.patterns} onInspect={onInspect} selected={selected} compact />
+          <PatternList patterns={data.patterns} page={data.pagination.PATTERNS} onInspect={onInspect} onOpenCollection={onCollection} selected={selected} compact />
         </WorldSection>
       </Stack>
     </Box>
@@ -464,11 +465,34 @@ function WorldSection({ title, subtitle, count, children }) {
   );
 }
 
+function WorldPersonAvatar({ person, size = 32 }) {
+  const portrait = person.display?.portrait;
+  return <Avatar
+    src={portrait?.availability === "AVAILABLE" && portrait.media_reference ? mediaUrl(portrait.media_reference) : null}
+    name={person.display_name}
+    color="initials"
+    size={size}
+    radius="xl"
+    data-portrait-state={portrait?.availability || "NO_PORTRAIT"}
+  />;
+}
+
+function ancillaryEmpty({ page, emptyTitle, emptyDetail, collectionLabel, collection, onOpenCollection }) {
+  if (page?.truncation_reason === "collection_not_requested" && page.total_count > 0) {
+    return <WorldEmpty
+      title={`${page.total_count} ${collectionLabel} in scope`}
+      detail="Not loaded on this People page. Open the collection to inspect them without changing graph scope."
+      action={<Button size="xs" variant="default" onClick={() => onOpenCollection?.(collection)}>Open {collectionLabel}</Button>}
+    />;
+  }
+  return <WorldEmpty title={emptyTitle} detail={emptyDetail} />;
+}
+
 function PeopleList({ people, onInspect, selected }) {
   if (!people.length) return <WorldEmpty title="No people in this scope" detail="No one in this scope has qualifying evidence yet." />;
   return <Stack gap={0}>{people.map((person) => (
     <button key={person.canonical_person_id} type="button" className="world-row world-person-row" data-selected={selected?.type === "person" && selected.value.canonical_person_id === person.canonical_person_id} onClick={() => onInspect({ type: "person", value: person })}>
-      <ThemeIcon size={32} radius="xl" color={person.lifecycle_state === "ACTIVE" ? "teal" : "gray"} variant="light"><IconUsers size={16} /></ThemeIcon>
+      <WorldPersonAvatar person={person} size={32} />
       <span className="world-row-main">
         <Text component="span" size="sm" fw={800}>{person.display_name}</Text>
         <Text component="span" size="10px" c="dimmed">{[person.display?.rank, person.display?.country, humanize(person.biometric_state)].filter(Boolean).join(" · ") || "No profile facets"}</Text>
@@ -487,8 +511,12 @@ function PeopleList({ people, onInspect, selected }) {
   ))}</Stack>;
 }
 
-function ClusterGrid({ clusters, onOpenCluster, selected, compact = false }) {
-  if (!clusters.length) return <WorldEmpty title="No evidence-connected clusters" detail="No group of people is connected by enough evidence in this scope." />;
+function ClusterGrid({ clusters, page = null, onOpenCluster, onOpenCollection = null, selected, compact = false }) {
+  if (!clusters.length) return ancillaryEmpty({
+    page, collection: "CLUSTERS", collectionLabel: "clusters", onOpenCollection,
+    emptyTitle: "No evidence-connected clusters",
+    emptyDetail: "No group of people is connected by enough evidence in this scope.",
+  });
   return <SimpleGrid cols={compact ? 1 : { base: 1, md: 2 }} spacing={0}>{clusters.map((cluster) => (
     <button key={cluster.cluster_id} type="button" className="world-row world-cluster-row" onClick={() => onOpenCluster(cluster)}>
       <span className="world-row-main">
@@ -516,8 +544,12 @@ function RelationshipList({ relationships, onInspect, selected }) {
   ))}</Stack>;
 }
 
-function PatternList({ patterns, onInspect, selected, compact = false }) {
-  if (!patterns.length) return <WorldEmpty title="No measured patterns" detail="SentriFace did not return a supported pattern for this scope." />;
+function PatternList({ patterns, page = null, onInspect, onOpenCollection = null, selected, compact = false }) {
+  if (!patterns.length) return ancillaryEmpty({
+    page, collection: "PATTERNS", collectionLabel: "patterns", onOpenCollection,
+    emptyTitle: "No measured patterns",
+    emptyDetail: "SentriFace did not return a supported pattern for this scope.",
+  });
   return <Stack gap={compact ? 0 : "xs"}>{patterns.map((pattern) => (
     <button key={pattern.pattern_id} type="button" className="world-row world-pattern-row" data-selected={selected?.type === "pattern" && selected.value.pattern_id === pattern.pattern_id} onClick={() => onInspect({ type: "pattern", value: pattern })}>
       <ThemeIcon size={30} variant="light" color="yellow"><IconInfoCircle size={16} /></ThemeIcon>
@@ -602,8 +634,8 @@ function WorldPageEmpty({ total, collection, onFirstPage, disabled }) {
   );
 }
 
-function WorldEmpty({ title, detail }) {
-  return <Stack align="center" gap={2} p="xl" ta="center"><Text size="sm" fw={700}>{title}</Text><Text size="xs" c="dimmed">{detail}</Text></Stack>;
+function WorldEmpty({ title, detail, action = null }) {
+  return <Stack align="center" gap={6} p="xl" ta="center"><Text size="sm" fw={700}>{title}</Text><Text size="xs" c="dimmed">{detail}</Text>{action}</Stack>;
 }
 
 function facetOptions(values) {

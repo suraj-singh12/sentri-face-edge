@@ -753,6 +753,16 @@ function requireWorldPerson(person) {
     || !Array.isArray(person.explanation.factual_factors)
     || !Array.isArray(person.explanation.limitations)
   ) throw new Error("Invalid World person contract");
+  const portrait = person.display.portrait;
+  if (portrait !== undefined && (
+    !portrait || typeof portrait !== "object" || Array.isArray(portrait)
+    || !["AVAILABLE", "UNAVAILABLE", "NO_PORTRAIT"].includes(portrait.availability)
+    || (portrait.media_reference !== null && typeof portrait.media_reference !== "string")
+    || (portrait.embedding_id !== null && typeof portrait.embedding_id !== "string")
+    || (portrait.representation !== null && !["CROP", "SOURCE"].includes(portrait.representation))
+    || (portrait.availability === "AVAILABLE" && !portrait.media_reference)
+    || (portrait.availability !== "AVAILABLE" && portrait.media_reference !== null)
+  )) throw new Error("Invalid World person portrait contract");
   if (person.analytics_state === "LOADED" && (
     !Number.isFinite(Number(person.activity_summary.finalized_event_count))
     || !Number.isFinite(Number(person.intelligence_summary.relationship_count))

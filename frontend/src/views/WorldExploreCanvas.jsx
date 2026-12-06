@@ -3,6 +3,7 @@ import { ActionIcon, Box, Group, Text, Tooltip } from "@mantine/core";
 import { IconFocusCentered, IconZoomIn, IconZoomOut } from "@tabler/icons-react";
 import { graphNodeNavigation } from "../utils/personGraph.js";
 import { fitGraphCamera, layoutPersonGraph } from "../utils/personGraphLayout.js";
+import { mediaUrl } from "../utils.js";
 
 export function WorldExploreCanvas({ graph, selected, onSelect, weaker, emptyLabel }) {
   const canvasRef = useRef(null);
@@ -75,7 +76,10 @@ export function WorldExploreCanvas({ graph, selected, onSelect, weaker, emptyLab
         const position = layout.positions[person.person_id];
         const navigation = graphNodeNavigation(person);
         const choose = () => { if (navigation.allowed) onSelect({ type: "person", value: person }); };
-        return <g key={person.person_id} transform={`translate(${position.x},${position.y})`} role="button" tabIndex={navigation.allowed ? 0 : -1} aria-disabled={!navigation.allowed} aria-label={navigation.allowed ? `Inspect ${person.display_name}` : `${person.display_name} · ${person.lifecycle_state} · inspection restricted`} onClick={choose} onKeyDown={(event) => { if (["Enter", " "].includes(event.key)) { event.preventDefault(); choose(); } }} className="explore-node" data-selected={selected?.value?.canonical_person_id === person.person_id}><circle r={32} /><text textAnchor="middle" dy="5">{person.display_name.trim().split(/\s+/u).slice(0, 2).map(part => part[0]).join("").toUpperCase()}</text><text className="explore-node-label" textAnchor="middle" dy="54">{person.display_name.length > 23 ? `${person.display_name.slice(0, 22)}…` : person.display_name}</text><title>{person.display_name} · {person.lifecycle_state}</title></g>;
+        const portrait = person.display?.portrait;
+        const image = portrait?.availability === "AVAILABLE" && portrait.media_reference ? mediaUrl(portrait.media_reference) : null;
+        const clipId = `world-node-${person.person_id.replace(/[^a-zA-Z0-9_-]/gu, "_")}`;
+        return <g key={person.person_id} transform={`translate(${position.x},${position.y})`} role="button" tabIndex={navigation.allowed ? 0 : -1} aria-disabled={!navigation.allowed} aria-label={navigation.allowed ? `Inspect ${person.display_name}` : `${person.display_name} · ${person.lifecycle_state} · inspection restricted`} onClick={choose} onKeyDown={(event) => { if (["Enter", " "].includes(event.key)) { event.preventDefault(); choose(); } }} className="explore-node" data-selected={selected?.value?.canonical_person_id === person.person_id}><circle r={32} /><text textAnchor="middle" dy="5">{person.display_name.trim().split(/\s+/u).slice(0, 2).map(part => part[0]).join("").toUpperCase()}</text>{image && <><clipPath id={clipId}><circle r={30} /></clipPath><image href={image} x={-30} y={-30} width={60} height={60} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} /></>}<text className="explore-node-label" textAnchor="middle" dy="54">{person.display_name.length > 23 ? `${person.display_name.slice(0, 22)}…` : person.display_name}</text><title>{person.display_name} · {person.lifecycle_state}</title></g>;
       })}
     </svg>}
   </Box>;

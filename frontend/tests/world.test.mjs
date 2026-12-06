@@ -624,6 +624,58 @@ test("FR-01 World rendering suppresses stale g6 Evidence under g7 and preserves 
   assert.match(currentMarkup, /data-world-level="EVIDENCE"/);
 });
 
+test("M6 portraits render through authorized media and later-page ancillary totals navigate by collection", async (t) => {
+  const { createServer } = await import("vite");
+  const React = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { MantineProvider } = await import("@mantine/core");
+  const server = await createServer({
+    root: fileURLToPath(new URL("../", import.meta.url)),
+    appType: "custom",
+    logLevel: "silent",
+    server: { middlewareMode: true },
+  });
+  t.after(() => server.close());
+  const { WorldView } = await server.ssrLoadModule("/src/views/WorldView.jsx");
+  const data = payload({
+    scope_totals: { people: 1, clusters: 1, relationships: 0, finalized_events: 0 },
+    pagination: {
+      ...payload().pagination,
+      CLUSTERS: unrequestedPage("CLUSTERS", 1),
+      PATTERNS: unrequestedPage("PATTERNS", 1),
+    },
+    people: [person({
+      display: {
+        rank: "Analyst", country: "India",
+        portrait: {
+          availability: "AVAILABLE",
+          media_reference: "/managed/portrait.jpg",
+          embedding_id: "embedding-a",
+          representation: "CROP",
+        },
+      },
+    })],
+  });
+  const markup = renderToStaticMarkup(React.createElement(
+    MantineProvider,
+    null,
+    React.createElement(WorldView, {
+      state: {
+        data, collection: "PEOPLE", filters: worldFilters(), ranking: "SALIENCE",
+        loading: false, error: null, pageNumber: 3,
+      },
+      onCollection: () => {},
+    }),
+  ));
+  assert.match(markup, /\/media\?path=%2Fmanaged%2Fportrait\.jpg/);
+  assert.match(markup, /1 clusters in scope/);
+  assert.match(markup, /1 patterns in scope/);
+  assert.doesNotMatch(markup, /No evidence-connected clusters/);
+  assert.doesNotMatch(markup, /No measured patterns/);
+  assert.match(markup, />Open clusters</);
+  assert.match(markup, />Open patterns</);
+});
+
 test("FR-02 WORLD_SCOPE rejects every required frozen envelope and nullable page property when absent", () => {
   for (const field of [
     "filter_semantics_version", "ranking_version", "clustering_version", "calculation_version",

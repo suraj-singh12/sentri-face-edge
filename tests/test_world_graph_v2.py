@@ -23,6 +23,49 @@ from sentriface.storage.sqlite_store import SQLiteIdentityStore
 
 
 class WorldGraphV2Test(unittest.TestCase):
+
+    def test_world_people_include_bounded_representative_portraits(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = self._store(Path(root))
+            visible = store.create_person("Visible Person").person_id
+            hidden = store.create_person("Hidden Person").person_id
+            media = Path(root) / "portrait.jpg"
+            media.write_bytes(b"not-a-real-image-but-registered")
+            crop = Path(root) / "crop.jpg"
+            crop.write_bytes(b"crop")
+            source_only = store.add_embedding(visible, (1.0, 0.0), 0.9, source_image=str(media))
+            cropped = store.add_embedding(visible, (0.8, 0.2), 0.9, source_image=str(media), crop_path=str(crop))
+            store.update_person_preferences(
+                visible, f"pref-{visible}", representative_embedding_id=source_only.embedding_id,
+            )
+
+            read = store.get_world_graph_v2_read()
+            people = {person.canonical_person_id: person for person in read.people}
+            portrait = people[visible].display["portrait"]
+            self.assertEqual(portrait["availability"], "AVAILABLE")
+            self.assertEqual(portrait["media_reference"], str(media))
+            self.assertEqual(portrait["representation"], "SOURCE")
+            self.assertEqual(portrait["embedding_id"], source_only.embedding_id)
+            self.assertEqual(people[hidden].display["portrait"]["availability"], "NO_PORTRAIT")
+
+            store.update_person_preferences(
+                visible, f"pref-crop-{visible}", representative_embedding_id=cropped.embedding_id,
+            )
+            read = store.get_world_graph_v2_read()
+            portrait = {person.canonical_person_id: person for person in read.people}[visible].display["portrait"]
+            self.assertEqual(portrait["media_reference"], str(crop))
+            self.assertEqual(portrait["representation"], "CROP")
+
+    def test_world_portrait_falls_back_when_registered_media_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = self._store(Path(root))
+            person_id = store.create_person("Missing Media").person_id
+            store.add_embedding(person_id, (1.0, 0.0), 0.9, source_image=str(Path(root) / "missing.jpg"))
+            read = store.get_world_graph_v2_read()
+            portrait = read.people[0].display["portrait"]
+            self.assertEqual(portrait["availability"], "UNAVAILABLE")
+            self.assertIsNone(portrait["media_reference"])
+
     def test_interrupted_world_read_releases_snapshot_and_preserves_revision(self):
         from scripts.benchmark_world_v2 import _seed
 

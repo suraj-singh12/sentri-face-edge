@@ -328,6 +328,8 @@ from sentriface.storage.sqlite_world import (
     _world_activity_bucket,
     _world_rank_people,
     _world_person,
+    _world_representative_portraits,
+    _world_apply_portraits,
     _world_clusters,
     _world_relationship_models,
     _world_relationship,
@@ -9240,13 +9242,13 @@ def _world_scope_read(
     if context.collection == WorldCollection.PEOPLE:
         page_ids = ordered_ids[people_offset:people_offset + context.limits.people]
         rank_positions = {person_id: index + 1 for index, person_id in enumerate(ordered_ids)}
-        people = tuple(
+        people = _world_apply_portraits(tuple(
             _world_person(
                 person_id, people_rows[person_id], aliases.get(person_id, ()),
                 activity.get(person_id, 0), degree.get(person_id, {}),
                 context, rank_position=rank_positions[person_id],
             ) for person_id in page_ids
-        )
+        ), _world_representative_portraits(conn, page_ids, canonical_map))
     if context.collection == WorldCollection.CLUSTERS or (
         context.collection == WorldCollection.PEOPLE and context.offset == 0
     ):
@@ -9606,13 +9608,13 @@ def _world_cluster_pages(conn, context, cluster, relationships, people_rows, ali
     if context.collection == WorldCollection.MEMBERS:
         ids = members[context.offset:context.offset + context.limits.people]
         degree = _world_degree(people_rows, member_relationships)
-        people = tuple(
+        people = _world_apply_portraits(tuple(
             _world_person(
                 person_id, people_rows[person_id], aliases.get(person_id, ()),
                 activity.get(person_id, 0), degree.get(person_id, {}), context,
                 selected_by_focus=True,
             ) for person_id in ids
-        )
+        ), _world_representative_portraits(conn, ids, canonical_map))
         cluster_out = replace(
             cluster, member_ids=ids,
             member_preview=tuple({
@@ -9686,11 +9688,11 @@ def _world_person_read(
     )
     activity = {canonical_id: event_total}
     degree = _world_degree({canonical_id: people_rows[canonical_id]}, relationships)
-    root = replace(_world_person(
+    root = replace(_world_apply_portraits((_world_person(
         canonical_id, people_rows[canonical_id], aliases.get(canonical_id, ()),
         activity.get(canonical_id, 0), degree.get(canonical_id, {}), context,
         selected_by_focus=True,
-    ), cluster_memberships=memberships)
+    ),), _world_representative_portraits(conn, (canonical_id,), canonical_map))[0], cluster_memberships=memberships)
     if explore:
         selected_ids = {item["relationship_id"] for item in selected_scope_relationships}
         all_ids = selected_ids.copy()
@@ -9727,11 +9729,17 @@ def _world_person_read(
             item["target_person_id"] if item["source_person_id"] == canonical_id
             else item["source_person_id"] for item in page_rows
         }
-        people += tuple(
+        neighbors = tuple(
             _world_person(
                 person_id, people_rows[person_id], aliases.get(person_id, ()), None,
                 None, context, selected_by_focus=True,
             ) for person_id in sorted(neighbor_ids) if person_id in people_rows
+        )
+        people += _world_apply_portraits(
+            neighbors,
+            _world_representative_portraits(
+                conn, tuple(person.canonical_person_id for person in neighbors), canonical_map,
+            ),
         )
     else:
         _, event_rows = _world_person_events(
