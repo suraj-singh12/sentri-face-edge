@@ -1,4 +1,5 @@
 import { SavedLocationFilter } from "../components/SavedLocationInput.jsx";
+import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActionIcon,
@@ -251,20 +252,11 @@ export function WorldView({
               onOpenCluster(cluster);
             }} selected={selected} />
           )}
-          {(state.pageNumber > 1 || page?.has_more) ? (
-            <Group justify="center" mt="sm">
-              {state.pageNumber > 1 && <Button variant="default" size="xs" onClick={onPreviousPage} disabled={state.loading}>Previous authoritative page</Button>}
-              <Button
-                variant="default"
-                size="xs"
-                rightSection={<IconArrowRight size={14} />}
-                onClick={onNextPage}
-                disabled={state.loading || !page.next_cursor}
-              >
-                Next authoritative page
-              </Button>
-            </Group>
-          ) : null}
+          <Box mt="sm">
+            <WorldPagerControls size="xs" justify="center" hideWhenEmpty hasPrevious={state.pageNumber > 1} hasNext={Boolean(page?.next_cursor)}
+              loading={state.loading} onPage={(previous) => previous ? onPreviousPage() : onNextPage()}
+              previousLabel="Previous authoritative page" nextLabel="Next authoritative page" />
+          </Box>
         </Box>
         <Paper withBorder radius="md" className="world-inspector">
           <WorldInspector item={selected} onOpenPerson={onOpenPerson} onProof={openExtra} />

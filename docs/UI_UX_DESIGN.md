@@ -9,7 +9,7 @@
 
 Explore opens with Clusters. Its canvas shows the first ranked eligible cluster, with independently bounded member and relationship pages. Discovery selection and the Inspector begin empty. The rail distinguishes the applied evidence criteria from pending edits. The graph's weaker-link switch affects visibility. The Inspector shows authoritative counts, historical states and the evidence behind the selected item.
 
-Explore keeps keyboard focus on the active discovery, member or relationship paging control while its request runs. At either end of the collection, focus moves to the available direction in the same pager.
+Explore keeps keyboard focus on the active discovery, member or relationship paging control while its request runs. Connections and relationship proof use the same focus retention. At either end of a collection, focus moves to the available direction in the same pager.
 
 Explore and Connections retain independent scope. Both use a proof drawer with breadcrumb navigation, scrollable detail and a dedicated supporting-media route. Narrow windows use a dialog. A typed co-observation or finalized Sighting Note can lead to the saved Event. Back returns to the originating World workspace.
 

@@ -2326,6 +2326,61 @@ def test_world_explore_paging_keeps_keyboard_focus(app):
             expect(expected).to_be_focused()
 
 
+def test_connections_paging_keeps_keyboard_focus(app):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    people = [store.create_person(name) for name in ("First", "Second", "Third")]
+    observe(store, "meeting", people)
+    page = app.page()
+    _sign_up(page)
+    page.route("**/api/world-graph?*", lambda route: route.continue_(url=route.request.url
+               .replace("people_limit=25", "people_limit=1")))
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    forward = page.get_by_role("button", name="Next authoritative page", exact=True)
+    back = page.get_by_role("button", name="Previous authoritative page", exact=True)
+    expect(forward).to_be_visible()
+    forward.focus()
+    for expected in (forward, back):
+        with page.expect_response(lambda response: "level=WORLD_SCOPE&" in response.url):
+            page.keyboard.press("Enter")
+        expect(expected).to_be_focused()
+    for expected in (back, forward):
+        with page.expect_response(lambda response: "level=WORLD_SCOPE&" in response.url):
+            page.keyboard.press("Enter")
+        expect(expected).to_be_focused()
+
+
+def test_relationship_proof_paging_keeps_keyboard_focus(app):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    people = [store.create_person(name) for name in ("Proof One", "Proof Two")]
+    for index in range(3):
+        observe(store, f"proof-{index}", people)
+    page = app.page()
+    _sign_up(page)
+    page.route("**/api/world-graph?*", lambda route: route.continue_(url=route.request.url
+               .replace("evidence_limit=25", "evidence_limit=1")))
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.locator(".mantine-SegmentedControl-label", has_text="Relationships").click()
+    page.locator(".world-relationship-row").first.click()
+    forward = page.get_by_role("button", name="Next proof page", exact=True)
+    back = page.get_by_role("button", name="Previous proof page", exact=True)
+    expect(forward).to_be_visible()
+    forward.focus()
+    for expected in (forward, back):
+        with page.expect_response(lambda response: "level=EVIDENCE&" in response.url):
+            page.keyboard.press("Enter")
+        expect(expected).to_be_focused()
+    for expected in (back, forward):
+        with page.expect_response(lambda response: "level=EVIDENCE&" in response.url):
+            page.keyboard.press("Enter")
+        expect(expected).to_be_focused()
+
+
 def test_connections_saved_location_search_can_page_with_keyboard(app):
     from tests.test_world_intelligence import observe
 

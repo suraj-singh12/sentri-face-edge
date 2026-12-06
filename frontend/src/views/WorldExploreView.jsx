@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Avatar, Badge, Box, Button, Checkbox, Group, Loader, NumberInput, Paper, Popover, SegmentedControl, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
 import { IconChevronDown } from "@tabler/icons-react";
+import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
 import { WorldProfileEntry } from "../components/WorldProfileEntry.jsx";
 import { useWorldExplore } from "../hooks/useWorldExplore.js";
 import { formatEventDate } from "../utils.js";
@@ -101,7 +102,7 @@ export function WorldExploreView(props) {
         {!local && !clusters && <Text size="xs" c="dimmed" className="explore-discovery-context">Latest observed UTC day: {data?.discovery_context?.latest_observed_day || (discovery.loading ? "Loading…" : "No observations")}</Text>}
         <Box className="explore-records">{items.map((item) => <Button key={item.cluster_id || item.canonical_person_id} variant="subtle" size="xs" className="explore-record" aria-pressed={Boolean(selected && (item.cluster_id ? item.cluster_id === selected.value?.cluster_id : item.canonical_person_id === selected.value?.canonical_person_id))} onClick={() => choose(item)}><span>{item.display_name || `Cluster ${item.ranking?.rank_position || ""} · ${item.member_count} people`}</span><Badge size="xs" variant="light">{item.count ?? item.member_count}</Badge></Button>)}{!items.length && !scope.loading && !discovery.loading && <Text size="xs" c="dimmed">No results in this authoritative collection.</Text>}</Box>
         <Group justify="space-between"><Text size="xs" c="dimmed">{page ? `Page ${pageNumber} · ${page.returned_count} of ${page.total_count}` : ""}</Text>
-          <ExplorePageControls hasPrevious={pageNumber > 1} hasNext={Boolean(page?.next_cursor)}
+          <WorldPagerControls hasPrevious={pageNumber > 1} hasNext={Boolean(page?.next_cursor)}
             loading={discovery.loading || scope.loading} onPage={run(turnPage)} />
         </Group>
     <Box className="explore-toolbar"><Text size="sm" fw={600}>Evidence shown</Text>{dirty && <Text role="status" size="xs">Unapplied changes</Text>}<Text size="xs" c="dimmed">Applied · {(scope.filters.evidence_type || []).map(id => TYPES.find(([type]) => type === id)?.[1] || id).join(", ")} · Minimum {scope.filters.min_relationship_strength}</Text><Group gap="xs" mt={6}>
@@ -114,7 +115,7 @@ export function WorldExploreView(props) {
       </Paper>
       <Paper withBorder radius="md" className="explore-graph-panel"><Group justify="space-between" p="xs"><Text size="sm" fw={600}>{graph.cluster ? "Cluster " + (graph.cluster.ranking?.rank_position || "") : "Canvas"}</Text><Button size="compact-xs" variant="subtle" onClick={model.resetCanvas}>Reset canvas</Button></Group><WorldExploreCanvas graph={graph} selected={selected} onSelect={inspect} weaker={weaker} emptyLabel={scope.loading || model.loading ? "Loading graph…" : scope.data?.scope_totals?.clusters === 0 ? "No qualifying relationships in this scope." : undefined} /><Group p="xs" gap="xs">{graph.cluster && <Button variant="subtle" size="compact-xs" onClick={() => inspect({ type: "cluster", value: graph.cluster })}>{graph.cluster.member_count} cluster members</Button>}
         {["MEMBERS", "RELATIONSHIPS"].map(name => (
-          <ExplorePageControls key={name} name={name.toLowerCase()} loading={model.loading}
+          <WorldPagerControls key={name} name={name.toLowerCase()} hideWhenEmpty loading={model.loading}
             hasPrevious={graph.cursors?.[name]?.length > 1} hasNext={Boolean(graph.pages?.[name]?.has_more)}
             onPage={run(previous => model.nextGraphPage(name, previous))} />
         ))}
@@ -127,29 +128,6 @@ export function WorldExploreView(props) {
       onValidateRevision={controller.actions.validateWorldRevision} onPrepareReturn={controller.actions.prepareWorldReturn} {...proofProps} />
     </div>
   </Box>;
-}
-
-function ExplorePageControls({ name, hasPrevious, hasNext, loading, onPage }) {
-  const previous = useRef(null);
-  const next = useRef(null);
-  useLayoutEffect(() => {
-    if (loading) return;
-    if (!hasPrevious && hasNext && document.activeElement === previous.current) next.current?.focus();
-    if (!hasNext && hasPrevious && document.activeElement === next.current) previous.current?.focus();
-  }, [hasPrevious, hasNext, loading]);
-
-  if (name && !hasPrevious && !hasNext) return null;
-  const button = (ref, label, available, backwards) => (
-    <Button ref={ref} size="compact-xs" variant="default" tabIndex={available ? 0 : -1}
-      aria-disabled={loading || !available} data-disabled={loading || !available || undefined}
-      onClick={() => { if (!loading && available) onPage(backwards); }}>
-      {name ? `${label} ${name} page` : label}
-    </Button>
-  );
-  return <Group gap={4}>
-    {button(previous, "Previous", hasPrevious, true)}
-    {button(next, "Next", hasNext, false)}
-  </Group>;
 }
 
 export function ExploreEvidenceControl({ value, onChange }) {
