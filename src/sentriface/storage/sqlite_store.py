@@ -9097,6 +9097,9 @@ def _world_graph_v2_read_snapshot(
         return ((dt.toordinal() * 86400 + dt.hour * 3600 + dt.minute * 60 + dt.second)
                 * 1000000 + dt.microsecond)
     conn.create_function("world_time", 1, time_key, deterministic=True)
+    location_text = lru_cache(maxsize=4096)(_world_location_text)
+    conn.create_function("world_location_text", 1, location_text, deterministic=True)
+    conn.create_function("world_location_key", 1, lambda value: location_text(value).casefold(), deterministic=True)
     # NULL instants fail date predicates and sort after known instants in DESC
     # pages. Extrema ignore unknowns while retaining raw source strings.
     conn.create_function("world_occurrence", 1, lambda value: value if instant(value) is not None else None, deterministic=True)
@@ -9331,8 +9334,6 @@ def _world_discoveries_read(
                   if _world_activity_bucket(activity.get(pid, 0)) in context.filters.activity}
     _world_register_effective_person_function(conn, canonical_map)
     conn.create_function("world_discovery_eligible", 1, lambda pid: int(pid in people), deterministic=True)
-    conn.create_function("world_location_text", 1, _world_location_text, deterministic=True)
-    conn.create_function("world_location_key", 1, lambda value: _world_location_text(value).casefold(), deterministic=True)
     filters = context.filters
     end = _world_datetime(context.as_of, "as_of")
     period = None if context.collection == WorldCollection.MOST_RECENTLY_SEEN else (
@@ -9517,8 +9518,8 @@ def _world_location_facet_statistics(
     scope_sql, params = _world_scope_sql(filters, evidence=False)
     rows = conn.execute(
         f"""WITH scoped_events AS (
-                SELECT LOWER(TRIM(COALESCE(o.location, ''))) AS location_key,
-                       TRIM(COALESCE(o.location, '')) AS display_location
+                SELECT world_location_key(o.location) AS location_key,
+                       world_location_text(o.location) AS display_location
                 FROM effective_observations o
                 WHERE {scope_sql}
                   AND EXISTS (

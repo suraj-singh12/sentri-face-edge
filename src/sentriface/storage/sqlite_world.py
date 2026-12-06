@@ -295,8 +295,6 @@ def _world_location_suggestions_read(
     rows = []
     total = 0
     if len(query_text) >= 3:
-        conn.create_function("world_location_text", 1, _world_location_text, deterministic=True)
-        conn.create_function("world_location_key", 1, lambda value: _world_location_text(value).casefold(), deterministic=True)
         rows = conn.execute(
             """WITH locations AS (
                 SELECT world_location_key(location) AS key,
@@ -564,8 +562,8 @@ def _world_scope_sql(filters: WorldReadFilter, *, evidence: bool) -> tuple[str, 
         clauses.append(f"world_time({occurrence}) <= world_time(?)")
         params.append(filters.date_to)
     if filters.locations:
-        clauses.append("LOWER(TRIM(COALESCE(o.location, ''))) IN (%s)" % ",".join("?" for _ in filters.locations))
-        params.extend(item.casefold() for item in filters.locations)
+        clauses.append("world_location_key(o.location) IN (%s)" % ",".join("?" for _ in filters.locations))
+        params.extend(_world_location_text(item).casefold() for item in filters.locations)
     if filters.missing_location == "EXCLUDE":
         clauses.append("TRIM(COALESCE(o.location, '')) <> ''")
     elif filters.missing_location == "ONLY":
@@ -781,7 +779,7 @@ def _world_full_scope_event_statistics(
         )
     location_counts: dict[str, dict[str, object]] = {}
     for stored_location, event_count in payload.get("locations", {}).items():
-        raw_location = str(stored_location or "").strip()
+        raw_location = _world_location_text(stored_location)
         location_key = raw_location.casefold()
         item = location_counts.setdefault(
             location_key,
@@ -1886,8 +1884,8 @@ def _world_evidence_page(
         params.append(filters.date_to)
     if filters.locations:
         clauses.append("e.evidence_type = 'CO_OBSERVED'")
-        clauses.append("LOWER(TRIM(COALESCE(encounter_location, ''))) IN (%s)" % ",".join("?" for _ in filters.locations))
-        params.extend(item.casefold() for item in filters.locations)
+        clauses.append("world_location_key(encounter_location) IN (%s)" % ",".join("?" for _ in filters.locations))
+        params.extend(_world_location_text(item).casefold() for item in filters.locations)
     if filters.missing_location == "EXCLUDE":
         clauses.append("e.evidence_type = 'CO_OBSERVED' AND TRIM(COALESCE(encounter_location, '')) <> ''")
     elif filters.missing_location == "ONLY":
@@ -2102,10 +2100,10 @@ def _world_location_facets_effective(
                 SELECT DISTINCT observation_id FROM effective
                 WHERE person_id IN ({placeholders})
             )
-            SELECT CASE WHEN TRIM(COALESCE(o.location, '')) = '' THEN 'MISSING'
-                         ELSE TRIM(o.location) END AS value, COUNT(*) AS count
+            SELECT COALESCE(NULLIF(MIN(world_location_text(o.location)), ''), 'MISSING') AS value,
+                   COUNT(*) AS count
             FROM eligible_events e JOIN effective_observations o USING(observation_id)
-            GROUP BY LOWER(TRIM(COALESCE(o.location, '')))
+            GROUP BY world_location_key(o.location)
             ORDER BY count DESC, value LIMIT 100""",
         [*params, *sorted(eligible_person_ids)],
     ).fetchall()
