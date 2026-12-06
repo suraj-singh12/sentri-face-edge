@@ -99,6 +99,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
     const generation = ++navigationGeneration.current;
     const previous = returnTrail.at(-1);
     if (!previous) return;
+    if (previous.verifyWorld) await previous.verifyWorld(() => generation === navigationGeneration.current);
     if (previous.observationId && !await actions.loadEncounterDetail(previous.observationId)) return;
     if (previous.peopleContext && !await actions.restorePeopleContext(
       previous.peopleContext, () => generation === navigationGeneration.current,
@@ -108,16 +109,23 @@ function SentriFaceShell({ user, logout, changePassword }) {
     actions.setActiveView(previous.view);
     requestAnimationFrame(() => {
       if (mainRef.current) mainRef.current.scrollTop = previous.scroll;
-      if (previous.focus?.isConnected) previous.focus.focus({ preventScroll: true });
+      if (previous.focus?.isConnected && previous.focus.getClientRects().length) {
+        previous.focus.focus({ preventScroll: true });
+      } else if (previous.view === "world") {
+        const visible = selector => Array.from(document.querySelectorAll(selector)).find(node => node.getClientRects().length);
+        const fallback = visible(".world-proof-body") || visible("[data-world-return-notice]");
+        fallback?.focus({ preventScroll: true });
+      }
     });
   });
-  const retainOrigin = (entryProfileId = null) => {
+  const retainOrigin = (entryProfileId = null, verifyWorld = null) => {
     const origin = {
       peopleContext: selectedView === "people" ? { person: state.peopleGallery?.person, history: state.peopleProfileHistory, image: state.peopleGalleryImage } : null,
       view: selectedView, scroll: mainRef.current?.scrollTop || 0,
       observationId: selectedView === "encounters" ? state.encounterDetail?.observation_id : null,
       focus: document.activeElement,
       entryProfileId,
+      verifyWorld,
     };
     setReturnTrail(current => [...current, origin]);
   };
@@ -160,22 +168,22 @@ function SentriFaceShell({ user, logout, changePassword }) {
   useEffect(() => {
     if (licenseRestricted && state.activeView !== "debug") actions.setActiveView("debug");
   }, [actions, licenseRestricted, state.activeView]);
-  const openReviewPerson = guarded(async id => {
+  const openReviewPerson = guarded(async (id, verifyWorld) => {
     const generation = ++navigationGeneration.current;
     const opened = await actions.peopleOpen(id, {
       keepHistory: selectedView === "people" || returnTrail.some(entry => entry.view === "people"),
       isCurrent: () => generation === navigationGeneration.current,
     });
     if (!opened || generation !== navigationGeneration.current) return;
-    if (selectedView !== "people") retainOrigin(opened.person.person_id);
+    if (selectedView !== "people") retainOrigin(opened.person.person_id, selectedView === "world" ? verifyWorld : null);
     selectView("people");
   });
-  const openSavedEvent = guarded(async id => {
+  const openSavedEvent = guarded(async (id, verifyWorld) => {
     const generation = ++navigationGeneration.current;
     const detail = await actions.loadEncounterDetail(id);
     if (!detail?.observation_id) return;
     if (generation !== navigationGeneration.current) return;
-    if (selectedView !== "encounters") retainOrigin();
+    if (selectedView !== "encounters") retainOrigin(null, selectedView === "world" ? verifyWorld : null);
     selectView("encounters");
     return detail;
   });
@@ -207,6 +215,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
         peopleCollection={peopleCollection}
         onPeopleCollection={value => { navigate("people"); setPeopleCollection(value); }}
         people={state.people}
+        peopleCounts={state.peopleCounts}
         archivedPeople={state.archivedPeople}
         removedFaceCount={state.deletedFaces.length}
         canDestroy={can("destroy")}
@@ -492,7 +501,8 @@ function SentriFaceShell({ user, logout, changePassword }) {
         </RetainedWorkspace>
 
         <RetainedWorkspace name="world" active={selectedView === "world"}>
-          <WorldWorkspace apiGet={actions.worldApiGet} active={state.activeView === "world"}
+          <WorldWorkspace apiGet={actions.worldApiGet} active={selectedView === "world"} mode={state.worldMode} onMode={actions.setWorldMode}
+            onOpenSavedEvent={openSavedEvent} onCloseProof={actions.closeWorldProof} onSetProofEntry={actions.setWorldProofEntry} onValidateRevision={actions.validateWorldRevision} onPrepareReturn={actions.prepareWorldReturn}
             focusRequest={worldFocusRequest}
             onOpenProfile={openReviewPerson}
             state={state.world}
@@ -500,6 +510,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onApplyScope={guarded(actions.applyWorldScope)}
             onCollection={guarded(actions.selectWorldCollection)}
             onNextPage={guarded(actions.nextWorldPage)}
+            onPreviousPage={guarded(actions.previousWorldPage)}
             onFirstPage={guarded(actions.firstWorldPage)}
             onOpenCluster={guarded(actions.openWorldCluster)}
             onCloseCluster={actions.closeWorldCluster}

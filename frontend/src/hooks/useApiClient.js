@@ -110,7 +110,8 @@ export function useApiClient() {
     const controller = new AbortController();
     let timedOut = false;
     const forwardAbort = () => controller.abort();
-    options.signal?.addEventListener("abort", forwardAbort, { once: true });
+    if (options.signal?.aborted) controller.abort();
+    else options.signal?.addEventListener("abort", forwardAbort, { once: true });
     const timeoutId = window.setTimeout(() => {
       timedOut = true;
       controller.abort();
@@ -135,6 +136,9 @@ export function useApiClient() {
   }, [readResponse]);
 
   const apiGet = useCallback((path, options = {}) => {
+    if (options.signal && path.startsWith("/api/world-graph?")) {
+      return request(path, { headers: { ...options.headers, "X-SentriFace-Cancel-On-Disconnect": "1" } }, options);
+    }
     if (options.signal || options.dedupe === false) return request(path, { headers: options.headers }, options);
     const existing = GET_REQUESTS_IN_FLIGHT.get(path);
     if (existing) return existing;

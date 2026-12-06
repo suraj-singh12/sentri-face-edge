@@ -5,6 +5,12 @@
 **Durable work:** [#6 UI/UX refinement](https://github.com/suraj-singh12/sentri-face-edge/issues/6) records the approved r4 design and milestone authorization for work leading to [#5 release acceptance](https://github.com/suraj-singh12/sentri-face-edge/issues/5). [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0.
 **Complementary authority:** [FEATURES_BY_TAB.md](FEATURES_BY_TAB.md) owns implemented user features and permission boundaries; [DOMAIN_MODEL.md](DOMAIN_MODEL.md) owns identity/evidence semantics; [AGENTS.md](../AGENTS.md) owns contributor rules. This document is the **one canonical home for design process, accepted UI decisions, design coverage, and UI review evidence**, not a second issue tracker or source of domain truth.
 
+## World investigation (#6 M6)
+
+Explore opens with Clusters. Its canvas shows the first ranked eligible cluster, with independently bounded member and relationship pages. Discovery selection and the Inspector begin empty. The rail distinguishes the applied evidence criteria from pending edits. The graph's weaker-link switch affects visibility. The Inspector shows authoritative counts, historical states and the evidence behind the selected item.
+
+Explore and Connections retain independent scope. Both use a proof drawer with breadcrumb navigation, scrollable detail and a dedicated supporting-media route. Narrow windows use a dialog. A typed co-observation or finalized Sighting Note can lead to the saved Event. Back returns to the originating World workspace.
+
 ## Identification and review (#6 M3)
 
 The Faces stage can return to Event details in Check a photo and Review photos. Reopening the form uses the saved metadata and retains every face decision. An edit to the occasion, location, time or context requires fresh relationship confirmation. Attach Media shows the finalized target Event and uses its existing correction route.

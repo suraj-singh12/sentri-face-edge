@@ -10,8 +10,10 @@ import json
 import os
 import platform
 import secrets
+import select
 import shutil
 import signal
+import socket
 import sys
 import threading
 import time
@@ -1343,6 +1345,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json(_photo_review(review))
                 return
             if parsed.path == "/api/persons":
+                if parse_qs(parsed.query).get("view") == ["counts"]:
+                    self._json(self.server.engine.people_collection_counts())
+                    return
                 self._json(_people_collection_payload(self.server.engine))
                 return
             if parsed.path == "/api/encounters":
@@ -1537,11 +1542,16 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/world-graph":
                 version = parse_qs(parsed.query).get("version", ["1"])[0]
                 if version == "2":
-                    self._json(_world_graph_v2_payload(
-                        self.server.engine.get_world_graph_v2_read(
-                            _world_graph_v2_request_from_query(parsed.query),
+                    cancelled = self._world_read_cancellation()
+                    try:
+                        model = self.server.engine.get_world_graph_v2_read(
+                            _world_graph_v2_request_from_query(parsed.query), cancelled=cancelled,
                         )
-                    ))
+                    except InterruptedError:
+                        if cancelled is not None and cancelled():
+                            return
+                        raise
+                    self._json(_world_graph_v2_payload(model))
                     return
                 if version != "1":
                     raise ValueError("Unsupported World Graph API version")
@@ -1726,6 +1736,28 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             super().do_GET()
         except Exception as exc:  # noqa: BLE001 - local UI should surface errors clearly.
             self._error(exc)
+
+    def _world_read_cancellation(self):
+        # The app opts in. Other HTTP clients may half-close their write side
+        # after sending a request and still expect a complete response.
+        if self.headers.get("X-SentriFace-Cancel-On-Disconnect") != "1":
+            return None
+        next_probe = 0.0
+        disconnected = False
+
+        def cancelled():
+            nonlocal next_probe, disconnected
+            now = time.monotonic()
+            if not disconnected and now >= next_probe:
+                next_probe = now + 0.05
+                try:
+                    readable, _, _ = select.select([self.connection], [], [], 0)
+                    disconnected = bool(readable) and not self.connection.recv(1, socket.MSG_PEEK)
+                except (ConnectionError, OSError):
+                    disconnected = True
+            return disconnected
+
+        return cancelled
 
     def _do_POST(self) -> None:
         parsed = urlparse(self.path)

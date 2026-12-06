@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { restoreWorldTrail } from "../src/utils/worldRestoration.js";
 
 import {
   buildWorldClusterQuery,
@@ -457,6 +458,24 @@ function evidencePayload(collection = "EVIDENCE", values = {}) {
     ...values,
   };
 }
+
+test("correction retiring one evidence ID restores its surviving relationship from the new revision", async () => {
+  const person = personPayload();
+  const binding = { revision: person.graph_revision, asOf: person.as_of, filters: filtersFromEffective(person.effective_filters) };
+  const edge = person.relationships[0];
+  const retired = evidencePayload("EVIDENCE", {
+    evidence: [], scope_totals: { evidence: 0, media: 0 },
+    pagination: { EVIDENCE: page("EVIDENCE", 0), MEDIA: page("MEDIA", 0) },
+  });
+  const trail = {
+    relationship: { id: edge.relationship_id, person: edge.source_person_id },
+    evidence: { id: retired.focus.id, origin: "RELATIONSHIP", collection: "EVIDENCE", pageNumber: 1 },
+  };
+  const restored = await restoreWorldTrail({ trail, binding, scope: {}, read: async path =>
+    new URL(path, "http://localhost").searchParams.get("level") === "PERSON" ? person : retired });
+  assert.equal(restored.extra.value, edge);
+  assert.equal(restored.evidence, undefined);
+});
 
 test("World scope validates the frozen v2 authority and availability states", () => {
   const result = requireWorldScopeContract(payload());
@@ -1164,8 +1183,10 @@ test("World Event never derives totals or treats provenance as the participant p
   assert.doesNotMatch(view, /participants\.length[^\n]*(total|count)|evidence\.length[^\n]*(total|count)|media\.length[^\n]*(total|count)|participant_provenance\s*=.*participants|reduce\([^\n]*(participants|evidence|media)/);
   assert.match(view, /event\?\.participants \|\| \[\]/);
   assert.match(view, /event\?\.participant_provenance \|\| \[\]/);
-  assert.match(view, /participant entry supplies a canonical ID but no allowed actions/);
-  assert.match(view, /PERSON navigation is therefore not enabled/);
+  assert.match(view, /participant\.display_name \|\| shortId\(participant\.person_id\)/);
+  const participants = view.slice(view.indexOf("function Participants("), view.indexOf("function Provenance("));
+  assert.match(participants, /onSelect\(\{ type: "participant", value: participant \}\)/);
+  assert.doesNotMatch(participants, /onOpenPerson|onOpenProfile/);
 });
 
 test("World Evidence requests bind evidence focus, revision, as_of, effective scope, collection, and cursor", () => {

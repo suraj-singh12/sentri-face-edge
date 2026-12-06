@@ -18,7 +18,8 @@ import {
   requireWorldScopeContract,
   worldEntryMode,
 } from "../utils/world.js";
-import { useWorldEvidenceController } from "./useWorldEvidenceController.js";
+import { emptyWorldEvidence, useWorldEvidenceController } from "./useWorldEvidenceController.js";
+import { restoreWorldTrail, worldTrailAddress } from "../utils/worldRestoration.js";
 
 const INITIAL_WORLD_STATE = {
   data: null,
@@ -110,6 +111,9 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
   const [worldCluster, setWorldCluster] = useState(() => emptyWorldCluster());
   const [worldPerson, setWorldPerson] = useState(() => emptyWorldPerson());
   const [worldEvent, setWorldEvent] = useState(() => emptyWorldEvent());
+  const [proofEntry, setProofEntry] = useState(null);
+  const pendingTrail = useRef(null);
+  const verifiedReturn = useRef(null);
   const requestRef = useRef({ generation: 0, abort: null });
   const clusterRequestsRef = useRef({
     MEMBERS: { generation: 0, abort: null },
@@ -126,6 +130,7 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
     MEDIA: { generation: 0, abort: null },
   });
   const retainedRevisionRequestRef = useRef({ generation: 0, abort: null });
+  const scopeCursors = useRef([null]);
   const worldRef = useRef(world);
   const worldClusterRef = useRef(worldCluster);
   const worldPersonRef = useRef(worldPerson);
@@ -182,19 +187,19 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
       }), { dedupe: false, signal: abort.signal, silent: true, timeoutMs: 120_000 }), {
         collection: nextCollection,
       });
-      if (requestRef.current.generation === generation) {
-        setWorld({
-          data: payload,
-          collection: nextCollection,
-          filters: filtersFromEffective(payload.effective_filters),
-          ranking: payload.ranking,
-          invalidated: false,
-          pendingRevision: null,
-          loading: false,
-          error: null,
-          pageNumber,
-        });
-      }
+      if (requestRef.current.generation !== generation) return null;
+      scopeCursors.current = [...scopeCursors.current.slice(0, pageNumber - 1), cursor];
+      setWorld({
+        data: payload,
+        collection: nextCollection,
+        filters: filtersFromEffective(payload.effective_filters),
+        ranking: payload.ranking,
+        invalidated: false,
+        pendingRevision: null,
+        loading: false,
+        error: null,
+        pageNumber,
+      });
       return payload;
     } catch (error) {
       if (error?.name === "AbortError") return null;
@@ -241,7 +246,11 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
     nextWorldEvidencePage,
     refreshWorldEvidence,
     resetWorldEvidence,
+    restoreWorldEvidence,
   } = evidenceController.actions;
+
+  const hierarchy = useRef(null);
+  hierarchy.current = { cluster: worldCluster, person: worldPerson, event: worldEvent, evidence: worldEvidence, extra: proofEntry };
 
   const discardRetainedWorldHierarchy = useCallback(({ notice = null } = {}) => {
     retainedRevisionRequestRef.current.abort?.abort();
@@ -261,20 +270,68 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
     setWorldCluster(nextCluster);
     setWorldPerson(nextPerson);
     setWorldEvent(nextEvent);
+    setProofEntry(null);
     resetWorldEvidence();
   }, [resetWorldEvidence]);
 
-  const reloadAuthoritativeWorld = useCallback((notice = null) => {
+  const reloadAuthoritativeWorld = useCallback(async (notice = null) => {
     const current = worldRef.current;
+    const trail = pendingTrail.current || worldTrailAddress(hierarchy.current);
+    pendingTrail.current = null;
     discardRetainedWorldHierarchy({ notice });
-    return loadWorld({
+    const fresh = await loadWorld({
       collection: current.collection,
       filters: current.filters,
       ranking: current.ranking,
       pageNumber: 1,
       preserve: false,
     });
-  }, [discardRetainedWorldHierarchy, loadWorld]);
+    if (!fresh || !Object.values(trail).some(Boolean)) return fresh;
+    const binding = { revision: fresh.graph_revision, asOf: fresh.as_of, filters: filtersFromEffective(fresh.effective_filters), ranking: fresh.ranking };
+    const abort = new AbortController();
+    const generation = retainedRevisionRequestRef.current.generation + 1;
+    retainedRevisionRequestRef.current = { generation, abort };
+    try {
+      const restored = await restoreWorldTrail({
+        trail, scope: fresh, binding,
+        read: path => apiGet(path, { signal: abort.signal, dedupe: false, silent: true, timeoutMs: 120_000 }),
+      });
+      if (abort.signal.aborted || retainedRevisionRequestRef.current.generation !== generation) return fresh;
+      const populate = (empty, level, fields) => {
+        const collection = trail[level].collection;
+        const { data, pageNumber } = restored[level];
+        const state = empty({ active: true, binding, collection, ...fields });
+        state.collections[collection] = { data, pageNumber, error: null, loading: false };
+        return state;
+      };
+      const cluster = restored.cluster?.data.clusters[0];
+      const person = restored.person?.data.people[0];
+      const event = restored.event?.data.events[0];
+      if (cluster) setWorldCluster(populate(emptyWorldCluster, "cluster", { clusterId: cluster.cluster_id, summary: cluster }));
+      if (person) setWorldPerson(populate(emptyWorldPerson, "person", { personId: person.canonical_person_id, root: person,
+        origin: cluster ? { level: "CLUSTER", clusterId: cluster.cluster_id } : { level: "WORLD_SCOPE" } }));
+      if (restored.extra) setProofEntry(restored.extra);
+      if (event) setWorldEvent(populate(emptyWorldEvent, "event", { eventId: event.event_id, summary: event,
+        origin: { level: "PERSON", personId: person.canonical_person_id } }));
+      if (restored.evidence) {
+        const detail = restored.evidence.data.evidence[0];
+        const origin = event ? { level: "EVENT", eventId: event.event_id }
+          : { level: "RELATIONSHIP", relationshipId: restored.extra.value.relationship_id };
+        restoreWorldEvidence(populate(emptyWorldEvidence, "evidence", { evidenceId: detail.evidence_id, detail, origin }));
+      }
+      const missing = Object.entries(trail).filter(([key, address]) =>
+        address && !restored[["relationship", "pattern"].includes(key) ? "extra" : key]).map(([key]) => key);
+      setWorldCluster(value => ({ ...value, notice: missing.length
+        ? `World changed. The previous ${missing.join(", ")} is unavailable in this scope.`
+        : "World changed. Supporting records were reopened from the current snapshot." }));
+    } catch (error) {
+      if (abort.signal.aborted || retainedRevisionRequestRef.current.generation !== generation) return fresh;
+      discardRetainedWorldHierarchy({ notice: "World changed. The previous proof could not be reopened." });
+      if ([401, 403].includes(error?.status)) setWorld(value => ({ ...value, data: null, error }));
+      else setWorld(value => ({ ...value, error }));
+    }
+    return fresh;
+  }, [apiGet, discardRetainedWorldHierarchy, loadWorld, restoreWorldEvidence]);
 
   const validateRetainedWorldRevision = useCallback(async (retainedRevision, onCurrent) => {
     const scopeRevision = worldRef.current.data?.graph_revision;
@@ -299,18 +356,23 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
       return onCurrent ? onCurrent() !== false : true;
     } catch (error) {
       if (error?.name === "AbortError" || retainedRevisionRequestRef.current.generation !== generation) return false;
-      setWorld((current) => ({ ...current, error }));
+      discardRetainedWorldHierarchy({ notice: "The retained World snapshot could not be verified." });
+      setWorld((current) => ({ ...current, data: null, error }));
       return false;
     }
-  }, [apiGet, reloadAuthoritativeWorld]);
+  }, [apiGet, discardRetainedWorldHierarchy, reloadAuthoritativeWorld]);
 
-  const openWorldEvidence = useCallback((evidenceSummary) => {
+  const prepareWorldReturn = useCallback(async (revision, isCurrent) => {
+    if (await validateRetainedWorldRevision(revision) && isCurrent()) verifiedReturn.current = revision;
+  }, [validateRetainedWorldRevision]);
+
+  const openWorldEvidence = useCallback((evidenceSummary, origin) => {
     retainedRevisionRequestRef.current.abort?.abort();
     retainedRevisionRequestRef.current = {
       generation: retainedRevisionRequestRef.current.generation + 1,
       abort: null,
     };
-    return requestWorldEvidence(evidenceSummary);
+    return requestWorldEvidence(evidenceSummary, origin);
   }, [requestWorldEvidence]);
 
   const closeWorldEvidence = useCallback(() => {
@@ -360,7 +422,17 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
       revision: current.data.graph_revision,
       asOf: current.data.as_of,
       pageNumber: current.pageNumber + 1,
-      preserve: false,
+      preserve: true,
+    });
+  }, [loadWorld]);
+
+  const previousWorldPage = useCallback(() => {
+    const current = worldRef.current;
+    const previous = current.pageNumber - 1;
+    if (!current.data || previous < 1) return null;
+    return loadWorld({
+      cursor: scopeCursors.current[previous - 1], revision: current.data.graph_revision,
+      asOf: current.data.as_of, pageNumber: previous, preserve: true,
     });
   }, [loadWorld]);
 
@@ -434,7 +506,6 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
         setWorldCluster((current) => ({
           ...current,
           summary: current.summary || payload.clusters[0],
-          collection: nextCollection,
           collections: {
             ...current.collections,
             [nextCollection]: { data: payload, loading: false, error: null, pageNumber },
@@ -598,7 +669,6 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
         setWorldPerson((current) => ({
           ...current,
           root: payload.people[0],
-          collection: nextCollection,
           collections: {
             ...current.collections,
             [nextCollection]: { data: payload, loading: false, error: null, pageNumber },
@@ -621,7 +691,7 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
     }
   }, [apiGet, recoverStalePerson]);
 
-  const openWorldPerson = useCallback((personSummary) => {
+  const openWorldPerson = useCallback((personSummary, retainedPage) => {
     const scope = worldRef.current.data;
     const cluster = worldClusterRef.current;
     const binding = cluster.active ? cluster.binding : (
@@ -650,10 +720,22 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
         ? { level: "CLUSTER", clusterId: cluster.clusterId }
         : { level: "WORLD_SCOPE" },
     });
+    // The Explore canvas may already own the complete first Person page.
+    // A revision check also rechecks this window's authorization before reuse.
+    if (retainedPage?.people?.[0]?.canonical_person_id === nextPerson.personId
+        && retainedPage.graph_revision === binding.revision && retainedPage.as_of === binding.asOf
+        && retainedPage.pagination?.RELATIONSHIPS?.truncation_reason !== "collection_not_requested") {
+      return validateRetainedWorldRevision(binding.revision, () => {
+        nextPerson.root = retainedPage.people[0];
+        nextPerson.collections.RELATIONSHIPS = { data: retainedPage, loading: false, error: null, pageNumber: 1 };
+        worldPersonRef.current = nextPerson;
+        setWorldPerson(nextPerson);
+      });
+    }
     worldPersonRef.current = nextPerson;
     setWorldPerson(nextPerson);
     return loadWorldPersonCollection({ collection: "RELATIONSHIPS" });
-  }, [loadWorldPersonCollection, resetWorldEvidence]);
+  }, [loadWorldPersonCollection, resetWorldEvidence, validateRetainedWorldRevision]);
 
   const closeWorldPerson = useCallback(() => {
     const personId = worldPersonRef.current.personId;
@@ -769,7 +851,6 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
         setWorldEvent((current) => ({
           ...current,
           summary: payload.events[0],
-          collection: nextCollection,
           collections: {
             ...current.collections,
             [nextCollection]: { data: payload, loading: false, error: null, pageNumber },
@@ -861,6 +942,7 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
   }), [loadWorldEventCollection]);
 
   const invalidateWorld = useCallback((mutation = null) => {
+    if (!pendingTrail.current) pendingTrail.current = worldTrailAddress(hierarchy.current);
     requestRef.current.abort?.abort();
     requestRef.current = { generation: requestRef.current.generation + 1, abort: null };
     setWorld((current) => invalidateWorldSnapshot(current, mutation));
@@ -880,9 +962,15 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
     previousActiveViewRef.current = activeView;
     if (activeView !== "world") return;
     const cached = worldRef.current;
+    if (verifiedReturn.current) {
+      const matches = !cached.invalidated && cached.data?.graph_revision === verifiedReturn.current;
+      verifiedReturn.current = null;
+      if (matches) return;
+    }
     if (previousView === "world" && cached.data && !cached.invalidated) return;
     if (worldEntryMode(cached) === "LOAD") {
-      loadWorld({ preserve: Boolean(cached.data) }).catch((error) => console.error(error));
+      const request = pendingTrail.current ? reloadAuthoritativeWorld("World changed. Rechecking supporting records.") : loadWorld({ preserve: false });
+      request.catch((error) => console.error(error));
       return;
     }
     const generation = requestRef.current.generation + 1;
@@ -894,26 +982,28 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
     ).then((revision) => {
       if (requestRef.current.generation !== generation) return;
       if (revision.stale || revision.graph_revision !== cached.data.graph_revision) {
-        discardRetainedWorldHierarchy();
-        loadWorld({ preserve: false }).catch((error) => console.error(error));
+        reloadAuthoritativeWorld("World changed while you were away. Rechecking supporting records.").catch((error) => console.error(error));
       } else {
         setWorld((current) => ({ ...current, loading: false, error: null }));
       }
     }).catch((error) => {
       if (requestRef.current.generation === generation) {
-        setWorld((current) => ({ ...current, loading: false, error }));
+        discardRetainedWorldHierarchy({ notice: "The retained World snapshot could not be verified." });
+        setWorld((current) => ({ ...current, data: null, loading: false, error }));
       }
     });
-  }, [activeView, apiGet, discardRetainedWorldHierarchy, loadWorld]);
+  }, [activeView, world.invalidated, apiGet, discardRetainedWorldHierarchy, loadWorld, reloadAuthoritativeWorld]);
 
   return {
-    state: { world: { ...world, cluster: worldCluster, person: worldPerson, event: worldEvent, evidence: worldEvidence } },
+    state: { world: { ...world, cluster: worldCluster, person: worldPerson, event: worldEvent, evidence: worldEvidence, proofEntry } },
     actions: {
       loadWorld,
+      setWorldProofEntry: setProofEntry,
       refreshWorld,
       applyWorldScope,
       selectWorldCollection,
       nextWorldPage,
+      previousWorldPage,
       firstWorldPage,
       openWorldCluster,
       closeWorldCluster,
@@ -937,6 +1027,7 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
       refreshWorldEvidence,
       validateWorldMediaOrigin,
       validateWorldRevision: validateRetainedWorldRevision,
+      prepareWorldReturn,
       closeWorldProof: discardRetainedWorldHierarchy,
       invalidateWorld,
     },

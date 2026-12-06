@@ -92,7 +92,6 @@ export function useWorldEvidenceController({ apiGet, getEvent, getOrigin, onStal
         setEvidence((value) => ({
           ...value,
           detail: payload.evidence[0],
-          collection: nextCollection,
           collections: {
             ...value.collections,
             [nextCollection]: { data: payload, loading: false, error: null, pageNumber },
@@ -118,9 +117,9 @@ export function useWorldEvidenceController({ apiGet, getEvent, getOrigin, onStal
     }
   }, [apiGet, onStale, resetWorldEvidence]);
 
-  const openWorldEvidence = useCallback((evidenceSummary) => {
+  const openWorldEvidence = useCallback((evidenceSummary, suppliedOrigin) => {
     const event = getEvent?.() || {};
-    const origin = getOrigin?.();
+    const origin = suppliedOrigin || getOrigin?.();
     if (!evidenceSummary?.evidence_id || (!origin?.binding && (!event?.active || !event.binding))) return null;
     for (const request of Object.values(requestsRef.current)) request.abort?.abort();
     const next = emptyWorldEvidence({
@@ -197,6 +196,7 @@ export function useWorldEvidenceController({ apiGet, getEvent, getOrigin, onStal
       nextWorldEvidencePage,
       refreshWorldEvidence,
       resetWorldEvidence,
+      restoreWorldEvidence: setEvidence,
     },
   };
 }

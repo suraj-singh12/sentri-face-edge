@@ -76,6 +76,7 @@ from sentriface.models import (
     LocationCount,
     WorldGraphReadModel,
     WorldCluster,
+    WorldClusterProjection,
     WorldCollection,
     WorldDetailLevel,
     WorldDiscovery,
@@ -195,6 +196,7 @@ from sentriface.storage.sqlite_helpers import (
     _effective_observation_person_ids,
     _list_person_sightings,
     _presence_analytics,
+    _presence_frequency,
     _person_relationship_analytics,
     _list_observation_participants,
     _list_raw_observation_participants,
@@ -660,8 +662,26 @@ class SQLiteIdentityStore:
             ).fetchone()
         return _person_from_row(row) if row is not None else None
 
+    def people_collection_counts(self) -> dict[str, int]:
+        """Sidebar counts require identity metadata only, including historical rows."""
+        with self._connect() as conn:
+            row = conn.execute("""
+                WITH library AS (
+                    SELECT lifecycle_status, biometric_status, metadata,
+                           lifecycle_status = 'ACTIVE' AND deleted_at IS NULL AS active
+                    FROM persons
+                )
+                SELECT COUNT(*) FILTER (WHERE active AND json_extract(metadata, '$.favorite')) AS favorites,
+                       COUNT(*) FILTER (WHERE active AND biometric_status <> 'ENROLLED') AS withoutPhotos,
+                       COUNT(*) FILTER (WHERE NOT active AND lifecycle_status <> 'DELETED') AS archived,
+                       COUNT(*) FILTER (WHERE lifecycle_status = 'DELETED') AS bin
+                FROM library
+            """).fetchone()
+            return dict(row)
+
     def list_persons(self, archived: bool = False) -> list[PersonSummary]:
         with self._connect() as conn:
+            conn.execute("BEGIN")
             rows = conn.execute(
                 f"""
                 SELECT p.*
@@ -678,15 +698,27 @@ class SQLiteIdentityStore:
                 effective_embedding_counts[canonical_id] = (
                     effective_embedding_counts.get(canonical_id, 0) + 1
                 )
-            analytics_by_canonical: dict[str, PresenceAnalytics] = {}
-            row_canonical_ids: dict[str, str] = {}
-            for row in rows:
-                canonical_id = _resolve_canonical_person_id(conn, str(row["person_id"]))
-                row_canonical_ids[str(row["person_id"])] = canonical_id
-                if canonical_id not in analytics_by_canonical:
-                    analytics_by_canonical[canonical_id] = _presence_analytics(
-                        _list_person_sightings(conn, canonical_id)
+            row_canonical_ids = _world_canonical_map(conn)
+            analytics_by_canonical = {}
+            if rows:
+                # Sidebar/collection statistics need neither Sighting objects nor media.
+                cte = _world_effective_participant_cte(conn, "o.status = 'FINALIZED'")
+                for summary in conn.execute(f"""
+                    {cte}
+                    SELECT e.person_id, COUNT(*) AS total,
+                           COUNT(NULLIF(TRIM(o.observed_at), '')) AS dated,
+                           MIN(CASE WHEN TRIM(o.observed_at) <> '' THEN o.observed_at END) AS first_seen,
+                           MAX(CASE WHEN TRIM(o.observed_at) <> '' THEN o.observed_at END) AS last_seen
+                    FROM effective e JOIN effective_observations o USING (observation_id)
+                    GROUP BY e.person_id
+                """):
+                    frequency, label = _presence_frequency(
+                        summary["total"], summary["dated"], summary["first_seen"], summary["last_seen"],
                     )
+                    analytics_by_canonical[summary["person_id"]] = PresenceAnalytics(
+                        summary["total"], summary["first_seen"], summary["last_seen"], frequency, label,
+                    )
+            empty = PresenceAnalytics(0, None, None, 0.0, "Never Seen")
         return [
             PersonSummary(
                 person=Person(
@@ -706,23 +738,14 @@ class SQLiteIdentityStore:
                 embedding_count=effective_embedding_counts.get(
                     row_canonical_ids[str(row["person_id"])], 0,
                 ),
-                sighting_count=analytics_by_canonical[
-                    row_canonical_ids[str(row["person_id"])]
-                ].observation_count,
-                last_seen_at=analytics_by_canonical[
-                    row_canonical_ids[str(row["person_id"])]
-                ].last_seen_at,
-                first_seen_at=analytics_by_canonical[
-                    row_canonical_ids[str(row["person_id"])]
-                ].first_seen_at,
-                frequency_per_30_days=analytics_by_canonical[
-                    row_canonical_ids[str(row["person_id"])]
-                ].frequency_per_30_days,
-                frequency_label=analytics_by_canonical[
-                    row_canonical_ids[str(row["person_id"])]
-                ].frequency_label,
+                sighting_count=analytics.observation_count,
+                last_seen_at=analytics.last_seen_at,
+                first_seen_at=analytics.first_seen_at,
+                frequency_per_30_days=analytics.frequency_per_30_days,
+                frequency_label=analytics.frequency_label,
             )
             for row in rows
+            for analytics in (analytics_by_canonical.get(row_canonical_ids[str(row["person_id"])], empty),)
         ]
 
     def list_embeddings_for_person(
@@ -741,6 +764,8 @@ class SQLiteIdentityStore:
                 ORDER BY e.created_at ASC
                 """
             ).fetchall()
+            if not rows:
+                return []
             source_authority = _source_sample_authority(conn)
             result = []
             references = _reference_records(conn, requested_canonical_id)
@@ -755,7 +780,12 @@ class SQLiteIdentityStore:
                     record = replace(record, source_image=own_reference["source_image"], crop_path=own_reference["crop_path"],
                                      recognition_state=own_reference["recognition_state"])
                 else:
-                    for observation in conn.execute("SELECT observation_id FROM observations WHERE status='FINALIZED'").fetchall():
+                    for observation in conn.execute("""
+                        SELECT o.observation_id FROM observations o
+                        WHERE o.status = 'FINALIZED' AND o.observation_id IN (
+                            SELECT observation_id FROM observation_face_assignments WHERE embedding_id = ?
+                        ) ORDER BY o.rowid
+                    """, (eid,)):
                         assignment = next((a for a in _effective_face_assignments(conn, observation[0])
                             if a["embedding_id"] == eid and _resolve_canonical_person_id(conn, a["current_person_id"]) == requested_canonical_id), None)
                         if assignment is None:
@@ -4993,9 +5023,23 @@ class SQLiteIdentityStore:
 
     def get_world_graph_v2_read(
         self, request: WorldGraphRequest | None = None,
+        *, cancelled: Callable[[], bool] | None = None,
     ) -> WorldGraphV2ReadModel:
         with self._connect() as conn:
-            return _world_graph_v2_read(conn, request or WorldGraphRequest())
+            if cancelled is None:
+                return _world_graph_v2_read(conn, request or WorldGraphRequest())
+            # A queued encrypted read may already be obsolete on lock acquisition.
+            if cancelled():
+                raise InterruptedError("World read cancelled")
+            conn.set_progress_handler(cancelled, 10_000)
+            try:
+                return _world_graph_v2_read(conn, request or WorldGraphRequest())
+            except Exception as exc:
+                if cancelled():
+                    raise InterruptedError("World read cancelled") from exc
+                raise
+            finally:
+                conn.set_progress_handler(None, 0)
 
     def rebuild_graph_projection(
         self,
@@ -9097,6 +9141,13 @@ def _world_graph_v2_read_snapshot(
     if ranking == "RECENT_ACTIVITY" and not (filters.recent_activity or filters.date_from or filters.date_to):
         raise ValueError("RECENT_ACTIVITY ranking requires an explicit recent or date scope")
     collection = _normalize_world_collection(level, request.collection)
+    if request.include_cluster_projection and (
+        view != "EXPLORE" or request.cursor or (level, collection) not in {
+            (WorldDetailLevel.WORLD_SCOPE, WorldCollection.CLUSTERS),
+            (WorldDetailLevel.CLUSTER, WorldCollection.MEMBERS),
+        }
+    ):
+        raise ValueError("A cluster projection requires the first Explore cluster or member page")
     scope_fingerprint = _world_scope_fingerprint(filters, ranking, limits)
     scope_fingerprint = hashlib.sha256(json.dumps([
         scope_fingerprint, view, request.include_below_threshold,
@@ -9203,7 +9254,7 @@ def _world_scope_read(
     if context.collection == WorldCollection.RELATIONSHIPS:
         relationship_models = _world_relationship_models(
             conn, relationships[relationship_offset:relationship_offset + context.limits.relationships],
-            context, canonical_map,
+            context, canonical_map, people_rows,
         )
     pagination = {
         WorldCollection.PEOPLE.value: _world_page_state(
@@ -9245,7 +9296,7 @@ def _world_scope_read(
         context.limits.patterns,
         offset=(context.offset if context.collection == WorldCollection.PATTERNS else 0),
     )
-    return _world_result(
+    result = _world_result(
         context,
         scope_totals={
             "people": len(people_rows), "relationships": len(relationships),
@@ -9256,6 +9307,13 @@ def _world_scope_read(
         people=people, clusters=clusters, patterns=patterns,
         relationships=relationship_models,
     )
+    if clusters_all and context.request.include_cluster_projection:
+        first = clusters_all[0]
+        child = replace(context, level=WorldDetailLevel.CLUSTER, focus_type="CLUSTER",
+                        focus_id=first.cluster_id, collection=WorldCollection.MEMBERS)
+        projection = _world_cluster_pages(conn, child, first, relationships, people_rows, aliases, activity, canonical_map)
+        return replace(result, cluster_projection=projection)
+    return result
 
 
 def _world_discoveries_read(
@@ -9519,6 +9577,23 @@ def _world_cluster_read(
     cluster = next((item for item in clusters if item.cluster_id == context.focus_id), None)
     if cluster is None:
         raise KeyError("World cluster is unavailable in this revision and scope")
+    projection = _world_cluster_pages(conn, context, cluster, relationships, people_rows, aliases, activity, canonical_map)
+    return _world_result(
+        context,
+        scope_totals={
+            "people": cluster.member_count,
+            "relationships": projection.pagination["RELATIONSHIPS"].total_count, "clusters": 1,
+            "finalized_events": _world_scoped_event_count(
+                conn, context.filters, set(cluster.member_ids), canonical_map=canonical_map,
+            ),
+        },
+        pagination=projection.pagination,
+        people=projection.people, clusters=(projection.cluster,), relationships=projection.relationships,
+    )
+
+
+def _world_cluster_pages(conn, context, cluster, relationships, people_rows, aliases, activity, canonical_map):
+    """Construct requested bounded pages from the current request's authoritative aggregates."""
     members = tuple(cluster.member_ids)
     member_set = set(members)
     member_relationships = [
@@ -9545,11 +9620,12 @@ def _world_cluster_read(
             } for person_id in ids),
         )
     else:
+        cluster_out = replace(cluster, member_ids=())
+    if context.collection == WorldCollection.RELATIONSHIPS or context.request.include_cluster_projection:
         rows = member_relationships[
             context.offset:context.offset + context.limits.relationships
         ]
-        relationship_models = _world_relationship_models(conn, rows, context, canonical_map)
-        cluster_out = replace(cluster, member_ids=())
+        relationship_models = _world_relationship_models(conn, rows, context, canonical_map, people_rows)
     pagination = {
         WorldCollection.MEMBERS.value: _world_page_state(
             context, WorldCollection.MEMBERS, len(members), len(people),
@@ -9562,18 +9638,7 @@ def _world_cluster_read(
             offset=(context.offset if context.collection == WorldCollection.RELATIONSHIPS else 0),
         ),
     }
-    return _world_result(
-        context,
-        scope_totals={
-            "people": cluster.member_count,
-            "relationships": len(member_relationships), "clusters": 1,
-            "finalized_events": _world_scoped_event_count(
-                conn, context.filters, member_set, canonical_map=canonical_map,
-            ),
-        },
-        pagination=pagination,
-        people=people, clusters=(cluster_out,), relationships=relationship_models,
-    )
+    return WorldClusterProjection(cluster_out, people, relationship_models, pagination)
 
 
 def _world_person_read(
@@ -9590,18 +9655,23 @@ def _world_person_read(
     canonical_id = canonical_map.get(str(context.focus_id))
     if canonical_id not in people_rows:
         raise KeyError("World person is unavailable in the effective scope")
-    relationships = _world_relationship_scope(
-        conn, context.filters, set(people_rows), canonical_map=canonical_map,
-        focus_person_id=canonical_id,
-        include_below_threshold=context.request.include_below_threshold,
-    )
+    explore = context.request.view.strip().upper() == "EXPLORE"
     all_relationships = _world_relationship_scope(
         conn, context.filters, set(people_rows), canonical_map=canonical_map,
-        include_below_threshold=context.request.include_below_threshold,
+        include_below_threshold=explore or context.request.include_below_threshold,
     )
+    selected_scope_relationships = [
+        edge for edge in all_relationships
+        if canonical_id in (edge["source_person_id"], edge["target_person_id"])
+    ]
+    relationships = [
+        edge for edge in selected_scope_relationships
+        if context.request.include_below_threshold or edge["qualifies_for_cluster"]
+    ]
     memberships = tuple({
         "cluster_id": cluster.cluster_id,
         "graph_revision": cluster.graph_revision,
+        "membership_digest": cluster.membership_digest,
         "member_count": cluster.member_count,
         "grouping_algorithm": cluster.grouping_algorithm,
         "algorithm_version": cluster.algorithm_version,
@@ -9620,30 +9690,24 @@ def _world_person_read(
         activity.get(canonical_id, 0), degree.get(canonical_id, {}), context,
         selected_by_focus=True,
     ), cluster_memberships=memberships)
-    if str(context.request.view).strip().upper() == "EXPLORE":
-        selected_scope_relationships = relationships
-        if not context.request.include_below_threshold:
-            selected_scope_relationships = _world_relationship_scope(
-                conn, context.filters, set(people_rows), canonical_map=canonical_map,
-                focus_person_id=canonical_id, include_below_threshold=True,
-            )
-        all_focus_relationships = selected_scope_relationships
-        selected_types = set(context.filters.evidence_type)
-        if selected_types != set(RELATIONSHIP_EVIDENCE_TYPES):
-            all_focus_relationships = _world_relationship_scope(
-                conn, replace(context.filters, evidence_type=()), set(people_rows),
+    if explore:
+        selected_ids = {item["relationship_id"] for item in selected_scope_relationships}
+        all_ids = selected_ids.copy()
+        excluded_types = set(RELATIONSHIP_EVIDENCE_TYPES) - set(context.filters.evidence_type or RELATIONSHIP_EVIDENCE_TYPES)
+        if excluded_types:
+            other_edges = _world_relationship_scope(
+                conn, replace(context.filters, evidence_type=tuple(sorted(excluded_types))), set(people_rows),
                 canonical_map=canonical_map, focus_person_id=canonical_id,
                 include_below_threshold=True,
             )
-        selected_ids = {item["relationship_id"] for item in selected_scope_relationships}
-        all_ids = {item["relationship_id"] for item in all_focus_relationships}
+            all_ids.update(edge["relationship_id"] for edge in other_edges)
         qualifying_count = sum(1 for item in selected_scope_relationships if item["qualifies_for_cluster"])
         visibility = {
             "selected_relationship_count": len(selected_scope_relationships),
             "qualifying_relationship_count": qualifying_count,
             "below_minimum_count": len(selected_scope_relationships) - qualifying_count,
             "evidence_type_excluded_count": len(all_ids - selected_ids),
-            "all_evidence_relationship_count": len(all_focus_relationships),
+            "all_evidence_relationship_count": len(all_ids),
             "semantics": "ACTIVE_AUTHORITATIVE_RELATIONSHIPS_IN_EFFECTIVE_SCOPE",
         }
         root = replace(root, intelligence_summary={
@@ -9657,7 +9721,7 @@ def _world_person_read(
         page_rows = relationships[
             context.offset:context.offset + context.limits.relationships
         ]
-        relationship_models = _world_relationship_models(conn, page_rows, context, canonical_map)
+        relationship_models = _world_relationship_models(conn, page_rows, context, canonical_map, people_rows)
         neighbor_ids = {
             item["target_person_id"] if item["source_person_id"] == canonical_id
             else item["source_person_id"] for item in page_rows
@@ -9711,7 +9775,7 @@ def _world_event_read(
     participant_total = len(participant_mapping[0])
     provenance_total = len(participant_mapping[1])
     evidence_summary = _world_event_evidence_summary(conn, str(context.focus_id))
-    evidence_total = _world_event_evidence_count(conn, str(context.focus_id), context.filters)
+    evidence_total = None
     media_total = _world_event_media_count(conn, str(context.focus_id))
     participant_offset = context.offset if context.collection == WorldCollection.PARTICIPANTS else 0
     provenance_offset = context.offset if context.collection == WorldCollection.PROVENANCE else 0
@@ -9726,7 +9790,7 @@ def _world_event_read(
     evidence: tuple[WorldEvidence, ...] = ()
     media: tuple[WorldMediaReference, ...] = ()
     if context.collection == WorldCollection.EVIDENCE:
-        _, items = _world_evidence_page(
+        evidence_total, items = _world_evidence_page(
             conn, context.filters, "EVENT", context.focus_id,
             context.offset, context.limits.evidence,
         )
@@ -9737,6 +9801,8 @@ def _world_event_read(
         _, media = _world_event_media_page(
             conn, str(context.focus_id), context.offset, context.limits.media,
         )
+    if evidence_total is None:
+        evidence_total = _world_event_evidence_count(conn, str(context.focus_id), context.filters)
     pagination = {
         WorldCollection.PARTICIPANTS.value: _world_page_state(
             context, WorldCollection.PARTICIPANTS, participant_total,

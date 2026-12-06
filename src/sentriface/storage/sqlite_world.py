@@ -229,17 +229,30 @@ def _world_recurrence_for_pairs(
     pairs = {tuple(sorted((row["source_person_id"], row["target_person_id"]))) for row in rows}
     if not pairs:
         return {}
-    _world_register_effective_evidence_function(conn, canonical_map)
-    conn.create_function(
-        "world_recurrence_pair", 2,
-        lambda first, second: int(tuple(sorted((first, second))) in pairs), deterministic=True,
-    )
+    # The bounded page supplies the exact canonical pairs. For ordinary pairs
+    # SQLite can seek both endpoint orders using the existing evidence index.
+    # A merged endpoint must include every historical alias without expanding
+    # their Cartesian product.
+    endpoints = {pid for pair in pairs for pid in pair}
+    merged = any(raw != owner and owner in endpoints for raw, owner in canonical_map.items())
+    if merged:
+        _world_register_effective_evidence_function(conn, canonical_map)
+        conn.create_function("world_recurrence_pair", 2,
+            lambda first, second: int(tuple(sorted((first, second))) in pairs), deterministic=True)
+        source = "world_effective_evidence_person(e.evidence_type,e.source_entity_type,e.source_entity_id,e.source_person_id)"
+        target = "world_effective_evidence_person(e.evidence_type,e.source_entity_type,e.source_entity_id,e.target_person_id)"
+        evidence_source = "relationship_evidence e"
+        pair_filter = f"world_recurrence_pair({source}, {target}) = 1"
+        pair_params = []
+    else:
+        source, target = "e.source_person_id", "e.target_person_id"
+        evidence_source = "json_each(?) pair CROSS JOIN relationship_evidence e"
+        pair_filter = "e.source_person_id = json_extract(pair.value, '$[0]') AND e.target_person_id = json_extract(pair.value, '$[1]')"
+        pair_params = [json.dumps([order for a, b in sorted(pairs) for order in ((a, b), (b, a))])]
     scope_sql, params = _world_scope_sql(context.filters, evidence=False)
     if context.filters.relationship_type:
         scope_sql += " AND e.relationship_type IN (%s)" % ",".join("?" for _ in context.filters.relationship_type)
         params.extend(context.filters.relationship_type)
-    source = "world_effective_evidence_person(e.evidence_type,e.source_entity_type,e.source_entity_id,e.source_person_id)"
-    target = "world_effective_evidence_person(e.evidence_type,e.source_entity_type,e.source_entity_id,e.target_person_id)"
     support = conn.execute(
         f"""WITH encounters AS (
             SELECT DISTINCT MIN({source}, {target}) AS first_person,
@@ -247,10 +260,10 @@ def _world_recurrence_for_pairs(
                    o.observation_id AS event_id,
                    COALESCE(o.observed_at, o.created_at) AS occurred_at, o.location,
                    o.observed_at AS recorded_at, o.context AS event_context
-            FROM relationship_evidence e JOIN effective_observations o ON o.observation_id = e.source_entity_id
+            FROM {evidence_source} JOIN effective_observations o ON o.observation_id = e.source_entity_id
             WHERE e.active = 1 AND e.evidence_type = 'CO_OBSERVED'
               AND e.source_entity_type = 'OBSERVATION' AND {scope_sql}
-              AND world_recurrence_pair({source}, {target}) = 1
+              AND {pair_filter}
         ), numbered AS (
             SELECT *, ROW_NUMBER() OVER (PARTITION BY first_person, second_person ORDER BY world_time(occurred_at) DESC, event_id) AS position,
                    COUNT(*) OVER (PARTITION BY first_person, second_person) AS total,
@@ -258,7 +271,7 @@ def _world_recurrence_for_pairs(
                    MAX(world_occurrence(recorded_at) COLLATE world_instant) OVER (PARTITION BY first_person, second_person) AS latest_at
             FROM encounters
         ) SELECT * FROM numbered WHERE position <= ? ORDER BY first_person, second_person, position""",
-        [*params, context.limits.events],
+        [*pair_params, *params, context.limits.events],
     ).fetchall()
     result = {}
     for row in support:
@@ -600,7 +613,6 @@ def _world_relationship_scope(
     include_below_threshold: bool = False,
 ) -> list[dict]:
     resolved = canonical_map or _world_canonical_map(conn)
-    evidence_person = _world_register_effective_evidence_function(conn, resolved)
     scope_sql, scope_params = _world_scope_sql(filters, evidence=False)
     evidence_clauses: list[str] = []
     evidence_params: list[object] = []
@@ -611,13 +623,12 @@ def _world_relationship_scope(
         evidence_clauses.append("e.relationship_type IN (%s)" % ",".join("?" for _ in filters.relationship_type))
         evidence_params.extend(filters.relationship_type)
     if focus_person_id:
+        raw_ids = json.dumps([raw for raw, owner in resolved.items() if owner == focus_person_id])
         evidence_clauses.append(
-            "(world_effective_evidence_person(e.evidence_type, e.source_entity_type, "
-            "e.source_entity_id, e.source_person_id) = ? OR "
-            "world_effective_evidence_person(e.evidence_type, e.source_entity_type, "
-            "e.source_entity_id, e.target_person_id) = ?)"
+            "(e.source_person_id IN (SELECT value FROM json_each(?)) OR "
+            "e.target_person_id IN (SELECT value FROM json_each(?)))"
         )
-        evidence_params.extend([focus_person_id, focus_person_id])
+        evidence_params.extend([raw_ids, raw_ids])
     non_observation_clauses = ["e.evidence_type <> 'CO_OBSERVED'"]
     non_observation_params: list[object] = []
     if filters.date_from:
@@ -628,37 +639,46 @@ def _world_relationship_scope(
         non_observation_params.append(filters.date_to)
     non_observation_allowed = not filters.locations and filters.missing_location != "EXCLUDE"
     evidence_prefix = (" AND " + " AND ".join(evidence_clauses)) if evidence_clauses else ""
-    rows = conn.execute(
-        f"""
-        SELECT e.source_person_id, e.target_person_id, e.evidence_type,
-               e.source_entity_type, e.source_entity_id,
-               e.relationship_type, e.directionality, o.location,
-               COUNT(*) AS evidence_count,
-               MIN(world_occurrence(CASE WHEN e.evidence_type = 'CO_OBSERVED' THEN o.observed_at ELSE e.created_at END) COLLATE world_instant) AS first_at,
-               MAX(world_occurrence(CASE WHEN e.evidence_type = 'CO_OBSERVED' THEN o.observed_at ELSE e.created_at END) COLLATE world_instant) AS last_at
-        FROM relationship_evidence e
-        LEFT JOIN effective_observations o ON e.evidence_type = 'CO_OBSERVED'
-             AND e.source_entity_type = 'OBSERVATION' AND o.observation_id = e.source_entity_id
-        WHERE e.active = 1{evidence_prefix} AND (
-            (e.evidence_type = 'CO_OBSERVED' AND {scope_sql})
-            OR ({' AND '.join(non_observation_clauses)} AND ? = 1)
-        )
-        GROUP BY e.source_person_id, e.target_person_id, e.evidence_type,
-                 e.source_entity_type, e.source_entity_id,
-                 e.relationship_type, e.directionality
-        """,
-        [*evidence_params, *scope_params, *non_observation_params, int(non_observation_allowed)],
-    ).fetchall()
+    # Finalized occurrence metadata and note/assertion creation times have
+    # separate authorities. Aggregate each source by its raw endpoints in SQL
+    # before canonical collapse; an Event ID is not a relationship dimension.
+    branches = []
+    params = []
+    grouping = "e.source_person_id, e.target_person_id, e.evidence_type, e.relationship_type, e.directionality"
+    if not filters.evidence_type or "CO_OBSERVED" in filters.evidence_type:
+        branches.append(f"""
+            SELECT {grouping}, COUNT(*) AS evidence_count,
+                   MIN(world_occurrence(o.observed_at) COLLATE world_instant) AS first_at,
+                   MAX(world_occurrence(o.observed_at) COLLATE world_instant) AS last_at
+            FROM (
+                SELECT DISTINCT source_entity_id
+                FROM relationship_evidence
+                WHERE evidence_type = 'CO_OBSERVED' AND source_entity_type = 'OBSERVATION'
+                  AND active = 1
+            ) supported
+            CROSS JOIN effective_observations o ON o.observation_id = supported.source_entity_id
+            CROSS JOIN relationship_evidence e ON e.source_entity_id = o.observation_id
+            WHERE e.active = 1 AND e.evidence_type = 'CO_OBSERVED'
+              AND e.source_entity_type = 'OBSERVATION'{evidence_prefix} AND {scope_sql}
+            GROUP BY {grouping}
+        """)
+        params.extend([*evidence_params, *scope_params])
+    if non_observation_allowed and (not filters.evidence_type or set(filters.evidence_type) - {"CO_OBSERVED"}):
+        branches.append(f"""
+            SELECT {grouping}, COUNT(*) AS evidence_count,
+                   MIN(world_occurrence(e.created_at) COLLATE world_instant) AS first_at,
+                   MAX(world_occurrence(e.created_at) COLLATE world_instant) AS last_at
+            FROM relationship_evidence e
+            WHERE e.active = 1{evidence_prefix} AND {' AND '.join(non_observation_clauses)}
+            GROUP BY {grouping}
+        """)
+        params.extend([*evidence_params, *non_observation_params])
     aggregates: dict[tuple[str, str], dict] = {}
-    for row in rows:
-        source = evidence_person(
-            row["evidence_type"], row["source_entity_type"],
-            row["source_entity_id"], row["source_person_id"],
-        )
-        target = evidence_person(
-            row["evidence_type"], row["source_entity_type"],
-            row["source_entity_id"], row["target_person_id"],
-        )
+    if not branches:
+        return []
+    for row in conn.execute(" UNION ALL ".join(branches), params):
+        source = resolved[str(row["source_person_id"])]
+        target = resolved[str(row["target_person_id"])]
         if source == target or source not in eligible_ids or target not in eligible_ids:
             continue
         pair = tuple(sorted((source, target)))
@@ -1076,6 +1096,8 @@ def _world_clusters(
             "target_person_id": item["target_person_id"],
             "evidence_count": item["evidence_count"],
             "evidence_types": sorted(item["evidence_type_counts"]),
+            "source_display_name": people_rows[item["source_person_id"]]["name"],
+            "target_display_name": people_rows[item["target_person_id"]]["name"],
         } for item in member_edges[:3])
         location_factor = {
             "factor": "location_context_role",
@@ -1121,6 +1143,7 @@ def _world_clusters(
             grouping_algorithm="EVIDENCE_CONNECTED_COMPONENT",
             algorithm_version=_WORLD_CLUSTER_VERSION,
             parameters={"minimum_members": 2, "qualifying_edge": "relationship_after_effective_filters"},
+            membership_digest=hashlib.sha256(json.dumps(ordered, separators=(",", ":")).encode()).hexdigest(),
             evidence_basis={
                 "relationship_count": len(member_edges),
                 "evidence_count": evidence_count,
@@ -1176,7 +1199,7 @@ def _world_clusters(
 
 def _world_relationship_models(
     conn: sqlite3.Connection, rows: list[dict], context: _WorldReadContext,
-    canonical_map: dict[str, str],
+    canonical_map: dict[str, str], people_rows: dict[str, sqlite3.Row],
 ) -> tuple[WorldRelationship, ...]:
     recurrence = _world_recurrence_for_pairs(conn, rows, context, canonical_map)
     models = []
@@ -1189,7 +1212,11 @@ def _world_relationship_models(
             int(summary["count"]), len(summary["supporting_encounters"]), "RELATIONSHIP_EVIDENCE_COLLECTION",
         )
         summary["measurement"] = "distinct_finalized_encounter_canonical_unordered_pair"
-        models.append(_world_relationship({**row, "encounter_recurrence": summary}, context))
+        models.append(replace(
+            _world_relationship({**row, "encounter_recurrence": summary}, context),
+            source_display_name=people_rows[row["source_person_id"]]["name"],
+            target_display_name=people_rows[row["target_person_id"]]["name"],
+        ))
     return tuple(models)
 
 
@@ -1308,14 +1335,29 @@ def _world_scoped_event_count(
     )
     if not candidates:
         return 0
-    source = _world_participant_source(conn)
-    participant_index = "INDEXED BY idx_observation_participants_person" if source == "observation_participants" else ""
+    sources = _world_participant_sources(conn)
     scope_sql, params = _world_scope_sql(filters, evidence=False)
+    if len(sources) > 1:
+        # Each source already applies the attendance correction overlay. Union
+        # the selected Event IDs before looking up their finalized metadata so
+        # a dense Event with several eligible participants is joined only once.
+        matches = " UNION ".join(
+            f"SELECT DISTINCT p.observation_id FROM {source} p "
+            "WHERE p.person_id IN (SELECT value FROM json_each(?))"
+            for source in sources
+        )
+        identities = json.dumps(sorted(candidates))
+        return int(conn.execute(
+            f"""WITH matching AS MATERIALIZED ({matches})
+                SELECT COUNT(*) FROM matching m
+                CROSS JOIN effective_observations o ON o.observation_id = m.observation_id
+                WHERE {scope_sql}""",
+            [*([identities] * len(sources)), *params],
+        ).fetchone()[0])
     placeholders = ",".join("?" for _ in candidates)
     return int(conn.execute(
         f"""SELECT COUNT(DISTINCT p.observation_id)
-            FROM {source} p
-                 {participant_index}
+            FROM observation_participants p INDEXED BY idx_observation_participants_person
             CROSS JOIN effective_observations o
             WHERE p.person_id IN ({placeholders})
               AND o.observation_id = p.observation_id
@@ -1712,6 +1754,19 @@ def _world_event_from_row(
     page_provenance = provenance[
         provenance_offset:provenance_offset + provenance_limit
     ]
+    person_ids = {item["person_id"] for item in participants}
+    for item in page_provenance:
+        person_ids.update((item["raw_person_id"], item["effective_person_id"]))
+    if person_ids:
+        names = dict(conn.execute(
+            "SELECT person_id, name FROM persons WHERE person_id IN (SELECT value FROM json_each(?))",
+            (json.dumps(sorted(person_ids)),),
+        ))
+        participants = tuple({**p, "display_name": names.get(p["person_id"])} for p in participants)
+        page_provenance = tuple({
+            **p, "raw_display_name": names.get(p["raw_person_id"]),
+            "effective_display_name": names.get(p["effective_person_id"]),
+        } for p in page_provenance)
     occurred_at = str(row["observed_at"] if row["observed_at"] is not None else row["created_at"])
     known_occurrence = occurred_at if _world_stored_datetime(occurred_at) is not None else None
     return WorldEvent(
@@ -1769,7 +1824,9 @@ def _world_evidence_page(
     offset: int,
     limit: int,
 ) -> tuple[int, list[WorldEvidence]]:
-    canonical_map = _world_canonical_map(conn)
+    identity_rows = conn.execute("SELECT person_id, canonical_person_id, name FROM persons ORDER BY person_id").fetchall()
+    canonical_map = _world_canonical_map(conn, identity_rows)
+    names = {row["person_id"]: row["name"] for row in identity_rows}
     effective_person = _world_register_effective_evidence_function(conn, canonical_map)
     effective_source = (
         "world_effective_evidence_person(e.evidence_type, e.source_entity_type, "
@@ -1779,10 +1836,7 @@ def _world_evidence_page(
         "world_effective_evidence_person(e.evidence_type, e.source_entity_type, "
         "e.source_entity_id, e.target_person_id)"
     )
-    clauses = [
-        "e.active = 1",
-        "(e.evidence_type <> 'CO_OBSERVED' OR o.status = 'FINALIZED')",
-    ]
+    clauses = ["e.active = 1"]
     params: list[object] = []
     if focus_type == "RELATIONSHIP":
         parts = str(focus_id).split(":")
@@ -1791,11 +1845,14 @@ def _world_evidence_page(
         first, second = sorted(parts[1:])
         if first == second or first not in canonical_map.values() or second not in canonical_map.values():
             raise ValueError("Invalid World relationship focus")
-        clauses.append(
-            f"(({effective_source} = ? AND {effective_target} = ?) OR "
-            f"({effective_source} = ? AND {effective_target} = ?))"
-        )
-        params.extend([first, second, second, first])
+        # Current evidence already reflects identity corrections. Resolve aliases
+        # once, then seek the two raw endpoint sets with the existing pair index.
+        left = json.dumps([pid for pid, owner in canonical_map.items() if owner == first])
+        right = json.dumps([pid for pid, owner in canonical_map.items() if owner == second])
+        matches_pair = ("e.source_person_id IN (SELECT value FROM json_each(?)) "
+                        "AND e.target_person_id IN (SELECT value FROM json_each(?))")
+        clauses.append(f"(({matches_pair}) OR ({matches_pair}))")
+        params.extend([left, right, right, left])
     elif focus_type == "EVENT":
         clauses.append("e.source_entity_type = 'OBSERVATION' AND e.source_entity_id = ?")
         params.append(focus_id)
@@ -1814,7 +1871,13 @@ def _world_evidence_page(
     if filters.relationship_type:
         clauses.append("e.relationship_type IN (%s)" % ",".join("?" for _ in filters.relationship_type))
         params.extend(filters.relationship_type)
-    occurrence = "CASE WHEN e.evidence_type = 'CO_OBSERVED' THEN COALESCE(o.observed_at, o.created_at) ELSE e.created_at END"
+    # Keep identity/type predicates inside each arm so a focused proof seeks its
+    # indexed evidence rows before consulting finalized occurrence metadata.
+    where_evidence = " AND ".join(clauses)
+    evidence_params = params
+    clauses = []
+    params = []
+    occurrence = "effective_occurred_at"
     if filters.date_from:
         clauses.append(f"world_time({occurrence}) >= world_time(?)")
         params.append(filters.date_from)
@@ -1823,20 +1886,32 @@ def _world_evidence_page(
         params.append(filters.date_to)
     if filters.locations:
         clauses.append("e.evidence_type = 'CO_OBSERVED'")
-        clauses.append("LOWER(TRIM(COALESCE(o.location, ''))) IN (%s)" % ",".join("?" for _ in filters.locations))
+        clauses.append("LOWER(TRIM(COALESCE(encounter_location, ''))) IN (%s)" % ",".join("?" for _ in filters.locations))
         params.extend(item.casefold() for item in filters.locations)
     if filters.missing_location == "EXCLUDE":
-        clauses.append("e.evidence_type = 'CO_OBSERVED' AND TRIM(COALESCE(o.location, '')) <> ''")
+        clauses.append("e.evidence_type = 'CO_OBSERVED' AND TRIM(COALESCE(encounter_location, '')) <> ''")
     elif filters.missing_location == "ONLY":
-        clauses.append("(e.evidence_type <> 'CO_OBSERVED' OR TRIM(COALESCE(o.location, '')) = '')")
-    where = " AND ".join(clauses)
-    joined = "relationship_evidence e LEFT JOIN effective_observations o ON e.evidence_type = 'CO_OBSERVED' AND o.observation_id = e.source_entity_id"
-    total = int(conn.execute(f"SELECT COUNT(*) FROM {joined} WHERE {where}", params).fetchone()[0])
+        clauses.append("(e.evidence_type <> 'CO_OBSERVED' OR TRIM(COALESCE(encounter_location, '')) = '')")
+    where = " AND ".join(clauses) or "1"
+    sources = f"""
+        WITH sources AS (
+            SELECT e.*, o.location AS encounter_location, o.observed_at AS encounter_observed_at,
+                   o.context AS encounter_context, COALESCE(o.observed_at, o.created_at) AS effective_occurred_at
+            FROM relationship_evidence e
+            CROSS JOIN effective_observations o ON o.observation_id = e.source_entity_id
+            WHERE {where_evidence} AND e.evidence_type = 'CO_OBSERVED' AND o.status = 'FINALIZED'
+            UNION ALL
+            SELECT e.*, NULL, NULL, NULL, e.created_at
+            FROM relationship_evidence e
+            WHERE {where_evidence} AND e.evidence_type <> 'CO_OBSERVED'
+        )
+    """
+    bound = [*evidence_params, *evidence_params, *params]
+    total = int(conn.execute(f"{sources} SELECT COUNT(*) FROM sources e WHERE {where}", bound).fetchone()[0])
     rows = conn.execute(
-        f"SELECT e.*, o.location AS encounter_location, o.observed_at AS encounter_observed_at, "
-        f"o.context AS encounter_context, {occurrence} AS effective_occurred_at FROM {joined} "
-        f"WHERE {where} ORDER BY world_time({occurrence}) DESC, e.evidence_id LIMIT ? OFFSET ?",
-        [*params, limit, offset],
+        f"{sources} SELECT * FROM sources e WHERE {where} "
+        f"ORDER BY world_time({occurrence}) DESC, e.evidence_id LIMIT ? OFFSET ?",
+        [*bound, limit, offset],
     ).fetchall()
     observation_ids = sorted({
         str(row["source_entity_id"]) for row in rows
@@ -1854,6 +1929,22 @@ def _world_evidence_page(
                 observation_ids,
             ).fetchall()
         }
+    # A Note reference names an immutable mention, not an observation. Only a
+    # saved Sighting Note on a recognition detail can supply its Event.
+    mention_ids = [row["source_entity_id"] for row in rows
+                   if row["evidence_type"] == "NOTE_REFERENCE" and row["source_entity_type"] == "NOTE"]
+    sighting_events = {}
+    if mention_ids:
+        sighting_events = dict(conn.execute("""
+            SELECT m.mention_id, o.observation_id
+            FROM note_mentions m
+            JOIN notes n ON n.note_id = m.note_id
+            JOIN recognition_details d ON d.detail_id = n.subject_id
+            JOIN effective_observations o ON o.observation_id = d.observation_id
+            WHERE m.mention_id IN (SELECT value FROM json_each(?))
+              AND m.active = 1 AND n.status = 'ACTIVE'
+              AND n.subject_type = 'RECOGNITION_DETAIL' AND o.status = 'FINALIZED'
+        """, (json.dumps(mention_ids),)))
     result = []
     for row in rows:
         source = effective_person(
@@ -1871,6 +1962,8 @@ def _world_evidence_page(
             "source_entity_id": str(row["source_entity_id"]),
             "evidence_revision_id": str(row["evidence_revision_id"]),
         },)
+        if row["evidence_type"] == "NOTE_REFERENCE" and row["source_entity_type"] == "NOTE":
+            supporting[0]["event_id"] = sighting_events.get(row["source_entity_id"])
         raw_endpoints = (str(row["source_person_id"]), str(row["target_person_id"]))
         effective_endpoints = (source, target)
         is_observation = (
@@ -1921,6 +2014,7 @@ def _world_evidence_page(
             active=bool(row["active"]),
             directionality=directionality,
             effective_endpoints=effective_endpoints, raw_endpoints=raw_endpoints,
+            endpoint_display_names={pid: names[pid] for pid in (*raw_endpoints, *effective_endpoints)},
             occurrence_bounds={"first": known_occurrence, "last": known_occurrence},
             event_time=(
                 _world_event_time(row["encounter_observed_at"], row["encounter_context"])

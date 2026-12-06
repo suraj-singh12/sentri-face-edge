@@ -9,7 +9,7 @@ const GROUPS = [
   ["Connections", [["world", IconSocial]]],
 ];
 
-export function ShellSidebar({ visibleViews, selectedView, onNavigate, collapsed, onToggle, user, accountRef, onChangePassword, onLogout, backupAttention, unresolvedFaceCount, peopleCollection, onPeopleCollection, people = [], archivedPeople = [], removedFaceCount = 0, canDestroy = false }) {
+export function ShellSidebar({ visibleViews, selectedView, onNavigate, collapsed, onToggle, user, accountRef, onChangePassword, onLogout, backupAttention, unresolvedFaceCount, peopleCollection, onPeopleCollection, people = [], peopleCounts, archivedPeople = [], removedFaceCount = 0, canDestroy = false }) {
   const destination = ([view, Icon]) => {
     if (!visibleViews.includes(view)) return null;
     const label = tabLabel(view);
@@ -34,10 +34,10 @@ export function ShellSidebar({ visibleViews, selectedView, onNavigate, collapsed
   };
 
   const collections = [
-    ["favorites", "Favorites", people.filter(person => person.favorite).length],
-    ["withoutPhotos", "No photo", people.filter(person => person.biometric_status !== "ENROLLED").length],
-    ["archived", "Archived", archivedPeople.filter(person => person.lifecycle_status !== "DELETED").length],
-    ["bin", "Bin", archivedPeople.filter(person => person.lifecycle_status === "DELETED").length],
+    ["favorites", "Favorites", peopleCounts?.favorites ?? people.filter(person => person.favorite).length],
+    ["withoutPhotos", "No photo", peopleCounts?.withoutPhotos ?? people.filter(person => person.biometric_status !== "ENROLLED").length],
+    ["archived", "Archived", peopleCounts?.archived ?? archivedPeople.filter(person => person.lifecycle_status !== "DELETED").length],
+    ["bin", "Bin", peopleCounts?.bin ?? archivedPeople.filter(person => person.lifecycle_status === "DELETED").length],
     ...(canDestroy ? [["deleted", "Removed faces", removedFaceCount]] : []),
   ];
   const collectionLinks = <div className="shell-people-collections" aria-label="People collections">{collections.map(([value, label, count]) => <UnstyledButton key={value} aria-current={selectedView === "people" && peopleCollection === value ? "page" : undefined} onClick={() => onPeopleCollection(value)}><span>{label}</span><span>{count}</span></UnstyledButton>)}</div>;

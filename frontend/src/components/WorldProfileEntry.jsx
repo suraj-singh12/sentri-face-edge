@@ -4,7 +4,7 @@ import { buildWorldPersonQuery, EMPTY_WORLD_FILTERS, filtersFromEffective, relat
 
 // Resolve against the current graph snapshot. A diagnostic unfiltered read never
 // changes the applied scope, selection, permissions or ranking.
-export function WorldProfileEntry({ request, active, scope, apiGet, onResolved }) {
+export function WorldProfileEntry({ request, active, scope, apiGet, onResolved, diagnosticFilters = EMPTY_WORLD_FILTERS }) {
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -13,7 +13,7 @@ export function WorldProfileEntry({ request, active, scope, apiGet, onResolved }
   resolveRef.current = onResolved;
   useEffect(() => {
     if (!request || !active || !scope.data || scope.loading) return;
-    const key = `${request.id}:${retry}`;
+    const key = JSON.stringify([request.id, retry, scope.data.graph_revision, scope.data.as_of]);
     if (completed.current === key) return;
     const abort = new AbortController();
     const binding = {
@@ -23,7 +23,7 @@ export function WorldProfileEntry({ request, active, scope, apiGet, onResolved }
       filters: filtersFromEffective(scope.data.effective_filters),
       ranking: scope.data.ranking,
     };
-    const read = async filters => requireWorldPersonContract(await apiGet(buildWorldPersonQuery({ ...binding, filters }), { signal: abort.signal, silent: true, dedupe: false }), { personId: request.personId, revision: binding.revision, collection: "RELATIONSHIPS" });
+    const read = async filters => requireWorldPersonContract(await apiGet(buildWorldPersonQuery({ ...binding, filters }), { signal: abort.signal, silent: true, dedupe: false }), { personId: request.personId, revision: binding.revision, collection: "RELATIONSHIPS", resolveAlias: true });
     setBusy(true);
     setNotice(null);
     (async () => {
@@ -33,7 +33,7 @@ export function WorldProfileEntry({ request, active, scope, apiGet, onResolved }
       } catch (error) {
         if ([400, 404].includes(error.status) && /World person is unavailable in the effective scope/i.test(error.message)) {
           try {
-            await read(EMPTY_WORLD_FILTERS);
+            await read(diagnosticFilters);
             if (!abort.signal.aborted) {
               completed.current = key;
               setNotice({ message: "This person is outside the current World filters. Your applied scope is preserved.", retryable: false });
@@ -47,7 +47,7 @@ export function WorldProfileEntry({ request, active, scope, apiGet, onResolved }
       }
       if (abort.signal.aborted) return;
       completed.current = key;
-      await resolveRef.current(payload.people[0]);
+      await resolveRef.current(payload.people[0], payload);
       if (abort.signal.aborted) return;
       const messages = relationshipVisibilityMessages(payload.people[0]?.intelligence_summary);
       setNotice(messages.length ? { message: messages.join(". "), retryable: false } : null);

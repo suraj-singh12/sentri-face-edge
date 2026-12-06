@@ -240,7 +240,8 @@ export function requireWorldPersonContract(payload, expected = {}) {
   payload.relationships.forEach(requireWorldRelationship);
   payload.events.forEach(requireWorldEvent);
   const root = payload.people[0];
-  if (expected.personId && root.canonical_person_id !== expected.personId) {
+  if (expected.personId && root.canonical_person_id !== expected.personId
+    && !(expected.resolveAlias && root.historical_person_ids?.includes(expected.personId))) {
     throw staleWorldPersonContractError("World Person canonical identity changed in the retained snapshot");
   }
   if (!Array.isArray(root.cluster_memberships)) {
@@ -925,6 +926,9 @@ export function exploreRequest(path) {
   if (!path.startsWith("/api/world-graph?")) return path;
   const query = new URLSearchParams(path.split("?")[1]);
   query.set("view", "EXPLORE");
+  if (query.get("level") === "WORLD_SCOPE" && query.get("collection") === "CLUSTERS" && !query.has("cursor")) {
+    query.set("include_cluster_projection", "true");
+  }
   query.set("include_below_threshold", "true");
   return `/api/world-graph?${query}`;
 }
@@ -983,4 +987,21 @@ export function requireExploreResponse(payload, path) {
     if (!Number.isSafeInteger(edge.selected_evidence_strength) || edge.selected_evidence_strength < 1 || typeof edge.qualifies_for_cluster !== "boolean" || !isNonNegativeInteger(edge.encounter_recurrence?.count) || !Array.isArray(edge.encounter_recurrence.supporting_encounters)) throw new Error("Incomplete Explore relationship authority");
   }
   return payload;
+}
+
+export function requireWorldClusterProjection(payload) {
+  const graph = payload.cluster_projection;
+  if (!graph || graph.cluster?.cluster_id !== payload.clusters[0]?.cluster_id
+    || graph.cluster.graph_revision !== payload.graph_revision
+    || graph.cluster.member_count !== graph.pagination?.MEMBERS?.total_count
+    || !Array.isArray(graph.people) || !Array.isArray(graph.relationships)
+    || graph.people.length !== graph.pagination.MEMBERS.returned_count
+    || graph.relationships.length !== graph.pagination.RELATIONSHIPS?.returned_count
+    || graph.people.length > payload.limits.people || graph.relationships.length > payload.limits.relationships) {
+    throw new Error("Incomplete bounded Explore projection");
+  }
+  requireWorldPagination(graph.pagination, "MEMBERS");
+  graph.people.forEach(requireWorldPerson);
+  graph.relationships.forEach(requireWorldRelationship);
+  return graph;
 }

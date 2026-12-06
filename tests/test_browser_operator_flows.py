@@ -1040,7 +1040,6 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
     _tab(page, "World")
     page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
     page.locator(".world-person-row", has_text="Time Alpha").first.click()
-    page.get_by_role("button", name="Open scoped person").click()
     page.locator(".mantine-SegmentedControl-label").filter(has_text="Events").first.click()
     occurrence = page.locator(".world-person-event-row .world-row-main > :first-child").first
     expect(occurrence).to_have_text(NO_TIME)
@@ -2201,3 +2200,127 @@ def test_check_receipt_recovers_committed_pair_after_lost_completion_response(ap
     assert len(app.server.engine.query_encounters()["events"]) == 1
     receipt.get_by_role("button", name="Check another photo").click()
     expect(page.get_by_role("button", name="Choose a photo…")).to_be_visible()
+
+
+@pytest.mark.parametrize("narrow", [False, True], ids=["desktop", "narrow"])
+def test_world_bounded_overview_evidence_event_return(app, narrow):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    people = {label: store.create_person(f"World {label}").person_id for label in "AB"}
+    for title in ["First rehearsal", "Second rehearsal"]:
+        finalize_move_event(store, app.tmp, app.server.config.embedding_dim, people,
+                            ["AB"], {"AB": "INCLUDE"}, name=title)
+    page = app.page()
+    _sign_up(page)
+    if narrow:
+        page.set_viewport_size({"width": 620, "height": 850})
+    reads = []
+    page.on("request", lambda request: reads.append(request.url) if "/api/world-graph?" in request.url else None)
+    revision = store.get_graph_revision()
+    _tab(page, "World")
+    graph = page.locator("svg[aria-label='World relationship canvas']")
+    expect(graph).to_have_count(1)
+    expect(page.locator(".explore-inspector")).to_have_count(0)
+    expect(page.locator(".explore-record[aria-pressed=true]")).to_have_count(0)
+    assert all("view=EXPLORE" in url for url in reads)
+    if not graph.is_visible():
+        page.locator(".explore-compact-tabs label", has_text="Canvas").click()
+    original = graph.get_attribute("viewBox")
+    page.get_by_role("button", name="Zoom in", exact=True).click()
+    expect(graph).not_to_have_attribute("viewBox", original)
+    zoomed = graph.get_attribute("viewBox")
+    edge = graph.locator(".explore-edge").first
+    edge.focus()
+    page.keyboard.press("Enter")
+    inspector = page.locator(".explore-inspector")
+    inspector.get_by_role("button", name="Close inspector").click()
+    expect(graph).to_have_attribute("viewBox", zoomed)
+    edge.focus()
+    page.keyboard.press("Enter")
+    inspector.get_by_role("button", name="Inspect supporting proof").click()
+    proof = page.get_by_role("dialog" if narrow else "region", name="World supporting proof")
+    expect(proof).to_be_visible()
+    proof.get_by_role("button", name=re.compile(r"CO OBSERVED", re.I)).first.click()
+    expect(proof.locator('[data-world-level=EVIDENCE]')).to_be_visible()
+    proof.get_by_role("button", name="Open Event", exact=True).click()
+    page.get_by_role("button", name="Back to World", exact=True).click()
+    expect(proof.locator('[data-world-level=EVIDENCE]')).to_be_visible()
+    expect(proof.get_by_role("button", name="Open Event", exact=True)).to_be_focused()
+    proof.get_by_role("button", name="Relationship", exact=True).click()
+    expect(proof.get_by_role("button", name="Next proof page")).to_be_visible()
+    proof.get_by_role("button", name="Close proof").click()
+    expect(proof).to_be_hidden()
+    expect(inspector.get_by_role("button", name="Inspect supporting proof")).to_be_focused()
+    assert store.get_graph_revision() == revision
+
+    if not narrow:
+        inspector.get_by_role("button", name="Inspect supporting proof").click()
+        proof.get_by_role("button", name=re.compile(r"CO OBSERVED", re.I)).first.click()
+        proof.get_by_role("button", name="Open Event", exact=True).click()
+        store.create_person("New identity outside this relationship")
+        assert store.get_graph_revision() != revision
+        with page.expect_response(lambda response: "/api/graph-revision?" in response.url):
+            page.get_by_role("button", name="Back to World", exact=True).click()
+        expect(page.get_by_text("World changed. Supporting records were reopened from the current snapshot.")).to_be_visible()
+        expect(proof.locator('[data-world-level=EVIDENCE]')).to_be_visible()
+        expect(proof.get_by_role("button", name="Open Event", exact=True)).to_be_enabled()
+        proof.get_by_role("button", name="Relationship", exact=True).click()
+        expect(proof.get_by_role("button", name="Next proof page")).to_be_visible()
+
+
+def test_world_five_roles_read_the_same_finalized_sighting_proof(app):
+    from urllib.parse import urlencode
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    people = {label: store.create_person(f"Witness {label}").person_id for label in "ABC"}
+    event_id, _ = finalize_move_event(
+        store, app.tmp, app.server.config.embedding_dim, people, ["AB"], {"AB": "INCLUDE"},
+        name="Recorded Event", sighting_mentions={"A": [people["C"]]},
+    )
+    pair = ":".join(sorted([people["A"], people["C"]]))
+    proof_path = "/api/world-graph?" + urlencode({
+        "version": "2", "level": "EVIDENCE", "focus_type": "RELATIONSHIP",
+        "focus_id": f"relationship:{pair}", "collection": "EVIDENCE",
+    })
+    event_path = f"/api/encounter?observation_id={event_id}"
+    foreign = "/media?" + urlencode({"path": str(app.tmp / "unregistered.png")})
+    admin = app.page()
+    assert _api(admin, proof_path)["status"] == 428
+    _sign_up(admin)
+    assert _api(app.page(), proof_path)["status"] == 401
+    accounts = ["Viewer", "Operator", "Custodian", "Technician"]
+    for role in accounts:
+        _add_account(admin, f"world-{role.lower()}", role)
+    def domain_counts():
+        with store._connect() as conn:
+            return tuple(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                         for table in ("observations", "operation_journal", "relationship_evidence"))
+
+    before = domain_counts()
+    for role in ["Administrator", *accounts]:
+        page = admin if role == "Administrator" else app.page()
+        if role != "Administrator":
+            _sign_in(page, f"world-{role.lower()}", PASSWORD)
+            _choose_own_password(page)
+        _tab(page, "World")
+        page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+        page.locator(".world-person-row", has_text="Witness A").click()
+        drawer = page.get_by_role("region", name="World supporting proof")
+        drawer.locator(".world-person-relationship-row", has_text="Witness C").click()
+        drawer.get_by_role("button", name="Inspect supporting proof").click()
+        drawer.get_by_role("button", name=re.compile("NOTE REFERENCE", re.I)).click()
+        drawer.get_by_role("button", name="Open Event", exact=True).click()
+        page.get_by_role("button", name="Back to World", exact=True).click()
+        expect(drawer.locator("[data-world-level=EVIDENCE]")).to_be_visible()
+        drawer.get_by_role("button", name="Close proof").click()
+        expect(page.locator(".world-person-row", has_text="Witness A")).to_be_focused()
+        result = _api(page, proof_path)
+        assert result["status"] == 200, role
+        evidence = result["body"]["evidence"]
+        assert len(evidence) == 1 and evidence[0]["supporting_references"][0]["event_id"] == event_id
+        assert _api(page, event_path)["status"] == 200
+        assert _api(page, foreign)["status"] == 403
+        assert domain_counts() == before, role
+    assert _api(admin, proof_path)["status"] == 401

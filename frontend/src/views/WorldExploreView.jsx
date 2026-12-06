@@ -1,30 +1,41 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Avatar, Badge, Box, Button, Checkbox, Group, Loader, Modal, NumberInput, Paper, Popover, SegmentedControl, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
+import { useEffect, useRef, useState } from "react";
+import { Alert, Avatar, Badge, Box, Button, Checkbox, Group, Loader, NumberInput, Paper, Popover, SegmentedControl, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
 import { IconChevronDown } from "@tabler/icons-react";
 import { WorldProfileEntry } from "../components/WorldProfileEntry.jsx";
 import { useWorldExplore } from "../hooks/useWorldExplore.js";
 import { formatEventDate } from "../utils.js";
 import { EXPLORE_DEFAULT_FILTERS, relationshipVisibilityMessages, validateExploreCriteria } from "../utils/world.js";
 import { WorldExploreCanvas } from "./WorldExploreCanvas.jsx";
-import { WorldRelationshipProof } from "./WorldRelationshipProof.jsx";
 import { WorldView } from "./WorldView.jsx";
 
 const DISCOVERIES = [{ value: "MOST_FREQUENTLY_SEEN", label: "Frequent" }, { value: "MULTIPLE_LOCATIONS", label: "Multiple locations" }, { value: "MOST_RECENTLY_SEEN", label: "Recently seen" }, { value: "CLUSTERS", label: "Clusters" }];
 const TYPES = [["CO_OBSERVED", "Co-observed"], ["NOTE_REFERENCE", "Note references"], ["MANUAL_ASSOCIATION", "Manual associations"]];
 export function WorldExploreView(props) {
-  const model = useWorldExplore(props);
+  const model = useWorldExplore({ ...props, focusRequest: props.projectionRequest || props.focusRequest });
   const { scope, controller, graph, selected, discovery } = model;
-  const proofBinding = useMemo(() => scope.data ? { revision: scope.data.graph_revision, asOf: scope.data.as_of, filters: scope.filters } : null, [scope.data?.graph_revision, scope.data?.as_of, scope.filters]);
   const [draft, setDraft] = useState(() => ({ ...EXPLORE_DEFAULT_FILTERS }));
   const [validation, setValidation] = useState(null);
   const [weaker, setWeaker] = useState(true);
   const [tab, setTab] = useState("discover");
-  const [proof, setProof] = useState(false);
-  const [relationshipProof, setRelationshipProof] = useState(false);
   const [failure, setFailure] = useState(null);
-  const hasProofHierarchy = [scope.cluster, scope.person, scope.event, scope.evidence].some((level) => level?.active);
-  useEffect(() => { if (proof && !relationshipProof && !hasProofHierarchy) setProof(false); }, [proof, relationshipProof, hasProofHierarchy]);
-  useEffect(() => { if (proof) { setProof(false); controller.actions.closeWorldProof(); } }, [scope.data?.graph_revision, scope.data?.as_of]);
+  const inspectorOpener = useRef(null);
+  const sourceIntent = useRef(0);
+  const closeProof = () => {
+    ++sourceIntent.current;
+    controller.actions.closeWorldProof();
+  };
+  useEffect(() => {
+    ++sourceIntent.current;
+    setFailure(null);
+  }, [scope.data?.graph_revision, scope.data?.as_of]);
+  useEffect(() => { ++sourceIntent.current; }, [props.active]);
+  useEffect(() => {
+    if (!props.projectionRequest || !props.active || !scope.data || scope.loading) return;
+    closeProof();
+    model.project(props.projectionRequest, weaker);
+    setTab("canvas");
+    props.onProjectionHandled();
+  }, [props.projectionRequest?.id, props.active, scope.loading, scope.data?.graph_revision]);
   const run = (fn) => (...args) => Promise.resolve(fn(...args)).catch(setFailure);
   const apply = (filters) => {
     const error = validateExploreCriteria(filters); setValidation(error);
@@ -36,47 +47,77 @@ export function WorldExploreView(props) {
     && discovery.data?.as_of === scope.data?.as_of && (!local || discovery.period === model.period);
   const data = clusters ? scope.data : discoveryIsCurrent ? discovery.data : null;
   const page = data?.pagination?.[model.collection];
+  const dirty = draft.min_relationship_strength !== scope.filters.min_relationship_strength
+    || [...draft.evidence_type].sort().join() !== [...(scope.filters.evidence_type || [])].sort().join();
+  const pageNumber = clusters ? scope.pageNumber : discovery.cursors?.length || 1;
+  const turnPage = previous => {
+    if (clusters) return previous ? controller.actions.previousWorldPage() : controller.actions.nextWorldPage();
+    const history = discovery.cursors || [null];
+    const cursors = previous ? history.slice(0, -1) : [...history, page.next_cursor];
+    return model.discover(cursors.at(-1), cursors);
+  };
   const items = clusters ? data?.clusters || [] : data?.discoveries || [];
-  const choose = (item) => { run(model.focus)(item, clusters ? "cluster" : "person"); setTab("canvas"); };
-  const inspect = (item) => { model.setSelected(item); setTab("details"); };
+  const choose = (item) => { inspectorOpener.current = document.activeElement; run(model.focus)(item, clusters ? "cluster" : "person"); setTab("canvas"); };
+  const inspect = (item) => {
+    inspectorOpener.current = document.activeElement;
+    model.setSelected(item);
+    setTab("details");
+  };
+  const closeInspector = () => {
+    model.setSelected(null);
+    setTab("canvas");
+    requestAnimationFrame(() => inspectorOpener.current?.isConnected && inspectorOpener.current.focus());
+  };
+  const nodeIds = new Set(graph.people.map(person => person.canonical_person_id));
+  const visibleEdges = graph.relationships.filter(edge => nodeIds.has(edge.source_person_id)
+    && nodeIds.has(edge.target_person_id) && (weaker || edge.qualifies_for_cluster));
+
   const showProof = async () => {
     if (!selected) return;
-    setRelationshipProof(selected.type === "relationship");
-    setProof(true);
-    if (selected.type === "relationship") return;
+    if (selected.type === "relationship") {
+      controller.actions.setWorldProofEntry({ ...selected, binding: graph.binding });
+      return;
+    }
     if (selected.type === "cluster") await controller.actions.openWorldCluster(selected.value);
-    else await controller.actions.openWorldPerson(selected.type === "person" ? selected.value : { canonical_person_id: selected.value.source_person_id });
+    else await controller.actions.openWorldPerson(selected.value, graph.personPage);
   };
   const openSource = async (eventId) => {
-    setProof(true); setRelationshipProof(false);
-    const personId = selected.type === "relationship" ? selected.value.source_person_id : selected.value.canonical_person_id;
-    await controller.actions.openWorldPerson({ canonical_person_id: personId });
-    await controller.actions.openWorldEvent({ event_id: eventId });
+    const intent = ++sourceIntent.current;
+    const result = await controller.actions.openWorldPerson(selected.value, graph.personPage);
+    if (result && intent === sourceIntent.current) await controller.actions.openWorldEvent({ event_id: eventId });
   };
   const proofProps = {};
   for (const [prop, action] of Object.entries({ onRefresh: "refreshWorld", onApplyScope: "applyWorldScope", onCollection: "selectWorldCollection", onNextPage: "nextWorldPage", onFirstPage: "firstWorldPage", onOpenCluster: "openWorldCluster", onCloseCluster: "closeWorldCluster", onRefreshCluster: "refreshWorldCluster", onClusterCollection: "selectWorldClusterCollection", onNextClusterPage: "nextWorldClusterPage", onOpenPerson: "openWorldPerson", onClosePerson: "closeWorldPerson", onRefreshPerson: "refreshWorldPerson", onPersonCollection: "selectWorldPersonCollection", onNextPersonPage: "nextWorldPersonPage", onOpenEvent: "openWorldEvent", onCloseEvent: "closeWorldEvent", onRefreshEvent: "refreshWorldEvent", onEventCollection: "selectWorldEventCollection", onNextEventPage: "nextWorldEventPage", onOpenEvidence: "openWorldEvidence", onCloseEvidence: "closeWorldEvidence", onRefreshEvidence: "refreshWorldEvidence", onEvidenceCollection: "selectWorldEvidenceCollection", onNextEvidencePage: "nextWorldEvidencePage", onValidateMediaOrigin: "validateWorldMediaOrigin" })) proofProps[prop] = run(controller.actions[action]);
   return <Box className="world-explore">
-    <WorldProfileEntry request={props.focusRequest} active={props.active} scope={scope} apiGet={model.get} onResolved={async person => { setTab("canvas"); await model.focus(person); }} />
-    <Paper withBorder p="xs" radius="md" className="explore-toolbar"><Group gap="sm" align="end">
-      <NumberInput size="xs" label="Min. evidence strength" aria-label="Minimum evidence strength" min={1} allowDecimal={false} value={draft.min_relationship_strength} onChange={(value) => setDraft({ ...draft, min_relationship_strength: value })} w={180} />
+    <WorldProfileEntry diagnosticFilters={EXPLORE_DEFAULT_FILTERS} request={props.focusRequest} active={props.active} scope={scope} apiGet={model.get} onResolved={async (person, payload) => { setTab("canvas"); await model.focus(person, "person", person, payload); }} />
+    {(scope.error || model.error || failure || discovery.error) && <Alert color="red" title="World request failed" withCloseButton onClose={() => setFailure(null)}>{(scope.error || model.error || failure || discovery.error).message}<Button size="xs" variant="subtle" onClick={run(controller.actions.refreshWorld)}>Reload authoritative World</Button></Alert>}
+    {scope.cluster?.notice && <Alert role="status" tabIndex={-1} data-world-return-notice color="yellow">{scope.cluster.notice}</Alert>}
+    <SegmentedControl className="explore-compact-tabs" size="xs" value={tab} onChange={setTab} data={[{ value: "discover", label: "Discover" }, { value: "canvas", label: "Canvas" }, { value: "details", label: "Details", disabled: !selected }]} aria-label="Explore panel" />
+    <div className="world-context"><Box className="explore-panels" data-selected={Boolean(selected)} data-panel={tab}>
+      <Paper withBorder radius="md" className="explore-discover"><Text fw={600} size="sm">Discover</Text>
+        <ExploreDiscoveryControls collection={model.collection} onCollection={model.setCollection} period={model.period} onPeriod={model.setPeriod} />
+        {!local && !clusters && <Text size="xs" c="dimmed" className="explore-discovery-context">Latest observed UTC day: {data?.discovery_context?.latest_observed_day || (discovery.loading ? "Loading…" : "No observations")}</Text>}
+        <Box className="explore-records">{items.map((item) => <Button key={item.cluster_id || item.canonical_person_id} variant="subtle" size="xs" className="explore-record" aria-pressed={Boolean(selected && (item.cluster_id ? item.cluster_id === selected.value?.cluster_id : item.canonical_person_id === selected.value?.canonical_person_id))} onClick={() => choose(item)}><span>{item.display_name || `Cluster ${item.ranking?.rank_position || ""} · ${item.member_count} people`}</span><Badge size="xs" variant="light">{item.count ?? item.member_count}</Badge></Button>)}{!items.length && !scope.loading && !discovery.loading && <Text size="xs" c="dimmed">No results in this authoritative collection.</Text>}</Box>
+        <Group justify="space-between"><Text size="xs" c="dimmed">{page ? `Page ${pageNumber} · ${page.returned_count} of ${page.total_count}` : ""}</Text><Group gap={4}><Button size="compact-xs" variant="default" disabled={pageNumber <= 1 || discovery.loading || scope.loading} onClick={run(() => turnPage(true))}>Previous</Button><Button size="compact-xs" variant="default" disabled={!page?.next_cursor || discovery.loading || scope.loading} onClick={run(() => turnPage(false))}>Next</Button></Group></Group>
+    <Box className="explore-toolbar"><Text size="sm" fw={600}>Evidence shown</Text>{dirty && <Text role="status" size="xs">Unapplied changes</Text>}<Text size="xs" c="dimmed">Applied · {(scope.filters.evidence_type || []).map(id => TYPES.find(([type]) => type === id)?.[1] || id).join(", ")} · Minimum {scope.filters.min_relationship_strength}</Text><Group gap="xs" mt={6}>
+      <NumberInput size="xs" label="Min. evidence strength" aria-label="Minimum evidence strength" min={1} allowDecimal={false} value={draft.min_relationship_strength} onChange={(value) => setDraft({ ...draft, min_relationship_strength: value })} />
       <ExploreEvidenceControl value={draft.evidence_type} onChange={(evidence_type) => setDraft({ ...draft, evidence_type })} />
       <Button size="xs" onClick={() => apply(draft)}>Apply</Button><Button size="xs" variant="default" onClick={() => { setDraft({ ...EXPLORE_DEFAULT_FILTERS }); setWeaker(true); apply({ ...EXPLORE_DEFAULT_FILTERS }); }}>Reset</Button>
       <ExploreWeakerControl value={weaker} onChange={setWeaker} />
       {(scope.loading || model.loading || discovery.loading) && <Loader size={16} aria-label="Processing World" />}
-    </Group>{validation && <Text size="xs" c="red" role="alert">{validation}</Text>}</Paper>
-    {(scope.error || model.error || failure || discovery.error) && <Alert color="red" title="World request failed" withCloseButton onClose={() => setFailure(null)}>{(scope.error || model.error || failure || discovery.error).message}<Button size="xs" variant="subtle" onClick={run(controller.actions.refreshWorld)}>Reload authoritative World</Button></Alert>}
-    <SegmentedControl className="explore-compact-tabs" size="xs" value={tab} onChange={setTab} data={[{ value: "discover", label: "Discover" }, { value: "canvas", label: "Canvas" }, { value: "details", label: "Details" }]} aria-label="Explore panel" />
-    <Box className="explore-panels" data-panel={tab}>
-      <Paper withBorder radius="md" className="explore-discover"><Text fw={600} size="sm">Discover</Text>
-        <ExploreDiscoveryControls collection={model.collection} onCollection={model.setCollection} period={model.period} onPeriod={model.setPeriod} />
-        {!local && !clusters && <Text size="xs" c="dimmed" className="explore-discovery-context">Latest observed UTC day: {data?.discovery_context?.latest_observed_day || (discovery.loading ? "Loading…" : "No observations")}</Text>}
-        <Box className="explore-records">{items.map((item) => <Button key={item.cluster_id || item.canonical_person_id} variant="subtle" size="xs" className="explore-record" onClick={() => choose(item)}><span>{item.display_name || `Cluster · ${item.member_count} Persons`}</span><Badge size="xs" variant="light">{item.count ?? item.member_count}</Badge></Button>)}{!items.length && !scope.loading && !discovery.loading && <Text size="xs" c="dimmed">No results in this authoritative collection.</Text>}</Box>
-        <Group justify="space-between"><Text size="xs" c="dimmed">{page ? `${page.returned_count} of ${page.total_count}` : ""}</Text><Button size="compact-xs" variant="default" disabled={!page?.next_cursor || discovery.loading || scope.loading} onClick={run(clusters ? controller.actions.nextWorldPage : () => model.discover(page.next_cursor))}>Next</Button></Group>
+    </Group>{validation && <Text size="xs" c="red" role="alert">{validation}</Text>}</Box>
       </Paper>
-      <Paper withBorder radius="md" className="explore-graph-panel"><Group justify="space-between" p="xs"><Text size="sm" fw={600}>Canvas</Text><Button size="compact-xs" variant="subtle" onClick={model.resetCanvas}>Reset canvas</Button></Group><WorldExploreCanvas graph={graph} selected={selected} onSelect={inspect} weaker={weaker} /><Group p="xs" gap="xs">{graph.cluster && <Button variant="subtle" size="compact-xs" onClick={() => inspect({ type: "cluster", value: graph.cluster })}>{graph.cluster.member_count} cluster members</Button>}{["MEMBERS", "RELATIONSHIPS"].map((name) => graph.pages?.[name]?.has_more && <Button key={name} size="compact-xs" variant="default" disabled={model.loading} onClick={run(() => model.nextGraphPage(name))}>Next {name.toLowerCase()} page</Button>)}<Text size="xs" c="dimmed">{graph.pages && "Bounded pages; edges require both endpoints on the displayed member page."}</Text></Group></Paper>
-      <WorldExploreInspector onOpenProfile={props.onOpenProfile} selected={selected} people={graph.people} onFocus={run(() => model.focus(selected.value))} onProof={run(showProof)} onSource={run(openSource)} />
+      <Paper withBorder radius="md" className="explore-graph-panel"><Group justify="space-between" p="xs"><Text size="sm" fw={600}>{graph.cluster ? "Cluster " + (graph.cluster.ranking?.rank_position || "") : "Canvas"}</Text><Button size="compact-xs" variant="subtle" onClick={model.resetCanvas}>Reset canvas</Button></Group><WorldExploreCanvas graph={graph} selected={selected} onSelect={inspect} weaker={weaker} emptyLabel={scope.loading || model.loading ? "Loading graph…" : scope.data?.scope_totals?.clusters === 0 ? "No qualifying relationships in this scope." : undefined} /><Group p="xs" gap="xs">{graph.cluster && <Button variant="subtle" size="compact-xs" onClick={() => inspect({ type: "cluster", value: graph.cluster })}>{graph.cluster.member_count} cluster members</Button>}{["MEMBERS", "RELATIONSHIPS"].map(name => <Group key={name} gap={4}>
+        {graph.cursors?.[name]?.length > 1 && <Button size="compact-xs" variant="default" disabled={model.loading} onClick={run(() => model.nextGraphPage(name, true))}>Previous {name.toLowerCase()} page</Button>}
+        {graph.pages?.[name]?.has_more && <Button size="compact-xs" variant="default" disabled={model.loading} onClick={run(() => model.nextGraphPage(name))}>Next {name.toLowerCase()} page</Button>}
+      </Group>)}<Text size="xs" c="dimmed">{graph.pages && <>Showing {graph.people.length} of {graph.cluster.member_count} members · {visibleEdges.length} relationships in view{(graph.people.length < graph.cluster.member_count || visibleEdges.length < graph.pages.RELATIONSHIPS.total_count) && " · Partial projection"}. Choose another cluster in Discover or page its members and relationships here.</>}</Text></Group></Paper>
+      {selected && <WorldExploreInspector onClose={closeInspector} onOpenProfile={id => props.onOpenProfile(id, isCurrent => controller.actions.prepareWorldReturn(graph.binding.revision, isCurrent))} selected={selected} people={graph.people} onFocus={run(() => model.focus(selected.value))} onProof={run(showProof)} onSource={run(openSource)} />}
     </Box>
-    <Modal opened={props.active && proof} onClose={() => { if (document.querySelector(".world-media-modal")) return; setProof(false); controller.actions.closeWorldProof(); }} title="World supporting proof" size="90%" className="explore-proof" centered><Box h="100%">{relationshipProof && selected?.type === "relationship" && scope.data ? <WorldRelationshipProof relationship={selected.value} binding={proofBinding} apiGet={model.get} onStale={controller.actions.refreshWorld} validateMedia={() => controller.actions.validateWorldRevision(proofBinding.revision)} onOpenSource={openSource} /> : hasProofHierarchy ? <WorldView state={scope} onOpenProfile={props.onOpenProfile} {...proofProps} /> : null}</Box></Modal>
+    <WorldView proofOnly active={props.active} state={scope} apiGet={model.get}
+      onSetProofEntry={controller.actions.setWorldProofEntry}
+      onOpenProfile={props.onOpenProfile} onOpenSavedEvent={props.onOpenSavedEvent} onCloseProof={closeProof}
+      onValidateRevision={controller.actions.validateWorldRevision} onPrepareReturn={controller.actions.prepareWorldReturn} {...proofProps} />
+    </div>
   </Box>;
 }
 
@@ -107,7 +148,7 @@ export function ExploreDiscoveryControls({ collection, onCollection, period, onP
 const countAvailable = (value) => Number.isSafeInteger(value) && value >= 0;
 const humanize = (value) => String(value || "").replaceAll("_", " ").toLowerCase();
 
-export function WorldExploreInspector({ onOpenProfile, selected, people = [], onFocus, onProof, onSource }) {
+export function WorldExploreInspector({ onClose, onOpenProfile, selected, people = [], onFocus, onProof, onSource }) {
   const bodyRef = useRef(null);
   useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; }, [selected?.type, selected?.value]);
   const value = selected?.value;
@@ -127,7 +168,7 @@ export function WorldExploreInspector({ onOpenProfile, selected, people = [], on
   const metrics = secondary.filter(([, count]) => countAvailable(count));
   const visibilityMessages = person && loaded ? relationshipVisibilityMessages(value.intelligence_summary) : [];
   return <Paper withBorder radius="md" className="explore-inspector" data-inspector-type={type || "empty"}>
-    <Text size="sm" fw={600}>Inspector</Text>
+    <Group justify="space-between"><Text size="sm" fw={600}>Inspector</Text>{onClose && <Button variant="subtle" size="compact-xs" onClick={onClose}>Close inspector</Button>}</Group>
     <Box ref={bodyRef} className="explore-inspector-body">{!selected ? <Text size="sm" c="dimmed">Select a Person, cluster or direct relationship.</Text> : <Stack gap="sm">
       <Box className="explore-inspector-subject"><Badge size="xs" variant="light">{person ? "Person" : cluster ? "Cluster" : "Direct relationship"}</Badge><Group wrap="nowrap" gap="sm" mt="xs" align="flex-start">{person && <Avatar color="teal" radius="md" size={38}>{value.display_name?.split(/\s+/u).slice(0, 2).map((part) => part[0]).join("")}</Avatar>}<Text component="h3" className="explore-inspector-title">{title}</Text></Group>{person && <Group gap={5} mt="xs"><Badge size="xs" variant="outline" color="gray">{humanize(value.lifecycle_state)}</Badge><Badge size="xs" variant="outline" color="gray">{humanize(value.identity_state)}</Badge></Group>}</Box>
       <Paper withBorder radius="md" className="explore-inspector-finding"><Text size="xs" fw={600}>{primaryLabel}</Text><Group justify="space-between" gap="xs" mt={4}><Text className="explore-inspector-number">{countAvailable(primary) ? primary : "—"}</Text>{relationship && <Badge size="xs" variant="light" color={value.qualifies_for_cluster ? "teal" : "gray"}>{value.qualifies_for_cluster ? "Qualifies" : "Below threshold"}</Badge>}</Group><Text size="xs" c="dimmed" mt={5}>{caption}</Text></Paper>
