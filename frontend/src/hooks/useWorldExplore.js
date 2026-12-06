@@ -95,9 +95,7 @@ export function useWorldExplore({ apiGet, active, mutationRevision, focusRequest
         && retained.binding?.revision === binding.revision && retained.binding?.asOf === binding.asOf;
       let next = { people: person ? [person] : [], relationships: [], cluster: null, binding, personPage };
       if (sameCluster) {
-        const people = retained.people.map(member => member.canonical_person_id === person?.canonical_person_id ? person : member);
-        if (person && !people.includes(person)) people.push(person);
-        next = { ...retained, people, focusPersonId: person?.canonical_person_id, personPage };
+        next = { ...retained, personPage };
       } else if (clusterId) {
         const initial = current.data.cluster_projection;
         let members;
@@ -112,11 +110,12 @@ export function useWorldExplore({ apiGet, active, mutationRevision, focusRequest
             throw new Error("Incomplete relationship page in Explore projection");
           }
         }
-        const people = members.people.map((member) => (
-          person && member.canonical_person_id === person.canonical_person_id ? person : member
-        ));
-        if (person && !people.some((p) => p.canonical_person_id === person.canonical_person_id)) people.push(person);
-        next = { people, personPage, focusPersonId: person?.canonical_person_id, relationships: members.relationships, cluster: members.clusters[0], pages: { MEMBERS: members.pagination.MEMBERS, RELATIONSHIPS: members.pagination.RELATIONSHIPS }, binding };
+        next = { members: members.people, personPage, relationships: members.relationships, cluster: members.clusters[0], pages: { MEMBERS: members.pagination.MEMBERS, RELATIONSHIPS: members.pagination.RELATIONSHIPS }, binding };
+      }
+      if (next.members) {
+        const people = next.members.map(member => member.canonical_person_id === person?.canonical_person_id ? person : member);
+        if (person && !people.includes(person)) people.push(person);
+        next = { ...next, people, focusPersonId: person?.canonical_person_id };
       }
       if (abort.signal.aborted || epoch !== generation.current) return;
       let selection = kind === "overview" ? null : { type: person ? "person" : "cluster", value: person || next.cluster, discovery: kind === "person" ? item : null };
@@ -165,7 +164,10 @@ export function useWorldExplore({ apiGet, active, mutationRevision, focusRequest
     try {
       const payload = requireWorldClusterContract(await get(buildWorldClusterQuery({ ...graph.binding, clusterId: graph.cluster.cluster_id, collection, cursor }), { signal: abort.signal, silent: true, dedupe: false, timeoutMs: 120_000 }), { clusterId: graph.cluster.cluster_id, revision: graph.binding.revision, collection });
       if (!abort.signal.aborted) {
-        setGraph((value) => ({ ...value, [collection === "MEMBERS" ? "people" : "relationships"]: collection === "MEMBERS" ? payload.people : payload.relationships, cursors: { ...value.cursors, [collection]: cursors }, pages: { ...value.pages, [collection]: payload.pagination[collection] } }));
+        const records = collection === "MEMBERS"
+          ? { members: payload.people, people: payload.people, focusPersonId: null, personPage: null }
+          : { relationships: payload.relationships };
+        setGraph(value => ({ ...value, ...records, cursors: { ...value.cursors, [collection]: cursors }, pages: { ...value.pages, [collection]: payload.pagination[collection] } }));
         setSelected(null); setLoading(false);
       }
     } catch (failure) { if (!abort.signal.aborted) { setLoading(false); await recover(failure); } }
