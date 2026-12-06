@@ -46,13 +46,14 @@ export function useWorldExplore({ apiGet, active, mutationRevision, focusRequest
     requests.current.discovery?.abort();
     const abort = new AbortController(); requests.current.discovery = abort;
     const binding = { revision: current.data.graph_revision, asOf: current.data.as_of, filters: current.filters };
-    setDiscovery({ loading: true, error: null });
+    const owner = { collection, period: discoveryPeriod };
+    setDiscovery({ ...owner, loading: true, error: null });
     try {
       const payload = requireWorldDiscoveryContract(await get(buildWorldScopeQuery({ ...binding, collection, cursor, discoveryPeriodDays: discoveryPeriod }), { signal: abort.signal, silent: true, dedupe: false, timeoutMs: 120_000 }), { collection, revision: binding.revision, period: discoveryPeriod });
-      if (!abort.signal.aborted) setDiscovery({ data: payload, loading: false, collection, period: discoveryPeriod, cursors });
+      if (!abort.signal.aborted) setDiscovery({ ...owner, data: payload, loading: false, cursors });
     } catch (failure) {
       if (abort.signal.aborted) return;
-      setDiscovery({ loading: false, error: failure }); await recover(failure);
+      setDiscovery({ ...owner, loading: false, error: failure }); await recover(failure);
     }
   }, [get, collection, discoveryPeriod, recover]);
   // Period only schedules reads for the two local discoveries; graph and clusters retain their snapshot.
@@ -179,5 +180,6 @@ export function useWorldExplore({ apiGet, active, mutationRevision, focusRequest
   }, [focus]);
   const graphIsCurrent = graph.binding?.revision === snapshot?.graph_revision && graph.binding?.asOf === snapshot?.as_of;
   const visibleGraph = graphIsCurrent ? graph : { people: [], relationships: [], cluster: null };
-  return { controller, get, scope, period, setPeriod, collection, setCollection, discovery, discover, graph: visibleGraph, selected: graphIsCurrent ? selected : null, setSelected, focus, project, loading, error, nextGraphPage, resetCanvas: () => { requests.current.graph?.abort(); overviewBinding.current = null; setGraph({ people: [], relationships: [], cluster: null }); setSelected(null); setLoading(false); } };
+  const visibleDiscovery = discovery.collection === collection && discovery.period === discoveryPeriod ? discovery : {};
+  return { controller, get, scope, period, setPeriod, collection, setCollection, discovery: visibleDiscovery, discover, graph: visibleGraph, selected: graphIsCurrent ? selected : null, setSelected, focus, project, loading, error, nextGraphPage, resetCanvas: () => { requests.current.graph?.abort(); overviewBinding.current = null; setGraph({ people: [], relationships: [], cluster: null }); setSelected(null); setLoading(false); } };
 }

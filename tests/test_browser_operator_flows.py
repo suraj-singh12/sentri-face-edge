@@ -2325,6 +2325,34 @@ def test_world_explore_paging_keeps_keyboard_focus(app):
             expect(expected).to_be_focused()
 
 
+def test_world_criteria_remain_available_after_cancelled_discovery(app):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    people = [store.create_person(name) for name in ("First", "Second")]
+    for meeting in ("first-meeting", "second-meeting"):
+        observe(store, meeting, people)
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    expect(page.locator(".explore-record").first).to_be_visible()
+
+    pending = []
+    request = re.compile(r"/api/world-graph\?.*collection=MOST_FREQUENTLY_SEEN")
+    page.route(request, lambda route: pending.append(route), times=1)
+    with page.expect_request(request):
+        page.get_by_role("button", name="Frequent", exact=True).click()
+    expect(page.get_by_label("Processing World")).to_be_visible()
+    assert len(pending) == 1
+    page.get_by_role("button", name="Clusters", exact=True).click()
+    page.get_by_role("button", name="Increase minimum evidence strength").click()
+    apply = page.get_by_role("button", name="Apply", exact=True)
+    expect(apply).to_be_enabled()
+    expect(page.get_by_role("button", name="Reset", exact=True)).to_be_enabled()
+    apply.click()
+    expect(page.get_by_text("Applied · Co-observed · Minimum 3", exact=True)).to_be_visible()
+
+
 def test_world_portraits_and_later_page_ancillary_navigation(app):
     from tests.test_world_intelligence import observe
 
