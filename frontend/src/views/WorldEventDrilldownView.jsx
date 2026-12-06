@@ -76,7 +76,10 @@ export function WorldEventDrilldownView({ event, onBack, onRefresh, onCollection
   return (
     <Stack gap="sm" className="world-event-shell" data-world-level="EVENT">
       <EventHeader summary={summary} binding={event.binding} state={collectionState} page={page} onBack={onBack} onRefresh={onRefresh} />
-      {onOpenSavedEvent && <Button size="xs" onClick={() => onOpenSavedEvent(summary.event_id)}>Open Event</Button>}
+      <details className="world-proof-facts">
+        <summary><Text span size="sm" fw={650}>Event fact</Text> <Text span size="xs" c="dimmed">Finalized observation and explanation</Text></summary>
+        <Box mt={8}><EventExplanation summary={summary} binding={event.binding} /></Box>
+      </details>
       {collectionState?.error ? <Alert color="yellow" title={`The ${event.collection.toLowerCase()} page could not be loaded`}>{collectionState.error.message}</Alert> : null}
 
       <Box className="world-event-workarea">
@@ -97,11 +100,11 @@ export function WorldEventDrilldownView({ event, onBack, onRefresh, onCollection
           {page?.has_more ? <Group justify="center" mt="xs"><Button variant="default" size="xs" rightSection={<IconArrowRight size={14} />} onClick={onNextPage} disabled={collectionState?.loading || !page.next_cursor}>Next authoritative page</Button></Group> : null}
         </Box>
 
-        <Stack gap="sm" className="world-event-context">
-          <Paper withBorder radius="md" className="world-event-explanation"><EventExplanation summary={summary} binding={event.binding} /></Paper>
+        {selected && <Stack gap="sm" className="world-event-context">
           <Paper withBorder radius="md" className="world-event-inspector"><EventSelectionInspector item={selected} eventId={summary.event_id} binding={event.binding} onOpenEvidence={onOpenEvidence} onPreviewMedia={setPreviewMedia} /></Paper>
-        </Stack>
+        </Stack>}
       </Box>
+      {onOpenSavedEvent && <Group justify="flex-end" className="world-proof-event-action"><Button size="xs" variant="default" onClick={() => onOpenSavedEvent(summary.event_id)}>Open Event</Button></Group>}
       <WorldMediaPreview item={previewMedia} opened={Boolean(previewMedia)} onClose={closeMediaPreview} origin={{ type: "EVENT", eventId: summary.event_id }} />
     </Stack>
   );
@@ -259,5 +262,3 @@ function shortId(value) {
   const text = String(value || "");
   return text.length > 18 ? `${text.slice(0, 9)}…${text.slice(-6)}` : text;
 }
-
-

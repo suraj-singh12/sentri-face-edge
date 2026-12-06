@@ -2408,16 +2408,18 @@ def test_relationship_proof_paging_keeps_keyboard_focus(app):
     page.locator(".world-relationship-row").first.click()
     forward = page.get_by_role("button", name="Next proof page", exact=True)
     back = page.get_by_role("button", name="Previous proof page", exact=True)
-    expect(forward).to_be_visible()
+    expect(forward).to_be_enabled()
     forward.focus()
     for expected in (forward, back):
         with page.expect_response(lambda response: "level=EVIDENCE&" in response.url):
             page.keyboard.press("Enter")
         expect(expected).to_be_focused()
+        expect(expected).to_be_enabled()
     for expected in (back, forward):
         with page.expect_response(lambda response: "level=EVIDENCE&" in response.url):
             page.keyboard.press("Enter")
         expect(expected).to_be_focused()
+        expect(expected).to_be_enabled()
 
 
 def test_connections_saved_location_search_can_page_with_keyboard(app):

@@ -1,15 +1,20 @@
-import { Badge, Box, Divider, Group, Modal, Stack, Text, ThemeIcon } from "@mantine/core";
+import { Badge, Box, Divider, Group, Modal, Stack, Text, ThemeIcon, Title } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
 import { IconPhoto } from "@tabler/icons-react";
 
 import { formatOccurrence, mediaUrl } from "../utils.js";
 import { SafeImage } from "./Shared.jsx";
 
 export function WorldMediaPreview({ item, origin, opened, onClose }) {
+  const narrow = useMediaQuery("(max-width: 800px)");
   return (
-    <Modal opened={opened} onClose={onClose} title="World media inspection" centered size="lg" classNames={{ content: "world-media-modal", body: "world-media-modal-body" }}>
+    <Modal opened={opened} onClose={onClose} title={`${origin?.type === "EVIDENCE" ? "Evidence" : "Event"} › Media`} fullScreen={narrow}
+      closeButtonProps={{ "aria-label": "Close media inspection" }}
+      classNames={{ inner: "world-media-modal-inner", content: "world-media-modal", body: "world-media-modal-body", overlay: "world-media-modal-overlay" }}>
       {item ? (
         <Stack gap="sm">
-          <Group gap="xs"><Badge size="xs" variant="light" color={origin?.type === "EVIDENCE" ? "blue" : "teal"}>{originLabel(origin)}</Badge><Text size="xs" c="dimmed">Inspection only</Text></Group>
+          <Group gap="xs"><Badge size="xs" variant="default">Media</Badge><Badge size="xs" variant="default">Inspection only</Badge></Group>
+          <Title order={2} size="h4">{originLabel(origin)}</Title>
           <Box className="world-media-preview-frame">
             <SafeImage src={item.media_reference ? mediaUrl(item.media_reference) : ""} alt={`Media ${item.media_id}`} fit="contain" className="world-media-preview-image" fallback={<Stack align="center" gap="xs"><ThemeIcon size={54} variant="light" color="gray"><IconPhoto size={28} /></ThemeIcon><Text size="sm" fw={700}>Media preview unavailable</Text><Text size="xs" c="dimmed">The authoritative reference exists, but no displayable asset was returned.</Text></Stack>} />
           </Box>
@@ -41,4 +46,3 @@ function originDescription(origin) {
   if (origin?.type === "EVIDENCE") return `Opened as supporting media for Evidence ${origin.evidenceId || "—"}`;
   return `Opened from Event ${origin?.eventId || "—"}`;
 }
-

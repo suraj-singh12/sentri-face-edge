@@ -61,7 +61,6 @@ export function WorldEvidenceDrilldownView({ evidence, onBack, onRefresh, onColl
   return (
     <Stack gap="sm" className="world-evidence-shell" data-world-level="EVIDENCE">
       <EvidenceHeader evidence={detail} binding={evidence.binding} state={collectionState} page={page} onBack={onBack} onRefresh={onRefresh} />
-      {sourceEventId && onOpenSavedEvent && <Button size="xs" onClick={() => onOpenSavedEvent(sourceEventId)}>Open Event</Button>}
       {collectionState?.error ? <Alert color="yellow" title={`The ${evidence.collection.toLowerCase()} request failed`}>{collectionState.error.message}</Alert> : null}
       <Group justify="space-between" align="center" wrap="nowrap" className="world-evidence-collection-bar">
         <SegmentedControl size="xs" value={evidence.collection} data={EVIDENCE_COLLECTIONS} onChange={onCollection} disabled={collectionState?.loading} aria-label="World evidence collection" />
@@ -73,6 +72,7 @@ export function WorldEvidenceDrilldownView({ evidence, onBack, onRefresh, onColl
         <SupportingMedia evidence={detail} state={collectionState} data={data} page={page} onPreview={setPreviewMedia} onRetry={onRefresh} />
       )}
       {page?.has_more ? <Group justify="center"><Button variant="default" size="xs" rightSection={<IconArrowRight size={14} />} onClick={onNextPage} disabled={collectionState?.loading || !page.next_cursor}>Next authoritative page</Button></Group> : null}
+      {sourceEventId && onOpenSavedEvent && <Group justify="flex-end" className="world-proof-event-action"><Button size="xs" variant="default" onClick={() => onOpenSavedEvent(sourceEventId)}>Open Event</Button></Group>}
       <WorldMediaPreview item={previewMedia} opened={Boolean(previewMedia)} onClose={closeMediaPreview} origin={{ type: "EVIDENCE", evidenceId: detail.evidence_id, eventId: previewMedia?.supporting_event_id }} />
     </Stack>
   );
@@ -199,5 +199,4 @@ function shortId(value) {
   const text = String(value || "");
   return text.length > 18 ? `${text.slice(0, 9)}…${text.slice(-6)}` : text;
 }
-
 

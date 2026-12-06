@@ -107,6 +107,7 @@ export function WorldExploreView(props) {
     {scope.cluster?.notice && <Alert role="status" tabIndex={-1} data-world-return-notice color="yellow">{scope.cluster.notice}</Alert>}
     <div className="world-context"><Box className="explore-panels" data-selected={Boolean(selected)}>
       <Paper className="explore-discover" aria-label="World Explore controls">
+        <Box className="explore-discovery-list">
         <Group justify="space-between" gap={4}><Text component="h2" fw={650} size="sm">Discover</Text>
           {page && <Text size="xs" c="dimmed">{pageNumber === 1 && page.returned_count ? `1–${page.returned_count} of ${page.total_count}` : `Page ${pageNumber} · ${page.returned_count} of ${page.total_count}`}</Text>}
         </Group>
@@ -123,6 +124,7 @@ export function WorldExploreView(props) {
         ))}{!items.length && !loading && <Text size="xs" c="dimmed">No results in this collection.</Text>}</Box>
         <WorldPagerControls hideWhenEmpty hasPrevious={pageNumber > 1} hasNext={Boolean(page?.next_cursor)}
           loading={discovery.loading || scope.loading} onPage={run(turnPage)} />
+        </Box>
         <Box className="explore-toolbar">
           <Group justify="space-between" gap={4}><Text component="h2" size="sm" fw={650}>Evidence shown</Text>
             {dirty && <Badge role="status" size="sm" color="yellow" variant="light">Not applied</Badge>}

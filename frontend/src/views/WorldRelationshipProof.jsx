@@ -43,7 +43,7 @@ export function WorldRelationshipProof({ relationship, binding, apiGet, onStale,
       const [label, Icon] = EVIDENCE_TYPES[item.evidence_type] || [item.evidence_type.replaceAll("_", " "), IconLink];
       return <button type="button" className="world-row" key={item.evidence_id} onClick={run(() => onOpenEvidence(item))}>
         <Icon size={15} aria-hidden="true" />
-        <span className="world-row-main"><Text component="span" size="xs" fw={650}>{label} · {formatEventDate(item.event_time?.date || item.occurred_at)}</Text>
+        <span className="world-row-main"><Text component="span" size="xs" fw={650}>{label} · {formatEventDate(item.event_time ? item.event_time.date : item.occurred_at)}</Text>
           <Text component="span" size="xs" c="dimmed">{item.evidence_id}</Text></span>
         <IconChevronRight size={13} aria-hidden="true" />
       </button>;

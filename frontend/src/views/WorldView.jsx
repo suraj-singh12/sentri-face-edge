@@ -25,6 +25,8 @@ import {
 } from "@mantine/core";
 import {
   IconAdjustments,
+  IconArrowLeft,
+  IconInfoCircle,
   IconRefresh,
   IconRoute,
 } from "@tabler/icons-react";
@@ -155,7 +157,7 @@ export function WorldView({
       })} /></>, onShowInExplore && <Button size="compact-xs" variant="default" onClick={() => onShowInExplore("relationship", local.value)}>Show in Explore</Button>);
   }
   if (binding && local?.type === "pattern") {
-    add("pattern", humanize(local.value.pattern_type), closeExtra, <WorldInspector item={local} />);
+    add("pattern", "Pattern", closeExtra, <WorldInspector item={local} />);
   }
   if (retainedHierarchyCurrent && state.event?.active && state.event.collections) {
     add("event", "Event", onCloseEvent, <WorldEventDrilldownView event={state.event}
@@ -544,7 +546,7 @@ function WorldInspector({ item, people = [], minimum }) {
       {relationship && <Group gap={8} wrap="nowrap"><Avatar.Group spacing={8}>{endpoints.map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={36} />)}</Avatar.Group>
         <Box><Text size="sm" fw={650}>{strength} selected evidence records</Text>{minimum != null && <Badge size="sm" variant="light">{strength >= minimum ? "Qualifies" : "Below minimum"}</Badge>}</Box></Group>}
       <details className="world-proof-facts">
-      <summary><Text span size="sm" fw={650}>{relationship ? "Why this relationship is listed" : "Factual explanation"}</Text></summary>
+      <summary><Text span size="sm" fw={650}>{relationship ? "Why this relationship is listed" : item.type === "pattern" ? "Why this pattern is listed" : "Factual explanation"}</Text></summary>
       <Stack gap={6} mt={8}>
       <Text size="xs">{explanation.summary || "No explanation summary returned."}</Text>
       <InspectorRow label="Basis" value={humanize(explanation.basis_type)} />
