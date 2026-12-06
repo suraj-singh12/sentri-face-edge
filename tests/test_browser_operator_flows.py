@@ -2296,6 +2296,36 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
         expect(proof.get_by_role("button", name="Next proof page")).to_be_visible()
 
 
+def test_world_explore_paging_keeps_keyboard_focus(app):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    people = [store.create_person(name) for name in ("First", "Second", "Third")]
+    observe(store, "first-meeting", people)
+    observe(store, "second-meeting", people)
+    page = app.page()
+    _sign_up(page)
+    # Keep real scope, cursors and terminal pages while using a small fixture.
+    page.route("**/api/world-graph?*", lambda route: route.continue_(url=route.request.url
+               .replace("people_limit=25", "people_limit=1").replace("relationship_limit=50", "relationship_limit=1")))
+    _tab(page, "World")
+    for suffix, level in ((" members page", "CLUSTER"), (" relationships page", "CLUSTER"), ("", "WORLD_SCOPE")):
+        if level == "WORLD_SCOPE":
+            page.get_by_role("button", name="Recently seen", exact=True).click()
+        forward = page.get_by_role("button", name=f"Next{suffix}", exact=True)
+        back = page.get_by_role("button", name=f"Previous{suffix}", exact=True)
+        expect(forward).to_be_enabled()
+        forward.focus()
+        for expected in (forward, back):
+            with page.expect_response(lambda response: f"level={level}&" in response.url):
+                page.keyboard.press("Enter")
+            expect(expected).to_be_focused()
+        for expected in (back, forward):
+            with page.expect_response(lambda response: f"level={level}&" in response.url):
+                page.keyboard.press("Enter")
+            expect(expected).to_be_focused()
+
+
 def test_connections_saved_location_search_can_page_with_keyboard(app):
     from tests.test_world_intelligence import observe
 
