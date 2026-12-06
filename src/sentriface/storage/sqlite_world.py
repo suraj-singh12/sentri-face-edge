@@ -565,9 +565,9 @@ def _world_scope_sql(filters: WorldReadFilter, *, evidence: bool) -> tuple[str, 
         clauses.append("world_location_key(o.location) IN (%s)" % ",".join("?" for _ in filters.locations))
         params.extend(_world_location_text(item).casefold() for item in filters.locations)
     if filters.missing_location == "EXCLUDE":
-        clauses.append("TRIM(COALESCE(o.location, '')) <> ''")
+        clauses.append("world_location_text(o.location) <> ''")
     elif filters.missing_location == "ONLY":
-        clauses.append("TRIM(COALESCE(o.location, '')) = ''")
+        clauses.append("world_location_text(o.location) = ''")
     if evidence and filters.evidence_type:
         clauses.append("e.evidence_type IN (%s)" % ",".join("?" for _ in filters.evidence_type))
         params.extend(filters.evidence_type)
@@ -1887,9 +1887,9 @@ def _world_evidence_page(
         clauses.append("world_location_key(encounter_location) IN (%s)" % ",".join("?" for _ in filters.locations))
         params.extend(_world_location_text(item).casefold() for item in filters.locations)
     if filters.missing_location == "EXCLUDE":
-        clauses.append("e.evidence_type = 'CO_OBSERVED' AND TRIM(COALESCE(encounter_location, '')) <> ''")
+        clauses.append("e.evidence_type = 'CO_OBSERVED' AND world_location_text(encounter_location) <> ''")
     elif filters.missing_location == "ONLY":
-        clauses.append("(e.evidence_type <> 'CO_OBSERVED' OR TRIM(COALESCE(encounter_location, '')) = '')")
+        clauses.append("(e.evidence_type <> 'CO_OBSERVED' OR world_location_text(encounter_location) = '')")
     where = " AND ".join(clauses) or "1"
     sources = f"""
         WITH sources AS (

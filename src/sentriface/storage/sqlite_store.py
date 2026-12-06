@@ -9910,8 +9910,7 @@ def _world_event_statistics(
     rows = conn.execute(
         f"""{cte}, eligible AS (
                 SELECT e.observation_id, e.person_id,
-                       CASE WHEN TRIM(COALESCE(o.location, '')) = '' THEN 'MISSING'
-                            ELSE TRIM(o.location) END AS location
+                       world_location_text(o.location) AS location
                 FROM effective e JOIN effective_observations o USING(observation_id)
                 WHERE e.person_id IN ({placeholders})
             ), event_set AS (
@@ -9921,11 +9920,12 @@ def _world_event_statistics(
                    COUNT(DISTINCT observation_id) AS value
             FROM eligible GROUP BY person_id
             UNION ALL
-            SELECT 'LOCATION', location, COUNT(*) FROM event_set GROUP BY LOWER(location)
+            SELECT 'LOCATION', COALESCE(NULLIF(MIN(location), ''), 'MISSING'), COUNT(*)
+            FROM event_set GROUP BY world_location_key(location)
             UNION ALL
             SELECT 'TOTAL', '', COUNT(*) FROM event_set
             UNION ALL
-            SELECT 'MISSING', '', COUNT(*) FROM event_set WHERE location = 'MISSING'""",
+            SELECT 'MISSING', '', COUNT(*) FROM event_set WHERE location = ''""",
         [*params, *sorted(eligible_ids)],
     ).fetchall()
     activity: dict[str, int] = {}
