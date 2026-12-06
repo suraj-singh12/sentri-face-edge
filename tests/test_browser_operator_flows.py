@@ -2265,6 +2265,12 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
         expect(page.get_by_text("World changed. Supporting records were reopened from the current snapshot.")).to_be_visible()
         expect(proof.locator('[data-world-level=EVIDENCE]')).to_be_visible()
         expect(proof.get_by_role("button", name="Open Event", exact=True)).to_be_enabled()
+        proof.get_by_role("button", name="Open Event", exact=True).click()
+        correction = _correct_occasion(page, "Revised rehearsal")
+        correction.get_by_role("button", name=re.compile("^Save")).click()
+        expect(correction).to_be_hidden()
+        _tab(page, "World")
+        expect(page.get_by_text("World changed. The previous evidence is unavailable in this scope.")).to_be_visible()
         proof.get_by_role("button", name="Relationship", exact=True).click()
         expect(proof.get_by_role("button", name="Next proof page")).to_be_visible()
 

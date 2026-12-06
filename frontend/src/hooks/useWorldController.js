@@ -967,7 +967,9 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
       verifiedReturn.current = null;
       if (matches) return;
     }
-    if (previousView === "world" && cached.data && !cached.invalidated) return;
+    // Starting an invalidated read clears the flag and reruns this effect.
+    // Its in-flight load still owns the saved trail until it restores proof.
+    if (previousView === "world" && !cached.invalidated && (cached.data || cached.loading)) return;
     if (worldEntryMode(cached) === "LOAD") {
       const request = pendingTrail.current ? reloadAuthoritativeWorld("World changed. Rechecking supporting records.") : loadWorld({ preserve: false });
       request.catch((error) => console.error(error));
