@@ -107,7 +107,8 @@ function SentriFaceShell({ user, logout, changePassword }) {
     if (generation !== navigationGeneration.current) return;
     setReturnTrail(current => current.slice(0, -1));
     actions.setActiveView(previous.view);
-    requestAnimationFrame(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (generation !== navigationGeneration.current) return;
       if (mainRef.current) mainRef.current.scrollTop = previous.scroll;
       if (previous.focus?.isConnected && previous.focus.getClientRects().length) {
         previous.focus.focus({ preventScroll: true });
@@ -116,7 +117,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
         const fallback = visible(".world-proof-body") || visible("[data-world-return-notice]");
         fallback?.focus({ preventScroll: true });
       }
-    });
+    }));
   });
   const retainOrigin = (entryProfileId = null, verifyWorld = null) => {
     const origin = {
