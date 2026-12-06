@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActionIcon, Box, Group, Text, Tooltip } from "@mantine/core";
 import { IconFocusCentered, IconZoomIn, IconZoomOut } from "@tabler/icons-react";
 import { graphNodeNavigation } from "../utils/personGraph.js";
@@ -7,7 +7,8 @@ import { fitGraphCamera, layoutPersonGraph } from "../utils/personGraphLayout.js
 export function WorldExploreCanvas({ graph, selected, onSelect, weaker, emptyLabel }) {
   const canvasRef = useRef(null);
   const [aspect, setAspect] = useState(1.5);
-  useEffect(() => { const observer = new ResizeObserver(([entry]) => { if (entry.contentRect.height > 0) setAspect(entry.contentRect.width / entry.contentRect.height); }); observer.observe(canvasRef.current); return () => observer.disconnect(); }, []);
+  useEffect(() => { const observer = new ResizeObserver(([entry]) => { if (entry.contentRect.width > 0 && entry.contentRect.height > 0) setAspect(entry.contentRect.width / entry.contentRect.height); }); observer.observe(canvasRef.current); return () => observer.disconnect(); }, []);
+  const wide = aspect > 1.5;
   const root = graph.focusPersonId || null;
   const nodes = useMemo(() => graph.people.map((p) => ({ ...p, person_id: p.canonical_person_id })), [graph.people]);
   const layout = useMemo(() => {
@@ -16,11 +17,11 @@ export function WorldExploreCanvas({ graph, selected, onSelect, weaker, emptyLab
       const centerId = root && base.positions[root] ? root : nodes[0].person_id;
       for (const node of nodes) if (node.person_id !== centerId) base.positions[node.person_id].x += 100;
     }
-    if (aspect > 1.5) {
+    if (wide) {
       base.positions = Object.fromEntries(Object.entries(base.positions).map(([id, point]) => [id, { x: base.width / 2 + point.y - base.height / 2, y: base.height / 2 + point.x - base.width / 2 }]));
     }
     return base;
-  }, [nodes, root, aspect > 1.5]);
+  }, [nodes, root, wide]);
   const fitted = useMemo(() => {
     const positions = Object.values(layout.positions);
     if (!positions.length) return fitGraphCamera(layout);
@@ -33,9 +34,21 @@ export function WorldExploreCanvas({ graph, selected, onSelect, weaker, emptyLab
   const drag = useRef(null);
   const projection = JSON.stringify([graph.binding?.revision, graph.binding?.asOf, root,
     graph.cluster?.cluster_id, nodes.map(node => node.person_id)]);
-  const fittedRef = useRef(fitted);
-  fittedRef.current = fitted;
-  useEffect(() => setCamera(fittedRef.current), [projection]);
+  const lastLayout = useRef(null);
+  useLayoutEffect(() => {
+    const last = lastLayout.current;
+    lastLayout.current = { projection, wide };
+    if (last?.projection !== projection) {
+      setCamera(fitted);
+    } else if (last.wide !== wide) {
+      // Apply the same centered transpose to the operator's viewport as to the nodes.
+      const offset = (layout.width - layout.height) / 2;
+      setCamera(view => ({
+        x: view.y + offset, y: view.x - offset,
+        width: view.height, height: view.width,
+      }));
+    }
+  }, [projection, wide, fitted, layout.width, layout.height]);
   const zoom = (factor) => setCamera((value) => {
     const width = Math.max(fitted.width / 4, Math.min(fitted.width * 2, value.width * factor));
     const height = width * value.height / value.width;
