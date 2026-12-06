@@ -64,6 +64,7 @@ export function SavedLocationFilter({ apiGet, label, value, onChange, facets }) 
   return <Stack gap={3} className="world-filter-location">
     <MultiSelect ref={input} label={label} size="xs" searchable clearable value={value} onChange={onChange}
       data={options} searchValue={search}
+      filter={searching ? ({ options: all }) => all.filter(option => matches.includes(option.value)) : undefined}
       onBlur={event => { paging.current = Boolean(nextButton.current && event.relatedTarget === nextButton.current); }}
       onSearchChange={text => {
         // MultiSelect clears the search on blur, including Tab to its pager.

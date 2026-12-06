@@ -2275,6 +2275,35 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
         expect(proof.get_by_role("button", name="Next proof page")).to_be_visible()
 
 
+def test_connections_saved_location_search_can_page_with_keyboard(app):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    person = store.create_person("Location witness")
+    for index, location in enumerate(["South Hall A", "South   Hall B"]):
+        observe(store, f"hall-{index}", [person], location=location)
+    page = app.page()
+    _sign_up(page)
+    # Exercise the real cursor contract with two saved matches and a one-row page.
+    page.route("**/api/world-graph?*LOCATION_SUGGESTIONS*", lambda route:
+               route.continue_(url=route.request.url.replace("facet_limit=100", "facet_limit=1")))
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    location = page.get_by_role("combobox", name="Location", exact=True)
+    location.fill("South   Hall")
+    expect(page.get_by_role("option", name="South Hall A")).to_be_visible()
+    pager = page.get_by_role("button", name="Next saved locations")
+    expect(pager).to_be_visible()
+    location.press("Tab")
+    expect(pager).to_be_focused()
+    pager.press("Enter")
+    expect(location).to_be_focused()
+    page.get_by_role("option", name="South Hall B").click()
+    with page.expect_response(lambda response: "/api/world-graph?" in response.url and "location=South" in response.url) as applied:
+        page.get_by_role("button", name="Apply scope").click()
+    assert applied.value.json()["scope_totals"]["finalized_events"] == 1
+
+
 def test_world_five_roles_read_the_same_finalized_sighting_proof(app):
     from urllib.parse import urlencode
     from tests.test_face_move_relations import finalize_move_event
