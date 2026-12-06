@@ -2271,7 +2271,7 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
         expect(correction).to_be_hidden()
         _tab(page, "World")
         expect(page.get_by_text("World changed. The previous evidence is unavailable in this scope.")).to_be_visible()
-        proof.get_by_role("button", name="Relationship", exact=True).click()
+        expect(proof.locator('[aria-current=page]')).to_have_text("Relationship")
         expect(proof.get_by_role("button", name="Next proof page")).to_be_visible()
 
 
