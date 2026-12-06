@@ -4,7 +4,7 @@ import { buildWorldPersonQuery, EMPTY_WORLD_FILTERS, filtersFromEffective, relat
 
 // Resolve against the current graph snapshot. A diagnostic unfiltered read never
 // changes the applied scope, selection, permissions or ranking.
-export function WorldProfileEntry({ request, active, scope, apiGet, onResolved, diagnosticFilters = EMPTY_WORLD_FILTERS }) {
+export function WorldProfileEntry({ request, active, scope, apiGet, onResolved, onHandled, diagnosticFilters = EMPTY_WORLD_FILTERS }) {
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -13,7 +13,7 @@ export function WorldProfileEntry({ request, active, scope, apiGet, onResolved, 
   resolveRef.current = onResolved;
   useEffect(() => {
     if (!request || !active || !scope.data || scope.loading) return;
-    const key = JSON.stringify([request.id, retry, scope.data.graph_revision, scope.data.as_of]);
+    const key = JSON.stringify([request.id, retry]);
     if (completed.current === key) return;
     const abort = new AbortController();
     const binding = {
@@ -36,6 +36,7 @@ export function WorldProfileEntry({ request, active, scope, apiGet, onResolved, 
             await read(diagnosticFilters);
             if (!abort.signal.aborted) {
               completed.current = key;
+              onHandled?.(request.id);
               setNotice({ message: "This person is outside the current World filters. Your applied scope is preserved.", retryable: false });
             }
             return;
@@ -46,9 +47,10 @@ export function WorldProfileEntry({ request, active, scope, apiGet, onResolved, 
         throw error;
       }
       if (abort.signal.aborted) return;
-      completed.current = key;
       await resolveRef.current(payload.people[0], payload);
       if (abort.signal.aborted) return;
+      completed.current = key;
+      onHandled?.(request.id);
       const messages = relationshipVisibilityMessages(payload.people[0]?.intelligence_summary);
       setNotice(messages.length ? { message: messages.join(". "), retryable: false } : null);
     })().catch(error => {
@@ -57,7 +59,7 @@ export function WorldProfileEntry({ request, active, scope, apiGet, onResolved, 
         setNotice({ message: `World data is unavailable. ${error.message}`, retryable: true });
       }
     }).finally(() => { if (!abort.signal.aborted) setBusy(false); });
-    return () => abort.abort();
+    return () => { abort.abort(); setBusy(false); };
   }, [request?.id, active, scope.data?.graph_revision, scope.data?.as_of, scope.loading, apiGet, retry]);
   if (request && active && !scope.data && scope.error) return <Alert color="yellow" role="status">World data is unavailable. {scope.error.message}</Alert>;
   if (busy && active) return <Loader size="sm" aria-label="Locating profile in World" />;

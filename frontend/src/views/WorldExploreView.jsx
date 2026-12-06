@@ -11,7 +11,9 @@ import { WorldView } from "./WorldView.jsx";
 const DISCOVERIES = [{ value: "MOST_FREQUENTLY_SEEN", label: "Frequent" }, { value: "MULTIPLE_LOCATIONS", label: "Multiple locations" }, { value: "MOST_RECENTLY_SEEN", label: "Recently seen" }, { value: "CLUSTERS", label: "Clusters" }];
 const TYPES = [["CO_OBSERVED", "Co-observed"], ["NOTE_REFERENCE", "Note references"], ["MANUAL_ASSOCIATION", "Manual associations"]];
 export function WorldExploreView(props) {
-  const model = useWorldExplore({ ...props, focusRequest: props.projectionRequest || props.focusRequest });
+  const [handledProfile, setHandledProfile] = useState(null);
+  const pendingProfile = props.focusRequest?.id !== handledProfile ? props.focusRequest : null;
+  const model = useWorldExplore({ ...props, focusRequest: props.projectionRequest || pendingProfile });
   const { scope, controller, graph, selected, discovery } = model;
   const [draft, setDraft] = useState(() => ({ ...EXPLORE_DEFAULT_FILTERS }));
   const [validation, setValidation] = useState(null);
@@ -89,7 +91,7 @@ export function WorldExploreView(props) {
   const proofProps = {};
   for (const [prop, action] of Object.entries({ onRefresh: "refreshWorld", onApplyScope: "applyWorldScope", onCollection: "selectWorldCollection", onNextPage: "nextWorldPage", onFirstPage: "firstWorldPage", onOpenCluster: "openWorldCluster", onCloseCluster: "closeWorldCluster", onRefreshCluster: "refreshWorldCluster", onClusterCollection: "selectWorldClusterCollection", onNextClusterPage: "nextWorldClusterPage", onOpenPerson: "openWorldPerson", onClosePerson: "closeWorldPerson", onRefreshPerson: "refreshWorldPerson", onPersonCollection: "selectWorldPersonCollection", onNextPersonPage: "nextWorldPersonPage", onOpenEvent: "openWorldEvent", onCloseEvent: "closeWorldEvent", onRefreshEvent: "refreshWorldEvent", onEventCollection: "selectWorldEventCollection", onNextEventPage: "nextWorldEventPage", onOpenEvidence: "openWorldEvidence", onCloseEvidence: "closeWorldEvidence", onRefreshEvidence: "refreshWorldEvidence", onEvidenceCollection: "selectWorldEvidenceCollection", onNextEvidencePage: "nextWorldEvidencePage", onValidateMediaOrigin: "validateWorldMediaOrigin" })) proofProps[prop] = run(controller.actions[action]);
   return <Box className="world-explore">
-    <WorldProfileEntry diagnosticFilters={EXPLORE_DEFAULT_FILTERS} request={props.focusRequest} active={props.active} scope={scope} apiGet={model.get} onResolved={async (person, payload) => { setTab("canvas"); await model.focus(person, "person", person, payload); }} />
+    <WorldProfileEntry diagnosticFilters={EXPLORE_DEFAULT_FILTERS} request={props.focusRequest} onHandled={setHandledProfile} active={props.active} scope={scope} apiGet={model.get} onResolved={async (person, payload) => { setTab("canvas"); await model.focus(person, "person", person, payload); }} />
     {(scope.error || model.error || failure || discovery.error) && <Alert color="red" title="World request failed" withCloseButton onClose={() => setFailure(null)}>{(scope.error || model.error || failure || discovery.error).message}<Button size="xs" variant="subtle" onClick={run(controller.actions.refreshWorld)}>Reload authoritative World</Button></Alert>}
     {scope.cluster?.notice && <Alert role="status" tabIndex={-1} data-world-return-notice color="yellow">{scope.cluster.notice}</Alert>}
     <SegmentedControl className="explore-compact-tabs" size="xs" value={tab} onChange={setTab} data={[{ value: "discover", label: "Discover" }, { value: "canvas", label: "Canvas" }, { value: "details", label: "Details", disabled: !selected }]} aria-label="Explore panel" />

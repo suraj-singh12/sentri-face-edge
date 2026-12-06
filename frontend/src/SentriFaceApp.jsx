@@ -189,7 +189,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
   });
   const showInWorld = person => {
     retainOrigin();
-    setWorldFocusRequest({ personId: person.canonical_person_id || person.person_id, id: crypto.randomUUID() });
+    setWorldFocusRequest({ mode: state.worldMode, personId: person.canonical_person_id || person.person_id, id: crypto.randomUUID() });
     selectView("world");
   };
   const submitPassword = guarded(async () => {
