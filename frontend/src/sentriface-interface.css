@@ -4491,6 +4491,15 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
   .explore-inspector { max-height: 85%; }
   .explore-projection-hint { border-radius: 7px; }
 }
+@media (max-width: 450px) {
+  .explore-discovery-list, .explore-toolbar { padding-inline: 7px; }
+  .explore-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .explore-period .mantine-SegmentedControl-label { padding-inline: 4px; }
+  .explore-stepper { flex: none; gap: 0; }
+  .explore-stepper .mantine-ActionIcon-root { min-width: 20px; width: 20px; }
+  .explore-criteria-row .mantine-Button-root { min-width: 0; }
+  .explore-weaker-control .mantine-Switch-body { gap: 4px; }
+}
 
 .world-row:focus-visible,
 .world-event-media-card:focus-visible,
