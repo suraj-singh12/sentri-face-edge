@@ -54,17 +54,28 @@ function useSavedLocations(apiGet, value) {
 // Search across saved locations, including matches outside the bounded facet page.
 export function SavedLocationFilter({ apiGet, label, value, onChange, facets }) {
   const [search, setSearch] = useState("");
+  const input = useRef(null);
+  const nextButton = useRef(null);
+  const paging = useRef(false);
   const { query, state, next } = useSavedLocations(apiGet, search);
   const searching = Array.from(query).length >= MIN_QUERY;
   const matches = searching ? state.values : facets.map(item => item.value);
   const options = [...new Set([...value, ...matches])];
   return <Stack gap={3} className="world-filter-location">
-    <MultiSelect label={label} size="xs" searchable clearable value={value} onChange={onChange}
-      data={options} searchValue={search} onSearchChange={setSearch}
+    <MultiSelect ref={input} label={label} size="xs" searchable clearable value={value} onChange={onChange}
+      data={options} searchValue={search}
+      onBlur={event => { paging.current = Boolean(nextButton.current && event.relatedTarget === nextButton.current); }}
+      onSearchChange={text => {
+        // MultiSelect clears the search on blur, including Tab to its pager.
+        if (!paging.current || text) setSearch(text);
+        paging.current = false;
+      }}
       placeholder="All locations" maxDropdownHeight={240}
       nothingFoundMessage={state.loading ? "Loading saved locations…" : "No matching saved location"} />
     {state.error && <Text size="xs" role="alert">Saved locations unavailable.</Text>}
-    {state.data?.has_more && <Button size="compact-xs" variant="subtle" onClick={next}>Next saved locations</Button>}
+    {state.data?.has_more && <Button ref={nextButton} size="compact-xs" variant="subtle"
+      onMouseDown={event => event.preventDefault()}
+      onClick={() => { input.current?.focus(); next(); }}>Next saved locations</Button>}
   </Stack>;
 }
 
