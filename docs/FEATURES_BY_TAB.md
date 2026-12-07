@@ -213,3 +213,11 @@ cluster findings use total membership rather than preview size, and direct
 relationships use selected evidence strength with backend qualification/support.
 Compact layouts place subject and finding beside each other. Secondary details
 scroll within the panel; existing proof/source navigation is preserved.
+
+**Backup recoverability (#115).** Backups & restore reports whether a managed
+copy has passed recovery verification. System details shows the Safety Copy
+result separately from archive count, and reports an unavailable drive, failed
+verification, storage pressure or paused cleanup. An over-limit collection can
+include protected or unconfirmed copies. Keep the existing recovery code when
+moving Safety Copy to a different drive. The previous kit and archive stay
+available with their original code.

@@ -148,7 +148,7 @@ def _pre_deletion_backup(
         config.backup_dir,
         retention_limit=config.backup_retention_limit,
         database_key=config.storage_key,
-    ).create_backup(reason=reason, operation_id=operation_id)
+    ).create_backup(reason=reason, operation_id=operation_id, rotate=False)
 
 
 _CLI_CAPABILITIES = {

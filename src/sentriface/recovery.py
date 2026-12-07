@@ -3,18 +3,27 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import hmac
+import shutil
+import time
 import os
+import re
 import secrets
 import stat
 import sys
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
+from contextlib import ExitStack, nullcontext
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
+from sentriface.backup_proof import (
+    MAX_ROTATION_DELETIONS, ProofBook, file_digest, identity, publish_new_file,
+    root_lock, sync_directory, unlink_owned,
+)
 from sentriface.backup_service import BackupRecord, BackupService
 
 
@@ -81,17 +90,57 @@ def _shares_volume(first: Path, second: Path) -> bool:
         return False
 
 
+def _linux_mount_type(destination: Path) -> str:
+    mount_type = ""
+    depth = -1
+    try:
+        with Path("/proc/self/mountinfo").open(encoding="utf-8") as mounts:
+            for line in mounts:
+                before, _, after = line.partition(" - ")
+                if not after:
+                    continue
+                mount_name = re.sub(
+                    r"\\([0-7]{3})", lambda match: chr(int(match[1], 8)), before.split()[4],
+                )
+                mount = Path(mount_name)
+                if len(mount.parts) >= depth and destination.is_relative_to(mount):
+                    mount_type, depth = after.split()[0], len(mount.parts)
+    except (OSError, IndexError, UnicodeError) as exc:
+        raise RecoveryError("The Safety Copy filesystem could not be identified") from exc
+    return mount_type
+
+
 def _require_local_destination(destination: Path) -> None:
-    """Reject recovery targets that are visibly backed by a network share."""
-    raw = str(destination)
-    if raw.startswith(("\\\\", "//")):
+    """Check the local volume before opening, creating or reading recovery files."""
+    if ".." in destination.parts or str(destination).startswith(("\\\\", "//")):
         raise RecoveryError("Disaster recovery destination must be a local or removable drive")
     if os.name == "nt" and destination.drive:
         import ctypes
 
         drive_type = ctypes.windll.kernel32.GetDriveTypeW(f"{destination.drive}\\")
-        if drive_type == 4:  # DRIVE_REMOTE
-            raise RecoveryError("Disaster recovery destination must not be a network drive")
+        if drive_type not in {2, 3}:
+            raise RecoveryError("Disaster recovery destination must be an available local or removable drive")
+    elif os.name == "posix" and os.uname().sysname == "Linux":
+        mount_type = _linux_mount_type(destination.absolute())
+        if not mount_type or mount_type in {"nfs", "nfs4", "cifs", "smb3", "9p", "ceph", "afs", "davfs", "glusterfs"} or mount_type.startswith("fuse."):
+            raise RecoveryError("Disaster recovery destination must be a local or removable filesystem")
+    elif os.name == "posix" and os.uname().sysname == "Darwin":
+        import subprocess
+
+        try:
+            lines = subprocess.run(
+                ["/sbin/mount"], check=True, capture_output=True, text=True, timeout=5,
+            ).stdout.splitlines()
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RecoveryError("The Safety Copy filesystem could not be identified") from exc
+        matches = []
+        for line in lines:
+            _, mark, location = line.partition(" on ")
+            path, _, options = location.rpartition(" (")
+            if mark and path and destination.absolute().is_relative_to(Path(path)):
+                matches.append((len(Path(path).parts), "local" in options.removesuffix(")").split(", ")))
+        if not matches or not max(matches)[1]:
+            raise RecoveryError("Disaster recovery destination must be a local or removable filesystem")
 
 
 class RecoveryService:
@@ -101,6 +150,8 @@ class RecoveryService:
         self.backups = backups
         self.settings_path = data_dir / SETTINGS_NAME
         self.linux_source_onnx = linux_source_onnx
+        self.last_attempt = ""
+        self.retry_after = 0.0
         if linux_source_onnx:
             self._source_root()
 
@@ -164,83 +215,269 @@ class RecoveryService:
 
     def configure(self, destination: Path) -> dict[str, object]:
         _require_local_destination(destination)
-        destination = destination.expanduser().resolve()
+        destination = destination.expanduser().absolute()
         data_root = self.data_dir.resolve()
-        if destination == data_root or data_root in destination.parents:
+        self._check_destination_path(destination, allow_missing=True)
+        if destination.resolve() == data_root or data_root in destination.resolve().parents:
             raise RecoveryError("Disaster recovery destination must be outside the SentriFace data directory")
-        destination.mkdir(parents=True, exist_ok=True)
-        # A configured but missing/corrupt secret is a recovery failure, not
-        # permission to silently rotate it and orphan the existing recovery kit.
-        if self.linux_source_onnx:
-            self._read_settings()
-            self._load_code()
-        code = _new_recovery_code()
-        self._store_code(code)
-        _write_recovery_kit(destination / RECOVERY_KIT_NAME, self.master_key, code)
-        self._write_settings({
-            "destination": str(destination),
-            "configured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        })
-        return {**self.status(), "recovery_code": code}
+        with self.backups.backup_lock(), root_lock(destination):
+            self._check_destination_path(destination)
+            original = self._read_settings()
+            code = self._load_code()
+            first_setup = not original.get("destination")
+            if not code and not first_setup:
+                raise RecoveryError("The existing recovery code is unavailable. Previous copies were preserved.")
+            kit = destination / RECOVERY_KIT_NAME
+            if kit.exists() or kit.is_symlink():
+                if not code:
+                    raise RecoveryError("This destination already contains another recovery kit")
+                self._kit_digest(destination, code)
+            else:
+                if not code:
+                    code = _new_recovery_code()
+                    self._store_code(code)
+                _write_recovery_kit(kit, self.master_key, code)
+                self._kit_digest(destination, code)
+            self._write_settings({
+                "destination": str(destination),
+                "configured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "proof_policy": 1,
+            })
+            self.last_attempt = ""
+            self.retry_after = 0.0
+            result = self.status()
+            if first_setup:
+                result["recovery_code"] = code
+            return result
+
+    @staticmethod
+    def _check_destination_path(destination: Path, *, allow_missing: bool = False) -> None:
+        for part in (*reversed(destination.parents), destination):
+            try:
+                identity(part, directory=True)
+            except FileNotFoundError:
+                if not allow_missing:
+                    raise
+
+    def _kit_digest(self, destination: Path, code: str) -> str:
+        kit = destination / RECOVERY_KIT_NAME
+        digest = file_digest(kit)
+        if not secrets.compare_digest(recover_master_key(kit, code), self.master_key) or file_digest(kit) != digest:
+            raise RecoveryError("The recovery kit does not match this installation")
+        return digest
+
+    def _proof_book(self, destination: Path, code: str, kit_digest: str) -> ProofBook:
+        custody = hmac.digest(self.master_key, b"sentriface/recovery-code/" + code.encode(), "sha256").hex()
+        return ProofBook(self.data_dir / ".external-recovery-proof", self.master_key, (
+            str(self.data_dir.resolve()), str(destination.resolve()), *identity(destination, directory=True), kit_digest, custody,
+            self.backups._supported_version(0), self.backups.app_version,
+        ))
+
+    @staticmethod
+    def _archive_matches(destination: Path, receipt: dict) -> bool:
+        name = receipt["name"]
+        if Path(name).name != name or not name.endswith(".sfbackup.enc"):
+            return False
+        file = destination / name
+        try:
+            expected = tuple(receipt["identity"])
+            return identity(file) == expected and file_digest(file) == receipt["digest"] and identity(file) == expected
+        except OSError:
+            return False
+
+    def _external_status(self, destination: Path, code: str | None):
+        self._check_destination_path(destination)
+        count = 0
+        for path in destination.glob("*.sfbackup.enc"):
+            try:
+                identity(path)
+            except OSError:
+                continue
+            count += 1
+        kit_present = (destination / RECOVERY_KIT_NAME).is_file()
+        if not code or not kit_present:
+            return count, kit_present, None
+        # The receipt records a kit previously authenticated with this custody.
+        # Validate its bytes here and verify the full kit for every new proof.
+        kit = destination / RECOVERY_KIT_NAME
+        if kit.stat().st_size > 16_384:
+            return count, kit_present, None
+        book = self._proof_book(destination, code, file_digest(kit))
+        matching = next((item for item in list(reversed(book.read()))[:MAX_ROTATION_DELETIONS + 1] if self._archive_matches(destination, item)), None)
+        return count, kit_present, matching
 
     def status(self) -> dict[str, object]:
-        settings = self._read_settings()
+        failure = False
+        try:
+            settings = self._read_settings()
+        except RecoveryError:
+            settings = {}
+            failure = True
         destination_value = str(settings.get("destination") or "")
         destination = Path(destination_value) if destination_value else None
-        exports = sorted(destination.glob("*.sfbackup.enc"), key=lambda path: path.stat().st_mtime, reverse=True) if destination and destination.is_dir() else []
+        code = None
+        try:
+            code = self._load_code()
+        except RecoveryError:
+            failure = True
+        latest = None
+        count = 0
+        kit_present = False
+        available = False
+        if destination:
+            try:
+                _require_local_destination(destination)
+                available = destination.is_dir()
+            except RecoveryError:
+                failure = True
+        if available:
+            try:
+                count, kit_present, latest = self._external_status(destination, code)
+            except (OSError, RecoveryError, ValueError):
+                failure = True
+        if latest:
+            state = "usable"
+        elif destination and not available:
+            state = "destination-unavailable"
+        elif failure or self.last_attempt == "verification-failed":
+            state = "verification-failed"
+        elif count:
+            state = "unconfirmed"
+        else:
+            state = "no-proven-copy"
         return {
-            "configured": bool(destination_value and self._load_code()),
+            "configured": bool(destination_value and code),
+            "legacy_configuration": bool(destination_value and code and not settings.get("proof_policy")),
             "destination": destination_value,
-            "destination_available": bool(destination and destination.is_dir()),
+            "destination_available": available,
             "destination_shares_data_drive": bool(destination and _shares_volume(destination, self.data_dir)),
-            "recovery_kit_present": bool(destination and (destination / RECOVERY_KIT_NAME).is_file()),
-            "last_external_backup": datetime.fromtimestamp(exports[0].stat().st_mtime, timezone.utc).isoformat(timespec="seconds") if exports else "",
-            "last_external_backup_path": str(exports[0]) if exports else "",
-            "external_backup_count": len(exports),
+            "recovery_kit_present": kit_present,
+            "last_external_backup": datetime.fromtimestamp(latest["published"], timezone.utc).isoformat(timespec="seconds") if latest else "",
+            "last_external_backup_path": str(destination / latest["name"]) if latest else "",
+            "external_backup_count": count,
             "external_retention_limit": self.backups.retention_limit,
+            "recoverability": state,
+            "automatic_backup_status": self.last_attempt,
         }
 
-    def automatic_backup_if_due(self, interval_hours: int = 24) -> BackupRecord | None:
-        status = self.status()
-        if not status["configured"] or not status["destination_available"] or not status["recovery_kit_present"]:
+    def automatic_backup_if_due(self, interval_hours: int = 24, *, capture_gate=None) -> BackupRecord | None:
+        if time.monotonic() < self.retry_after:
             return None
-        last = str(status["last_external_backup"] or "")
-        if last:
-            created = datetime.fromisoformat(last)
-            if datetime.now(timezone.utc) - created < timedelta(hours=max(1, interval_hours)):
-                return None
-        destination = Path(str(status["destination"]))
+        with ExitStack() as gate:
+            gate.enter_context(capture_gate() if capture_gate else nullcontext())
+            with self.backups.backup_lock():
+                destination_name = str(self._read_settings().get("destination") or "")
+                if not destination_name:
+                    return None
+                destination = Path(destination_name)
+                try:
+                    _require_local_destination(destination)
+                    if not destination.is_dir():
+                        self.last_attempt = "destination-unavailable"
+                        return None
+                    self._check_destination_path(destination)
+                    with root_lock(destination):
+                        return self._automatic_backup(destination, interval_hours, gate.close)
+                except Exception as exc:
+                    self.last_attempt = ("storage-pressure" if isinstance(exc, OSError) and exc.errno == 28
+                                         or "free space" in str(exc).lower() else "verification-failed")
+                    self.retry_after = time.monotonic() + 300
+                    raise
+
+    def _automatic_backup(self, destination: Path, interval_hours: int, release_capture) -> BackupRecord | None:
+        destination_id = identity(destination, directory=True)
+        if not (destination / RECOVERY_KIT_NAME).is_file():
+            self.last_attempt = "verification-failed"
+            return None
         code = self._load_code()
         if not code:
-            raise RecoveryError("Automatic recovery backup key is unavailable from the OS vault")
-        # Refuse before publishing/retention if the export below would refuse.
-        backup = self.backups.create_backup(reason="automatic-recovery", require_export_headroom=True)
-        target = destination / f"{backup.backup_id}.sfbackup.enc"
-        self.backups.export_encrypted_backup(backup.backup_id, target, code)
-        self._prune_external_backups(destination)
+            self.last_attempt = "verification-failed"
+            return None
+        kit_digest = self._kit_digest(destination, code)
+        book = self._proof_book(destination, code, kit_digest)
+        newest = next((item for item in list(reversed(book.read()))[:MAX_ROTATION_DELETIONS + 1] if self._archive_matches(destination, item)), None)
+        if newest and 0 <= time.time() - newest["published"] < max(1, interval_hours) * 3600:
+            return None
+        staging_book = ProofBook(self.data_dir / ".external-recovery-staging", self.master_key, tuple(book.scope))
+        self._reconcile_staging(destination, destination_id, staging_book)
+        backup = self.backups.create_backup(
+            reason="automatic-recovery", require_export_headroom=True, rotate=False, require_recovery_eligible=True,
+        )
+        release_capture()
+        if shutil.disk_usage(destination).free < backup.size_bytes + 64 * 1024 * 1024:
+            raise RecoveryError("Not enough free space on the Safety Copy destination")
+        if identity(destination, directory=True) != destination_id:
+            raise RecoveryError("The Safety Copy destination changed")
+        target = destination / f"{backup.backup_id}-{uuid.uuid4().hex}.sfbackup.enc"
+        def register_staging(path: Path) -> None:
+            staging_book.publish(
+                path.name, "0" * 64, identity(path),
+                present=lambda name: Path(name).name == name and (destination / name).is_file(),
+            )
+
+        self.backups.export_encrypted_backup(
+            backup.backup_id, target, code, exclusive=True, register_staging=register_staging,
+        )
+        if target.stat().st_size > 20_000_000_000:
+            raise RecoveryError("The Safety Copy exceeds the supported encrypted import size")
+        exported_id = identity(target)
+        digest = self.backups.prove_encrypted_export(target, code)
+        if (identity(destination, directory=True) != destination_id or identity(target) != exported_id
+                or file_digest(destination / RECOVERY_KIT_NAME) != kit_digest):
+            raise RecoveryError("The Safety Copy or its destination changed during verification")
+        entries = book.publish(
+            target.name, digest, exported_id,
+            present=lambda name: Path(name).name == name and (destination / name).is_file(),
+        )
+        self.last_attempt = "usable"
+        self._prune_external_backups(destination, destination_id, kit_digest, book, entries[-1])
+        self.backups.finish_publication(backup, {backup.backup_id})
         return backup
 
-    def _prune_external_backups(self, destination: Path) -> None:
-        exports = sorted(
-            destination.glob("*.sfbackup.enc"),
-            key=lambda path: path.stat().st_mtime,
-            reverse=True,
-        )
-        for obsolete in exports[max(1, self.backups.retention_limit):]:
-            obsolete.unlink(missing_ok=True)
+    def _prune_external_backups(self, destination, destination_id, kit_digest, book, anchor) -> None:
+        limit = self.backups.retention_limit
+        if limit <= 0:
+            return
+        entries = book.read()
+        ordinary = [item for item in entries if (destination / item["name"]).is_file()]
+        if len(ordinary) - limit > MAX_ROTATION_DELETIONS:
+            self.last_attempt = "cleanup-paused"
+        for victim in ordinary[:min(max(len(ordinary) - limit, 0), MAX_ROTATION_DELETIONS)]:
+            try:
+                if (victim == anchor or anchor not in entries or not self._archive_matches(destination, victim)
+                        or not self._archive_matches(destination, anchor)
+                        or file_digest(destination / RECOVERY_KIT_NAME) != kit_digest
+                        or identity(destination, directory=True) != destination_id):
+                    self.last_attempt = "cleanup-paused"
+                    break
+                unlink_owned(destination / victim["name"], destination_id, tuple(victim["identity"]))
+            except OSError:
+                self.last_attempt = "cleanup-paused"
+                break
+
+    @staticmethod
+    def _reconcile_staging(destination: Path, destination_id, book: ProofBook) -> None:
+        for item in book.read()[:MAX_ROTATION_DELETIONS]:
+            name = item["name"]
+            if not re.fullmatch(r"\.sentriface-automatic-[0-9a-f]{32}\.tmp", name):
+                continue
+            try:
+                path = destination / name
+                if identity(path) == tuple(item["identity"]) and identity(destination, directory=True) == destination_id:
+                    unlink_owned(path, destination_id, tuple(item["identity"]))
+            except OSError:
+                continue
 
     def _read_settings(self) -> dict[str, object]:
         try:
             payload = json.loads(self.settings_path.read_text(encoding="utf-8"))
-            if self.linux_source_onnx and (not isinstance(payload, dict) or not isinstance(payload.get("destination"), str) or not payload["destination"]):
+            if not isinstance(payload, dict) or not isinstance(payload.get("destination"), str) or not payload["destination"]:
                 raise RecoveryError("Source recovery settings are invalid")
-            return payload if isinstance(payload, dict) else {}
+            return payload
         except FileNotFoundError:
             return {}
         except (OSError, json.JSONDecodeError):
-            if self.linux_source_onnx:
-                raise RecoveryError("Source recovery settings could not be read safely") from None
-            return {}
+            raise RecoveryError("Recovery settings could not be read safely") from None
 
     def _write_settings(self, payload: dict[str, object]) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -252,13 +489,18 @@ class RecoveryService:
                 output.flush()
                 os.fsync(output.fileno())
             os.replace(temporary, self.settings_path)
+            sync_directory(self.data_dir)
         finally:
             temporary.unlink(missing_ok=True)
 
 
 def recover_master_key(kit_path: Path, recovery_code: str) -> bytes:
     try:
-        payload = json.loads(kit_path.read_text(encoding="utf-8"))
+        with kit_path.open("rb") as source:
+            encoded = source.read(16_385)
+        if len(encoded) > 16_384:
+            raise ValueError("Recovery kit is too large")
+        payload = json.loads(encoded)
         salt = _unb64(payload["salt"])
         nonce = _unb64(payload["nonce"])
         wrapped = _unb64(payload["wrapped_master_key"])
@@ -292,7 +534,8 @@ def _write_recovery_kit(path: Path, master_key: bytes, recovery_code: str) -> No
             output.write("\n")
             output.flush()
             os.fsync(output.fileno())
-        os.replace(temporary, path)
+        publish_new_file(temporary, path)
+        sync_directory(path.parent)
     finally:
         temporary.unlink(missing_ok=True)
 

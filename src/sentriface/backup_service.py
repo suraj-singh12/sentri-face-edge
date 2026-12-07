@@ -7,6 +7,7 @@ import re
 import shutil
 import sqlite3
 import threading
+import tempfile
 import uuid
 import zipfile
 from contextlib import contextmanager
@@ -16,6 +17,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable
 
 from sentriface import __version__
+from sentriface.errors import SentriFaceError
 from sentriface.backup_crypto import (
     BackupEncryptionError,
     ENCRYPTED_BACKUP_EXTENSION,
@@ -23,6 +25,9 @@ from sentriface.backup_crypto import (
     encrypt_file,
 )
 from sentriface.secure_storage import connect_database
+from sentriface.backup_proof import (
+    MAX_ROTATION_DELETIONS, ProofBook, file_digest, identity, publish_new_file, root_lock, sync_directory,
+)
 from sentriface.secure_files import (
     ProtectedFileError,
     authenticate_protected_file,
@@ -123,6 +128,7 @@ class BackupAlreadyPresent(BackupError):
         self.existing = existing
         self.retention_removes = list(retention_removes or [])
         self.retention_limit = retention_limit
+        self.approval_token = ""
 
 
 class BackupService:
@@ -149,7 +155,8 @@ class BackupService:
         self._failure_injector = failure_injector
         self._now = now or (lambda: datetime.now().astimezone())
         self._logger = logger
-        self._create_lock = threading.RLock()
+        self.retention_state = "unknown"
+        self._reassessment_cursor = ""
         self._eligibility_lock = threading.Lock()
         self._eligibility_cache: dict[str, tuple[tuple[object, ...], tuple[bool, str]]] = {}
 
@@ -164,6 +171,8 @@ class BackupService:
         protected_backup_ids: Iterable[str] = (),
         *,
         require_export_headroom: bool = False,
+        rotate: bool = True,
+        require_recovery_eligible: bool = False,
     ) -> BackupRecord:
         """Create, verify and publish a local snapshot, then apply retention.
 
@@ -172,7 +181,7 @@ class BackupService:
         retention, so a snapshot that export would refuse never displaces an
         older restore point. Other local snapshots need only fit the reader.
         """
-        with self._create_lock:
+        with self.backup_lock():
             if operation_id:
                 existing = self.find_by_operation(operation_id)
                 if existing:
@@ -184,11 +193,12 @@ class BackupService:
             created_at = self._now()
             backup_id = self._unique_backup_id(created_at, reason)
             target_dir = self._backup_path(backup_id)
-            target_db = target_dir / self.db_path.name
+            staging = self.backup_dir / f".create-{uuid.uuid4().hex}"
+            target_db = staging / self.db_path.name
             try:
-                target_dir.mkdir(parents=False, exist_ok=False)
+                staging.mkdir(mode=0o700)
                 self._backup_sqlite(target_db)
-                asset_manifest = self._capture_referenced_files(target_db, target_dir)
+                asset_manifest = self._capture_referenced_files(target_db, staging)
                 metadata = self._metadata(
                     backup_id,
                     created_at,
@@ -202,15 +212,18 @@ class BackupService:
                 # enforced at export, or here when the caller will export.
                 if require_export_headroom:
                     _require_import_headroom(metadata)
-                self._write_manifest_atomic(target_dir, metadata)
-                if not self.verify_backup(backup_id):
+                self._write_manifest_atomic(staging, metadata)
+                if not self._verify_directory(staging, metadata):
                     raise BackupError("Portable backup verification failed")
                 record = self._with_current_eligibility(
                     self._record_from_metadata(metadata), metadata, target_db,
                     use_cache=False,
                 )
+                if require_recovery_eligible and (not record.complete or not record.restorable):
+                    raise BackupError("The new backup failed recovery verification")
+                self._publish_directory(staging, target_dir)
             except Exception as exc:
-                shutil.rmtree(target_dir, ignore_errors=True)
+                shutil.rmtree(staging, ignore_errors=True)
                 self._log("backup-failed", backup_id=backup_id, error=str(exc))
                 if isinstance(exc, BackupError):
                     raise
@@ -226,12 +239,8 @@ class BackupService:
                 reason=record.reason,
                 operation_id=record.operation_id,
             )
-            try:
-                self.enforce_retention(
-                    protected_ids={backup_id, *protected_backup_ids},
-                )
-            except Exception as exc:  # noqa: BLE001 - retention should not invalidate a verified backup.
-                self._log("backup-retention-failed", error=str(exc))
+            if rotate and not self._pinned(record):
+                self.finish_publication(record, {backup_id, *protected_backup_ids})
             return record
 
     def find_by_operation(self, operation_id: str) -> BackupRecord | None:
@@ -248,7 +257,7 @@ class BackupService:
             return []
         records = []
         for item in self.backup_dir.iterdir():
-            if not item.is_dir() or not BACKUP_ID_PATTERN.fullmatch(item.name):
+            if item.is_symlink() or not item.is_dir() or not BACKUP_ID_PATTERN.fullmatch(item.name):
                 continue
             if not (item / "backup.json").exists():
                 continue
@@ -306,57 +315,133 @@ class BackupService:
             self._log("backup-verification-failed", backup_id=backup_id, result=result)
         return verified
 
-    def delete_backup(self, backup_id: str) -> None:
-        target_dir = self._backup_path(backup_id)
-        if not target_dir.exists():
-            raise BackupError(f"Backup not found: {backup_id}")
-        shutil.rmtree(target_dir)
-        self._log("backup-deleted", backup_id=backup_id)
+    def _publish_directory(self, staging: Path, target: Path) -> None:
+        if target.exists() or target.is_symlink():
+            raise BackupError("Backup publication target already exists")
+        for _, file in self._artifact_files(staging):
+            identity(file)
+            with file.open("r+b") as handle:
+                os.fsync(handle.fileno())
+            sync_directory(file.parent)
+        sync_directory(staging)
+        if os.name == "nt":
+            publish_new_file(staging, target)
+        else:
+            os.rename(staging, target)
+        sync_directory(self.backup_dir)
 
-    def enforce_retention(self, protected_ids: set[str] | None = None) -> list[str]:
-        removed = []
-        for record in self._retention_candidates(self.list_backups(), protected_ids):
-            self.delete_backup(record.backup_id)
-            removed.append(record.backup_id)
-            self._log("backup-retention-cleanup", backup_id=record.backup_id)
-        return removed
+    def finish_publication(self, record: BackupRecord, protected_ids: set[str]) -> None:
+        """A published copy may authorize rotation only after staged recovery proof."""
+        with self.backup_lock():
+            if self._record_recovery_proof(record):
+                try:
+                    self.enforce_retention(protected_ids, anchor_id=record.backup_id)
+                except (BackupError, OSError):
+                    self.retention_state = "cleanup-paused"
+                    self._log("backup-retention-deferred", backup_id=record.backup_id)
+
+    def delete_backup(self, backup_id: str) -> None:
+        with self.backup_lock():
+            target_dir = self._backup_path(backup_id)
+            if not target_dir.exists():
+                raise BackupError(f"Backup not found: {backup_id}")
+            identity(target_dir, directory=True)
+            shutil.rmtree(target_dir)
+            self._forget_eligibility(backup_id)
+            self._log("backup-deleted", backup_id=backup_id)
+
+    @staticmethod
+    def _pinned(record: BackupRecord) -> bool:
+        reason = record.reason or ""
+        return reason.startswith("before-") or "safety" in reason
+
+    def managed_recovery_status(self, *, excluding: str = "") -> dict:
+        state = self.retention_state
+        anchor = ""
+        try:
+            entries = self._proof_book().read()
+        except OSError:
+            entries = []
+        for item in list(reversed(entries))[:MAX_ROTATION_DELETIONS + 1]:
+            if item["name"] != excluding and self._proof_matches(item):
+                anchor = item["name"]
+                break
+        return {
+            "recoverability": "usable" if anchor else ("unconfirmed" if self.list_backups() else "no-proven-copy"),
+            "retained_anchor_id": anchor,
+            "automatic_cleanup_status": state,
+        }
+
+    def _proof_matches(self, receipt: dict) -> bool:
+        try:
+            root = self._backup_path(receipt["name"])
+            expected = tuple(receipt["identity"])
+            return (identity(root, directory=True) == expected
+                    and self._artifact_digest(root) == receipt["digest"]
+                    and identity(root, directory=True) == expected)
+        except (BackupError, OSError, KeyError, TypeError, ValueError):
+            return False
+
+    def _rotation_plan(self, records, protected_ids, *, incoming=0, anchor_id=None):
+        if self.retention_limit <= 0:
+            return None, []
+        inventory = {record.backup_id: record for record in records}
+        entries = []
+        for item in self._proof_book().read():
+            record = inventory.get(item["name"])
+            if record is None or not record.verified or not record.complete or not record.restorable:
+                continue
+            try:
+                if list(identity(self._backup_path(record.backup_id), directory=True)) == item["identity"]:
+                    entries.append((record, item))
+            except (OSError, BackupError):
+                continue
+        anchor = next((item for _, item in reversed(entries) if anchor_id is None or item["name"] == anchor_id), None)
+        ordinary = [(record, item) for record, item in entries if not self._pinned(record)]
+        excess = len(ordinary) + incoming - self.retention_limit
+        if excess <= 0 or (not incoming and anchor is None):
+            return anchor, []
+        anchor_name = anchor["name"] if anchor is not None and not incoming else None
+        return anchor, [
+            (record, item) for record, item in ordinary
+            if record.backup_id not in protected_ids and record.backup_id != anchor_name
+        ][:min(excess, MAX_ROTATION_DELETIONS)]
+
+    def enforce_retention(
+        self, protected_ids: set[str] | None = None, *, anchor_id: str | None = None,
+        approved_removals: set[str] | None = None,
+    ) -> list[str]:
+        if self.retention_limit <= 0 or not self.backup_dir.is_dir():
+            return []
+        with self.backup_lock():
+            root_id = identity(self.backup_dir, directory=True)
+            anchor, victims = self._rotation_plan(self.list_backups(), protected_ids or set(), anchor_id=anchor_id)
+            removed = []
+            for record, victim in victims:
+                if approved_removals is not None and record.backup_id not in approved_removals:
+                    self.retention_state = "cleanup-paused"
+                    break
+                if (
+                    not anchor or not self._proof_matches(victim) or not self._proof_matches(anchor)
+                    or identity(self.backup_dir, directory=True) != root_id
+                ):
+                    self.retention_state = "cleanup-paused"
+                    self._log("backup-retention-deferred", backup_id=record.backup_id)
+                    break
+                self.delete_backup(record.backup_id)
+                removed.append(record.backup_id)
+                self._log("backup-retention-cleanup", backup_id=record.backup_id)
+            return removed
 
     def _retention_candidates(
-        self,
-        backups: list[BackupRecord],
-        protected_ids: set[str] | None = None,
-        incoming: int = 0,
+        self, backups: list[BackupRecord], protected_ids: set[str] | None = None, incoming: int = 0,
     ) -> list[BackupRecord]:
-        """Backups retention would remove once `incoming` protected backups are added."""
-        if self.retention_limit <= 0:
-            return []
-        protected_ids = set(protected_ids or set())
-        last_verified = next(
-            (record for record in backups if record.verified and record.complete),
-            None,
-        )
-        if last_verified is not None:
-            protected_ids.add(last_verified.backup_id)
-        protected_ids.update(
-            record.backup_id
-            for record in backups
-            if record.reason
-            and (record.reason.startswith("before-") or "safety" in record.reason)
-        )
-        candidates = []
-        remaining = len(backups) + incoming
-        for record in reversed(backups):
-            if remaining <= self.retention_limit:
-                break
-            if record.backup_id in protected_ids:
-                continue
-            candidates.append(record)
-            remaining -= 1
-        return candidates
+        _, victims = self._rotation_plan(backups, protected_ids or set(), incoming=incoming)
+        return [record for record, item in victims if self._proof_matches(item)]
 
     def export_backup(self, backup_id: str, destination: Path) -> Path:
         """Create one verified, portable archive without loading it into memory."""
-        with self._create_lock:
+        with self.backup_lock():
             if not self.verify_backup(backup_id):
                 raise BackupError(f"Backup failed verification: {backup_id}")
             backup_path = self._backup_path(backup_id)
@@ -408,84 +493,95 @@ class BackupService:
             None,
         )
 
+    def _extract_portable(self, archive_path: Path, imported_root: Path) -> tuple[dict, str]:
+        with zipfile.ZipFile(archive_path, "r", allowZip64=True) as archive:
+            infos = self._validate_archive_entries(archive)
+            expanded_bytes = sum(info.file_size for info in infos.values())
+            expansion_limit = min(
+                MAX_ARCHIVE_UNCOMPRESSED_BYTES,
+                archive_path.stat().st_size * MAX_ARCHIVE_EXPANSION_RATIO,
+            )
+            if expanded_bytes > expansion_limit:
+                raise BackupError("Portable backup compression ratio exceeds the safe limit")
+            self._require_free_space(expanded_bytes + IMPORT_SAFETY_MARGIN_BYTES)
+            manifest_info = infos.get("backup.json")
+            if manifest_info is None:
+                raise BackupError("Portable backup has no manifest")
+            if manifest_info.file_size > MAX_MANIFEST_BYTES:
+                raise BackupError("Portable backup manifest is too large")
+            with archive.open(manifest_info, "r") as source:
+                metadata = json.loads(source.read(MAX_MANIFEST_BYTES + 1).decode("utf-8"))
+            if int(metadata.get("format_version", 0)) not in {
+                LEGACY_PORTABLE_BACKUP_FORMAT_VERSION,
+                PORTABLE_BACKUP_FORMAT_VERSION,
+            }:
+                raise BackupError("Unsupported portable backup format")
+            source_backup_id = str(metadata.get("backup_id") or "unknown")
+            database_entry = f"database/{self.db_path.name}"
+            expected_entries = {"backup.json", database_entry}
+            expected_entries.update(
+                self._safe_archive_path(str(asset["archive_path"])).as_posix()
+                for asset in metadata.get("assets", [])
+            )
+            unexpected = set(infos) - expected_entries
+            missing = expected_entries - set(infos)
+            if unexpected:
+                raise BackupError("Portable backup contains unexpected files")
+            if missing:
+                raise BackupError("Portable backup is missing required files")
+            self._extract_verified_member(
+                archive,
+                infos[database_entry],
+                imported_root / self.db_path.name,
+                metadata["database"],
+            )
+            for asset in metadata.get("assets", []):
+                relative = self._safe_archive_path(str(asset["archive_path"]))
+                self._extract_verified_member(
+                    archive,
+                    infos[relative.as_posix()],
+                    imported_root / relative,
+                    asset,
+                )
+        return metadata, source_backup_id
+
+    def prove_encrypted_export(self, archive: Path, passphrase: str) -> str:
+        """Prove the actual encrypted publication without importing it into the inventory."""
+        with self.backup_lock():
+            self.require_import_upload_space(archive.stat().st_size)
+            original = file_digest(archive)
+            with tempfile.TemporaryDirectory(prefix=".prove-export-", dir=self.backup_dir) as location:
+                scratch = Path(location)
+                portable = decrypt_file(archive, scratch / "portable", passphrase)
+                extracted = scratch / "extracted"
+                extracted.mkdir(mode=0o700)
+                metadata, _ = self._extract_portable(portable, extracted)
+                self._write_manifest_atomic(extracted, metadata)
+                if not self._verify_directory(extracted, metadata):
+                    raise BackupError("Encrypted backup did not pass portable verification")
+                self._prove_directory(extracted, metadata, immutable_scratch=True)
+            if file_digest(archive) != original:
+                raise BackupError("Encrypted backup changed during recovery validation")
+            return original
+
     def import_backup(
         self,
         archive_path: Path,
         *,
         allow_duplicate: bool = False,
         approved_removals: set[str] | None = None,
+        approval_token: str | None = None,
     ) -> BackupRecord:
         """Validate and install a portable archive as a managed backup."""
-        with self._create_lock:
+        with self.backup_lock():
             if not archive_path.exists() or not archive_path.is_file():
                 raise BackupError("Portable backup file was not found")
             self.backup_dir.mkdir(parents=True, exist_ok=True)
             imported_root = self.backup_dir / f".import-{uuid.uuid4().hex}"
             imported_root.mkdir(parents=False, exist_ok=False)
             try:
-                with zipfile.ZipFile(archive_path, "r", allowZip64=True) as archive:
-                    infos = self._validate_archive_entries(archive)
-                    expanded_bytes = sum(info.file_size for info in infos.values())
-                    expansion_limit = min(
-                        MAX_ARCHIVE_UNCOMPRESSED_BYTES,
-                        archive_path.stat().st_size * MAX_ARCHIVE_EXPANSION_RATIO,
-                    )
-                    if expanded_bytes > expansion_limit:
-                        raise BackupError("Portable backup compression ratio exceeds the safe limit")
-                    self._require_free_space(expanded_bytes + IMPORT_SAFETY_MARGIN_BYTES)
-                    manifest_info = infos.get("backup.json")
-                    if manifest_info is None:
-                        raise BackupError("Portable backup has no manifest")
-                    if manifest_info.file_size > MAX_MANIFEST_BYTES:
-                        raise BackupError("Portable backup manifest is too large")
-                    with archive.open(manifest_info, "r") as source:
-                        metadata = json.loads(source.read(MAX_MANIFEST_BYTES + 1).decode("utf-8"))
-                    if int(metadata.get("format_version", 0)) not in {
-                        LEGACY_PORTABLE_BACKUP_FORMAT_VERSION,
-                        PORTABLE_BACKUP_FORMAT_VERSION,
-                    }:
-                        raise BackupError("Unsupported portable backup format")
-                    source_backup_id = str(metadata.get("backup_id") or "unknown")
-                    existing = self.find_same_backup(source_backup_id)
-                    if existing is not None:
-                        removals = self._retention_candidates(
-                            self.list_backups(), {existing.backup_id}, incoming=1
-                        )
-                        # Warn again if retention would now remove a backup the
-                        # operator was not shown when approving the duplicate.
-                        unapproved = approved_removals is not None and not {
-                            record.backup_id for record in removals
-                        } <= set(approved_removals)
-                        if not allow_duplicate or unapproved:
-                            raise BackupAlreadyPresent(
-                                existing, removals, self.retention_limit
-                            )
-                    database_entry = f"database/{self.db_path.name}"
-                    expected_entries = {"backup.json", database_entry}
-                    expected_entries.update(
-                        self._safe_archive_path(str(asset["archive_path"])).as_posix()
-                        for asset in metadata.get("assets", [])
-                    )
-                    unexpected = set(infos) - expected_entries
-                    missing = expected_entries - set(infos)
-                    if unexpected:
-                        raise BackupError("Portable backup contains unexpected files")
-                    if missing:
-                        raise BackupError("Portable backup is missing required files")
-                    self._extract_verified_member(
-                        archive,
-                        infos[database_entry],
-                        imported_root / self.db_path.name,
-                        metadata["database"],
-                    )
-                    for asset in metadata.get("assets", []):
-                        relative = self._safe_archive_path(str(asset["archive_path"]))
-                        self._extract_verified_member(
-                            archive,
-                            infos[relative.as_posix()],
-                            imported_root / relative,
-                            asset,
-                        )
+                metadata, source_backup_id = self._extract_portable(archive_path, imported_root)
+                existing = self.find_same_backup(source_backup_id)
                 created_at = self._now()
                 backup_id = self._unique_backup_id(created_at, f"imported-{source_backup_id}")
                 metadata["backup_id"] = backup_id
@@ -500,19 +596,47 @@ class BackupService:
                 self._write_manifest_atomic(imported_root, metadata)
                 if not self._verify_directory(imported_root, metadata):
                     raise BackupError("Imported portable backup failed verification")
-                target = self._backup_path(backup_id)
-                os.replace(imported_root, target)
                 record = self._with_current_eligibility(
                     self._record_from_metadata(metadata), metadata,
-                    target / self.db_path.name, use_cache=False,
+                    imported_root / self.db_path.name, use_cache=False,
                 )
-                try:
-                    # A duplicate import must not push out the backup it copies.
-                    self.enforce_retention(
-                        protected_ids={backup_id} | ({existing.backup_id} if existing else set())
-                    )
-                except Exception as retention_exc:  # noqa: BLE001
-                    self._log("backup-retention-failed", error=str(retention_exc))
+                protected = {backup_id} | ({existing.backup_id} if existing else set())
+                digest = None
+                if record.complete and record.restorable and not self._pinned(record):
+                    try:
+                        digest = self._prove_directory(imported_root, metadata)
+                    except (BackupError, OSError, RuntimeError, SentriFaceError, sqlite3.Error, ValueError):
+                        self.retention_state = "verification-failed"
+                if existing is not None:
+                    removals = self._retention_candidates(self.list_backups(), protected, incoming=1) if digest else []
+                    names = {item.backup_id for item in removals}
+                    _, preview = self._rotation_plan(self.list_backups(), protected, incoming=1) if digest else (None, [])
+                    preview_token = _canonical_sha256([
+                        (item["name"], item["identity"], item["digest"]) for _, item in preview
+                        if item["name"] in names
+                    ])
+                    if not allow_duplicate or (
+                        approved_removals is not None and approved_removals != names
+                    ) or (names and approval_token != preview_token):
+                        error = BackupAlreadyPresent(existing, removals, self.retention_limit)
+                        error.approval_token = preview_token
+                        raise error
+                target = self._backup_path(backup_id)
+                self._publish_directory(imported_root, target)
+                if digest:
+                    try:
+                        if self._artifact_digest(target) != digest:
+                            raise BackupError("Imported backup changed before proof publication")
+                        self._proof_book().publish(
+                            backup_id, digest, identity(target, directory=True),
+                            present=lambda name: bool(BACKUP_ID_PATTERN.fullmatch(name)) and (self.backup_dir / name).is_dir(),
+                        )
+                        self.retention_state = "proved"
+                        self.enforce_retention(protected, anchor_id=backup_id,
+                                               approved_removals=approved_removals if existing else None)
+                    except (BackupError, OSError):
+                        self.retention_state = "cleanup-paused"
+                        self._log("backup-retention-deferred", backup_id=backup_id)
                 self._log(
                     "backup-imported",
                     backup_id=backup_id,
@@ -534,30 +658,39 @@ class BackupService:
         backup_id: str,
         destination: Path,
         passphrase: str,
+        *,
+        exclusive: bool = False,
+        register_staging: Callable[[Path], None] | None = None,
     ) -> Path:
         """Export a portable backup protected by authenticated encryption."""
-        with self._create_lock:
+        with self.backup_lock():
             if not destination.name.lower().endswith(ENCRYPTED_BACKUP_EXTENSION):
                 destination = Path(f"{destination}{ENCRYPTED_BACKUP_EXTENSION}")
-            plain = destination.parent / f".{uuid.uuid4().hex}.sfbackup"
-            try:
-                exported = self.export_backup(backup_id, plain)
+            with tempfile.TemporaryDirectory(prefix=".export-", dir=self.backup_dir) as location:
+                return self._encrypt_export(backup_id, destination, passphrase, Path(location), exclusive, register_staging)
+
+    def _encrypt_export(self, backup_id, destination, passphrase, scratch, exclusive, register_staging):
+        plain = scratch / "portable.sfbackup"
+        try:
+            exported = self.export_backup(backup_id, plain)
+            if exclusive:
+                encrypt_file(exported, destination, passphrase, exclusive=True, register_staging=register_staging)
+            else:
                 encrypt_file(exported, destination, passphrase)
-            except Exception as exc:
-                destination.unlink(missing_ok=True)
-                if isinstance(exc, BackupError):
-                    raise
-                if isinstance(exc, BackupEncryptionError):
-                    raise BackupError(str(exc)) from exc
-                raise BackupError(f"Encrypted backup export failed: {exc}") from exc
-            finally:
-                plain.unlink(missing_ok=True)
-            self._log(
-                "backup-encrypted-exported",
-                backup_id=backup_id,
-                size_bytes=destination.stat().st_size,
-            )
-            return destination
+        except Exception as exc:
+            if isinstance(exc, BackupError):
+                raise
+            if isinstance(exc, BackupEncryptionError):
+                raise BackupError(str(exc)) from exc
+            raise BackupError(f"Encrypted backup export failed: {exc}") from exc
+        finally:
+            plain.unlink(missing_ok=True)
+        self._log(
+            "backup-encrypted-exported",
+            backup_id=backup_id,
+            size_bytes=destination.stat().st_size,
+        )
+        return destination
 
     def import_encrypted_backup(
         self,
@@ -566,9 +699,10 @@ class BackupService:
         *,
         allow_duplicate: bool = False,
         approved_removals: set[str] | None = None,
+        approval_token: str | None = None,
     ) -> BackupRecord:
         """Authenticate, decrypt, validate, and install an encrypted export."""
-        with self._create_lock:
+        with self.backup_lock():
             self.backup_dir.mkdir(parents=True, exist_ok=True)
             plain = self.backup_dir / f".decrypt-{uuid.uuid4().hex}.sfbackup"
             try:
@@ -577,6 +711,7 @@ class BackupService:
                     plain,
                     allow_duplicate=allow_duplicate,
                     approved_removals=approved_removals,
+                    approval_token=approval_token,
                 )
             except BackupEncryptionError as exc:
                 raise BackupError(str(exc)) from exc
@@ -593,7 +728,7 @@ class BackupService:
         reason: str | None = None,
     ) -> dict[str, object]:
         """Prove a staged candidate, then install it or restore the old timeline."""
-        with self._create_lock:
+        with self.backup_lock():
             operation_id = self._validate_operation_id(operation_id)
             receipt_path = self._restore_receipt_path(backup_id, operation_id)
             if receipt_path.exists():
@@ -722,6 +857,7 @@ class BackupService:
                     reason=f"before-restore-{backup_id}",
                     operation_id=f"restore-safety-{operation_id}",
                     protected_backup_ids={backup_id},
+                    rotate=False,
                 )
                 self._checkpoint("after_safety_backup")
                 if not safety.complete or not safety.restorable or not self.verify_backup(safety.backup_id):
@@ -733,61 +869,13 @@ class BackupService:
                     "safety_backup_id": safety.backup_id,
                 })
 
-                self._checkpoint("before_staging")
-                staging_media.mkdir(parents=True, exist_ok=False)
-                shutil.copy2(self._database_path(backup_id), staged_db)
-                self._checkpoint("after_database_staging")
-                from sentriface.storage.sqlite_store import migrate_staged_database
-
-                self._checkpoint("before_migration")
-                source_schema, final_schema = migrate_staged_database(
-                    staged_db, database_key=self.database_key,
+                (
+                    staged_store, source_schema, final_schema, graph_result, staged_report,
+                    media_fingerprint, candidate_database_fingerprint,
+                ) = self._stage_recovery(
+                    self._backup_path(backup_id), metadata, staging_root,
+                    final_media_root, operation_id, actor,
                 )
-                self._checkpoint("after_migration")
-                restored_paths = self._stage_restore_assets(
-                    self._backup_path(backup_id),
-                    metadata,
-                    staging_media,
-                    final_media_root,
-                )
-                self._checkpoint("after_media_staging")
-                self._checkpoint("before_media_rewrite")
-                self._rewrite_database_paths(staged_db, metadata, restored_paths)
-                self._checkpoint("after_media_rewrite")
-                self._verify_sqlite_file(staged_db)
-                self._verify_rewritten_media_closure(
-                    staged_db, metadata, restored_paths, staging_media,
-                )
-
-                staged_store = SQLiteIdentityStore(
-                    staged_db,
-                    backup_dir=staging_root / "migration-backups",
-                    backup_retention_limit=1,
-                    database_key=self.database_key,
-                )
-                from sentriface.graph_service import GlobalIdentityGraphService
-
-                graph_operation_id = f"{operation_id}:graph-rebuild"
-                self._checkpoint("before_graph_rebuild")
-                graph_result = GlobalIdentityGraphService(staged_store).rebuild_projection(
-                    graph_operation_id,
-                    source="backup-restore-coordinator",
-                    actor=actor,
-                    reason="P12 staged restore projection rebuild",
-                    context={"restore_operation_id": operation_id},
-                )
-                self._checkpoint("after_graph_rebuild")
-                self._checkpoint("before_staged_integrity")
-                staged_report = self._require_clean_integrity(staged_db)
-                self._checkpoint("after_staged_integrity")
-                self._verify_rewritten_media_closure(
-                    staged_db, metadata, restored_paths, staging_media,
-                )
-                media_fingerprint = _canonical_sha256([
-                    (asset.get("archive_path"), asset.get("sha256"), asset.get("size_bytes"))
-                    for asset in metadata.get("assets", [])
-                ])
-                candidate_database_fingerprint = _sha256_file(staged_db)
                 staged_store.begin_operation(
                     "backup.restore",
                     operation_id=operation_id,
@@ -856,10 +944,6 @@ class BackupService:
                     "restored_at": self._now().isoformat(timespec="seconds"),
                 }
                 receipt_path.parent.mkdir(parents=True, exist_ok=True)
-                try:
-                    self.enforce_retention(protected_ids={backup_id, safety.backup_id})
-                except Exception as retention_exc:  # noqa: BLE001
-                    self._log("backup-retention-failed", error=str(retention_exc))
                 self._checkpoint("before_receipt")
                 self._write_json_atomic(receipt_path, result)
                 intent_path.unlink(missing_ok=True)
@@ -925,6 +1009,175 @@ class BackupService:
                 ) from exc
             finally:
                 shutil.rmtree(staging_root, ignore_errors=True)
+
+    def _stage_recovery(self, backup_root, metadata, staging_root, final_media_root, operation_id, actor):
+        """Prepare the same migrated, relocated and P11-checked candidate for proof and restore."""
+        self._checkpoint("before_staging")
+        from sentriface.storage.sqlite_store import SQLiteIdentityStore
+
+        staging_media = staging_root / "media"
+        staged_db = staging_root / self.db_path.name
+        staging_media.mkdir(parents=True, exist_ok=False)
+        shutil.copy2(backup_root / self.db_path.name, staged_db)
+        self._checkpoint("after_database_staging")
+        from sentriface.storage.sqlite_store import migrate_staged_database
+
+        self._checkpoint("before_migration")
+        source_schema, final_schema = migrate_staged_database(
+            staged_db, database_key=self.database_key,
+        )
+        self._checkpoint("after_migration")
+        restored_paths = self._stage_restore_assets(
+            backup_root,
+            metadata,
+            staging_media,
+            final_media_root,
+        )
+        self._checkpoint("after_media_staging")
+        self._checkpoint("before_media_rewrite")
+        self._rewrite_database_paths(staged_db, metadata, restored_paths)
+        self._checkpoint("after_media_rewrite")
+        self._verify_sqlite_file(staged_db)
+        self._verify_rewritten_media_closure(
+            staged_db, metadata, restored_paths, staging_media,
+        )
+
+        staged_store = SQLiteIdentityStore(
+            staged_db,
+            backup_dir=staging_root / "migration-backups",
+            backup_retention_limit=1,
+            database_key=self.database_key,
+        )
+        from sentriface.graph_service import GlobalIdentityGraphService
+
+        graph_operation_id = f"{operation_id}:graph-rebuild"
+        self._checkpoint("before_graph_rebuild")
+        graph_result = GlobalIdentityGraphService(staged_store).rebuild_projection(
+            graph_operation_id,
+            source="backup-restore-coordinator",
+            actor=actor,
+            reason="P12 staged restore projection rebuild",
+            context={"restore_operation_id": operation_id},
+        )
+        self._checkpoint("after_graph_rebuild")
+        self._checkpoint("before_staged_integrity")
+        staged_report = self._require_clean_integrity(staged_db)
+        self._checkpoint("after_staged_integrity")
+        self._verify_rewritten_media_closure(
+            staged_db, metadata, restored_paths, staging_media,
+        )
+        media_fingerprint = _canonical_sha256([
+            (asset.get("archive_path"), asset.get("sha256"), asset.get("size_bytes"))
+            for asset in metadata.get("assets", [])
+        ])
+        candidate_database_fingerprint = _sha256_file(staged_db)
+        return (
+            staged_store, source_schema, final_schema, graph_result, staged_report,
+            media_fingerprint, candidate_database_fingerprint,
+        )
+
+    def _prove_directory(self, root: Path, metadata: dict, *, immutable_scratch: bool = False) -> str:
+        record = self._record_from_metadata(metadata)
+        if not record.complete or record.database_version > self._supported_version(record.database_version):
+            raise BackupError("Backup is incomplete or incompatible")
+        if not self._current_eligibility(record, metadata, root / self.db_path.name, use_cache=False)[0]:
+            raise BackupError("Backup did not meet restore eligibility")
+        self._require_free_space(max(record.size_bytes * 2, 64 * 1024 * 1024))
+        before = "" if immutable_scratch else self._artifact_digest(root)
+        with tempfile.TemporaryDirectory(prefix=".proof-", dir=self.backup_dir) as directory:
+            scratch = Path(directory)
+            self._stage_recovery(root, metadata, scratch, scratch / "media", uuid.uuid4().hex, None)
+        if not immutable_scratch and self._artifact_digest(root) != before:
+            raise BackupError("Backup changed during recovery validation")
+        return before
+
+    def backup_lock(self):
+        return root_lock(self.backup_dir)
+
+    def reassess_recovery_anchor(self) -> None:
+        """When proofs are missing, verify at most one existing local copy per pass."""
+        if not self.backup_dir.is_dir():
+            return
+        with self.backup_lock():
+            if self.managed_recovery_status()["retained_anchor_id"]:
+                return
+            candidates = sorted(
+                (record for record in self.list_backups() if record.complete and record.restorable),
+                key=lambda item: item.backup_id, reverse=True,
+            )
+            if not candidates:
+                return
+            record = next((item for item in candidates if item.backup_id < self._reassessment_cursor), candidates[0])
+            self._reassessment_cursor = record.backup_id
+            try:
+                if self.verify_backup(record.backup_id):
+                    self._record_recovery_proof(record)
+            except BackupError:
+                self.retention_state = "verification-failed"
+
+    def clean_interrupted_backup_staging(self) -> None:
+        import time
+
+        removed = 0
+        with self.backup_lock():
+            for path in self.backup_dir.iterdir():
+                if removed == MAX_ROTATION_DELETIONS:
+                    break
+                if not re.fullmatch(r"\.(?:create|import)-[a-f0-9]{32}", path.name):
+                    continue
+                try:
+                    identity(path, directory=True)
+                    if time.time() - path.stat().st_mtime > 86400:
+                        shutil.rmtree(path)
+                        removed += 1
+                except OSError:
+                    continue
+
+    def _proof_book(self) -> ProofBook:
+        root = self.backup_dir
+        return ProofBook(root / ".managed-recovery-proof", self.database_key, (
+            str(root.resolve()), *identity(root, directory=True), self._supported_version(0), self.app_version,
+        ))
+
+    def _artifact_files(self, root: Path):
+        identity(root, directory=True)
+        manifest = root / "backup.json"
+        identity(manifest)
+        yield "backup.json", manifest
+        metadata = self._read_metadata(root)
+        files = [PurePosixPath(self.db_path.name)]
+        files.extend(self._safe_archive_path(str(asset["archive_path"])) for asset in metadata.get("assets", []))
+        for item in sorted(set(files)):
+            parent = root
+            for part in item.parts[:-1]:
+                parent /= part
+                identity(parent, directory=True)
+            yield item.as_posix(), parent / item.name
+
+    def _artifact_digest(self, root: Path) -> str:
+        root_id = identity(root, directory=True)
+        payload = [(name, file_digest(file)) for name, file in self._artifact_files(root)]
+        if identity(root, directory=True) != root_id or file_digest(root / "backup.json") != payload[0][1]:
+            raise BackupError("Backup changed during recovery validation")
+        return _canonical_sha256(payload)
+
+    def _record_recovery_proof(self, record: BackupRecord) -> bool:
+        if not record.complete or not record.restorable:
+            self.retention_state = "verification-failed"
+            return False
+        try:
+            root = self._backup_path(record.backup_id)
+            digest = self._prove_directory(root, self._read_metadata(root))
+            self._proof_book().publish(
+                record.backup_id, digest, identity(root, directory=True),
+                present=lambda name: bool(BACKUP_ID_PATTERN.fullmatch(name)) and (self.backup_dir / name).is_dir(),
+            )
+            self.retention_state = "proved"
+            return True
+        except (BackupError, OSError, RuntimeError, SentriFaceError, sqlite3.Error, ValueError, KeyError, TypeError) as exc:
+            self.retention_state = "storage-pressure" if "free space" in str(exc).lower() else "verification-failed"
+            self._log("backup-recovery-proof-deferred", backup_id=record.backup_id)
+            return False
 
     def _require_clean_integrity(self, database_path: Path):
         from sentriface.integrity import ReadOnlyIntegrityChecker
@@ -2230,11 +2483,11 @@ class BackupService:
     def _backup_path(self, backup_id: str) -> Path:
         if not BACKUP_ID_PATTERN.fullmatch(backup_id):
             raise BackupError(f"Invalid backup id: {backup_id}")
-        resolved_root = self.backup_dir.resolve()
-        resolved_path = (self.backup_dir / backup_id).resolve()
-        if resolved_root != resolved_path and resolved_root not in resolved_path.parents:
+        root = self.backup_dir.absolute()
+        path = root / backup_id
+        if path.is_symlink() or path.resolve().parent != root.resolve():
             raise BackupError(f"Invalid backup id: {backup_id}")
-        return resolved_path
+        return path
 
     def _database_path(self, backup_id: str) -> Path:
         return self._backup_path(backup_id) / self.db_path.name

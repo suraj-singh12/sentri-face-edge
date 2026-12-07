@@ -282,3 +282,12 @@ The final mandatory matrix completed on 2026-08-11 in `docs/p10/benchmarks/P10_W
 - Destructive Windows test/support cleanup utilities are documented in
   `tools/dangerous_scripts.md`. They are outside normal uninstall, which remains
   data-preserving; the full wipe removes local authority and is irreversible.
+
+### #115 Backup rotation
+
+Backup publication, staged recovery proof, and automatic rotation use separate
+commit points. `BackupService` owns managed snapshots and the existing staged
+restore authority. `RecoveryService` owns custody, destination admission and
+Safety Copy rotation. Authenticated proof is disposable local evidence. Its loss
+preserves artifacts and requires reassessment. See the
+[P12 backup and restore design](p12/P12_BACKUP_RESTORE_DESIGN.md).

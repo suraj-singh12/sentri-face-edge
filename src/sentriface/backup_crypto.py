@@ -6,6 +6,7 @@ import os
 import struct
 import uuid
 from pathlib import Path
+from typing import Callable
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -43,7 +44,10 @@ def validate_passphrase(passphrase: str) -> bytes:
     return encoded
 
 
-def encrypt_file(source: Path, destination: Path, passphrase: str) -> Path:
+def encrypt_file(
+    source: Path, destination: Path, passphrase: str, *, exclusive: bool = False,
+    register_staging: Callable[[Path], None] | None = None,
+) -> Path:
     password = validate_passphrase(passphrase)
     if not source.is_file():
         raise BackupEncryptionError("Portable backup file was not found")
@@ -72,9 +76,14 @@ def encrypt_file(source: Path, destination: Path, passphrase: str) -> Path:
     encryptor = Cipher(algorithms.AES(key), modes.GCM(nonce)).encryptor()
     encryptor.authenticate_additional_data(prefix)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.tmp")
+    temporary = destination.with_name(
+        f".sentriface-automatic-{uuid.uuid4().hex}.tmp" if exclusive
+        else f".{destination.name}.{uuid.uuid4().hex}.tmp"
+    )
     try:
         with source.open("rb") as reader, temporary.open("xb") as writer:
+            if register_staging is not None:
+                register_staging(temporary)
             writer.write(prefix)
             for chunk in iter(lambda: reader.read(CHUNK_SIZE), b""):
                 writer.write(encryptor.update(chunk))
@@ -82,7 +91,13 @@ def encrypt_file(source: Path, destination: Path, passphrase: str) -> Path:
             writer.write(encryptor.tag)
             writer.flush()
             os.fsync(writer.fileno())
-        os.replace(temporary, destination)
+        if exclusive:
+            from sentriface.backup_proof import publish_new_file, sync_directory
+
+            publish_new_file(temporary, destination)
+            sync_directory(destination.parent)
+        else:
+            os.replace(temporary, destination)
         return destination
     except Exception:
         temporary.unlink(missing_ok=True)

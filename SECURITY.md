@@ -48,3 +48,10 @@ database files, or backup archives to a public issue.
 The scripts documented in `tools/dangerous_scripts.md` are destructive local
 support utilities, not normal uninstall steps. Removing the OS-vault storage
 credential can make encrypted SentriFace data permanently inaccessible.
+
+Automatic retention requires a retained, currently verified recovery anchor in
+each collection. Rotation treats corrupted or missing proof and uncertain
+archive ownership as reasons to preserve files. Safety Copy proof uses the
+same authenticated envelope, recovery kit and staged restore checks as normal
+recovery. Recovery code custody stays in the existing vault, and saved proof
+records contain no master key, passphrase or code.

@@ -126,3 +126,57 @@ Handled failures after database replacement restore the verified safety database
 `POST /api/backups/restore` explicitly requires administrator-only `database_restore`, works without recognition models, and accepts only `backup_id`, `operation_id`, and optional bounded `reason`. Actor comes only from the authenticated session. Paths, actors, incomplete overrides, SQL/table/column selectors, and arbitrary options are rejected. Typed results distinguish `REFUSED`, `ROLLED_BACK`, `COMMITTED`, operation conflict, and the exceptional indeterminate committed-postcheck state.
 
 No backup/restore command exists under `/api/recovery/*`; that namespace remains recovery-kit/disaster-readiness configuration. P12 adds no automatic restore, polling, worker, scheduler, or new UI workflow.
+
+## Proof-gated retention and Safety Copy (#115)
+
+Managed and external automatic rotation each require their own retained recovery
+anchor. Automatic rotation counts proven, owned, unpinned copies. A nonpositive
+count disables trimming. Safety, pre-operation and pre-migration copies and
+active restore sources retain their protection. Unproven, blocked, incomplete,
+inaccessible and unrelated artifacts can sit above the configured count. A
+failed or unproven replacement never permits rotation. Explicit backup deletion
+keeps its existing capability and confirmation. A duplicate import approval
+binds the proposed victims and their current artifact identities.
+
+Create and import prepare and verify an unpublished managed directory before
+publication. The managed root lock serializes creators, restore, imports,
+verification for rotation, explicit delete and automatic rotation across
+services. POSIX uses advisory filesystem locking and Windows uses a byte-range
+lock. Locks are acquired in application gate → managed backup root → external
+destination order. Periodic Safety Copy releases the application admission gate
+after its authoritative snapshot, keeping the backup and destination locks
+through export, proof and retention. The restore snapshot and receipt remain in
+their existing restore transaction and reconciliation boundaries.
+
+The P12 archive reader and staged restore validator also produce non-installing
+proof. The validator checks source key identity, SQLite and authenticated media
+closure, staged schema migration, relocation, graph rebuild and P11 integrity
+inside disposable scratch storage. The live restore still checks and commits
+its safety snapshot, intent, journal, reload, rollback and receipt in the
+existing order. Verification or clean listing metadata alone cannot authorize
+eviction. The authenticated proof book is bounded and scoped to the installation
+key, root identity, compatibility contract and, for Safety Copy, destination
+identity and authenticated recovery kit/code context. Installation and data
+format versions are unchanged. Proof loss or mismatch falls back to unknown.
+The managed maintenance pass can reassess one existing candidate without
+deleting anything. Rotation rereads the retained anchor and selected victims
+and caps the number of deletions per pass.
+
+Safety Copy schedules from proved application-owned publications. Unknown and
+manual archives neither set the due date nor enter automatic cleanup. The
+published ciphertext is opened with the existing bounded encrypted reader and
+P12 staged validator, and the destination, kit and content must still agree
+before committing proof. Automatic final names are collision-safe and existing
+files survive export failure. Restart can reconcile positively identified
+interrupted encryption staging. A final file with no committed proof remains
+unowned for rotation. A moved, inaccessible or replaced destination pauses
+rotation. Changing destinations uses the existing recovery code and leaves
+previous kits and ciphertext intact. A conflicting existing kit requires a
+different authorized destination. Keep all old codes needed by artifacts created
+under earlier app versions that allowed code rotation.
+
+Settings distinguishes a usable copy from an archive whose recovery has not
+been confirmed, a failed attempt, paused cleanup, an unavailable destination and
+storage pressure. File presence alone cannot report recovery readiness. Legacy
+configured users retain advisory access while the first proved copy is
+established. Receipt state carries no plaintext secrets or backup domain data.

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { recoveryAttentionText, recoveryStatusText } from "../recoveryStatus.js";
 import { Alert, Badge, Box, Button, Card, Group, Modal, Stack, Text, TextInput, Title } from "@mantine/core";
 import { SameDriveWarning, backupFolderPlaceholder } from "../components/RecoveryGate.jsx";
 
@@ -45,11 +46,15 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
           <ProfileLine label="Destination available" value={profile.recovery?.destination_available ? "Yes" : "No"} />
           <ProfileLine label="Separate drive" value={profile.recovery?.destination ? (profile.recovery?.destination_shares_data_drive ? "No — same drive as SentriFace data" : "Yes") : "-"} />
           <ProfileLine label="Recovery kit" value={profile.recovery?.recovery_kit_present ? "Present" : "Missing"} />
-          <ProfileLine label="Last external backup" value={profile.recovery?.last_external_backup ? new Date(profile.recovery.last_external_backup).toLocaleString() : "None"} />
-          <ProfileLine label="Retained external backups" value={`${profile.recovery?.external_backup_count || 0} / ${profile.recovery?.external_retention_limit || 10}`} />
+          <ProfileLine label="Last usable Safety Copy" value={profile.recovery?.last_external_backup ? new Date(profile.recovery.last_external_backup).toLocaleString() : "None"} />
+          <ProfileLine label="Archives on this drive" value={profile.recovery?.external_backup_count ?? 0} />
+          <ProfileLine label="Recoverability" value={recoveryStatusText(profile.recovery?.recoverability)} />
+          {recoveryAttentionText(profile.recovery?.automatic_backup_status) && (
+            <Text size="sm" role="status">{recoveryAttentionText(profile.recovery.automatic_backup_status)}</Text>
+          )}
         </Stack>
         {profile.recovery?.destination_shares_data_drive ? <Box mt="md"><SameDriveWarning /></Box> : null}
-        {canConfigureRecovery ? <Group mt="md"><Button variant="default" onClick={() => { setDestination(profile.recovery?.destination || ""); setRecoveryOpen(true); }}>Change safety-copy folder</Button><Text size="xs" c="dimmed">Saving issues a new recovery code, shown once.</Text></Group> : <Text size="xs" c="dimmed" mt="md">The owner account is required to change the safety copy.</Text>}
+        {canConfigureRecovery ? <Group mt="md"><Button variant="default" onClick={() => { setDestination(profile.recovery?.destination || ""); setRecoveryOpen(true); }}>Change safety-copy folder</Button><Text size="xs" c="dimmed">Keep your existing recovery code when changing drives.</Text></Group> : <Text size="xs" c="dimmed" mt="md">The owner account is required to change the safety copy.</Text>}
       </Card>
 
       <Modal opened={recoveryOpen} onClose={() => { if (!savingRecovery) setRecoveryOpen(false); }} title="Change safety-copy folder" centered closeOnClickOutside={!savingRecovery} closeOnEscape={!savingRecovery} withCloseButton={!savingRecovery}>

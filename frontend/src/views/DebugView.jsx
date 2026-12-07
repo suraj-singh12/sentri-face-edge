@@ -1,3 +1,4 @@
+import { recoveryAttentionText, recoveryStatusText } from "../recoveryStatus.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActionIcon,
@@ -209,6 +210,7 @@ export function DebugView({
           ) : (
             <DatabaseBackupsPanel
               backups={backups}
+              managedRecovery={profile?.managed_recovery}
               creating={backupCreating}
               importing={backupImporting}
               onCreate={onCreateBackup}
@@ -407,6 +409,7 @@ function EventsLogPanel({
 
 function DatabaseBackupsPanel({
   backups,
+  managedRecovery,
   creating,
   importing,
   onCreate,
@@ -456,7 +459,10 @@ function DatabaseBackupsPanel({
       <Group justify="space-between" align="flex-start" wrap="nowrap" className="debug-main-header">
         <Box>
           <Title order={3} size="h4">Backups & restore</Title>
-          <Text size="sm" c="dimmed">Keep your people, photos, and face data together in a restorable file</Text>
+          <Text size="sm" c="dimmed" role="status">{recoveryStatusText(managedRecovery?.recoverability)}</Text>
+          {recoveryAttentionText(managedRecovery?.automatic_cleanup_status) && (
+            <Text size="sm" role="status">{recoveryAttentionText(managedRecovery.automatic_cleanup_status)}</Text>
+          )}
         </Box>
         <Group gap="xs" wrap="nowrap">
           <input

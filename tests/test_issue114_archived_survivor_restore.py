@@ -1174,7 +1174,8 @@ def test_automatic_recovery_refuses_before_rotation_and_recovers_end_to_end(tmp_
         before_external = _directory_state(external)
 
         with patch.object(backup_module, "MAX_MANIFEST_BYTES", limit):
-            for _attempt in range(2):  # repeated maintenance passes change nothing
+            for _attempt in range(2):  # repeated due maintenance passes change nothing
+                recovery.retry_after = 0
                 with pytest.raises(BackupError, match="remain importable"):
                     recovery.automatic_backup_if_due()
                 assert _directory_state(store.backup_dir) == before_local
@@ -1184,7 +1185,8 @@ def test_automatic_recovery_refuses_before_rotation_and_recovers_end_to_end(tmp_
             local = service.create_backup(reason="local")
             assert service.verify_backup(local.backup_id)
 
-        # Under the real limit the automatic job exports an importable archive.
+        # Under the real limit the next due attempt exports an importable archive.
+        recovery.retry_after = 0
         made = recovery.automatic_backup_if_due()
         archives = list(external.glob("*.sfbackup.enc"))
         assert made is not None and len(archives) == 1

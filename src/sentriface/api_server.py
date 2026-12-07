@@ -659,12 +659,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
     def recovery_readiness(self) -> dict[str, Any]:
         status = self.recovery.status()
         acknowledgement = self.auth.recovery_risk_acknowledgement() or {}
-        ready = bool(
-            status.get("configured")
-            and status.get("destination_available")
-            and status.get("recovery_kit_present")
-            and int(status.get("external_backup_count") or 0) > 0
-        )
+        ready = status.get("recoverability") == "usable"
         acknowledged = acknowledgement.get("version") == RECOVERY_RISK_ACKNOWLEDGEMENT_VERSION
         return {
             "ready": ready,
@@ -672,6 +667,9 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             "destination_available": bool(status.get("destination_available")),
             "recovery_kit_present": bool(status.get("recovery_kit_present")),
             "external_backup_present": int(status.get("external_backup_count") or 0) > 0,
+            "recoverability": status.get("recoverability", "no-proven-copy"),
+            "legacy_configuration": bool(status.get("legacy_configuration")),
+            "automatic_backup_status": status.get("automatic_backup_status", ""),
             "acknowledged": acknowledged,
             "acknowledged_at": acknowledgement.get("acknowledged_at", ""),
             "acknowledged_by": acknowledgement.get("acknowledged_by", ""),
@@ -882,7 +880,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         if operation_type in {"archive-person", "purge-person"}:
             # API exclusive gate covers backup and mutation; store still rechecks.
             self.engine.store.validate_person_lifecycle_operation(person_id, operation_id, operation_type)
-        backup = self.backups.create_backup(reason=reason, operation_id=operation_id)
+        backup = self.backups.create_backup(reason=reason, operation_id=operation_id, rotate=False)
         result = action()
         return {**result, "backup": _backup(backup)}
 
@@ -913,11 +911,18 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             try:
                 with self.operation_gate.exclusive():
                     self.purge_expired_deleted_faces()
-                    automatic = self.recovery.automatic_backup_if_due(self.config.automatic_backup_interval_hours)
-                    if automatic is not None:
-                        self.log_event("automatic-recovery-backup", backup_id=automatic.backup_id)
-            except Exception as exc:  # noqa: BLE001 - maintenance must not terminate the UI server.
+            except Exception as exc:  # noqa: BLE001
                 self.log_event("deleted-face-retention-failed", error=str(exc).strip("'"))
+            try:
+                self.backups.clean_interrupted_backup_staging()
+                self.backups.reassess_recovery_anchor()
+                automatic = self.recovery.automatic_backup_if_due(
+                    self.config.automatic_backup_interval_hours, capture_gate=self.operation_gate.exclusive,
+                )
+                if automatic is not None:
+                    self.log_event("automatic-recovery-backup", backup_id=automatic.backup_id)
+            except Exception:  # noqa: BLE001
+                self.log_event("automatic-recovery-backup-failed", outcome=self.recovery.last_attempt)
             if self.maintenance_stop.wait(3600):
                 break
 
@@ -1265,6 +1270,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             self.server.operation_gate.exclusive()
             if parsed.path in {
                 *exclusive_backup_paths,
+                "/api/recovery/configure",
                 "/api/models/install",
                 "/api/models/activation/prepare",
                 "/api/models/activation/execute",
@@ -1619,6 +1625,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/backups":
                 self._json({
                     "backups": [_backup(record) for record in self.server.backups.list_backups()],
+                    "recovery": self.server.backups.managed_recovery_status(excluding=(parse_qs(parsed.query).get("excluding") or [""])[0]),
                     "last_data_change": self.server.engine.store.latest_committed_operation_at(),
                 })
                 return
@@ -1839,6 +1846,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         }
                         if allow_duplicate
                         else None,
+                        approval_token=(import_query.get("retention_approval") or [None])[0] if allow_duplicate else None,
                     )
                 finally:
                     import_path.unlink(missing_ok=True)
@@ -2407,9 +2415,10 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     if initial_backup is not None:
                         result["initial_backup_id"] = initial_backup.backup_id
                         result.update(self.server.recovery.status())
-                except Exception as exc:  # Keep the one-time recovery code visible even if the first export fails.
-                    result["initial_backup_error"] = str(exc)
-                    self.server.log_event("automatic-recovery-backup-failed", error=str(exc))
+                except Exception:  # Keep the one-time recovery code visible even if the first export fails.
+                    result["initial_backup_error"] = "SentriFace could not verify a usable Safety Copy."
+                    result.update(self.server.recovery.status())
+                    self.server.log_event("automatic-recovery-backup-failed", outcome=self.server.recovery.last_attempt)
                 result["readiness"] = self.server.recovery_readiness()
                 self.server.log_event("disaster-recovery-configured", destination=result["destination"])
                 self._json(result)
@@ -3520,6 +3529,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             payload["existing_backup"] = _backup(exc.existing)
             payload["retention_removes"] = [_backup(record) for record in exc.retention_removes]
             payload["retention_limit"] = exc.retention_limit
+            payload["retention_approval"] = exc.approval_token
         if isinstance(exc, EngineBusyError):
             payload["code"] = "engine_busy"
         if isinstance(exc, AuthError):

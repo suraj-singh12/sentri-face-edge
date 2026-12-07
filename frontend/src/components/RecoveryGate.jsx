@@ -40,7 +40,7 @@ export function RecoveryGate({ user, logout, children }) {
       .then(async (readiness) => {
         if (!active) return;
         setStatus(readiness);
-        if (readiness.ready || readiness.acknowledged || !canConfigure) return;
+        if (readiness.ready || readiness.acknowledged || readiness.legacy_configuration || !canConfigure) return;
         const destinationResult = await apiGet("/api/recovery/destinations", { silent: true })
           .catch(() => ({ destinations: [] }));
         if (active) setDestinations(destinationResult.destinations || []);
@@ -63,7 +63,7 @@ export function RecoveryGate({ user, logout, children }) {
       </Center>
     );
   }
-  if ((status.ready || status.acknowledged) && !recoveryCode) return children;
+  if ((status.ready || status.acknowledged || status.legacy_configuration) && !recoveryCode) return children;
 
   const configure = async () => {
     setError("");
@@ -73,6 +73,8 @@ export function RecoveryGate({ user, logout, children }) {
       setRecoveryCode(result.recovery_code || "");
       setSharesDataDrive(Boolean(result.destination_shares_data_drive));
       setConfiguredReadiness(result.readiness || null);
+      if (!result.recovery_code && result.readiness) setStatus(result.readiness);
+      if (result.initial_backup_error) setError(result.initial_backup_error);
     } catch (caught) {
       setError(caught.message);
     } finally {
@@ -137,7 +139,7 @@ export function RecoveryGate({ user, logout, children }) {
               ) : null}
               <Button onClick={() => {
                 setRecoveryCode("");
-                setStatus(configuredReadiness || { ...status, ready: true });
+                setStatus(configuredReadiness || status);
               }}>
                 I saved the recovery code
               </Button>

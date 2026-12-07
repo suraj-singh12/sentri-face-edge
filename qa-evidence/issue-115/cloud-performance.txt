@@ -1,0 +1,17 @@
+1: inventory: ms=0.7 read=1485 written=0 sampled_extra_disk=0
+1: first anchor read: ms=0.8 read=657214 written=0 sampled_extra_disk=0
+1: second anchor read: ms=0.8 read=657214 written=0 sampled_extra_disk=0
+1: managed rotation: ms=69.3 read=12058024 written=1420309 sampled_extra_disk=1340758
+10: inventory: ms=0.7 read=13785 written=0 sampled_extra_disk=0
+10: first anchor read: ms=0.8 read=663627 written=0 sampled_extra_disk=0
+10: second anchor read: ms=0.7 read=663627 written=0 sampled_extra_disk=0
+10: managed rotation: ms=64.8 read=12089545 written=1421911 sampled_extra_disk=1340758
+100: inventory: ms=4.1 read=136731 written=0 sampled_extra_disk=0
+100: first anchor read: ms=0.9 read=685691 written=0 sampled_extra_disk=0
+100: second anchor read: ms=0.8 read=685691 written=0 sampled_extra_disk=0
+100: managed rotation: ms=83.3 read=12277595 written=1437906 sampled_extra_disk=1340758
+256 MiB: first automatic snapshot + export + proof: ms=7529.3 read=6736082698 written=1884112921 sampled_extra_disk=1345643574
+256 MiB: next automatic snapshot + export + proof + pruning: ms=8959.1 read=8081785567 written=1884113342 sampled_extra_disk=1345642854
+256 MiB: capture gate durations ms=[559.0, 683.8]
+256 MiB: status first invocation: ms=143.1 read=269174936 written=0 sampled_extra_disk=0
+256 MiB: status second invocation: ms=143.0 read=269174936 written=0 sampled_extra_disk=0

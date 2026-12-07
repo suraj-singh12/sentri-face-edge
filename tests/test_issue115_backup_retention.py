@@ -1,0 +1,441 @@
+"""Proof-gated retention regressions using real disposable SQLCipher recovery paths."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import shutil
+from threading import Event
+from types import SimpleNamespace
+import uuid
+
+import pytest
+
+from sentriface.api_server import SentriFaceApiServer
+from sentriface.backup_crypto import encrypt_file
+from sentriface.backup_service import BackupAlreadyPresent, BackupError, BackupService
+from sentriface.integrity import ReadOnlyIntegrityChecker
+from sentriface.recovery import RECOVERY_KIT_NAME, RecoveryError, RecoveryService, recover_master_key
+from sentriface.secure_storage import connect_database
+from sentriface.storage.sqlite_store import SCHEMA_VERSION, SQLiteIdentityStore
+
+FIXTURE_KEY = bytes(range(32))
+ACTOR = {"type": "test", "id": "issue-115"}
+
+
+class Clock:
+    def __init__(self):
+        self.value = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+    def __call__(self):
+        self.value += timedelta(seconds=1)
+        return self.value
+
+
+def store_at(root, key=FIXTURE_KEY):
+    store = SQLiteIdentityStore(root / "sentriface.db", database_key=key)
+    store.initialize()
+    return store
+
+
+def service_for(store, limit, now=None):
+    return BackupService(
+        store.db_path, store.backup_dir, data_dir=store.db_path.parent,
+        database_key=store.database_key, supported_database_version=SCHEMA_VERSION,
+        retention_limit=limit, now=now,
+    )
+
+
+def source_at(root, limit):
+    store = store_at(root)
+    alias = store.create_person("Synthetic alias")
+    canonical = store.create_person("Synthetic survivor")
+    store.execute_identity_merge(alias.person_id, canonical.person_id, "synthetic-merge", actor=ACTOR)
+    store.archive_person(canonical.person_id, "synthetic-archive", ACTOR)
+    return store, service_for(store, limit, Clock()), alias.person_id, canonical.person_id
+
+
+def break_lifecycle(store, target):
+    with closing(connect_database(store.db_path, store.database_key)) as conn:
+        for (name,) in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='persons'"
+        ):
+            conn.execute(f'DROP TRIGGER "{name}"')
+        conn.execute("UPDATE persons SET deleted_at=NULL WHERE person_id=?", (target,))
+        conn.commit()
+    findings = ReadOnlyIntegrityChecker(store.db_path, database_key=store.database_key).run().findings
+    assert "P11-IDENTITY-001" in {finding.invariant_id for finding in findings}
+
+
+def assert_reopened(store, alias, target):
+    reopened = store_at(store.db_path.parent, store.database_key)
+    assert reopened.resolve_canonical_person_id(alias) == target
+    assert reopened.get_person_lifecycle(target)["lifecycle_status"] == "ARCHIVED"
+    assert not ReadOnlyIntegrityChecker(reopened.db_path, database_key=reopened.database_key).run().findings
+
+
+def restore_managed(root, backups, good, alias, target):
+    fresh = store_at(root)
+    service = service_for(fresh, 8)
+    fresh.backup_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(backups.backup_dir / good.backup_id, fresh.backup_dir / good.backup_id)
+    assert service.restore_backup(good.backup_id, str(uuid.uuid4()), actor=ACTOR)["outcome"] == "COMMITTED"
+    assert_reopened(fresh, alias, target)
+
+
+def restore_external(root, destination, archive, code, alias, target):
+    key = recover_master_key(destination / RECOVERY_KIT_NAME, code)
+    assert key == FIXTURE_KEY
+    fresh = store_at(root, key)
+    service = service_for(fresh, 8)
+    record = service.import_encrypted_backup(archive, code)
+    assert service.restore_backup(record.backup_id, str(uuid.uuid4()), actor=ACTOR)["outcome"] == "COMMITTED"
+    assert_reopened(fresh, alias, target)
+
+
+@pytest.fixture
+def vault(monkeypatch):
+    # Only OS-vault transport is replaced; the kit, storage and exports are authentic.
+    codes = {}
+    monkeypatch.setattr("sentriface.recovery._store_recovery_code", lambda path, code: codes.update({path: code}))
+    monkeypatch.setattr("sentriface.recovery._load_recovery_code", codes.get)
+    return codes
+
+
+@pytest.mark.parametrize("limit", [1, 3, 10])
+def test_managed_preserves_last_proved_copy_after_blocked_snapshots(tmp_path, limit):
+    store, service, alias, target = source_at(tmp_path / "source", limit)
+    good = service.create_backup()
+    break_lifecycle(store, target)
+    for _ in range(limit + 1):
+        blocked = service.create_backup()
+        assert blocked.verified and blocked.complete and not blocked.restorable
+    assert (service.backup_dir / good.backup_id).is_dir()
+    assert service.managed_recovery_status()["retained_anchor_id"] == good.backup_id
+    restore_managed(tmp_path / "fresh", service, good, alias, target)
+
+
+@pytest.mark.parametrize("limit", [1, 3, 10])
+def test_simultaneous_rotation_preserves_usable_local_and_safety_copy(tmp_path, monkeypatch, vault, limit):
+    store, service, alias, target = source_at(tmp_path / "source", limit)
+    destination = tmp_path / "drive"
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    code = recovery.configure(destination)["recovery_code"]
+    good = recovery.automatic_backup_if_due()
+    archive = next(destination.glob("*.sfbackup.enc"))
+    break_lifecycle(store, target)
+    monkeypatch.setattr("sentriface.recovery.time.time", lambda: 4_000_000_000)
+    for _ in range(limit + 1):
+        recovery.retry_after = 0
+        with pytest.raises(BackupError, match="failed recovery verification"):
+            recovery.automatic_backup_if_due()
+    assert sorted(destination.glob("*.sfbackup.enc")) == [archive]
+    assert [row.backup_id for row in service.list_backups()] == [good.backup_id]
+    assert recovery.status()["recoverability"] == "usable"
+    restore_external(tmp_path / "fresh", destination, archive, code, alias, target)
+
+
+@pytest.mark.parametrize("limit", [0, 1, 3])
+def test_healthy_external_rotation_ignores_unknown_archives_and_mtime(tmp_path, monkeypatch, vault, limit):
+    store, service, alias, target = source_at(tmp_path / "source", limit)
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    destination = tmp_path / "drive"
+    code = recovery.configure(destination)["recovery_code"]
+    clock = [2_000_000_000]
+    monkeypatch.setattr("sentriface.recovery.time.time", lambda: clock[0])
+    junk = destination / "foreign.sfbackup.enc"
+    junk.write_bytes(b"unowned")
+    owned = []
+    for _ in range(5):
+        clock[0] += 86400
+        record = recovery.automatic_backup_if_due()
+        assert record is not None
+        path = Path(recovery.status()["last_external_backup_path"])
+        os.utime(path, (1, 1))
+        owned.append(path)
+    assert junk.read_bytes() == b"unowned"
+    assert [path for path in owned if path.exists()] == (owned[-limit:] if limit else owned)
+    assert len(service.list_backups()) == (limit or 5)
+    restore_external(tmp_path / "fresh", destination, owned[-1], code, alias, target)
+
+
+@pytest.mark.parametrize("loss", ["same-mtime", "missing-receipts", "corrupt-receipts", "scratch-space", "incomplete"])
+def test_uncertain_managed_copies_are_preserved(tmp_path, monkeypatch, loss):
+    store, service, alias, target = source_at(tmp_path / "source", 1)
+    good = service.create_backup()
+    root = service.backup_dir / good.backup_id
+    proof = service.backup_dir / ".managed-recovery-proof"
+    if loss == "same-mtime":
+        db = root / store.db_path.name
+        timestamp = db.stat()
+        with db.open("r+b") as stream:
+            stream.seek(db.stat().st_size // 2)
+            offset = stream.tell()
+            value = stream.read(1)
+            stream.seek(offset)
+            stream.write(bytes([value[0] ^ 1]))
+        os.utime(db, ns=(timestamp.st_atime_ns, timestamp.st_mtime_ns))
+        assert service.list_backups()[0].restorable
+    elif loss == "missing-receipts":
+        proof.unlink()
+    elif loss == "corrupt-receipts":
+        proof.write_bytes(b"not a valid receipt")
+    elif loss == "scratch-space":
+        def fail_proof(*_args):
+            raise BackupError("Not enough free space for a safe backup operation")
+        monkeypatch.setattr(service, "_prove_directory", fail_proof)
+    else:
+        person = store.create_person("Missing media")
+        store.add_embedding(person.person_id, (1.0,) + (0.0,) * 511, 0.9, str(tmp_path / "missing.jpg"))
+    service.create_backup()
+    assert root.exists()
+    if loss != "same-mtime":
+        restore_managed(tmp_path / "fresh", service, good, alias, target)
+
+
+def test_failed_export_and_collision_leave_existing_artifacts_intact(tmp_path, monkeypatch, vault):
+    store, service, alias, target = source_at(tmp_path / "source", 1)
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    destination = tmp_path / "drive"
+    code = recovery.configure(destination)["recovery_code"]
+    good = recovery.automatic_backup_if_due()
+    archive = Path(recovery.status()["last_external_backup_path"])
+    original = archive.read_bytes()
+    with pytest.raises(BackupError):
+        service.export_encrypted_backup(good.backup_id, archive, code, exclusive=True)
+    assert archive.read_bytes() == original
+    monkeypatch.setattr("sentriface.recovery.time.time", lambda: 4_000_000_000)
+    with monkeypatch.context() as patch:
+        def fail(*_args, **_kwargs):
+            raise OSError("injected write failure before final publication")
+        patch.setattr("sentriface.backup_service.encrypt_file", fail)
+        with pytest.raises(BackupError):
+            recovery.automatic_backup_if_due()
+    assert (service.backup_dir / good.backup_id).is_dir()
+    assert archive.read_bytes() == original
+    restore_external(tmp_path / "fresh", destination, archive, code, alias, target)
+
+
+def test_restart_configuration_and_wrong_custody_preserve_earlier_copy(tmp_path, vault):
+    store, service, alias, target = source_at(tmp_path / "source", 1)
+    destination = tmp_path / "drive"
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    code = recovery.configure(destination)["recovery_code"]
+    recovery.automatic_backup_if_due()
+    archive = Path(recovery.status()["last_external_backup_path"])
+    kit = (destination / RECOVERY_KIT_NAME).read_bytes()
+    restarted = RecoveryService(store.db_path.parent, FIXTURE_KEY, service_for(store, 1))
+    assert restarted.status()["recoverability"] == "usable"
+    assert "recovery_code" not in restarted.configure(destination)
+    assert (destination / RECOVERY_KIT_NAME).read_bytes() == kit
+    alternate = tmp_path / "other-drive"
+    assert "recovery_code" not in restarted.configure(alternate)
+    assert recover_master_key(alternate / RECOVERY_KIT_NAME, code) == FIXTURE_KEY
+    vault[store.db_path.parent] = "wrong recovery code not usable for prior archives"
+    with pytest.raises(RecoveryError):
+        restarted.configure(destination)
+    assert (destination / RECOVERY_KIT_NAME).read_bytes() == kit
+    restore_external(tmp_path / "fresh", destination, archive, code, alias, target)
+
+
+def test_readiness_refuses_archive_counts_and_missing_or_bad_kit(tmp_path, vault):
+    store, service, _, _ = source_at(tmp_path / "source", 1)
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    destination = tmp_path / "drive"
+    recovery.configure(destination)
+    bad = destination / "foreign.sfbackup.enc"
+    bad.write_bytes(b"unknown")
+    shell = SimpleNamespace(recovery=recovery, auth=SimpleNamespace(recovery_risk_acknowledgement=lambda: None))
+    assert SentriFaceApiServer.recovery_readiness(shell)["recoverability"] == "unconfirmed"
+    assert not SentriFaceApiServer.recovery_readiness(shell)["ready"]
+    kit = destination / RECOVERY_KIT_NAME
+    kit.unlink()
+    assert recovery.automatic_backup_if_due() is None
+    kit.write_bytes(b"corrupt")
+    with pytest.raises(RecoveryError):
+        recovery.automatic_backup_if_due()
+    assert not SentriFaceApiServer.recovery_readiness(shell)["ready"]
+    assert bad.is_file()
+    destination.rename(tmp_path / "disconnected")
+    assert recovery.status()["recoverability"] == "destination-unavailable"
+
+
+def test_shared_root_explicit_deletion_waits_for_active_restore(tmp_path, monkeypatch):
+    store, service, alias, target = source_at(tmp_path / "source", 1)
+    original = service.create_backup()
+    other = service_for(store, 1)
+    entered, release, deleting = Event(), Event(), Event()
+    real = service.verify_backup
+
+    def paused(backup_id):
+        if backup_id == original.backup_id:
+            entered.set()
+            assert release.wait(8)
+        return real(backup_id)
+
+    def delete():
+        deleting.set()
+        other.delete_backup(original.backup_id)
+
+    monkeypatch.setattr(service, "verify_backup", paused)
+    with ThreadPoolExecutor(max_workers=2) as tasks:
+        restoring = tasks.submit(service.restore_backup, original.backup_id, str(uuid.uuid4()), actor=ACTOR)
+        assert entered.wait(8)
+        request = tasks.submit(delete)
+        try:
+            assert deleting.wait(8)
+            assert not request.done()
+            assert (service.backup_dir / original.backup_id).exists()
+        finally:
+            release.set()
+        assert restoring.result(timeout=8)["outcome"] == "COMMITTED"
+        request.result(timeout=8)
+    assert_reopened(store, alias, target)
+
+
+def test_duplicate_consent_is_bound_to_identities(tmp_path):
+    _, service, _, _ = source_at(tmp_path / "source", 2)
+    first, second = service.create_backup(), service.create_backup()
+    portable = service.export_backup(first.backup_id, tmp_path / "archive")
+    with pytest.raises(BackupAlreadyPresent) as preview:
+        service.import_backup(portable)
+    approved = {entry.backup_id for entry in preview.value.retention_removes}
+    assert approved == {second.backup_id}
+    original = service.backup_dir / second.backup_id
+    moved = original.with_name("moved")
+    original.rename(moved)
+    shutil.copytree(moved, original)
+    with pytest.raises(BackupAlreadyPresent) as changed:
+        service.import_backup(portable, allow_duplicate=True, approved_removals=approved,
+                              approval_token=preview.value.approval_token)
+    assert not changed.value.retention_removes
+    assert original.exists()
+
+
+def test_managed_crash_residue_cannot_authorize_cleanup(tmp_path):
+    _, service, _, _ = source_at(tmp_path / "source", 1)
+    original = service.create_backup()
+    incomplete = service.backup_dir / (".create-" + "a" * 32)
+    incomplete.mkdir()
+    (incomplete / "backup.json").write_text(json.dumps({"backup_id": "interrupted"}))
+    assert service.enforce_retention() == []
+    assert (service.backup_dir / original.backup_id).exists()
+    assert incomplete.exists()
+
+
+def test_exclusive_ciphertext_publisher_never_replaces_final_name(tmp_path):
+    plain, target = tmp_path / "plain", tmp_path / "previous"
+    plain.write_bytes(b"synthetic portable data")
+    target.write_bytes(b"older authenticated archive placeholder")
+    with pytest.raises(FileExistsError):
+        encrypt_file(plain, target, "only a synthetic test passphrase", exclusive=True)
+    assert target.read_bytes() == b"older authenticated archive placeholder"
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("phase", ["before-publish", "after-publish"])
+def test_process_exit_during_encrypted_publication_preserves_anchor(tmp_path, monkeypatch, vault, phase):
+    import subprocess
+    import sys
+
+    store, service, alias, target = source_at(tmp_path / "source", 1)
+    destination = tmp_path / "drive"
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    code = recovery.configure(destination)["recovery_code"]
+    installed = recovery.automatic_backup_if_due()
+    old_archive = next(destination.glob("*.sfbackup.enc"))
+    worker = """
+import os
+import sys
+from pathlib import Path
+from sentriface import backup_proof, recovery
+from sentriface.backup_service import BackupService
+key = bytes(range(32))
+data = Path(sys.argv[1])
+phase = sys.argv[2]
+code = sys.stdin.read()
+recovery.time.time = lambda: 4_000_000_000
+recovery._load_recovery_code = lambda path: code
+original = backup_proof.publish_new_file
+def interrupt(temporary, destination):
+    if destination.name.endswith(".sfbackup.enc"):
+        if phase == "after-publish":
+            original(temporary, destination)
+        os._exit(73)
+    original(temporary, destination)
+backup_proof.publish_new_file = interrupt
+backups = BackupService(data / "sentriface.db", data / "backups", database_key=key, retention_limit=1)
+recovery.RecoveryService(data, key, backups).automatic_backup_if_due()
+"""
+    run = subprocess.run([sys.executable, "-c", worker, str(store.db_path.parent), phase],
+                         input=code, text=True, capture_output=True, timeout=20)
+    assert run.returncode == 73, run.stderr
+    assert old_archive.is_file()
+    assert (service.backup_dir / installed.backup_id).exists()
+    residue = set(destination.glob(".sentriface-automatic-*.tmp"))
+    assert bool(residue) == (phase == "before-publish")
+    restarted = RecoveryService(store.db_path.parent, FIXTURE_KEY, service_for(store, 1))
+    assert restarted.status()["recoverability"] == "usable"
+    restore_external(tmp_path / "fresh", destination, old_archive, code, alias, target)
+    monkeypatch.setattr("sentriface.recovery.time.time", lambda: 4_000_000_000)
+    restarted.automatic_backup_if_due()
+    assert not any(path.exists() for path in residue)
+    assert restarted.status()["recoverability"] == "usable"
+
+
+def test_external_same_size_same_mtime_change_revokes_readiness(tmp_path, vault):
+    store, service, _, _ = source_at(tmp_path / "source", 1)
+    destination = tmp_path / "drive"
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    recovery.configure(destination)
+    recovery.automatic_backup_if_due()
+    archive = Path(recovery.status()["last_external_backup_path"])
+    timestamp = archive.stat()
+    with archive.open("r+b") as stream:
+        stream.seek(-17, os.SEEK_END)
+        value = stream.read(1)
+        stream.seek(-17, os.SEEK_END)
+        stream.write(bytes([value[0] ^ 1]))
+    os.utime(archive, ns=(timestamp.st_atime_ns, timestamp.st_mtime_ns))
+    assert recovery.status()["recoverability"] == "unconfirmed"
+    assert archive.is_file()
+
+
+def test_capture_gate_is_released_during_encrypted_proof(tmp_path, monkeypatch, vault):
+    from contextlib import contextmanager
+
+    store, service, _, _ = source_at(tmp_path / "source", 1)
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    recovery.configure(tmp_path / "drive")
+    captured = False
+
+    @contextmanager
+    def gate():
+        nonlocal captured
+        captured = True
+        try:
+            yield
+        finally:
+            captured = False
+
+    original = service.prove_encrypted_export
+
+    def verify(*args):
+        assert not captured
+        return original(*args)
+
+    monkeypatch.setattr(service, "prove_encrypted_export", verify)
+    assert recovery.automatic_backup_if_due(capture_gate=gate)
+
+
+@pytest.mark.skipif(os.name != "posix" or os.uname().sysname != "Linux", reason="Linux mount classification")
+def test_network_mounted_destination_is_rejected_before_access(tmp_path, monkeypatch, vault):
+    store, service, _, _ = source_at(tmp_path / "source", 1)
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    target = tmp_path / "unavailable-network-mount"
+    monkeypatch.setattr("sentriface.recovery._linux_mount_type", lambda _path: "nfs4")
+    with pytest.raises(RecoveryError, match="local or removable"):
+        recovery.configure(target)
+    assert not target.exists()
+    assert not recovery.settings_path.exists()

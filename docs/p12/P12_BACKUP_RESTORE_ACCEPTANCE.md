@@ -64,3 +64,15 @@ The exact final counts are recorded in the P12 completion report for the impleme
 - At the time of the P12 freeze, P13/P14 had not started. They are now complete
   in source; this line records the acceptance-time boundary rather than current
   project status. See `../ARCHITECTURE_STATE.md`.
+
+## #115 rotation acceptance
+
+Issue #115 is a P1 prerequisite for v2.0.0. The regression fixtures in
+`tests/test_issue115_backup_retention.py` exercise the original blocked
+replacement sequences and restore a retained copy on a fresh authority.
+Qualification also covers duplicate consent, damaged proofs, interrupted
+publication, protected snapshots, genuine historical #114 fixtures, direct API
+authorization and key/kit custody. See the
+[issue-specific acceptance and M8 reconciliation checklist](../ISSUE_115_EXECUTION.md)
+for measured cloud evidence and the remaining exact-candidate and native
+Windows gates.
