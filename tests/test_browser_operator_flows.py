@@ -149,7 +149,9 @@ def _new_person_form(page, name):
 def _confirm_new_person(page, name):
     _field(page, "Rank").fill("Rgr")
     _field(page, "Name").fill(name)
-    _field(page, "Country").fill("India")
+    country = _field(page, "Country")
+    country.click()
+    country.press_sequentially("India")
     page.get_by_role("option", name="India", exact=True).click()
     _field(page, "Tag").click()
     page.get_by_role("option").first.click()
@@ -2323,6 +2325,14 @@ def test_world_bounded_overview_evidence_event_return(app, width):
             stroke = graph.locator(".explore-edge[data-weak=false] line:not(.explore-edge-hit)").first
             expect(stroke.locator("..")).to_be_visible()
             assert _rendered_contrast(stroke, "stroke")["ratio"] >= 3
+    if narrow:
+        # ResizeObserver updates the camera after the compact canvas is laid out.
+        page.wait_for_function("""() => {
+          const canvas = document.querySelector('svg[aria-label="World relationship canvas"]');
+          const bounds = canvas.parentElement.getBoundingClientRect();
+          const camera = canvas.viewBox.baseVal;
+          return Math.abs(camera.width / camera.height - bounds.width / bounds.height) < 0.01;
+        }""")
     original = graph.get_attribute("viewBox")
     page.get_by_role("button", name="Zoom in", exact=True).click()
     expect(graph).not_to_have_attribute("viewBox", original)
