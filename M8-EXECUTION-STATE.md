@@ -73,3 +73,9 @@ Run the paired Cloud Chromium audit against immutable r4 and the recovered app. 
 - Final ESLint reported 0 errors and 1,049 pre-existing warnings. Ruff has 254 inherited repository findings and no findings in the new recorder files. The edited browser module's four inherited findings are unchanged.
 - Recordings, screenshots and test outputs are in `/workspace/shared/downloads/m8-continuation`. Preserve successful files when rerunning an incomplete comparison. The recorder writes an explicitly named partial file on a failed workflow and replaces successful videos atomically.
 - Immediate continuation: finish the three final recording sessions, validate video/chapter metadata with `/tmp/m8_package_reports.py`, build and test the ZIP, commit the archive once and remove it from the checked-out tree while preserving its immutable commit. Push all commits once, verify the remote PR branch and full Git tree, apply the required dual-scope PR label, and record the live checks and artifact links in issue #6 and PR #120.
+
+## Unit 7 — Final package
+
+- Seven verified paired Chromium videos total 08:04. The local archive is `/workspace/shared/downloads/m8-continuation/SentriFace-Edge-M8-Review.zip` and its SHA-256 is `de9dc10f672b859c0148a958786105e019c53f899b38c41a2e140c8a182b0cc8`. Each file also has a package checksum.
+- The archive is retained at immutable commit `b07c10912a6ef783ae0650b8efcff6f88cf1429f`. The next commit removes the binary from the checked-out tree and retains the [download index](qa-evidence/m8/downloads.md), chapter list, reports and source.
+- Next: push this final checkpoint, verify the branch, PR and tree against GitHub, download and hash the published ZIP, apply the PR's existing `release-validation` label, and record hosted and native follow-through in the issue/PR and local durable checkpoint.
