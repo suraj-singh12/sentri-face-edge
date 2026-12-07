@@ -196,7 +196,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
   const canOpenSettings = visibleViews.includes("debug");
   const showRecoveryWarning = canBackups && state.profile?.recovery_readiness && !state.profile.recovery_readiness?.ready;
   const shellNotifications = [
-    showRecoveryWarning ? { color: "red", title: "Your safety copy needs attention", body: "Your latest external backup is not available. The owner can check it under Settings.", action: canOpenSettings ? <Button variant="subtle" color="red" size="compact-xs" onClick={() => { setNotificationsOpen(false); actions.setActiveView("debug"); }}>Settings</Button> : null } : null,
+    showRecoveryWarning ? { color: "red", title: "Your safety copy needs attention", body: "Your latest external backup is not available. The owner can check it under Settings.", action: canOpenSettings ? <Button variant="subtle" color="red" size="compact-xs" onClick={() => { setNotificationsOpen(false); navigate("debug"); }}>Settings</Button> : null } : null,
     showBackupReminder ? { color: "blue", title: "Backup recommended", body: "You have changes since your last backup.", action: <Button variant="subtle" size="compact-xs" loading={state.backupCreating} onClick={() => { setNotificationsOpen(false); actions.requestBackup(); }}>Back up</Button> } : null,
     state.profile?.runtime === "dev" ? { color: "yellow", title: "Demo mode", body: "Results are simulated for testing and are not real face matches." } : null,
     state.profile?.model_usage?.research_only ? { color: "orange", title: "Personal or research use only", body: "The selected model files are not approved here for business or paid use." } : null,
@@ -367,7 +367,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             canAdd={can("add")}
             recognizeFileRef={refs.recognizeFileRef}
             unresolvedFaceCount={state.unresolvedFaceCount}
-            onOpenQueue={() => actions.setActiveView("queue")}
+            onOpenQueue={() => navigate("queue")}
             onOpenProfile={openReviewPerson}
             recognition={state.recognition}
             checkingPhoto={state.checkingPhoto}
@@ -488,7 +488,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onSkip={guarded(actions.queueSkipGroup)}
             onResumeSkipped={guarded(actions.queueResumeSkipped)}
             onRejectSuggestedMatch={guarded(actions.queueRejectSuggestedMatch)}
-            onViewPeople={() => actions.setActiveView("people")}
+            onViewPeople={() => navigate("people")}
             onLoadPeopleCandidates={guarded(actions.loadQueuePeopleCandidates)}
             onFollowupChange={actions.updateQueueFollowup}
             onFollowupSubmit={guarded(actions.confirmQueueFollowup)}
