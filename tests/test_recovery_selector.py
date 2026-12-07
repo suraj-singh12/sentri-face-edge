@@ -59,6 +59,13 @@ def test_drive_selection_rechecks_mounts_and_preserves_existing_configuration(tm
     assert service.status()["destination_available"]
     assert recovery.recover_master_key(kit, old_code) == b"K" * 32
 
+    other = recovery.RecoveryService(root / "other-data", b"F" * 32, backups)
+    monkeypatch.setattr(other, "_load_code", lambda: None)
+    with pytest.raises(recovery.RecoveryError, match="already has a recovery kit"):
+        other.configure_selection(selected["selection_id"])
+    assert kit.read_bytes() == old_kit
+    assert not other.settings_path.exists()
+
     with monkeypatch.context() as failure:
         failure.setattr(service, "_write_settings", Mock(side_effect=OSError("write refused")))
         with pytest.raises(OSError, match="write refused"):
@@ -94,3 +101,18 @@ def test_drive_selection_rechecks_mounts_and_preserves_existing_configuration(tm
     assert (original / kit.name).read_bytes() == old_kit
     assert custody["code"] == old_code
     assert service.settings_path.read_bytes() == settings
+
+    destination.unlink()
+    original.rename(destination)
+    unlink = recovery_volumes.LocalDirectory.unlink
+
+    def disconnect_during_cleanup(directory, name):
+        if name.endswith(".previous"):
+            raise OSError("drive disconnected during cleanup")
+        unlink(directory, name)
+
+    monkeypatch.setattr(recovery_volumes.LocalDirectory, "unlink", disconnect_during_cleanup)
+    committed = service.configure_selection(selected["selection_id"])
+    assert committed["recovery_code"] != old_code
+    assert custody["code"] == committed["recovery_code"]
+    assert recovery.recover_master_key(kit, committed["recovery_code"]) == b"K" * 32

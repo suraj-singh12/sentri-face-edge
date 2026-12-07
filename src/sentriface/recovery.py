@@ -10,6 +10,7 @@ import shutil
 import stat
 import sys
 import uuid
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -223,18 +224,28 @@ class RecoveryService:
         code = _new_recovery_code()
         with hold_directory(destination, volume, table, create=True,
                             expected_identity=selected[1] if selected else None) as directory:
+            # Another installation may already use this drive. Preserve its
+            # only recovery kit unless our current code authenticates the key.
+            try:
+                info = directory.stat(RECOVERY_KIT_NAME)
+            except FileNotFoundError:
+                info = None
+            if info is not None:
+                try:
+                    if not previous_code or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                        raise RecoveryError("Unrecognized kit")
+                    with directory.open(RECOVERY_KIT_NAME, "rb") as source:
+                        key = _recover_master_key(source.read(4096), previous_code)
+                    if not hmac.compare_digest(key, self.master_key):
+                        raise RecoveryError("Unrecognized kit")
+                except (OSError, RecoveryError):
+                    raise RecoveryError("This drive already has a recovery kit for another configuration. Choose a different drive.") from None
             staged = f".{RECOVERY_KIT_NAME}.{uuid.uuid4().hex}.tmp"
             previous = f".{RECOVERY_KIT_NAME}.{uuid.uuid4().hex}.previous"
             moved = published = stored = False
             try:
                 _write_recovery_kit(directory, staged, self.master_key, code)
-                try:
-                    info = directory.stat(RECOVERY_KIT_NAME)
-                except FileNotFoundError:
-                    pass
-                else:
-                    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                        raise RecoveryError("The existing recovery kit is not a regular file")
+                if info is not None:
                     directory.replace(RECOVERY_KIT_NAME, previous)
                     moved = True
                 self._store_code(code)
@@ -247,27 +258,31 @@ class RecoveryService:
                     **({"volume_identity": selected[1]} if selected else {}),
                 })
             except Exception:
-                if moved:
-                    directory.replace(previous, RECOVERY_KIT_NAME)
-                elif published:
-                    directory.unlink(RECOVERY_KIT_NAME)
-                if stored:
-                    if previous_code:
-                        self._store_code(previous_code)
-                    else:
-                        self._clear_code()
+                try:
+                    if moved:
+                        directory.replace(previous, RECOVERY_KIT_NAME)
+                    elif published:
+                        directory.unlink(RECOVERY_KIT_NAME)
+                finally:
+                    if stored:
+                        if previous_code:
+                            self._store_code(previous_code)
+                        else:
+                            self._clear_code()
                 raise
             else:
-                directory.unlink(previous)
+                with suppress(OSError):
+                    directory.unlink(previous)
             finally:
-                directory.unlink(staged)
-        return {**self.status(), "recovery_code": code}
+                with suppress(OSError):
+                    directory.unlink(staged)
+        return {**self._status(configured_code=True), "recovery_code": code}
 
     def status(self) -> dict[str, object]:
         with self._destination_lock:
             return self._status()
 
-    def _status(self) -> dict[str, object]:
+    def _status(self, *, configured_code: bool = False) -> dict[str, object]:
         settings = self._read_settings()
         destination_value = str(settings.get("destination") or "")
         exports = []
@@ -289,7 +304,7 @@ class RecoveryService:
             except (OSError, RecoveryError):
                 pass
         return {
-            "configured": bool(destination_value and self._load_code()),
+            "configured": bool(destination_value and (configured_code or self._load_code())),
             "destination": destination_value,
             "destination_available": available,
             "destination_shares_data_drive": shares_drive,
@@ -382,12 +397,20 @@ class RecoveryService:
 
 def recover_master_key(kit_path: Path, recovery_code: str) -> bytes:
     try:
-        payload = json.loads(kit_path.read_text(encoding="utf-8"))
+        with kit_path.open("rb") as source:
+            return _recover_master_key(source.read(4096), recovery_code)
+    except OSError as exc:
+        raise RecoveryError("Recovery code is incorrect or the recovery kit is damaged") from exc
+
+
+def _recover_master_key(contents: bytes, recovery_code: str) -> bytes:
+    try:
+        payload = json.loads(contents)
         salt = _unb64(payload["salt"])
         nonce = _unb64(payload["nonce"])
         wrapped = _unb64(payload["wrapped_master_key"])
         key = AESGCM(_derive_recovery_key(recovery_code, salt)).decrypt(nonce, wrapped, b"sentriface-recovery-kit-v1")
-    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError, InvalidTag) as exc:
+    except (KeyError, TypeError, ValueError, InvalidTag) as exc:
         raise RecoveryError("Recovery code is incorrect or the recovery kit is damaged") from exc
     if len(key) != 32:
         raise RecoveryError("Recovery kit contains an invalid storage key")

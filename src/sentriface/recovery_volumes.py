@@ -284,6 +284,8 @@ class LocalDirectory:
 
     def open(self, name: str, mode: str):
         if self.fd is None:
+            if mode == "rb":
+                return _open_windows_local_file(self.path / name)
             return (self.path / name).open(mode)
         def opener(path, flags):
             return os.open(path, flags | os.O_NOFOLLOW, 0o600, dir_fd=self.fd)
@@ -303,6 +305,34 @@ class LocalDirectory:
                 os.unlink(name, dir_fd=self.fd)
         except FileNotFoundError:
             pass
+
+
+def _open_windows_local_file(path: Path):
+    import msvcrt
+
+    kernel = C.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.argtypes = (C.c_wchar_p, C.c_uint32, C.c_uint32, C.c_void_p, C.c_uint32, C.c_uint32, C.c_void_p)
+    kernel.CreateFileW.restype = C.c_void_p
+    kernel.GetFileInformationByHandleEx.argtypes = (C.c_void_p, C.c_int, C.c_void_p, C.c_uint32)
+    kernel.CloseHandle.argtypes = (C.c_void_p,)
+    handle = kernel.CreateFileW(str(path), 0x80000000, 1, None, 3, 0x00200000, None)
+    if handle == C.c_void_p(-1).value:
+        raise C.WinError(C.get_last_error())
+    try:
+        attributes = (C.c_uint32 * 2)()
+        if not kernel.GetFileInformationByHandleEx(handle, 9, attributes, C.sizeof(attributes)):
+            raise C.WinError(C.get_last_error())
+        if attributes[0] & (0x10 | 0x400 | 0x1000 | 0x40000 | 0x400000):
+            raise OSError("Recovery kit contains redirected storage")
+        fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        kernel.CloseHandle(handle)
+        raise
+    try:
+        return os.fdopen(fd, "rb")
+    except BaseException:
+        os.close(fd)
+        raise
 
 
 @contextmanager
