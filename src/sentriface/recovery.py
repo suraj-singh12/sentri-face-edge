@@ -6,7 +6,6 @@ import hmac
 import json
 import os
 import secrets
-import shutil
 import stat
 import sys
 import uuid
@@ -20,6 +19,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
+from sentriface.backup_crypto import encrypt_to_stream
 from sentriface.backup_service import BackupRecord, BackupService
 from sentriface.recovery_volumes import (
     LocalDirectory,
@@ -344,19 +344,20 @@ class RecoveryService:
         backup = self.backups.create_backup(reason="automatic-recovery", require_export_headroom=True)
         target = f"{backup.backup_id}.sfbackup.enc"
         with TemporaryDirectory(prefix=".recovery-export-", dir=self.data_dir) as staging:
-            encrypted = self.backups.export_encrypted_backup(backup.backup_id, Path(staging) / target, code)
+            portable = self.backups.export_backup(backup.backup_id, Path(staging) / "recovery.sfbackup")
             settings = self._read_settings()
             volume, table = self._check_configured_directory(destination, settings)
             with hold_directory(destination, volume, table, expected_identity=settings.get("volume_identity")) as directory:
                 temporary = f".{uuid.uuid4().hex}.tmp"
                 try:
-                    with encrypted.open("rb") as source, directory.open(temporary, "xb") as output:
-                        shutil.copyfileobj(source, output)
+                    with directory.open(temporary, "xb") as output:
+                        encrypt_to_stream(portable, output, code)
                         output.flush()
                         os.fsync(output.fileno())
                     directory.replace(temporary, target)
                 finally:
-                    directory.unlink(temporary)
+                    with suppress(OSError):
+                        directory.unlink(temporary)
         self._prune_external_backups(destination)
         return backup
 

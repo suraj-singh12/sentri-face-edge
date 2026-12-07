@@ -955,7 +955,9 @@ def test_archive_restore_and_delete_keep_history(app):
 @pytest.mark.skipif(os.name == "nt", reason="Uses a simulated POSIX mount over a real local directory")
 def test_safety_copy_selector_refreshes_saves_and_cancels_in_both_surfaces(app, monkeypatch):
     from dataclasses import replace
+    from zipfile import ZipFile
     from sentriface import recovery
+    from sentriface.backup_crypto import decrypt_file
     from sentriface.recovery_volumes import legacy_path, volume_for, volumes
 
     root = legacy_path(app.tmp)
@@ -1001,6 +1003,12 @@ def test_safety_copy_selector_refreshes_saves_and_cancels_in_both_surfaces(app, 
     assert service.status()["destination_shares_data_drive"]
     assert service.status()["external_backup_count"] == 1
     previous_code = custody["code"]
+    encrypted, = (drive / recovery.BACKUP_FOLDER).glob("*.sfbackup.enc")
+    portable = decrypt_file(encrypted, root / "verify.sfbackup", previous_code)
+    with ZipFile(portable) as archive:
+        assert "backup.json" in archive.namelist()
+        assert archive.testzip() is None
+    assert not list((drive / recovery.BACKUP_FOLDER).glob("*.tmp"))
     page.get_by_role("button", name="I saved the recovery code").click()
     _settings(page, "System details")
     change = page.get_by_role("button", name="Change safety-copy folder")
