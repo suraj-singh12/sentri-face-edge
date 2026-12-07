@@ -1,5 +1,7 @@
 # M8 verification and provenance
 
+Read the [current-head addendum](current-head.md) for the final short-window correction, exact source and additional verification.
+
 The final application source and committed assets were built from `3bafaaf253bbaefbe5a90ff509ab602432413276`, full tree `d3f80a4eaacd289eea3b8a1b2774daefbd15b3f7`. In the subsequent feature-branch checkpoint, the source, test, lockfile and generated asset paths are identical to this application commit.
 
 | Gate | Observation |

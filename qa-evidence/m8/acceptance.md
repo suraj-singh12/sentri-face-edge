@@ -1,5 +1,7 @@
 # SentriFace Edge M8 acceptance checkpoint
 
+Read the [current-head addendum](current-head.md) for the final short-window correction, exact source and additional verification.
+
 The recovered M8 implementation is part of the feature branch for PR #120. Its canonical application sources, built assets, browser regressions and operator documentation are available in Git. Issue #6 remains open for independent acceptance. The native Windows checklist, original register reconciliation and approved-input requirements remain separately identifiable.
 
 - [PR #120](https://github.com/suraj-singh12/sentri-face-edge/pull/120)

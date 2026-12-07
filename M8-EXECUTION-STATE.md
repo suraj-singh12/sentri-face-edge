@@ -113,3 +113,9 @@ Run the paired Cloud Chromium audit against immutable r4 and the recovered app. 
 - Reproduced the existing PR review finding on the owner toolbar revision at 500×352 and 390×320. The active graph's Zoom control had viewport intersection 0 at both dimensions. Kept the two-row toolbar and limited the Discover row on short windows. The Explore workspace can scroll when the window is shorter than the graph's minimum working height.
 - Added pointer and geometry regression cases that click Zoom, confirm a different SVG viewport and click Fit to restore it. The two new cases and five compact/Find/proof regressions passed. Existing layout is untouched outside the narrow/short media query.
 - Next: record the corrected short Explore view and all exact-head comparisons, then publish the minimal fix and immutable review package together as one push. Preserve all previously verified archive references.
+
+## Unit 12 — Short-window correction and final review publication
+
+- Application source commit `02ee6523f809f903b820fe2d769e3d9f7876e00b`, tree `4449dc76b15193e593537b4da0e80f92f8ba69ce`. Seven affected Chromium cases and 236 frontend cases passed, and rebuilding reproduced the assets byte for byte.
+- Exact application recordings total 07:04 with the loaded 500×352 camera example. Archive and 72 extracted file records passed checks. Final ZIP SHA-256 `7ae0f4ce16422e6af429d1e305b48c72c8740fac4299a0f578f25f7e1fb107e8` and immutable archive commit `6137a0bb488f3e2ffc51c5f8bef6e7ea1fbd24a1`.
+- Next: verify GitHub's new branch head, compare full tree, download the final ZIP and follow exact automatic hosted checks. The existing PR label carries forward. Keep PR #120 open and update the earlier comments.
