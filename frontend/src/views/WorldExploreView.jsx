@@ -10,6 +10,7 @@ import { EXPLORE_DEFAULT_FILTERS, relationshipVisibilityMessages, validateExplor
 import { WorldExploreCanvas } from "./WorldExploreCanvas.jsx";
 import { WorldView } from "./WorldView.jsx";
 import { WorldPortrait as ExplorePortrait } from "../components/WorldPortrait.jsx";
+import { WorldSourceEvents } from "../components/WorldSourceEvents.jsx";
 
 const DISCOVERIES = [{ value: "MOST_FREQUENTLY_SEEN", label: "Frequent" }, { value: "MULTIPLE_LOCATIONS", label: "Multiple locations" }, { value: "MOST_RECENTLY_SEEN", label: "Recently seen" }, { value: "CLUSTERS", label: "Clusters" }];
 const TYPES = Object.entries(EVIDENCE_LABELS);
@@ -251,13 +252,7 @@ export function WorldExploreInspector({ onClose, onOpenProfile, selected, people
         {(value.member_preview_state?.has_more || value.member_preview_state?.truncated) && <Text size="xs" c="dimmed">More members in supporting proof.</Text>}
       </InspectorSection>}
       {selected.discovery?.locations?.length > 0 && <InspectorSection title="Recorded locations"><Group gap={4}>{selected.discovery.locations.map((place) => <Badge key={place} size="xs" variant="outline">{place}</Badge>)}</Group></InspectorSection>}
-      {sourceEvents?.length > 0 && <InspectorSection title="Source Events"><Stack gap={4}>
-        {sourceEvents.slice(0, 5).map(event => <Button key={event.event_id} variant="subtle" size="compact-xs"
-          className="explore-inspector-source" onClick={() => onSource(event.event_id)}>
-          {[event.occasion || "Saved Event", formatEventDate(event.event_time ? event.event_time.date : event.occurred_at), event.location].filter(Boolean).join(" · ")}
-        </Button>)}
-        {relationship && value.encounter_recurrence.count > Math.min(5, sourceEvents.length) && <Text size="xs" c="dimmed">More results available in supporting proof.</Text>}
-      </Stack></InspectorSection>}
+      <WorldSourceEvents events={sourceEvents} total={relationship ? value.encounter_recurrence?.count : undefined} onOpenEvent={onSource} />
     </Stack>}</Box>
     {selected && <Stack gap={6} className="explore-inspector-actions" data-person={person}>{person && <><Button variant="default" size="compact-xs" disabled={!value.allowed_actions?.includes("OPEN")} onClick={onFocus}>Focus Person</Button>{value.allowed_actions?.includes("OPEN") && onOpenProfile && <Button variant="default" size="compact-xs" onClick={() => onOpenProfile(value.canonical_person_id)}>Open profile</Button>}</>}<Button size="compact-xs" onClick={onProof}>Inspect supporting proof</Button></Stack>}
   </Paper>;

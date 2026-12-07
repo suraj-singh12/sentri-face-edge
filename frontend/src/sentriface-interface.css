@@ -4565,7 +4565,7 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
 .world-connections { height: 100%; }
 .world-connections > .world-shell { min-width: 0; flex: 1; overflow: auto; padding: clamp(12px, 2vw, 24px); }
 .world-connections .world-workarea { display: block; min-height: auto; }
-.world-connections .world-overview-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: auto; }
+.world-connections .world-overview-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--mantine-spacing-lg); height: auto; }
 .world-scope-fields, .world-advanced-fields { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; align-items: end; }
 .world-scope-fields > * { width: auto; min-width: 0; }
 .world-scope-fields .mantine-InputWrapper-label, .world-advanced-fields .mantine-InputWrapper-label { margin-bottom: 3px; }
@@ -4587,7 +4587,9 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
 .world-connections .world-section-header { border-bottom: 1px solid var(--sf-line); }
 .world-connections .world-person-metrics { flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
 .world-connections .world-metric { display: inline; min-width: 0; white-space: nowrap; }
-.world-connections .world-cluster-row { padding: 11px 12px; }
+.world-connections .world-cluster-grid { padding: 10px; }
+.world-connections .world-cluster-row { padding: 12px 15px; border: 1px solid var(--sf-line); border-radius: var(--sf-radius); }
+.world-connections .world-section-count { font-variant-numeric: tabular-nums; }
 .world-connections .world-cluster-row .world-row-main { gap: 6px; }
 .world-connections .world-connections-rows { border: 1px solid var(--sf-line); border-radius: var(--sf-radius); background: var(--sf-surface); }
 .world-connections .world-row:focus-visible { outline: 2px solid var(--sf-focus); outline-offset: -2px; }

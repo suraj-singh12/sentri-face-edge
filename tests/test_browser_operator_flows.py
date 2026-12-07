@@ -319,6 +319,28 @@ def test_multi_face_review_persists_only_after_every_face_is_decided(app, multi_
     expect(page.get_by_role("main", name="Events").get_by_role("button", name=re.compile("^Multi-face check"))).to_be_visible()
 
 
+def test_check_photo_can_sort_faces_by_quality(app, multi_face, monkeypatch):
+    from dataclasses import replace
+    from sentriface.components.quality import FaceQualityEvaluator
+
+    evaluate = FaceQualityEvaluator.evaluate
+
+    def with_distinct_scores(self, image, face):
+        return replace(evaluate(self, image, face), score=(0.8, 1.0, 0.9)[face.box.x // STRIP])
+
+    monkeypatch.setattr(FaceQualityEvaluator, "evaluate", with_distinct_scores)
+    page = app.page()
+    _sign_up(page)
+    page.locator("input[type=file]").first.set_input_files(_wide_image(app.tmp / "quality.png", 3, 18))
+    faces = page.locator("[data-review-face]")
+    expect(faces).to_have_text(["1", "2", "3"])
+    page.get_by_text("Face quality and detection", exact=True).click()
+    page.get_by_role("combobox", name="Sort detected faces").click()
+    page.get_by_role("option", name="Quality", exact=True).click()
+    expect(faces).to_have_text(["2", "3", "1"])
+    expect(faces.nth(2)).to_have_attribute("aria-pressed", "true")
+
+
 def test_cancel_check_drops_late_result_and_releases_its_staging(app, multi_face):
     page = app.page()
     _sign_up(page)
@@ -1108,13 +1130,37 @@ def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
     assert any("Later Bravo" in str(p) for p in _persons(page))
     _settings(page, "Backups & restore")
     rows.first.click()
-    dialog = page.get_by_role("dialog", name="Restore this backup?")
+    dialog = page.get_by_role("dialog", name="Restore from a safety copy")
+    expect(dialog.get_by_role("button", name="Continue…")).to_be_disabled()
     dialog.get_by_role("button", name="Cancel").click()
     dialog.wait_for(state="hidden")
     assert any("Later Bravo" in str(p) for p in _persons(page))
 
-    rows.first.click()
-    dialog.get_by_role("button", name=re.compile("^Restore")).click()
+    def open_final_confirmation():
+        rows.first.click()
+        acknowledge = dialog.get_by_role("checkbox", name="I understand that newer records will be replaced.")
+        expect(acknowledge).not_to_be_checked()
+        acknowledge.check()
+        dialog.get_by_role("button", name="Continue…").click()
+        final = page.get_by_role("dialog", name="Restore now?")
+        expect(final.get_by_role("textbox", name="Type RESTORE to confirm")).to_be_focused()
+        return final
+
+    final = open_final_confirmation()
+    confirmation = final.get_by_role("textbox", name="Type RESTORE to confirm")
+    submit = final.get_by_role("button", name="Restore", exact=True)
+    expect(submit).to_be_disabled()
+    confirmation.fill("restore")
+    expect(submit).to_be_disabled()
+    final.get_by_role("button", name="Cancel").click()
+    expect(final).to_be_hidden()
+    assert any("Later Bravo" in str(p) for p in _persons(page))
+
+    final = open_final_confirmation()
+    confirmation = final.get_by_role("textbox", name="Type RESTORE to confirm")
+    expect(confirmation).to_have_value("")
+    confirmation.fill("RESTORE")
+    final.get_by_role("button", name="Restore", exact=True).click()
     expect(page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True)).to_have_attribute("aria-current", "page")
     page.wait_for_load_state("load")
     names = str(_persons(page))
@@ -2626,6 +2672,28 @@ def test_relationship_proof_paging_keeps_keyboard_focus(app):
             page.keyboard.press("Enter")
         expect(expected).to_be_focused()
         expect(expected).to_be_enabled()
+
+
+def test_connections_relationship_source_event_returns_to_proof(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    people = {label: store.create_person(f"Connection {label}").person_id for label in "AB"}
+    finalize_move_event(store, app.tmp, app.server.config.embedding_dim, people,
+                        ["AB"], {"AB": "INCLUDE"}, name="Connections source")
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.locator(".mantine-SegmentedControl-label", has_text="Relationships").click()
+    page.locator(".world-relationship-row").first.click()
+    proof = page.get_by_role("region", name="World supporting proof")
+    source = proof.get_by_role("button", name=re.compile("^Connections source"))
+    expect(proof.get_by_role("heading", name="Source Events")).to_be_visible()
+    source.click()
+    expect(page.get_by_role("heading", name="Connections source", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Back to World", exact=True).click()
+    expect(source).to_be_focused()
 
 
 def test_connections_saved_location_search_can_page_with_keyboard(app):

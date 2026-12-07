@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Group, Modal, Paper, Stack, Text, TextInput } from "@mantine/core";
 import { IconAlertTriangle, IconChevronLeft, IconInfoCircle, IconShieldCheck, IconX } from "@tabler/icons-react";
 
@@ -52,18 +52,22 @@ export function ConfirmDialog({
   busy = false,
   confirmDisabled = false,
   size = 480,
+  classNames,
 }) {
   const [typedValue, setTypedValue] = useState("");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(null);
   const runningRef = useRef(false);
+  const focusTypedInput = useCallback((input) => {
+    if (input) requestAnimationFrame(() => { if (input.isConnected) input.focus(); });
+  }, []);
 
   useEffect(() => {
     if (opened) {
       setTypedValue("");
       setError(null);
     }
-  }, [opened]);
+  }, [opened, typed]);
 
   const locked = busy || running;
   const matched = !typed || typedValue === typed;
@@ -97,6 +101,7 @@ export function ConfirmDialog({
       title={<Text fw={700} size="lg">{title}</Text>}
       centered
       size={size}
+      classNames={classNames}
       closeOnClickOutside={false}
       closeOnEscape={!locked}
       closeButtonProps={{ disabled: locked, "aria-label": "Close" }}
@@ -112,6 +117,7 @@ export function ConfirmDialog({
           {children}
           {typed ? (
             <TextInput
+              ref={focusTypedInput}
               label={`Type ${typed} to confirm`}
               value={typedValue}
               onChange={(event) => setTypedValue(event.currentTarget.value)}

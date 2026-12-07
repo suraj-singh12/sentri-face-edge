@@ -13,6 +13,10 @@ The toolbar groups navigation, context, Find, appearance and Notifications. Cont
 
 World Connections presents the applied scope, summary counts and concise collection rows. World previews share the representative photograph authority. The relationship Inspector shows a bounded list of actual, in-scope Source Events that support **Seen together** evidence. Evidence describes the recorded finding and shows originally recorded people alongside people after corrections. Note mentions retain their direction. Source records and photographs remain available through proof.
 
+Connections relationship proof shares the Source Events list with the Explore Inspector. It opens the saved Event and restores focus to its original control when the operator returns to the same World scope.
+
+Restoring a backup uses two steps. The first explains which records are replaced and requires explicit acknowledgment. The second requires exact `RESTORE` before submitting. Cancel at either step returns to Backups & restore. Check a photo retains **Quality** in the detected-face sort control (CHK-15). Developer recognition metrics are outside this operator workflow.
+
 Person Graph and photo details share explicit record, recognition, evidence and quality wording. Contextual Back controls identify a linked workspace while the profile keeps its own return control.
 
 [Terminology and paired comparison decision](https://github.com/suraj-singh12/sentri-face-edge/issues/6#issuecomment-7478972454) · [World and shell decision](https://github.com/suraj-singh12/sentri-face-edge/issues/6#issuecomment-7479614977) · [Find and toolbar decision](https://github.com/suraj-singh12/sentri-face-edge/issues/6#issuecomment-7479682114)

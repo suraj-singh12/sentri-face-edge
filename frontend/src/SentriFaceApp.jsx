@@ -11,6 +11,7 @@ import { FindPalette } from "./components/FindPalette.jsx";
 import { ToastStack } from "./components/ToastStack.jsx";
 import { ModelGate } from "./components/ModelGate.jsx";
 import { RecoveryGate } from "./components/RecoveryGate.jsx";
+import { RestoreBackupDialog } from "./components/RestoreBackupDialog.jsx";
 import { VIEWS } from "./constants.js";
 import { useSentriFaceController } from "./hooks/useSentriFaceController.js";
 import { useLicenseController } from "./hooks/useLicenseController.js";
@@ -678,14 +679,9 @@ function SentriFaceShell({ user, logout, changePassword }) {
         onClose={actions.cancelDuplicateImport}
         onConfirm={actions.confirmDuplicateImport}
       />
-      <ConfirmDialog
+      <RestoreBackupDialog
         opened={Boolean(state.restoreBackupSelection)}
-        tone="caution"
-        title="Restore this backup?"
-        message="Current data is replaced. A safety copy is made first, so you can go back."
         item={backupItem(state.restoreBackupSelection)}
-        actionLabel="Restore backup"
-        failureNote="Your current data was kept."
         busy={state.backupRestoring}
         onClose={actions.cancelRestoreBackup}
         onConfirm={actions.restoreBackup}

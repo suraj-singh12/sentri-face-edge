@@ -56,6 +56,8 @@ regression coverage aligned when extracting or adding bootstrap helpers.
 
 Issue #6 M8 includes the shared Ctrl+Space Find palette and the operator's final World presentation changes. An exact candidate must include the generated frontend assets. The comparison uses executable frozen r4 alongside the tested build and records where prototype simulations and approved production interactions differ.
 
+On macOS, the desktop can intercept Ctrl+Space for input-source switching. SentriFace keeps the approved shortcut and the toolbar Find button. Include both access paths when checking the installed build.
+
 Issue #6 M8 requires a separate installed operator walkthrough in addition to
 the automated package and lifecycle evidence. Use a disposable authorized
 Windows environment with synthetic data. Verify the shared Safety Copy drive

@@ -30,6 +30,7 @@ import {
 } from "@tabler/icons-react";
 
 import { WorldPortrait as WorldPersonAvatar } from "../components/WorldPortrait.jsx";
+import { WorldSourceEvents } from "../components/WorldSourceEvents.jsx";
 import { formatEventDate } from "../utils.js";
 import { EMPTY_WORLD_FILTERS, filtersFromEffective, worldPageFor, worldRetainedHierarchyIsCurrent } from "../utils/world.js";
 import { ClusterDrilldownView } from "./ClusterDrilldownView.jsx";
@@ -151,7 +152,7 @@ export function WorldView({
   }
   if (binding && local?.type === "person") add("person", "Person", closeExtra, <WorldInspector item={local} />);
   if (binding && local?.type === "relationship") {
-    add("relationship", "Relationship", closeExtra, <><RelationshipSummary relationship={local.value} people={proofPeople || data.people} minimum={state.filters?.min_relationship_strength} /><WorldRelationshipProof key={local.value.relationship_id} relationship={local.value} binding={binding}
+    add("relationship", "Relationship", closeExtra, <><RelationshipSummary relationship={local.value} people={proofPeople || data.people} minimum={state.filters?.min_relationship_strength} onOpenEvent={openSavedEvent} /><WorldRelationshipProof key={local.value.relationship_id} relationship={local.value} binding={binding}
       apiGet={apiGet} onStale={onRefresh} onOpenEvidence={item => onOpenEvidence(item, {
         binding, origin: { level: "RELATIONSHIP", relationshipId: local.value.relationship_id },
       })} /></>, onShowInExplore && <Button size="compact-xs" variant="default" onClick={() => onShowInExplore("relationship", local.value)}>Show in Explore</Button>);
@@ -463,7 +464,7 @@ function WorldSection({ title, subtitle, count, children }) {
     <Paper withBorder radius="md" className="world-section">
       <Group justify="space-between" p="xs" className="world-section-header" wrap="nowrap">
         <Box miw={0}><Text component="h2" size="sm" fw={600}>{title}</Text><Text size="xs" c="dimmed">{subtitle}</Text></Box>
-        {Number.isFinite(Number(count)) ? <Badge size="xs" variant="light" color="gray">{count}</Badge> : null}
+        {Number.isFinite(count) ? <Text component="span" size="sm" className="world-section-count">{count}</Text> : null}
       </Group>
       <ScrollArea.Autosize mah={460}>{children}</ScrollArea.Autosize>
     </Paper>
@@ -509,7 +510,7 @@ function ClusterGrid({ clusters, page = null, onOpenCluster, onOpenCollection = 
     emptyTitle: "No evidence-connected clusters",
     emptyDetail: "No group of people is connected by enough evidence in this scope.",
   });
-  return <SimpleGrid cols={compact ? 1 : { base: 1, md: 2 }} spacing={0}>{clusters.map((cluster) => (
+  return <SimpleGrid cols={compact ? 1 : { base: 1, md: 2 }} spacing="sm" className="world-cluster-grid">{clusters.map((cluster) => (
     <button key={cluster.cluster_id} type="button" className="world-row world-cluster-row" data-selected={selected?.type === "cluster" && selected.value.cluster_id === cluster.cluster_id} onClick={() => onOpenCluster(cluster)}>
       <span className="world-row-main">
         <Group gap="xs" justify="space-between" wrap="nowrap"><Text component="span" size="sm" fw={600}>Cluster {cluster.ranking?.rank_position || ""}</Text><Text size="xs" c="dimmed">{cluster.member_count} people · {cluster.evidence_basis?.relationship_count ?? "—"} relationships</Text></Group>
@@ -517,7 +518,7 @@ function ClusterGrid({ clusters, page = null, onOpenCluster, onOpenCollection = 
           <Avatar.Group spacing={8}>{cluster.member_preview.slice(0, 6).map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={28} />)}</Avatar.Group>
           <Text component="span" size="10px" c="dimmed">{cluster.member_count > Math.min(6, cluster.member_preview.length) && `+${cluster.member_count - Math.min(6, cluster.member_preview.length)} more`}</Text>
         </Group>}
-        <Text component="span" size="10px">{cluster.evidence_basis?.evidence_count ?? "—"} evidence · {cluster.evidence_basis?.relationship_count ?? "—"} relationships · {cluster.activity_summary?.member_event_contributions ?? "—"} event contributions</Text>
+        <Text component="span" size="xs" c="dimmed">{cluster.evidence_basis?.evidence_count ?? "—"} evidence · {cluster.activity_summary?.member_event_contributions ?? "—"} event contributions</Text>
       </span>
     </button>
   ))}</SimpleGrid>;
@@ -571,9 +572,10 @@ function relationshipBreakdown(relationship) {
   return Object.entries(relationship.evidence_type_counts || {}).map(([type, count]) => `${evidenceLabel(type)} · ${count}`).join("  /  ");
 }
 
-function RelationshipSummary({ relationship, people, minimum = 1 }) {
+function RelationshipSummary({ relationship, people, minimum = 1, onOpenEvent }) {
   const strength = relationship.selected_evidence_strength ?? relationship.evidence_count;
   const below = !relationship.qualifies_for_cluster;
+  const events = relationship.evidence_type_counts?.CO_OBSERVED ? relationship.encounter_recurrence : null;
   return <Stack gap="sm" mb="sm" className="world-relationship-summary">
     <Group gap="sm" wrap="nowrap">
       <Avatar.Group spacing={9}>{relationshipPeople(relationship, people).map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={38} />)}</Avatar.Group>
@@ -590,6 +592,7 @@ function RelationshipSummary({ relationship, people, minimum = 1 }) {
         <Text size="xs" c="dimmed">The number of records does not measure confidence, risk or affiliation.</Text>
       </Stack>
     </details>
+    <WorldSourceEvents events={events?.supporting_encounters} total={events?.count} onOpenEvent={onOpenEvent} />
   </Stack>;
 }
 
