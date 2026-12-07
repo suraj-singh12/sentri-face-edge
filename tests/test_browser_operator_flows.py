@@ -2597,6 +2597,13 @@ def test_short_compact_explore_keeps_camera_controls_clickable(app, width, heigh
     _tab(page, "World")
     canvas = page.locator("svg[aria-label='World relationship canvas']")
     expect(canvas.locator(".explore-node")).to_have_count(2)
+    # The graph can render before ResizeObserver fits the compact canvas.
+    page.wait_for_function("""() => {
+        const canvas = document.querySelector('svg[aria-label="World relationship canvas"]');
+        if (!canvas?.clientHeight) return false;
+        const { width, height } = canvas.viewBox.baseVal;
+        return Math.abs(width / height - canvas.clientWidth / canvas.clientHeight) < 0.04;
+    }""")
     initial = canvas.get_attribute("viewBox")
     assert initial
     zoom = page.get_by_role("button", name="Zoom in", exact=True)
