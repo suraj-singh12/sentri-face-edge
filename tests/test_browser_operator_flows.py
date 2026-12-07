@@ -2583,6 +2583,32 @@ def test_world_explore_paging_keeps_keyboard_focus(app):
             expect(expected).to_be_focused()
 
 
+@pytest.mark.parametrize(("width", "height"), [(500, 352), (390, 320)])
+def test_short_compact_explore_keeps_camera_controls_clickable(app, width, height):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    people = [store.create_person(name) for name in ("First", "Second")]
+    observe(store, "first-meeting", people)
+    observe(store, "second-meeting", people)
+    page = app.page()
+    _sign_up(page)
+    page.set_viewport_size({"width": width, "height": height})
+    _tab(page, "World")
+    canvas = page.locator("svg[aria-label='World relationship canvas']")
+    expect(canvas.locator(".explore-node")).to_have_count(2)
+    initial = canvas.get_attribute("viewBox")
+    assert initial
+    zoom = page.get_by_role("button", name="Zoom in", exact=True)
+    expect(zoom).to_be_in_viewport(ratio=1)
+    zoom.click()
+    expect(canvas).not_to_have_attribute("viewBox", initial)
+    fit = page.get_by_role("button", name="Fit to view", exact=True)
+    expect(fit).to_be_in_viewport(ratio=1)
+    fit.click()
+    expect(canvas).to_have_attribute("viewBox", initial)
+
+
 def test_world_criteria_remain_available_after_cancelled_discovery(app):
     from tests.test_world_intelligence import observe
 

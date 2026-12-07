@@ -171,6 +171,16 @@ def world(capture, reference, app, root, prototype):
     for page in (reference, app):
         page.set_viewport_size({"width": 390, "height": 844})
     capture.record("Compact Connections at 390 by 844", screenshot="paired-world-compact")
+    for page in (reference, app):
+        page.set_viewport_size({"width": 500, "height": 352})
+    button(reference, "Explore").click()
+    app.locator("label.mantine-SegmentedControl-label", has_text="Explore").click()
+    zoom = button(app, "Zoom in")
+    expect(zoom).to_be_in_viewport(ratio=1)
+    zoom.click()
+    capture.record("Explore camera controls at 500 by 352", chapter=True, screenshot="paired-explore-short")
+    button(app, "Fit to view").click()
+    capture.record("Fit restores the graph camera after zoom")
 
 
 def people(capture, reference, app, root, prototype):
