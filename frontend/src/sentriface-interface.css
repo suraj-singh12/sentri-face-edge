@@ -4483,6 +4483,8 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
   .explore-discovery-list, .explore-toolbar { flex: 1; min-width: 0; margin: 0; padding: 10px 12px; overflow: auto; }
   .explore-toolbar { align-content: start; border-top: 0; border-left: 1px solid var(--sf-line); }
   .explore-inspector { position: absolute; inset: auto 0 0 auto; z-index: 2; width: min(320px, calc(100% - 24px)); max-height: min(60%, max(104px, calc(100% - 306px))); }
+  .explore-inspector { overflow: auto; }
+  .explore-inspector-body { flex: none; overflow: visible; }
 }
 @media (max-width: 650px) {
   .shell-toolbar:has(.world-mode-control) { padding-inline: 7px; gap: 2px; }
