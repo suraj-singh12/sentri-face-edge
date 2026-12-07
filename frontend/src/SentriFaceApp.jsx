@@ -223,6 +223,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
       isCurrent: () => generation === navigationGeneration.current,
     });
     if (!opened || generation !== navigationGeneration.current) return;
+    actions.closePersonGraph();
     if (selectedView !== "people" || remember) retainOrigin(opened.person.person_id, selectedView === "world" ? verifyWorld : null);
     selectView("people");
   });
