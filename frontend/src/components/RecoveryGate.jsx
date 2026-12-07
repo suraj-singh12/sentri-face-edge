@@ -13,13 +13,13 @@ import {
   SimpleGrid,
   Stack,
   Text,
-  TextInput,
   ThemeIcon,
   Title,
 } from "@mantine/core";
 import { IconAlertTriangle, IconCopy, IconLifebuoy } from "@tabler/icons-react";
 
 import { useApiClient } from "../hooks/useApiClient.js";
+import { SafetyCopyFolderInput } from "./SafetyCopyFolderInput.jsx";
 
 export function RecoveryGate({ user, logout, children }) {
   const { apiGet, apiPost } = useApiClient();
@@ -32,7 +32,6 @@ export function RecoveryGate({ user, logout, children }) {
   const [sharesDataDrive, setSharesDataDrive] = useState(false);
   const [configuredReadiness, setConfiguredReadiness] = useState(null);
   const [destinations, setDestinations] = useState([]);
-  const [manualOpen, setManualOpen] = useState(false);
   const canConfigure = (user?.capabilities || []).includes("recovery");
 
   useEffect(() => {
@@ -57,9 +56,9 @@ export function RecoveryGate({ user, logout, children }) {
   if (!status && !error) {
     return <Center mih="100vh"><Loader /></Center>;
   }
-  if (error) {
+  if (error && !status) {
     return (
-      <Center mih="100vh" p="md">
+      <Center mih="100vh" p="md" className="application-gate">
         <Alert color="red" title="Could not check your backup">{error}</Alert>
       </Center>
     );
@@ -102,8 +101,8 @@ export function RecoveryGate({ user, logout, children }) {
   };
 
   return (
-    <Center mih="100vh" p="md">
-      <Card withBorder radius="lg" p="xl" maw={720} w="100%">
+    <Center mih="100vh" p="md" className="application-gate">
+      <Card withBorder radius="lg" p="xl" maw={620} w="100%" className="application-gate-card">
         <Stack gap="lg">
           <Group gap="md" align="flex-start">
             <ThemeIcon size={48} radius="xl" color="teal" variant="light">
@@ -176,17 +175,7 @@ export function RecoveryGate({ user, logout, children }) {
                   Connect a USB or external drive, then refresh this page. You can also enter a folder location manually.
                 </Alert>
               )}
-              {manualOpen || !destinations.length ? (
-                <TextInput
-                  label="Folder location"
-                  description="Use a folder on a separate or removable drive—not on this computer's main drive."
-                  placeholder={backupFolderPlaceholder()}
-                  value={destination}
-                  onChange={(event) => setDestination(event.currentTarget.value)}
-                />
-              ) : (
-                <Button variant="subtle" color="gray" onClick={() => setManualOpen(true)}>Enter a different folder</Button>
-              )}
+              <SafetyCopyFolderInput value={destination} onChange={setDestination} disabled={working} active={canConfigure} />
               <Button onClick={configure} loading={working} disabled={!destination.trim()}>
                 Create safety copy
               </Button>

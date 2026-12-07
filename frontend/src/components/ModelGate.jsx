@@ -190,7 +190,7 @@ export function ModelGate({ user, logout, children }) {
     && (selected.usage_basis !== "permissive-license" || form.licenseName);
 
   return (
-    <Box mih="100vh" bg="var(--mantine-color-body)" p={{ base: "md", md: "xl" }}>
+    <Box className="application-gate model-setup-gate" mih="100vh" p={{ base: "md", md: "xl" }}>
       <ConfirmDialog
         opened={Boolean(preparation)}
         tone="safe"
@@ -205,7 +205,7 @@ export function ModelGate({ user, logout, children }) {
         onClose={() => setPreparation(null)}
         onConfirm={activate}
       />
-      <Stack maw={920} mx="auto" gap="lg">
+      <Stack maw={920} mx="auto" gap="lg" className="application-gate-card">
         <Group justify="space-between" align="flex-start">
           <Group gap="sm" wrap="nowrap" align="flex-start">
             <img src="/sentriface-icon-64.png" alt="" className="auth-brand-icon" aria-hidden="true" />

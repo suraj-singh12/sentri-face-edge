@@ -4649,3 +4649,52 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
   .world-connections .world-summary-item:nth-child(4) { border-left: 0; }
   .world-connections .world-summary-item:nth-child(n+4) { border-top: 1px solid var(--sf-line); }
 }
+
+/* Issue #6 M7 — frozen r4 section navigation and personal Settings. */
+.shell-main[data-settings-active] { padding: 0; }
+.settings-workspace { border: 0; border-radius: 0; height: calc(100dvh - var(--sf-toolbar)); }
+.settings-workspace .debug-shell { grid-template-columns: 220px minmax(0, 1fr); gap: 0; }
+.settings-workspace .debug-sidebar { padding: 12px 8px; background: var(--sf-surface); }
+.settings-workspace .debug-side-card { padding: 0 !important; background: transparent; box-shadow: none; }
+.settings-workspace .debug-nav-button { height: 34px; padding: 6px 8px; font-size: 13px; font-weight: 400; }
+.settings-workspace .debug-nav-button[aria-current="page"] { background: color-mix(in srgb, var(--sf-text) 10%, transparent); color: var(--sf-text); font-weight: 600; }
+.settings-workspace .debug-main { padding: 0; min-height: 0; }
+.settings-page { max-width: 900px; margin-inline: auto; padding: 20px 24px 40px; }
+.settings-page > .mantine-Stack-root > .mantine-Title-root,
+.settings-page .debug-main-header .mantine-Title-root,
+.settings-page > .mantine-Stack-root > .mantine-Group-root > div > .mantine-Title-root,
+.settings-page .license-panel > .mantine-Card-root > .mantine-Group-root .mantine-Title-root { font-size: 22px; line-height: 28px; font-weight: 650; }
+.personal-settings { gap: 24px; }
+.personal-settings .settings-row { padding: 14px 16px; }
+.settings-session { padding: 0; }
+.settings-session .settings-row + .settings-row { border-top: 1px solid var(--sf-line); }
+.settings-privacy { background: color-mix(in srgb, var(--sf-positive) 12%, var(--sf-surface)); color: var(--sf-text); }
+.settings-privacy .mantine-Alert-message { color: inherit; }
+.settings-privacy .mantine-Alert-icon { color: var(--sf-positive); }
+.settings-profile-rows { padding: 0; }
+.settings-profile-line { gap: 16px; padding: 10px 14px; }
+.settings-profile-line > :first-child { width: 200px; flex-shrink: 0; }
+.settings-profile-line + .settings-profile-line { border-top: 1px solid var(--sf-line); }
+.settings-about { display: grid; gap: 24px; }
+.settings-accounts-table { font-size: 13px; }
+.settings-accounts-table thead { color: var(--sf-muted); }
+.application-gate { background: var(--sf-bg); }
+.application-gate-card { background: var(--sf-surface); border: 1px solid var(--sf-line); border-radius: 14px; padding: 28px 30px; box-shadow: var(--mantine-shadow-md); }
+.application-gate-card h2 { font-size: 22px; line-height: 28px; font-weight: 650; }
+.application-gate-card .auth-brand-icon { width: 44px; height: 44px; }
+.model-setup-gate .application-gate-card { margin-top: 16px; }
+@container (max-width: 760px) {
+  .settings-workspace .debug-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-workspace .debug-sidebar { padding: 8px 12px; overflow: visible; border-right: 0; border-bottom: 1px solid var(--sf-line); }
+  .settings-workspace .settings-navigation { flex-direction: row; overflow-x: auto; }
+  .settings-workspace .debug-nav-button { flex-shrink: 0; }
+  .settings-workspace .debug-summary-card { display: none; }
+  .settings-page { padding: 20px 16px 32px; }
+}
+@media (max-width: 540px) {
+  .settings-workspace .debug-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-profile-line { flex-direction: column; gap: 4px; }
+  .settings-profile-line > :first-child { width: auto; }
+  .application-gate-card { padding: 22px 20px; }
+  .settings-page .debug-main-header { flex-wrap: wrap; }
+}

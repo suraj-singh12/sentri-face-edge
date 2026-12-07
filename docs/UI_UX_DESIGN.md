@@ -5,6 +5,12 @@
 **Durable work:** [#6 UI/UX refinement](https://github.com/suraj-singh12/sentri-face-edge/issues/6) records the approved r4 design and milestone authorization for work leading to [#5 release acceptance](https://github.com/suraj-singh12/sentri-face-edge/issues/5). [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0.
 **Complementary authority:** [FEATURES_BY_TAB.md](FEATURES_BY_TAB.md) owns implemented user features and permission boundaries; [DOMAIN_MODEL.md](DOMAIN_MODEL.md) owns identity/evidence semantics; [AGENTS.md](../AGENTS.md) owns contributor rules. This document is the **one canonical home for design process, accepted UI decisions, design coverage, and UI review evidence**, not a second issue tracker or source of domain truth.
 
+## Settings and application gates (#6 M7)
+
+Settings opens to General for signed-in roles. Section navigation exposes the operations allowed by each account's capabilities and wraps into a horizontal rail in narrow layouts. General groups theme, session and privacy. Backups & restore links to Safety Copy in System details where that section is available. Technical users retain diagnostic report and support package export in About & support.
+
+The Safety Copy editor uses the native desktop folder dialog or an editable path. Browse and Save require `recovery`. Cancel keeps the entered location, and Save uses the existing destination validation and one-time recovery code. The first-run Safety Copy gate uses the same folder input. Owner setup, sign-in, required password change, recovery and model setup share the gate surface and theme tokens. The approved [r4 design](https://github.com/suraj-singh12/sentri-face-edge/tree/8bd4c8bcff903d5f40540825d64faa7582e4356a/audit-results/issue-6/2026-11-30-design-final-amendments-r4) and Issue #6 record the milestone decisions and installed Windows qualification for M8.
+
 ## World investigation (#6 M6)
 
 Explore opens with Clusters. Its canvas shows the first ranked eligible cluster, with independently bounded member and relationship pages. Discovery selection and the Inspector begin empty. The rail distinguishes the applied evidence criteria from pending edits. The graph's weaker-link switch affects visibility. The Inspector shows authoritative counts, historical states and the evidence behind the selected item.

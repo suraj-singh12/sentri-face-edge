@@ -3,16 +3,13 @@ import { Alert, Box, Button, Card, Group, SimpleGrid, Stack, Text, ThemeIcon, Ti
 import {
   IconCheck,
   IconClipboard,
-  IconCpu,
-  IconDatabase,
   IconDownload,
   IconMail,
   IconFileDescription,
-  IconLock,
   IconPhotoOff,
 } from "@tabler/icons-react";
 
-export function AboutSupportPanel({ profile, events = [], onExportSupportPackage }) {
+export function AboutSupportPanel({ profile, events = [], onExportSupportPackage, canSupport = false }) {
   const [copied, setCopied] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -23,15 +20,6 @@ export function AboutSupportPanel({ profile, events = [], onExportSupportPackage
   }
 
   const application = profile.application || {};
-  const hardware = profile.hardware || {};
-  const modelNames = [fileName(profile.models?.detector), fileName(profile.models?.recognizer)].filter(Boolean);
-  const storage = profile.storage_security || {};
-  const protectedCount = [
-    storage.database_encrypted,
-    storage.managed_files_encrypted,
-    storage.managed_backups_encrypted,
-    storage.persistent_logs_encrypted,
-  ].filter(Boolean).length;
 
   const copyReport = async () => {
     await copyText(JSON.stringify(report, null, 2));
@@ -57,7 +45,8 @@ export function AboutSupportPanel({ profile, events = [], onExportSupportPackage
 
   return (
     <Stack gap="md" className="about-support-panel">
-      <Box className="about-support-grid">
+      <Title order={2}>About & support</Title>
+      <Box className="settings-about">
         <Card withBorder radius="md" className="about-card about-card--identity">
           <Group align="flex-start" wrap="nowrap" className="about-brand">
             <img src="/sentriface-icon-64.png" alt="SentriFace Edge" className="about-logo" />
@@ -71,14 +60,6 @@ export function AboutSupportPanel({ profile, events = [], onExportSupportPackage
 
           <Stack gap={0} mt="md" className="about-detail-list">
             <DetailRow icon={IconFileDescription} label="Version" value={application.version || "Unavailable"} />
-            <DetailRow icon={IconCpu} label="Runtime" value={`${String(profile.runtime || "unknown").toUpperCase()} · ${hardware.operating_system || "Unknown OS"} ${hardware.architecture || ""}`.trim()} />
-            <DetailRow icon={IconDatabase} label="Database schema" value={application.database_schema_version ?? "Unavailable"} />
-            <DetailRow icon={IconCpu} label="Models in use" value={modelNames.length ? modelNames.join(" · ") : "Not configured"} />
-            <DetailRow
-              icon={IconLock}
-              label="Local data protection"
-              value={protectedCount === 4 ? "All managed storage protected" : `${protectedCount} of 4 protections active`}
-            />
           </Stack>
 
           <Card withBorder radius="md" mt="md" className="developer-contact-card">
@@ -115,8 +96,8 @@ export function AboutSupportPanel({ profile, events = [], onExportSupportPackage
           </Card>
         </Card>
 
-        <Card withBorder radius="md" className="about-card about-card--support">
-          <Title order={3} size="h4">Support & troubleshooting</Title>
+        {canSupport ? <Card withBorder radius="md" className="about-card about-card--support">
+          <Title order={3} size="h4">Support</Title>
           <Text size="sm" c="dimmed" mt={4}>
             This computer may be offline. Copy the report or export a package, then share it from an internet-connected device.
           </Text>
@@ -141,20 +122,10 @@ export function AboutSupportPanel({ profile, events = [], onExportSupportPackage
             </Button>
           </SimpleGrid>
 
-          <Text size="sm" fw={700} mt="lg" mb="xs">Included</Text>
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={6} className="support-contents-grid">
-            <IncludedItem label="Application and schema versions" />
-            <IncludedItem label="System and runtime summary" />
-            <IncludedItem label="Processing configuration" />
-            <IncludedItem label="Model filenames and declared usage" />
-            <IncludedItem label="Protection and recovery readiness" />
-            <IncludedItem label="Event types and timestamps" />
-          </SimpleGrid>
-
           <Alert color="blue" icon={<IconPhotoOff size={18} />} mt="md">
             Face images, source images, embeddings, names, database contents, secrets, local paths, and event details are excluded.
           </Alert>
-        </Card>
+        </Card> : null}
       </Box>
     </Stack>
   );
@@ -170,15 +141,6 @@ function DetailRow({ icon: Icon, label, value }) {
         <Text size="sm" c="dimmed">{label}</Text>
       </Group>
       <Text size="sm" fw={600} ta="right">{String(value)}</Text>
-    </Group>
-  );
-}
-
-function IncludedItem({ label }) {
-  return (
-    <Group gap="sm" wrap="nowrap" align="flex-start" className="support-included-item">
-      <ThemeIcon size={18} radius="xl" color="teal" variant="filled"><IconCheck size={11} /></ThemeIcon>
-      <Text size="sm" c="dimmed">{label}</Text>
     </Group>
   );
 }

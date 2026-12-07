@@ -174,8 +174,8 @@ export function AuthGate({ children }) {
 
   if (reloadRequired) {
     return (
-      <Center mih="100vh" p="md">
-        <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={460}>
+      <Center mih="100vh" p="md" className="application-gate">
+        <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={480} className="application-gate-card">
           <Stack>
             <Title order={2}>SentriFace was restarted</Title>
             <Text>This window is from before the restart. Reload it to sign in again. Changes that were not saved before the restart are not kept.</Text>
@@ -189,15 +189,15 @@ export function AuthGate({ children }) {
   if (!status?.authenticated) {
     const setup = Boolean(status?.setup_required);
     return (
-      <Center mih="100vh" p="md">
-        <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={460}>
+      <Center mih="100vh" p="md" className="application-gate">
+        <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={480} className="application-gate-card">
           <form onSubmit={submit} noValidate>
             <Stack>
               <Group gap="sm" wrap="nowrap">
                 <img src="/sentriface-icon-64.png" alt="" className="auth-brand-icon" aria-hidden="true" />
                 <Box>
-                  <Title order={2}>SentriFace Edge</Title>
-                  <Text c="dimmed">{setup ? "Create the owner account for this computer" : "Sign in to continue"}</Text>
+                  <Title order={2}>{setup ? "Create the owner account for this computer" : "Sign in to SentriFace Edge"}</Title>
+                  <Text c="dimmed">{setup ? "The first account is the Administrator. It sets up face recognition and the safety copy." : "Works offline on this computer."}</Text>
                 </Box>
               </Group>
               {setup ? (
@@ -223,8 +223,8 @@ export function AuthGate({ children }) {
   if (windowState === "in_use" || windowState === "replaced") {
     const replaced = windowState === "replaced";
     return (
-      <Center mih="100vh" p="md">
-        <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={460}>
+      <Center mih="100vh" p="md" className="application-gate">
+        <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={480} className="application-gate-card">
           <Stack>
             <Title order={2}>{replaced ? "SentriFace is now being used in another window" : "SentriFace is open in another window"}</Title>
             {replaced ? (
@@ -246,8 +246,8 @@ export function AuthGate({ children }) {
       ? `${status.user.display_name} (${status.user.username})`
       : status.user.username;
     return (
-      <Center mih="100vh" p="md">
-        <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={460}>
+      <Center mih="100vh" p="md" className="application-gate">
+        <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={480} className="application-gate-card">
           <form onSubmit={saveRequiredPassword} noValidate>
             <Stack>
               <Group gap="sm" wrap="nowrap">

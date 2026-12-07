@@ -297,6 +297,13 @@ class AuthService:
                 return "active"
             return "replaced" if window_id in session.replaced_windows else "in_use"
 
+    def owns_window(self, token: str | None, window_id: str | None) -> bool:
+        """Inspect ownership without claiming a released or superseded window."""
+        window_id = _window_id(window_id)
+        with self._lock:
+            session = self._sessions.get(_digest(token)) if token else None
+            return bool(window_id and session is not None and session.window_id == window_id)
+
     def release_window(self, token: str | None, window_id: str | None) -> None:
         window_id = _window_id(window_id)
         if not token or not window_id:
