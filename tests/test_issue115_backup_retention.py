@@ -626,3 +626,47 @@ def test_retry_of_old_capture_does_not_postpone_next_current_copy(tmp_path, vaul
     refreshed = recovery.automatic_backup_if_due()
     assert refreshed.people_count == retried.people_count + 1
     assert recovery.automatic_backup_if_due() is None
+
+
+def test_oversize_pending_capture_does_not_block_smaller_current_copy(tmp_path, vault, monkeypatch):
+    store, service, _, _ = source_at(tmp_path / "source", 1)
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    destination = tmp_path / "drive"
+    recovery.configure(destination)
+    recovery.confirm_recovery_code(saved=True)
+    clock = [2_000_000_000]
+    monkeypatch.setattr("sentriface.recovery.time.time", lambda: clock[0])
+    old = recovery.automatic_backup_if_due()
+    clock[0] += 86_400
+    with closing(connect_database(store.db_path, store.database_key)) as conn:
+        conn.execute("CREATE TABLE synthetic_payload AS SELECT randomblob(2097152) AS body")
+        conn.commit()
+    with monkeypatch.context() as patch:
+        def fail(*_args, **_kwargs):
+            raise OSError("Synthetic interruption")
+
+        patch.setattr(service, "export_encrypted_backup", fail)
+        with pytest.raises(OSError):
+            recovery.automatic_backup_if_due()
+    pending = next(record for record in service.list_backups() if record.backup_id != old.backup_id)
+    assert pending.size_bytes > old.size_bytes
+    real_usage = shutil.disk_usage
+    free = old.size_bytes + 64 * 1024 * 1024 + 128 * 1024
+    monkeypatch.setattr("sentriface.recovery.shutil.disk_usage", lambda path: SimpleNamespace(free=free)
+                        if Path(path) == destination else real_usage(path))
+    recovery.retry_after = 0
+    with pytest.raises(BackupError, match="Not enough free space"):
+        recovery.automatic_backup_if_due()
+    assert recovery.last_attempt == "storage-pressure"
+    assert {record.backup_id for record in service.list_backups()} == {old.backup_id, pending.backup_id}
+    assert len(list(destination.glob("*.sfbackup.enc"))) == 1
+
+    with closing(connect_database(store.db_path, store.database_key)) as conn:
+        conn.execute("DROP TABLE synthetic_payload")
+        conn.commit()
+        conn.execute("VACUUM")
+    recovery.retry_after = 0
+    refreshed = recovery.automatic_backup_if_due()
+    assert refreshed.backup_id != pending.backup_id
+    assert recovery.status()["last_external_backup_path"].endswith(".sfbackup.enc")
+    assert (service.backup_dir / pending.backup_id).is_dir()

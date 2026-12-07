@@ -215,3 +215,8 @@ an old capture cannot postpone the next fresh snapshot by another full
 interval. The early destination check rejects a drive below its minimum
 headroom. The later check uses the deduplicated snapshot rather than a
 live-path size estimate.
+
+If a pending capture no longer fits the destination, the worker may stage
+and measure a fresh capture. It publishes the new managed copy only if its
+deduplicated size fits with the required reserve. An unsuccessful attempt
+preserves the prior managed capture and external recovery anchor.

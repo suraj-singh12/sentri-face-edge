@@ -453,11 +453,16 @@ class RecoveryService:
         backup = next(
             (record for record in self.backups.list_backups() if record.backup_id == snapshot["name"]), None,
         ) if snapshot else None
-        if backup is None or not self.backups._proof_matches(snapshot):
-            if shutil.disk_usage(destination).free < 64 * 1024 * 1024:
+        space_margin = 64 * 1024 * 1024
+        destination_free = shutil.disk_usage(destination).free
+        if (backup is None or not self.backups._proof_matches(snapshot)
+                or destination_free < backup.size_bytes + space_margin):
+            if destination_free <= space_margin:
                 raise RecoveryError("Not enough free space on the Safety Copy destination")
 
             def register_capture(record, staging):
+                if shutil.disk_usage(destination).free < record.size_bytes + space_margin:
+                    raise RecoveryError("Not enough free space on the Safety Copy destination")
                 pending.publish(
                     record.backup_id, self.backups._artifact_digest(staging), identity(staging, directory=True),
                     present=lambda _name: False,
@@ -469,7 +474,7 @@ class RecoveryService:
             )
             snapshot = pending.read()[-1]
         release_capture()
-        if shutil.disk_usage(destination).free < backup.size_bytes + 64 * 1024 * 1024:
+        if shutil.disk_usage(destination).free < backup.size_bytes + space_margin:
             raise RecoveryError("Not enough free space on the Safety Copy destination")
         if identity(destination, directory=True) != destination_id:
             raise RecoveryError("The Safety Copy destination changed")
