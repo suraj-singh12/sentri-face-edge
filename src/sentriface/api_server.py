@@ -84,7 +84,6 @@ from sentriface.licensing import LicenseAuthority
 from sentriface.licensing.authority import packaged_windows_license_enforced
 from sentriface.paths import default_data_dir, default_log_dir
 from sentriface.recovery import RecoveryError, RecoveryService, available_recovery_destinations, recover_master_key
-from sentriface.folder_picker import FolderPickerUnavailable, select_safety_copy_folder
 from sentriface.secure_storage import INTEGRITY_ERRORS, StorageSecurityError, database_is_encrypted, load_or_create_master_key, protect_existing_managed_data, store_master_key, validate_recovered_master_key
 from sentriface.secure_storage import load_linux_source_master_key
 from sentriface.secure_files import read_protected_bytes, write_protected_bytes
@@ -346,7 +345,7 @@ def _required_capability(method: str, path: str) -> str | None:
         return "backup_delete" if path.startswith("/api/backups/") else "add"
     if path in {"/api/backups/restore", "/api/backups/import"}:
         return "database_restore"
-    if path in {"/api/recovery/configure", "/api/recovery/acknowledge", "/api/recovery/select-folder"}:
+    if path in {"/api/recovery/configure", "/api/recovery/acknowledge"}:
         return "recovery"
     if path.startswith("/api/backups/") and path.endswith("/encrypted-download"):
         return "backups"
@@ -508,7 +507,6 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         self.queue_cancellation_created: dict[str, float] = {}
         self.active_queue_jobs: set[str] = set()
         self.operation_gate = OperationGate()
-        self.folder_picker_lock = threading.Lock()
         self.shutting_down = threading.Event()
         self._closed = False
         self.instance_lock = instance_lock
@@ -1115,18 +1113,15 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             "roles": list(self.auth_user.roles),
         }
 
-    def _reject_user_authorization(self, method: str, path: str, *, require_existing_window: bool = False) -> bool:
+    def _reject_user_authorization(self, method: str, path: str) -> bool:
         required = _required_capability(method, path)
         token, window_id = self._auth_token(), self._window_id()
-        user = self.server.auth.authenticate(token, window_id, touch=not require_existing_window and path not in PASSIVE_AUTH_ENDPOINTS)
+        user = self.server.auth.authenticate(token, window_id, touch=path not in PASSIVE_AUTH_ENDPOINTS)
         self.auth_user = user
         # Requests without a window ID (images, scripts) are not tied to a window.
         # A reloaded tab names the window it replaces, so it is not blocked by its own unload.
         reloaded_from = self.headers.get("X-SentriFace-Reloaded-From") if path == "/api/auth/status" else None
-        if require_existing_window:
-            self.window_state = "active" if user is not None and self.server.auth.owns_window(token, window_id) else "replaced"
-        else:
-            self.window_state = self.server.auth.use_window(token, window_id, reloaded_from=reloaded_from) if user is not None else "none"
+        self.window_state = self.server.auth.use_window(token, window_id, reloaded_from=reloaded_from) if user is not None else "none"
         if required is None:
             return False
         if self.server.auth.setup_required():
@@ -1254,7 +1249,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             return
         if self._reject_model_readiness(parsed.path):
             return
-        if parsed.path in {"/api/queue-cancel", "/api/recovery/select-folder"}:
+        if parsed.path == "/api/queue-cancel":
             self._do_POST()
             return
         exclusive_backup_paths = {
@@ -2405,26 +2400,6 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 )
                 self._json({"logged": True})
                 return
-            if parsed.path == "/api/recovery/select-folder":
-                # No operation gate or database transaction spans the native interaction.
-                if not self._window_id() or self.window_state != "active":
-                    self._json({"error": "Open Browse from the active application window.", "code": "window_required"}, status=HTTPStatus.FORBIDDEN)
-                    return
-                if not self.server.folder_picker_lock.acquire(blocking=False):
-                    self._json({"error": "A folder dialog is already open. Complete or cancel it first.", "code": "folder_picker_busy"}, status=HTTPStatus.CONFLICT)
-                    return
-                try:
-                    try:
-                        destination = select_safety_copy_folder()
-                    finally:
-                        self.server.folder_picker_lock.release()
-                except FolderPickerUnavailable as exc:
-                    self._json({"error": str(exc), "code": "folder_picker_unavailable"}, status=HTTPStatus.SERVICE_UNAVAILABLE)
-                    return
-                if self._reject_user_authorization("POST", parsed.path, require_existing_window=True):
-                    return
-                self._json({"destination": destination, "cancelled": destination is None})
-                return
             if parsed.path == "/api/recovery/configure":
                 result = self.server.recovery.configure(Path(_required(payload, "destination")))
                 try:
@@ -3302,8 +3277,15 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             },
         }
         if not self.auth_user or not self.auth_user.has("technical"):
-            for sensitive in ("data_dir", "db_path", "models", "storage_security", "recovery"):
-                profile.pop(sensitive, None)
+            # Personal About and the shell status only need public product and readiness data.
+            return {
+                "application": profile["application"],
+                "runtime": profile["runtime"],
+                "hardware_tier": profile["hardware_tier"],
+                "recovery_readiness": profile["recovery_readiness"],
+                "index": {"degraded_reason": bool(profile["index"].get("degraded_reason"))},
+                "model_usage": {"research_only": profile["model_usage"]["research_only"]},
+            }
         return profile
 
     def _read_json(self) -> dict[str, Any]:

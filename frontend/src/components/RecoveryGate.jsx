@@ -13,13 +13,13 @@ import {
   SimpleGrid,
   Stack,
   Text,
+  TextInput,
   ThemeIcon,
   Title,
 } from "@mantine/core";
 import { IconAlertTriangle, IconCopy, IconLifebuoy } from "@tabler/icons-react";
 
 import { useApiClient } from "../hooks/useApiClient.js";
-import { SafetyCopyFolderInput } from "./SafetyCopyFolderInput.jsx";
 
 export function RecoveryGate({ user, logout, children }) {
   const { apiGet, apiPost } = useApiClient();
@@ -175,7 +175,14 @@ export function RecoveryGate({ user, logout, children }) {
                   Connect a USB or external drive, then refresh this page. You can also enter a folder location manually.
                 </Alert>
               )}
-              <SafetyCopyFolderInput value={destination} onChange={setDestination} disabled={working} active={canConfigure} />
+              <TextInput
+                label="Folder location"
+                description="Use a folder on a separate or removable drive."
+                placeholder={backupFolderPlaceholder()}
+                value={destination}
+                onChange={(event) => setDestination(event.currentTarget.value)}
+                disabled={working}
+              />
               <Button onClick={configure} loading={working} disabled={!destination.trim()}>
                 Create safety copy
               </Button>

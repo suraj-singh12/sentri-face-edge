@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Alert, Badge, Box, Button, Card, Group, Modal, Stack, Text, Title } from "@mantine/core";
-import { SameDriveWarning } from "../components/RecoveryGate.jsx";
-import { SafetyCopyFolderInput } from "../components/SafetyCopyFolderInput.jsx";
+import { Alert, Badge, Box, Button, Card, Group, Modal, Stack, Text, TextInput, Title } from "@mantine/core";
+import { SameDriveWarning, backupFolderPlaceholder } from "../components/RecoveryGate.jsx";
 
 export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, canConfigureRecovery = false }) {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
@@ -56,7 +55,14 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
       <Modal opened={recoveryOpen} onClose={() => { if (!savingRecovery) setRecoveryOpen(false); }} title="Change safety-copy folder" centered closeOnClickOutside={!savingRecovery} closeOnEscape={!savingRecovery} withCloseButton={!savingRecovery}>
         <Stack>
           <Alert color="blue">Choose a folder on a separate or removable drive. SentriFace will save encrypted automatic backups there.</Alert>
-          <SafetyCopyFolderInput value={destination} onChange={setDestination} disabled={savingRecovery} active={recoveryOpen && canConfigureRecovery} />
+          <TextInput
+            label="Folder location"
+            value={destination}
+            onChange={(event) => setDestination(event.currentTarget.value)}
+            disabled={savingRecovery}
+            placeholder={backupFolderPlaceholder()}
+            data-autofocus
+          />
           <Group justify="flex-end"><Button variant="default" disabled={savingRecovery} onClick={() => setRecoveryOpen(false)}>Cancel</Button><Button loading={savingRecovery} disabled={!destination.trim() || !canConfigureRecovery} onClick={configureRecovery}>Save safety copy</Button></Group>
         </Stack>
       </Modal>
