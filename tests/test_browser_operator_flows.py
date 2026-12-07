@@ -1100,7 +1100,6 @@ def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
     _enroll_from_photo(page, app.tmp, "Kept Alpha", "Before backup", 41)
     _settings(page, "Backups & restore")
     page.get_by_role("button", name="Create Backup").first.click()
-    page.get_by_role("dialog", name="Create a backup?").get_by_role("button", name="Create backup").click()
     rows = page.get_by_role("button", name=re.compile("^Restore from Backup"))
     expect(rows.first).to_be_enabled()
     backups_before = len(_backups(page))

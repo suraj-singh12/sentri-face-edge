@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { profileImageRecords, selectedPhotoRecord } from "../peopleMedia.js";
+import { MERGE_STRATEGY_LABELS, REFERENCE_QUALITY_LABELS } from "../utils/operatorLanguage.js";
 import {
   ActionIcon,
   Alert,
@@ -1871,7 +1872,7 @@ function PeopleGalleryView({
           {mergePreview && <Stack gap="xs">
             <Text size="sm" fw={600}>{plural(mergePreview.affected_item_count, "record")} affected</Text>
             {mergePreview.conflicts.map(conflict => <Text size="sm" key={conflict.conflict_id}>
-              {(conflict.field_name === "tags" ? "Labels" : conflict.field_name.replaceAll("_", " "))} · {conflict.strategy.replaceAll("_", " ").toLowerCase()}
+              {(conflict.field_name === "tags" ? "Labels" : conflict.field_name.replaceAll("_", " "))} · {MERGE_STRATEGY_LABELS[conflict.strategy]}
             </Text>)}
           </Stack>}
           </Stack>
@@ -2163,7 +2164,7 @@ function PeopleProfilePhotos({
           ["Source", event?.event_occasion || detail.event_occasion || (standalone ? "Reference Only" : sourceEvents.length ? "Event media" : "Stored face source")],
           ["Place", event?.place_seen || detail.place_seen || "Unknown"],
           ["Origin", [...new Set(origins.map(origin => ({ ENCOUNTER: "Added from an Event", STANDALONE_ENROLLMENT: "Reference Only", UNKNOWN_LEGACY: "Legacy origin unknown" })[origin.face_origin]))].join(", ")],
-          ["Quality", reference?.recognition_state?.replaceAll("_", " ") || (selectedRecord.qualityScore == null ? "Unknown" : `${Math.round(selectedRecord.qualityScore * 100)}%`)],
+          ["Quality", REFERENCE_QUALITY_LABELS[reference?.recognition_state] || (selectedRecord.qualityScore == null ? "Unknown" : `${Math.round(selectedRecord.qualityScore * 100)}%`)],
           ["Recognition", recognition],
           ["Role at the time", detail.rank || "Unknown"],
         ]} />

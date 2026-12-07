@@ -26,6 +26,7 @@ import {
 
 import { SafeImage } from "../components/Shared.jsx";
 import { formatEventDate, mediaUrl } from "../utils.js";
+import { DIRECTION_LABELS, GRAPH_ACTION_LABELS, PERSON_STATUS_LABELS, RECOGNITION_LABELS, RECORD_STATE_LABELS, evidenceLabel } from "../utils/operatorLanguage.js";
 import {
   graphNodeNavigation,
 } from "../utils/personGraph.js";
@@ -283,10 +284,10 @@ export function PersonGraphView({ state, onBack, onRefresh, onOpenNode }) {
                         )}
                       />
                       <span className="person-graph-node-copy">
-                        <Text component="span" size="xs" fw={800}>{node.display_name}</Text>
-                        <Text component="span" size="10px" c="dimmed">{node.biometric_status}</Text>
+                        <Text component="span" size="xs" fw={600}>{node.display_name}</Text>
+                        <Text component="span" size="xs" c="dimmed">{RECOGNITION_LABELS[node.biometric_status] || "Face status unavailable"}</Text>
                         <Text component="span" size="10px" c={node.lifecycle_status === "ACTIVE" ? "teal.4" : "orange.4"}>
-                          {node.lifecycle_status} · {node.state_indicator}
+                          {PERSON_STATUS_LABELS[node.lifecycle_status]} · {RECORD_STATE_LABELS[node.state_indicator]}
                         </Text>
                       </span>
                     </button>
@@ -298,7 +299,7 @@ export function PersonGraphView({ state, onBack, onRefresh, onOpenNode }) {
           {!graph.edge_count ? (
             <Paper withBorder p="sm" className="person-graph-empty-note">
               <Text fw={700} size="sm">No stored relationships</Text>
-              <Text size="xs" c="dimmed">The selected identity is shown, but the backend returned no relationship edges.</Text>
+              <Text size="xs" c="dimmed">No connections have been recorded for this Person.</Text>
             </Paper>
           ) : null}
           <Text size="10px" c="dimmed" className="person-graph-pan-hint">Drag to pan · Scroll to zoom · Select an edge for evidence</Text>
@@ -331,12 +332,12 @@ function GraphInspector({ item, rootPersonId, nodes = [] }) {
         </Group>
         <Text size="xs" c="dimmed">{node.person_id === rootPersonId ? "Selected identity" : "Connected identity"}</Text>
         <Divider />
-        <InspectorRow label="Biometric state" value={node.biometric_status} />
-        <InspectorRow label="Record state" value={node.state_indicator} />
+        <InspectorRow label="Recognition" value={RECOGNITION_LABELS[node.biometric_status] || "Unavailable"} />
+        <InspectorRow label="Record" value={RECORD_STATE_LABELS[node.state_indicator] || "Unavailable"} />
         <InspectorRow label="Sightings" value={intelligence.observation_count ?? "—"} />
         <InspectorRow label="Frequency" value={intelligence.frequency_label || "—"} />
         <InspectorRow label="Last seen" value={intelligence.last_seen_at ? formatEventDate(intelligence.last_seen_at) : intelligence.observation_count ? "Date unknown" : "—"} />
-        <Text size="xs" c="dimmed">Available actions are supplied by the backend: {node.allowed_actions.join(", ") || "none"}.</Text>
+        <Text size="xs" c="dimmed">Record actions · {node.allowed_actions.map(action => GRAPH_ACTION_LABELS[action]).filter(Boolean).join(", ") || "None"}.</Text>
       </Stack>
     );
   }
@@ -349,13 +350,13 @@ function GraphInspector({ item, rootPersonId, nodes = [] }) {
     <Stack gap="sm">
       <Box>
         <Text fw={800}>{firstName} ↔ {secondName}</Text>
-        <Text size="xs" c="dimmed">{edge.relationship_type_summary}</Text>
+        <Text size="xs" c="dimmed">{edge.evidence_types.map(evidenceLabel).join(" · ")}</Text>
       </Box>
       <Divider />
-      <InspectorRow label="Strength" value={`${edge.relationship_strength} · ${edge.strength_basis}`} />
+      <InspectorRow label="Supporting records" value={edge.relationship_strength} />
       <InspectorRow label="Evidence count" value={edge.evidence_count} />
-      <InspectorRow label="Evidence types" value={edge.evidence_types.map(humanizeToken).join(", ") || "—"} />
-      <InspectorRow label="Direction" value={humanizeToken(edge.directionality)} />
+      <InspectorRow label="Evidence types" value={edge.evidence_types.map(evidenceLabel).join(", ") || "—"} />
+      <InspectorRow label="Direction" value={DIRECTION_LABELS[edge.directionality] || "Not recorded"} />
       <InspectorRow label="First occurrence" value={formatEventDate(edge.first_occurrence)} />
       <InspectorRow label="Last occurrence" value={formatEventDate(edge.last_occurrence)} />
       <Divider />
@@ -363,7 +364,7 @@ function GraphInspector({ item, rootPersonId, nodes = [] }) {
       <InspectorRow label="Shared Events" value={provenance.distinct_encounter_count ?? "—"} />
       <InspectorRow label="Latest shared Event" value={provenance.latest_shared_encounter_at ? formatEventDate(provenance.latest_shared_encounter_at) : provenance.distinct_encounter_count ? "Date unknown" : "—"} />
       {Object.entries(provenance.evidence_type_counts || {}).map(([type, count]) => (
-        <InspectorRow key={type} label={humanizeToken(type)} value={count} />
+        <InspectorRow key={type} label={evidenceLabel(type)} value={count} />
       ))}
       {Object.entries(provenance.note_reference_direction_counts || {}).map(([direction, count]) => {
         const [from, to] = direction.split("->");
@@ -381,7 +382,7 @@ function LifecycleBadge({ node }) {
     DELETED: "red",
     MERGED: "violet",
   }[node.lifecycle_status] || "gray";
-  return <Badge size="xs" variant="light" color={color}>{node.lifecycle_status}</Badge>;
+  return <Badge size="xs" variant="light" color={color}>{PERSON_STATUS_LABELS[node.lifecycle_status]}</Badge>;
 }
 
 function InspectorRow({ label, value }) {
@@ -391,9 +392,5 @@ function InspectorRow({ label, value }) {
       <Text size="xs" fw={700} ta="right">{value}</Text>
     </Group>
   );
-}
-
-function humanizeToken(value) {
-  return String(value || "—").toLowerCase().replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
 }
 

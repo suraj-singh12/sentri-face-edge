@@ -8,6 +8,8 @@ Find and Ctrl+Space search active People and finalized Events available to the s
 
 Contextual Retry is available after a connection failure. Authorized accounts can create a backup in Settings → Backups & restore or through the Back up action in a backup recommendation.
 
+Back and Forward retain workspace context. Links from a profile, saved Event or World identify the return destination. Profile-level navigation keeps its own return control.
+
 ## Current World navigation and QA status (2026-11-04)
 
 World Explore (#13 / PR #26) and the original World view are implemented. The World selector since merged PR #32 is **Explore | Connections**, opening in Explore by default. **Connections** is only the new user-visible name for Current; its controls and backend `view=CURRENT` semantics are preserved. Foundation #17, Normal #19, Moderate #20 and Advanced #21 are operator-accepted and merged within their explicitly bounded tests; no full photographic-volume, production signing or current-artifact Windows lifecycle qualification is implied. Issue #31 / PR #32 is completed and merged into hardening. Authority boundaries are unchanged; the current schema is v37 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`).

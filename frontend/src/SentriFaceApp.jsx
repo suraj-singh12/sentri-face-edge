@@ -101,7 +101,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
   const [findOpen, setFindOpen] = useState(false);
   const [worldFocusRequest, setWorldFocusRequest] = useState(null);
   const navigationGeneration = useRef(0);
-  const captureOrigin = (entryProfileId = null, verifyWorld = null) => ({
+  const captureOrigin = (entryProfileId = null, verifyWorld = null, contextualReturn = false) => ({
     peopleContext: selectedView === "people" ? { person: state.peopleGallery?.person, history: state.peopleProfileHistory, image: state.peopleGalleryImage } : null,
     peopleCollection,
     view: selectedView, scroll: mainRef.current?.scrollTop || 0,
@@ -110,13 +110,15 @@ function SentriFaceShell({ user, logout, changePassword }) {
     focus: document.activeElement?.closest(".find-palette") ? findButton.current : document.activeElement,
     entryProfileId,
     verifyWorld,
+    contextualReturn,
   });
   const traverseHistory = guarded(async (forward = false) => {
     const generation = ++navigationGeneration.current;
     const previous = (forward ? forwardTrail : returnTrail).at(-1);
     if (!previous || !visibleViews.includes(previous.view)) return;
-    const origin = forward ? captureOrigin(previous.backEntryProfileId, previous.backVerifyWorld) : {
+    const origin = forward ? captureOrigin(previous.backEntryProfileId, previous.backVerifyWorld, previous.backContextualReturn) : {
       ...captureOrigin(), backEntryProfileId: previous.entryProfileId, backVerifyWorld: previous.verifyWorld,
+      backContextualReturn: previous.contextualReturn,
     };
     if (previous.verifyWorld) await previous.verifyWorld(() => generation === navigationGeneration.current);
     if (previous.observationId && !await actions.loadEncounterDetail(previous.observationId)) return;
@@ -150,12 +152,14 @@ function SentriFaceShell({ user, logout, changePassword }) {
     }));
   });
   const returnToOrigin = () => traverseHistory();
-  const retainOrigin = (entryProfileId = null, verifyWorld = null) => {
-    const origin = captureOrigin(entryProfileId, verifyWorld);
+  const retainOrigin = (entryProfileId = null, verifyWorld = null, contextualReturn = false) => {
+    const origin = captureOrigin(entryProfileId, verifyWorld, contextualReturn);
     setReturnTrail(current => [...current.slice(-29), origin]);
     setForwardTrail([]);
   };
   const profileReturnsToOrigin = returnTrail.at(-1)?.entryProfileId === state.peopleGallery?.person?.person_id && Boolean(state.peopleGallery);
+  const historyBackLabel = returnTrail.at(-1)?.contextualReturn && !profileReturnsToOrigin
+    ? `Back to ${tabLabel(returnTrail.at(-1).view)}` : "Back";
   const selectView = view => {
     actions.setActiveView(view);
     if (mainRef.current) mainRef.current.scrollTop = 0;
@@ -224,7 +228,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
     });
     if (!opened || generation !== navigationGeneration.current) return;
     actions.closePersonGraph();
-    if (selectedView !== "people" || remember) retainOrigin(opened.person.person_id, selectedView === "world" ? verifyWorld : null);
+    if (selectedView !== "people" || remember) retainOrigin(opened.person.person_id, selectedView === "world" ? verifyWorld : null, !remember);
     selectView("people");
   });
   const openSavedEvent = guarded(async (id, verifyWorld, remember = false) => {
@@ -232,7 +236,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
     const detail = await actions.loadEncounterDetail(id);
     if (!detail?.observation_id) return;
     if (generation !== navigationGeneration.current) return;
-    if (selectedView !== "encounters" || remember) retainOrigin(null, selectedView === "world" ? verifyWorld : null);
+    if (selectedView !== "encounters" || remember) retainOrigin(null, selectedView === "world" ? verifyWorld : null, !remember);
     selectView("encounters");
     return detail;
   });
@@ -249,7 +253,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
     selectView("encounters");
   });
   const showInWorld = person => {
-    retainOrigin();
+    retainOrigin(null, null, true);
     setWorldFocusRequest({ mode: state.worldMode, personId: person.canonical_person_id || person.person_id, id: crypto.randomUUID() });
     selectView("world");
   };
@@ -292,8 +296,8 @@ function SentriFaceShell({ user, logout, changePassword }) {
       <header className="shell-toolbar">
         {!licenseRestricted && <Group gap={0} wrap="nowrap" className="shell-history">
           <ActionIcon variant="subtle" onClick={returnToOrigin} disabled={!returnTrail.length}
-            aria-label={returnTrail.at(-1)?.verifyWorld ? "Back to World" : "Back"}
-            title={returnTrail.at(-1)?.verifyWorld ? "Back to World" : "Back"}><IconChevronLeft size={17} /></ActionIcon>
+            aria-label={historyBackLabel}
+            title={historyBackLabel}><IconChevronLeft size={17} /></ActionIcon>
           <ActionIcon variant="subtle" onClick={() => traverseHistory(true)} disabled={!forwardTrail.length} aria-label="Forward" title="Forward"><IconChevronRight size={17} /></ActionIcon>
         </Group>}
         {selectedView === "people" && state.peopleGallery && !state.personGraph?.active

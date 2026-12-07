@@ -13,6 +13,8 @@ The toolbar groups navigation, context, Find, appearance and Notifications. Cont
 
 World Connections presents the applied scope, summary counts and concise collection rows. World previews share the representative photograph authority. The relationship Inspector shows a bounded list of actual, in-scope Source Events that support **Seen together** evidence. Evidence describes the recorded finding and shows originally recorded people alongside people after corrections. Note mentions retain their direction. Source records and photographs remain available through proof.
 
+Person Graph and photo details share explicit record, recognition, evidence and quality wording. Contextual Back controls identify a linked workspace while the profile keeps its own return control.
+
 [Terminology and paired comparison decision](https://github.com/suraj-singh12/sentri-face-edge/issues/6#issuecomment-7478972454) · [World and shell decision](https://github.com/suraj-singh12/sentri-face-edge/issues/6#issuecomment-7479614977) · [Find and toolbar decision](https://github.com/suraj-singh12/sentri-face-edge/issues/6#issuecomment-7479682114)
 
 ## Settings and application gates (#6 M7)

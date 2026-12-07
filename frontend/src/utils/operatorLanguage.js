@@ -34,6 +34,15 @@ export function relationshipNames(relationship) {
 export const PERSON_STATUS_LABELS = { ACTIVE: "Active", ARCHIVED: "Archived", DELETED: "Deleted", MERGED: "Merged" };
 export const IDENTITY_LABELS = { IDENTIFIED: "Identified", UNIDENTIFIED: "Unidentified" };
 export const RECOGNITION_LABELS = { ENROLLED: "Face enrolled", NO_FACE: "No reference face" };
+export const REFERENCE_QUALITY_LABELS = { GOOD: "Good", POOR_ACCEPTED: "Low quality accepted", PROOF_ONLY: "Kept as proof only" };
+export const RECORD_STATE_LABELS = { CURRENT: "Current record", HISTORICAL: "Historical record" };
+export const DIRECTION_LABELS = { DIRECTED: "One-way note mention", UNDIRECTED: "Applies to both people", MIXED: "Includes one-way note mentions" };
+export const GRAPH_ACTION_LABELS = {
+  OPEN: "Open profile", EDIT: "Edit details", EDIT_NOTES: "Edit notes", FAVORITE: "Favourite",
+  MANAGE_FACES: "Manage photos", ARCHIVE: "Archive", DELETE: "Move to Bin", MERGE: "Merge",
+  VIEW_HISTORY: "View history", RESTORE: "Restore", OPEN_CANONICAL: "Open current profile",
+};
+export const MERGE_STRATEGY_LABELS = { KEEP_SOURCE: "Use this Person’s value", KEEP_TARGET: "Keep the selected Person’s value", COMBINE: "Combine both values" };
 
 export function evidencePeople(item, field = "effective_endpoints") {
   return (item[field] || []).map(id => item.endpoint_display_names?.[id] || "Name unavailable");
