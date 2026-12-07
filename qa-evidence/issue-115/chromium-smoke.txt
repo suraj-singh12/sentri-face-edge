@@ -1,4 +1,4 @@
-The first-time code arrived before asynchronous verification marked Safety Copy usable.
-Desktop Settings navigation and verified Safety Copy status: 162 ms
-Narrow Settings navigation and managed proof status: 78 ms
+First-run UI displayed the recovery code, resumed the same code after reload and persisted confirmation.
+Desktop Settings navigation and verified Safety Copy status: 129 ms
+Narrow Settings navigation and managed proof status: 43 ms
 Manual deletion showed the conservative last-copy warning and disabled submit until typed confirmation.

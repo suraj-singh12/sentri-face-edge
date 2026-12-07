@@ -95,6 +95,21 @@ export function RecoveryGate({ user, logout, children }) {
     }
   };
 
+  const recoveryCodeAction = async (saved) => {
+    setWorking(true);
+    setError("");
+    try {
+      const result = await apiPost("/api/recovery/code", { saved });
+      setRecoveryCode(result.recovery_code || "");
+      setConfiguredReadiness(result.readiness);
+      setStatus(result.readiness);
+    } catch (caught) {
+      setError(caught.message);
+    } finally {
+      setWorking(false);
+    }
+  };
+
   const continueWithoutRecovery = async () => {
     setError("");
     setWorking(true);
@@ -127,7 +142,7 @@ export function RecoveryGate({ user, logout, children }) {
               <Title order={2}>{recoveryCode ? "Save your recovery code" : "Set up a safety copy"}</Title>
               <Text c="dimmed" mt={4}>
                 {recoveryCode
-                  ? "This code is shown once. Store it separately from this machine."
+                  ? "Store this code separately from this machine, then confirm that you saved it."
                   : "Save an encrypted copy on a different drive so your data can be restored if this computer is lost or damaged."}
               </Text>
             </Box>
@@ -150,10 +165,7 @@ export function RecoveryGate({ user, logout, children }) {
                   {recoveryAttentionText(verification) || "Check that the backup drive is connected and try again."}
                 </Alert>
               )}
-              <Button onClick={() => {
-                setRecoveryCode("");
-                setStatus(configuredReadiness || status);
-              }}>
+              <Button loading={working} onClick={() => recoveryCodeAction(true)}>
                 I saved the recovery code
               </Button>
             </>
@@ -206,6 +218,11 @@ export function RecoveryGate({ user, logout, children }) {
               )}
               {!checkingCopy && recoveryAttentionText(verification) && (
                 <Alert color="yellow" role="status">{recoveryAttentionText(verification)}</Alert>
+              )}
+              {status.recovery_code_pending && (
+                <Button variant="light" loading={working} onClick={() => recoveryCodeAction(false)}>
+                  Show recovery code
+                </Button>
               )}
               <Button onClick={configure} loading={working} disabled={!destination.trim() || checkingCopy}>
                 Create safety copy

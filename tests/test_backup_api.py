@@ -48,6 +48,15 @@ class PortableBackupApiTest(unittest.TestCase):
                 self.assertFalse(readiness["ready"])
                 self.assertEqual(readiness["automatic_backup_status"], "verification-pending")
                 self.assertNotIn("recovery_code", readiness)
+                self.assertTrue(readiness["recovery_code_pending"])
+
+                _, resumed = self._json_request(server, "POST", "/api/recovery/code", {"saved": False})
+                self.assertEqual(resumed["recovery_code"], configured["recovery_code"])
+                _, saved = self._json_request(server, "POST", "/api/recovery/code", {"saved": True})
+                self.assertNotIn("recovery_code", saved)
+                _, repeated = self._json_request(server, "POST", "/api/recovery/code", {"saved": False})
+                self.assertNotIn("recovery_code", repeated)
+                self.assertFalse(repeated["readiness"]["ready"])
 
                 release.set()
                 deadline = time.monotonic() + 8

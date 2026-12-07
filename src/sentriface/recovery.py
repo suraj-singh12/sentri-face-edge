@@ -216,15 +216,26 @@ class RecoveryService:
     def configure(self, destination: Path) -> dict[str, object]:
         _require_local_destination(destination)
         destination = destination.expanduser().absolute()
+        if os.name == "posix" and os.uname().sysname == "Darwin":
+            # macOS passes temporary folders via its two built-in aliases.
+            # Normalize only those aliases, then check every remaining part.
+            for name in ("var", "tmp"):
+                alias = Path("/") / name
+                canonical = Path("/private") / name
+                if destination.is_relative_to(alias) and alias.is_symlink() and alias.resolve() == canonical:
+                    destination = canonical / destination.relative_to(alias)
+                    _require_local_destination(destination)
+                    break
         data_root = self.data_dir.resolve()
         self._check_destination_path(destination, allow_missing=True)
         if destination.resolve() == data_root or data_root in destination.resolve().parents:
             raise RecoveryError("Disaster recovery destination must be outside the SentriFace data directory")
-        with self.backups.backup_lock(), root_lock(destination):
+        with self.backups.backup_lock(), root_lock(destination), root_lock(self.data_dir / ".recovery-custody"):
             self._check_destination_path(destination)
             original = self._read_settings()
             code = self._load_code()
             first_setup = not original.get("destination")
+            code_pending = first_setup or original.get("recovery_code_pending") is True
             if not code and not first_setup:
                 raise RecoveryError("The existing recovery code is unavailable. Previous copies were preserved.")
             kit = destination / RECOVERY_KIT_NAME
@@ -242,13 +253,29 @@ class RecoveryService:
                 "destination": str(destination),
                 "configured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "proof_policy": 1,
+                "recovery_code_pending": code_pending,
             })
             self.last_attempt = ""
             self.retry_after = 0.0
             result = self.status()
-            if first_setup:
+            if code_pending:
                 result["recovery_code"] = code
             return result
+
+    def confirm_recovery_code(self, *, saved: bool) -> dict:
+        with root_lock(self.data_dir / ".recovery-custody"):
+            settings = self._read_settings()
+            if settings.get("recovery_code_pending") is not True:
+                return {}
+            code = self._load_code()
+            if not code:
+                raise RecoveryError("The recovery code is unavailable from its vault")
+            if saved:
+                settings["recovery_code_pending"] = False
+                self._write_settings(settings)
+                return {}
+            return {"recovery_code": code}
+
 
     @staticmethod
     def _check_destination_path(destination: Path, *, allow_missing: bool = False) -> None:
@@ -266,12 +293,25 @@ class RecoveryService:
             raise RecoveryError("The recovery kit does not match this installation")
         return digest
 
-    def _proof_book(self, destination: Path, code: str, kit_digest: str) -> ProofBook:
+    def _proof_book(self, destination: Path, code: str, kit_digest: str, *, staging=False) -> ProofBook:
         custody = hmac.digest(self.master_key, b"sentriface/recovery-code/" + code.encode(), "sha256").hex()
-        return ProofBook(self.data_dir / ".external-recovery-proof", self.master_key, (
-            str(self.data_dir.resolve()), str(destination.resolve()), *identity(destination, directory=True), kit_digest, custody,
-            self.backups._supported_version(0), self.backups.app_version,
-        ))
+        scope = (
+            str(self.data_dir.resolve()), str(destination.resolve()), *identity(destination, directory=True),
+            kit_digest, custody, self.backups._supported_version(0), self.backups.app_version,
+        )
+        inventory = self.data_dir / ".recovery-proofs"
+        suffix = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+        path = inventory / f"{'staging' if staging else 'archives'}-{suffix}"
+        if inventory.exists():
+            identity(inventory, directory=True)
+        return ProofBook(path, self.master_key, scope)
+
+    def _require_proof_slot(self, book: ProofBook) -> None:
+        root = book.path.parent
+        if root.is_dir() and not book.path.exists():
+            names = (item.name for item in root.iterdir() if item.name.startswith(book.path.name.split("-")[0] + "-"))
+            if sum(1 for _, _name in zip(range(32), names)) >= 32:
+                raise RecoveryError("The Safety Copy proof inventory is full")
 
     @staticmethod
     def _archive_matches(destination: Path, receipt: dict) -> bool:
@@ -335,8 +375,10 @@ class RecoveryService:
                 count, kit_present, latest = self._external_status(destination, code)
             except (OSError, RecoveryError, ValueError):
                 failure = True
-        if latest:
+        if latest and settings.get("recovery_code_pending") is not True:
             state = "usable"
+        elif latest:
+            state = "unconfirmed"
         elif destination and not available:
             state = "destination-unavailable"
         elif failure or self.last_attempt == "verification-failed":
@@ -348,12 +390,13 @@ class RecoveryService:
         return {
             "configured": bool(destination_value and code),
             "legacy_configuration": bool(destination_value and code and not settings.get("proof_policy")),
+            "recovery_code_pending": settings.get("recovery_code_pending") is True,
             "destination": destination_value,
             "destination_available": available,
             "destination_shares_data_drive": bool(destination and _shares_volume(destination, self.data_dir)),
             "recovery_kit_present": kit_present,
-            "last_external_backup": datetime.fromtimestamp(latest["published"], timezone.utc).isoformat(timespec="seconds") if latest else "",
-            "last_external_backup_path": str(destination / latest["name"]) if latest else "",
+            "last_external_backup": datetime.fromtimestamp(latest["published"], timezone.utc).isoformat(timespec="seconds") if state == "usable" else "",
+            "last_external_backup_path": str(destination / latest["name"]) if state == "usable" else "",
             "external_backup_count": count,
             "external_retention_limit": self.backups.retention_limit,
             "recoverability": state,
@@ -398,11 +441,32 @@ class RecoveryService:
         newest = next((item for item in list(reversed(book.read()))[:MAX_ROTATION_DELETIONS + 1] if self._archive_matches(destination, item)), None)
         if newest and 0 <= time.time() - newest["published"] < max(1, interval_hours) * 3600:
             return None
-        staging_book = ProofBook(self.data_dir / ".external-recovery-staging", self.master_key, tuple(book.scope))
+        staging_book = self._proof_book(destination, code, kit_digest, staging=True)
+        self._require_proof_slot(book)
+        self._require_proof_slot(staging_book)
         self._reconcile_staging(destination, destination_id, staging_book)
-        backup = self.backups.create_backup(
-            reason="automatic-recovery", require_export_headroom=True, rotate=False, require_recovery_eligible=True,
-        )
+        pending = ProofBook(self.backups.backup_dir / ".automatic-recovery-capture", self.master_key, (
+            str(self.backups.backup_dir.resolve()), *identity(self.backups.backup_dir, directory=True),
+            self.backups._supported_version(0), self.backups.app_version,
+        ))
+        snapshot = next(iter(reversed(pending.read())), None)
+        backup = next(
+            (record for record in self.backups.list_backups() if record.backup_id == snapshot["name"]), None,
+        ) if snapshot else None
+        if backup is None or not self.backups._proof_matches(snapshot):
+            if shutil.disk_usage(destination).free < self.backups._estimated_live_backup_bytes():
+                raise RecoveryError("Not enough free space on the Safety Copy destination")
+
+            def register_capture(record, staging):
+                pending.publish(
+                    record.backup_id, self.backups._artifact_digest(staging), identity(staging, directory=True),
+                    present=lambda _name: False,
+                )
+
+            backup = self.backups.create_backup(
+                reason="automatic-recovery", require_export_headroom=True, rotate=False, require_recovery_eligible=True,
+                register_publication=register_capture,
+            )
         release_capture()
         if shutil.disk_usage(destination).free < backup.size_bytes + 64 * 1024 * 1024:
             raise RecoveryError("Not enough free space on the Safety Copy destination")
@@ -432,24 +496,30 @@ class RecoveryService:
         self.last_attempt = "usable"
         self._prune_external_backups(destination, destination_id, kit_digest, book, entries[-1])
         self.backups.finish_publication(backup, {backup.backup_id})
+        for captured in pending.read():
+            pending.forget(captured)
         return backup
 
     def _prune_external_backups(self, destination, destination_id, kit_digest, book, anchor) -> None:
         limit = self.backups.retention_limit
         if limit <= 0:
             return
-        entries = book.read()
-        ordinary = [item for item in entries if (destination / item["name"]).is_file()]
-        if len(ordinary) - limit > MAX_ROTATION_DELETIONS:
-            self.last_attempt = "cleanup-paused"
-        for victim in ordinary[:min(max(len(ordinary) - limit, 0), MAX_ROTATION_DELETIONS)]:
+        for _ in range(MAX_ROTATION_DELETIONS):
+            entries = book.read()
+            ordinary = [item for item in entries if (destination / item["name"]).is_file()]
+            if len(ordinary) <= limit:
+                break
+            victim = ordinary[0]
             try:
-                if (victim == anchor or anchor not in entries or not self._archive_matches(destination, victim)
-                        or not self._archive_matches(destination, anchor)
+                if (victim == anchor or anchor not in entries or not self._archive_matches(destination, anchor)
                         or file_digest(destination / RECOVERY_KIT_NAME) != kit_digest
                         or identity(destination, directory=True) != destination_id):
                     self.last_attempt = "cleanup-paused"
                     break
+                if not self._archive_matches(destination, victim):
+                    book.forget(victim)
+                    self.last_attempt = "cleanup-paused"
+                    continue
                 unlink_owned(destination / victim["name"], destination_id, tuple(victim["identity"]))
             except OSError:
                 self.last_attempt = "cleanup-paused"

@@ -159,6 +159,16 @@ class ProofBook:
     def publish(self, name: str, digest: str, file_id: tuple[int, int], *, present) -> list[dict]:
         entries = [item for item in self.read() if item["name"] != name and present(item["name"])]
         entries.append({"name": name, "digest": digest, "identity": list(file_id), "published": time.time()})
+        self._write(entries)
+        return entries
+
+    def forget(self, item: dict) -> None:
+        current = self.read()
+        remaining = [entry for entry in current if entry != item]
+        if remaining != current:
+            self._write(remaining)
+
+    def _write(self, entries: list[dict]) -> None:
         if len(entries) > MAX_RECEIPTS:
             raise OSError("Backup proof inventory is full")
         payload = json.dumps({"version": PROOF_VERSION, "scope": self.scope, "entries": entries}).encode()
@@ -168,7 +178,6 @@ class ProofBook:
         sync_directory(self.path.parent)
         if self.read() != entries:
             raise OSError("Backup proof could not be read back")
-        return entries
 
 
 def publish_new_file(temporary: Path, destination: Path) -> None:

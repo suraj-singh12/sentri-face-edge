@@ -345,7 +345,7 @@ def _required_capability(method: str, path: str) -> str | None:
         return "backup_delete" if path.startswith("/api/backups/") else "add"
     if path in {"/api/backups/restore", "/api/backups/import"}:
         return "database_restore"
-    if path in {"/api/recovery/configure", "/api/recovery/acknowledge"}:
+    if path in {"/api/recovery/configure", "/api/recovery/acknowledge", "/api/recovery/code"}:
         return "recovery"
     if path.startswith("/api/backups/") and path.endswith("/encrypted-download"):
         return "backups"
@@ -670,6 +670,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             "external_backup_present": int(status.get("external_backup_count") or 0) > 0,
             "recoverability": status.get("recoverability", "no-proven-copy"),
             "legacy_configuration": bool(status.get("legacy_configuration")),
+            "recovery_code_pending": bool(status.get("recovery_code_pending")),
             "automatic_backup_status": status.get("automatic_backup_status", ""),
             "acknowledged": acknowledged,
             "acknowledged_at": acknowledgement.get("acknowledged_at", ""),
@@ -2423,6 +2424,12 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self.server.log_event("disaster-recovery-configured", destination=result["destination"])
                 self._json(result)
                 self.server.maintenance_wake.set()
+                return
+            if parsed.path == "/api/recovery/code":
+                if set(payload) != {"saved"} or type(payload["saved"]) is not bool:
+                    raise InputValidationError("Confirm whether the recovery code was saved")
+                result = self.server.recovery.confirm_recovery_code(saved=payload["saved"])
+                self._json({**result, "readiness": self.server.recovery_readiness()})
                 return
             if parsed.path == "/api/recovery/acknowledge":
                 if payload.get("acknowledge_risk") is not True:

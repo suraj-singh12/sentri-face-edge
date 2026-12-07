@@ -193,3 +193,18 @@ is woken after that response. The active Safety Copy screens refresh status
 only while proof is in progress. This keeps the recovery code available to the
 operator within the configuration request and leaves readiness false until
 verification completes.
+
+The first-time recovery code stays in existing OS custody. Only the existing
+recovery capability can resume its display while confirmation is pending.
+The app persists the owner's confirmation separately from destination setup
+and displays a usable Safety Copy only after both proof and that confirmation.
+Changing an acknowledged destination preserves the existing kit and code.
+
+Proof histories and interrupted staging records are scoped to their destination
+and custody, with a bounded number of scopes. Stale or damaged victim receipts
+lose their place in the protected copy count, and the underlying archives remain
+available. A failed external transfer retries a single registered, unchanged
+managed capture. Destination free space is checked before taking that capture
+and again before writing the archive. Read-back budgets local decrypted storage
+first, then checks the actual extracted and staged sizes. Browser upload
+admission retains its existing limits and headroom.

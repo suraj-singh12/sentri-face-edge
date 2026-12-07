@@ -170,6 +170,7 @@ class BackupService:
         require_export_headroom: bool = False,
         rotate: bool = True,
         require_recovery_eligible: bool = False,
+        register_publication: Callable[[BackupRecord, Path], None] | None = None,
     ) -> BackupRecord:
         """Create, verify and publish a local snapshot, then apply retention.
 
@@ -218,6 +219,8 @@ class BackupService:
                 )
                 if require_recovery_eligible and (not record.complete or not record.restorable):
                     raise BackupError("The new backup failed recovery verification")
+                if register_publication is not None:
+                    register_publication(record, staging)
                 self._publish_directory(staging, target_dir)
             except Exception as exc:
                 shutil.rmtree(staging, ignore_errors=True)
@@ -412,19 +415,23 @@ class BackupService:
             return []
         with self.backup_lock():
             root_id = identity(self.backup_dir, directory=True)
-            anchor, victims = self._rotation_plan(self.list_backups(), protected_ids or set(), anchor_id=anchor_id)
             removed = []
-            for record, victim in victims:
+            for _ in range(MAX_ROTATION_DELETIONS):
+                anchor, victims = self._rotation_plan(self.list_backups(), protected_ids or set(), anchor_id=anchor_id)
+                if not victims:
+                    break
+                record, victim = victims[0]
                 if approved_removals is not None and record.backup_id not in approved_removals:
                     self.retention_state = "cleanup-paused"
                     break
-                if (
-                    not anchor or not self._proof_matches(victim) or not self._proof_matches(anchor)
-                    or identity(self.backup_dir, directory=True) != root_id
-                ):
+                if not anchor or not self._proof_matches(anchor) or identity(self.backup_dir, directory=True) != root_id:
                     self.retention_state = "cleanup-paused"
                     self._log("backup-retention-deferred", backup_id=record.backup_id)
                     break
+                if not self._proof_matches(victim):
+                    self._proof_book().forget(victim)
+                    self.retention_state = "cleanup-paused"
+                    continue
                 self.delete_backup(record.backup_id)
                 removed.append(record.backup_id)
                 self._log("backup-retention-cleanup", backup_id=record.backup_id)
@@ -545,7 +552,10 @@ class BackupService:
     def prove_encrypted_export(self, archive: Path, passphrase: str) -> str:
         """Prove the actual encrypted publication without importing it into the inventory."""
         with self.backup_lock():
-            self.require_import_upload_space(archive.stat().st_size)
+            # The encrypted upload is already on the external volume. Here
+            # reserve the local decrypted file only; the reader and staged
+            # restore independently check actual extracted/scratch space.
+            self._require_free_space(archive.stat().st_size + 64 * 1024 * 1024)
             original = file_digest(archive)
             with tempfile.TemporaryDirectory(prefix=".prove-export-", dir=self.backup_dir) as location:
                 scratch = Path(location)

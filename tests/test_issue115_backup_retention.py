@@ -122,6 +122,7 @@ def test_simultaneous_rotation_preserves_usable_local_and_safety_copy(tmp_path, 
     destination = tmp_path / "drive"
     recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
     code = recovery.configure(destination)["recovery_code"]
+    recovery.confirm_recovery_code(saved=True)
     good = recovery.automatic_backup_if_due()
     archive = next(destination.glob("*.sfbackup.enc"))
     break_lifecycle(store, target)
@@ -142,6 +143,7 @@ def test_healthy_external_rotation_ignores_unknown_archives_and_mtime(tmp_path, 
     recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
     destination = tmp_path / "drive"
     code = recovery.configure(destination)["recovery_code"]
+    recovery.confirm_recovery_code(saved=True)
     clock = [2_000_000_000]
     monkeypatch.setattr("sentriface.recovery.time.time", lambda: clock[0])
     junk = destination / "foreign.sfbackup.enc"
@@ -199,6 +201,7 @@ def test_failed_export_and_collision_leave_existing_artifacts_intact(tmp_path, m
     recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
     destination = tmp_path / "drive"
     code = recovery.configure(destination)["recovery_code"]
+    recovery.confirm_recovery_code(saved=True)
     good = recovery.automatic_backup_if_due()
     archive = Path(recovery.status()["last_external_backup_path"])
     original = archive.read_bytes()
@@ -222,6 +225,7 @@ def test_restart_configuration_and_wrong_custody_preserve_earlier_copy(tmp_path,
     destination = tmp_path / "drive"
     recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
     code = recovery.configure(destination)["recovery_code"]
+    recovery.confirm_recovery_code(saved=True)
     recovery.automatic_backup_if_due()
     archive = Path(recovery.status()["last_external_backup_path"])
     kit = (destination / RECOVERY_KIT_NAME).read_bytes()
@@ -338,11 +342,13 @@ def test_exclusive_ciphertext_publisher_never_replaces_final_name(tmp_path):
 def test_process_exit_during_encrypted_publication_preserves_anchor(tmp_path, monkeypatch, vault, phase):
     import subprocess
     import sys
+    from sentriface import backup_proof
 
     store, service, alias, target = source_at(tmp_path / "source", 1)
     destination = tmp_path / "drive"
     recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
     code = recovery.configure(destination)["recovery_code"]
+    recovery.confirm_recovery_code(saved=True)
     installed = recovery.automatic_backup_if_due()
     old_archive = next(destination.glob("*.sfbackup.enc"))
     worker = """
@@ -369,7 +375,8 @@ backups = BackupService(data / "sentriface.db", data / "backups", database_key=k
 recovery.RecoveryService(data, key, backups).automatic_backup_if_due()
 """
     run = subprocess.run([sys.executable, "-c", worker, str(store.db_path.parent), phase],
-                         input=code, text=True, capture_output=True, timeout=20)
+                         input=code, text=True, capture_output=True, timeout=20,
+                         env={**os.environ, "PYTHONPATH": str(Path(backup_proof.__file__).resolve().parents[1])})
     assert run.returncode == 73, run.stderr
     assert old_archive.is_file()
     assert (service.backup_dir / installed.backup_id).exists()
@@ -389,6 +396,7 @@ def test_external_same_size_same_mtime_change_revokes_readiness(tmp_path, vault)
     destination = tmp_path / "drive"
     recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
     recovery.configure(destination)
+    recovery.confirm_recovery_code(saved=True)
     recovery.automatic_backup_if_due()
     archive = Path(recovery.status()["last_external_backup_path"])
     timestamp = archive.stat()
@@ -477,3 +485,114 @@ def test_restart_with_unpublished_and_damaged_detached_backup(tmp_path, monkeypa
     finally:
         server.server_close()
     restore_managed(tmp_path / "fresh", service, healthy, alias, target)
+
+
+def test_destination_pressure_and_failed_retries_do_not_accumulate_local_copies(tmp_path, vault, monkeypatch):
+    store, service, _, _ = source_at(tmp_path / "source", 1)
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    destination = tmp_path / "external"
+    recovery.configure(destination)
+    recovery.confirm_recovery_code(saved=True)
+    old = recovery.automatic_backup_if_due()
+    real_usage = shutil.disk_usage
+    monkeypatch.setattr("sentriface.recovery.time.time", lambda: 4_000_000_000)
+    with monkeypatch.context() as patch:
+        patch.setattr("sentriface.recovery.shutil.disk_usage", lambda path: SimpleNamespace(free=0)
+                      if Path(path) == destination else real_usage(path))
+        with pytest.raises(RecoveryError, match="free space"):
+            recovery.automatic_backup_if_due()
+    assert len(service.list_backups()) == 1
+    real_export = service.export_encrypted_backup
+
+    def fail(*_args, **_kwargs):
+        raise OSError("Synthetic external write error")
+
+    monkeypatch.setattr(service, "export_encrypted_backup", fail)
+    for _ in range(3):
+        current = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+        with pytest.raises(OSError, match="external write error"):
+            current.automatic_backup_if_due()
+        assert len(service.list_backups()) == 2
+        assert (service.backup_dir / old.backup_id).exists()
+
+    monkeypatch.setattr(service, "export_encrypted_backup", real_export)
+    current = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    newest = current.automatic_backup_if_due()
+    assert newest.backup_id != old.backup_id
+    assert len(service.list_backups()) == 1
+
+
+def test_alternating_drive_preserves_receipts_and_rotates_only_known_archives(tmp_path, vault, monkeypatch):
+    store, service, _, _ = source_at(tmp_path / "source", 1)
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    first, second = tmp_path / "first", tmp_path / "second"
+    recovery.configure(first)
+    recovery.confirm_recovery_code(saved=True)
+    recovery.automatic_backup_if_due()
+    damaged = Path(recovery.status()["last_external_backup_path"])
+    recovery.configure(second)
+    recovery.automatic_backup_if_due()
+    second_anchor = Path(recovery.status()["last_external_backup_path"])
+    recovery.configure(first)
+    assert recovery.status()["last_external_backup_path"] == str(damaged)
+    assert recovery.automatic_backup_if_due() is None
+    damaged.write_bytes(b"damaged but preserved")
+    clock = [2_000_000_000]
+    monkeypatch.setattr("sentriface.recovery.time.time", lambda: clock[0])
+    recovery.automatic_backup_if_due()
+    initial_replacement = Path(recovery.status()["last_external_backup_path"])
+    clock[0] += 86400
+    recovery.automatic_backup_if_due()
+    assert damaged.read_bytes() == b"damaged but preserved"
+    assert not initial_replacement.exists()
+    assert second_anchor.exists()
+    assert len(list(first.glob("*.sfbackup.enc"))) == 2
+
+
+def test_proof_preflight_reserves_local_decrypted_size_not_upload(tmp_path, monkeypatch, vault):
+    store, service, _, _ = source_at(tmp_path / "source", 1)
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    destination = tmp_path / "external"
+    recovery.configure(destination)
+    recovery.confirm_recovery_code(saved=True)
+    original_check = service._require_free_space
+    space_requests = []
+
+    def record_space(size):
+        space_requests.append(size)
+        return original_check(size)
+
+    monkeypatch.setattr(service, "_require_free_space", record_space)
+    recovery.automatic_backup_if_due()
+    archive = Path(recovery.status()["last_external_backup_path"])
+    assert archive.stat().st_size + 64 * 1024 * 1024 in space_requests
+    assert not any(request > 3_000_000_000 for request in space_requests)
+
+
+def test_interrupted_setup_uses_existing_code_until_owner_confirms(tmp_path, vault):
+    store, service, _, _ = source_at(tmp_path / "source", 1)
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    destination = tmp_path / "external"
+    code = recovery.configure(destination)["recovery_code"]
+    first_kit = (destination / RECOVERY_KIT_NAME).read_bytes()
+    recovery.automatic_backup_if_due()
+    restarted = RecoveryService(store.db_path.parent, FIXTURE_KEY, service_for(store, 1))
+    assert restarted.status()["recovery_code_pending"]
+    assert restarted.status()["recoverability"] == "unconfirmed"
+    assert restarted.confirm_recovery_code(saved=False)["recovery_code"] == code
+    restarted.confirm_recovery_code(saved=True)
+    assert restarted.confirm_recovery_code(saved=False) == {}
+    assert restarted.status()["recoverability"] == "usable"
+    assert (destination / RECOVERY_KIT_NAME).read_bytes() == first_kit
+
+
+def test_damaged_managed_copy_does_not_stall_healthy_rotation(tmp_path):
+    store, service, _, _ = source_at(tmp_path / "source", 1)
+    damaged = service.create_backup()
+    broken = service.backup_dir / damaged.backup_id / store.db_path.name
+    broken.write_bytes(b"damaged backup")
+    first = service.create_backup()
+    second = service.create_backup()
+    assert broken.read_bytes() == b"damaged backup"
+    assert not (service.backup_dir / first.backup_id).exists()
+    assert service.managed_recovery_status()["retained_anchor_id"] == second.backup_id

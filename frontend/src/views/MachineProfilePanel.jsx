@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { useApiClient } from "../hooks/useApiClient.js";
 import { recoveryAttentionText, recoveryStatusText } from "../recoveryStatus.js";
 import { Alert, Badge, Box, Button, Card, Group, Modal, Stack, Text, TextInput, Title } from "@mantine/core";
 import { SameDriveWarning, backupFolderPlaceholder } from "../components/RecoveryGate.jsx";
 
 export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, canConfigureRecovery = false }) {
+  const { apiPost } = useApiClient();
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [destination, setDestination] = useState(profile?.recovery?.destination || "");
   const [recoveryCode, setRecoveryCode] = useState("");
@@ -20,6 +22,17 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
       if (!result) return;
       setRecoveryCode(result.recovery_code || "");
       setRecoveryOpen(false);
+    } finally {
+      setSavingRecovery(false);
+    }
+  };
+  const recoveryCodeAction = async (saved) => {
+    if (!canConfigureRecovery || savingRecovery) return;
+    setSavingRecovery(true);
+    try {
+      const result = await apiPost("/api/recovery/code", { saved });
+      setRecoveryCode(result.recovery_code || "");
+      if (saved) onRefresh?.();
     } finally {
       setSavingRecovery(false);
     }
@@ -53,6 +66,11 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
             <Text size="sm" role="status">{recoveryAttentionText(profile.recovery.automatic_backup_status)}</Text>
           )}
         </Stack>
+        {canConfigureRecovery && profile.recovery?.recovery_code_pending && !recoveryCode && (
+          <Button mt="sm" variant="light" loading={savingRecovery} onClick={() => recoveryCodeAction(false)}>
+            Show recovery code
+          </Button>
+        )}
         {profile.recovery?.destination_shares_data_drive ? <Box mt="md"><SameDriveWarning /></Box> : null}
         {canConfigureRecovery ? <Group mt="md"><Button variant="default" onClick={() => { setDestination(profile.recovery?.destination || ""); setRecoveryOpen(true); }}>Change safety-copy folder</Button><Text size="xs" c="dimmed">Keep your existing recovery code when changing drives.</Text></Group> : <Text size="xs" c="dimmed" mt="md">The owner account is required to change the safety copy.</Text>}
       </Card>
@@ -74,11 +92,11 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
 
       <Modal opened={Boolean(recoveryCode)} onClose={() => setRecoveryCode("")} title="Save this recovery code now" centered closeOnClickOutside={false} closeOnEscape={false}>
         <Stack>
-          <Alert color="red" title="This code is required after machine loss">Store it in a password manager or print it. SentriFace will not display it again.</Alert>
+          <Alert color="red" title="This code is required after machine loss">Store it in a password manager or print it, then confirm that you saved it.</Alert>
           {profile.recovery?.destination_shares_data_drive ? <SameDriveWarning /> : null}
           <Text style={{ overflowWrap: "anywhere" }} fw={800}>{recoveryCode}</Text>
           <Button onClick={() => navigator.clipboard?.writeText(recoveryCode)}>Copy recovery code</Button>
-          <Button variant="default" onClick={() => setRecoveryCode("")}>I saved the code</Button>
+          <Button variant="default" loading={savingRecovery} onClick={() => recoveryCodeAction(true)}>I saved the code</Button>
         </Stack>
       </Modal>
 

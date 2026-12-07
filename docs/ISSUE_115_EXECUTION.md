@@ -91,3 +91,15 @@ and immediate repetition took 539 ms. See the raw evidence for logical reads
 and writes. Restart testing also placed a truncated database in unpublished
 staging beside a damaged detached encrypted backup and confirmed the service
 could restart, preserve the damaged bytes, and restore the good anchor.
+
+## Independent review follow-up
+
+The review of the initial candidate identified excessive read-back space
+reservation, managed capture accumulation on failed external uploads, a lost
+first-time code on interruption, damaged-receipt head-of-line blocking and
+lost proof after switching drives. Regression fixtures now cover each of
+these outcomes. Read-back uses actual staged-space checks. An interrupted
+upload reuses its registered capture, and the same first-time code can be
+shown by the existing authorized owner until its confirmation is saved.
+Separate bounded destination scopes preserve verified history for prior drives.
+Healthy rotation skips invalid victim proofs while preserving the artifacts.
