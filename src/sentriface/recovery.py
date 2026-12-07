@@ -2,20 +2,33 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import os
 import secrets
+import shutil
 import stat
 import sys
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import RLock
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 from sentriface.backup_service import BackupRecord, BackupService
+from sentriface.recovery_volumes import (
+    LocalDirectory,
+    Volume,
+    hold_directory,
+    legacy_path,
+    storage_identity,
+    volume_for,
+    volumes,
+)
 
 
 RECOVERY_SERVICE = "SentriFace Edge disaster recovery"
@@ -25,6 +38,8 @@ LINUX_SOURCE_RECOVERY_NAME = ".sentriface-linux-source-recovery"
 SCRYPT_N = 2**15
 SCRYPT_R = 8
 SCRYPT_P = 1
+BACKUP_FOLDER = "SentriFace Backup"
+_SELECTION_KEY = secrets.token_bytes(32)
 
 
 class RecoveryError(RuntimeError):
@@ -32,66 +47,70 @@ class RecoveryError(RuntimeError):
 
 
 def available_recovery_destinations() -> list[dict[str, str]]:
-    """Return simple local-drive choices without exposing the live data drive."""
-    candidates: list[Path] = []
-    if os.name == "nt":
-        import ctypes
+    """Return selectable, writable local volumes with server-issued selection IDs."""
+    return sorted(
+        ({
+            "label": volume.root.name or str(volume.root),
+            "path": str(volume.root / BACKUP_FOLDER),
+            "selection_id": selection_id,
+        } for volume, _, selection_id in _destination_choices()),
+        key=lambda item: item["label"].casefold(),
+    )
 
-        system_drive = Path(os.environ.get("SystemDrive", "C:")).drive.casefold()
-        bitmask = ctypes.windll.kernel32.GetLogicalDrives()
-        for index in range(26):
-            if not bitmask & (1 << index):
-                continue
-            root = Path(f"{chr(65 + index)}:\\")
-            drive_type = ctypes.windll.kernel32.GetDriveTypeW(str(root))
-            if drive_type in {2, 3} and root.drive.casefold() != system_drive:
-                candidates.append(root)
-    elif sys.platform == "darwin":
-        volume_root = Path("/Volumes")
-        candidates.extend(volume_root.iterdir() if volume_root.is_dir() else [])
-    else:
-        user = os.environ.get("USER", "")
-        for root in (Path("/media") / user, Path("/run/media") / user, Path("/mnt")):
-            candidates.extend(root.iterdir() if root.is_dir() else [])
 
-    choices: list[dict[str, str]] = []
-    seen: set[str] = set()
-    for candidate in candidates:
+def _destination_choices():
+    table = volumes()
+    for volume in table:
+        if not volume.selectable or not volume.writable or not volume.local:
+            continue
+        destination = volume.root / BACKUP_FOLDER
         try:
-            resolved = candidate.resolve()
-            identity = str(resolved).casefold()
-            if resolved == Path("/").resolve() or identity in seen or not candidate.is_dir():
+            admitted = _require_local_volume(destination, table)
+            if volume != admitted:
                 continue
-            if not os.access(candidate, os.W_OK):
-                continue
+            with hold_directory(destination, volume, table, allow_missing=True) as directory:
+                if not directory.writable():
+                    continue
+                identity = storage_identity(volume, directory.fd)
+        except (OSError, RecoveryError):
+            continue
+        message = json.dumps([str(volume.root), volume.identity, identity]).encode()
+        yield volume, identity, hmac.digest(_SELECTION_KEY, message, "sha256").hex()
+
+
+def _require_local_volume(destination: Path, table: list[Volume]) -> Volume:
+    rejected = "Safety copy must be on an available local or removable drive"
+    volume = volume_for(destination, table)
+    if not volume or not volume.local or not volume.writable:
+        raise RecoveryError(rejected)
+    if sys.platform == "darwin" and destination.is_relative_to("/Volumes") and not volume.selectable:
+        raise RecoveryError(rejected)
+    if any(name.casefold() in {"cloudstorage", "mobile documents", "onedrive", "dropbox"}
+           or name.casefold().startswith(("onedrive - ", "google drive"))
+           for name in destination.parts[1:]):
+        raise RecoveryError("Safety copy cannot use a cloud storage location")
+    for entry in (*destination.parents, destination):
+        if os.name == "nt" and (any(character in entry.name for character in ':<>|?*"') or
+                                (entry.name and entry.name.endswith((" ", "."))) or entry.is_reserved()):
+            raise RecoveryError(rejected)
+        covering = volume_for(entry, table)
+        if not covering or not covering.local:
+            raise RecoveryError(rejected)
+    return volume
+
+
+def _external_backups(directory: LocalDirectory):
+    exports = []
+    for name in directory.names():
+        if not name.endswith(".sfbackup.enc"):
+            continue
+        try:
+            info = directory.stat(name)
         except OSError:
             continue
-        seen.add(identity)
-        choices.append({
-            "label": candidate.name or str(candidate),
-            "path": str(candidate / "SentriFace Backup"),
-        })
-    return sorted(choices, key=lambda item: item["label"].casefold())
-
-
-def _shares_volume(first: Path, second: Path) -> bool:
-    try:
-        return first.stat().st_dev == second.stat().st_dev
-    except OSError:
-        return False
-
-
-def _require_local_destination(destination: Path) -> None:
-    """Reject recovery targets that are visibly backed by a network share."""
-    raw = str(destination)
-    if raw.startswith(("\\\\", "//")):
-        raise RecoveryError("Disaster recovery destination must be a local or removable drive")
-    if os.name == "nt" and destination.drive:
-        import ctypes
-
-        drive_type = ctypes.windll.kernel32.GetDriveTypeW(f"{destination.drive}\\")
-        if drive_type == 4:  # DRIVE_REMOTE
-            raise RecoveryError("Disaster recovery destination must not be a network drive")
+        if stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+            exports.append((name, info.st_mtime))
+    return sorted(exports, key=lambda item: item[1], reverse=True)
 
 
 class RecoveryService:
@@ -100,6 +119,7 @@ class RecoveryService:
         self.master_key = master_key
         self.backups = backups
         self.settings_path = data_dir / SETTINGS_NAME
+        self._destination_lock = RLock()
         self.linux_source_onnx = linux_source_onnx
         if linux_source_onnx:
             self._source_root()
@@ -162,45 +182,137 @@ class RecoveryService:
         finally:
             temporary.unlink(missing_ok=True)
 
+    def _clear_code(self) -> None:
+        if self.linux_source_onnx:
+            (self._source_root() / LINUX_SOURCE_RECOVERY_NAME).unlink(missing_ok=True)
+            return
+        try:
+            import keyring
+            keyring.delete_password(RECOVERY_SERVICE, _account(self.data_dir))
+        except Exception as exc:
+            raise RecoveryError("The staged recovery code could not be removed from the OS vault") from exc
+
+    def configure_selection(self, selection_id: str) -> dict[str, object]:
+        if len(selection_id) != 64 or not selection_id.isascii():
+            raise RecoveryError("Refresh the drive list and choose a connected drive")
+        with self._destination_lock:
+            for volume, identity, candidate_id in _destination_choices():
+                if hmac.compare_digest(selection_id, candidate_id):
+                    return self._configure(volume.root / BACKUP_FOLDER, (volume, identity))
+        raise RecoveryError("The selected drive changed or is unavailable. Refresh the drive list and choose again.")
+
     def configure(self, destination: Path) -> dict[str, object]:
-        _require_local_destination(destination)
-        destination = destination.expanduser().resolve()
+        """Configure a local destination for trusted source-runtime callers."""
+        with self._destination_lock:
+            return self._configure(legacy_path(destination))
+
+    def _configure(self, destination: Path, selected: tuple[Volume, str] | None = None) -> dict[str, object]:
+        table = volumes()
+        volume = _require_local_volume(destination, table)
+        if selected and volume != selected[0]:
+            raise RecoveryError("The selected drive changed. Refresh the drive list and choose again.")
         data_root = self.data_dir.resolve()
         if destination == data_root or data_root in destination.parents:
             raise RecoveryError("Disaster recovery destination must be outside the SentriFace data directory")
-        destination.mkdir(parents=True, exist_ok=True)
         # A configured but missing/corrupt secret is a recovery failure, not
         # permission to silently rotate it and orphan the existing recovery kit.
-        if self.linux_source_onnx:
-            self._read_settings()
-            self._load_code()
+        previous_settings = self._read_settings()
+        previous_code = self._load_code()
+        if previous_settings.get("destination") and not previous_code:
+            raise RecoveryError("The configured recovery code is unavailable")
         code = _new_recovery_code()
-        self._store_code(code)
-        _write_recovery_kit(destination / RECOVERY_KIT_NAME, self.master_key, code)
-        self._write_settings({
-            "destination": str(destination),
-            "configured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        })
+        with hold_directory(destination, volume, table, create=True,
+                            expected_identity=selected[1] if selected else None) as directory:
+            staged = f".{RECOVERY_KIT_NAME}.{uuid.uuid4().hex}.tmp"
+            previous = f".{RECOVERY_KIT_NAME}.{uuid.uuid4().hex}.previous"
+            moved = published = stored = False
+            try:
+                _write_recovery_kit(directory, staged, self.master_key, code)
+                try:
+                    info = directory.stat(RECOVERY_KIT_NAME)
+                except FileNotFoundError:
+                    pass
+                else:
+                    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                        raise RecoveryError("The existing recovery kit is not a regular file")
+                    directory.replace(RECOVERY_KIT_NAME, previous)
+                    moved = True
+                self._store_code(code)
+                stored = True
+                directory.replace(staged, RECOVERY_KIT_NAME)
+                published = True
+                self._write_settings({
+                    "destination": str(destination),
+                    "configured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    **({"volume_identity": selected[1]} if selected else {}),
+                })
+            except Exception:
+                if moved:
+                    directory.replace(previous, RECOVERY_KIT_NAME)
+                elif published:
+                    directory.unlink(RECOVERY_KIT_NAME)
+                if stored:
+                    if previous_code:
+                        self._store_code(previous_code)
+                    else:
+                        self._clear_code()
+                raise
+            else:
+                directory.unlink(previous)
+            finally:
+                directory.unlink(staged)
         return {**self.status(), "recovery_code": code}
 
     def status(self) -> dict[str, object]:
+        with self._destination_lock:
+            return self._status()
+
+    def _status(self) -> dict[str, object]:
         settings = self._read_settings()
         destination_value = str(settings.get("destination") or "")
-        destination = Path(destination_value) if destination_value else None
-        exports = sorted(destination.glob("*.sfbackup.enc"), key=lambda path: path.stat().st_mtime, reverse=True) if destination and destination.is_dir() else []
+        exports = []
+        available = shares_drive = kit_present = False
+        if destination_value:
+            destination = legacy_path(Path(destination_value))
+            try:
+                volume, table = self._check_configured_directory(destination, settings)
+                with hold_directory(destination, volume, table, expected_identity=settings.get("volume_identity")) as directory:
+                    available = True
+                    if os.name == "nt":
+                        data_volume = volume_for(self.data_dir.resolve(), table)
+                        shares_drive = bool(data_volume and data_volume.identity == volume.identity)
+                    else:
+                        shares_drive = directory.stat(".").st_dev == self.data_dir.stat().st_dev
+                    exports = _external_backups(directory)
+                    info = directory.stat(RECOVERY_KIT_NAME)
+                    kit_present = stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+            except (OSError, RecoveryError):
+                pass
         return {
             "configured": bool(destination_value and self._load_code()),
             "destination": destination_value,
-            "destination_available": bool(destination and destination.is_dir()),
-            "destination_shares_data_drive": bool(destination and _shares_volume(destination, self.data_dir)),
-            "recovery_kit_present": bool(destination and (destination / RECOVERY_KIT_NAME).is_file()),
-            "last_external_backup": datetime.fromtimestamp(exports[0].stat().st_mtime, timezone.utc).isoformat(timespec="seconds") if exports else "",
-            "last_external_backup_path": str(exports[0]) if exports else "",
+            "destination_available": available,
+            "destination_shares_data_drive": shares_drive,
+            "recovery_kit_present": kit_present,
+            "last_external_backup": datetime.fromtimestamp(exports[0][1], timezone.utc).isoformat(timespec="seconds") if exports else "",
+            "last_external_backup_path": str(destination / exports[0][0]) if exports else "",
             "external_backup_count": len(exports),
             "external_retention_limit": self.backups.retention_limit,
         }
 
     def automatic_backup_if_due(self, interval_hours: int = 24) -> BackupRecord | None:
+        with self._destination_lock:
+            return self._automatic_backup_if_due(interval_hours)
+
+    def _check_configured_directory(self, destination: Path, settings: dict[str, object]) -> tuple[Volume, list[Volume]]:
+        table = volumes()
+        volume = _require_local_volume(destination, table)
+        identity = settings.get("volume_identity")
+        if identity and volume.root / BACKUP_FOLDER != destination:
+            raise RecoveryError("The configured safety-copy drive is unavailable")
+        return volume, table
+
+    def _automatic_backup_if_due(self, interval_hours: int) -> BackupRecord | None:
         status = self.status()
         if not status["configured"] or not status["destination_available"] or not status["recovery_kit_present"]:
             return None
@@ -209,25 +321,37 @@ class RecoveryService:
             created = datetime.fromisoformat(last)
             if datetime.now(timezone.utc) - created < timedelta(hours=max(1, interval_hours)):
                 return None
-        destination = Path(str(status["destination"]))
+        destination = legacy_path(Path(str(status["destination"])))
         code = self._load_code()
         if not code:
             raise RecoveryError("Automatic recovery backup key is unavailable from the OS vault")
         # Refuse before publishing/retention if the export below would refuse.
         backup = self.backups.create_backup(reason="automatic-recovery", require_export_headroom=True)
-        target = destination / f"{backup.backup_id}.sfbackup.enc"
-        self.backups.export_encrypted_backup(backup.backup_id, target, code)
+        target = f"{backup.backup_id}.sfbackup.enc"
+        with TemporaryDirectory(prefix=".recovery-export-", dir=self.data_dir) as staging:
+            encrypted = self.backups.export_encrypted_backup(backup.backup_id, Path(staging) / target, code)
+            settings = self._read_settings()
+            volume, table = self._check_configured_directory(destination, settings)
+            with hold_directory(destination, volume, table, expected_identity=settings.get("volume_identity")) as directory:
+                temporary = f".{uuid.uuid4().hex}.tmp"
+                try:
+                    with encrypted.open("rb") as source, directory.open(temporary, "xb") as output:
+                        shutil.copyfileobj(source, output)
+                        output.flush()
+                        os.fsync(output.fileno())
+                    directory.replace(temporary, target)
+                finally:
+                    directory.unlink(temporary)
         self._prune_external_backups(destination)
         return backup
 
     def _prune_external_backups(self, destination: Path) -> None:
-        exports = sorted(
-            destination.glob("*.sfbackup.enc"),
-            key=lambda path: path.stat().st_mtime,
-            reverse=True,
-        )
-        for obsolete in exports[max(1, self.backups.retention_limit):]:
-            obsolete.unlink(missing_ok=True)
+        destination = legacy_path(destination)
+        settings = self._read_settings()
+        volume, table = self._check_configured_directory(destination, settings)
+        with hold_directory(destination, volume, table, expected_identity=settings.get("volume_identity")) as directory:
+            for obsolete, _ in _external_backups(directory)[max(1, self.backups.retention_limit):]:
+                directory.unlink(obsolete)
 
     def _read_settings(self) -> dict[str, object]:
         try:
@@ -270,7 +394,7 @@ def recover_master_key(kit_path: Path, recovery_code: str) -> bytes:
     return key
 
 
-def _write_recovery_kit(path: Path, master_key: bytes, recovery_code: str) -> None:
+def _write_recovery_kit(directory: LocalDirectory, name: str, master_key: bytes, recovery_code: str) -> None:
     salt = os.urandom(16)
     nonce = os.urandom(12)
     wrapped = AESGCM(_derive_recovery_key(recovery_code, salt)).encrypt(nonce, master_key, b"sentriface-recovery-kit-v1")
@@ -285,16 +409,10 @@ def _write_recovery_kit(path: Path, master_key: bytes, recovery_code: str) -> No
         "nonce": _b64(nonce),
         "wrapped_master_key": _b64(wrapped),
     }
-    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        with temporary.open("x", encoding="utf-8") as output:
-            json.dump(payload, output, indent=2, sort_keys=True)
-            output.write("\n")
-            output.flush()
-            os.fsync(output.fileno())
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    with directory.open(name, "xb") as output:
+        output.write((json.dumps(payload, indent=2, sort_keys=True) + "\n").encode())
+        output.flush()
+        os.fsync(output.fileno())
 
 
 def _derive_recovery_key(code: str, salt: bytes) -> bytes:

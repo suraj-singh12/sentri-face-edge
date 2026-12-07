@@ -266,7 +266,7 @@ export function RecognizeView({
       setDraggingPhoto(false);
       if (event.dataTransfer.files.length === 1) onRecognizeFile(event.dataTransfer.files[0]);
     }}>
-      <IconPhoto size={36} aria-hidden="true" /><h3>Drop a photo here</h3><p>One photo, with one person or several.</p>
+      <span className="identify-drop-icon"><IconPhoto size={26} aria-hidden="true" /></span><h3>Drop a photo here</h3><p>One photo, with one person or several.</p>
       <Button className="identify-choose" onClick={onLoadAnother}>Choose a photo…</Button>
       <Text size="sm" c="dimmed">Checking a photo adds nothing to People or Events.</Text>
     </div>

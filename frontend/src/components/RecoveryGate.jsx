@@ -9,41 +9,32 @@ import {
   Code,
   Group,
   Loader,
-  Paper,
-  SimpleGrid,
   Stack,
   Text,
-  TextInput,
   ThemeIcon,
   Title,
 } from "@mantine/core";
 import { IconAlertTriangle, IconCopy, IconLifebuoy } from "@tabler/icons-react";
 
 import { useApiClient } from "../hooks/useApiClient.js";
+import { SafetyCopyDriveSelector } from "./SafetyCopyDriveSelector.jsx";
 
 export function RecoveryGate({ user, logout, children }) {
   const { apiGet, apiPost } = useApiClient();
   const [status, setStatus] = useState(null);
   const [error, setError] = useState("");
-  const [destination, setDestination] = useState("");
   const [working, setWorking] = useState(false);
   const [riskAccepted, setRiskAccepted] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState("");
   const [sharesDataDrive, setSharesDataDrive] = useState(false);
   const [configuredReadiness, setConfiguredReadiness] = useState(null);
-  const [destinations, setDestinations] = useState([]);
   const canConfigure = (user?.capabilities || []).includes("recovery");
 
   useEffect(() => {
     let active = true;
     apiGet("/api/recovery/readiness")
-      .then(async (readiness) => {
-        if (!active) return;
-        setStatus(readiness);
-        if (readiness.ready || readiness.acknowledged || !canConfigure) return;
-        const destinationResult = await apiGet("/api/recovery/destinations", { silent: true })
-          .catch(() => ({ destinations: [] }));
-        if (active) setDestinations(destinationResult.destinations || []);
+      .then((readiness) => {
+        if (active) setStatus(readiness);
       })
       .catch((caught) => {
         if (active) setError(caught.message);
@@ -65,19 +56,11 @@ export function RecoveryGate({ user, logout, children }) {
   }
   if ((status.ready || status.acknowledged) && !recoveryCode) return children;
 
-  const configure = async () => {
+  const onSaved = (result) => {
     setError("");
-    setWorking(true);
-    try {
-      const result = await apiPost("/api/recovery/configure", { destination });
-      setRecoveryCode(result.recovery_code || "");
-      setSharesDataDrive(Boolean(result.destination_shares_data_drive));
-      setConfiguredReadiness(result.readiness || null);
-    } catch (caught) {
-      setError(caught.message);
-    } finally {
-      setWorking(false);
-    }
+    setRecoveryCode(result.recovery_code || "");
+    setSharesDataDrive(Boolean(result.destination_shares_data_drive));
+    setConfiguredReadiness(result.readiness || null);
   };
 
   const continueWithoutRecovery = async () => {
@@ -144,48 +127,11 @@ export function RecoveryGate({ user, logout, children }) {
             </>
           ) : canConfigure ? (
             <>
-              {destinations.length ? (
-                <Box>
-                  <Text fw={700} mb="xs">Choose a connected drive</Text>
-                  <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                    {destinations.map((item) => (
-                      <Paper
-                        key={item.path}
-                        component="button"
-                        type="button"
-                        withBorder
-                        radius="md"
-                        p="md"
-                        ta="left"
-                        onClick={() => setDestination(item.path)}
-                        style={{
-                          cursor: "pointer",
-                          borderColor: destination === item.path ? "var(--mantine-color-teal-6)" : undefined,
-                          background: destination === item.path ? "var(--mantine-color-teal-light)" : undefined,
-                        }}
-                      >
-                        <Text fw={700}>{item.label}</Text>
-                        <Text size="sm" c="dimmed">SentriFace Backup</Text>
-                      </Paper>
-                    ))}
-                  </SimpleGrid>
-                </Box>
-              ) : (
-                <Alert color="blue" title="No separate drive was found">
-                  Connect a USB or external drive, then refresh this page. You can also enter a folder location manually.
-                </Alert>
-              )}
-              <TextInput
-                label="Folder location"
-                description="Use a folder on a separate or removable drive."
-                placeholder={backupFolderPlaceholder()}
-                value={destination}
-                onChange={(event) => setDestination(event.currentTarget.value)}
+              <SafetyCopyDriveSelector
+                onSave={(selection_id) => apiPost("/api/recovery/configure", { selection_id }, { silent: true })}
+                onSaved={onSaved}
                 disabled={working}
               />
-              <Button onClick={configure} loading={working} disabled={!destination.trim()}>
-                Create safety copy
-              </Button>
 
               <Alert color="red" icon={<IconAlertTriangle size={18} />} title="Skip the safety copy">
                 If this computer is damaged, stolen, or infected, your SentriFace data may be lost permanently.
@@ -217,12 +163,6 @@ export function RecoveryGate({ user, logout, children }) {
       </Card>
     </Center>
   );
-}
-
-export function backupFolderPlaceholder(userAgent = globalThis.navigator?.userAgent || "") {
-  if (userAgent.includes("Windows")) return "E:\\SentriFace Backup";
-  if (userAgent.includes("Mac")) return "/Volumes/Backup Drive/SentriFace Backup";
-  return "/media/backup-drive/SentriFace Backup";
 }
 
 export function SameDriveWarning() {

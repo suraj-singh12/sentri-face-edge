@@ -2401,7 +2401,10 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json({"logged": True})
                 return
             if parsed.path == "/api/recovery/configure":
-                result = self.server.recovery.configure(Path(_required(payload, "destination")))
+                try:
+                    result = self.server.recovery.configure_selection(_required(payload, "selection_id"))
+                except (RecoveryError, OSError) as exc:
+                    raise InputValidationError(str(exc), "safety_copy_destination_unavailable") from exc
                 try:
                     initial_backup = self.server.recovery.automatic_backup_if_due(self.server.config.automatic_backup_interval_hours)
                     if initial_backup is not None:

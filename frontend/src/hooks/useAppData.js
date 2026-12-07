@@ -169,9 +169,9 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
     });
   }, [showToast]);
 
-  const configureRecovery = async (destination) => {
+  const configureRecovery = async (selection_id) => {
     if (!canRecovery) return null;
-    const result = await apiPost("/api/recovery/configure", { destination });
+    const result = await apiPost("/api/recovery/configure", { selection_id }, { silent: true });
     setProfile((current) => ({
       ...current,
       recovery: {

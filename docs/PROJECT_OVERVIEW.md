@@ -780,6 +780,15 @@ Restore is administrator-only and staged away from live paths. It:
    boundaries allow;
 7. rolls back to the safety backup if reload or validation fails.
 
+### Safety Copy
+
+The Administrator can configure a Safety Copy during first-run setup or under
+Settings → System details. The drive picker lists eligible connected local
+drives, shows the managed `SentriFace Backup` folder and requires an explicit
+Save. Cancel leaves the settings and recovery code intact. SentriFace refuses
+unavailable or redirected storage before exporting the encrypted copy. Keep
+the one-time recovery code separately from the backup drive.
+
 ### Integrity and repair
 
 The read-only integrity checker examines one SQLite snapshot and reports bounded

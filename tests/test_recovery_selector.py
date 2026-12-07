@@ -1,0 +1,96 @@
+import os
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+from sentriface import recovery, recovery_volumes
+from sentriface.recovery_volumes import legacy_path, volume_for, volumes
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Uses the actual Windows mount manager")
+def test_windows_system_volume_opens_by_native_volume_identity():
+    table = volumes()
+    root = Path(f"{os.environ['SystemDrive']}\\")
+    volume = volume_for(root, table)
+    assert volume is not None and volume.local
+    with recovery_volumes.hold_directory(root, volume, table, expected_identity=volume.identity) as directory:
+        assert directory.path.drive.startswith("\\\\?\\Volume{")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="This fixture uses POSIX directory and mount metadata")
+def test_drive_selection_rechecks_mounts_and_preserves_existing_configuration(tmp_path, monkeypatch):
+    root = legacy_path(tmp_path)
+    data = root / "data"
+    drive = root / "connected-drive"
+    drive.mkdir()
+    system_mounts = [replace(mount, selectable=False) for mount in volumes()]
+    local_volume = volume_for(drive, system_mounts)
+    drive_mount = replace(local_volume, root=drive, selectable=True)
+    mount_table = [*system_mounts, drive_mount]
+    monkeypatch.setattr(recovery, "volumes", lambda: mount_table)
+
+    backups = Mock(retention_limit=5)
+    service = recovery.RecoveryService(data, b"K" * 32, backups)
+    custody = {}
+    monkeypatch.setattr(service, "_load_code", lambda: custody.get("code"))
+    monkeypatch.setattr(service, "_store_code", lambda code: custody.update(code=code))
+    monkeypatch.setattr(service, "_clear_code", custody.clear)
+    destination = drive / recovery.BACKUP_FOLDER
+    choices = recovery.available_recovery_destinations()
+    selected = next(item for item in choices if item["path"] == str(destination))
+    assert not destination.exists()
+    assert not custody
+
+    with monkeypatch.context() as failure:
+        failure.setattr(service, "_write_settings", Mock(side_effect=OSError("write refused")))
+        with pytest.raises(OSError, match="write refused"):
+            service.configure_selection(selected["selection_id"])
+    assert not custody
+    assert not service.settings_path.exists()
+    assert not any(destination.iterdir())
+
+    service.configure_selection(selected["selection_id"])
+    kit = destination / recovery.RECOVERY_KIT_NAME
+    old_kit = kit.read_bytes()
+    old_code = custody["code"]
+    settings = service.settings_path.read_bytes()
+    assert service.status()["destination_available"]
+    assert recovery.recover_master_key(kit, old_code) == b"K" * 32
+
+    with monkeypatch.context() as failure:
+        failure.setattr(service, "_write_settings", Mock(side_effect=OSError("write refused")))
+        with pytest.raises(OSError, match="write refused"):
+            service.configure_selection(selected["selection_id"])
+    assert kit.read_bytes() == old_kit
+    assert custody["code"] == old_code
+    assert service.settings_path.read_bytes() == settings
+
+    # An OS-reported network mount must be refused without opening that mount.
+    mount_table[-1] = replace(drive_mount, local=False)
+    with monkeypatch.context() as network:
+        opened = Mock(side_effect=AssertionError("network mount was opened"))
+        network.setattr(recovery, "hold_directory", opened)
+        assert selected not in recovery.available_recovery_destinations()
+        assert not service.status()["destination_available"]
+        opened.assert_not_called()
+
+    mount_table[-1] = drive_mount
+    with monkeypatch.context() as replacement:
+        replacement.setattr(recovery, "storage_identity", lambda *_: "replacement-volume")
+        replacement.setattr(recovery_volumes, "storage_identity", lambda *_: "replacement-volume")
+        with pytest.raises(recovery.RecoveryError, match="changed or is unavailable"):
+            service.configure_selection(selected["selection_id"])
+        assert not service.status()["destination_available"]
+
+    original = drive / "previous-destination"
+    destination.rename(original)
+    destination.symlink_to(original, target_is_directory=True)
+    assert selected not in recovery.available_recovery_destinations()
+    assert not service.status()["destination_available"]
+    with pytest.raises(recovery.RecoveryError):
+        service.configure_selection(selected["selection_id"])
+    assert (original / kit.name).read_bytes() == old_kit
+    assert custody["code"] == old_code
+    assert service.settings_path.read_bytes() == settings

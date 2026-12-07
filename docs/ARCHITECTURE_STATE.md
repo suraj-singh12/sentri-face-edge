@@ -104,6 +104,8 @@ Restore is re-enabled only through administrator capability `database_restore` a
 
 P12 changes no schema or dependency and adds no worker or polling loop. The existing backup/restore UI has only the compatibility changes required to consume server-owned `restorable` eligibility and stop sending `allow_incomplete`.
 
+Safety Copy uses the recovery service's shared drive selector. Only the `recovery` capability can discover candidate drives or save a selection. The service admits destinations through OS mount metadata, derives the managed folder, and binds the selection to a volume identity. It revalidates the destination at Save and before status and automatic exports. Existing destination settings remain in place when a drive becomes unavailable. The [backup and recovery design](p12/P12_BACKUP_RESTORE_DESIGN.md) describes the filesystem boundaries.
+
 ## P13 runtime hardening complete
 
 P13-A replaces the model-onboarding API's client-returned filesystem paths with opaque, expiring, single-use upload IDs and a server-owned `.model-authority` layout. `ModelBundleAuthority` validates bounded filename metadata, owns every upload target, and creates immutable candidate directories containing exactly `detector.onnx`, `recognizer.onnx`, `calibration.json`, `model-usage.json`, and a strict format-version-1/compatibility-version-1 manifest. Unknown fields or files, incomplete components, unsafe IDs/names, traversal, symbolic-link escape, oversized content, changed uploads, expired/reused references, duplicate bundles, and ambiguous authority refuse. Stale cleanup is bounded to recognized model-authority objects.

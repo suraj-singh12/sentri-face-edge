@@ -950,6 +950,67 @@ def test_archive_restore_and_delete_keep_history(app):
     expect(detail.get_by_role("button", name=re.compile(r"^Life Alpha \(deleted\) ·"))).to_be_disabled()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Uses a simulated POSIX mount over a real local directory")
+def test_safety_copy_selector_refreshes_saves_and_cancels_in_both_surfaces(app, monkeypatch):
+    from dataclasses import replace
+    from sentriface import recovery
+    from sentriface.recovery_volumes import legacy_path, volume_for, volumes
+
+    root = legacy_path(app.tmp)
+    drive = root / "Synthetic backup drive"
+    drive.mkdir()
+    mounts = [replace(volume, selectable=False) for volume in volumes()]
+    drive_mount = replace(volume_for(drive, mounts), root=drive, selectable=True)
+    monkeypatch.setattr(recovery, "volumes", lambda: mounts)
+    custody = {}
+    service = app.server.recovery
+    monkeypatch.setattr(service, "_load_code", lambda: custody.get("code"))
+    monkeypatch.setattr(service, "_store_code", lambda code: custody.update(code=code))
+
+    page = app.page()
+    page.set_viewport_size({"width": 390, "height": 844})
+    _field(page, "Account name").fill("safety-copy-owner")
+    _field(page, "Password").fill(PASSWORD)
+    _field(page, "Confirm password").fill(PASSWORD)
+    page.get_by_role("button", name="Create account", exact=True).click()
+    browse = page.get_by_role("button", name="Browse drives", exact=True)
+    browse.focus()
+    page.keyboard.press("Enter")
+    dialog = page.get_by_role("dialog", name="Select a safety-copy drive")
+    expect(dialog.get_by_text("No eligible drives found.", exact=False)).to_be_visible()
+    expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
+    expect(dialog.get_by_role("button", name="Save safety copy")).to_be_disabled()
+    mounts.append(drive_mount)
+    dialog.get_by_role("button", name="Refresh drives").click()
+    radio = dialog.get_by_role("radio", name=drive.name)
+    expect(radio).to_be_visible()
+    radio.focus()
+    page.keyboard.press("Space")
+    expect(dialog.get_by_text(str(drive / recovery.BACKUP_FOLDER), exact=True)).to_be_visible()
+    expect(dialog.get_by_role("textbox")).to_have_count(0)
+    assert not custody and not (drive / recovery.BACKUP_FOLDER).exists()
+    page.keyboard.press("Escape")
+    expect(browse).to_be_focused()
+
+    browse.click()
+    dialog.get_by_role("radio", name=drive.name).check()
+    dialog.get_by_role("button", name="Save safety copy").click()
+    expect(page.get_by_role("heading", name="Save your recovery code")).to_be_visible()
+    assert service.status()["destination_shares_data_drive"]
+    assert service.status()["external_backup_count"] == 1
+    previous_code = custody["code"]
+    page.get_by_role("button", name="I saved the recovery code").click()
+    _settings(page, "System details")
+    change = page.get_by_role("button", name="Change safety-copy folder")
+    change.click()
+    settings_dialog = page.get_by_role("dialog", name="Change safety-copy folder")
+    settings_dialog.get_by_role("radio", name=drive.name).check()
+    settings_dialog.get_by_role("button", name="Cancel").click()
+    expect(change).to_be_focused()
+    assert custody["code"] == previous_code
+    assert service.status()["external_backup_count"] == 1
+
+
 def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
     page = app.page()
     _sign_up(page)
@@ -977,6 +1038,15 @@ def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
     names = str(_persons(page))
     assert "Kept Alpha" in names and "Later Bravo" not in names
     assert len(_backups(page)) > backups_before
+    _open_event(page, "Before backup")
+    events = page.get_by_role("main", name="Events")
+    expect(events.get_by_role("heading", name="Before backup", exact=True)).to_be_visible()
+    expect(events.get_by_role("button", name="Kept Alpha", exact=True)).to_be_visible()
+    thumbnail = events.get_by_role("button", name="Open photo 1", exact=True)
+    expect(thumbnail).to_be_visible()
+    assert thumbnail.locator("img").evaluate("image => image.complete && image.naturalWidth > 0")
+    events.get_by_role("button", name="Back to Events", exact=True).click()
+    expect(events.get_by_role("button", name=re.compile("^After backup"))).to_have_count(0)
 
 
 CLOCK = re.compile(r"\b\d{1,2}:\d{2}\b")
@@ -2212,8 +2282,8 @@ def test_check_receipt_recovers_committed_pair_after_lost_completion_response(ap
     expect(page.get_by_role("button", name="Choose a photo…")).to_be_visible()
 
 
-@pytest.mark.parametrize("narrow", [False, True], ids=["desktop", "narrow"])
-def test_world_bounded_overview_evidence_event_return(app, narrow):
+@pytest.mark.parametrize("width", [1440, 620, 390])
+def test_world_bounded_overview_evidence_event_return(app, width):
     from tests.test_face_move_relations import finalize_move_event
 
     store = app.server.engine.store
@@ -2223,8 +2293,9 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
                             ["AB"], {"AB": "INCLUDE"}, name=title)
     page = app.page()
     _sign_up(page)
+    narrow = width < 800
     if narrow:
-        page.set_viewport_size({"width": 620, "height": 850})
+        page.set_viewport_size({"width": width, "height": 850})
     reads = []
     page.on("request", lambda request: reads.append(request.url) if "/api/world-graph?" in request.url else None)
     revision = store.get_graph_revision()
@@ -2260,6 +2331,10 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
     edge.focus()
     page.keyboard.press("Enter")
     inspector = page.locator(".explore-inspector")
+    if narrow:
+        page.get_by_role("button", name="Fit to view", exact=True).click()
+        expect(graph).to_have_attribute("viewBox", original)
+        page.get_by_role("button", name="Zoom in", exact=True).click()
     inspector.get_by_role("button", name="Close inspector").click()
     expect(graph).to_have_attribute("viewBox", zoomed)
     edge.focus()

@@ -159,13 +159,17 @@ function SentriFaceShell({ user, logout, changePassword }) {
     state.profile?.model_usage?.research_only ? { color: "orange", title: "Personal or research use only", body: "The selected model files are not approved here for business or paid use." } : null,
     state.profile?.index?.degraded_reason ? { color: "yellow", title: "Compatibility mode", body: "Face search is still available, but may be slower than usual." } : null,
   ].filter(Boolean);
+  const { loadBackups } = actions;
   useEffect(() => {
     if (!canBackups) return undefined;
-    const refreshBackups = () => actions.loadBackups({ silent: true, dedupe: false }).catch(() => {});
+    const refreshBackups = () => loadBackups({ silent: true }).catch(() => {});
     refreshBackups();
     const timer = window.setInterval(refreshBackups, 120000);
     return () => window.clearInterval(timer);
-  }, [canBackups, selectedView]);
+  }, [canBackups, loadBackups]);
+  useEffect(() => {
+    if (notificationsOpen && canBackups) loadBackups({ silent: true }).catch(() => {});
+  }, [notificationsOpen, canBackups, loadBackups]);
   useEffect(() => {
     if (licenseRestricted && state.activeView !== "debug") actions.setActiveView("debug");
   }, [actions, licenseRestricted, state.activeView]);
@@ -575,7 +579,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             licenseRestricted={licenseRestricted}
             profile={state.profile}
             onRefreshProfile={guarded(() => actions.refreshAll({ includeProfile: true }))}
-            onConfigureRecovery={can("recovery") ? guarded(actions.configureRecovery) : undefined}
+            onConfigureRecovery={can("recovery") ? actions.configureRecovery : undefined}
             events={state.events}
             backups={state.backups}
             backupCreating={state.backupCreating}

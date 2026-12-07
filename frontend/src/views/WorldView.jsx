@@ -521,7 +521,7 @@ function PatternList({ patterns, page = null, onInspect, onOpenCollection = null
     <button key={pattern.pattern_id} type="button" className="world-row world-pattern-row" data-selected={selected?.type === "pattern" && selected.value.pattern_id === pattern.pattern_id} onClick={() => onInspect({ type: "pattern", value: pattern })}>
       <ThemeIcon size={30} variant="light" color="yellow"><IconInfoCircle size={16} /></ThemeIcon>
       <span className="world-row-main">
-        <Group gap="xs"><Text component="span" size="sm" fw={800}>{humanize(pattern.pattern_type)}</Text><Badge size="xs" variant="light" color="gray">{pattern.status}</Badge></Group>
+        <Text component="span" size="sm" fw={650}>{patternTitle(pattern)}</Text>
         <Text component="span" size="10px" c="dimmed">{pattern.explanation.summary}</Text>
       </span>
     </button>
@@ -532,6 +532,9 @@ function WorldInspector({ item, people = [], minimum }) {
   const value = item.value;
   const explanation = value.explanation || {};
   const relationship = item.type === "relationship";
+  const pattern = item.type === "pattern";
+  const measuredLocation = pattern && Number.isInteger(value.metrics?.missing_location_count)
+    && Number.isInteger(value.metrics?.finalized_event_count);
   const strength = value.selected_evidence_strength ?? value.evidence_count;
   const endpoints = relationship ? [value.source_person_id, value.target_person_id].map((id, index) =>
     people.find(person => person.canonical_person_id === id) || {
@@ -545,8 +548,8 @@ function WorldInspector({ item, people = [], minimum }) {
       </Box>
       {relationship && <Group gap={8} wrap="nowrap"><Avatar.Group spacing={8}>{endpoints.map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={36} />)}</Avatar.Group>
         <Box><Text size="sm" fw={650}>{strength} selected evidence records</Text>{minimum != null && <Badge size="sm" variant="light">{strength >= minimum ? "Qualifies" : "Below minimum"}</Badge>}</Box></Group>}
-      <details className="world-proof-facts">
-      <summary><Text span size="sm" fw={650}>{relationship ? "Why this relationship is listed" : item.type === "pattern" ? "Why this pattern is listed" : "Factual explanation"}</Text></summary>
+      <details className="world-proof-facts" open={pattern || undefined}>
+      <summary><Text span size="sm" fw={650}>{relationship ? "Why this relationship is listed" : pattern ? "Why this pattern is listed" : "Factual explanation"}</Text></summary>
       <Stack gap={6} mt={8}>
       <Text size="xs">{explanation.summary || "No explanation summary returned."}</Text>
       <InspectorRow label="Basis" value={humanize(explanation.basis_type)} />
@@ -557,16 +560,16 @@ function WorldInspector({ item, people = [], minimum }) {
       {relationship && <><InspectorRow label="Strength basis" value={humanize(value.strength_basis)} />
         <InspectorRow label="Directionality" value={humanize(value.directionality)} />
         <InspectorRow label="Evidence types" value={Object.entries(value.evidence_type_counts || {}).map(([type, count]) => `${humanize(type)} ${count}`).join(" · ")} /></>}
-      {item.type === "pattern" ? <InspectorRow label="Measurements" value={formatFactorValue(value.metrics)} /> : null}
+      {pattern && !measuredLocation && <InspectorRow label="Measurements" value={formatFactorValue(value.metrics)} />}
       {value.ranking?.rank_position ? <InspectorRow label="Rank" value={value.ranking.rank_position} /> : null}
       {explanation.evidence_count !== null && explanation.evidence_count !== undefined ? <InspectorRow label="Evidence items" value={explanation.evidence_count} /> : null}
       {explanation.first_occurrence_at ? <InspectorRow label="First occurrence" value={formatEventDate(explanation.first_occurrence_at)} /> : null}
       {explanation.last_occurrence_at ? <InspectorRow label="Last occurrence" value={formatEventDate(explanation.last_occurrence_at)} /> : null}
       <ExplanationFactors title="Factual factors" factors={explanation.factual_factors} />
       <ExplanationFactors title="Derived calculation" factors={explanation.derived_factors} />
-      {explanation.method ? <InspectorRow label="Method" value={humanize(explanation.method)} /> : null}
-      {explanation.threshold ? <InspectorRow label="Threshold" value={formatFactorValue(explanation.threshold)} /> : null}
-      {explanation.sample ? <InspectorRow label="Sample" value={formatFactorValue(explanation.sample)} /> : null}
+      {explanation.method ? <InspectorRow label="Method" value={measuredLocation ? "Count finalized Events with no recorded location." : humanize(explanation.method)} /> : null}
+      {explanation.threshold && <InspectorRow label="Threshold" value={measuredLocation && explanation.threshold.emit_when_missing_location_count_at_least === 1 ? "At least one Event has no recorded location." : formatFactorValue(explanation.threshold)} />}
+      {explanation.sample && <InspectorRow label="Sample" value={measuredLocation ? `${value.metrics.finalized_event_count} finalized Events in scope` : formatFactorValue(explanation.sample)} />}
       {(explanation.limitations || []).length ? (
         <Box className="world-limitations">
           <Text size="xs" fw={700}>Limitations</Text>
@@ -575,6 +578,7 @@ function WorldInspector({ item, people = [], minimum }) {
       ) : null}
       </Stack>
       </details>
+      {measuredLocation && <Text size="xs" c="dimmed">This measurement covers the applied scope. Event-level supporting records are unavailable for this pattern.</Text>}
     </Stack>
   );
 }
@@ -634,7 +638,14 @@ function itemTitle(item) {
   if (item.type === "person") return item.value.display_name;
   if (item.type === "cluster") return `Cluster ${item.value.ranking?.rank_position || shortId(item.value.cluster_id)}`;
   if (item.type === "relationship") return `${item.value.source_display_name || shortId(item.value.source_person_id)} ${item.value.directionality === "UNDIRECTED" ? "↔" : "→"} ${item.value.target_display_name || shortId(item.value.target_person_id)}`;
-  return humanize(item.value.pattern_type);
+  return patternTitle(item.value);
+}
+
+function patternTitle(pattern) {
+  const count = pattern.metrics?.missing_location_count;
+  return Number.isInteger(count)
+    ? `${count} ${count === 1 ? "Event has" : "Events have"} no location`
+    : humanize(pattern.pattern_type);
 }
 
 function formatFactorValue(value) {

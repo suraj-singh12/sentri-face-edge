@@ -1,28 +1,14 @@
 import { useState } from "react";
-import { Alert, Badge, Box, Button, Card, Group, Modal, Stack, Text, TextInput, Title } from "@mantine/core";
-import { SameDriveWarning, backupFolderPlaceholder } from "../components/RecoveryGate.jsx";
+import { Alert, Badge, Box, Button, Card, Group, Modal, Stack, Text, Title } from "@mantine/core";
+import { SameDriveWarning } from "../components/RecoveryGate.jsx";
+import { SafetyCopyDriveSelector } from "../components/SafetyCopyDriveSelector.jsx";
 
 export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, canConfigureRecovery = false }) {
-  const [recoveryOpen, setRecoveryOpen] = useState(false);
-  const [destination, setDestination] = useState(profile?.recovery?.destination || "");
   const [recoveryCode, setRecoveryCode] = useState("");
-  const [savingRecovery, setSavingRecovery] = useState(false);
   if (!profile) {
     return <Alert color="yellow" title="System details are unavailable"><Button variant="default" size="compact-sm" onClick={onRefresh}>Refresh</Button></Alert>;
   }
   const hardware = profile.hardware || {};
-  const configureRecovery = async () => {
-    if (!destination.trim() || savingRecovery || !canConfigureRecovery) return;
-    setSavingRecovery(true);
-    try {
-      const result = await onConfigureRecovery(destination.trim());
-      if (!result) return;
-      setRecoveryCode(result.recovery_code || "");
-      setRecoveryOpen(false);
-    } finally {
-      setSavingRecovery(false);
-    }
-  };
   return (
     <Stack gap="md">
       <Group justify="space-between" align="flex-start" className="debug-main-header">
@@ -49,23 +35,12 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
           <ProfileLine label="Retained external backups" value={`${profile.recovery?.external_backup_count || 0} / ${profile.recovery?.external_retention_limit || 10}`} />
         </Stack>
         {profile.recovery?.destination_shares_data_drive ? <Box mt="md"><SameDriveWarning /></Box> : null}
-        {canConfigureRecovery ? <Group mt="md"><Button variant="default" onClick={() => { setDestination(profile.recovery?.destination || ""); setRecoveryOpen(true); }}>Change safety-copy folder</Button><Text size="xs" c="dimmed">Saving issues a new recovery code, shown once.</Text></Group> : <Text size="xs" c="dimmed" mt="md">The owner account is required to change the safety copy.</Text>}
+        {canConfigureRecovery ? <Group mt="md">
+          <SafetyCopyDriveSelector label="Change safety-copy folder" title="Change safety-copy folder"
+            onSave={onConfigureRecovery} onSaved={result => setRecoveryCode(result.recovery_code || "")} />
+          <Text size="xs" c="dimmed">Saving issues a new recovery code, shown once.</Text>
+        </Group> : <Text size="xs" c="dimmed" mt="md">The owner account is required to change the safety copy.</Text>}
       </Card>
-
-      <Modal opened={recoveryOpen} onClose={() => { if (!savingRecovery) setRecoveryOpen(false); }} title="Change safety-copy folder" centered closeOnClickOutside={!savingRecovery} closeOnEscape={!savingRecovery} withCloseButton={!savingRecovery}>
-        <Stack>
-          <Alert color="blue">Choose a folder on a separate or removable drive. SentriFace will save encrypted automatic backups there.</Alert>
-          <TextInput
-            label="Folder location"
-            value={destination}
-            onChange={(event) => setDestination(event.currentTarget.value)}
-            disabled={savingRecovery}
-            placeholder={backupFolderPlaceholder()}
-            data-autofocus
-          />
-          <Group justify="flex-end"><Button variant="default" disabled={savingRecovery} onClick={() => setRecoveryOpen(false)}>Cancel</Button><Button loading={savingRecovery} disabled={!destination.trim() || !canConfigureRecovery} onClick={configureRecovery}>Save safety copy</Button></Group>
-        </Stack>
-      </Modal>
 
       <Modal opened={Boolean(recoveryCode)} onClose={() => setRecoveryCode("")} title="Save this recovery code now" centered closeOnClickOutside={false} closeOnEscape={false}>
         <Stack>

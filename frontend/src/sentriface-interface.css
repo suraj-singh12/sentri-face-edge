@@ -4482,13 +4482,13 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
   .explore-discover { padding: 0; gap: 0; flex-direction: row; border-right: 0; border-bottom: 1px solid var(--sf-line); }
   .explore-discovery-list, .explore-toolbar { flex: 1; min-width: 0; margin: 0; padding: 10px 12px; overflow: auto; }
   .explore-toolbar { align-content: start; border-top: 0; border-left: 1px solid var(--sf-line); }
-  .explore-inspector { position: absolute; inset: auto 0 0 auto; z-index: 2; width: min(320px, calc(100% - 24px)); max-height: 60%; }
+  .explore-inspector { position: absolute; inset: auto 0 0 auto; z-index: 2; width: min(320px, calc(100% - 24px)); max-height: min(60%, calc(100% - 60px)); }
 }
 @media (max-width: 650px) {
   .shell-toolbar:has(.world-mode-control) { padding-inline: 7px; gap: 2px; }
   .shell-toolbar:has(.world-mode-control) .mantine-ActionIcon-root { width: 26px; min-width: 26px; }
   .world-mode-control .mantine-SegmentedControl-label { padding-inline: 6px; font-size: 11px; }
-  .explore-inspector { max-height: 85%; }
+  .explore-inspector { max-height: min(85%, calc(100% - 60px)); }
   .explore-projection-hint { border-radius: 7px; }
 }
 @media (max-width: 450px) {
@@ -4622,10 +4622,14 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
   .world-media-modal-overlay.mantine-Modal-overlay { background: transparent !important; backdrop-filter: none; }
 }
 @media (max-width: 800px) {
-  .world-media-modal.mantine-Modal-content { max-height: 100dvh; }
+  .world-compact-drawer-inner.mantine-Modal-inner { justify-content: flex-end; align-items: stretch; padding: var(--sf-toolbar) 0 0; }
+  .world-compact-drawer.mantine-Modal-content { flex: 0 0 min(480px, calc(100vw - 12px)); max-height: calc(100dvh - var(--sf-toolbar)); border-radius: 0; border-left: 1px solid var(--sf-line); }
 }
-.world-proof-dialog .mantine-Modal-content { display: flex; flex-direction: column; }
-.world-proof-dialog .mantine-Modal-body { min-height: 0; flex: 1; padding: 0; }
+.world-proof-dialog.mantine-Modal-content { display: flex; flex-direction: column; }
+.world-proof-dialog-body.mantine-Modal-body { min-height: 0; flex: 1; padding: 0; }
+.world-media-preview-facts { margin: 0; display: grid; grid-template-columns: minmax(98px, 30%) minmax(0, 1fr); gap: 5px 12px; font-size: 12px; }
+.world-media-preview-facts dt { color: var(--sf-muted); }
+.world-media-preview-facts dd { margin: 0; overflow-wrap: anywhere; }
 @container (max-width: 650px) {
   .world-proof-page :is(.world-person-workarea,.world-event-workarea,.world-cluster-workarea,.world-evidence-workarea) { display: flex; flex-direction: column; }
 }
