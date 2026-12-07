@@ -366,6 +366,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onFollowupSubmit={guarded(actions.confirmRecognitionFollowup)}
             onUseProofOnlyDuplicate={actions.useProofOnlyDuplicatePerson}
             onCreateAfterProofOnlyCheck={guarded(actions.createAfterProofOnlyDuplicateCheck)}
+            onDismissProofOnlyCheck={actions.dismissRecognitionProofOnlyCheck}
             onFollowupClear={actions.clearRecognitionFollowupForm}
             onCancelTarget={guarded(actions.cancelExistingPersonEnrollment)}
           />
@@ -444,6 +445,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onFollowupSubmit={guarded(actions.confirmQueueFollowup)}
             onUseProofOnlyDuplicate={actions.useQueueProofOnlyDuplicatePerson}
             onCreateAfterProofOnlyCheck={guarded(actions.createQueueAfterProofOnlyDuplicateCheck)}
+            onDismissProofOnlyCheck={actions.dismissQueueProofOnlyCheck}
             onFollowupClear={actions.clearQueueFollowupForm}
             onGallery={guarded(actions.openQueueGallery)}
             onGalleryImage={actions.setQueueGalleryImage}

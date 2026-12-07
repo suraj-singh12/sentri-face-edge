@@ -196,7 +196,7 @@ test("Peek In uses an existing crop or stored coordinates and keeps explicit dec
   assert.match(queue, /face\.crop_path \|\| !scale/);
   assert.match(queue, /transformOrigin: "top left"/);
   assert.match(queue, /best\?\.draft_created && <Badge>Drafted/);
-  assert.match(queue, /Modal opened=\{active && proofOnlyDuplicateCandidates\.length > 0\} onClose=\{\(\) => \{\}\}/);
+  assert.match(queue, /Modal opened=\{active && proofOnlyDuplicateCandidates\.length > 0\} stackId="proof-only-check" onClose=\{onDismissProofOnlyCheck\}/);
   assert.doesNotMatch(queue, /const \[removed, setRemoved\]/);
 });
 

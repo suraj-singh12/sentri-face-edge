@@ -95,6 +95,7 @@ export function RecognizeView({
   onFollowupSubmit,
   onUseProofOnlyDuplicate,
   onCreateAfterProofOnlyCheck,
+  onDismissProofOnlyCheck,
   onFollowupClear,
   onCancelTarget,
   onClearResult,
@@ -369,7 +370,7 @@ export function RecognizeView({
   </>;
 
   return (
-    <>
+    <Modal.Stack>
       {fileInput}
       <ReviewSteps labels={steps} current={2} />
       <ReviewShortcutScope className="photo-review-work">
@@ -452,7 +453,8 @@ export function RecognizeView({
         onNewPerson={chooseNewPerson}
         onSelect={choosePerson}
       />}
-      <Modal opened={active && proofOnlyDuplicateCandidates.length > 0} onClose={() => {}} title="Possible existing profile" centered>
+      <Modal opened={active && proofOnlyDuplicateCandidates.length > 0} stackId="proof-only-check" onClose={onDismissProofOnlyCheck}
+        title="Possible existing profile" centered closeOnClickOutside={false} closeButtonProps={{ "aria-label": "Back to person details" }}>
         <Stack gap="md">
           <Text size="sm">A proof-only face may match an existing Person. It was not used in normal recognition.</Text>
           {proofOnlyDuplicateCandidates.map((candidate) => (
@@ -478,7 +480,7 @@ export function RecognizeView({
         }}
       />
       {/* Developer metrics are retained for later diagnostics, but hidden from the operator UI. */}
-    </>
+    </Modal.Stack>
   );
 }
 

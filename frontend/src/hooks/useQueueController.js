@@ -1256,6 +1256,7 @@ export function useQueueController({
       confirmQueueFollowup,
       useQueueProofOnlyDuplicatePerson: useProofOnlyDuplicatePerson,
       createQueueAfterProofOnlyDuplicateCheck: createAfterProofOnlyDuplicateCheck,
+      dismissQueueProofOnlyCheck: () => setProofOnlyDuplicateCandidates([]),
       clearQueueFollowupForm,
       openQueueGallery,
       setQueueGalleryImage: selectQueueGalleryImage,

@@ -533,6 +533,7 @@ export function useRecognizeController({
       confirmRecognitionFollowup,
       useProofOnlyDuplicatePerson,
       createAfterProofOnlyDuplicateCheck,
+      dismissRecognitionProofOnlyCheck: () => setProofOnlyDuplicateCandidates([]),
       skipRecognitionFace: (faceIndex) => setRecognitionFaceDecision("SKIP", faceIndex),
       discardRecognitionFace: (faceIndex) => setRecognitionFaceDecision("EXCLUDE", faceIndex),
       completeRecognitionReview,

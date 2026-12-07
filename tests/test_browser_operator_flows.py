@@ -163,6 +163,49 @@ def _settings(page, section):
     page.get_by_role("button", name=section).first.click()
 
 
+@pytest.mark.parametrize("use_existing", [True, False])
+def test_proof_only_duplicate_dialog_takes_focus_over_new_person(app, monkeypatch, use_existing):
+    import cv2
+    import numpy as np
+
+    page = app.page()
+    _sign_up(page)
+    vector = (1.0,) + (0.0,) * (app.server.config.embedding_dim - 1)
+    monkeypatch.setattr(app.server.engine.embedder, "encode", lambda *_: vector)
+    proof = app.tmp / "proof.png"
+    assert cv2.imwrite(str(proof), np.full((240, 240, 3), 10, dtype=np.uint8))
+    _check_photo(page, proof, occasion="Proof seed")
+    page.get_by_role("button", name="Create new person").click()
+    page.get_by_role("dialog", name="Use this low-quality face?").get_by_role("button", name="Keep as proof only").click()
+    _confirm_new_person(page, "Proof Subject")
+    page.get_by_role("button", name="Review decisions").click()
+    page.get_by_role("button", name="Complete Review").click()
+    receipt = page.get_by_role("heading", name="Review finished and saved")
+    expect(receipt).to_be_visible()
+    page.get_by_role("button", name="Check another photo").click()
+
+    _check_photo(page, _image(app.tmp / "possible-duplicate.png", 50), occasion="Proof resolution", location="Qualification site")
+    _new_person_form(page, "New Subject")
+    duplicate = page.get_by_role("dialog", name="Possible existing profile")
+    expect(duplicate).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(duplicate).to_be_hidden()
+    form = page.get_by_role("dialog", name="New person")
+    expect(form.get_by_role("textbox", name="Name")).to_have_value("New Subject")
+    form.get_by_role("button", name="Confirm", exact=True).click()
+    if use_existing:
+        duplicate.get_by_role("button", name="Use existing Proof Subject").click()
+        page.get_by_role("dialog", name="Record sighting").get_by_role("button", name="Confirm", exact=True).click()
+    else:
+        duplicate.get_by_role("button", name="Create new Person anyway").click()
+    expect(duplicate).to_be_hidden()
+    page.get_by_role("button", name="Review decisions").click()
+    page.get_by_role("button", name="Complete Review").click()
+    expect(receipt).to_be_visible()
+    names = {person["name"] for person in _persons(page)}
+    assert names == ({"Proof Subject"} if use_existing else {"Proof Subject", "New Subject"})
+
+
 def _add_account(page, username, role):
     _settings(page, "User accounts")
     page.get_by_role("button", name="Add account").click()

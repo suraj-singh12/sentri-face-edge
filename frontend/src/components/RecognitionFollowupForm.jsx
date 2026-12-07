@@ -112,7 +112,7 @@ export function RecognitionFollowupForm({ values, people = [], confirmed, onChan
       </Stack>
     </form>
   );
-  if (onCancel) return <Modal opened classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }} onClose={busy ? () => {} : onCancel} closeOnClickOutside={false} closeOnEscape={!busy}
+  if (onCancel) return <Modal opened stackId="recognition-followup" classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }} onClose={busy ? () => {} : onCancel} closeOnClickOutside={false} closeOnEscape={!busy}
     closeButtonProps={{ disabled: busy }} title={isNew ? "New person" : "Record sighting"} centered size={560}>
     <Text size="sm" c="dimmed" mb="md">{isNew ? "Creates a profile from this face when you finish the review." : "Review this Person’s sighting before continuing."}</Text>
     {form}

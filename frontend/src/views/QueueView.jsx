@@ -141,6 +141,7 @@ export function QueueView({
   onFollowupSubmit,
   onUseProofOnlyDuplicate,
   onCreateAfterProofOnlyCheck,
+  onDismissProofOnlyCheck,
   onFollowupClear,
   onGallery,
   onOpenProfile,
@@ -221,7 +222,7 @@ export function QueueView({
   if (completion && !completion.attached) return <ReviewReceipt completion={completion} people={people} onOpen={onOpenEvent} onOpenProfile={onOpenProfile}
     onContinue={onDismissReceipt} continueLabel={activeEncounter ? "Continue to next Event" : "Back to Review photos"} />;
   return (
-    <>
+    <Modal.Stack>
       <Modal opened={active && processing} title="Preparing photos" size={560} centered
         classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }}
         onClose={() => {}} withCloseButton={false} closeOnClickOutside={false} closeOnEscape={false}>
@@ -229,7 +230,8 @@ export function QueueView({
           <PhotoPreparation progress={queueProgress} onCancel={onCancelProcessing} />
         </Stack>
       </Modal>
-      <Modal opened={active && proofOnlyDuplicateCandidates.length > 0} onClose={() => {}} title="Possible existing profile" centered>
+      <Modal opened={active && proofOnlyDuplicateCandidates.length > 0} stackId="proof-only-check" onClose={onDismissProofOnlyCheck}
+        title="Possible existing profile" centered closeOnClickOutside={false} closeButtonProps={{ "aria-label": "Back to person details" }}>
         <Stack gap="md">
           <Text size="sm">A proof-only face may match an existing Person. It was not used in normal recognition.</Text>
           {proofOnlyDuplicateCandidates.map((candidate) => (
@@ -422,7 +424,7 @@ export function QueueView({
           setAttachmentToClose(null);
         }}
       />
-    </>
+    </Modal.Stack>
   );
 }
 
