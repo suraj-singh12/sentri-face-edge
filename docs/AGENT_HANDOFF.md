@@ -1,5 +1,9 @@
 # SentriFace Edge agent handoff
 
+## M8 implementation and acceptance continuation
+
+PR #120 contains the recovered implementation, generated assets and World refinements on `feature/issue-6-m8-integrated-acceptance`. Start with the [execution checkpoint](../M8-EXECUTION-STATE.md) and [acceptance report](../qa-evidence/m8/acceptance.md). The operation register and authorization matrix point to exact application evidence, and the native checklist identifies the remaining Windows work. Reconcile the original Devin operation IDs if those artifacts become accessible. Issue #6 governs acceptance and the approved r4 scope.
+
 ## World M6 verification
 
 Exercise the default Explore projection before opening Connections. Check first-page disclosure, empty selection, both graph cursors, proof breadcrumbs, keyboard return and World → Event → World. The nullable Sighting Note Event link requires a finalized recognition-detail source. Role and media checks continue through the existing endpoints. Measure sparse million-Event, P10 dense-heavy and M6 high-evidence fixtures separately.
