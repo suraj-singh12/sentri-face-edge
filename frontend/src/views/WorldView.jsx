@@ -31,7 +31,7 @@ import {
 
 import { WorldPortrait as WorldPersonAvatar } from "../components/WorldPortrait.jsx";
 import { formatEventDate } from "../utils.js";
-import { EMPTY_WORLD_FILTERS, worldPageFor, worldRetainedHierarchyIsCurrent } from "../utils/world.js";
+import { EMPTY_WORLD_FILTERS, filtersFromEffective, worldPageFor, worldRetainedHierarchyIsCurrent } from "../utils/world.js";
 import { ClusterDrilldownView } from "./ClusterDrilldownView.jsx";
 import { WorldPersonDrilldownView } from "./WorldPersonDrilldownView.jsx";
 import { WorldEventDrilldownView } from "./WorldEventDrilldownView.jsx";
@@ -193,6 +193,7 @@ export function WorldView({
   }
 
   const page = worldPageFor(data, state.collection);
+  const appliedFilters = filtersFromEffective(data.effective_filters);
   return (
     <div className="world-connections"><Stack gap="sm" className="world-shell" data-contract="sentriface.world-graph-v2">
 
@@ -225,8 +226,8 @@ export function WorldView({
           onApplyScope(filters, "SALIENCE");
         }}
       />
-      {(ranking !== state.ranking || !scopeMatches(draft, state.filters)) && <Text size="xs" c="dimmed" role="status">The results still use the last applied filters.</Text>}
-      <AppliedScope filters={state.filters} ranking={state.ranking} disabled={state.loading} onApply={onApplyScope} />
+      {(ranking !== data.ranking || !scopeMatches(draft, appliedFilters)) && <Text size="xs" c="dimmed" role="status">The results still use the last applied filters.</Text>}
+      <AppliedScope filters={appliedFilters} ranking={data.ranking} disabled={state.loading} onApply={onApplyScope} />
 
       <WorldTotals data={data} />
 
