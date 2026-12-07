@@ -587,7 +587,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onRefresh={guarded(actions.loadEvents)}
             onCreateBackup={guarded(actions.createBackup)}
             onDeleteBackup={actions.requestDeleteBackup}
-            onImportBackup={guarded(actions.importBackup)}
+            onImportBackup={actions.importBackup}
             onDownloadBackup={actions.downloadBackup}
             onRestoreBackup={actions.requestRestoreBackup}
             onExportSupportPackage={guarded(actions.downloadSupportPackage)}

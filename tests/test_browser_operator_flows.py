@@ -1021,6 +1021,35 @@ def test_safety_copy_selector_refreshes_saves_and_cancels_in_both_surfaces(app, 
     assert service.status()["external_backup_count"] == 1
 
 
+def test_encrypted_backup_import_retries_wrong_passphrase_in_the_same_dialog(app):
+    page = app.page()
+    _sign_up(page)
+    backup = app.server.backups.create_backup(reason="import-qualification")
+    passphrase = "disposable qualification passphrase"
+    file = app.server.backups.export_encrypted_backup(
+        backup.backup_id, app.tmp / "qualification.sfbackup.enc", passphrase,
+    )
+    app.server.backups.delete_backup(backup.backup_id)
+
+    _settings(page, "Backups & restore")
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Import", exact=True).click()
+    chooser.value.set_files(file)
+    dialog = page.get_by_role("dialog", name="Unlock encrypted backup")
+    field = dialog.get_by_label("Passphrase")
+    submit = dialog.get_by_role("button", name="Unlock and import")
+    field.fill("incorrect qualification passphrase")
+    submit.click()
+    expect(page.get_by_text("Incorrect passphrase or encrypted backup is damaged", exact=True)).to_be_visible()
+    expect(submit).to_be_enabled()
+    assert _backups(page) == []
+    field.fill(passphrase)
+    submit.click()
+    expect(dialog).to_be_hidden()
+    expect(page.get_by_text("Imported", exact=True)).to_be_visible()
+    assert len(_backups(page)) == 1
+
+
 def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
     page = app.page()
     _sign_up(page)
