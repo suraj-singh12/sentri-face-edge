@@ -188,6 +188,7 @@ def test_proof_only_duplicate_dialog_takes_focus_over_new_person(app, monkeypatc
     _new_person_form(page, "New Subject")
     duplicate = page.get_by_role("dialog", name="Possible existing profile")
     expect(duplicate).to_be_visible()
+    expect(page.get_by_role("dialog")).to_have_count(1)
     page.keyboard.press("Escape")
     expect(duplicate).to_be_hidden()
     form = page.get_by_role("dialog", name="New person")

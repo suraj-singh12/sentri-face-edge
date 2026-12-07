@@ -28,18 +28,18 @@ export function ReviewSuggestion({ match, candidates = [], people, face, onSelec
         <strong>{item.name}</strong><span>{matchDisplay(item).badge}</span>
       </button>)}
     </div>}
-    {zoom !== null && <Modal opened centered title="Compare photos" size={820} onClose={() => setZoom(null)}
+    <Modal opened={zoom !== null} centered title="Compare photos" size={820} onClose={() => setZoom(null)}
       classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }}>
       <Text size="sm" c="dimmed" mb="sm">This face beside {match.name}’s profile photo. Zoom applies to both.</Text>
       <Group gap="xs"><Button variant="default" size="compact-sm" disabled={zoom >= 3} onClick={() => setZoom(value => Math.min(3, value + .5))}>Zoom in</Button>
         <Button variant="default" size="compact-sm" disabled={zoom <= 1} onClick={() => setZoom(value => Math.max(1, value - .5))}>Zoom out</Button>
         <Button variant="default" size="compact-sm" onClick={() => setZoom(1)}>Fit</Button>
-        <Text size="xs" role="status">{zoom * 100}%</Text></Group>
-      <div className="review-zoom-pair" style={{ "--review-zoom": zoom }}>
+        <Text size="xs" role="status">{(zoom ?? 1) * 100}%</Text></Group>
+      <div className="review-zoom-pair" style={{ "--review-zoom": zoom ?? 1 }}>
         <figure><div>{face}</div><figcaption>This face</figcaption></figure>
         <figure><div><img src={mediaUrl(image)} alt={match.name} /></div><figcaption>{match.name}</figcaption></figure>
       </div>
       <Group justify="flex-end"><Button onClick={() => setZoom(null)}>Done</Button></Group>
-    </Modal>}
+    </Modal>
   </section>;
 }

@@ -296,6 +296,7 @@ i[data-decision="EXCLUDE"] { background:var(--sf-muted); }
 .mantine-Modal-overlay.review-sheet-overlay { background: rgb(15 15 14 / 38%) !important; backdrop-filter: none; }
 [data-mantine-color-scheme="dark"] .mantine-Modal-overlay.review-sheet-overlay { background: rgb(0 0 0 / 60%) !important; }
 .mantine-Modal-content.review-sheet { border-radius: 12px; box-shadow: var(--sf-pop-shadow); }
+.mantine-Modal-content.review-sheet[data-hidden] { visibility: hidden; }
 .review-sheet .mantine-Modal-title { font-size: 17px; font-weight: 650; }
 /* Use the approved shell accent for the primary action in review workspaces. */
 :is(.review-sheet, .identify-start, .photo-review-work, .batch-workspace, .batch-library, .review-finish, .review-receipt) .mantine-Button-root:is(:not([data-variant]), [data-variant="filled"]):not(:disabled) {
