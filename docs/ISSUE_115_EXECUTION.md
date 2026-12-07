@@ -67,17 +67,16 @@ throughput were outside this test.
 
 | Inventory / action | Elapsed ms | Read bytes | Written bytes | Extra disk bytes |
 | --- | ---: | ---: | ---: | ---: |
-| 1 small artifact · rotation | 69.3 | 12,058,024 | 1,420,309 | 1,340,758 |
-| 10 small artifacts · rotation | 64.8 | 12,089,545 | 1,421,911 | 1,340,758 |
-| 100 small artifacts · rotation | 83.3 | 12,277,595 | 1,437,906 | 1,340,758 |
-| 256 MiB media · first Safety Copy | 7,529.3 | 6,736,082,698 | 1,884,112,921 | 1,345,643,574 |
-| 256 MiB media · next Safety Copy and trim | 8,959.1 | 8,081,785,567 | 1,884,113,342 | 1,345,642,854 |
+| 1 small artifact · rotation | 55.5 | 12,055,197 | 1,420,310 | 1,340,758 |
+| 10 small artifacts · rotation | 60.0 | 12,086,194 | 1,421,910 | 1,340,758 |
+| 100 small artifacts · rotation | 124.6 | 12,396,077 | 1,437,909 | 1,340,758 |
+| 256 MiB media · first Safety Copy | 10,702.7 | 7,005,304,262 | 1,884,113,742 | 1,345,644,048 |
+| 256 MiB media · next Safety Copy and trim | 9,447.9 | 8,350,999,718 | 1,884,114,147 | 1,345,643,037 |
 
-The 256 MiB capture held exclusive application admission for 559.0 ms on the
-first pass and 683.8 ms on the next. The remaining encryption and verification
-held backup and destination coordination only. First and repeated external
-status proof rereads took 143.1 and 143.0 ms. A 100-entry inventory listed in
-4.1 ms and first/repeated managed anchor reads took 0.9 and 0.8 ms. The
+The 256 MiB capture held exclusive application admission for 1486.1 ms on the
+first pass and 1203.1 ms on the next. The remaining encryption and verification
+held backup and destination coordination only. External status proof rereads
+took 141.2 ms after a per-file cache eviction hint and 133.7 ms on repeat. The
 volume benchmark used a disposable local directory. True cold-cache I/O,
 multi-gigabyte loads, Windows antivirus and physical removable-media behaviour
 remain part of native qualification.

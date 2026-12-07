@@ -93,6 +93,7 @@ with TemporaryDirectory(prefix="issue115-perf-") as base:
     drive = case / "drive"
     worker = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
     worker.configure(drive)
+    worker.confirm_recovery_code(saved=True)
     admitted = []
 
     @contextlib.contextmanager
