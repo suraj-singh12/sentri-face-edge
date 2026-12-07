@@ -4676,11 +4676,14 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
   .world-connections .world-relationship-row { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: 3px; }
   .world-relationship-metadata { grid-column: 2; justify-content: flex-start; }
   .world-connections .world-person-metrics { grid-column: 2; }
-  .shell-toolbar:has(.world-mode-control) .shell-find kbd { display: none; }
+  .sentriface-shell:has(> .shell-toolbar > .world-mode-control) { --sf-toolbar: 84px; }
+  .shell-toolbar:has(> .world-mode-control) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .shell-toolbar:has(> .world-mode-control) > .shell-actions { grid-column: 1 / -1; justify-self: end; }
 }
 @media (max-width: 360px) {
-  .shell-toolbar:has(.world-mode-control) { padding-inline: 4px; }
-  .shell-toolbar:has(.world-mode-control) .mantine-ActionIcon-root { width: 22px; min-width: 22px; }
   .world-mode-control .mantine-SegmentedControl-label { padding-inline: 3px; }
 }
 @media (max-width: 1279px) {

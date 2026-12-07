@@ -8,7 +8,7 @@ Find and Ctrl+Space search active People and finalized Events available to the s
 
 Contextual Retry is available after a connection failure. Authorized accounts can create a backup in Settings → Backups & restore or through the Back up action in a backup recommendation.
 
-Back and Forward retain workspace context. Links from a profile, saved Event or World identify the return destination. Profile-level navigation keeps its own return control.
+Back and Forward retain workspace context. Links from a profile, saved Event or World identify the return destination. Profile-level navigation keeps its own return control. Narrow World windows show Find, appearance and Notifications on a second toolbar row.
 
 ## Current World navigation and QA status (2026-11-04)
 

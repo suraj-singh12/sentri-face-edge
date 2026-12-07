@@ -62,9 +62,10 @@ Issue #6 M8 includes the shared Ctrl+Space Find palette and the operator's final
 
 On macOS, the desktop can intercept Ctrl+Space for input-source switching. SentriFace keeps the approved shortcut and the toolbar Find button. Include both access paths when checking the installed build.
 
-Issue #6 M8 requires a separate installed operator walkthrough in addition to
-the automated package and lifecycle evidence. Use a disposable authorized
-Windows environment with synthetic data. Verify the shared Safety Copy drive
+Issue #6 M8 requires installed operator qualification in addition to the
+automated package and lifecycle evidence. Prefer this installed candidate for
+the production side of the single indexed r4 comparison. Use a disposable
+authorized Windows environment with synthetic data. Verify the shared Safety Copy drive
 selector with actual local and removable volumes and offline containment,
 then exercise the restored Event, World proof and media, Settings and
 application gates, keyboard navigation, and a screen reader. Seek the

@@ -2749,6 +2749,9 @@ def test_compact_world_keeps_collections_and_toolbar_in_view(app, width):
     toolbar = page.locator(".shell-toolbar")
     for name in ("Find", "Switch to dark mode", re.compile(r"\d+ notifications")):
         expect(toolbar.get_by_role("button", name=name)).to_be_in_viewport(ratio=1)
+    expect(toolbar.get_by_text("Ctrl+Space", exact=True)).to_be_in_viewport(ratio=1)
+    for name in ("Explore", "Connections"):
+        expect(toolbar.locator("label", has_text=name)).to_be_in_viewport(ratio=1)
     collections = page.locator(".world-collection-bar")
     for name in ("Overview", "Clusters", "Relationships", "Patterns"):
         expect(collections.locator("label", has_text=name)).to_be_in_viewport(ratio=1)

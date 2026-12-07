@@ -308,45 +308,47 @@ function SentriFaceShell({ user, logout, changePassword }) {
             {selectedView === "people" && !state.personGraph?.active && <div ref={setPeopleToolbar} className="shell-people-toolbar" />}
           </>}
         {selectedView === "world" && <WorldModeControl mode={state.worldMode} onMode={actions.setWorldMode} />}
-        {canFind && <Button ref={findButton} size="compact-sm" variant="default" className="shell-find"
-          aria-label="Find" aria-haspopup="dialog" aria-keyshortcuts="Control+Space" title="Find (Ctrl+Space)" onClick={openFind}>
-          <IconSearch size={15} aria-hidden="true" /><span>Find</span><kbd>Ctrl+Space</kbd>
-        </Button>}
-        <Tooltip floatingStrategy="fixed" label={`Switch to ${nextColorScheme} mode`}>
-          <ActionIcon
-            variant="subtle"
-            size={36}
-            onClick={() => setColorScheme(nextColorScheme)}
-            aria-label={`Switch to ${nextColorScheme} mode`}
-          >
-            {computedColorScheme === "dark" ? <IconSun size={18} /> : <IconMoon size={18} />}
-          </ActionIcon>
-        </Tooltip>
-        {shellNotifications.length ? (
-          <Popover opened={notificationsOpen} onChange={setNotificationsOpen} trapFocus returnFocus width={340} position="bottom-end" offset={8} shadow="md">
-            <Popover.Target>
-              <ActionIcon variant="subtle" size={36} onClick={() => setNotificationsOpen((open) => !open)} aria-label={`${shellNotifications.length} notifications`} aria-expanded={notificationsOpen} className="shell-notification-button">
-                <IconBell size={18} />
-                <span className="shell-notification-count">{shellNotifications.length}</span>
-              </ActionIcon>
-            </Popover.Target>
-            <Popover.Dropdown className="shell-notification-popover" aria-label="Notifications">
-              <Text size="xs" fw={600} tabIndex={-1} data-autofocus className="shell-notification-title">Notifications</Text>
-              {shellNotifications.map((notice) => (
-                <Box key={notice.title} className="shell-notification-row" data-color={notice.color}>
-                  <Group align="flex-start" wrap="nowrap" gap="sm">
-                    <IconAlertTriangle size={16} className="shell-notification-icon" aria-hidden="true" />
-                    <Box style={{ flex: 1 }}>
-                      <Text size="xs" fw={600}>{notice.title}</Text>
-                      <Text size="xs" c="dimmed">{notice.body}</Text>
-                      {notice.action}
-                    </Box>
-                  </Group>
-                </Box>
-              ))}
-            </Popover.Dropdown>
-          </Popover>
-        ) : null}
+        <div className="shell-actions">
+          {canFind && <Button ref={findButton} size="compact-sm" variant="default" className="shell-find"
+            aria-label="Find" aria-haspopup="dialog" aria-keyshortcuts="Control+Space" title="Find (Ctrl+Space)" onClick={openFind}>
+            <IconSearch size={15} aria-hidden="true" /><span>Find</span><kbd>Ctrl+Space</kbd>
+          </Button>}
+          <Tooltip floatingStrategy="fixed" label={`Switch to ${nextColorScheme} mode`}>
+            <ActionIcon
+              variant="subtle"
+              size={36}
+              onClick={() => setColorScheme(nextColorScheme)}
+              aria-label={`Switch to ${nextColorScheme} mode`}
+            >
+              {computedColorScheme === "dark" ? <IconSun size={18} /> : <IconMoon size={18} />}
+            </ActionIcon>
+          </Tooltip>
+          {shellNotifications.length ? (
+            <Popover opened={notificationsOpen} onChange={setNotificationsOpen} trapFocus returnFocus width={340} position="bottom-end" offset={8} shadow="md">
+              <Popover.Target>
+                <ActionIcon variant="subtle" size={36} onClick={() => setNotificationsOpen((open) => !open)} aria-label={`${shellNotifications.length} notifications`} aria-expanded={notificationsOpen} className="shell-notification-button">
+                  <IconBell size={18} />
+                  <span className="shell-notification-count">{shellNotifications.length}</span>
+                </ActionIcon>
+              </Popover.Target>
+              <Popover.Dropdown className="shell-notification-popover" aria-label="Notifications">
+                <Text size="xs" fw={600} tabIndex={-1} data-autofocus className="shell-notification-title">Notifications</Text>
+                {shellNotifications.map((notice) => (
+                  <Box key={notice.title} className="shell-notification-row" data-color={notice.color}>
+                    <Group align="flex-start" wrap="nowrap" gap="sm">
+                      <IconAlertTriangle size={16} className="shell-notification-icon" aria-hidden="true" />
+                      <Box style={{ flex: 1 }}>
+                        <Text size="xs" fw={600}>{notice.title}</Text>
+                        <Text size="xs" c="dimmed">{notice.body}</Text>
+                        {notice.action}
+                      </Box>
+                    </Group>
+                  </Box>
+                ))}
+              </Popover.Dropdown>
+            </Popover>
+          ) : null}
+        </div>
       </header>
       {canFind && <FindPalette opened={findOpen} onClose={() => setFindOpen(false)} onChoose={chooseFindResult}
         search={actions.find} views={visibleViews} />}

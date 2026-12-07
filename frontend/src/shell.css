@@ -124,6 +124,7 @@
 
 .shell-toolbar { padding: 0 var(--sf-space-4); gap: var(--sf-space-1); border-bottom: 1px solid var(--sf-line); background: var(--sf-surface); }
 .shell-toolbar h1 { margin-right: auto; font-size: 15px; line-height: 20px; font-weight: 650; }
+.shell-actions { display: flex; flex: none; align-items: center; gap: inherit; }
 .shell-history { flex-shrink: 0; }
 .shell-history .mantine-ActionIcon-root { color: var(--sf-muted); }
 .shell-find { flex-shrink: 0; height: 31px; color: var(--sf-muted); }
@@ -165,7 +166,7 @@
 @media (max-width: 480px) {
   .shell-toolbar { min-width: 0; padding-inline: 7px; gap: 2px; }
   .shell-toolbar > h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .shell-toolbar > .mantine-ActionIcon-root { width: 29px; min-width: 29px; }
+  .shell-actions > .mantine-ActionIcon-root { width: 29px; min-width: 29px; }
   .shell-history > .mantine-ActionIcon-root { width: 24px; min-width: 24px; }
   .shell-find { padding-inline: 5px; }
   .shell-find .mantine-Button-label { gap: 3px; }
