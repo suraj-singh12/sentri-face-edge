@@ -2087,8 +2087,8 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
     assert_docked()
     if position == "footer":
         _shot(page, f"compact-reconfirmation-800x{height}-{theme}")
-    for notice in notices.all():
-        close = notice.locator(".mantine-Notification-closeButton")
+    for visible_notice in notices.all():
+        close = visible_notice.locator(".mantine-Notification-closeButton")
         close.focus()
         expect(close).to_be_focused()
         _assert_notification_clear(close, scroll=True)
@@ -2661,6 +2661,7 @@ def test_connections_saved_location_search_can_page_with_keyboard(app):
 def test_global_find_keyboard_mouse_navigation_and_failure(app):
     store = app.server.engine.store
     person = store.create_person("Find Ágata").person_id
+    store.create_person("Graph Bruno")
     event = store.create_observation("find-event", location="Find Hall", context={"occasion": "Find Briefing"}, participant_ids=[person])
     store._finalize_observation_without_graph_evidence(event.observation_id, "find-finalized")
     store.create_observation("find-draft", location="Find Draft")
@@ -2693,6 +2694,11 @@ def test_global_find_keyboard_mouse_navigation_and_failure(app):
     page.get_by_role("button", name="Back", exact=True).click()
     page.get_by_role("button", name="Forward", exact=True).click()
     expect(profile).to_be_visible()
+    page.get_by_role("button", name="Open Person Graph", exact=True).click()
+    toolbar.click()
+    search.fill("Graph Bruno")
+    palette.get_by_role("option", name=re.compile("Graph Bruno")).click()
+    expect(page.get_by_role("main", name="People").get_by_role("heading", name="Graph Bruno")).to_be_visible()
 
     toolbar.click()
     search.fill("Find Hall")
@@ -2701,7 +2707,7 @@ def test_global_find_keyboard_mouse_navigation_and_failure(app):
     place = palette.get_by_role("option", name=re.compile("Events at this place"))
     expect(place).to_have_attribute("aria-selected", "true")
     place.click()
-    expect(page.get_by_text("Find Briefing", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile("^Find Briefing"))).to_be_visible()
     toolbar.click()
     search.fill("Find Briefing")
     palette.get_by_role("option", name=re.compile("Find Briefing")).click()
@@ -2727,6 +2733,63 @@ def test_global_find_keyboard_mouse_navigation_and_failure(app):
     page.keyboard.press("Control+Space")
     expect(palette).to_have_count(0)
     expect(password).to_be_visible()
+
+
+def test_find_contextual_review_shortcut_retains_origin(app):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "People")
+    _tab(page, "Review photos")
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").first.set_input_files(
+        str(_image(app.tmp / "pending.png", 111))
+    )
+    page.get_by_role("button", name="Confirm Event grouping").wait_for()
+    _tab(page, "Check a photo")
+    page.get_by_role("button", name="Continue in Review photos").click()
+    page.get_by_role("button", name="Back", exact=True).click()
+    expect(page.get_by_role("main", name="Check a photo")).to_be_visible()
+    page.get_by_role("button", name="Forward", exact=True).click()
+    expect(page.get_by_role("main", name="Review photos")).to_be_visible()
+
+
+def test_world_rejected_scope_keeps_applied_chips(app):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.get_by_label("From", exact=True).fill("2020-01-01")
+    page.get_by_role("button", name="Apply scope", exact=True).click()
+    chips = page.get_by_label("Applied scope", exact=True)
+    expect(chips.get_by_role("button", name=re.compile("Remove filter From"))).to_be_visible()
+    previous = chips.text_content()
+    page.get_by_label("From", exact=True).fill("2026-12-07")
+    page.get_by_label("To", exact=True).fill("2020-01-01")
+    page.get_by_role("button", name="Apply scope", exact=True).click()
+    expect(page.get_by_text("The last World request failed")).to_be_visible()
+    expect(chips).to_have_text(previous)
+    chips.get_by_role("button", name=re.compile("Remove filter From")).click()
+    expect(page.get_by_label("To", exact=True)).to_have_value("")
+
+
+def test_world_short_inspector_reaches_source_events(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    people = {label: store.create_person(f"Short {label}").person_id for label in "AB"}
+    for title in ["First short", "Second short"]:
+        finalize_move_event(store, app.tmp, app.server.config.embedding_dim, people, ["AB"], {"AB": "INCLUDE"}, name=title)
+    page = app.page()
+    _sign_up(page)
+    page.set_viewport_size({"width": 390, "height": 560})
+    _tab(page, "World")
+    edge = page.locator("svg[aria-label='World relationship canvas'] .explore-edge").first
+    edge.focus()
+    page.keyboard.press("Enter")
+    source = page.locator(".explore-inspector").get_by_role("button", name=re.compile("Second short"))
+    source.scroll_into_view_if_needed()
+    expect(source).to_be_in_viewport()
+    source.click()
+    expect(page.get_by_role("heading", name="Second short")).to_be_visible()
 
 
 def test_world_five_roles_read_the_same_finalized_sighting_proof(app):
