@@ -90,8 +90,10 @@ function EvidenceDetail({ evidence, onMedia }) {
       <summary>Source record references</summary>
       <dl className="world-proof-record">
         <dt>Evidence record</dt><dd>{evidence.evidence_id}</dd>
+        <dt>Created by operation</dt><dd>{evidence.provenance.created_operation_id}</dd>
         {evidence.supporting_references.map(ref => <Box component="div" display="contents" key={`${ref.source_entity_type}:${ref.source_entity_id}`}>
           <dt>{evidenceSourceLabel(ref.source_entity_type)}</dt><dd>{ref.source_entity_id}</dd>
+          <dt>Evidence revision</dt><dd>{ref.evidence_revision_id}</dd>
         </Box>)}
       </dl>
     </details>

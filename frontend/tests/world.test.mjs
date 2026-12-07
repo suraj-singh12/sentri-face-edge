@@ -1063,8 +1063,8 @@ test("World Person view renders scoped header, authoritative memberships, relati
   assert.match(view, /event\.evidence_summary\.total_count/);
   assert.match(view, /event\.media_summary\.total_count/);
   assert.match(view, /Location not recorded/);
-  assert.match(view, /Event navigation intent/);
-  assert.match(view, /fresh World EVENT request/);
+  assert.match(view, /Record references/);
+  assert.match(view, /onOpenEvent\(event\)/);
   assert.match(view, /Next authoritative page/);
   assert.doesNotMatch(view, /inferCluster|deriveMembership|calculateSightings|calculateRank|dedupeRelationships|combineRelationships|\/api\/person|\/api\/observations/);
 });
@@ -1174,7 +1174,7 @@ test("PERSON event selection opens a fresh EVENT request and retains the PERSON 
     read("../src/SentriFaceApp.jsx"),
   ]);
   assert.match(personView, /onOpenEvent\(event\)/);
-  assert.match(personView, /PERSON event summary is not reused as event detail/);
+  assert.match(personView, /onOpenEvent\(event\)/);
   assert.match(worldView, /state\.event\?\.active[\s\S]*WorldEventDrilldownView/);
   assert.match(controller, /buildWorldEventQuery/);
   assert.match(controller, /origin: \{[\s\S]*level: "PERSON"[\s\S]*personId: person\.personId[\s\S]*collection: person\.collection/);

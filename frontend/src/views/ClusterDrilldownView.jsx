@@ -141,7 +141,7 @@ function ClusterHeader({ summary, effectiveFilters, page, state, onBack, onRefre
               <Title order={2} size="h3">Evidence-connected cluster</Title>
               <Badge size="xs" variant="outline" color="gray">Rank {summary.ranking.rank_position}</Badge>
             </Group>
-            <Text size="xs" c="dimmed" lineClamp={1}>{effectiveScopeLabel(effectiveFilters)} · Revision-bound result</Text>
+            <Text size="xs" c="dimmed" lineClamp={1}>{effectiveScopeLabel(effectiveFilters)}</Text>
           </Box>
         </Group>
         <Group gap="xs" wrap="nowrap">
@@ -163,7 +163,7 @@ function ClusterHeader({ summary, effectiveFilters, page, state, onBack, onRefre
 }
 
 function HeaderFact({ label, value }) {
-  return <Paper withBorder radius="sm" px="xs" py={5} className="world-cluster-header-fact"><Text span size="sm" fw={800}>{value}</Text><Text span size="10px" c="dimmed"> {label}</Text></Paper>;
+  return <Paper withBorder radius="sm" px="xs" py={5} className="world-cluster-header-fact"><Text span size="sm" fw={600}>{value}</Text><Text span size="xs" c="dimmed"> {label}</Text></Paper>;
 }
 
 function ClusterMembers({ people, page, selected, onSelect }) {

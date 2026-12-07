@@ -161,7 +161,7 @@ function PersonHeader({ person, binding, origin, state, page, onBack, onRefresh 
 }
 
 function HeaderFact({ label, value }) {
-  return <Paper withBorder radius="sm" px="xs" py={5} className="world-person-header-fact"><Text span size="sm" fw={800}>{value}</Text><Text span size="10px" c="dimmed"> {label}</Text></Paper>;
+  return <Paper withBorder radius="sm" px="xs" py={5} className="world-person-header-fact"><Text span size="sm" fw={600}>{value}</Text><Text span size="xs" c="dimmed"> {label}</Text></Paper>;
 }
 
 function ClusterMemberships({ memberships }) {
@@ -231,17 +231,17 @@ function PersonSelectionInspector({ item, binding, onOpenEvent, onOpenRelationsh
     const event = item.value;
     return (
       <Stack gap="sm" p="sm">
-        <Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Event navigation intent</Text><Text fw={800}>{formatOccurrence(event)}</Text></Box>
-        <InspectorRow label="Event ID" value={event.event_id} />
+        <Text fw={600}>{formatOccurrence(event)}</Text>
         <InspectorRow label="Location" value={event.location || "Not recorded"} />
         <InspectorRow label="Source" value={event.source || "Not supplied"} />
         <InspectorRow label="Participants" value={event.participant_summary.total_count} />
         <InspectorRow label="Evidence" value={event.evidence_summary.total_count} />
         <InspectorRow label="Media" value={event.media_summary.total_count} />
-        <InspectorRow label="Revision binding" value={shortId(binding?.revision)} />
-        <Text size="xs">{event.explanation.summary}</Text>
-        <Button size="xs" variant="light" rightSection={<IconArrowRight size={14} />} onClick={() => onOpenEvent(event)}>Open finalized event</Button>
-        <Text size="10px" c="dimmed">This issues a fresh World EVENT request. The PERSON event summary is not reused as event detail.</Text>
+        <details className="world-proof-facts"><summary>Record references</summary>
+          <InspectorRow label="Event record" value={event.event_id} />
+          <InspectorRow label="World revision" value={binding?.revision} />
+        </details>
+        <Button size="xs" variant="default" rightSection={<IconArrowRight size={14} />} onClick={() => onOpenEvent(event)}>Open Event</Button>
       </Stack>
     );
   }

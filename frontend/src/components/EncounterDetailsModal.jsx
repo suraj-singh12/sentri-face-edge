@@ -75,7 +75,7 @@ export function EncounterDetailsModal({ opened, values, dateHint, people = [], o
             onChange("eventNotes", replaceMentionQuery(values.eventNotes, person.name));
             onChange("eventMentionedPersonIds", [...new Set([...(values.eventMentionedPersonIds || []), person.person_id])]);
           }}>{person.name}{person.metadata?.rank ? ` · ${person.metadata.rank}` : ""}</Paper>)}
-          {correction && <MultiSelect searchable label="Selected Event Note mentions" description="Selected Persons are mentioned, not automatically present or associated." data={people.map((person) => ({ value: person.person_id, label: person.name }))} value={values.eventMentionedPersonIds || []} onChange={(value) => onChange("eventMentionedPersonIds", value)} />}
+          {correction && <MultiSelect searchable label="People mentioned in the Event note" description="A mention records who the note refers to. Presence and relationships are recorded separately." data={people.map((person) => ({ value: person.person_id, label: person.name }))} value={values.eventMentionedPersonIds || []} onChange={(value) => onChange("eventMentionedPersonIds", value)} />}
           {error && (
             <Group justify="space-between" align="center" wrap="nowrap">
               <Text c="red" role="alert">{error}{/stale|changed|reload/i.test(error) ? " Reloading discards this unsaved correction." : ""}</Text>
