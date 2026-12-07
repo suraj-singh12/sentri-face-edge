@@ -74,9 +74,9 @@ def test_source_recovery_requires_explicit_source_eligibility(tmp_path, monkeypa
     assert not (recovery.data_dir/LINUX_SOURCE_RECOVERY_NAME).exists()
 
 
-@pytest.mark.parametrize('platform', ['darwin','win32','linux'])
-def test_default_recovery_retains_os_vault(tmp_path, monkeypatch, test_keyring, platform):
-    monkeypatch.setattr(sys,'platform',platform)
+def test_default_recovery_retains_os_vault(tmp_path, test_keyring):
+    # Vault selection follows the source-mode flag. Keep the real platform
+    # while this configuration also exercises native mount admission.
     recovery=RecoveryService(tmp_path, secrets.token_bytes(32), SimpleNamespace(retention_limit=10))
     code=recovery.configure(tmp_path.with_name(tmp_path.name+'-export'))['recovery_code']
     assert recovery._load_code()==code

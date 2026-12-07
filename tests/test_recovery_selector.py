@@ -1,4 +1,5 @@
 import os
+import sys
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock
@@ -7,6 +8,22 @@ import pytest
 
 from sentriface import recovery, recovery_volumes
 from sentriface.recovery_volumes import legacy_path, volume_for, volumes
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Uses the Linux VFAT ioctl")
+def test_vfat_storage_identity_survives_linux_device_renumbering(monkeypatch):
+    import fcntl
+    import struct
+
+    root = Path("/media/safety")
+    original = recovery_volumes.Volume(root, "linux:11:8:1:/dev/sda1", True, True, True, "vfat")
+    reconnected = replace(original, identity="linux:18:8:17:/dev/sdb1")
+    ioctl = Mock(return_value=struct.pack("=I", 0xAB012345))
+    monkeypatch.setattr(fcntl, "ioctl", ioctl)
+    assert recovery_volumes.storage_identity(original, 4) == recovery_volumes.storage_identity(reconnected, 5)
+    ioctl.assert_called_with(5, 0x80047213, bytes(4))
+    ioctl.return_value = struct.pack("=I", 0xCD543210)
+    assert recovery_volumes.storage_identity(reconnected, 5) == "linux:vfat:cd543210"
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Uses the actual Windows mount manager")

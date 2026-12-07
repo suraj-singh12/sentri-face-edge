@@ -21,6 +21,7 @@ class Volume:
     local: bool
     writable: bool
     selectable: bool = False
+    filesystem: str = ""
 
 
 def volumes() -> list[Volume]:
@@ -49,7 +50,7 @@ def _mac_volumes() -> list[Volume]:
     # MNT_NOWAIT takes the kernel's cached mount table without asking mounts
     # (including remote or automounted ones) to refresh their statistics.
     lib = C.CDLL(None)
-    getfsstat = getattr(lib, "getfsstat64", lib.getfsstat)
+    getfsstat = getattr(lib, "getfsstat64", None) or lib.getfsstat
     getfsstat.argtypes = (C.POINTER(_MacStatFS), C.c_int, C.c_int)
     count = getfsstat(None, 0, 2)
     if count <= 0:
@@ -101,7 +102,7 @@ def _linux_volumes() -> list[Volume]:
             root.parent in {Path("/mnt"), Path("/media")}
             or root.parent.parent in {Path("/media"), Path("/run/media")}
         )
-        result.append(Volume(root, f"linux:{mount_id}:{device}:{source}", local, "rw" in options.split(","), selectable))
+        result.append(Volume(root, f"linux:{mount_id}:{device}:{source}", local, "rw" in options.split(","), selectable, filesystem))
     return result
 
 
@@ -243,6 +244,16 @@ def storage_identity(volume: Volume, fd: int | None) -> str:
     if os.name == "nt":
         return volume.identity
     if sys.platform != "darwin":
+        if volume.filesystem == "vfat":
+            import fcntl
+            import struct
+
+            # VFAT's f_fsid derives from st_dev, which changes on replug.
+            # FAT_IOCTL_GET_VOLUME_ID reads the filesystem's persistent serial.
+            serial, = struct.unpack("=I", fcntl.ioctl(fd, 0x80047213, bytes(4)))
+            if not serial:
+                raise OSError("The backup drive does not expose a volume identity")
+            return f"linux:vfat:{serial:08x}"
         return f"linux:{os.fstatvfs(fd).f_fsid}"
     # Darwin fgetattrlist(2): ATTR_VOL_INFO | ATTR_VOL_UUID.
     class AttrList(C.Structure):
