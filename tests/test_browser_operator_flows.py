@@ -503,6 +503,40 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     expect(signin.get_by_text("This account is disabled")).to_be_visible()
 
 
+
+def test_combined_operator_technician_can_review_and_back_up_without_owner_controls(app):
+    owner = app.page()
+    _sign_up(owner)
+    _settings(owner, "User accounts")
+    owner.get_by_role("button", name="Add account").click()
+    form = owner.get_by_role("dialog")
+    _field(form, "Username").fill("combined-ui")
+    _field(form, "Display name").fill("Combined operator and technician")
+    form.get_by_label(re.compile("password", re.I)).and_(form.locator("input")).first.fill(PASSWORD)
+    _field(form, "Roles").click()
+    owner.get_by_role("option", name="Operator", exact=True).click()
+    owner.get_by_role("option", name="Technician", exact=True).click()
+    owner.keyboard.press("Escape")
+    form.get_by_role("button", name=re.compile("^Create")).click()
+    expect(owner.get_by_text("Machine account created").last).to_be_visible()
+
+    combined = app.page()
+    _sign_in(combined, "combined-ui", PASSWORD)
+    _choose_own_password(combined)
+    nav = combined.get_by_role("navigation", name="Main navigation")
+    expect(nav.get_by_role("button", name="Review photos")).to_be_visible()
+    _settings(combined, "Backups & restore")
+    expect(combined.get_by_role("button", name="Create Backup")).to_be_enabled()
+    expect(combined.get_by_role("button", name="Import", exact=True)).to_be_disabled()
+    _settings(combined, "System details")
+    expect(combined.get_by_role("button", name="Change safety-copy folder")).to_have_count(0)
+    settings = combined.get_by_role("navigation", name="Settings sections")
+    expect(settings.get_by_role("button", name="User accounts")).to_have_count(0)
+    assert _api(combined, "/api/backups")["status"] == 200
+    assert _api(combined, "/api/queue-sessions?view=count")["status"] == 200
+    assert _api(combined, "/api/recovery/destinations")["status"] == 403
+    assert _api(combined, "/api/users")["status"] == 403
+
 def _enroll_from_photo(page, tmp, name, occasion, seed, *, location=None):
     _check_photo(page, _image(tmp / f"{seed}.png", seed), occasion=occasion, location=location or f"Site {seed}")
     _new_person_form(page, name)
@@ -2631,7 +2665,7 @@ def test_connections_paging_keeps_keyboard_focus(app):
     page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
     forward = page.get_by_role("button", name="Next authoritative page", exact=True)
     back = page.get_by_role("button", name="Previous authoritative page", exact=True)
-    expect(forward).to_be_visible()
+    expect(forward).to_be_enabled()
     forward.focus()
     for expected in (forward, back):
         with page.expect_response(lambda response: "level=WORLD_SCOPE&" in response.url):
@@ -2698,6 +2732,15 @@ def test_connections_relationship_source_event_returns_to_proof(app):
 
 @pytest.mark.parametrize("width", [320, 390])
 def test_compact_world_keeps_collections_and_toolbar_in_view(app, width):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    people = {
+        label: store.create_person(f"Long synthetic relationship name {label}").person_id
+        for label in "AB"
+    }
+    finalize_move_event(store, app.tmp, app.server.config.embedding_dim, people,
+                        ["AB"], {"AB": "INCLUDE"}, name="Compact relationship")
     page = app.page()
     page.set_viewport_size({"width": width, "height": 844})
     _sign_up(page)
@@ -2712,6 +2755,15 @@ def test_compact_world_keeps_collections_and_toolbar_in_view(app, width):
     collections.get_by_role("radio", name="Overview").focus()
     page.keyboard.press("ArrowLeft")
     expect(collections.get_by_role("radio", name="Patterns")).to_be_checked()
+    collections.get_by_role("radio", name="Patterns").press("ArrowLeft")
+    expect(collections.get_by_role("radio", name="Relationships")).to_be_checked()
+    row = page.locator(".world-relationship-row").first
+    names = row.locator(".world-row-main").bounding_box()
+    metadata = row.locator(".world-relationship-metadata").bounding_box()
+    bounds = row.bounding_box()
+    assert names is not None and metadata is not None and bounds is not None
+    assert metadata["y"] >= names["y"] + names["height"]
+    assert metadata["x"] + metadata["width"] <= bounds["x"] + bounds["width"]
 
 
 def test_evidence_media_shortcut_keeps_keyboard_focus_in_the_proof(app):

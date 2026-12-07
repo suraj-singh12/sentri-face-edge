@@ -4595,6 +4595,7 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
 .world-connections .world-section-count { font-variant-numeric: tabular-nums; }
 .world-connections .world-cluster-row .world-row-main { gap: 6px; }
 .world-connections .world-connections-rows { border: 1px solid var(--sf-line); border-radius: var(--sf-radius); background: var(--sf-surface); }
+.world-relationship-metadata { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 2px 8px; }
 .world-connections .world-row:focus-visible { outline: 2px solid var(--sf-focus); outline-offset: -2px; }
 .world-connections .world-row svg, .world-proof-page .world-row svg { flex: none; }
 .world-proof-region { z-index: 3; flex: none; width: min(486px, 53%); min-width: 0; border-left: 1px solid var(--sf-line); background: var(--sf-surface); overflow: hidden; }
@@ -4672,6 +4673,8 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
   .world-connections .world-collection-bar .mantine-SegmentedControl-root { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
   .world-connections .world-collection-bar > .mantine-Text-root { margin-inline-start: auto; padding-bottom: 4px; }
   .world-connections .world-person-row { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .world-connections .world-relationship-row { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: 3px; }
+  .world-relationship-metadata { grid-column: 2; justify-content: flex-start; }
   .world-connections .world-person-metrics { grid-column: 2; }
   .shell-toolbar:has(.world-mode-control) .shell-find kbd { display: none; }
 }

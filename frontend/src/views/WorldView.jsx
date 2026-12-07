@@ -533,8 +533,10 @@ function RelationshipList({ relationships, onInspect, selected }) {
         <Text component="span" size="sm" fw={600}>{relationshipNames(relationship)}</Text>
         <Text component="span" size="xs" c="dimmed">{relationshipBreakdown(relationship)}</Text>
       </span>
-      <Metric value={relationship.evidence_count} label="evidence" />
-      <Text size="10px" c="dimmed">{formatEventDate(relationship.last_occurrence_at)}</Text>
+      <span className="world-relationship-metadata">
+        <Metric value={relationship.evidence_count} label="evidence" />
+        <Text component="span" size="10px" c="dimmed">{formatEventDate(relationship.last_occurrence_at)}</Text>
+      </span>
     </button>
   ))}</Stack>;
 }
