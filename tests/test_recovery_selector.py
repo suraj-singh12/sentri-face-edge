@@ -33,7 +33,7 @@ def test_windows_system_volume_opens_by_native_volume_identity():
     volume = volume_for(root, table)
     assert volume is not None and volume.local
     with recovery_volumes.hold_directory(root, volume, table, expected_identity=volume.identity) as directory:
-        assert directory.path.drive.startswith("\\\\?\\Volume{")
+        assert directory.path.drive.casefold().startswith("\\\\?\\volume{")
 
 
 @pytest.mark.skipif(os.name == "nt", reason="This fixture uses POSIX directory and mount metadata")
