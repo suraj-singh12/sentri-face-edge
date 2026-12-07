@@ -16,7 +16,7 @@ const CONTEXT_OPTIONS = [
 const EMPTY_FILTERS = { search: "", date_from: "", date_to: "", location: "", context: "", participant_id: "", mentioned_person_id: "" };
 const FILTER_LABELS = { date_from: "From", date_to: "To", context: "Context", participant_id: "Participant", mentioned_person_id: "Mentioned Person" };
 
-export function EventsView({ active = true, onOpenProfile, page, detail, people = [], onQuery, onOpen, onClose, onAddPhotos, onCheckPhoto, canAttach = false, canCorrect = false, onCorrect, onNoChanges, attachMedia }) {
+export function EventsView({ active = true, onOpenProfile, page, detail, people = [], onQuery, onOpen, onClose, onAddPhotos, onCheckPhoto, canAttach = false, canCorrect = false, onCorrect, onNoChanges, attachMedia, navigationContext, restoreContext }) {
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [applied, setApplied] = useState(EMPTY_FILTERS);
   const [pageCursors, setPageCursors] = useState([""]);
@@ -27,6 +27,18 @@ export function EventsView({ active = true, onOpenProfile, page, detail, people 
   const origin = useRef(null);
   const listRef = useRef(null);
   const wasDetail = useRef(false);
+  useLayoutEffect(() => {
+    if (navigationContext && active) navigationContext.current = { filters, applied, pageCursors };
+  }, [active, filters, applied, pageCursors, navigationContext]);
+  useLayoutEffect(() => {
+    if (!restoreContext) return;
+    queryRequest.current++;
+    setBusy(false);
+    setError("");
+    setFilters({ ...EMPTY_FILTERS, ...restoreContext.filters });
+    setApplied({ ...EMPTY_FILTERS, ...restoreContext.applied });
+    setPageCursors(restoreContext.pageCursors);
+  }, [restoreContext]);
   useLayoutEffect(() => {
     if (!active) return;
     if (!detail && wasDetail.current && origin.current) {

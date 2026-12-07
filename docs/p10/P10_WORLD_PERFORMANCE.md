@@ -57,6 +57,8 @@ P10-PERF-01 through P10-PERF-05 pass. The matrix covers every required dataset/p
 
 ## Issue #6 M8 focused checks
 
+Connections applies representative photographs set-wise to the bounded set of People and cluster preview members. Relationship collections resolve both ends in one batch. Explore uses the published graph nodes and resolves discovery portraits per bounded page. Supporting Event previews reuse the scoped recurrence query and include the saved Event title.
+
 The current dense Dataset B cluster-member page measured 3.56 s warm p50 and 3.93 s warm p95, with 22 SQL statements and a 75,586-byte response. The focused M6 measurement was approximately 4.07 s. M8 made no change to the cluster query. The corrected-portrait resolver returned 25 People with 10 statements and a 0.436 ms warm p50. Both reads retain the existing snapshot and pagination contracts.
 
 A before-and-after macOS Chromium trace of an Administrator visiting Events, World and Settings measured 2, 2 and 3 API responses on M7 and 1, 1 and 2 on M8. The removed responses were redundant backup inventory reads. The shell refreshes that inventory on entry, every two minutes and when Notifications opens. Settings loads it when first opened and on explicit data refresh. First-run drive discovery now starts on opening the selector, avoiding the previous pre-Browse request.

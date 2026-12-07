@@ -22,12 +22,11 @@ import {
   IconArrowRight,
   IconBinaryTree,
   IconRefresh,
-  IconRoute,
-  IconUser,
 } from "@tabler/icons-react";
 
-import { SafeImage } from "../components/Shared.jsx";
-import { formatEventDate, mediaUrl } from "../utils.js";
+import { WorldPortrait } from "../components/WorldPortrait.jsx";
+import { formatEventDate } from "../utils.js";
+import { evidenceCounts, relationshipNames, PERSON_STATUS_LABELS, RECOGNITION_LABELS } from "../utils/operatorLanguage.js";
 
 const CLUSTER_COLLECTIONS = [
   { label: "Members", value: "MEMBERS" },
@@ -95,7 +94,7 @@ export function ClusterDrilldownView({
             />
             <Box ta="right">
               <Text size="xs" c="dimmed">{page ? `Page ${collectionState.pageNumber} · ${page.returned_count} of ${page.total_count}` : "Bounded collection"}</Text>
-              {page?.truncated ? <Text size="10px" c="yellow.7">{humanize(page.truncation_reason || "More results available")}</Text> : null}
+              {page?.has_more ? <Text size="xs" c="dimmed">More results available</Text> : null}
             </Box>
           </Group>
           <Paper withBorder radius="md" className="world-cluster-collection">
@@ -158,7 +157,6 @@ function ClusterHeader({ summary, effectiveFilters, page, state, onBack, onRefre
         <HeaderFact label="Evidence" value={summary.evidence_basis.evidence_count} />
         <HeaderFact label="Event contributions" value={summary.activity_summary.member_event_contributions} />
         <HeaderFact label="Active members" value={summary.activity_summary.active_member_count} />
-        {page?.truncated ? <Badge size="xs" color="yellow" variant="light">Current collection is bounded</Badge> : null}
       </Group>
     </Stack>
   );
@@ -174,7 +172,6 @@ function ClusterMembers({ people, page, selected, onSelect }) {
     <ScrollArea.Autosize mah={545}>
       <Stack gap={0}>
         {people.map((person) => {
-          const mediaReference = person.display?.representative_media_reference || person.display?.representative_media || null;
           return (
             <button
               key={person.canonical_person_id}
@@ -184,16 +181,10 @@ function ClusterMembers({ people, page, selected, onSelect }) {
               data-selected={selected?.type === "person" && selected.value.canonical_person_id === person.canonical_person_id}
               onClick={() => onSelect(person)}
             >
-              <SafeImage
-                src={mediaReference ? mediaUrl(mediaReference) : ""}
-                alt=""
-                className="world-cluster-member-photo"
-                fallback={<ThemeIcon size={36} radius="xl" variant="light" color="gray"><IconUser size={18} /></ThemeIcon>}
-              />
+              <WorldPortrait person={person} size={36} />
               <span className="world-row-main">
-                <Text component="span" size="sm" fw={800}>{person.display_name}</Text>
-                <Text component="span" size="10px" c="dimmed">{[person.display.rank, person.display.country, humanize(person.biometric_state)].filter(Boolean).join(" · ") || "No profile facets returned"}</Text>
-                <Text component="span" size="10px">{person.ranking.ranking_reason}</Text>
+                <Text component="span" size="sm" fw={600}>{person.display_name}</Text>
+                <Text component="span" size="xs" c="dimmed">{[person.display.rank, person.display.country, RECOGNITION_LABELS[person.biometric_state]].filter(Boolean).join(" · ")}</Text>
               </span>
               {person.analytics_state === "LOADED" ? (
                 <span className="world-person-metrics">
@@ -201,8 +192,8 @@ function ClusterMembers({ people, page, selected, onSelect }) {
                   <Metric value={person.intelligence_summary.relationship_count} label="relations" />
                   <Metric value={person.intelligence_summary.relationship_evidence_count} label="evidence" />
                 </span>
-              ) : <Text size="10px" c="dimmed" className="world-analytics-unavailable">Analytics not loaded</Text>}
-              <Badge size="xs" variant="light" color={lifecycleColor(person.lifecycle_state)}>{person.lifecycle_state}</Badge>
+              ) : <Text size="xs" c="dimmed" className="world-analytics-unavailable">Activity unavailable</Text>}
+              {person.lifecycle_state !== "ACTIVE" && <Badge size="xs" variant="light" color={lifecycleColor(person.lifecycle_state)}>{PERSON_STATUS_LABELS[person.lifecycle_state]}</Badge>}
             </button>
           );
         })}
@@ -225,14 +216,17 @@ function ClusterRelationships({ relationships, page, selected, onSelect }) {
             data-selected={selected?.type === "relationship" && selected.value.relationship_id === relationship.relationship_id}
             onClick={() => onSelect(relationship)}
           >
-            <ThemeIcon size={32} variant="light" color="blue"><IconRoute size={16} /></ThemeIcon>
+            <Group gap={0} wrap="nowrap">
+              {[["source", relationship.source_person_id], ["target", relationship.target_person_id]].map(([end, id]) =>
+                <WorldPortrait key={id} size={24} person={{ display_name: relationship[`${end}_display_name`], display: relationship.endpoint_displays?.[id] }} />
+              )}
+            </Group>
             <span className="world-row-main">
-              <Text component="span" size="xs" fw={800}>{relationship.source_display_name || shortId(relationship.source_person_id)} <Text span c="dimmed">{relationship.directionality === "UNDIRECTED" ? "↔" : "→"}</Text> {relationship.target_display_name || shortId(relationship.target_person_id)}</Text>
-              <Text component="span" size="10px" c="dimmed">{relationship.relationship_types.map(humanize).join(", ")} · {humanize(relationship.directionality)}</Text>
-              <Text component="span" size="10px">{Object.entries(relationship.evidence_type_counts).map(([type, count]) => `${humanize(type)} ${count}`).join(" · ")}</Text>
+              <Text component="span" size="sm" fw={600}>{relationshipNames(relationship)}</Text>
+              <Text component="span" size="xs" c="dimmed">{evidenceCounts(relationship)}</Text>
             </span>
             <Metric value={relationship.evidence_count} label="evidence" />
-            <Box ta="right" className="world-cluster-occurrence"><Text size="10px" c="dimmed">Last {formatEventDate(relationship.last_occurrence_at)}</Text><Text size="10px" c="dimmed">{humanize(relationship.strength_basis)}</Text></Box>
+            <Text size="xs" c="dimmed" className="world-cluster-occurrence">Last recorded {formatEventDate(relationship.last_occurrence_at)}</Text>
           </button>
         ))}
       </Stack>
@@ -249,7 +243,7 @@ function ClusterExplanation({ summary, effectiveFilters }) {
   const explanation = summary.explanation;
   return (
     <Stack gap="sm" p="sm">
-      <Box><Text fw={800}>Why this cluster exists</Text><Text size="10px" c="dimmed">Backend-provided factual explanation</Text></Box>
+      <Text fw={600}>Why these people are grouped</Text>
       <Text size="sm">{explanation.summary}</Text>
       <Divider />
       <InspectorRow label="Ranking context" value={summary.ranking.reason} />
@@ -276,14 +270,10 @@ function ClusterSelectionInspector({ item, onOpenPerson, onOpenRelationship }) {
     const person = item.value;
     return (
       <Stack gap="sm" p="sm">
-        <Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Member navigation intent</Text><Text fw={800}>{person.display_name}</Text></Box>
-        <InspectorRow label="Canonical identity" value={person.canonical_person_id} />
-        <InspectorRow label="Lifecycle" value={humanize(person.lifecycle_state)} />
-        <InspectorRow label="Biometric state" value={humanize(person.biometric_state)} />
-        <InspectorRow label="Analytics" value={humanize(person.analytics_state)} />
-        <InspectorRow label="Allowed actions" value={person.allowed_actions.map(humanize).join(", ") || "None"} />
+        <Group gap="xs"><WorldPortrait person={person} /><Text fw={600}>{person.display_name}</Text></Group>
+        <InspectorRow label="Profile status" value={PERSON_STATUS_LABELS[person.lifecycle_state]} />
+        <InspectorRow label="Recognition" value={RECOGNITION_LABELS[person.biometric_state]} />
         <Button size="xs" variant="light" rightSection={<IconArrowRight size={14} />} onClick={() => onOpenPerson(person)}>Open scoped person</Button>
-        <Text size="xs" c="dimmed">This opens a fresh World PERSON request. The member preview is not reused as person detail.</Text>
       </Stack>
     );
   }
@@ -291,17 +281,14 @@ function ClusterSelectionInspector({ item, onOpenPerson, onOpenRelationship }) {
   const explanation = relationship.explanation;
   return (
     <Stack gap="sm" p="sm">
-      <Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Relationship</Text><Text fw={800}>{relationship.source_display_name || shortId(relationship.source_person_id)} {relationship.directionality === "UNDIRECTED" ? "↔" : "→"} {relationship.target_display_name || shortId(relationship.target_person_id)}</Text></Box>
+      <Text fw={600}>{relationshipNames(relationship)}</Text>
       <Text size="sm">{explanation.summary}</Text>
       <Divider />
-      <InspectorRow label="Types" value={relationship.relationship_types.map(humanize).join(", ")} />
-      <InspectorRow label="Directionality" value={humanize(relationship.directionality)} />
       <InspectorRow label="Evidence count" value={relationship.evidence_count} />
-      <InspectorRow label="Evidence types" value={Object.entries(relationship.evidence_type_counts).map(([type, count]) => `${humanize(type)} ${count}`).join(", ")} />
-      <InspectorRow label="Strength basis" value={humanize(relationship.strength_basis)} />
+      <InspectorRow label="Evidence types" value={evidenceCounts(relationship)} />
       <InspectorRow label="First occurrence" value={formatEventDate(relationship.first_occurrence_at)} />
       <InspectorRow label="Last occurrence" value={formatEventDate(relationship.last_occurrence_at)} />
-      <FactorRows title="Factual factors" factors={explanation.factual_factors} />
+      <details className="world-proof-facts"><summary>How this was calculated</summary><FactorRows title="Evidence used" factors={explanation.factual_factors} /></details>
       <Box className="world-limitations"><Text size="xs" fw={700}>Limitations</Text>{explanation.limitations.map((limitation) => <Text key={limitation} size="xs" c="dimmed">{limitation}</Text>)}</Box>
       <Button size="xs" onClick={() => onOpenRelationship(relationship)}>Inspect supporting evidence</Button>
     </Stack>
@@ -351,4 +338,3 @@ function shortId(value) {
   const text = String(value || "");
   return text.length > 18 ? `${text.slice(0, 9)}…${text.slice(-6)}` : text;
 }
-

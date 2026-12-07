@@ -58,6 +58,8 @@ Legacy format v2 may still be imported/exported only when its complete declared 
 
 ## Coherent backup creation
 
+Operators create authorized backups from **Settings → Backups & restore** or the contextual **Back up** notification. Administrators select a Safety Copy destination from the detected removable drives. Refresh rediscovers the available drives and Save explicitly commits the selection.
+
 The API operation gate gives backup creation exclusive application access against graph/media-changing requests and the existing maintenance cleanup. The service completes an encrypted SQLite backup first, then enumerates all durable bindings from that immutable snapshot. Each distinct source path is resolved server-side, copied into managed protected storage, content-addressed, authenticated, and compared with its pre-copy device, inode, size, and modification time. Deduplicated media retains every stable row binding.
 
 Missing media is recorded factually, never fabricated. A missing or concurrently replaced/truncated file makes `media_closure_status = INCOMPLETE`, `complete = false`, and `restorable = false`. The directory can remain a verified diagnostic backup, but restore has no override. Final metadata is written and re-verified only after database, journal, P11-A, assets, bindings, and closure agree.

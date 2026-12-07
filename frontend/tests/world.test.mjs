@@ -799,16 +799,16 @@ test("FR-03 PERSON relationship pages require backend neighbor projections and p
 test("FR-03 Person relationship rendering consumes explicit neighbor state without synthesizing authority", async () => {
   const view = await read("../src/views/WorldPersonDrilldownView.jsx");
   assert.match(view, /neighbor\.display_name/);
-  assert.match(view, /neighbor\.analytics_state/);
+  assert.match(view, /<WorldPortrait person=\{neighbor\}/);
   assert.doesNotMatch(view, /neighbor\?\.analytics_state \|\| "NOT_LOADED"|neighbor\?\.display_name \|\|/);
 });
 
 test("FR-04 Evidence media request failure is not rendered as requested-empty", async () => {
   const view = await read("../src/views/WorldEvidenceDrilldownView.jsx");
   assert.match(view, /EVIDENCE_MEDIA_REQUEST_FAILED/);
-  assert.match(view, /Supporting media request failed/);
+  assert.match(view, /Could not load supporting media/);
   assert.doesNotMatch(view, /const media = data\?\.media \|\| \[\]/);
-  assert.match(view, /EVIDENCE_MEDIA_EMPTY[\s\S]*No supporting media returned/);
+  assert.match(view, /EVIDENCE_MEDIA_EMPTY[\s\S]*No supporting photographs found/);
 });
 
 test("FR-04 Evidence media state machine keeps all request outcomes mutually exclusive", () => {
@@ -853,7 +853,7 @@ test("World view renders backend collections and never creates intelligence", as
   assert.match(view, /data\.relationships/);
   assert.match(view, /data\.patterns/);
   assert.match(view, /person\.analytics_state === "LOADED"/);
-  assert.match(view, /Analytics not loaded/);
+  assert.match(view, /Activity unavailable/);
   assert.match(view, /explanation\.factual_factors/);
   assert.match(view, /Next authoritative page/);
   assert.doesNotMatch(view, /inferRelationship|calculateRank|calculateCluster|createRelationship|risk score|threat score|affiliation score|prediction score/i);
@@ -921,19 +921,18 @@ test("Cluster contract fails explicitly when required semantics are missing", ()
 test("Cluster view renders header, explanation, member states, relationships, and selection intent", async () => {
   const view = await read("../src/views/ClusterDrilldownView.jsx");
   assert.match(view, /Evidence-connected cluster/);
-  assert.match(view, /Why this cluster exists/);
+  assert.match(view, /Why these people are grouped/);
   assert.match(view, /summary\.evidence_basis\.evidence_count/);
   assert.match(view, /summary\.activity_summary\.member_event_contributions/);
   assert.match(view, /person\.analytics_state === "LOADED"/);
-  assert.match(view, /Analytics not loaded/);
+  assert.match(view, /Activity unavailable/);
   assert.match(view, /data-lifecycle=\{person\.lifecycle_state\}/);
   assert.match(view, /ARCHIVED/);
   assert.match(view, /DELETED/);
   assert.match(view, /relationship\.directionality/);
-  assert.match(view, /relationship\.evidence_type_counts/);
-  assert.match(view, /relationship\.strength_basis/);
-  assert.match(view, /Member navigation intent/);
-  assert.match(view, /fresh World PERSON request/);
+  assert.match(view, /evidenceCounts\(relationship\)/);
+  assert.match(view, /onOpenPerson\(person\)/);
+  assert.match(view, /WorldPortrait person=\{person\}/);
   assert.match(view, /Next authoritative page/);
   assert.doesNotMatch(view, /inferCluster|deriveMembers|dedupeRelationships|combineRelationships|person-associations|\/api\/person/);
 });
@@ -1054,14 +1053,12 @@ test("World Person view renders scoped header, authoritative memberships, relati
   assert.match(view, /person\.biometric_state/);
   assert.match(view, /person\.allowed_actions/);
   assert.match(view, /person\.analytics_state === "LOADED"/);
-  assert.match(view, /Scoped analytics not loaded/);
+  assert.match(view, /Activity unavailable/);
   assert.match(view, /root\.cluster_memberships/);
   assert.match(view, /Groups this person belongs to, based on current evidence/);
   assert.match(view, /not organizations or affiliations/);
-  assert.match(view, /relationship\.directionality/);
-  assert.match(view, /relationship\.strength_basis/);
-  assert.match(view, /relationship\.evidence_type_counts/);
-  assert.match(view, /Neighbor analytics/);
+  assert.match(view, /relationshipNames\(relationship\)/);
+  assert.match(view, /evidenceCounts\(relationship\)/);
   assert.match(view, /event\.participant_summary\.total_count/);
   assert.match(view, /event\.evidence_summary\.total_count/);
   assert.match(view, /event\.media_summary\.total_count/);
@@ -1198,18 +1195,17 @@ test("World Event workspace renders authoritative overview and four bounded chil
   assert.match(view, /summary\.evidence_summary\.total_count/);
   assert.match(view, /summary\.media_summary\.total_count/);
   assert.match(view, /Participants.*PARTICIPANTS/);
-  assert.match(view, /Provenance.*PROVENANCE/);
+  assert.match(view, /Original records.*PROVENANCE/);
   assert.match(view, /Evidence.*EVIDENCE/);
   assert.match(view, /Media.*MEDIA/);
-  assert.match(view, /Seen in this event/);
-  assert.match(view, /Raw → effective/);
-  assert.match(view, /relationship_to_effective_identity/);
-  assert.match(view, /item\.effective_endpoints/);
-  assert.match(view, /value\.raw_endpoints/);
-  assert.match(view, /item\.media_summary\.availability/);
+  assert.match(view, /Seen at this Event/);
+  assert.match(view, /Originally recorded person/);
+  assert.match(view, /value\.correction_operation_ids/);
+  assert.match(view, /evidencePeople\(value\)/);
+  assert.match(view, /evidencePeople\(value, "raw_endpoints"\)/);
   assert.match(view, /mediaUrl\(item\.media_reference\)/);
-  assert.match(view, /Open authoritative evidence/);
-  assert.match(view, /Inspect event media/);
+  assert.match(view, /Open evidence/);
+  assert.match(view, /Open photograph/);
   assert.match(view, /WorldMediaPreview/);
   assert.match(view, /Next authoritative page/);
   assert.doesNotMatch(view, /deriveParticipants|inferEvidence|profile.*photo|reconstructChain|function reconstruct|\/api\/observations|\/api\/person/);
@@ -1235,7 +1231,7 @@ test("World Event never derives totals or treats provenance as the participant p
   assert.doesNotMatch(view, /participants\.length[^\n]*(total|count)|evidence\.length[^\n]*(total|count)|media\.length[^\n]*(total|count)|participant_provenance\s*=.*participants|reduce\([^\n]*(participants|evidence|media)/);
   assert.match(view, /event\?\.participants \|\| \[\]/);
   assert.match(view, /event\?\.participant_provenance \|\| \[\]/);
-  assert.match(view, /participant\.display_name \|\| shortId\(participant\.person_id\)/);
+  assert.match(view, /participant\.display_name \|\| "Name unavailable"/);
   const participants = view.slice(view.indexOf("function Participants("), view.indexOf("function Provenance("));
   assert.match(participants, /onSelect\(\{ type: "participant", value: participant \}\)/);
   assert.doesNotMatch(participants, /onOpenPerson|onOpenProfile/);
@@ -1333,20 +1329,18 @@ test("World Evidence workspace renders factual type, direction, endpoints, prove
   const view = await read("../src/views/WorldEvidenceDrilldownView.jsx");
   assert.match(view, /data-world-level="EVIDENCE"/);
   assert.match(view, /evidence\.evidence_type/);
-  assert.match(view, /evidence\.directionality/);
-  assert.match(view, /Raw endpoints/);
-  assert.match(view, /Current effective endpoints/);
+  assert.match(view, /evidenceFinding\(evidence\)/);
+  assert.match(view, /Originally recorded people/);
+  assert.match(view, /People after corrections/);
   assert.match(view, /evidence\.raw_endpoints/);
   assert.match(view, /evidence\.effective_endpoints/);
-  assert.match(view, /evidence\.provenance\.created_operation_id/);
+  assert.match(view, /Source record references/);
   assert.match(view, /supporting_references\.map/);
-  assert.match(view, /explanation\.factual_factors/);
   assert.match(view, /explanation\.limitations/);
-  assert.match(view, /No supporting media for this evidence type/);
-  assert.match(view, /The collection is not requested until opened/);
-  assert.match(view, /No supporting media returned/);
-  assert.match(view, /The media collection was requested and is empty/);
-  assert.doesNotMatch(view, /likely close|suspicious|risk|affiliation|inferEndpoint|resolveCanonical|reconstructChain|deriveEvidence/);
+  assert.match(view, /Supporting photographs are unavailable for this record/);
+  assert.match(view, /EVIDENCE_MEDIA_NOT_REQUESTED/);
+  assert.match(view, /No supporting photographs found/);
+  assert.doesNotMatch(view, /likely close|suspicious|affiliation|inferEndpoint|resolveCanonical|reconstructChain|deriveEvidence/);
 });
 
 test("Evidence and Event media share inspection infrastructure while keeping origins explicit", async () => {
@@ -1561,8 +1555,9 @@ test("Explore v2 renders compact criteria and authoritative type-specific Inspec
     assert.match(markup, /explore-inspector-number[^>]*>7</);
     assert.match(markup, /Below threshold/);
     assert.match(markup, /does not contribute to cluster membership/);
-    assert.match(markup, /Co-observed/);
-    assert.match(markup, /Note references/);
+    assert.match(markup, /Seen together/);
+    assert.match(markup, /Mentioned in a note/);
+    assert.doesNotMatch(markup, /CO_OBSERVED|NOTE_REFERENCE|MANUAL_ASSOCIATION/);
     assert.match(markup, /Supporting Events/);
     assert.doesNotMatch(markup, />99</);
     assert.match(markup, /2026-08-05/);

@@ -54,6 +54,8 @@ regression coverage aligned when extracting or adding bootstrap helpers.
 | Final ordinary M4–M7 milestone | Apply `packaging-acceptance` to build the exact PR head as Commercial. Reuse automatic evidence if it meets the identity and scope checks below. |
 | M8, release qualification, or installer lifecycle changes | Apply `release-validation` for the exact PR head when equivalent dual-scope evidence is unavailable. Both installers must contain the same application binary and pass installed inspection and lifecycle rehearsal. |
 
+Issue #6 M8 includes the shared Ctrl+Space Find palette and the operator's final World presentation changes. An exact candidate must include the generated frontend assets. The comparison uses executable frozen r4 alongside the tested build and records where prototype simulations and approved production interactions differ.
+
 Issue #6 M8 requires a separate installed operator walkthrough in addition to
 the automated package and lifecycle evidence. Use a disposable authorized
 Windows environment with synthetic data. Verify the shared Safety Copy drive

@@ -7,7 +7,6 @@ import {
   Badge,
   Box,
   Button,
-  Divider,
   Group,
   Loader,
   MultiSelect,
@@ -28,10 +27,10 @@ import {
   IconArrowLeft,
   IconInfoCircle,
   IconRefresh,
-  IconRoute,
 } from "@tabler/icons-react";
 
-import { formatEventDate, mediaUrl } from "../utils.js";
+import { WorldPortrait as WorldPersonAvatar } from "../components/WorldPortrait.jsx";
+import { formatEventDate } from "../utils.js";
 import { EMPTY_WORLD_FILTERS, worldPageFor, worldRetainedHierarchyIsCurrent } from "../utils/world.js";
 import { ClusterDrilldownView } from "./ClusterDrilldownView.jsx";
 import { WorldPersonDrilldownView } from "./WorldPersonDrilldownView.jsx";
@@ -40,6 +39,7 @@ import { WorldEvidenceDrilldownView } from "./WorldEvidenceDrilldownView.jsx";
 
 import { WorldProofDrawer } from "./WorldProofDrawer.jsx";
 import { WorldRelationshipProof } from "./WorldRelationshipProof.jsx";
+import { EVIDENCE_LABELS, IDENTITY_LABELS, PERSON_STATUS_LABELS, RECOGNITION_LABELS, evidenceLabel } from "../utils/operatorLanguage.js";
 
 const COLLECTION_TABS = [
   { label: "Overview", value: "PEOPLE" },
@@ -53,7 +53,7 @@ const scopeMatches = (first, second) => Object.keys(EMPTY_WORLD_FILTERS).every(k
 
 export function WorldView({
   active = true, proofOnly = false, apiGet, onCloseProof, onSetProofEntry, onValidateRevision, onPrepareReturn, onOpenSavedEvent, onShowInExplore,
-  onOpenProfile,
+  onOpenProfile, proofPeople,
   state,
   onRefresh,
   onApplyScope,
@@ -151,7 +151,7 @@ export function WorldView({
   }
   if (binding && local?.type === "person") add("person", "Person", closeExtra, <WorldInspector item={local} />);
   if (binding && local?.type === "relationship") {
-    add("relationship", "Relationship", closeExtra, <><WorldInspector item={local} people={data.people} minimum={state.filters?.min_relationship_strength} /><WorldRelationshipProof key={local.value.relationship_id} relationship={local.value} binding={binding}
+    add("relationship", "Relationship", closeExtra, <><RelationshipSummary relationship={local.value} people={proofPeople || data.people} minimum={state.filters?.min_relationship_strength} /><WorldRelationshipProof key={local.value.relationship_id} relationship={local.value} binding={binding}
       apiGet={apiGet} onStale={onRefresh} onOpenEvidence={item => onOpenEvidence(item, {
         binding, origin: { level: "RELATIONSHIP", relationshipId: local.value.relationship_id },
       })} /></>, onShowInExplore && <Button size="compact-xs" variant="default" onClick={() => onShowInExplore("relationship", local.value)}>Show in Explore</Button>);
@@ -169,7 +169,7 @@ export function WorldView({
       onBack={onCloseEvidence} onRefresh={onRefreshEvidence} onCollection={onEvidenceCollection}
       onNextPage={onNextEvidencePage} onValidateMediaOrigin={onValidateMediaOrigin} onOpenSavedEvent={openSavedEvent} />);
   }
-  const drawer = <WorldProofDrawer origin={proofOnly ? "Explore" : "World scope"} levels={levels} active={active} onClose={close} />;
+  const drawer = <WorldProofDrawer origin={proofOnly ? "Explore" : "Connections"} levels={levels} active={active} onClose={close} />;
   if (proofOnly) return drawer;
 
   if (!data && state.loading) {
@@ -225,10 +225,8 @@ export function WorldView({
           onApplyScope(filters, "SALIENCE");
         }}
       />
-      <Group gap={8} className="world-applied-scope">
-        <Text size="xs" c="dimmed">Applied scope</Text>
-        <Text size="xs" className="world-scope-label" title={`Snapshot ${formatDateTime(data.as_of)}`}>{effectiveScopeLabel(data.effective_filters)}</Text>
-      </Group>
+      {(ranking !== state.ranking || !scopeMatches(draft, state.filters)) && <Text size="xs" c="dimmed" role="status">The results still use the last applied filters.</Text>}
+      <AppliedScope filters={state.filters} ranking={state.ranking} disabled={state.loading} onApply={onApplyScope} />
 
       <WorldTotals data={data} />
 
@@ -347,25 +345,68 @@ function WorldAdvancedFilters({ draft, facets, set }) {
   return (
     <Paper withBorder radius="md" p="sm" mt={8}>
         <Box className="world-advanced-fields">
-          <FacetSelect label="Lifecycle" value={draft.lifecycle} data={facets.lifecycle} onChange={(value) => set("lifecycle", value)} />
-          <FacetSelect label="Identity state" value={draft.identity_state} data={facets.identity_state} onChange={(value) => set("identity_state", value)} />
-          <FacetSelect label="Biometric state" value={draft.biometric_state} data={facets.biometric_state} onChange={(value) => set("biometric_state", value)} />
+          <FacetSelect label="Profile status" labels={PERSON_STATUS_LABELS} value={draft.lifecycle} data={facets.lifecycle} onChange={(value) => set("lifecycle", value)} />
+          <FacetSelect label="Identity" labels={IDENTITY_LABELS} value={draft.identity_state} data={facets.identity_state} onChange={(value) => set("identity_state", value)} />
+          <FacetSelect label="Recognition" labels={RECOGNITION_LABELS} value={draft.biometric_state} data={facets.biometric_state} onChange={(value) => set("biometric_state", value)} />
           <FacetSelect label="Country" value={draft.country} data={facets.country} onChange={(value) => set("country", value)} />
           <FacetSelect label="Rank" value={draft.rank} data={facets.rank} onChange={(value) => set("rank", value)} />
           <FacetSelect label="Priority" value={draft.priority} data={facets.priority} onChange={(value) => set("priority", value)} />
-          <FacetSelect label="Evidence type" value={draft.evidence_type} data={facets.evidence_type} onChange={(value) => set("evidence_type", value)} />
-          <FacetSelect label="Activity" value={draft.activity} data={facets.activity} onChange={(value) => set("activity", value)} />
-          <FacetSelect label="Pattern type" value={draft.pattern_type} data={facets.pattern_type} onChange={(value) => set("pattern_type", value)} />
-          <TagsInput label="Relationship type" size="xs" value={draft.relationship_type || []} onChange={(value) => set("relationship_type", value)} placeholder="Backend relationship type" />
-          <NumberInput label="Minimum evidence strength" size="xs" min={1} allowDecimal={false} value={draft.min_relationship_strength ?? ""} onChange={(value) => set("min_relationship_strength", value === "" ? null : value)} />
+          <FacetSelect label="Evidence type" labels={EVIDENCE_LABELS} value={draft.evidence_type} data={facets.evidence_type} onChange={(value) => set("evidence_type", value)} />
+          <FacetSelect label="Activity" labels={SCOPE_VALUE_LABELS.activity} value={draft.activity} data={facets.activity} onChange={(value) => set("activity", value)} />
+          <FacetSelect label="Pattern type" labels={SCOPE_VALUE_LABELS.pattern_type} value={draft.pattern_type} data={facets.pattern_type} onChange={(value) => set("pattern_type", value)} />
+          <TagsInput label="Relationship type" size="xs" value={draft.relationship_type || []} onChange={(value) => set("relationship_type", value)} placeholder="All types" />
+          <NumberInput label="Minimum evidence records" size="xs" min={1} allowDecimal={false} value={draft.min_relationship_strength ?? ""} onChange={(value) => set("min_relationship_strength", value === "" ? null : value)} />
         </Box>
         <Text size="xs" c="dimmed" mt="xs">Selections take effect when you apply the scope.</Text>
     </Paper>
   );
 }
 
-function FacetSelect({ label, value, data, onChange }) {
-  return <MultiSelect label={label} size="xs" searchable clearable value={value || []} data={facetOptions(data)} onChange={onChange} />;
+function FacetSelect({ label, value, data, labels = {}, onChange }) {
+  const options = (Array.isArray(data) ? data : []).map(item => ({ value: String(item.value), label: `${labels[item.value] || humanize(item.value)} (${item.count})` }));
+  return <MultiSelect label={label} size="xs" searchable clearable value={value || []} data={options} onChange={onChange} />;
+}
+
+const SCOPE_ARRAY_LABELS = {
+  locations: "Location", lifecycle: "Status", identity_state: "Identity", biometric_state: "Recognition",
+  country: "Country", rank: "Rank", priority: "Priority", activity: "Activity",
+  pattern_type: "Pattern", evidence_type: "Evidence", relationship_type: "Relationship",
+};
+const RANK_LABELS = { RECENT_ACTIVITY: "Recent activity", EVIDENCE_COUNT: "Evidence count", DISPLAY_NAME: "Display name" };
+const RECENT_LABELS = { LAST_7_DAYS: "Last 7 days", LAST_30_DAYS: "Last 30 days", LAST_90_DAYS: "Last 90 days" };
+const SCOPE_VALUE_LABELS = {
+  lifecycle: PERSON_STATUS_LABELS, identity_state: IDENTITY_LABELS, biometric_state: RECOGNITION_LABELS,
+  evidence_type: EVIDENCE_LABELS, pattern_type: { DATA_QUALITY: "Data quality" },
+  activity: { NONE: "No Events", LOW: "1–2 Events", MEDIUM: "3–9 Events", HIGH: "10 or more Events" },
+};
+
+function AppliedScope({ filters, ranking, disabled, onApply }) {
+  const chips = Object.entries(SCOPE_ARRAY_LABELS).flatMap(([key, title]) =>
+    (filters[key] || []).map(value => ({
+      key, value, label: `${title} · ${SCOPE_VALUE_LABELS[key]?.[value] || value}`,
+      clear: { [key]: filters[key].filter(item => item !== value) },
+    })),
+  );
+  const labels = {
+    date_from: filters.date_from && `From ${formatEventDate(filters.date_from)}`,
+    date_to: filters.date_to && `To ${formatEventDate(filters.date_to)}`,
+    recent_activity: RECENT_LABELS[filters.recent_activity],
+    missing_location: { ONLY: "Only Events without a location", EXCLUDE: "Only Events with a location" }[filters.missing_location],
+    min_relationship_strength: filters.min_relationship_strength && `Minimum ${filters.min_relationship_strength} evidence records`,
+  };
+  for (const [key, label] of Object.entries(labels)) {
+    if (label) chips.push({ key, label, clear: { [key]: EMPTY_WORLD_FILTERS[key] } });
+  }
+  if (RANK_LABELS[ranking]) chips.push({ key: "order", label: RANK_LABELS[ranking], ranking: "SALIENCE" });
+  return <Group gap={6} className="world-applied-scope" aria-label="Applied scope">
+    <Text size="xs" c="dimmed">Applied scope</Text>
+    {chips.length === 0 && <Text size="xs" className="world-scope-label">All recorded time · All locations · No other filters</Text>}
+    {chips.map(chip => <Button key={`${chip.key}:${chip.value ?? ""}`} size="compact-xs" variant="default"
+      aria-label={`Remove filter ${chip.label}`} disabled={disabled} rightSection={<span aria-hidden="true">×</span>}
+      onClick={() => onApply({ ...filters, ...chip.clear }, chip.ranking || ranking)}>{chip.label}</Button>)}
+    {chips.length > 0 && <Button size="compact-xs" variant="subtle" disabled={disabled}
+      onClick={() => onApply({ ...EMPTY_WORLD_FILTERS }, "SALIENCE")}>Clear all</Button>}
+  </Group>;
 }
 
 function WorldTotals({ data }) {
@@ -374,17 +415,17 @@ function WorldTotals({ data }) {
   const locations = Array.isArray(facets.locations) ? facets.locations : [];
   const missing = locations.find((item) => item.value === "MISSING")?.count;
   const items = [
-    { label: "Effective people", value: totals.people },
-    { label: "Finalized events", value: totals.finalized_events },
+    { label: "People in scope", value: totals.people },
+    { label: "Saved Events", value: totals.finalized_events },
     { label: "Relationships", value: totals.relationships },
-    { label: "Evidence clusters", value: totals.clusters },
-    { label: "Location facets", value: data.pagination.LOCATION_FACETS.total_count },
-    { label: "Missing location", value: missing ?? (data.pagination.LOCATION_FACETS.truncated ? "—" : 0) },
+    { label: "Clusters", value: totals.clusters },
+    { label: "Locations", value: data.pagination.LOCATION_FACETS.total_count },
+    { label: "Events without a location", value: missing ?? (data.pagination.LOCATION_FACETS.truncated ? "—" : 0) },
   ];
   return (
     <Box className="world-summary-grid">
       {items.map((item) => <Box key={item.label} p="sm" className="world-summary-item">
-        <Text size="lg" fw={650} lh={1}>{item.value}</Text>
+        <Text size="md" fw={600} lh={1.25}>{item.value}</Text>
         <Text size="xs" c="dimmed" mt={3}>{item.label}</Text>
       </Box>)}
     </Box>
@@ -405,10 +446,10 @@ function WorldOverview({ data, onInspect, onOpenCluster, onCollection, selected 
         <PeopleList people={data.people} onInspect={onInspect} selected={selected} />
       </WorldSection>
       <Stack gap="sm" className="world-overview-secondary">
-        <WorldSection title="Evidence-connected clusters" subtitle="Revision-bound summaries, not affiliations" count={data.pagination.CLUSTERS?.total_count}>
+        <WorldSection title="Clusters" subtitle="Groups connected by evidence" count={data.pagination.CLUSTERS?.total_count}>
           <ClusterGrid clusters={data.clusters} page={data.pagination.CLUSTERS} onOpenCluster={onOpenCluster} onOpenCollection={onCollection} selected={selected} compact />
         </WorldSection>
-        <WorldSection title="Measured patterns" subtitle="Deterministic facts returned for this scope" count={data.pagination.PATTERNS?.total_count}>
+        <WorldSection title="Patterns" subtitle="Measured facts about this scope" count={data.pagination.PATTERNS?.total_count}>
           <PatternList patterns={data.patterns} page={data.pagination.PATTERNS} onInspect={onInspect} onOpenCollection={onCollection} selected={selected} compact />
         </WorldSection>
       </Stack>
@@ -420,25 +461,12 @@ function WorldSection({ title, subtitle, count, children }) {
   return (
     <Paper withBorder radius="md" className="world-section">
       <Group justify="space-between" p="xs" className="world-section-header" wrap="nowrap">
-        <Box miw={0}><Text size="sm" fw={800}>{title}</Text><Text size="10px" c="dimmed" truncate>{subtitle}</Text></Box>
+        <Box miw={0}><Text component="h2" size="sm" fw={600}>{title}</Text><Text size="xs" c="dimmed">{subtitle}</Text></Box>
         {Number.isFinite(Number(count)) ? <Badge size="xs" variant="light" color="gray">{count}</Badge> : null}
       </Group>
-      <Divider />
-      <ScrollArea.Autosize mah={500}>{children}</ScrollArea.Autosize>
+      <ScrollArea.Autosize mah={460}>{children}</ScrollArea.Autosize>
     </Paper>
   );
-}
-
-function WorldPersonAvatar({ person, size = 32 }) {
-  const portrait = person.display?.portrait;
-  return <Avatar
-    src={portrait?.availability === "AVAILABLE" && portrait.media_reference ? mediaUrl(portrait.media_reference) : null}
-    name={person.display_name}
-    color="initials"
-    size={size}
-    radius="xl"
-    data-portrait-state={portrait?.availability || "NO_PORTRAIT"}
-  />;
 }
 
 function ancillaryEmpty({ page, emptyTitle, emptyDetail, collectionLabel, collection, onOpenCollection }) {
@@ -458,19 +486,18 @@ function PeopleList({ people, onInspect, selected }) {
     <button key={person.canonical_person_id} type="button" className="world-row world-person-row" data-selected={selected?.type === "person" && selected.value.canonical_person_id === person.canonical_person_id} onClick={() => onInspect({ type: "person", value: person })}>
       <WorldPersonAvatar person={person} size={32} />
       <span className="world-row-main">
-        <Text component="span" size="sm" fw={800}>{person.display_name}</Text>
-        <Text component="span" size="10px" c="dimmed">{[person.display?.rank, person.display?.country, humanize(person.biometric_state)].filter(Boolean).join(" · ") || "No profile facets"}</Text>
+        <Text component="span" size="sm" fw={600}>{person.display_name}{person.lifecycle_state !== "ACTIVE" && <Text span size="xs" c="dimmed"> · {humanize(person.lifecycle_state)}</Text>}</Text>
+        <Text component="span" size="xs" c="dimmed">{[person.display?.rank, person.display?.country].filter(Boolean).join(" · ") || "No rank or country recorded"}</Text>
       </span>
       <span className="world-person-metrics">
         {person.analytics_state === "LOADED" ? (
           <>
             <Metric value={person.activity_summary?.finalized_event_count} label="events" />
-            <Metric value={person.intelligence_summary?.relationship_count} label="relations" />
+            <Metric value={person.intelligence_summary?.relationship_count} label="relationships" />
             <Metric value={person.intelligence_summary?.relationship_evidence_count} label="evidence" />
           </>
-        ) : <Text size="10px" c="dimmed">Analytics not loaded</Text>}
+        ) : <Text size="xs" c="dimmed">Activity unavailable</Text>}
       </span>
-      <Badge size="xs" variant="light" color={lifecycleColor(person.lifecycle_state)}>{person.lifecycle_state}</Badge>
     </button>
   ))}</Stack>;
 }
@@ -484,26 +511,25 @@ function ClusterGrid({ clusters, page = null, onOpenCluster, onOpenCollection = 
   return <SimpleGrid cols={compact ? 1 : { base: 1, md: 2 }} spacing={0}>{clusters.map((cluster) => (
     <button key={cluster.cluster_id} type="button" className="world-row world-cluster-row" data-selected={selected?.type === "cluster" && selected.value.cluster_id === cluster.cluster_id} onClick={() => onOpenCluster(cluster)}>
       <span className="world-row-main">
-        <Group gap="xs" wrap="nowrap"><Text component="span" size="sm" fw={800}>Cluster {cluster.ranking?.rank_position || "—"}</Text><Badge size="xs" variant="outline">{cluster.member_count} members</Badge></Group>
+        <Group gap="xs" justify="space-between" wrap="nowrap"><Text component="span" size="sm" fw={600}>Cluster {cluster.ranking?.rank_position || ""}</Text><Text size="xs" c="dimmed">{cluster.member_count} people · {cluster.evidence_basis?.relationship_count ?? "—"} relationships</Text></Group>
         {cluster.member_preview.length > 0 && <Group gap={6} wrap="wrap">
-          <Avatar.Group spacing={8}>{cluster.member_preview.slice(0, 6).map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={22} />)}</Avatar.Group>
+          <Avatar.Group spacing={8}>{cluster.member_preview.slice(0, 6).map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={28} />)}</Avatar.Group>
           <Text component="span" size="10px" c="dimmed">{cluster.member_count > Math.min(6, cluster.member_preview.length) && `+${cluster.member_count - Math.min(6, cluster.member_preview.length)} more`}</Text>
         </Group>}
         <Text component="span" size="10px">{cluster.evidence_basis?.evidence_count ?? "—"} evidence · {cluster.evidence_basis?.relationship_count ?? "—"} relationships · {cluster.activity_summary?.member_event_contributions ?? "—"} event contributions</Text>
       </span>
-      {cluster.member_preview_state?.truncated ? <Badge size="xs" color="yellow" variant="light">Preview limited</Badge> : null}
     </button>
   ))}</SimpleGrid>;
 }
 
 function RelationshipList({ relationships, onInspect, selected }) {
   if (!relationships.length) return <WorldEmpty title="No typed relationships" detail="No relationships have been recorded in this scope." />;
-  return <Stack gap={0}>{relationships.map((relationship) => (
+  return <Stack gap={0} className="world-connections-rows">{relationships.map((relationship) => (
     <button key={relationship.relationship_id} type="button" className="world-row world-relationship-row" data-selected={selected?.type === "relationship" && selected.value.relationship_id === relationship.relationship_id} onClick={() => onInspect({ type: "relationship", value: relationship })}>
-      <ThemeIcon size={30} variant="light" color="blue"><IconRoute size={15} /></ThemeIcon>
+      <Avatar.Group spacing={7}>{relationshipPeople(relationship).map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={27} />)}</Avatar.Group>
       <span className="world-row-main">
-        <Text component="span" size="xs" fw={800}>{relationship.source_display_name || shortId(relationship.source_person_id)} <Text span c="dimmed">{relationship.directionality === "UNDIRECTED" ? "↔" : "→"}</Text> {relationship.target_display_name || shortId(relationship.target_person_id)}</Text>
-        <Text component="span" size="10px" c="dimmed">{relationship.relationship_types.map(humanize).join(", ") || "Typed relationship"} · {humanize(relationship.directionality)}</Text>
+        <Text component="span" size="sm" fw={600}>{relationshipNames(relationship)}</Text>
+        <Text component="span" size="xs" c="dimmed">{relationshipBreakdown(relationship)}</Text>
       </span>
       <Metric value={relationship.evidence_count} label="evidence" />
       <Text size="10px" c="dimmed">{formatEventDate(relationship.last_occurrence_at)}</Text>
@@ -528,28 +554,58 @@ function PatternList({ patterns, page = null, onInspect, onOpenCollection = null
   ))}</Stack>;
 }
 
-function WorldInspector({ item, people = [], minimum }) {
+function relationshipPeople(relationship, people = []) {
+  return [relationship.source_person_id, relationship.target_person_id].map((id, index) =>
+    people.find(person => person.canonical_person_id === id) || {
+      canonical_person_id: id, display_name: (index === 0 ? relationship.source_display_name : relationship.target_display_name) || "Name unavailable",
+      display: relationship.endpoint_displays?.[id],
+    });
+}
+
+function relationshipNames(relationship) {
+  return relationshipPeople(relationship).map(person => person.display_name).join(" · ");
+}
+
+function relationshipBreakdown(relationship) {
+  return Object.entries(relationship.evidence_type_counts || {}).map(([type, count]) => `${evidenceLabel(type)} · ${count}`).join("  /  ");
+}
+
+function RelationshipSummary({ relationship, people, minimum = 1 }) {
+  const strength = relationship.selected_evidence_strength ?? relationship.evidence_count;
+  const below = !relationship.qualifies_for_cluster;
+  return <Stack gap="sm" mb="sm" className="world-relationship-summary">
+    <Group gap="sm" wrap="nowrap">
+      <Avatar.Group spacing={9}>{relationshipPeople(relationship, people).map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={38} />)}</Avatar.Group>
+      <Box miw={0}><Text component="h2" className="world-relationship-title">{relationshipNames(relationship)}</Text>
+        <Text size="xs" c="dimmed">{strength} supporting {strength === 1 ? "record" : "records"}{below ? " · Below the cluster minimum" : ""}</Text></Box>
+    </Group>
+    <details className="world-proof-facts">
+      <summary>Why this relationship is listed</summary>
+      <Stack gap={6} mt={8}>
+        <Text size="xs">{relationshipBreakdown(relationship)}</Text>
+        <Text size="xs">The count includes active evidence within the applied filters. The minimum for a cluster is {minimum || 1}.</Text>
+        {relationship.first_occurrence_at && <InspectorRow label="First recorded" value={formatEventDate(relationship.first_occurrence_at)} />}
+        {relationship.last_occurrence_at && <InspectorRow label="Last recorded" value={formatEventDate(relationship.last_occurrence_at)} />}
+        <Text size="xs" c="dimmed">The number of records does not measure confidence, risk or affiliation.</Text>
+      </Stack>
+    </details>
+  </Stack>;
+}
+
+function WorldInspector({ item }) {
   const value = item.value;
   const explanation = value.explanation || {};
-  const relationship = item.type === "relationship";
   const pattern = item.type === "pattern";
   const measuredLocation = pattern && Number.isInteger(value.metrics?.missing_location_count)
     && Number.isInteger(value.metrics?.finalized_event_count);
-  const strength = value.selected_evidence_strength ?? value.evidence_count;
-  const endpoints = relationship ? [value.source_person_id, value.target_person_id].map((id, index) =>
-    people.find(person => person.canonical_person_id === id) || {
-      canonical_person_id: id, display_name: (index === 0 ? value.source_display_name : value.target_display_name) || shortId(id),
-    }) : [];
   return (
     <Stack gap="sm" mb="sm">
       <Box>
-        <Badge size="sm" variant="default">{relationship ? "Direct relationship" : humanize(item.type)}</Badge>
+        <Badge size="sm" variant="default">{humanize(item.type)}</Badge>
         <Text component="h2" size="lg" fw={650} mt={4} mb={0}>{itemTitle(item)}</Text>
       </Box>
-      {relationship && <Group gap={8} wrap="nowrap"><Avatar.Group spacing={8}>{endpoints.map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={36} />)}</Avatar.Group>
-        <Box><Text size="sm" fw={650}>{strength} selected evidence records</Text>{minimum != null && <Badge size="sm" variant="light">{strength >= minimum ? "Qualifies" : "Below minimum"}</Badge>}</Box></Group>}
       <details className="world-proof-facts" open={pattern || undefined}>
-      <summary><Text span size="sm" fw={650}>{relationship ? "Why this relationship is listed" : pattern ? "Why this pattern is listed" : "Factual explanation"}</Text></summary>
+      <summary><Text span size="sm" fw={600}>{pattern ? "Why this pattern is listed" : "What the evidence shows"}</Text></summary>
       <Stack gap={6} mt={8}>
       <Text size="xs">{explanation.summary || "No explanation summary returned."}</Text>
       <InspectorRow label="Basis" value={humanize(explanation.basis_type)} />
@@ -557,9 +613,6 @@ function WorldInspector({ item, people = [], minimum }) {
       {item.type === "person" ? <InspectorRow label="Lifecycle" value={humanize(value.lifecycle_state)} /> : null}
       {item.type === "person" ? <InspectorRow label="Biometric state" value={humanize(value.biometric_state)} /> : null}
       {item.type === "person" ? <InspectorRow label="Allowed actions" value={(value.allowed_actions || []).map(humanize).join(", ") || "None"} /> : null}
-      {relationship && <><InspectorRow label="Strength basis" value={humanize(value.strength_basis)} />
-        <InspectorRow label="Directionality" value={humanize(value.directionality)} />
-        <InspectorRow label="Evidence types" value={Object.entries(value.evidence_type_counts || {}).map(([type, count]) => `${humanize(type)} ${count}`).join(" · ")} /></>}
       {pattern && !measuredLocation && <InspectorRow label="Measurements" value={formatFactorValue(value.metrics)} />}
       {value.ranking?.rank_position ? <InspectorRow label="Rank" value={value.ranking.rank_position} /> : null}
       {explanation.evidence_count !== null && explanation.evidence_count !== undefined ? <InspectorRow label="Evidence items" value={explanation.evidence_count} /> : null}
@@ -593,7 +646,7 @@ function InspectorRow({ label, value }) {
 }
 
 function Metric({ value, label }) {
-  return <span className="world-metric"><Text component="span" size="xs" fw={800}>{value ?? "—"}</Text><Text component="span" size="9px" c="dimmed">{label}</Text></span>;
+  return <Text component="span" className="world-metric" size="xs" c="dimmed">{value ?? "—"} {label}</Text>;
 }
 
 const WORLD_PAGE_NOUNS = { PEOPLE: "people", CLUSTERS: "clusters", RELATIONSHIPS: "relationships", PATTERNS: "patterns" };
@@ -613,25 +666,9 @@ function WorldEmpty({ title, detail, action = null }) {
   return <Stack align="center" gap={6} p="xl" ta="center"><Text size="sm" fw={700}>{title}</Text><Text size="xs" c="dimmed">{detail}</Text>{action}</Stack>;
 }
 
-function facetOptions(values) {
-  return (Array.isArray(values) ? values : []).map((item) => ({ value: String(item.value), label: `${humanize(item.value)} (${item.count})` }));
-}
-
 function advancedFilterCount(filters) {
   return ["lifecycle", "identity_state", "biometric_state", "country", "rank", "priority", "evidence_type", "relationship_type", "activity", "pattern_type"]
     .reduce((count, key) => count + (filters[key]?.length || 0), filters.min_relationship_strength ? 1 : 0);
-}
-
-function effectiveScopeLabel(filters = {}) {
-  const parts = [];
-  if (filters.recent_activity) parts.push(humanize(filters.recent_activity));
-  else if (filters.date_from || filters.date_to) parts.push(`${(filters.date_from ? formatEventDate(filters.date_from) : "Start")} to ${(filters.date_to ? formatEventDate(filters.date_to) : "Now")}`);
-  else parts.push("All recorded time");
-  if (filters.locations?.length) parts.push(filters.locations.join(", "));
-  parts.push(`${humanize(filters.missing_location || "INCLUDE")} missing locations`);
-  const personFilters = [filters.lifecycle, filters.identity_state, filters.biometric_state, filters.country, filters.rank, filters.priority, filters.activity].flat().filter(Boolean);
-  if (personFilters.length) parts.push(`${personFilters.length} effective person filter${personFilters.length === 1 ? "" : "s"}`);
-  return parts.join(" · ");
 }
 
 function itemTitle(item) {
@@ -660,18 +697,7 @@ function humanize(value) {
   return String(value ?? "").replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function lifecycleColor(value) {
-  return { ACTIVE: "teal", ARCHIVED: "yellow", DELETED: "red", MERGED: "violet" }[value] || "gray";
-}
-
 function shortId(value) {
   const text = String(value || "");
   return text.length > 16 ? `${text.slice(0, 8)}…${text.slice(-5)}` : text;
-}
-
-
-function formatDateTime(value) {
-  if (!value) return "Snapshot time unavailable";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }

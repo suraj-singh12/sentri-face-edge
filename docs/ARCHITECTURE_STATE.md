@@ -1,5 +1,9 @@
 # SentriFace Edge architecture state
 
+## Issue #6 M8 read paths
+
+The shared Find palette reads `GET /api/find` through the signed-in `view` gate. It returns at most seven active People, six saved Events and three places using current SQLite records. Clients may cancel the read when they disconnect. Record selection uses the existing navigation controllers. World uses the existing set-based representative photograph resolver for bounded relationship and cluster previews. Supporting Events come from in-scope Seen together evidence and retain World revision validation before navigation.
+
 ## Current World UI and QA qualification (2026-11-04)
 
 The two implemented World interfaces are **Explore** and **Connections** (the former user-facing Current view). Following merged [PR #32](https://github.com/suraj-singh12/sentri-face-edge/pull/32), World opens in Explore and the selector reads **Explore | Connections**; both views retain their existing distinct controls. API `view=CURRENT` and omitted-view request defaults remain unchanged; this is a presentation/navigation change only. World Explore #13 merged in PR #26 and corrected-participation #22 was fixed in PR #24. Foundation #17 and Normal #19 / Moderate #20 / Advanced #21 were accepted and merged through PRs #28–#30 on hardening. Their documented photographic, platform and release limitations still apply. Issue #31 / PR #32 is merged/closed on hardening; `main` is unchanged. All authority boundaries remain unchanged; the current schema is v37 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`).

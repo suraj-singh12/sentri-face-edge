@@ -719,6 +719,7 @@ class WorldRelationship:
     direction_counts: dict[str, int] = field(default_factory=dict)
     note_reference_direction_counts: dict[str, int] = field(default_factory=dict)
     encounter_recurrence: dict[str, Any] = field(default_factory=dict)
+    endpoint_displays: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -732,6 +733,7 @@ class WorldDiscovery:
     locations: tuple[str, ...] = ()
     locations_state: dict[str, Any] = field(default_factory=dict)
     missing_location_count: int = 0
+    display: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

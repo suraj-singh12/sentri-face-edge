@@ -110,7 +110,7 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
     return payload;
   }, [apiGet, canBackups]);
   const refreshAll = useCallback(async (options = {}) => {
-    setConnectionError("");
+    if (!options.force) setConnectionError("");
     try {
       if (!profileLoaded.current || options.includeProfile) {
         await loadProfile(options);
@@ -136,6 +136,7 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
         await loadBackups(options);
         loadedViews.current.add("debug");
       }
+      setConnectionError("");
     } catch (error) {
       if (!SESSION_ENDED_CODES.includes(error?.code)) {
         setConnectionError(error?.message || "SentriFace server is unavailable");

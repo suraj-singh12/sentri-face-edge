@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from test_browser_smoke import PASSWORD, TOAST, TOAST_KEY, _clear_toasts, _edit_staged_face, _field, _image, _location, _revisit_event, _shot, _sign_up, _watch_for_window_block, expect, served_app
+from test_browser_smoke import PASSWORD, PASSWORD_NOTICE, TOAST, TOAST_KEY, _clear_toasts, _edit_staged_face, _field, _image, _location, _password_notice, _revisit_event, _shot, _sign_up, _watch_for_window_block, expect, served_app
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("SENTRIFACE_BROWSER_SMOKE"),
@@ -2015,7 +2015,7 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
 
     stack = page.locator(".sentriface-toast-stack[data-position='top-right']")
     notices = page.locator(TOAST)
-    refresh = notices.filter(has_text="App data refreshed")
+    notice = notices.filter(has_text=PASSWORD_NOTICE)
     reset = page.get_by_role("button", name="Move messages back to the top right")
     steps = page.locator(".review-steps")
     stage = page.locator(".batch-stage-content")
@@ -2049,8 +2049,8 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
             return rect.height > 0 && Math.abs(edge - 16) < 2 && Math.abs(y - saved.y * innerHeight) < 3;
         }""", arg=preferred)
 
-    page.get_by_role("button", name="Refresh", exact=True).click()
-    expect(refresh).to_be_visible()
+    _password_notice(page)
+    expect(notice).to_be_visible()
     assert_docked()
     _assert_notification_clear(heading)
     _assert_notification_clear(page.get_by_role("button", name="Multiple Events", exact=True))
@@ -2061,7 +2061,7 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
     stage.evaluate("element => element.scrollTop = 0")
 
     # Attempts to drag in the protected workspace leave its position and preference intact.
-    refresh.hover(position={"x": 52, "y": 24})
+    notice.hover(position={"x": 52, "y": 24})
     page.mouse.down()
     page.mouse.move(740, height - 20, steps=6)
     page.mouse.up()
@@ -2070,11 +2070,10 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
     if position == "heading":
         _shot(page, f"compact-regrouping-800x{height}-{theme}")
 
-    # A distinct backup notice plus Refresh exercises the shared scrollable stack.
-    page.get_by_role("button", name="Create backup now").click()
-    page.get_by_role("dialog", name="Create a backup?").get_by_role("button", name="Create backup").click()
-    expect(notices.filter(has_text=re.compile("backup created|Backup created"))).to_be_visible()
-    page.get_by_role("button", name="Refresh", exact=True).click()
+    # Two concurrent request notices exercise the shared scrollable stack.
+    _clear_toasts(page)
+    _password_notice(page)
+    _password_notice(page, "Could not update the password")
     expect(notices).to_have_count(2)
     page.mouse.move(26, height - 30)
     assert_docked()
@@ -2096,12 +2095,12 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
 
     # Keep the stack in use across repeated resizes and cancel a drag on entering compact mode.
     _clear_toasts(page)
-    page.get_by_role("button", name="Refresh", exact=True).click()
-    expect(refresh).to_be_visible()
+    _password_notice(page)
+    expect(notice).to_be_visible()
     for _ in range(2):
         page.set_viewport_size({"width": 1200, "height": 900})
         expect(stack).not_to_have_attribute("data-drag-locked", "true")
-        refresh.hover(position={"x": 52, "y": 24})
+        notice.hover(position={"x": 52, "y": 24})
         page.mouse.down()
         page.mouse.move(600, 400, steps=6)
         expect(stack).to_have_attribute("data-dragging", "true")
@@ -2140,11 +2139,9 @@ def test_saved_notification_position_never_covers_review_controls(app, multi_fac
 
     def assert_clear(*names, stacked=False):
         _clear_toasts(page)
-        page.get_by_role("button", name="Refresh", exact=True).click()
-        expect(notices.filter(has_text="App data refreshed")).to_be_visible()
+        _password_notice(page)
         if stacked:
-            page.get_by_role("button", name="Create backup now").click()
-            page.get_by_role("dialog", name="Create a backup?").get_by_role("button", name="Create backup").click()
+            _password_notice(page, "Could not update the password")
             expect(notices).to_have_count(2)
             page.mouse.move(width / 2, 4)
         page.wait_for_timeout(300)
@@ -2207,7 +2204,7 @@ def test_saved_notification_position_never_covers_review_controls(app, multi_fac
 
     # The active notification returns to its saved position when the review closes.
     _tab(page, "People")
-    expect(notices.filter(has_text="App data refreshed")).to_be_visible()
+    expect(notices.filter(has_text=PASSWORD_NOTICE)).to_be_visible()
     expect(stack).not_to_have_attribute("data-review-dock", "true")
     if preferred:
         page.wait_for_function("""saved => {
@@ -2235,11 +2232,11 @@ def test_saved_notification_position_never_covers_review_controls(app, multi_fac
     # Dragging slides along the protected footer instead of covering it.
     complete = page.get_by_role("button", name="Complete Review", exact=True)
     _clear_toasts(page)
-    page.get_by_role("button", name="Refresh", exact=True).click()
-    refresh = notices.filter(has_text="App data refreshed")
-    expect(refresh).to_be_visible()
+    _password_notice(page)
+    notice = notices.filter(has_text=PASSWORD_NOTICE)
+    expect(notice).to_be_visible()
     target = complete.bounding_box()
-    refresh.hover(position={"x": 52, "y": 24})
+    notice.hover(position={"x": 52, "y": 24})
     page.mouse.down()
     page.mouse.move(target["x"] + target["width"] / 2, target["y"] + target["height"] / 2, steps=12)
     expect(stack).to_have_attribute("data-dragging", "true")
@@ -2400,7 +2397,7 @@ def test_world_bounded_overview_evidence_event_return(app, width):
             switch = page.get_by_role("switch", name="Weaker links in view")
             expect(switch).to_be_checked()
             assert _rendered_contrast(page.locator(".explore-weaker-control .mantine-Switch-label"))["ratio"] >= 4.5
-            summary = page.get_by_text("Applied · Co-observed · Minimum 2", exact=True)
+            summary = page.get_by_text("Applied · Seen together · Minimum 2", exact=True)
             expect(summary).to_be_visible()
             assert _rendered_contrast(summary)["ratio"] >= 4.5
             stroke = graph.locator(".explore-edge[data-weak=false] line:not(.explore-edge-hit)").first
@@ -2430,11 +2427,21 @@ def test_world_bounded_overview_evidence_event_return(app, width):
     expect(graph).to_have_attribute("viewBox", zoomed)
     edge.focus()
     page.keyboard.press("Enter")
+    source = inspector.get_by_role("button", name=re.compile("First rehearsal"))
+    expect(inspector.get_by_text("Source Events", exact=True)).to_be_visible()
+    expect(inspector.get_by_role("button", name=re.compile("Second rehearsal"))).to_be_visible()
+    source.click()
+    expect(page.get_by_role("heading", name="First rehearsal")).to_be_visible()
+    page.get_by_role("button", name="Back to World", exact=True).click()
+    expect(source).to_be_focused()
     inspector.get_by_role("button", name="Inspect supporting proof").click()
     proof = page.get_by_role("dialog" if narrow else "region", name="World supporting proof")
     expect(proof).to_be_visible()
-    proof.get_by_role("button", name=re.compile(r"CO[- ]OBSERVED", re.I)).first.click()
+    proof.get_by_role("button", name=re.compile(r"Seen together", re.I)).first.click()
     expect(proof.locator('[data-world-level=EVIDENCE]')).to_be_visible()
+    expect(proof.get_by_text("Originally recorded people", exact=True)).to_be_visible()
+    expect(proof.get_by_text("People after corrections", exact=True)).to_be_visible()
+    assert not re.search(r"CO_OBSERVED|NOTE_REFERENCE|MANUAL_ASSOCIATION|Raw endpoints", proof.inner_text())
     proof.get_by_role("button", name="Open Event", exact=True).click()
     page.get_by_role("button", name="Back to World", exact=True).click()
     expect(proof.locator('[data-world-level=EVIDENCE]')).to_be_visible()
@@ -2448,7 +2455,7 @@ def test_world_bounded_overview_evidence_event_return(app, width):
 
     if not narrow:
         inspector.get_by_role("button", name="Inspect supporting proof").click()
-        proof.get_by_role("button", name=re.compile(r"CO[- ]OBSERVED", re.I)).first.click()
+        proof.get_by_role("button", name=re.compile(r"Seen together", re.I)).first.click()
         proof.get_by_role("button", name="Open Event", exact=True).click()
         store.create_person("New identity outside this relationship")
         assert store.get_graph_revision() != revision
@@ -2522,7 +2529,7 @@ def test_world_criteria_remain_available_after_cancelled_discovery(app):
     expect(apply).to_be_enabled()
     expect(page.get_by_role("button", name="Reset", exact=True)).to_be_enabled()
     apply.click()
-    expect(page.get_by_text("Applied · Co-observed · Minimum 3", exact=True)).to_be_visible()
+    expect(page.get_by_text("Applied · Seen together · Minimum 3", exact=True)).to_be_visible()
 
 
 def test_world_portraits_and_later_page_ancillary_navigation(app):
@@ -2651,6 +2658,77 @@ def test_connections_saved_location_search_can_page_with_keyboard(app):
     assert applied.value.json()["scope_totals"]["finalized_events"] == 1
 
 
+def test_global_find_keyboard_mouse_navigation_and_failure(app):
+    store = app.server.engine.store
+    person = store.create_person("Find Ágata").person_id
+    event = store.create_observation("find-event", location="Find Hall", context={"occasion": "Find Briefing"}, participant_ids=[person])
+    store._finalize_observation_without_graph_evidence(event.observation_id, "find-finalized")
+    store.create_observation("find-draft", location="Find Draft")
+    page = app.page()
+    assert _api(page, "/api/find?q=find")["status"] == 428
+    _sign_up(page)
+    assert _api(app.page(), "/api/find?q=find")["status"] == 401
+    result = _api(page, "/api/find?q=find")
+    assert result["status"] == 200, result
+    assert [item["person_id"] for item in result["body"]["people"]] == [person]
+    assert [item["observation_id"] for item in result["body"]["events"]] == [event.observation_id]
+    assert result["body"]["places"] == ["Find Hall"]
+
+    toolbar = page.get_by_role("button", name="Find", exact=True)
+    expect(toolbar).to_contain_text("Ctrl+Space")
+    expect(page.get_by_role("button", name="Create backup now")).to_have_count(0)
+    expect(page.get_by_role("button", name="Refresh", exact=True)).to_have_count(0)
+    toolbar.focus()
+    page.keyboard.press("Control+Space")
+    palette = page.get_by_role("dialog", name="Find")
+    search = palette.get_by_role("combobox")
+    expect(search).to_be_focused()
+    search.fill("ÁGATA")
+    expect(palette.get_by_role("option", name=re.compile("Find Ágata"))).to_be_visible()
+    search.fill("ÁGATA ")
+    expect(palette.get_by_role("option", name=re.compile("Find Ágata"))).to_be_visible()
+    page.keyboard.press("Enter")
+    profile = page.get_by_role("main", name="People").get_by_role("heading", name="Find Ágata")
+    expect(profile).to_be_visible()
+    page.get_by_role("button", name="Back", exact=True).click()
+    page.get_by_role("button", name="Forward", exact=True).click()
+    expect(profile).to_be_visible()
+
+    toolbar.click()
+    search.fill("Find Hall")
+    expect(palette.get_by_role("option")).to_have_count(2)
+    search.press("ArrowDown")
+    place = palette.get_by_role("option", name=re.compile("Events at this place"))
+    expect(place).to_have_attribute("aria-selected", "true")
+    place.click()
+    expect(page.get_by_text("Find Briefing", exact=True)).to_be_visible()
+    toolbar.click()
+    search.fill("Find Briefing")
+    palette.get_by_role("option", name=re.compile("Find Briefing")).click()
+    expect(page.get_by_role("heading", name="Find Briefing")).to_be_visible()
+
+    page.route("**/api/find?q=slow", lambda route: None)
+    page.route("**/api/find?q=none", lambda route: route.fulfill(status=503, json={"error": "Unavailable"}), times=1)
+    toolbar.click()
+    with page.expect_request("**/api/find?q=slow"):
+        search.fill("slow")
+    search.fill("none")
+    expect(palette.get_by_role("alert")).to_have_text("Could not load results.")
+    palette.get_by_role("button", name="Retry").click()
+    expect(search).to_be_focused()
+    expect(palette.get_by_role("status")).to_have_text("No results for “none”.")
+    search.press("Escape")
+    expect(toolbar).to_be_focused()
+
+    page.get_by_role("button", name="Open account menu").click()
+    page.get_by_role("menuitem", name="Change password").click()
+    password = page.get_by_role("dialog", name="Change password")
+    expect(password.get_by_role("textbox", name="Current password")).to_be_focused()
+    page.keyboard.press("Control+Space")
+    expect(palette).to_have_count(0)
+    expect(password).to_be_visible()
+
+
 def test_world_five_roles_read_the_same_finalized_sighting_proof(app):
     from urllib.parse import urlencode
     from tests.test_face_move_relations import finalize_move_event
@@ -2685,14 +2763,20 @@ def test_world_five_roles_read_the_same_finalized_sighting_proof(app):
         page = admin if role == "Administrator" else app.page()
         if role != "Administrator":
             _sign_in(page, f"world-{role.lower()}", PASSWORD)
+            expect(page.get_by_role("heading", name="Choose a new password")).to_be_visible()
+            assert _api(page, "/api/find?q=Witness")["status"] == 403
             _choose_own_password(page)
+            expect(page.get_by_role("button", name="Find", exact=True)).to_be_visible()
+        found = _api(page, "/api/find?q=Witness")
+        assert found["status"] == 200, (role, found)
+        assert {item["person_id"] for item in found["body"]["people"]} == set(people.values())
         _tab(page, "World")
         page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
         page.locator(".world-person-row", has_text="Witness A").click()
         drawer = page.get_by_role("region", name="World supporting proof")
         drawer.locator(".world-person-relationship-row", has_text="Witness C").click()
         drawer.get_by_role("button", name="Inspect supporting proof").click()
-        drawer.get_by_role("button", name=re.compile("NOTE REFERENCE", re.I)).click()
+        drawer.get_by_role("button", name=re.compile("Mentioned in a note", re.I)).click()
         drawer.get_by_role("button", name="Open Event", exact=True).click()
         page.get_by_role("button", name="Back to World", exact=True).click()
         expect(drawer.locator("[data-world-level=EVIDENCE]")).to_be_visible()

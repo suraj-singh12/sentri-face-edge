@@ -33,10 +33,11 @@ import {
 import { SafeImage } from "../components/Shared.jsx";
 import { WorldMediaPreview } from "../components/WorldMediaPreview.jsx";
 import { formatEventDate, formatOccurrence, formatSavedTime, mediaUrl } from "../utils.js";
+import { evidenceFinding, evidenceLabel, evidencePeople } from "../utils/operatorLanguage.js";
 
 const EVENT_COLLECTIONS = [
   { label: "Participants", value: "PARTICIPANTS" },
-  { label: "Provenance", value: "PROVENANCE" },
+  { label: "Original records", value: "PROVENANCE" },
   { label: "Evidence", value: "EVIDENCE" },
   { label: "Media", value: "MEDIA" },
 ];
@@ -88,7 +89,7 @@ export function WorldEventDrilldownView({ event, onBack, onRefresh, onCollection
             <SegmentedControl size="xs" value={event.collection} data={EVENT_COLLECTIONS} onChange={onCollection} disabled={collectionState?.loading} aria-label="World event collection" />
             <Box ta="right">
               <Text size="xs" c="dimmed">{page ? `Page ${collectionState.pageNumber} · ${page.returned_count} of ${page.total_count}` : "Bounded collection"}</Text>
-              {page?.truncated ? <Text size="10px" c="yellow.7">{humanize(page.truncation_reason || "More results available")}</Text> : null}
+              {page?.has_more ? <Text size="xs" c="dimmed">More results available</Text> : null}
             </Box>
           </Group>
           <Paper withBorder radius="md" className="world-event-collection">
@@ -101,7 +102,7 @@ export function WorldEventDrilldownView({ event, onBack, onRefresh, onCollection
         </Box>
 
         {selected && <Stack gap="sm" className="world-event-context">
-          <Paper withBorder radius="md" className="world-event-inspector"><EventSelectionInspector item={selected} eventId={summary.event_id} binding={event.binding} onOpenEvidence={onOpenEvidence} onPreviewMedia={setPreviewMedia} /></Paper>
+          <Paper withBorder radius="md" className="world-event-inspector"><EventSelectionInspector item={selected} onOpenEvidence={onOpenEvidence} onPreviewMedia={setPreviewMedia} /></Paper>
         </Stack>}
       </Box>
       {onOpenSavedEvent && <Group justify="flex-end" className="world-proof-event-action"><Button size="xs" variant="default" onClick={() => onOpenSavedEvent(summary.event_id)}>Open Event</Button></Group>}
@@ -118,7 +119,7 @@ function EventHeader({ summary, binding, state, page, onBack, onRefresh }) {
           <ActionIcon variant="subtle" size={36} onClick={onBack} aria-label="Back to scoped person"><IconArrowLeft size={18} /></ActionIcon>
           <ThemeIcon size={40} radius="md" variant="light" color="teal"><IconCalendarEvent size={21} /></ThemeIcon>
           <Box miw={0}>
-            <Group gap="xs" wrap="wrap"><Title order={2} size="h3">{summary.context_summary?.occasion || "Finalized observation"}</Title><Badge size="xs" variant="outline" color="gray">{shortId(summary.event_id)}</Badge></Group>
+            <Title order={2} size="h3" fw={600}>{summary.context_summary?.occasion || "Saved Event"}</Title>
             <Text size="xs" c="dimmed" lineClamp={1}>{formatOccurrence(summary)} · {summary.location || "Location not recorded"} · {effectiveScopeLabel(binding?.filters)}</Text>
             <Text size="10px" c="dimmed" lineClamp={1}>{eventContext(summary.context_summary, summary.source)}</Text>
           </Box>
@@ -126,12 +127,11 @@ function EventHeader({ summary, binding, state, page, onBack, onRefresh }) {
         <Group gap="xs" wrap="nowrap">{state?.loading ? <Loader size={17} /> : null}<Tooltip label="Refresh finalized event"><ActionIcon variant="default" size={36} onClick={onRefresh} disabled={state?.loading} aria-label="Refresh World Event"><IconRefresh size={17} /></ActionIcon></Tooltip></Group>
       </Group>
       <Group gap="xs" className="world-event-header-facts">
-        <HeaderFact label="Effective participants" value={summary.participant_summary.total_count} />
-        <HeaderFact label="Raw provenance" value={summary.participant_summary.provenance_total_count} />
+        <HeaderFact label="People recorded" value={summary.participant_summary.total_count} />
+        <HeaderFact label="Original records" value={summary.participant_summary.provenance_total_count} />
         <HeaderFact label="Evidence" value={summary.evidence_summary.total_count} />
         <HeaderFact label="Media" value={summary.media_summary.total_count} />
         <Paper withBorder radius="sm" px="xs" py={5} className="world-event-header-fact"><Text span size="10px" c="dimmed">Finalized </Text><Text span size="xs" fw={700}>{formatSavedTime(summary.finalized_at)}</Text></Paper>
-        {page?.truncated ? <Badge size="xs" color="yellow" variant="light">Current collection is bounded</Badge> : null}
       </Group>
     </Stack>
   );
@@ -153,8 +153,7 @@ function Participants({ items, page, selected, onSelect }) {
   return <ScrollArea.Autosize mah={535}><Stack gap={0}>{items.map((participant) => (
     <button key={participant.person_id} type="button" className="world-row world-event-participant-row" data-selected={selected?.type === "participant" && selected.value.person_id === participant.person_id} onClick={() => onSelect({ type: "participant", value: participant })}>
       <ThemeIcon size={34} radius="xl" variant="light" color="teal"><IconUser size={17} /></ThemeIcon>
-      <span className="world-row-main"><Text component="span" size="sm" fw={800}>{participant.display_name || shortId(participant.person_id)}</Text><Text component="span" size="10px" c="dimmed">Seen in this event</Text></span>
-      <Badge size="xs" variant="light" color="gray">Effective identity</Badge>
+      <span className="world-row-main"><Text component="span" size="sm" fw={600}>{participant.display_name || "Name unavailable"}</Text><Text component="span" size="xs" c="dimmed">Seen at this Event</Text></span>
     </button>
   ))}</Stack></ScrollArea.Autosize>;
 }
@@ -164,8 +163,7 @@ function Provenance({ items, page, selected, onSelect }) {
   return <ScrollArea.Autosize mah={535}><Stack gap={0}>{items.map((item, index) => (
     <button key={`${item.raw_person_id}-${index}`} type="button" className="world-row world-event-provenance-row" data-selected={selected?.type === "provenance" && selected.index === index} onClick={() => onSelect({ type: "provenance", value: item, index })}>
       <ThemeIcon size={34} variant="light" color="violet"><IconFingerprint size={17} /></ThemeIcon>
-      <span className="world-row-main"><Text component="span" size="xs" fw={800}>{item.raw_display_name || shortId(item.raw_person_id)} <Text span c="dimmed">→</Text> {item.effective_display_name || shortId(item.effective_person_id)}</Text><Text component="span" size="10px" c="dimmed">{humanize(item.relationship_to_effective_identity)}</Text><Text component="span" size="10px">{item.correction_operation_ids.length ? `${item.correction_operation_ids.length} backend correction operation${item.correction_operation_ids.length === 1 ? "" : "s"}` : "No correction operation supplied"}</Text></span>
-      <Badge size="xs" variant="outline" color="gray">Raw → effective</Badge>
+      <span className="world-row-main"><Text component="span" size="sm" fw={600}>{item.raw_display_name || "Name unavailable"} <Text span c="dimmed">→</Text> {item.effective_display_name || "Name unavailable"}</Text><Text component="span" size="xs" c="dimmed">{item.correction_operation_ids.length ? `${item.correction_operation_ids.length} recorded correction${item.correction_operation_ids.length === 1 ? "" : "s"}` : "No corrections recorded"}</Text></span>
     </button>
   ))}</Stack></ScrollArea.Autosize>;
 }
@@ -175,8 +173,8 @@ function Evidence({ items, page, selected, onSelect }) {
   return <ScrollArea.Autosize mah={535}><Stack gap={0}>{items.map((item) => (
     <button key={item.evidence_id} type="button" className="world-row world-event-evidence-row" data-selected={selected?.type === "evidence" && selected.value.evidence_id === item.evidence_id} onClick={() => onSelect({ type: "evidence", value: item })}>
       <ThemeIcon size={34} variant="light" color="blue"><IconFileDescription size={17} /></ThemeIcon>
-      <span className="world-row-main"><Text component="span" size="xs" fw={800}>{humanize(item.evidence_type)} · {humanize(item.directionality)}</Text><Text component="span" size="10px" c="dimmed">{endpointLabel(item.effective_endpoints, item.endpoint_display_names)} · {formatOccurrence(item)}</Text><Text component="span" size="10px">{item.explanation.summary}</Text></span>
-      <Box ta="right"><Badge size="xs" variant="light" color={item.media_summary.availability === "AVAILABLE" ? "teal" : "gray"}>{item.media_summary.total_count} media</Badge><Text size="10px" c="dimmed">{shortId(item.evidence_id)}</Text></Box>
+      <span className="world-row-main"><Text component="span" size="sm" fw={600}>{evidenceLabel(item.evidence_type)}</Text><Text component="span" size="xs" c="dimmed">{evidenceFinding(item)}</Text></span>
+      <Text component="span" size="xs" c="dimmed">{formatOccurrence(item)}</Text>
     </button>
   ))}</Stack></ScrollArea.Autosize>;
 }
@@ -203,19 +201,30 @@ function EventExplanation({ summary, binding }) {
   );
 }
 
-function EventSelectionInspector({ item, eventId, binding, onOpenEvidence, onPreviewMedia }) {
-  if (!item) return <Stack gap="xs" p="sm"><Text fw={800}>Selection details</Text><Text size="sm" c="dimmed">Select an event child record for its authoritative facts or later-phase navigation intent.</Text></Stack>;
-  if (item.type === "participant") return <Stack gap="sm" p="sm"><Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Effective participant</Text><Text fw={800}>{item.value.display_name || item.value.person_id}</Text></Box><InspectorRow label="Canonical identity" value={item.value.person_id} /></Stack>;
+function EventSelectionInspector({ item, onOpenEvidence, onPreviewMedia }) {
+  if (!item) return <Text p="sm" size="sm" c="dimmed">Select a record to see its details.</Text>;
+  if (item.type === "participant") return <Stack gap="sm" p="sm"><Text fw={600}>{item.value.display_name || "Name unavailable"}</Text><Text size="sm" c="dimmed">Seen at this Event</Text></Stack>;
   if (item.type === "provenance") {
     const value = item.value;
-    return <Stack gap="sm" p="sm"><Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Raw participant provenance</Text><Text fw={800}>{value.raw_display_name || shortId(value.raw_person_id)} → {value.effective_display_name || shortId(value.effective_person_id)}</Text></Box><InspectorRow label="Raw identity" value={value.raw_person_id} /><InspectorRow label="Effective identity" value={value.effective_person_id} /><InspectorRow label="Interpretation" value={humanize(value.relationship_to_effective_identity)} /><InspectorRow label="Correction operations" value={value.correction_operation_ids.map(shortId).join(", ") || "None supplied"} /><Text size="10px" c="dimmed">This is the backend-provided raw-to-effective mapping. React does not reconstruct correction or merge chains.</Text></Stack>;
+    return <Stack gap="sm" p="sm"><Text fw={600}>Original record</Text>
+      <InspectorRow label="Originally recorded person" value={value.raw_display_name || "Name unavailable"} />
+      <InspectorRow label="Person after corrections" value={value.effective_display_name || "Name unavailable"} />
+      <details className="world-proof-facts"><summary>Record references</summary>
+        <InspectorRow label="Original record ID" value={value.raw_person_id} />
+        <InspectorRow label="Current record ID" value={value.effective_person_id} />
+        <InspectorRow label="Correction records" value={value.correction_operation_ids.join(", ") || "No corrections recorded"} />
+      </details>
+    </Stack>;
   }
   if (item.type === "media") {
     const value = item.value;
-    return <Stack gap="sm" p="sm"><Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Event media</Text><Text fw={800}>{shortId(value.media_id)}</Text></Box><InspectorRow label="Event" value={value.supporting_event_id} /><InspectorRow label="Supporting evidence" value={value.supporting_evidence_id || "None supplied"} /><InspectorRow label="Occurred" value={formatOccurrence(value)} /><InspectorRow label="Revision binding" value={shortId(binding?.revision)} /><Button size="xs" variant="light" leftSection={<IconPhoto size={14} />} onClick={() => onPreviewMedia(value)}>Inspect event media</Button></Stack>;
+    return <Stack gap="sm" p="sm"><Text size="sm" fw={600}>Event photograph</Text><InspectorRow label="Recorded" value={formatOccurrence(value)} /><Button size="xs" variant="default" leftSection={<IconPhoto size={14} />} onClick={() => onPreviewMedia(value)}>Open photograph</Button></Stack>;
   }
   const value = item.value;
-  return <Stack gap="sm" p="sm"><Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Evidence detail</Text><Text fw={800}>{shortId(value.evidence_id)}</Text></Box><InspectorRow label="Event" value={eventId} /><InspectorRow label="Type" value={humanize(value.evidence_type)} /><InspectorRow label="Directionality" value={humanize(value.directionality)} /><InspectorRow label="Effective endpoints" value={endpointLabel(value.effective_endpoints)} /><InspectorRow label="Raw endpoints" value={endpointLabel(value.raw_endpoints)} /><InspectorRow label="Occurrence" value={formatOccurrence(value)} /><InspectorRow label="Media availability" value={`${humanize(value.media_summary.availability)} · ${value.media_summary.total_count}`} /><InspectorRow label="Revision binding" value={shortId(binding?.revision)} /><Text size="sm">{value.explanation.summary}</Text><Button size="xs" variant="light" leftSection={<IconFileDescription size={14} />} onClick={() => onOpenEvidence(value)}>Open authoritative evidence</Button></Stack>;
+  return <Stack gap="sm" p="sm"><Text size="sm" fw={600}>{evidenceLabel(value.evidence_type)}</Text><Text size="sm">{evidenceFinding(value)}</Text>
+    <InspectorRow label="Originally recorded people" value={evidencePeople(value, "raw_endpoints").join(" · ")} />
+    <InspectorRow label="People after corrections" value={evidencePeople(value).join(" · ")} />
+    <Button size="xs" variant="default" leftSection={<IconFileDescription size={14} />} onClick={() => onOpenEvidence(value)}>Open evidence</Button></Stack>;
 }
 
 function FactorRows({ factors }) {

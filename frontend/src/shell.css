@@ -124,16 +124,52 @@
 
 .shell-toolbar { padding: 0 var(--sf-space-4); gap: var(--sf-space-1); border-bottom: 1px solid var(--sf-line); background: var(--sf-surface); }
 .shell-toolbar h1 { margin-right: auto; font-size: 15px; line-height: 20px; font-weight: 650; }
-.shell-runtime { margin-inline: var(--sf-space-2); }
+.shell-history { flex-shrink: 0; }
+.shell-history .mantine-ActionIcon-root { color: var(--sf-muted); }
+.shell-find { flex-shrink: 0; height: 31px; color: var(--sf-muted); }
+.shell-find .mantine-Button-label { gap: 6px; }
+.shell-find kbd {
+  margin-inline-start: 8px;
+  padding: 1px 4px;
+  border: 1px solid var(--sf-line);
+  border-radius: 4px;
+  font: 500 11px/15px var(--sf-font);
+  white-space: nowrap;
+}
+.find-palette { margin-top: clamp(8px, 9vh, 90px); }
+.find-results { padding: 0; margin: 6px 0 0; list-style: none; max-height: min(52vh, 400px); overflow: auto; }
+.find-results:empty { margin: 0; }
+.find-results [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: var(--sf-radius);
+  min-height: 42px;
+  cursor: pointer;
+}
+.find-results [aria-selected="true"] { background: var(--sf-accent-soft); }
+.find-result-icon { flex: 0 0 28px; display: grid; place-items: center; color: var(--sf-muted); }
+.find-result-text { display: grid; min-width: 0; font-size: 13px; }
+.find-result-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-result-text small, .find-status { color: var(--sf-muted); font-size: 12px; }
+.find-status { padding: 12px 8px 2px; }
 .shell-toolbar .mantine-ActionIcon-root { color: var(--sf-muted); border-radius: var(--sf-radius); }
 .shell-toolbar .mantine-ActionIcon-root:hover { color: var(--sf-accent); background: var(--sf-accent-soft); }
 .shell-main { min-width: 0; min-height: 0; overflow: auto; padding: var(--sf-page-space); }
 .sentriface-shell :focus-visible, .shell-notification-popover :focus-visible { outline: 2px solid var(--sf-focus); outline-offset: 2px; }
-@media (max-width: 680px) { .shell-runtime { display: none; } }
+@media (max-width: 680px) {
+  .shell-find .mantine-Button-label > span { display: none; }
+  .shell-find kbd { margin-inline-start: 0; }
+}
 @media (max-width: 480px) {
   .shell-toolbar { min-width: 0; padding-inline: 7px; gap: 2px; }
   .shell-toolbar > h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .shell-toolbar > .mantine-ActionIcon-root { width: 29px; min-width: 29px; }
+  .shell-history > .mantine-ActionIcon-root { width: 24px; min-width: 24px; }
+  .shell-find { padding-inline: 5px; }
+  .shell-find .mantine-Button-label { gap: 3px; }
+  .shell-find kbd { font-size: 10px; padding-inline: 2px; }
   .shell-people-toolbar .mantine-Button-root { padding-inline: 7px; }
 }
 

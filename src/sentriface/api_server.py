@@ -1350,6 +1350,16 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     return
                 self._json(_people_collection_payload(self.server.engine))
                 return
+            if parsed.path == "/api/find":
+                cancelled = self._read_cancellation()
+                try:
+                    results = self.server.engine.find(_query_value(parsed.query, "q"), cancelled=cancelled)
+                except InterruptedError:
+                    if cancelled is not None and cancelled():
+                        return
+                    raise
+                self._json(results)
+                return
             if parsed.path == "/api/encounters":
                 query = parse_qs(parsed.query)
                 allowed = {
@@ -1542,7 +1552,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/world-graph":
                 version = parse_qs(parsed.query).get("version", ["1"])[0]
                 if version == "2":
-                    cancelled = self._world_read_cancellation()
+                    cancelled = self._read_cancellation()
                     try:
                         model = self.server.engine.get_world_graph_v2_read(
                             _world_graph_v2_request_from_query(parsed.query), cancelled=cancelled,
@@ -1737,7 +1747,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001 - local UI should surface errors clearly.
             self._error(exc)
 
-    def _world_read_cancellation(self):
+    def _read_cancellation(self):
         # The app opts in. Other HTTP clients may half-close their write side
         # after sending a request and still expect a complete response.
         if self.headers.get("X-SentriFace-Cancel-On-Disconnect") != "1":

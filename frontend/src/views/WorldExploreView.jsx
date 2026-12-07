@@ -4,22 +4,17 @@ import { IconChevronDown, IconInfoCircle, IconMinus, IconPlus, IconX } from "@ta
 import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
 import { WorldProfileEntry } from "../components/WorldProfileEntry.jsx";
 import { useWorldExplore } from "../hooks/useWorldExplore.js";
-import { formatEventDate, mediaUrl } from "../utils.js";
+import { formatEventDate } from "../utils.js";
+import { EVIDENCE_LABELS, IDENTITY_LABELS, PERSON_STATUS_LABELS, evidenceLabel } from "../utils/operatorLanguage.js";
 import { EXPLORE_DEFAULT_FILTERS, relationshipVisibilityMessages, validateExploreCriteria } from "../utils/world.js";
 import { WorldExploreCanvas } from "./WorldExploreCanvas.jsx";
 import { WorldView } from "./WorldView.jsx";
+import { WorldPortrait as ExplorePortrait } from "../components/WorldPortrait.jsx";
 
 const DISCOVERIES = [{ value: "MOST_FREQUENTLY_SEEN", label: "Frequent" }, { value: "MULTIPLE_LOCATIONS", label: "Multiple locations" }, { value: "MOST_RECENTLY_SEEN", label: "Recently seen" }, { value: "CLUSTERS", label: "Clusters" }];
-const TYPES = [["CO_OBSERVED", "Co-observed"], ["NOTE_REFERENCE", "Note references"], ["MANUAL_ASSOCIATION", "Manual associations"]];
+const TYPES = Object.entries(EVIDENCE_LABELS);
 const sameCriteria = (a, b) => a.min_relationship_strength === b.min_relationship_strength
   && [...(a.evidence_type || [])].sort().join() === [...(b.evidence_type || [])].sort().join();
-
-function ExplorePortrait({ person, size = 24 }) {
-  if (!person) return null;
-  const portrait = person.display?.portrait;
-  return <Avatar src={portrait?.availability === "AVAILABLE" && portrait.media_reference ? mediaUrl(portrait.media_reference) : null}
-    name={person.display_name} color="initials" size={size} data-portrait-state={portrait?.availability || "NO_PORTRAIT"} aria-hidden="true" />;
-}
 
 export function WorldExploreView(props) {
   const [handledProfile, setHandledProfile] = useState(null);
@@ -41,6 +36,7 @@ export function WorldExploreView(props) {
     setFailure(null);
   }, [scope.data?.graph_revision, scope.data?.as_of]);
   useEffect(() => { ++sourceIntent.current; }, [props.active]);
+  useEffect(() => { ++sourceIntent.current; }, [selected?.value]);
   useEffect(() => {
     if (!props.projectionRequest || !props.active || !scope.data || scope.loading) return;
     closeProof();
@@ -96,6 +92,13 @@ export function WorldExploreView(props) {
   };
   const openSource = async (eventId) => {
     const intent = ++sourceIntent.current;
+    if (selected.type === "relationship") {
+      const revision = graph.binding.revision;
+      if (await controller.actions.validateWorldRevision(revision) && intent === sourceIntent.current) {
+        await props.onOpenSavedEvent(eventId, isCurrent => controller.actions.prepareWorldReturn(revision, isCurrent));
+      }
+      return;
+    }
     const result = await controller.actions.openWorldPerson(selected.value, graph.personPage);
     if (result && intent === sourceIntent.current) await controller.actions.openWorldEvent({ event_id: eventId });
   };
@@ -117,7 +120,7 @@ export function WorldExploreView(props) {
           <button type="button" key={item.cluster_id || item.canonical_person_id} className="explore-record"
             aria-pressed={Boolean(selected && (item.cluster_id ? item.cluster_id === selected.value?.cluster_id : item.canonical_person_id === selected.value?.canonical_person_id))} onClick={() => choose(item)}>
             {item.cluster_id ? <Avatar.Group spacing={6}>{item.member_preview?.slice(0, 3).map(member => <ExplorePortrait key={member.canonical_person_id} person={peopleById.get(member.canonical_person_id) || member} size={20} />)}</Avatar.Group>
-              : <ExplorePortrait person={peopleById.get(item.canonical_person_id) || item} />}
+              : <ExplorePortrait person={peopleById.get(item.canonical_person_id) || item} size={24} />}
             <span className="explore-record-name">{item.display_name || `Cluster ${item.ranking?.rank_position || ""} · ${item.member_count} people`}</span>
             <span className="explore-record-count">{item.count ?? item.member_count}</span>
           </button>
@@ -161,7 +164,7 @@ export function WorldExploreView(props) {
         <Text size="xs" c="dimmed">{graph.pages && (graph.people.length < graph.cluster.member_count || visibleEdges.length < graph.pages.RELATIONSHIPS.total_count) && `Showing ${graph.people.length} of ${graph.cluster.member_count} members · Partial projection`}</Text></Group>}</Paper>
       {selected && <WorldExploreInspector onClose={closeInspector} onOpenProfile={id => props.onOpenProfile(id, isCurrent => controller.actions.prepareWorldReturn(graph.binding.revision, isCurrent))} selected={selected} people={graph.people} onFocus={run(() => model.focus(selected.value))} onMember={run(member => model.focus(member, "person"))} onProof={run(showProof)} onSource={run(openSource)} />}
     </Box>
-    <WorldView proofOnly active={props.active} state={scope} apiGet={model.get}
+    <WorldView proofOnly active={props.active} state={scope} apiGet={model.get} proofPeople={graph.people}
       onSetProofEntry={controller.actions.setWorldProofEntry}
       onOpenProfile={props.onOpenProfile} onOpenSavedEvent={props.onOpenSavedEvent} onCloseProof={closeProof}
       onValidateRevision={controller.actions.validateWorldRevision} onPrepareReturn={controller.actions.prepareWorldReturn} {...proofProps} />
@@ -171,7 +174,7 @@ export function WorldExploreView(props) {
 
 export function ExploreEvidenceControl({ value, onChange }) {
   const [opened, setOpened] = useState(false);
-  const label = value.length === 1 ? (TYPES.find(([type]) => type === value[0])?.[1] ?? value[0]) : `${value.length} of 3 types`;
+  const label = value.length === 1 ? evidenceLabel(value[0]) : `${value.length} of 3 types`;
   return <Popover opened={opened} onChange={setOpened} trapFocus returnFocus position="bottom-start" width={250} shadow="md" closeOnEscape>
     <Popover.Target><Button size="compact-xs" variant="default" rightSection={<IconChevronDown size={12} />} aria-label={`Evidence · ${value.length}/3`} aria-expanded={opened} aria-haspopup="dialog" onClick={() => setOpened((current) => !current)}>{label}</Button></Popover.Target>
     <Popover.Dropdown role="dialog" aria-label="Relationship evidence selection">
@@ -195,7 +198,6 @@ export function ExploreDiscoveryControls({ collection, onCollection, period, onP
 }
 
 const countAvailable = (value) => Number.isSafeInteger(value) && value >= 0;
-const humanize = (value) => String(value || "").replaceAll("_", " ").toLowerCase();
 
 export function WorldExploreInspector({ onClose, onOpenProfile, selected, people = [], onFocus, onMember, onProof, onSource }) {
   const bodyRef = useRef(null);
@@ -204,8 +206,9 @@ export function WorldExploreInspector({ onClose, onOpenProfile, selected, people
   const type = selected?.type;
   const person = type === "person", cluster = type === "cluster", relationship = type === "relationship";
   const loaded = person && value.analytics_state === "LOADED";
-  const nameFor = (id) => people.find((item) => item.canonical_person_id === id)?.display_name || id;
-  const title = person ? value.display_name : cluster ? "Evidence-connected cluster" : relationship ? `${nameFor(value.source_person_id)} · ${nameFor(value.target_person_id)}` : "";
+  const nameFor = (id, fallback) => people.find((item) => item.canonical_person_id === id)?.display_name || fallback || "Name unavailable";
+  const title = person ? value.display_name : cluster ? "Evidence-connected cluster" : relationship
+    ? `${nameFor(value.source_person_id, value.source_display_name)} · ${nameFor(value.target_person_id, value.target_display_name)}` : "";
   const primary = person ? (loaded ? value.activity_summary?.finalized_event_count : null) : cluster ? value.member_count : value?.selected_evidence_strength;
   const primaryLabel = person ? "Events" : cluster ? "Cluster members" : "Selected evidence strength";
   const caption = person ? (loaded ? "Distinct Event appearances in the applied World scope." : "Event activity is not loaded. Focus this Person to view it.") : cluster ? "People connected by qualifying evidence under the applied criteria." : "Active records from the selected evidence types under the applied criteria.";
@@ -219,18 +222,21 @@ export function WorldExploreInspector({ onClose, onOpenProfile, selected, people
   const subjectKind = person ? "Person" : cluster ? "Cluster" : "Direct relationship";
   const profileDetail = [value?.display?.rank, value?.display?.country].filter(Boolean).join(" · ");
   const endpoints = relationship ? [value.source_person_id, value.target_person_id].map(id => people.find(item => item.canonical_person_id === id)).filter(Boolean) : [];
+  const sourceEvents = relationship
+    ? (value.evidence_type_counts?.CO_OBSERVED ? value.encounter_recurrence?.supporting_encounters : null)
+    : selected?.discovery?.supporting_encounters;
   return <Paper component="aside" aria-label="Inspector" withBorder radius="md" className="explore-inspector" data-inspector-type={type || "empty"}>
     <Group justify="space-between"><Badge size="sm" variant="default">{subjectKind}</Badge>{onClose && <ActionIcon variant="subtle" color="gray" size={26} aria-label="Close inspector" onClick={onClose}><IconX size={15} /></ActionIcon>}</Group>
     {selected && <Text component="h3" className="explore-inspector-title">{title}</Text>}
     <Box ref={bodyRef} className="explore-inspector-body">{!selected ? <Text size="sm" c="dimmed">Select a Person, cluster or direct relationship.</Text> : <Stack gap="sm">
       {person && <Group wrap="nowrap" gap="sm"><ExplorePortrait person={value} size={40} /><Box>
-        <Group gap={4}><Badge size="sm" variant="default">{humanize(value.lifecycle_state)}</Badge><Badge size="sm" variant="default">{humanize(value.identity_state)}</Badge></Group>
+        <Group gap={4}><Badge size="sm" variant="default">{PERSON_STATUS_LABELS[value.lifecycle_state] || "Status unavailable"}</Badge><Badge size="sm" variant="default">{IDENTITY_LABELS[value.identity_state] || "Identity unknown"}</Badge></Group>
         {profileDetail && <Text size="xs" c="dimmed">{profileDetail}</Text>}</Box></Group>}
       {endpoints.length > 0 && <Avatar.Group spacing={8}>{endpoints.map(endpoint => <ExplorePortrait key={endpoint.canonical_person_id} person={endpoint} size={36} />)}</Avatar.Group>}
       <Paper withBorder radius="md" className="explore-inspector-finding"><Text size="xs" fw={600}>{primaryLabel}</Text><Group justify="space-between" gap="xs" mt={4}><Text className="explore-inspector-number">{countAvailable(primary) ? primary : "—"}</Text>{relationship && <Badge size="xs" variant="light" color={value.qualifies_for_cluster ? "teal" : "gray"}>{value.qualifies_for_cluster ? "Qualifies" : "Below threshold"}</Badge>}</Group><Text size="xs" c="dimmed" mt={5}>{caption}</Text></Paper>
       {metrics.length > 0 && <SimpleGrid cols={2} spacing="xs" className="explore-inspector-metrics">{metrics.map(([label, count]) => <Paper withBorder radius="md" p="xs" key={label}><Text size="md" fw={650}>{count}</Text><Text size="xs" c="dimmed">{label}</Text></Paper>)}</SimpleGrid>}
       {visibilityMessages.length > 0 && <Stack gap={2} className="explore-inspector-visibility">{visibilityMessages.map((message) => <Text size="xs" c="dimmed" key={message}>{message}</Text>)}</Stack>}
-      {relationship && <InspectorSection title="Supporting evidence">{Object.entries(value.evidence_type_counts || {}).map(([kind, count]) => <Group key={kind} justify="space-between" gap="xs" wrap="nowrap" className="explore-inspector-row"><Text size="xs">{TYPES.find(([id]) => id === kind)?.[1] || humanize(kind)}</Text><Text size="xs" fw={600}>{count}</Text></Group>)}</InspectorSection>}
+      {relationship && <InspectorSection title="Supporting evidence">{Object.entries(value.evidence_type_counts || {}).map(([kind, count]) => <Group key={kind} justify="space-between" gap="xs" wrap="nowrap" className="explore-inspector-row"><Text size="xs">{evidenceLabel(kind)}</Text><Text size="xs" fw={600}>{count}</Text></Group>)}</InspectorSection>}
       <InspectorSection title="Context"><Text size="xs" c="dimmed">{context}</Text>{relationship && <>{value.first_occurrence_at && <InspectorFact label="First recorded" value={formatEventDate(value.first_occurrence_at)} />}{value.last_occurrence_at && <InspectorFact label="Last recorded" value={formatEventDate(value.last_occurrence_at)} />}</>}</InspectorSection>
       {cluster && value.member_preview?.length > 0 && <InspectorSection title="Member preview">
         {value.member_preview.map(member => {
@@ -245,7 +251,13 @@ export function WorldExploreInspector({ onClose, onOpenProfile, selected, people
         {(value.member_preview_state?.has_more || value.member_preview_state?.truncated) && <Text size="xs" c="dimmed">More members in supporting proof.</Text>}
       </InspectorSection>}
       {selected.discovery?.locations?.length > 0 && <InspectorSection title="Recorded locations"><Group gap={4}>{selected.discovery.locations.map((place) => <Badge key={place} size="xs" variant="outline">{place}</Badge>)}</Group></InspectorSection>}
-      {selected.discovery?.supporting_encounters?.length > 0 && <InspectorSection title="Source Events"><Stack gap={4}>{selected.discovery.supporting_encounters.map((event) => <Button key={event.event_id} variant="subtle" size="compact-xs" className="explore-inspector-source" onClick={() => onSource(event.event_id)}>{formatEventDate(event.event_time ? event.event_time.date : event.occurred_at)} · {event.location || "Location unknown"}</Button>)}</Stack></InspectorSection>}
+      {sourceEvents?.length > 0 && <InspectorSection title="Source Events"><Stack gap={4}>
+        {sourceEvents.slice(0, 5).map(event => <Button key={event.event_id} variant="subtle" size="compact-xs"
+          className="explore-inspector-source" onClick={() => onSource(event.event_id)}>
+          {[event.occasion || "Saved Event", formatEventDate(event.event_time ? event.event_time.date : event.occurred_at), event.location].filter(Boolean).join(" · ")}
+        </Button>)}
+        {relationship && value.encounter_recurrence.count > Math.min(5, sourceEvents.length) && <Text size="xs" c="dimmed">More results available in supporting proof.</Text>}
+      </Stack></InspectorSection>}
     </Stack>}</Box>
     {selected && <Stack gap={6} className="explore-inspector-actions" data-person={person}>{person && <><Button variant="default" size="compact-xs" disabled={!value.allowed_actions?.includes("OPEN")} onClick={onFocus}>Focus Person</Button>{value.allowed_actions?.includes("OPEN") && onOpenProfile && <Button variant="default" size="compact-xs" onClick={() => onOpenProfile(value.canonical_person_id)}>Open profile</Button>}</>}<Button size="compact-xs" onClick={onProof}>Inspect supporting proof</Button></Stack>}
   </Paper>;

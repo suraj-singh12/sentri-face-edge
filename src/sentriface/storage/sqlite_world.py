@@ -285,6 +285,7 @@ def _world_recurrence_for_pairs(
         item["supporting_encounters"].append({
             "event_id": str(row["event_id"]), "occurred_at": str(row["occurred_at"]), "location": row["location"],
             "event_time": _world_event_time(row["recorded_at"], row["event_context"]),
+            "occasion": json.loads(row["event_context"] or "{}").get("occasion"),
         })
     return result
 
@@ -1113,32 +1114,49 @@ def _world_representative_portraits(
     return result
 
 
+def _representative_portrait(record: dict, explicit: str | None, lifecycle: str) -> dict:
+    candidates = record.get("candidates", ())
+    preferred = next((item for item in candidates if item["embedding_id"] == explicit), None)
+    ordered = (
+        *((preferred, key) for key in ("crop_path", "source_image") if preferred),
+        *((item, key) for key in ("crop_path", "source_image") for item in candidates if item != preferred),
+    )
+    availability = "NO_PORTRAIT"
+    for item, key in ordered:
+        path = item.get(key)
+        if not path:
+            continue
+        availability = "UNAVAILABLE"
+        if lifecycle != "DELETED" and Path(str(path)).is_file():
+            return {
+                "availability": "AVAILABLE", "media_reference": str(path),
+                "embedding_id": item["embedding_id"], "representation": "CROP" if key == "crop_path" else "SOURCE",
+            }
+    return {
+        "availability": availability, "media_reference": None, "embedding_id": None, "representation": None,
+    }
+
+
+def _world_preview_display(row: sqlite3.Row, portrait_record: dict) -> dict:
+    metadata = json.loads(row["metadata"] or "{}")
+    return {"portrait": _representative_portrait(
+        portrait_record, metadata.get("representative_embedding_id"), row["lifecycle_status"],
+    )}
+
+
 def _world_apply_portraits(
     people: tuple[WorldPerson, ...],
     portraits: dict[str, dict[str, object]],
 ) -> tuple[WorldPerson, ...]:
     enriched = []
     for person in people:
-        record = portraits.get(person.canonical_person_id, {"availability": "NO_PORTRAIT", "candidates": []})
-        candidates = list(record.get("candidates", []))
         # The explicit preference is stored in person metadata and is not part of the
         # public display contract; remove it after applying the choice.
-        chosen = None
-        explicit = person.display.get("representative_embedding_id")
-        if explicit:
-            chosen = next((item for item in candidates if item["embedding_id"] == explicit), None)
-        if chosen is None:
-            chosen = next((item for item in candidates if item.get("crop_path")), None)
-        if chosen is None:
-            chosen = next((item for item in candidates if item.get("source_image")), None)
-        path = (chosen or {}).get("crop_path") or (chosen or {}).get("source_image")
-        available = bool(path and person.lifecycle_state != "DELETED" and Path(str(path)).is_file())
-        portrait = {
-            "availability": "AVAILABLE" if available else ("UNAVAILABLE" if path else "NO_PORTRAIT"),
-            "media_reference": str(path) if available else None,
-            "embedding_id": chosen.get("embedding_id") if chosen and available else None,
-            "representation": "CROP" if chosen and chosen.get("crop_path") == path else ("SOURCE" if chosen else None),
-        }
+        portrait = _representative_portrait(
+            portraits.get(person.canonical_person_id, {}),
+            person.display.get("representative_embedding_id"),
+            person.lifecycle_state,
+        )
         display = {**person.display, "portrait": portrait}
         display.pop("representative_embedding_id", None)
         enriched.append(replace(person, display=display))
@@ -1401,6 +1419,9 @@ def _world_relationship_models(
     canonical_map: dict[str, str], people_rows: dict[str, sqlite3.Row],
 ) -> tuple[WorldRelationship, ...]:
     recurrence = _world_recurrence_for_pairs(conn, rows, context, canonical_map)
+    ids = sorted({row[key] for row in rows for key in ("source_person_id", "target_person_id")}) if context.request.view != "EXPLORE" else []
+    portraits = _world_representative_portraits(conn, ids, canonical_map)
+    displays = {pid: _world_preview_display(people_rows[pid], portraits.get(pid, {})) for pid in ids}
     models = []
     for row in rows:
         summary = recurrence.get(row["relationship_id"], {
@@ -1415,6 +1436,7 @@ def _world_relationship_models(
             _world_relationship({**row, "encounter_recurrence": summary}, context),
             source_display_name=people_rows[row["source_person_id"]]["name"],
             target_display_name=people_rows[row["target_person_id"]]["name"],
+            endpoint_displays={pid: displays[pid] for pid in (row["source_person_id"], row["target_person_id"]) if pid in displays},
         ))
     return tuple(models)
 

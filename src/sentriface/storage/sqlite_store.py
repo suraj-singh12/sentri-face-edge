@@ -329,6 +329,8 @@ from sentriface.storage.sqlite_world import (
     _world_rank_people,
     _world_person,
     _world_representative_portraits,
+    _representative_portrait,
+    _world_preview_display,
     _world_apply_portraits,
     _world_clusters,
     _world_relationship_models,
@@ -4293,6 +4295,70 @@ class SQLiteIdentityStore:
                     item = items.setdefault(path, {"media_path": path, "observation_ids": []})
                     item["observation_ids"].append(oid)
             return list(items.values())
+
+    def find(self, query: str, *, cancelled=None) -> dict:
+        needle = query.strip().casefold()
+        if len(needle) > 160:
+            raise ValueError("Search is too long.")
+        if not needle:
+            return {"people": [], "events": [], "places": []}
+        with self._connect() as conn:
+            if cancelled:
+                conn.set_progress_handler(cancelled, 1000)
+            conn.create_function("find_text", 1, lambda value: str(value or "").casefold(), deterministic=True)
+            try:
+                conn.execute("BEGIN")
+                people_rows = conn.execute("""
+                    SELECT person_id, name, metadata FROM persons
+                    WHERE lifecycle_status = 'ACTIVE' AND deleted_at IS NULL
+                      AND (INSTR(find_text(name), ?) > 0
+                        OR INSTR(find_text(json_extract(metadata, '$.rank')), ?) > 0
+                        OR INSTR(find_text(json_extract(metadata, '$.country')), ?) > 0)
+                    ORDER BY INSTR(find_text(name), ?) != 1, name COLLATE NOCASE, person_id
+                    LIMIT 7
+                """, (needle,) * 4).fetchall()
+                portraits = _world_representative_portraits(
+                    conn, [row["person_id"] for row in people_rows], _world_canonical_map(conn),
+                ) if people_rows else {}
+                people = []
+                for row in people_rows:
+                    metadata = json.loads(row["metadata"] or "{}")
+                    portrait = _representative_portrait(
+                        portraits.get(row["person_id"], {}), metadata.get("representative_embedding_id"), "ACTIVE",
+                    )
+                    people.append({
+                        "person_id": row["person_id"], "name": row["name"], "rank": metadata.get("rank"),
+                        "country": metadata.get("country"), "portrait": portrait["media_reference"],
+                    })
+                events = conn.execute("""
+                    SELECT o.observation_id, o.observed_at, o.context, o.location,
+                           (SELECT m.media_path FROM observation_media m WHERE m.observation_id = o.observation_id
+                            ORDER BY m.media_id LIMIT 1) AS cover
+                    FROM effective_observations o
+                    WHERE o.status = 'FINALIZED' AND (
+                        INSTR(find_text(json_extract(o.context, '$.occasion')), ?) > 0
+                        OR INSTR(find_text(o.location), ?) > 0)
+                    ORDER BY COALESCE(o.observed_at, o.created_at) DESC, o.observation_id DESC
+                    LIMIT 6
+                """, (needle, needle)).fetchall()
+                places = conn.execute("""
+                    SELECT DISTINCT location FROM effective_observations
+                    WHERE status = 'FINALIZED' AND INSTR(find_text(location), ?) > 0
+                    ORDER BY location COLLATE NOCASE, location LIMIT 3
+                """, (needle,)).fetchall()
+            except sqlite3.OperationalError as error:
+                if cancelled and cancelled():
+                    raise InterruptedError("Find was cancelled") from error
+                raise
+        return {
+            "people": people,
+            "events": [{
+                "observation_id": row["observation_id"], "location": row["location"], "cover": row["cover"],
+                "occasion": json.loads(row["context"] or "{}").get("occasion"),
+                "event_time": _world_event_time(row["observed_at"], row["context"]),
+            } for row in events],
+            "places": [row["location"] for row in places],
+        }
 
     def query_encounters(
         self, *, limit: int = 25, cursor: str = "", search: str = "",
@@ -9239,8 +9305,13 @@ def _world_scope_read(
     relationship_models: tuple[WorldRelationship, ...] = ()
     people_offset = context.offset if context.collection == WorldCollection.PEOPLE else 0
     cluster_offset = context.offset if context.collection == WorldCollection.CLUSTERS else 0
+    page_ids = ordered_ids[people_offset:people_offset + context.limits.people] if context.collection == WorldCollection.PEOPLE else []
+    page_clusters = clusters_all[cluster_offset:cluster_offset + context.limits.clusters] if (
+        context.collection == WorldCollection.CLUSTERS or (context.collection == WorldCollection.PEOPLE and not context.offset)
+    ) else ()
+    preview_ids = {member["canonical_person_id"] for cluster in page_clusters for member in cluster.member_preview}
+    portraits = _world_representative_portraits(conn, sorted(preview_ids.union(page_ids)), canonical_map)
     if context.collection == WorldCollection.PEOPLE:
-        page_ids = ordered_ids[people_offset:people_offset + context.limits.people]
         rank_positions = {person_id: index + 1 for index, person_id in enumerate(ordered_ids)}
         people = _world_apply_portraits(tuple(
             _world_person(
@@ -9248,13 +9319,12 @@ def _world_scope_read(
                 activity.get(person_id, 0), degree.get(person_id, {}),
                 context, rank_position=rank_positions[person_id],
             ) for person_id in page_ids
-        ), _world_representative_portraits(conn, page_ids, canonical_map))
-    if context.collection == WorldCollection.CLUSTERS or (
-        context.collection == WorldCollection.PEOPLE and context.offset == 0
-    ):
-        clusters = tuple(replace(item, member_ids=()) for item in clusters_all[
-            cluster_offset:cluster_offset + context.limits.clusters
-        ])
+        ), portraits)
+    clusters = tuple(replace(item, member_ids=(), member_preview=tuple({
+        **member, "display": _world_preview_display(
+            people_rows[member["canonical_person_id"]], portraits.get(member["canonical_person_id"], {}),
+        ),
+    } for member in item.member_preview)) for item in page_clusters)
     relationship_offset = context.offset if context.collection == WorldCollection.RELATIONSHIPS else 0
     if context.collection == WorldCollection.RELATIONSHIPS:
         relationship_models = _world_relationship_models(
@@ -9429,6 +9499,7 @@ def _world_discoveries_read(
                 pid = str(row["person_id"])
                 locations[pid].append(str(row["location"]))
                 location_totals[pid] = int(row["total"])
+    portraits = _world_representative_portraits(conn, ids, canonical_map)
     discoveries = tuple(WorldDiscovery(
         canonical_person_id=str(row["person_id"]), display_name=str(people[str(row["person_id"])]["name"]),
         discovery_type=context.collection.value, count=int(row["value"]),
@@ -9442,6 +9513,7 @@ def _world_discoveries_read(
             "PERSON_EVENTS_COLLECTION",
         ),
         missing_location_count=int(row["missing"]),
+        display=_world_preview_display(people[str(row["person_id"])], portraits.get(str(row["person_id"]), {})),
     ) for row in rows)
     return _world_result(
         context, scope_totals={"discoveries": total}, discoveries=discoveries,
@@ -9618,9 +9690,10 @@ def _world_cluster_pages(conn, context, cluster, relationships, people_rows, ali
         cluster_out = replace(
             cluster, member_ids=ids,
             member_preview=tuple({
-                "canonical_person_id": person_id,
-                "display_name": str(people_rows[person_id]["name"]),
-            } for person_id in ids),
+                "canonical_person_id": person.canonical_person_id,
+                "display_name": person.display_name,
+                "display": person.display,
+            } for person in people),
         )
     else:
         cluster_out = replace(cluster, member_ids=())

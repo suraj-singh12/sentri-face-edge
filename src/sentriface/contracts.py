@@ -419,6 +419,9 @@ class IdentityStore(Protocol):
     def query_encounters(self, **filters) -> dict:
         """Page finalized Encounter history without changing graph authority."""
 
+    def find(self, query: str, *, cancelled=None) -> dict:
+        """Find a bounded set of active People, finalized Events and their places."""
+
     def get_encounter_read(self, observation_id: str) -> dict:
         """Read one finalized Encounter and its supporting records."""
 

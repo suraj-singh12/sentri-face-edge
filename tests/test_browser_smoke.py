@@ -656,9 +656,16 @@ def _clear_toasts(page):
     expect(page.locator(TOAST)).to_have_count(0)
 
 
-def _refresh_toast(page):
-    page.get_by_role("button", name="Refresh", exact=True).click()
-    toast = page.locator(TOAST).filter(has_text="App data refreshed")
+PASSWORD_NOTICE = "Current password is incorrect"
+
+
+def _password_notice(page, message=PASSWORD_NOTICE):
+    # Each placement check needs a fresh, timed notification without changing the account.
+    page.route("**/api/auth/change-password", lambda route: route.fulfill(status=400, json={"error": message}), times=1)
+    dialog = _fail_password_change(page, 1)
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    toast = page.locator(TOAST).filter(has_text=message)
     expect(toast).to_have_count(1)
     page.wait_for_timeout(400)
     return toast.bounding_box()
@@ -711,7 +718,7 @@ def test_toasts_move_are_remembered_reset_and_never_cover_dialog_buttons(app):
     width = page.viewport_size["width"]
     reset = page.get_by_role("button", name="Move messages back to the top right")
 
-    home = _refresh_toast(page)
+    home = _password_notice(page)
     assert abs(home["x"] + home["width"] - (width - 16)) <= 2 and home["y"] < 140, home
     expect(reset).to_have_count(0)
 
@@ -728,7 +735,7 @@ def test_toasts_move_are_remembered_reset_and_never_cover_dialog_buttons(app):
     page.reload()
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
     _clear_toasts(page)
-    again = _refresh_toast(page)
+    again = _password_notice(page)
     assert abs(again["x"] - moved["x"]) <= 4 and abs(again["y"] - moved["y"]) <= 60, (again, moved)
     expect(reset).to_have_count(1)
     _clear_toasts(page)
@@ -742,7 +749,7 @@ def test_toasts_move_are_remembered_reset_and_never_cover_dialog_buttons(app):
     expect(dialog).to_have_count(0)
     _clear_toasts(page)
 
-    _refresh_toast(page)
+    _password_notice(page)
     reset.first.click()
     expect(reset).to_have_count(0)
     assert page.evaluate(f"() => localStorage.getItem('{TOAST_KEY}')") is None
@@ -873,14 +880,24 @@ def test_people_bin_refreshes_expiry_while_open(served_app):
     assert not errors
 
 
-def test_sidebar_discards_an_older_count_after_refresh(app):
-    page, _, _, _ = app
+def test_sidebar_discards_an_older_count_after_refreshing_batches(app):
+    page, _, tmp, _ = app
     _sign_up(page)
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Review photos", exact=True).click()
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").first.set_input_files(
+        [str(_image(tmp / f"count-{seed}.png", seed)) for seed in (61, 62)]
+    )
+    page.get_by_role("button", name="Confirm Event grouping").wait_for()
+    page.get_by_role("button", name="Batches", exact=True).click()
     responses = []
     page.route("**/api/queue-sessions?view=count", lambda route: responses.append(route))
-    refresh = page.get_by_role("button", name="Refresh", exact=True)
+    refresh = page.get_by_role("button", name="Refresh batches", exact=True)
     refresh.click()
-    expect(refresh).to_be_enabled()
+    for _ in range(100):
+        if responses:
+            break
+        page.wait_for_timeout(20)
+    assert responses
     refresh.click()
     for _ in range(100):
         if len(responses) >= 2:
@@ -988,11 +1005,11 @@ def test_dialog_preserves_timed_toast_and_restores_toolbar_focus(app):
     page, errors, _, _ = app
     _sign_up(page)
     _clear_toasts(page)
-    _refresh_toast(page)
-    toast = page.locator(TOAST).filter(has_text="App data refreshed")
-    trigger = page.get_by_role("button", name="Create backup now")
+    _password_notice(page)
+    toast = page.locator(TOAST).filter(has_text=PASSWORD_NOTICE)
+    trigger = page.get_by_role("button", name="Find", exact=True)
     trigger.click()
-    dialog = page.get_by_role("dialog", name="Create a backup?")
+    dialog = page.get_by_role("dialog", name="Find")
     expect(dialog).to_be_visible()
     # Keep the confirmation open beyond the ordinary 4.5-second notification lifetime.
     page.wait_for_timeout(4800)
@@ -1009,10 +1026,10 @@ def test_dismissing_focused_toast_does_not_pause_the_next_message(app):
     page, errors, _, _ = app
     _sign_up(page)
     _clear_toasts(page)
-    _refresh_toast(page)
+    _password_notice(page)
     toast = page.locator(TOAST)
     toast.locator(".mantine-Notification-closeButton").press("Enter")
     expect(toast).to_have_count(0)
-    _refresh_toast(page)
+    _password_notice(page)
     expect(toast).to_have_count(0, timeout=7000)
     assert errors == []

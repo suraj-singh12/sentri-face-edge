@@ -225,6 +225,8 @@ provenance, and journal rules.
 
 ## User-facing capabilities
 
+The shared **Find** control searches People, saved Events and places. Press **Ctrl+Space** to open it from an eligible screen. Results open a profile, a saved Event or Events filtered by place. World Explore links selected relationships to the saved Events that support them.
+
 The application currently has five primary workspaces, plus account, model,
 recovery, and licensing gates around them.
 
