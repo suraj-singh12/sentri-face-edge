@@ -81,13 +81,13 @@ function SentriFaceShell({ user, logout, changePassword }) {
   const can = (capability) => capabilities.has(capability);
   const licenseRestricted = Boolean(license.status?.enforced && !license.status?.licensed);
   const visibleViews = (licenseRestricted ? ["debug"] : VIEWS)
-    .filter((view) => view !== "queue" || can("add"))
-    .filter((view) => view !== "debug" || licenseRestricted || can("technical") || can("backups") || can("administer") || can("recovery") || can("license_administer"));
+    .filter((view) => view !== "queue" || can("add"));
   const selectedView = visibleViews.includes(state.activeView) ? state.activeView : visibleViews[0];
   const compactWindow = useMediaQuery("(max-width: 999px)");
   const [collapsePreference, setCollapsePreference] = usePersistentState("sentriface.sidebarCollapsed", null);
   const collapsed = collapsePreference ?? compactWindow;
   const accountRef = useRef(null);
+  const passwordReturnFocus = useRef(null);
   const mainRef = useRef(null);
   const [profileToolbar, setProfileToolbar] = useState(null);
   const [peopleToolbar, setPeopleToolbar] = useState(null);
@@ -294,7 +294,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
           </Tooltip>
         ) : null}
       </header>
-      <main ref={mainRef} className="shell-main" data-world-active={selectedView === "world" || undefined} aria-label={tabLabel(selectedView)}>
+      <main ref={mainRef} className="shell-main" data-world-active={selectedView === "world" || undefined} data-settings-active={selectedView === "debug" || undefined} aria-label={tabLabel(selectedView)}>
         <Stack gap={6} mb={10} className="shell-notices">
           {state.connectionError ? (
             <ShellNotice color="red" title="SentriFace is not responding">
@@ -566,8 +566,16 @@ function SentriFaceShell({ user, logout, changePassword }) {
           <DebugView
             capabilities={user.capabilities || []}
             currentUser={user}
+            onChangePassword={(event) => {
+              passwordReturnFocus.current = event.currentTarget;
+              setPasswordError("");
+              setPasswordOpen(true);
+            }}
+            onSignOut={logout}
+            licenseRestricted={licenseRestricted}
             profile={state.profile}
-            onConfigureRecovery={guarded(actions.configureRecovery)}
+            onRefreshProfile={guarded(() => actions.refreshAll({ includeProfile: true }))}
+            onConfigureRecovery={can("recovery") ? guarded(actions.configureRecovery) : undefined}
             events={state.events}
             backups={state.backups}
             backupCreating={state.backupCreating}
@@ -633,9 +641,12 @@ function SentriFaceShell({ user, logout, changePassword }) {
         onClose={actions.cancelDeleteBackup}
         onConfirm={actions.deleteBackup}
       />
-      <Modal opened={passwordOpen} onClose={() => setPasswordOpen(false)} title="Change password" onExitTransitionEnd={() => accountRef.current?.focus()} centered>
+      <Modal opened={passwordOpen} onClose={() => setPasswordOpen(false)} title="Change password" onExitTransitionEnd={() => {
+        (passwordReturnFocus.current || accountRef.current)?.focus();
+        passwordReturnFocus.current = null;
+      }} centered>
         <Stack>
-          <PasswordInput label="Current password" value={currentPassword} onChange={(event) => setCurrentPassword(event.currentTarget.value)} autoComplete="current-password" />
+          <PasswordInput label="Current password" value={currentPassword} onChange={(event) => setCurrentPassword(event.currentTarget.value)} autoComplete="current-password" data-autofocus />
           <PasswordInput label="New password" description="At least 12 characters" value={newPassword} onChange={(event) => setNewPassword(event.currentTarget.value)} autoComplete="new-password" />
           <PasswordInput label="Confirm new password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.currentTarget.value)} autoComplete="new-password" />
           {passwordError && <Text role="alert" c="red" size="sm">{passwordError}</Text>}

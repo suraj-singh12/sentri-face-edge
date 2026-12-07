@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Alert, Badge, Box, Button, Card, Group, Modal, MultiSelect, PasswordInput, Stack, Switch, Text, TextInput, Title } from "@mantine/core";
+import { Alert, Badge, Box, Button, Card, Group, Modal, MultiSelect, PasswordInput, Stack, Switch, Table, Text, TextInput, Title } from "@mantine/core";
 
 import { useApiClient } from "../hooks/useApiClient.js";
+import { formatSavedTime } from "../utils.js";
 
 export function AccountsPanel({ currentUser }) {
   const { apiGet, apiPost, guarded, showToast } = useApiClient();
@@ -62,16 +63,46 @@ export function AccountsPanel({ currentUser }) {
   };
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="flex-start"><Box><Title order={3} size="h4">Machine Accounts</Title><Text size="sm" c="dimmed">Credentials and roles apply only to this SentriFace data store on this machine.</Text></Box><Button onClick={() => { clearForm(); setCreateOpen(true); }}>Add account</Button></Group>
-      <Alert color="blue" title="Backend-enforced roles">Hidden controls are only a convenience. Every protected operation is independently authorized by the local API.</Alert>
-      {users.map((user) => (
-        <Card key={user.user_id} withBorder radius="md">
-          <Group justify="space-between" align="flex-start">
-            <Box><Text fw={800}>{user.display_name}</Text><Text size="sm" c="dimmed">{user.username}{user.user_id === currentUser?.user_id ? " · current account" : ""}</Text><Group gap="xs" mt="xs">{user.roles.map((role) => <Badge key={role} variant="light">{role}</Badge>)}{user.disabled ? <Badge color="red">Disabled</Badge> : <Badge color="teal">Enabled</Badge>}{user.must_change_password ? <Badge color="orange" variant="light">Must change password</Badge> : null}</Group></Box>
-            <Button variant="default" onClick={() => openEdit(user)}>Manage</Button>
-          </Group>
-        </Card>
-      ))}
+      <Group justify="space-between" align="flex-start"><Box><Title order={3} size="h4">User accounts</Title><Text size="sm" c="dimmed">Accounts belong to this computer. Each person signs in with their own password.</Text></Box><Button onClick={() => { clearForm(); setCreateOpen(true); }}>Add account</Button></Group>
+      <Table.ScrollContainer minWidth={650}>
+        <Table verticalSpacing="sm" className="settings-accounts-table">
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Name</Table.Th>
+              <Table.Th>Sign-in name</Table.Th>
+              <Table.Th>Roles</Table.Th>
+              <Table.Th>Status</Table.Th>
+              <Table.Th>Last signed in</Table.Th>
+              <Table.Th><span className="sr-only">Actions</span></Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {users.map(user => (
+              <Table.Tr key={user.user_id}>
+                <Table.Td><Text fw={600}>{user.display_name}</Text>{user.user_id === currentUser?.user_id && <Text size="xs" c="dimmed">Current account</Text>}</Table.Td>
+                <Table.Td>{user.username}</Table.Td>
+                <Table.Td><Group gap={4}>{user.roles.map(role => <Badge key={role} variant="light">{role}</Badge>)}</Group></Table.Td>
+                <Table.Td><Stack gap={4}><Badge color={user.disabled ? "red" : "teal"}>{user.disabled ? "Disabled" : "Enabled"}</Badge>{user.must_change_password ? <Badge color="orange" variant="light">Must change password</Badge> : null}</Stack></Table.Td>
+                <Table.Td>{user.last_login_at ? formatSavedTime(user.last_login_at) : "Never"}</Table.Td>
+                <Table.Td><Button variant="default" size="compact-sm" aria-label={`Manage ${user.username}`} onClick={() => openEdit(user)}>Manage</Button></Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      {roleOptions.length > 0 && (
+        <Stack component="section" aria-labelledby="machine-role-guide" gap="xs">
+          <Title id="machine-role-guide" order={4} size="h5">What each role can do</Title>
+          <Card withBorder className="settings-profile-rows">
+            {roleOptions.map(role => (
+              <Group key={role.value} align="baseline" className="settings-profile-line">
+                <Text size="sm" fw={600}>{role.label}</Text>
+                <Text size="sm" c="dimmed">{role.description}</Text>
+              </Group>
+            ))}
+          </Card>
+        </Stack>
+      )}
       <Modal opened={createOpen} onClose={() => setCreateOpen(false)} title="Add machine account" centered>
         <Stack><TextInput label="Username" value={username} onChange={(event) => setUsername(event.currentTarget.value)} /><TextInput label="Display name" value={displayName} onChange={(event) => setDisplayName(event.currentTarget.value)} /><PasswordInput label="Temporary password" description="At least 12 characters. They must choose a new password when they first sign in." value={password} onChange={(event) => setPassword(event.currentTarget.value)} /><MultiSelect label="Roles" data={roleOptions} value={roles} onChange={setRoles} searchable /><Group justify="flex-end"><Button variant="default" onClick={() => setCreateOpen(false)}>Cancel</Button><Button loading={busy} disabled={!username || password.length < 12 || !roles.length} onClick={guarded(createUser)}>Create</Button></Group></Stack>
       </Modal>

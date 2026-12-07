@@ -3277,8 +3277,15 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             },
         }
         if not self.auth_user or not self.auth_user.has("technical"):
-            for sensitive in ("data_dir", "db_path", "models", "storage_security", "recovery"):
-                profile.pop(sensitive, None)
+            # Personal About and the shell status only need public product and readiness data.
+            return {
+                "application": profile["application"],
+                "runtime": profile["runtime"],
+                "hardware_tier": profile["hardware_tier"],
+                "recovery_readiness": profile["recovery_readiness"],
+                "index": {"degraded_reason": bool(profile["index"].get("degraded_reason"))},
+                "model_usage": {"research_only": profile["model_usage"]["research_only"]},
+            }
         return profile
 
     def _read_json(self) -> dict[str, Any]:

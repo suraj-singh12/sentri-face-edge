@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Badge, Button, Card, Code, Group, Stack, Text, Textarea, Title } from "@mantine/core";
+import { Alert, Badge, Button, Card, Code, CopyButton, Group, Stack, Text, Textarea, Title } from "@mantine/core";
 import { IconKey, IconRefresh, IconShieldCheck } from "@tabler/icons-react";
 
 export function LicensePanel({ license, canActivate = false }) {
@@ -31,8 +31,10 @@ export function LicensePanel({ license, canActivate = false }) {
         {status?.machine_id ? (
           <Stack gap={4} mt="md">
             <Text size="sm" fw={700}>Machine ID</Text>
-            <Code block>{status.machine_id}</Code>
-            <Text size="xs" c="dimmed">This identifier contains no raw Windows MachineGuid.</Text>
+            <Group align="center" wrap="wrap">
+              <Code block>{status.machine_id}</Code>
+              <CopyButton value={status.machine_id}>{({ copied, copy }) => <Button variant="default" size="compact-sm" onClick={copy}>{copied ? "Copied" : "Copy Machine ID"}</Button>}</CopyButton>
+            </Group>
           </Stack>
         ) : null}
         {status?.license ? (

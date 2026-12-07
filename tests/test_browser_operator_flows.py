@@ -354,7 +354,9 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     _add_account(admin, "reg-viewer", "Viewer")
     _add_account(admin, "reg-technician", "Technician")
 
-    expect(admin.locator(".mantine-Card-root").filter(has_text="reg-viewer").get_by_text("Must change password")).to_be_visible()
+    expect(admin.get_by_role("row").filter(has_text="reg-viewer").get_by_text("Must change password")).to_be_visible()
+    expect(admin.get_by_role("row").filter(has_text="reg-viewer").get_by_role("cell", name="Never")).to_be_visible()
+    expect(admin.get_by_role("heading", name="What each role can do")).to_be_visible()
 
     # One sign-in at a time: each account signs in after the previous one.
     viewer = app.page()
@@ -362,7 +364,10 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     _choose_own_password(viewer)
     viewer.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
     nav = viewer.get_by_role("navigation", name="Main navigation")
-    assert nav.locator(".shell-destination").all_inner_texts() == ["Check a photo", "People", "Events", "World"]
+    assert nav.locator(".shell-destination").all_inner_texts() == ["Check a photo", "People", "Events", "World", "Settings"]
+    _settings(viewer, "General")
+    assert viewer.get_by_role("navigation", name="Settings sections").get_by_role("button").all_inner_texts() == ["General", "About & support"]
+    _tab(viewer, "Check a photo")
     expect(nav.get_by_role("button", name=re.compile(r"^Removed faces"))).to_have_count(0)
     assert _api(viewer, "/api/backups")["status"] == 403
     viewer.locator("input[type=file]").first.set_input_files(str(_wide_image(app.tmp / "viewer.png", 2, 818)))
@@ -417,12 +422,13 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     admin.reload()
     _sign_in(admin, "smoke-owner", PASSWORD)
     _settings(admin, "User accounts")
-    expect(admin.locator(".mantine-Card-root").filter(has_text="reg-technician").get_by_text("Must change password")).to_have_count(0)
-    admin.locator(".mantine-Card-root").filter(has_text="reg-technician").get_by_role("button", name="Manage").click()
+    expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_role("cell", name="Never")).to_have_count(0)
+    expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_text("Must change password")).to_have_count(0)
+    admin.get_by_role("row").filter(has_text="reg-technician").get_by_role("button", name="Manage reg-technician").click()
     dialog = admin.get_by_role("dialog", name=re.compile("Manage"))
     dialog.get_by_label("Disable this account").check()
     dialog.get_by_role("button", name="Save roles").click()
-    expect(admin.locator(".mantine-Card-root").filter(has_text="reg-technician").get_by_text("Disabled", exact=True)).to_be_visible()
+    expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_text("Disabled", exact=True)).to_be_visible()
     assert _api(technician, "/api/persons")["status"] == 401
     signin = app.page()
     _sign_in(signin, "reg-technician", PASSWORD + "-own")

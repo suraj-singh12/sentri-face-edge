@@ -42,6 +42,7 @@ import {
   IconTrash,
   IconUpload,
   IconUsers,
+  IconSettings,
 } from "@tabler/icons-react";
 import { backupLabel } from "../utils.js";
 import { AccountsPanel } from "./AccountsPanel.jsx";
@@ -49,13 +50,18 @@ import { AboutSupportPanel } from "./AboutSupportPanel.jsx";
 import { MachineProfilePanel } from "./MachineProfilePanel.jsx";
 import { LicensePanel } from "./LicensePanel.jsx";
 import { RecoveryPanel } from "./RecoveryPanel.jsx";
+import { PersonalSettingsPanel } from "./PersonalSettingsPanel.jsx";
 
 export function DebugView({
   capabilities = [],
   currentUser,
+  onChangePassword,
+  onSignOut,
+  licenseRestricted = false,
   profile,
+  onRefreshProfile,
   onConfigureRecovery,
-  events,
+  events = [],
   backups = [],
   backupCreating = false,
   backupImporting = false,
@@ -71,16 +77,18 @@ export function DebugView({
   license,
 }) {
   const capabilitySet = useMemo(() => new Set(capabilities), [capabilities]);
+  const canSeeLicense = capabilitySet.has("backups") || capabilitySet.has("technical") || capabilitySet.has("license_administer");
   const navItems = useMemo(() => [
-    { key: "license", label: "License & activation", icon: IconKey },
+    { key: "general", label: "General", icon: IconSettings },
+    canSeeLicense ? { key: "license", label: "License & activation", icon: IconKey } : null,
     capabilitySet.has("backups") ? { key: "database", label: "Backups & restore", icon: IconDatabase } : null,
     capabilitySet.has("administer") ? { key: "accounts", label: "User accounts", icon: IconUsers } : null,
     capabilitySet.has("recovery") ? { key: "integrity", label: "Integrity & recovery", icon: IconShieldCheck } : null,
     capabilitySet.has("technical") ? { key: "profile", label: "System details", icon: IconCpu } : null,
     capabilitySet.has("technical") ? { key: "events", label: "Activity log", icon: IconInfoCircle } : null,
-    capabilitySet.has("technical") ? { key: "about", label: "About & support", icon: IconHelpCircle } : null,
-  ].filter(Boolean), [capabilitySet]);
-  const [section, setSection] = useState(navItems[0]?.key || "database");
+    { key: "about", label: "About & support", icon: IconHelpCircle },
+  ].filter(Boolean), [canSeeLicense, capabilitySet]);
+  const [section, setSection] = useState(licenseRestricted && canSeeLicense ? "license" : "general");
   const [paused, setPaused] = useState(false);
   const [cleared, setCleared] = useState(false);
   const [snapshot, setSnapshot] = useState(events);
@@ -92,8 +100,12 @@ export function DebugView({
   const [page, setPage] = useState(1);
 
   useEffect(() => {
-    if (!navItems.some((item) => item.key === section)) setSection(navItems[0]?.key || "database");
+    if (!navItems.some((item) => item.key === section)) setSection("general");
   }, [navItems, section]);
+
+  useEffect(() => {
+    if (licenseRestricted && canSeeLicense) setSection("license");
+  }, [licenseRestricted, canSeeLicense]);
 
   useEffect(() => {
     if (!paused && !cleared) setSnapshot(events);
@@ -152,14 +164,17 @@ export function DebugView({
   };
 
   return (
-    <Paper withBorder radius="md" p="md" className="debug-workspace">
+    <Paper className="debug-workspace settings-workspace">
       <Box className="debug-shell">
         <DebugSidebar section={section} onSection={setSection} summary={summary} onRefresh={refreshEvents} navItems={navItems} showSummary={capabilitySet.has("technical") && section === "events"} />
-        <Box className="debug-main">
-          {section === "license" ? (
+        <Box component="section" className="debug-main" aria-label={navItems.find(item => item.key === section)?.label}>
+          <Box className="settings-page">
+          {section === "general" ? (
+            <PersonalSettingsPanel user={currentUser} onChangePassword={onChangePassword} onSignOut={onSignOut} limited={navItems.length === 2} />
+          ) : section === "license" ? (
             <LicensePanel license={license} canActivate={capabilitySet.has("license_administer")} />
           ) : section === "about" ? (
-            <AboutSupportPanel profile={profile} events={events} onExportSupportPackage={onExportSupportPackage} />
+            <AboutSupportPanel profile={profile} events={events} onExportSupportPackage={onExportSupportPackage} canSupport={capabilitySet.has("technical")} />
           ) : section === "events" ? (
             <EventsLogPanel
               events={pageEvents}
@@ -186,7 +201,7 @@ export function DebugView({
               onRefresh={refreshEvents}
             />
           ) : section === "profile" ? (
-            <MachineProfilePanel profile={profile} onConfigureRecovery={onConfigureRecovery} canConfigureRecovery={capabilitySet.has("recovery")} />
+            <MachineProfilePanel profile={profile} onRefresh={onRefreshProfile} onConfigureRecovery={onConfigureRecovery} canConfigureRecovery={capabilitySet.has("recovery")} />
           ) : section === "accounts" ? (
             <AccountsPanel currentUser={currentUser} />
           ) : section === "integrity" ? (
@@ -204,8 +219,10 @@ export function DebugView({
               canImport={capabilitySet.has("database_restore")}
               canRestore={capabilitySet.has("database_restore")}
               canDelete={capabilitySet.has("backup_delete")}
+              onSafetyCopy={capabilitySet.has("technical") ? () => setSection("profile") : null}
             />
           )}
+          </Box>
         </Box>
       </Box>
     </Paper>
@@ -215,8 +232,7 @@ export function DebugView({
 function DebugSidebar({ section, onSection, summary, onRefresh, navItems, showSummary }) {
   return (
     <Stack className="debug-sidebar">
-      <Card withBorder radius="md" className="debug-side-card">
-        <Text size="xs" c="dimmed" fw={800} tt="uppercase" mb="sm">Settings</Text>
+      <Box className="debug-side-card">
         <Stack component="nav" aria-label="Settings sections" className="settings-navigation" gap={4}>
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -236,7 +252,7 @@ function DebugSidebar({ section, onSection, summary, onRefresh, navItems, showSu
             );
           })}
         </Stack>
-      </Card>
+      </Box>
       {showSummary ? <Card withBorder radius="md" className="debug-side-card debug-summary-card">
         <Text fw={800} mb="md">Log Summary</Text>
         <DebugMetric label="Total Events" value={summary.total.toLocaleString()} />
@@ -401,6 +417,7 @@ function DatabaseBackupsPanel({
   canImport = false,
   canRestore = false,
   canDelete = false,
+  onSafetyCopy,
 }) {
   const latest = backups[0] || null;
   const previous = backups.slice(1);
@@ -438,7 +455,7 @@ function DatabaseBackupsPanel({
     <Stack h="100%" gap="md">
       <Group justify="space-between" align="flex-start" wrap="nowrap" className="debug-main-header">
         <Box>
-          <Title order={3} size="h4">Backups</Title>
+          <Title order={3} size="h4">Backups & restore</Title>
           <Text size="sm" c="dimmed">Keep your people, photos, and face data together in a restorable file</Text>
         </Box>
         <Group gap="xs" wrap="nowrap">
@@ -471,6 +488,7 @@ function DatabaseBackupsPanel({
         </Group>
       </Group>
 
+      {onSafetyCopy ? <Text size="sm" c="dimmed">Automatic copies to a separate drive are a different feature. <Button variant="subtle" size="compact-sm" onClick={onSafetyCopy}>Safety copy, in System details</Button></Text> : null}
       <Paper withBorder radius="md" p="md" className="database-backup-summary">
         <Group justify="space-between" align="flex-start" wrap="nowrap">
           <Box>

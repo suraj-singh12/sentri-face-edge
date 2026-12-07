@@ -110,9 +110,20 @@ class AuthenticationApiTest(unittest.TestCase):
             def login(role):
                 # One sign-in at a time: each role signs in again before acting.
                 return self._login_cookie(server, role, f"{role} password long enough")
-            status, profile, _ = self._request(server, "GET", "/api/profile", cookie=login("viewer"))
-            self.assertEqual(status, 200)
-            self.assertNotIn("db_path", profile)
+            for role in ("viewer", "operator", "custodian", "technician"):
+                with self.subTest(profile_role=role):
+                    status, profile, _ = self._request(server, "GET", "/api/profile", cookie=login(role))
+                    self.assertEqual(status, 200)
+                    self.assertEqual(profile["application"]["database_schema_version"], 37)
+                    if role == "technician":
+                        self.assertIn("hardware", profile)
+                        self.assertIn("storage_security", profile)
+                    else:
+                        self.assertEqual(set(profile), {
+                            "application", "runtime", "hardware_tier", "recovery_readiness", "index", "model_usage",
+                        })
+                        self.assertEqual(set(profile["index"]), {"degraded_reason"})
+                        self.assertEqual(set(profile["model_usage"]), {"research_only"})
             self.assertEqual(self._request(server, "GET", "/api/events", cookie=login("viewer"))[0], 403)
             self.assertEqual(self._request(server, "GET", "/api/encounters", cookie=login("viewer"))[0], 200)
             self.assertNotEqual(self._request(server, "POST", "/api/encounters", {}, cookie=login("viewer"))[0], 200)

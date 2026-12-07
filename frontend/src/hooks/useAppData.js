@@ -178,6 +178,7 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
         configured: result.configured,
         destination: result.destination,
         destination_available: result.destination_available,
+        destination_shares_data_drive: result.destination_shares_data_drive,
         recovery_kit_present: result.recovery_kit_present,
         last_external_backup: result.last_external_backup,
         last_external_backup_path: result.last_external_backup_path,
