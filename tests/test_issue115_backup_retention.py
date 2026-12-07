@@ -596,3 +596,33 @@ def test_damaged_managed_copy_does_not_stall_healthy_rotation(tmp_path):
     assert broken.read_bytes() == b"damaged backup"
     assert not (service.backup_dir / first.backup_id).exists()
     assert service.managed_recovery_status()["retained_anchor_id"] == second.backup_id
+
+
+def test_retry_of_old_capture_does_not_postpone_next_current_copy(tmp_path, vault, monkeypatch):
+    store, service, _, _ = source_at(tmp_path / "source", 1)
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    destination = tmp_path / "drive"
+    recovery.configure(destination)
+    recovery.confirm_recovery_code(saved=True)
+    clock = [2_000_000_000]
+    monkeypatch.setattr("sentriface.recovery.time.time", lambda: clock[0])
+    old = recovery.automatic_backup_if_due()
+    clock[0] += 86_400
+    with monkeypatch.context() as patch:
+        def fail(*_args, **_kwargs):
+            raise OSError("Synthetic interruption")
+
+        patch.setattr(service, "export_encrypted_backup", fail)
+        with pytest.raises(OSError):
+            recovery.automatic_backup_if_due()
+    captured = next(record for record in service.list_backups() if record.backup_id != old.backup_id)
+    capture_date = datetime.fromtimestamp(clock[0], timezone.utc).isoformat(timespec="seconds")
+    store.create_person("Saved after the interrupted capture")
+    clock[0] += 2 * 86_400
+    recovery.retry_after = 0
+    retried = recovery.automatic_backup_if_due()
+    assert retried.backup_id == captured.backup_id
+    assert recovery.status()["last_external_backup"] == capture_date
+    refreshed = recovery.automatic_backup_if_due()
+    assert refreshed.people_count == retried.people_count + 1
+    assert recovery.automatic_backup_if_due() is None

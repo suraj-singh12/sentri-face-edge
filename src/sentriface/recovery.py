@@ -395,7 +395,7 @@ class RecoveryService:
             "destination_available": available,
             "destination_shares_data_drive": bool(destination and _shares_volume(destination, self.data_dir)),
             "recovery_kit_present": kit_present,
-            "last_external_backup": datetime.fromtimestamp(latest["published"], timezone.utc).isoformat(timespec="seconds") if state == "usable" else "",
+            "last_external_backup": datetime.fromtimestamp(latest.get("captured", latest["published"]), timezone.utc).isoformat(timespec="seconds") if state == "usable" else "",
             "last_external_backup_path": str(destination / latest["name"]) if state == "usable" else "",
             "external_backup_count": count,
             "external_retention_limit": self.backups.retention_limit,
@@ -439,7 +439,7 @@ class RecoveryService:
         kit_digest = self._kit_digest(destination, code)
         book = self._proof_book(destination, code, kit_digest)
         newest = next((item for item in list(reversed(book.read()))[:MAX_ROTATION_DELETIONS + 1] if self._archive_matches(destination, item)), None)
-        if newest and 0 <= time.time() - newest["published"] < max(1, interval_hours) * 3600:
+        if newest and 0 <= time.time() - newest.get("captured", newest["published"]) < max(1, interval_hours) * 3600:
             return None
         staging_book = self._proof_book(destination, code, kit_digest, staging=True)
         self._require_proof_slot(book)
@@ -454,7 +454,7 @@ class RecoveryService:
             (record for record in self.backups.list_backups() if record.backup_id == snapshot["name"]), None,
         ) if snapshot else None
         if backup is None or not self.backups._proof_matches(snapshot):
-            if shutil.disk_usage(destination).free < self.backups._estimated_live_backup_bytes():
+            if shutil.disk_usage(destination).free < 64 * 1024 * 1024:
                 raise RecoveryError("Not enough free space on the Safety Copy destination")
 
             def register_capture(record, staging):
@@ -467,6 +467,7 @@ class RecoveryService:
                 reason="automatic-recovery", require_export_headroom=True, rotate=False, require_recovery_eligible=True,
                 register_publication=register_capture,
             )
+            snapshot = pending.read()[-1]
         release_capture()
         if shutil.disk_usage(destination).free < backup.size_bytes + 64 * 1024 * 1024:
             raise RecoveryError("Not enough free space on the Safety Copy destination")
@@ -491,6 +492,7 @@ class RecoveryService:
             raise RecoveryError("The Safety Copy or its destination changed during verification")
         entries = book.publish(
             target.name, digest, exported_id,
+            captured=snapshot["published"],
             present=lambda name: Path(name).name == name and (destination / name).is_file(),
         )
         self.last_attempt = "usable"

@@ -150,15 +150,19 @@ class ProofBook:
                     or not isinstance(item.get("digest"), str) or len(item["digest"]) != 64
                     or not isinstance(item.get("identity"), list) or len(item["identity"]) != 2
                     or not isinstance(item.get("published"), (float, int))
+                    or ("captured" in item and not isinstance(item["captured"], (float, int)))
                 ):
                     return []
             return entries
         except (OSError, ProtectedFileError, ValueError, KeyError, TypeError):
             return []
 
-    def publish(self, name: str, digest: str, file_id: tuple[int, int], *, present) -> list[dict]:
+    def publish(self, name: str, digest: str, file_id: tuple[int, int], *, present, captured=None) -> list[dict]:
         entries = [item for item in self.read() if item["name"] != name and present(item["name"])]
-        entries.append({"name": name, "digest": digest, "identity": list(file_id), "published": time.time()})
+        receipt = {"name": name, "digest": digest, "identity": list(file_id), "published": time.time()}
+        if captured is not None:
+            receipt["captured"] = captured
+        entries.append(receipt)
         self._write(entries)
         return entries
 

@@ -208,3 +208,10 @@ managed capture. Destination free space is checked before taking that capture
 and again before writing the archive. Read-back budgets local decrypted storage
 first, then checks the actual extracted and staged sizes. Browser upload
 admission retains its existing limits and headroom.
+
+External publication order stays independent of capture time. A retried
+capture retains its original time for status and scheduling, so transferring
+an old capture cannot postpone the next fresh snapshot by another full
+interval. The early destination check rejects a drive below its minimum
+headroom. The later check uses the deduplicated snapshot rather than a
+live-path size estimate.
