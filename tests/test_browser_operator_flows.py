@@ -355,6 +355,8 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     _add_account(admin, "reg-technician", "Technician")
 
     expect(admin.get_by_role("row").filter(has_text="reg-viewer").get_by_text("Must change password")).to_be_visible()
+    expect(admin.get_by_role("row").filter(has_text="reg-viewer").get_by_role("cell", name="Never")).to_be_visible()
+    expect(admin.get_by_role("heading", name="What each role can do")).to_be_visible()
 
     # One sign-in at a time: each account signs in after the previous one.
     viewer = app.page()
@@ -420,6 +422,7 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     admin.reload()
     _sign_in(admin, "smoke-owner", PASSWORD)
     _settings(admin, "User accounts")
+    expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_role("cell", name="Never")).to_have_count(0)
     expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_text("Must change password")).to_have_count(0)
     admin.get_by_role("row").filter(has_text="reg-technician").get_by_role("button", name="Manage reg-technician").click()
     dialog = admin.get_by_role("dialog", name=re.compile("Manage"))
