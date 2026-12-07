@@ -601,6 +601,7 @@ class WorldGraphRequest:
     include_below_threshold: bool = False
     discovery_period_days: int = 30
     location_query: str | None = None
+    include_cluster_projection: bool = False
 
 
 @dataclass(frozen=True)
@@ -657,6 +658,7 @@ class WorldCluster:
     activity_summary: dict[str, Any] = field(default_factory=dict)
     ranking: dict[str, Any] = field(default_factory=dict)
     member_preview_state: dict[str, Any] = field(default_factory=dict)
+    membership_digest: str | None = None
     expansion_token: str | None = None
 
 
@@ -687,6 +689,7 @@ class WorldEvidence:
     explanation_links: tuple[str, ...]
     active: bool
     directionality: str = "UNDIRECTED"
+    endpoint_display_names: dict[str, str] = field(default_factory=dict)
     effective_endpoints: tuple[str, str] = ()
     raw_endpoints: tuple[str, str] = ()
     occurrence_bounds: dict[str, str | None] = field(default_factory=dict)
@@ -709,6 +712,8 @@ class WorldRelationship:
     strength_basis: str
     explanation: WorldExplanation
     evidence_expansion_token: str | None = None
+    source_display_name: str | None = None
+    target_display_name: str | None = None
     selected_evidence_strength: int = 0
     qualifies_for_cluster: bool = True
     direction_counts: dict[str, int] = field(default_factory=dict)
@@ -763,6 +768,14 @@ class WorldPageState:
 
 
 @dataclass(frozen=True)
+class WorldClusterProjection:
+    cluster: WorldCluster
+    people: tuple[WorldPerson, ...]
+    relationships: tuple[WorldRelationship, ...]
+    pagination: dict[str, WorldPageState]
+
+
+@dataclass(frozen=True)
 class WorldGraphV2ReadModel:
     graph_revision: str
     as_of: str
@@ -791,6 +804,7 @@ class WorldGraphV2ReadModel:
     media: tuple[WorldMediaReference, ...] = ()
     discoveries: tuple[WorldDiscovery, ...] = ()
     discovery_context: dict[str, Any] = field(default_factory=dict)
+    cluster_projection: WorldClusterProjection | None = None
 
 
 @dataclass(frozen=True)

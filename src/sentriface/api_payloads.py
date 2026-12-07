@@ -595,6 +595,9 @@ def _world_graph_v2_request_from_query(query: str) -> WorldGraphRequest:
     below = one("include_below_threshold") or "false"
     if below.lower() not in {"true", "false"}:
         raise ValueError("include_below_threshold must be true or false")
+    projection = (one("include_cluster_projection") or "false").lower()
+    if projection not in {"true", "false"}:
+        raise ValueError("include_cluster_projection must be true or false")
     try:
         level = WorldDetailLevel(level_text)
     except ValueError as exc:
@@ -628,6 +631,7 @@ def _world_graph_v2_request_from_query(query: str) -> WorldGraphRequest:
         include_below_threshold=below.lower() == "true",
         discovery_period_days=integer("discovery_period_days", 30),
         location_query=one("location_query"),
+        include_cluster_projection=projection == "true",
     )
 
 
@@ -647,6 +651,8 @@ def _world_graph_v2_payload(model: WorldGraphV2ReadModel) -> dict[str, Any]:
                 remove_dormant_tokens(child)
 
     remove_dormant_tokens(payload)
+    if model.cluster_projection is None:
+        payload.pop("cluster_projection")
     payload.update({
         "contract": "sentriface.world-graph",
         "contract_version": 2,

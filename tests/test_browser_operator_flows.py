@@ -531,6 +531,30 @@ def test_event_viewer_zoom_doubles_fitted_photograph_and_restores_thumbnail(app)
     expect(trigger).to_be_focused()
 
 
+def _rendered_contrast(element, foreground="color", against_parent=False):
+    return element.evaluate(
+        """(node, {foreground, againstParent}) => {
+            const rgb = value => value.match(/[\\d.]+/g).map(Number);
+            const luminance = ([r, g, b]) => [r, g, b].map(value => value / 255)
+                .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+                .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+            const fg = getComputedStyle(node).getPropertyValue(foreground);
+            for (let surface = againstParent ? node.parentElement : node; surface; surface = surface.parentElement) {
+                const bg = getComputedStyle(surface).backgroundColor;
+                const background = rgb(bg);
+                if (background[3] === 0) continue;
+                if (background.length !== 3 || rgb(fg).length !== 3) {
+                    throw new Error(`Expected opaque colors, got ${fg} on ${bg}`);
+                }
+                const levels = [luminance(rgb(fg)), luminance(background)];
+                return {fg, bg, ratio: (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05)};
+            }
+            throw new Error("Element has no opaque background");
+        }""",
+        {"foreground": foreground, "againstParent": against_parent},
+    )
+
+
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_event_viewer_chrome_contrast(app, theme):
     from sentriface.api_server import _save_upload_bytes
@@ -589,27 +613,7 @@ def test_event_viewer_chrome_contrast(app, theme):
 
     def measure(label, element, *, foreground="color", against_parent=False, minimum=4.5):
         expect(element).to_be_visible()
-        contrast = element.evaluate(
-            """(node, {foreground, againstParent}) => {
-                const rgb = value => value.match(/[\\d.]+/g).map(Number);
-                const luminance = ([r, g, b]) => [r, g, b].map(value => value / 255)
-                    .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
-                    .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
-                const fg = getComputedStyle(node).getPropertyValue(foreground);
-                for (let surface = againstParent ? node.parentElement : node; surface; surface = surface.parentElement) {
-                    const bg = getComputedStyle(surface).backgroundColor;
-                    const background = rgb(bg);
-                    if (background[3] === 0) continue;
-                    if (background.length !== 3 || rgb(fg).length !== 3) {
-                        throw new Error(`Expected solid viewer colors, got ${fg} on ${bg}`);
-                    }
-                    const levels = [luminance(rgb(fg)), luminance(background)];
-                    return {fg, bg, ratio: (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05)};
-                }
-                throw new Error("Viewer has no opaque background");
-            }""",
-            {"foreground": foreground, "againstParent": against_parent},
-        )
+        contrast = _rendered_contrast(element, foreground, against_parent)
         measurements[label] = {**contrast, "minimum": minimum}
 
     previous = viewer.get_by_role("button", name="Previous photo")
@@ -1040,7 +1044,6 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
     _tab(page, "World")
     page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
     page.locator(".world-person-row", has_text="Time Alpha").first.click()
-    page.get_by_role("button", name="Open scoped person").click()
     page.locator(".mantine-SegmentedControl-label").filter(has_text="Events").first.click()
     occurrence = page.locator(".world-person-event-row .world-row-main > :first-child").first
     expect(occurrence).to_have_text(NO_TIME)
@@ -2201,3 +2204,333 @@ def test_check_receipt_recovers_committed_pair_after_lost_completion_response(ap
     assert len(app.server.engine.query_encounters()["events"]) == 1
     receipt.get_by_role("button", name="Check another photo").click()
     expect(page.get_by_role("button", name="Choose a photo…")).to_be_visible()
+
+
+@pytest.mark.parametrize("narrow", [False, True], ids=["desktop", "narrow"])
+def test_world_bounded_overview_evidence_event_return(app, narrow):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    people = {label: store.create_person(f"World {label}").person_id for label in "AB"}
+    for title in ["First rehearsal", "Second rehearsal"]:
+        finalize_move_event(store, app.tmp, app.server.config.embedding_dim, people,
+                            ["AB"], {"AB": "INCLUDE"}, name=title)
+    page = app.page()
+    _sign_up(page)
+    if narrow:
+        page.set_viewport_size({"width": 620, "height": 850})
+    reads = []
+    page.on("request", lambda request: reads.append(request.url) if "/api/world-graph?" in request.url else None)
+    revision = store.get_graph_revision()
+    _tab(page, "World")
+    graph = page.locator("svg[aria-label='World relationship canvas']")
+    expect(graph).to_have_count(1)
+    expect(page.locator(".explore-inspector")).to_have_count(0)
+    expect(page.locator(".explore-record[aria-pressed=true]")).to_have_count(0)
+    assert all("view=EXPLORE" in url for url in reads)
+    if not narrow:
+        for theme in ("light", "dark"):
+            switch = page.get_by_role("button", name=f"Switch to {theme} mode")
+            if switch.count():
+                switch.click()
+            expect(page.locator("html")).to_have_attribute("data-mantine-color-scheme", theme)
+            control = page.get_by_role("button", name="Clusters", exact=True)
+            expect(control).to_have_attribute("aria-pressed", "true")
+            assert _rendered_contrast(control.locator(".mantine-Button-label"))["ratio"] >= 4.5
+            switch = page.get_by_role("switch", name="Weaker links in view")
+            expect(switch).to_be_checked()
+            assert _rendered_contrast(page.locator(".explore-weaker-control .mantine-Switch-label"))["ratio"] >= 4.5
+            summary = page.get_by_text("Applied · Co-observed · Minimum 2", exact=True)
+            expect(summary).to_be_visible()
+            assert _rendered_contrast(summary)["ratio"] >= 4.5
+            stroke = graph.locator(".explore-edge[data-weak=false] line:not(.explore-edge-hit)").first
+            expect(stroke.locator("..")).to_be_visible()
+            assert _rendered_contrast(stroke, "stroke")["ratio"] >= 3
+    original = graph.get_attribute("viewBox")
+    page.get_by_role("button", name="Zoom in", exact=True).click()
+    expect(graph).not_to_have_attribute("viewBox", original)
+    zoomed = graph.get_attribute("viewBox")
+    edge = graph.locator(".explore-edge").first
+    edge.focus()
+    page.keyboard.press("Enter")
+    inspector = page.locator(".explore-inspector")
+    inspector.get_by_role("button", name="Close inspector").click()
+    expect(graph).to_have_attribute("viewBox", zoomed)
+    edge.focus()
+    page.keyboard.press("Enter")
+    inspector.get_by_role("button", name="Inspect supporting proof").click()
+    proof = page.get_by_role("dialog" if narrow else "region", name="World supporting proof")
+    expect(proof).to_be_visible()
+    proof.get_by_role("button", name=re.compile(r"CO[- ]OBSERVED", re.I)).first.click()
+    expect(proof.locator('[data-world-level=EVIDENCE]')).to_be_visible()
+    proof.get_by_role("button", name="Open Event", exact=True).click()
+    page.get_by_role("button", name="Back to World", exact=True).click()
+    expect(proof.locator('[data-world-level=EVIDENCE]')).to_be_visible()
+    expect(proof.get_by_role("button", name="Open Event", exact=True)).to_be_focused()
+    proof.get_by_role("button", name="Relationship", exact=True).click()
+    expect(proof.get_by_role("button", name="Next proof page")).to_be_visible()
+    proof.get_by_role("button", name="Close proof").click()
+    expect(proof).to_be_hidden()
+    expect(inspector.get_by_role("button", name="Inspect supporting proof")).to_be_focused()
+    assert store.get_graph_revision() == revision
+
+    if not narrow:
+        inspector.get_by_role("button", name="Inspect supporting proof").click()
+        proof.get_by_role("button", name=re.compile(r"CO[- ]OBSERVED", re.I)).first.click()
+        proof.get_by_role("button", name="Open Event", exact=True).click()
+        store.create_person("New identity outside this relationship")
+        assert store.get_graph_revision() != revision
+        with page.expect_response(lambda response: "/api/graph-revision?" in response.url):
+            page.get_by_role("button", name="Back to World", exact=True).click()
+        expect(page.get_by_text("World changed. Supporting records were reopened from the current snapshot.")).to_be_visible()
+        expect(proof.locator('[data-world-level=EVIDENCE]')).to_be_visible()
+        expect(proof.get_by_role("button", name="Open Event", exact=True)).to_be_enabled()
+        proof.get_by_role("button", name="Open Event", exact=True).click()
+        correction = _correct_occasion(page, "Revised rehearsal")
+        correction.get_by_role("button", name=re.compile("^Save")).click()
+        expect(correction).to_be_hidden()
+        _tab(page, "World")
+        expect(page.get_by_text("World changed. The previous evidence is unavailable in this scope.")).to_be_visible()
+        expect(proof.locator('[aria-current=page]')).to_have_text("Relationship")
+        expect(proof.get_by_role("button", name="Next proof page")).to_be_visible()
+
+
+def test_world_explore_paging_keeps_keyboard_focus(app):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    people = [store.create_person(name) for name in ("First", "Second", "Third")]
+    observe(store, "first-meeting", people)
+    observe(store, "second-meeting", people)
+    page = app.page()
+    _sign_up(page)
+    # Keep real scope, cursors and terminal pages while using a small fixture.
+    page.route("**/api/world-graph?*", lambda route: route.continue_(url=route.request.url
+               .replace("people_limit=25", "people_limit=1").replace("relationship_limit=50", "relationship_limit=1")))
+    _tab(page, "World")
+    for suffix, level in ((" members page", "CLUSTER"), (" relationships page", "CLUSTER"), ("", "WORLD_SCOPE")):
+        if level == "WORLD_SCOPE":
+            page.get_by_role("button", name="Recently seen", exact=True).click()
+        forward = page.get_by_role("button", name=f"Next{suffix}", exact=True)
+        back = page.get_by_role("button", name=f"Previous{suffix}", exact=True)
+        expect(forward).to_be_enabled()
+        forward.focus()
+        for expected in (forward, back):
+            with page.expect_response(lambda response: f"level={level}&" in response.url):
+                page.keyboard.press("Enter")
+            expect(expected).to_be_focused()
+        for expected in (back, forward):
+            with page.expect_response(lambda response: f"level={level}&" in response.url):
+                page.keyboard.press("Enter")
+            expect(expected).to_be_focused()
+
+
+def test_world_criteria_remain_available_after_cancelled_discovery(app):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    people = [store.create_person(name) for name in ("First", "Second")]
+    for meeting in ("first-meeting", "second-meeting"):
+        observe(store, meeting, people)
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    expect(page.locator(".explore-record").first).to_be_visible()
+
+    pending = []
+    request = re.compile(r"/api/world-graph\?.*collection=MOST_FREQUENTLY_SEEN")
+    page.route(request, lambda route: pending.append(route), times=1)
+    with page.expect_request(request):
+        page.get_by_role("button", name="Frequent", exact=True).click()
+    expect(page.get_by_label("Processing World")).to_be_visible()
+    assert len(pending) == 1
+    page.get_by_role("button", name="Clusters", exact=True).click()
+    page.get_by_role("button", name="Increase minimum evidence strength").click()
+    apply = page.get_by_role("button", name="Apply", exact=True)
+    expect(apply).to_be_enabled()
+    expect(page.get_by_role("button", name="Reset", exact=True)).to_be_enabled()
+    apply.click()
+    expect(page.get_by_text("Applied · Co-observed · Minimum 3", exact=True)).to_be_visible()
+
+
+def test_world_portraits_and_later_page_ancillary_navigation(app):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    portrait_person = store.create_person("AAA Portrait")
+    missing_person = store.create_person("MMM Missing")
+    other = store.create_person("ZZZ Other")
+    image = _image(app.tmp / "world-portrait.jpg", 91)
+    store.add_embedding(portrait_person.person_id, (1.0, *([0.0] * 511)), 0.9, source_image=str(image))
+    store.add_embedding(missing_person.person_id, (0.9, *([0.0] * 511)), 0.9, source_image=str(app.tmp / "missing-world-portrait.jpg"))
+    observe(store, "portrait-meeting", [portrait_person, missing_person, other])
+    page = app.page()
+    _sign_up(page)
+    page.route("**/api/world-graph?*", lambda route: route.continue_(url=route.request.url
+               .replace("people_limit=25", "people_limit=1")))
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+
+    row = page.locator(".world-person-row", has_text="AAA Portrait")
+    expect(row).to_be_visible()
+    portrait = row.locator("img")
+    expect(portrait).to_be_visible()
+    expect(portrait).to_have_attribute("src", re.compile(r"/media\?path=.*world-portrait\.jpg"))
+    _shot(page, "world-portrait-connections")
+
+    page.get_by_role("button", name="Next authoritative page", exact=True).click()
+    missing_row = page.locator(".world-person-row", has_text="MMM Missing")
+    expect(missing_row).to_be_visible()
+    expect(missing_row.locator("img")).to_have_count(0)
+    expect(missing_row).to_contain_text("MM")
+
+    page.get_by_role("button", name="Next authoritative page", exact=True).click()
+    expect(page.get_by_text("1 clusters in scope")).to_be_visible()
+    expect(page.get_by_text("Not loaded on this People page", exact=False)).to_be_visible()
+    expect(page.get_by_text("No evidence-connected clusters")).to_have_count(0)
+    _shot(page, "world-ancillary-not-requested")
+    page.get_by_role("button", name="Open clusters", exact=True).click()
+    expect(page.locator(".world-cluster-row").first).to_be_visible()
+
+
+def test_connections_paging_keeps_keyboard_focus(app):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    people = [store.create_person(name) for name in ("First", "Second", "Third")]
+    observe(store, "meeting", people)
+    page = app.page()
+    _sign_up(page)
+    page.route("**/api/world-graph?*", lambda route: route.continue_(url=route.request.url
+               .replace("people_limit=25", "people_limit=1")))
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    forward = page.get_by_role("button", name="Next authoritative page", exact=True)
+    back = page.get_by_role("button", name="Previous authoritative page", exact=True)
+    expect(forward).to_be_visible()
+    forward.focus()
+    for expected in (forward, back):
+        with page.expect_response(lambda response: "level=WORLD_SCOPE&" in response.url):
+            page.keyboard.press("Enter")
+        expect(expected).to_be_focused()
+    for expected in (back, forward):
+        with page.expect_response(lambda response: "level=WORLD_SCOPE&" in response.url):
+            page.keyboard.press("Enter")
+        expect(expected).to_be_focused()
+
+
+def test_relationship_proof_paging_keeps_keyboard_focus(app):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    people = [store.create_person(name) for name in ("Proof One", "Proof Two")]
+    for index in range(3):
+        observe(store, f"proof-{index}", people)
+    page = app.page()
+    _sign_up(page)
+    page.route("**/api/world-graph?*", lambda route: route.continue_(url=route.request.url
+               .replace("evidence_limit=25", "evidence_limit=1")))
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.locator(".mantine-SegmentedControl-label", has_text="Relationships").click()
+    page.locator(".world-relationship-row").first.click()
+    forward = page.get_by_role("button", name="Next proof page", exact=True)
+    back = page.get_by_role("button", name="Previous proof page", exact=True)
+    expect(forward).to_be_enabled()
+    forward.focus()
+    for expected in (forward, back):
+        with page.expect_response(lambda response: "level=EVIDENCE&" in response.url):
+            page.keyboard.press("Enter")
+        expect(expected).to_be_focused()
+        expect(expected).to_be_enabled()
+    for expected in (back, forward):
+        with page.expect_response(lambda response: "level=EVIDENCE&" in response.url):
+            page.keyboard.press("Enter")
+        expect(expected).to_be_focused()
+        expect(expected).to_be_enabled()
+
+
+def test_connections_saved_location_search_can_page_with_keyboard(app):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    person = store.create_person("Location witness")
+    for index, location in enumerate(["South Hall A", "South   Hall B"]):
+        observe(store, f"hall-{index}", [person], location=location)
+    page = app.page()
+    _sign_up(page)
+    # Exercise the real cursor contract with two saved matches and a one-row page.
+    page.route("**/api/world-graph?*LOCATION_SUGGESTIONS*", lambda route:
+               route.continue_(url=route.request.url.replace("facet_limit=100", "facet_limit=1")))
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    location = page.get_by_role("combobox", name="Location", exact=True)
+    location.fill("South   Hall")
+    expect(page.get_by_role("option", name="South Hall A")).to_be_visible()
+    pager = page.get_by_role("button", name="Next saved locations")
+    expect(pager).to_be_visible()
+    location.press("Tab")
+    expect(pager).to_be_focused()
+    pager.press("Enter")
+    expect(location).to_be_focused()
+    page.get_by_role("option", name="South Hall B").click()
+    with page.expect_response(lambda response: "/api/world-graph?" in response.url and "location=South" in response.url) as applied:
+        page.get_by_role("button", name="Apply scope").click()
+    assert applied.value.json()["scope_totals"]["finalized_events"] == 1
+
+
+def test_world_five_roles_read_the_same_finalized_sighting_proof(app):
+    from urllib.parse import urlencode
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    people = {label: store.create_person(f"Witness {label}").person_id for label in "ABC"}
+    event_id, _ = finalize_move_event(
+        store, app.tmp, app.server.config.embedding_dim, people, ["AB"], {"AB": "INCLUDE"},
+        name="Recorded Event", sighting_mentions={"A": [people["C"]]},
+    )
+    pair = ":".join(sorted([people["A"], people["C"]]))
+    proof_path = "/api/world-graph?" + urlencode({
+        "version": "2", "level": "EVIDENCE", "focus_type": "RELATIONSHIP",
+        "focus_id": f"relationship:{pair}", "collection": "EVIDENCE",
+    })
+    event_path = f"/api/encounter?observation_id={event_id}"
+    foreign = "/media?" + urlencode({"path": str(app.tmp / "unregistered.png")})
+    admin = app.page()
+    assert _api(admin, proof_path)["status"] == 428
+    _sign_up(admin)
+    assert _api(app.page(), proof_path)["status"] == 401
+    accounts = ["Viewer", "Operator", "Custodian", "Technician"]
+    for role in accounts:
+        _add_account(admin, f"world-{role.lower()}", role)
+    def domain_counts():
+        with store._connect() as conn:
+            return tuple(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                         for table in ("observations", "operation_journal", "relationship_evidence"))
+
+    before = domain_counts()
+    for role in ["Administrator", *accounts]:
+        page = admin if role == "Administrator" else app.page()
+        if role != "Administrator":
+            _sign_in(page, f"world-{role.lower()}", PASSWORD)
+            _choose_own_password(page)
+        _tab(page, "World")
+        page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+        page.locator(".world-person-row", has_text="Witness A").click()
+        drawer = page.get_by_role("region", name="World supporting proof")
+        drawer.locator(".world-person-relationship-row", has_text="Witness C").click()
+        drawer.get_by_role("button", name="Inspect supporting proof").click()
+        drawer.get_by_role("button", name=re.compile("NOTE REFERENCE", re.I)).click()
+        drawer.get_by_role("button", name="Open Event", exact=True).click()
+        page.get_by_role("button", name="Back to World", exact=True).click()
+        expect(drawer.locator("[data-world-level=EVIDENCE]")).to_be_visible()
+        drawer.get_by_role("button", name="Close proof").click()
+        expect(page.locator(".world-person-row", has_text="Witness A")).to_be_focused()
+        result = _api(page, proof_path)
+        assert result["status"] == 200, role
+        evidence = result["body"]["evidence"]
+        assert len(evidence) == 1 and evidence[0]["supporting_references"][0]["event_id"] == event_id
+        assert _api(page, event_path)["status"] == 200
+        assert _api(page, foreign)["status"] == 403
+        assert domain_counts() == before, role
+    assert _api(admin, proof_path)["status"] == 401

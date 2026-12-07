@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { restoreWorldTrail } from "../src/utils/worldRestoration.js";
 
 import {
   buildWorldClusterQuery,
@@ -10,6 +11,7 @@ import {
   buildWorldPersonQuery,
   buildWorldScopeQuery,
   filtersFromEffective,
+  focusedWorldMembers,
   invalidateWorldSnapshot,
   isInvalidWorldClusterError,
   isInvalidWorldEventError,
@@ -458,6 +460,24 @@ function evidencePayload(collection = "EVIDENCE", values = {}) {
   };
 }
 
+test("correction retiring one evidence ID restores its surviving relationship from the new revision", async () => {
+  const person = personPayload();
+  const binding = { revision: person.graph_revision, asOf: person.as_of, filters: filtersFromEffective(person.effective_filters) };
+  const edge = person.relationships[0];
+  const retired = evidencePayload("EVIDENCE", {
+    evidence: [], scope_totals: { evidence: 0, media: 0 },
+    pagination: { EVIDENCE: page("EVIDENCE", 0), MEDIA: page("MEDIA", 0) },
+  });
+  const trail = {
+    relationship: { id: edge.relationship_id, person: edge.source_person_id },
+    evidence: { id: retired.focus.id, origin: "RELATIONSHIP", collection: "EVIDENCE", pageNumber: 1 },
+  };
+  const restored = await restoreWorldTrail({ trail, binding, scope: {}, read: async path =>
+    new URL(path, "http://localhost").searchParams.get("level") === "PERSON" ? person : retired });
+  assert.equal(restored.extra.value, edge);
+  assert.equal(restored.evidence, undefined);
+});
+
 test("World scope validates the frozen v2 authority and availability states", () => {
   const result = requireWorldScopeContract(payload());
   assert.equal(result.people[0].analytics_state, "NOT_LOADED");
@@ -602,6 +622,58 @@ test("FR-01 World rendering suppresses stale g6 Evidence under g7 and preserves 
   assert.match(staleMarkup, /data-contract="sentriface\.world-graph-v2"/);
   const currentMarkup = render("opaque-g7");
   assert.match(currentMarkup, /data-world-level="EVIDENCE"/);
+});
+
+test("M6 portraits render through authorized media and later-page ancillary totals navigate by collection", async (t) => {
+  const { createServer } = await import("vite");
+  const React = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { MantineProvider } = await import("@mantine/core");
+  const server = await createServer({
+    root: fileURLToPath(new URL("../", import.meta.url)),
+    appType: "custom",
+    logLevel: "silent",
+    server: { middlewareMode: true },
+  });
+  t.after(() => server.close());
+  const { WorldView } = await server.ssrLoadModule("/src/views/WorldView.jsx");
+  const data = payload({
+    scope_totals: { people: 1, clusters: 1, relationships: 0, finalized_events: 0 },
+    pagination: {
+      ...payload().pagination,
+      CLUSTERS: unrequestedPage("CLUSTERS", 1),
+      PATTERNS: unrequestedPage("PATTERNS", 1),
+    },
+    people: [person({
+      display: {
+        rank: "Analyst", country: "India",
+        portrait: {
+          availability: "AVAILABLE",
+          media_reference: "/managed/portrait.jpg",
+          embedding_id: "embedding-a",
+          representation: "CROP",
+        },
+      },
+    })],
+  });
+  const markup = renderToStaticMarkup(React.createElement(
+    MantineProvider,
+    null,
+    React.createElement(WorldView, {
+      state: {
+        data, collection: "PEOPLE", filters: worldFilters(), ranking: "SALIENCE",
+        loading: false, error: null, pageNumber: 3,
+      },
+      onCollection: () => {},
+    }),
+  ));
+  assert.match(markup, /\/media\?path=%2Fmanaged%2Fportrait\.jpg/);
+  assert.match(markup, /1 clusters in scope/);
+  assert.match(markup, /1 patterns in scope/);
+  assert.doesNotMatch(markup, /No evidence-connected clusters/);
+  assert.doesNotMatch(markup, /No measured patterns/);
+  assert.match(markup, />Open clusters</);
+  assert.match(markup, />Open patterns</);
 });
 
 test("FR-02 WORLD_SCOPE rejects every required frozen envelope and nullable page property when absent", () => {
@@ -965,8 +1037,7 @@ test("WORLD_SCOPE and CLUSTER person intents issue fresh World PERSON reads with
     read("../src/hooks/useWorldController.js"),
     read("../src/SentriFaceApp.jsx"),
   ]);
-  assert.match(scopeView, /Open scoped person/);
-  assert.match(scopeView, /onOpenPerson\(value\)/);
+  assert.match(scopeView, /allowed_actions\?\.includes\("OPEN"\)\) onOpenPerson\(item\.value\)/);
   assert.match(clusterView, /onOpenPerson\(person\)/);
   assert.match(controller, /buildWorldPersonQuery/);
   assert.match(controller, /origin: cluster\.active[\s\S]*level: "CLUSTER"[\s\S]*level: "WORLD_SCOPE"/);
@@ -1164,8 +1235,10 @@ test("World Event never derives totals or treats provenance as the participant p
   assert.doesNotMatch(view, /participants\.length[^\n]*(total|count)|evidence\.length[^\n]*(total|count)|media\.length[^\n]*(total|count)|participant_provenance\s*=.*participants|reduce\([^\n]*(participants|evidence|media)/);
   assert.match(view, /event\?\.participants \|\| \[\]/);
   assert.match(view, /event\?\.participant_provenance \|\| \[\]/);
-  assert.match(view, /participant entry supplies a canonical ID but no allowed actions/);
-  assert.match(view, /PERSON navigation is therefore not enabled/);
+  assert.match(view, /participant\.display_name \|\| shortId\(participant\.person_id\)/);
+  const participants = view.slice(view.indexOf("function Participants("), view.indexOf("function Provenance("));
+  assert.match(participants, /onSelect\(\{ type: "participant", value: participant \}\)/);
+  assert.doesNotMatch(participants, /onOpenPerson|onOpenProfile/);
 });
 
 test("World Evidence requests bind evidence focus, revision, as_of, effective scope, collection, and cursor", () => {
@@ -1388,10 +1461,15 @@ test("Saved locations validate backend value/count records and bounded pages", (
   assert.throws(() => requireWorldDiscoveryContract({ ...payload, available_facets: { locations: [{ value: "Delhi", count: -1 }] } }, { collection }));
 });
 
-test("Explore canvas reselection retains focused Person detail metadata", async () => {
-  const hook = await read("../src/hooks/useWorldExplore.js");
-  assert.match(hook, /members\.people\.map\(\(member\)/);
-  assert.match(hook, /member\.canonical_person_id === person\.canonical_person_id \? person : member/);
+test("Explore enriches an on-page Person and adds at most the current off-page Person", () => {
+  const members = Object.freeze([{ canonical_person_id: "a" }]);
+  const detailed = { ...members[0], intelligence_summary: { encounter_count: 3 } };
+  assert.deepEqual(focusedWorldMembers(members, detailed), [detailed]);
+  for (const id of ["b", "c"]) {
+    const offPage = { canonical_person_id: id };
+    assert.deepEqual(focusedWorldMembers(members, offPage), [...members, offPage]);
+  }
+  assert.deepEqual(focusedWorldMembers(members, null), members);
 });
 
 test("Explore v2 renders compact criteria and authoritative type-specific Inspectors", async (t) => {
@@ -1413,11 +1491,11 @@ test("Explore v2 renders compact criteria and authoritative type-specific Inspec
       assert.doesNotMatch(markup, /type="checkbox"/);
     }
   });
-  await t.test("Weaker links exposes distinguishable native pressed states", () => {
+  await t.test("Weaker links exposes native switch states", () => {
     for (const value of [true, false]) {
       const markup = render(ExploreWeakerControl, { value, onChange: noop });
-      assert.match(markup, new RegExp(`aria-pressed="${value}"`));
-      assert.match(markup, new RegExp(`>${value ? "ON" : "OFF"}<`));
+      assert.match(markup, /role="switch"/);
+      assert.equal(markup.includes('checked=""'), value);
       assert.match(markup, /aria-label="Weaker links in view"/);
     }
   });

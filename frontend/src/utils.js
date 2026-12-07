@@ -1,5 +1,5 @@
 export function mediaUrl(path) {
-  const session = document.querySelector('meta[name="sentriface-session-token"]')?.content || "";
+  const session = globalThis.document?.querySelector('meta[name="sentriface-session-token"]')?.content || "";
   return `/media?path=${encodeURIComponent(path)}&session=${encodeURIComponent(session)}`;
 }
 

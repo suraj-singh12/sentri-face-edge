@@ -457,6 +457,9 @@ class FaceEngine:
         with self.metrics.timer("db_get_person_ms"):
             return self.store.get_effective_person(person_id)
 
+    def people_collection_counts(self) -> dict[str, int]:
+        return self.store.people_collection_counts()
+
     def list_persons(self, archived: bool = False) -> list[PersonSummary]:
         with self.metrics.timer("db_list_persons_ms"):
             return self.store.list_persons(archived=archived)
@@ -688,9 +691,9 @@ class FaceEngine:
         with self.metrics.timer("db_world_graph_read_ms"):
             return self.graph_reads.world_graph(filters)
 
-    def get_world_graph_v2_read(self, request=None):
+    def get_world_graph_v2_read(self, request=None, *, cancelled=None):
         with self.metrics.timer("db_world_graph_v2_read_ms"):
-            return self.graph_reads.world_graph_v2(request)
+            return self.graph_reads.world_graph_v2(request, cancelled=cancelled)
 
     def get_person_operation(self, operation_id: str, operation_type: str) -> dict | None:
         return self.store.get_person_operation(operation_id, operation_type)

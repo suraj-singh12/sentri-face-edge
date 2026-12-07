@@ -40,7 +40,7 @@ export function ClusterDrilldownView({
   onRefresh,
   onCollection,
   onNextPage,
-  onOpenPerson,
+  onOpenPerson, onOpenRelationship,
 }) {
   const collectionState = cluster.collections[cluster.collection];
   const data = collectionState?.data;
@@ -122,7 +122,7 @@ export function ClusterDrilldownView({
             <ClusterExplanation summary={summary} effectiveFilters={data?.effective_filters || cluster.binding?.filters} />
           </Paper>
           <Paper withBorder radius="md" className="world-cluster-inspector">
-            <ClusterSelectionInspector item={selected} onOpenPerson={onOpenPerson} />
+            <ClusterSelectionInspector item={selected} onOpenPerson={onOpenPerson} onOpenRelationship={onOpenRelationship} />
           </Paper>
         </Stack>
       </Box>
@@ -227,7 +227,7 @@ function ClusterRelationships({ relationships, page, selected, onSelect }) {
           >
             <ThemeIcon size={32} variant="light" color="blue"><IconRoute size={16} /></ThemeIcon>
             <span className="world-row-main">
-              <Text component="span" size="xs" fw={800}>{shortId(relationship.source_person_id)} <Text span c="dimmed">{relationship.directionality === "UNDIRECTED" ? "↔" : "→"}</Text> {shortId(relationship.target_person_id)}</Text>
+              <Text component="span" size="xs" fw={800}>{relationship.source_display_name || shortId(relationship.source_person_id)} <Text span c="dimmed">{relationship.directionality === "UNDIRECTED" ? "↔" : "→"}</Text> {relationship.target_display_name || shortId(relationship.target_person_id)}</Text>
               <Text component="span" size="10px" c="dimmed">{relationship.relationship_types.map(humanize).join(", ")} · {humanize(relationship.directionality)}</Text>
               <Text component="span" size="10px">{Object.entries(relationship.evidence_type_counts).map(([type, count]) => `${humanize(type)} ${count}`).join(" · ")}</Text>
             </span>
@@ -260,7 +260,7 @@ function ClusterExplanation({ summary, effectiveFilters }) {
       <FactorRows title="Strongest qualifying factors" factors={explanation.strongest_factors} />
       {summary.evidence_basis.strongest_relationships.length ? (
         <Box><Text size="xs" fw={700} mb={3}>Strongest qualifying relationships</Text>{summary.evidence_basis.strongest_relationships.map((relationship) => (
-          <InspectorRow key={relationship.relationship_id} label={`${shortId(relationship.source_person_id)} ↔ ${shortId(relationship.target_person_id)}`} value={`${relationship.evidence_count} evidence`} />
+          <InspectorRow key={relationship.relationship_id} label={`${relationship.source_display_name || shortId(relationship.source_person_id)} ↔ ${relationship.target_display_name || shortId(relationship.target_person_id)}`} value={`${relationship.evidence_count} evidence`} />
         ))}</Box>
       ) : null}
       <InspectorRow label="Method" value={humanize(explanation.method)} />
@@ -270,7 +270,7 @@ function ClusterExplanation({ summary, effectiveFilters }) {
   );
 }
 
-function ClusterSelectionInspector({ item, onOpenPerson }) {
+function ClusterSelectionInspector({ item, onOpenPerson, onOpenRelationship }) {
   if (!item) return <Stack gap="xs" p="sm"><Text fw={800}>Selection details</Text><Text size="sm" c="dimmed">Select a member or relationship for its authoritative summary.</Text></Stack>;
   if (item.type === "person") {
     const person = item.value;
@@ -291,7 +291,7 @@ function ClusterSelectionInspector({ item, onOpenPerson }) {
   const explanation = relationship.explanation;
   return (
     <Stack gap="sm" p="sm">
-      <Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Relationship</Text><Text fw={800}>{shortId(relationship.source_person_id)} {relationship.directionality === "UNDIRECTED" ? "↔" : "→"} {shortId(relationship.target_person_id)}</Text></Box>
+      <Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Relationship</Text><Text fw={800}>{relationship.source_display_name || shortId(relationship.source_person_id)} {relationship.directionality === "UNDIRECTED" ? "↔" : "→"} {relationship.target_display_name || shortId(relationship.target_person_id)}</Text></Box>
       <Text size="sm">{explanation.summary}</Text>
       <Divider />
       <InspectorRow label="Types" value={relationship.relationship_types.map(humanize).join(", ")} />
@@ -303,7 +303,7 @@ function ClusterSelectionInspector({ item, onOpenPerson }) {
       <InspectorRow label="Last occurrence" value={formatEventDate(relationship.last_occurrence_at)} />
       <FactorRows title="Factual factors" factors={explanation.factual_factors} />
       <Box className="world-limitations"><Text size="xs" fw={700}>Limitations</Text>{explanation.limitations.map((limitation) => <Text key={limitation} size="xs" c="dimmed">{limitation}</Text>)}</Box>
-      <Text size="10px" c="dimmed">Evidence navigation remains reserved for a later P10-F phase.</Text>
+      <Button size="xs" onClick={() => onOpenRelationship(relationship)}>Inspect supporting evidence</Button>
     </Stack>
   );
 }

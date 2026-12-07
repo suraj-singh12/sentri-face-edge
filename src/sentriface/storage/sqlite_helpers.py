@@ -375,7 +375,10 @@ def _source_sample_authority(conn: sqlite3.Connection) -> dict[str, dict]:
         known.add(eid)
         if reference["active"]:
             sources.setdefault(eid, []).append((reference["canonical_person_id"], reference["recognition_state"]))
-    for observation in conn.execute("SELECT observation_id FROM observations WHERE status = 'FINALIZED'").fetchall():
+    for observation in conn.execute("""
+        SELECT DISTINCT a.observation_id FROM observation_face_assignments a
+        JOIN observations o USING (observation_id) WHERE o.status = 'FINALIZED'
+    """):
         oid = observation[0]
         participants = set(_effective_observation_person_ids(conn, oid))
         for assignment in _effective_face_assignments(conn, oid):
@@ -2330,6 +2333,27 @@ def _list_person_sightings(
     return sightings
 
 
+def _presence_frequency(count: int, dated_count: int, first_seen_at: str | None, last_seen_at: str | None) -> tuple[float, str]:
+    if not count:
+        return 0.0, "Never Seen"
+    try:
+        first = datetime.fromisoformat(first_seen_at.replace("Z", "+00:00"))
+        last = datetime.fromisoformat(last_seen_at.replace("Z", "+00:00"))
+        active_days = max(1.0, (last - first).total_seconds() / 86_400 + 1)
+    except (AttributeError, TypeError, ValueError):
+        active_days = 30.0
+    frequency = round((dated_count or count) / max(1.0, active_days / 30.0), 3)
+    if frequency >= 8:
+        frequency_label = "Very Frequent"
+    elif frequency >= 3:
+        frequency_label = "Frequent"
+    elif frequency >= 1:
+        frequency_label = "Occasional"
+    else:
+        frequency_label = "Rare"
+    return frequency, frequency_label
+
+
 def _presence_analytics(sightings: list[Sighting]) -> PresenceAnalytics:
     if not sightings:
         return PresenceAnalytics(
@@ -2347,21 +2371,7 @@ def _presence_analytics(sightings: list[Sighting]) -> PresenceAnalytics:
     dated = [item for item in ordered if item.date_recorded]
     first_seen_at = dated[0].observed_at if dated else None
     last_seen_at = dated[-1].observed_at if dated else None
-    try:
-        first = datetime.fromisoformat(first_seen_at.replace("Z", "+00:00"))
-        last = datetime.fromisoformat(last_seen_at.replace("Z", "+00:00"))
-        active_days = max(1.0, (last - first).total_seconds() / 86_400 + 1)
-    except (AttributeError, TypeError, ValueError):
-        active_days = 30.0
-    frequency = round(len(dated or ordered) / max(1.0, active_days / 30.0), 3)
-    if frequency >= 8:
-        frequency_label = "Very Frequent"
-    elif frequency >= 3:
-        frequency_label = "Frequent"
-    elif frequency >= 1:
-        frequency_label = "Occasional"
-    else:
-        frequency_label = "Rare"
+    frequency, frequency_label = _presence_frequency(len(ordered), len(dated), first_seen_at, last_seen_at)
     periods: dict[str, int] = {}
     locations: dict[str, dict[str, object]] = {}
     for sighting in ordered:

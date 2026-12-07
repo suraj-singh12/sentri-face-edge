@@ -2,6 +2,8 @@
 
 ## Issue #3 — preserve one World calculation and independent measurements
 
+An abortable browser World GET opts in to cancellation on transport disconnect. A SQLite progress callback checks only the initiating loopback connection and interrupts only its read transaction. Ordinary API clients can still half-close the request and receive the complete response. A graph read queued on the encrypted database lock checks for cancellation after acquiring it.
+
 Current and Explore use the same bounded World v2 projection. An opt-in request view
 validates Explore's explicit checkbox intent and strength-2 fallback while leaving
 Current's strength-1/all-evidence defaults intact. The existing component engine
@@ -1039,6 +1041,10 @@ The client loads graph revision G1, closes the graph, then finalizes an observat
 ---
 
 ## 11. World architecture
+
+World v2 aggregates active evidence by raw endpoint pair and type inside its read snapshot, then resolves canonical endpoints before ranking and clustering. The co-observation branch uses finalized effective observations. The note and assertion branch uses the source creation time. A page of note evidence resolves Sighting Note Event links in one bounded query through the active mention, active recognition-detail note and finalized effective observation. The Event ID grants no media entitlement. Person Notes carry a null Event link. Event Notes and Reference Only sources create no World links.
+
+The frontend binds graph, proof and cursors to a revision and as-of time. Concurrent identical bounded World reads share in-flight work within their controller. Each caller retains its own cancellation signal, and completion releases the entry.
 
 ### What problem existed?
 

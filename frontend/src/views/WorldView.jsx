@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { SavedLocationFilter } from "../components/SavedLocationInput.jsx";
+import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
+import { useEffect, useMemo, useState } from "react";
 import {
-  ActionIcon,
   Alert,
+  Avatar,
   Badge,
   Box,
   Button,
@@ -11,7 +13,6 @@ import {
   MultiSelect,
   NumberInput,
   Paper,
-  Popover,
   ScrollArea,
   SegmentedControl,
   Select,
@@ -21,28 +22,24 @@ import {
   Text,
   TextInput,
   ThemeIcon,
-  Title,
-  Tooltip,
 } from "@mantine/core";
 import {
   IconAdjustments,
   IconArrowLeft,
-  IconArrowRight,
-  IconBinaryTree,
-  IconCalendarStats,
   IconInfoCircle,
   IconRefresh,
   IconRoute,
-  IconUsers,
-  IconWorld,
 } from "@tabler/icons-react";
 
-import { formatEventDate } from "../utils.js";
+import { formatEventDate, mediaUrl } from "../utils.js";
 import { EMPTY_WORLD_FILTERS, worldPageFor, worldRetainedHierarchyIsCurrent } from "../utils/world.js";
 import { ClusterDrilldownView } from "./ClusterDrilldownView.jsx";
 import { WorldPersonDrilldownView } from "./WorldPersonDrilldownView.jsx";
 import { WorldEventDrilldownView } from "./WorldEventDrilldownView.jsx";
 import { WorldEvidenceDrilldownView } from "./WorldEvidenceDrilldownView.jsx";
+
+import { WorldProofDrawer } from "./WorldProofDrawer.jsx";
+import { WorldRelationshipProof } from "./WorldRelationshipProof.jsx";
 
 const COLLECTION_TABS = [
   { label: "Overview", value: "PEOPLE" },
@@ -51,13 +48,18 @@ const COLLECTION_TABS = [
   { label: "Patterns", value: "PATTERNS" },
 ];
 
+const scopeMatches = (first, second) => Object.keys(EMPTY_WORLD_FILTERS).every(key =>
+  JSON.stringify(first?.[key] ?? EMPTY_WORLD_FILTERS[key]) === JSON.stringify(second?.[key] ?? EMPTY_WORLD_FILTERS[key]));
+
 export function WorldView({
+  active = true, proofOnly = false, apiGet, onCloseProof, onSetProofEntry, onValidateRevision, onPrepareReturn, onOpenSavedEvent, onShowInExplore,
   onOpenProfile,
   state,
   onRefresh,
   onApplyScope,
   onCollection,
   onNextPage,
+  onPreviousPage,
   onFirstPage,
   onOpenCluster,
   onCloseCluster,
@@ -92,61 +94,83 @@ export function WorldView({
     setRanking(state.ranking);
   }, [state.filters, state.ranking]);
 
-  useEffect(() => setSelected(null), [data?.graph_revision, state.collection, state.pageNumber]);
+  useEffect(() => setSelected(null), [data?.graph_revision, data?.as_of, state.collection, state.pageNumber]);
 
+  const binding = useMemo(() => data ? {
+    revision: data.graph_revision, asOf: data.as_of, filters: state.filters,
+  } : null, [data?.graph_revision, data?.as_of, state.filters]);
+  const extra = state.proofEntry;
+  const verifyReturn = isCurrent => onPrepareReturn?.(binding.revision, isCurrent);
+  const openSavedEvent = onOpenSavedEvent && (id => onOpenSavedEvent(id, verifyReturn));
+  const setExtra = onSetProofEntry;
+  const local = extra && binding && extra.binding.revision === binding.revision
+    && extra.binding.asOf === binding.asOf ? extra : null;
+  const levels = [];
+  const add = (key, label, back, content, footer) => levels.push({
+    key, label, back, content, footer,
+    returnTo: async () => {
+      if (!onValidateRevision || await onValidateRevision(binding.revision)) {
+        if (state.evidence?.active && key !== "evidence") await onCloseEvidence();
+        if (state.event?.active && !["event", "evidence"].includes(key)) await onCloseEvent();
+        if (!["relationship", "evidence"].includes(key)) setExtra(null);
+        if (key === "cluster" && state.person?.active) await onClosePerson();
+      }
+    },
+  });
+  const close = () => { setExtra(null); onCloseProof?.(); };
+  const closeExtra = async () => {
+    if (!onValidateRevision || await onValidateRevision(binding.revision)) {
+      setExtra(null);
+      if (state.evidence?.active) await onCloseEvidence();
+    }
+  };
+  const openExtra = (type, value) => setExtra({ type, value, binding });
+  const inspectScopeRow = (item) => {
+    close();
+    setSelected(item);
+    if (item.type === "person") {
+      if (item.value.allowed_actions?.includes("OPEN")) onOpenPerson(item.value);
+      else openExtra("person", item.value);
+    } else {
+      openExtra(item.type, item.value);
+    }
+  };
+  if (retainedHierarchyCurrent && state.cluster?.active && state.cluster.collections) {
+    add("cluster", "Cluster", onCloseCluster, <><ClusterDrilldownView cluster={state.cluster} onBack={onCloseCluster}
+      onRefresh={onRefreshCluster} onCollection={onClusterCollection} onNextPage={onNextClusterPage} onOpenPerson={onOpenPerson} onOpenRelationship={value => openExtra("relationship", value)} /></>,
+      state.cluster.summary && onShowInExplore && <Button size="compact-xs" variant="default" onClick={() => onShowInExplore("cluster", state.cluster.summary)}>Show in Explore</Button>);
+  }
+  if (retainedHierarchyCurrent && state.person?.active && state.person.collections) {
+    add("person", "Person", onClosePerson, <><WorldPersonDrilldownView person={state.person}
+      onBack={onClosePerson} onRefresh={onRefreshPerson} onCollection={onPersonCollection}
+      onNextPage={onNextPersonPage} onOpenEvent={onOpenEvent} onOpenRelationship={value => openExtra("relationship", value)} /></>,
+      state.person.root?.allowed_actions?.includes("OPEN") && <>
+        {onShowInExplore && <Button size="compact-xs" variant="default" onClick={() => onShowInExplore("person", state.person.root)}>Show in Explore</Button>}
+        {onOpenProfile && <Button size="compact-xs" variant="default" onClick={() => onOpenProfile(state.person.root.canonical_person_id, verifyReturn)}>Open profile</Button>}
+      </>);
+  }
+  if (binding && local?.type === "person") add("person", "Person", closeExtra, <WorldInspector item={local} />);
+  if (binding && local?.type === "relationship") {
+    add("relationship", "Relationship", closeExtra, <><WorldInspector item={local} people={data.people} minimum={state.filters?.min_relationship_strength} /><WorldRelationshipProof key={local.value.relationship_id} relationship={local.value} binding={binding}
+      apiGet={apiGet} onStale={onRefresh} onOpenEvidence={item => onOpenEvidence(item, {
+        binding, origin: { level: "RELATIONSHIP", relationshipId: local.value.relationship_id },
+      })} /></>, onShowInExplore && <Button size="compact-xs" variant="default" onClick={() => onShowInExplore("relationship", local.value)}>Show in Explore</Button>);
+  }
+  if (binding && local?.type === "pattern") {
+    add("pattern", "Pattern", closeExtra, <WorldInspector item={local} />);
+  }
+  if (retainedHierarchyCurrent && state.event?.active && state.event.collections) {
+    add("event", "Event", onCloseEvent, <WorldEventDrilldownView event={state.event}
+      onBack={onCloseEvent} onRefresh={onRefreshEvent} onCollection={onEventCollection} onNextPage={onNextEventPage}
+      onOpenEvidence={onOpenEvidence} onValidateMediaOrigin={onValidateMediaOrigin} onOpenSavedEvent={openSavedEvent} />);
+  }
   if (retainedHierarchyCurrent && state.evidence?.active) {
-    return (
-      <WorldEvidenceDrilldownView
-        evidence={state.evidence}
-        onBack={onCloseEvidence}
-        onRefresh={onRefreshEvidence}
-        onCollection={onEvidenceCollection}
-        onNextPage={onNextEvidencePage}
-        onValidateMediaOrigin={onValidateMediaOrigin}
-      />
-    );
+    add("evidence", "Evidence", onCloseEvidence, <WorldEvidenceDrilldownView evidence={state.evidence}
+      onBack={onCloseEvidence} onRefresh={onRefreshEvidence} onCollection={onEvidenceCollection}
+      onNextPage={onNextEvidencePage} onValidateMediaOrigin={onValidateMediaOrigin} onOpenSavedEvent={openSavedEvent} />);
   }
-
-  if (retainedHierarchyCurrent && state.event?.active) {
-    return (
-      <WorldEventDrilldownView
-        event={state.event}
-        onBack={onCloseEvent}
-        onRefresh={onRefreshEvent}
-        onCollection={onEventCollection}
-        onNextPage={onNextEventPage}
-        onOpenEvidence={onOpenEvidence}
-        onValidateMediaOrigin={onValidateMediaOrigin}
-      />
-    );
-  }
-
-  if (retainedHierarchyCurrent && state.person?.active) {
-    return (
-      <WorldPersonDrilldownView
-        person={state.person}
-        onOpenProfile={onOpenProfile}
-        onBack={onClosePerson}
-        onRefresh={onRefreshPerson}
-        onCollection={onPersonCollection}
-        onNextPage={onNextPersonPage}
-        onOpenEvent={onOpenEvent}
-      />
-    );
-  }
-
-  if (retainedHierarchyCurrent && state.cluster?.active) {
-    return (
-      <ClusterDrilldownView
-        cluster={state.cluster}
-        onBack={onCloseCluster}
-        onRefresh={onRefreshCluster}
-        onCollection={onClusterCollection}
-        onNextPage={onNextClusterPage}
-        onOpenPerson={onOpenPerson}
-      />
-    );
-  }
+  const drawer = <WorldProofDrawer origin={proofOnly ? "Explore" : "World scope"} levels={levels} active={active} onClose={close} />;
+  if (proofOnly) return drawer;
 
   if (!data && state.loading) {
     return (
@@ -170,8 +194,7 @@ export function WorldView({
 
   const page = worldPageFor(data, state.collection);
   return (
-    <Stack gap="sm" className="world-shell" data-contract="sentriface.world-graph-v2">
-      <WorldHeader data={data} state={state} page={page} onRefresh={onRefresh} />
+    <div className="world-connections"><Stack gap="sm" className="world-shell" data-contract="sentriface.world-graph-v2">
 
       {state.error ? (
         <Alert color="yellow" title="The last World request failed">
@@ -179,16 +202,19 @@ export function WorldView({
         </Alert>
       ) : null}
 
-      {state.cluster?.notice ? <Alert color="yellow" title="Cluster view refreshed">{state.cluster.notice}</Alert> : null}
+      {state.cluster?.notice ? <Alert role="status" tabIndex={-1} data-world-return-notice color="yellow" title="World refreshed">{state.cluster.notice}</Alert> : null}
       {state.person?.notice ? <Alert color="yellow" title="Person view refreshed">{state.person.notice}</Alert> : null}
       {state.event?.notice ? <Alert color="yellow" title="Event view refreshed">{state.event.notice}</Alert> : null}
       {state.evidence?.notice ? <Alert color="yellow" title="Evidence view refreshed">{state.evidence.notice}</Alert> : null}
 
-      <WorldScopeControls
+      <WorldScopeControls apiGet={apiGet}
         data={data}
         draft={draft}
         ranking={ranking}
         disabled={state.loading}
+        canApply={ranking !== state.ranking || !scopeMatches(draft, state.filters)}
+        canReset={ranking !== "SALIENCE" || state.ranking !== "SALIENCE" || !scopeMatches(draft, EMPTY_WORLD_FILTERS) || !scopeMatches(state.filters, EMPTY_WORLD_FILTERS)}
+        onRefresh={onRefresh}
         onDraft={setDraft}
         onRanking={setRanking}
         onApply={() => onApplyScope(draft, ranking)}
@@ -199,6 +225,10 @@ export function WorldView({
           onApplyScope(filters, "SALIENCE");
         }}
       />
+      <Group gap={8} className="world-applied-scope">
+        <Text size="xs" c="dimmed">Applied scope</Text>
+        <Text size="xs" className="world-scope-label" title={`Snapshot ${formatDateTime(data.as_of)}`}>{effectiveScopeLabel(data.effective_filters)}</Text>
+      </Group>
 
       <WorldTotals data={data} />
 
@@ -206,7 +236,7 @@ export function WorldView({
         <SegmentedControl
           size="xs"
           value={state.collection}
-          data={COLLECTION_TABS}
+          data={COLLECTION_TABS.map(tab => ({ ...tab, label: <>{tab.label} <span aria-hidden="true" className="world-tab-count">{data.pagination[tab.value]?.total_count}</span></> }))}
           onChange={onCollection}
           disabled={state.loading}
           aria-label="World collection"
@@ -222,70 +252,33 @@ export function WorldView({
           {page && state.pageNumber > 1 && !page.returned_count ? (
             <WorldPageEmpty total={page.total_count} collection={state.collection} onFirstPage={onFirstPage} disabled={state.loading} />
           ) : (
-            <WorldCollection data={data} collection={state.collection} onInspect={setSelected} onOpenCluster={onOpenCluster} selected={selected} />
+            <WorldCollection data={data} collection={state.collection} onInspect={inspectScopeRow} onCollection={onCollection} onOpenCluster={cluster => {
+              close();
+              setSelected({ type: "cluster", value: cluster });
+              onOpenCluster(cluster);
+            }} selected={selected} />
           )}
-          {page?.has_more ? (
-            <Group justify="center" mt="sm">
-              <Button
-                variant="default"
-                size="xs"
-                rightSection={<IconArrowRight size={14} />}
-                onClick={onNextPage}
-                disabled={state.loading || !page.next_cursor}
-              >
-                Next authoritative page
-              </Button>
-            </Group>
-          ) : null}
+          <Box mt="sm">
+            <WorldPagerControls size="xs" justify="center" hideWhenEmpty hasPrevious={state.pageNumber > 1} hasNext={Boolean(page?.next_cursor)}
+              loading={state.loading} onPage={(previous) => previous ? onPreviousPage() : onNextPage()}
+              previousLabel="Previous authoritative page" nextLabel="Next authoritative page" />
+          </Box>
         </Box>
-        <Paper withBorder radius="md" className="world-inspector">
-          <WorldInspector item={selected} onOpenPerson={onOpenPerson} />
-        </Paper>
       </Box>
-    </Stack>
+    </Stack>{drawer}</div>
   );
 }
 
-function WorldHeader({ data, state, page, onRefresh }) {
-  const scope = effectiveScopeLabel(data.effective_filters);
-  return (
-    <Group justify="space-between" align="flex-start" wrap="nowrap" className="world-header">
-      <Group gap="sm" wrap="nowrap" miw={0}>
-        <ThemeIcon size={38} radius="md" variant="light" color="teal"><IconWorld size={21} /></ThemeIcon>
-        <Box miw={0}>
-          <Group gap="xs" wrap="nowrap">
-            <Title order={2} size="h3">World</Title>
-            <Badge size="xs" variant="outline" color="gray">WORLD SCOPE</Badge>
-          </Group>
-          <Text size="xs" c="dimmed" lineClamp={1}>{scope}</Text>
-        </Box>
-      </Group>
-      <Group gap="xs" wrap="nowrap">
-        <Box ta="right" visibleFrom="sm">
-          <Text size="xs" fw={700}>{formatDateTime(data.as_of)}</Text>
-          <Text size="10px" c="dimmed">
-            {page?.truncated ? `Bounded result · ${page.truncation_reason || "more available"}` : "Complete current page state"}
-          </Text>
-        </Box>
-        {state.loading ? <Loader size={17} /> : null}
-        <Tooltip label="Refresh World">
-          <ActionIcon variant="default" size={36} onClick={onRefresh} disabled={state.loading} aria-label="Refresh World">
-            <IconRefresh size={17} />
-          </ActionIcon>
-        </Tooltip>
-      </Group>
-    </Group>
-  );
-}
-
-function WorldScopeControls({ data, draft, ranking, disabled, onDraft, onRanking, onApply, onReset }) {
+function WorldScopeControls({ apiGet, data, draft, ranking, disabled, canApply, canReset, onDraft, onRanking, onApply, onReset, onRefresh }) {
+  const [advanced, setAdvanced] = useState(false);
   const set = (field, value) => onDraft((current) => ({ ...current, [field]: value }));
   const facets = data.available_facets || {};
   const locationPage = data.pagination?.LOCATION_FACETS;
   const recent = draft.recent_activity || null;
   return (
-    <Paper withBorder radius="md" p="xs" className="world-scope-controls">
-      <Group gap="xs" align="flex-end" wrap="wrap">
+    <Box className="world-scope-filters">
+    <Paper withBorder radius="md" p="sm" className="world-scope-controls">
+      <Box className="world-scope-fields">
         <Select
           label="Time"
           size="xs"
@@ -307,18 +300,9 @@ function WorldScopeControls({ data, draft, ranking, disabled, onDraft, onRanking
         />
         <TextInput label="From" type="date" size="xs" value={draft.date_from || ""} disabled={Boolean(recent)} onChange={(event) => set("date_from", event.currentTarget.value)} className="world-filter-date" />
         <TextInput label="To" type="date" size="xs" value={draft.date_to || ""} disabled={Boolean(recent)} onChange={(event) => set("date_to", event.currentTarget.value)} className="world-filter-date" />
-        <MultiSelect
+        <SavedLocationFilter apiGet={apiGet}
           label={locationPage?.truncated ? `Location (${locationPage.returned_count} of ${locationPage.total_count})` : "Location"}
-          size="xs"
-          searchable
-          clearable
-          value={draft.locations || []}
-          data={facetOptions(facets.locations)}
-          onChange={(value) => set("locations", value)}
-          placeholder="All locations"
-          maxDropdownHeight={240}
-          className="world-filter-location"
-        />
+          value={draft.locations || []} onChange={value => set("locations", value)} facets={facets.locations || []} />
         <Select
           label="Missing location"
           size="xs"
@@ -344,24 +328,25 @@ function WorldScopeControls({ data, draft, ranking, disabled, onDraft, onRanking
           onChange={(value) => onRanking(value || "SALIENCE")}
           className="world-filter-ranking"
         />
-        <WorldAdvancedFilters draft={draft} facets={facets} set={set} />
-        <Button size="xs" onClick={onApply} disabled={disabled}>Apply scope</Button>
-        <Button size="xs" variant="subtle" color="gray" onClick={onReset} disabled={disabled}>Reset</Button>
+      </Box>
+      <Group gap={8} mt={8} justify="flex-end">
+        <Button size="compact-xs" variant="default" leftSection={<IconAdjustments size={13} />} aria-expanded={advanced} aria-controls="world-advanced-filters" onClick={() => setAdvanced(value => !value)}>
+          More filters{advancedFilterCount(draft) ? ` · ${advancedFilterCount(draft)}` : ""}
+        </Button>
+        <Button size="compact-xs" onClick={onApply} disabled={disabled || !canApply}>Apply scope</Button>
+        <Button size="compact-xs" variant="default" onClick={onReset} disabled={disabled || !canReset}>Reset</Button>
+        <Button size="compact-xs" variant="subtle" aria-label="Refresh World" leftSection={<IconRefresh size={13} />} onClick={onRefresh} disabled={disabled}>Refresh</Button>
       </Group>
     </Paper>
+    <div id="world-advanced-filters" hidden={!advanced}><WorldAdvancedFilters draft={draft} facets={facets} set={set} /></div>
+    </Box>
   );
 }
 
 function WorldAdvancedFilters({ draft, facets, set }) {
   return (
-    <Popover width={620} position="bottom-end" shadow="md" withinPortal>
-      <Popover.Target>
-        <Button size="xs" variant="default" leftSection={<IconAdjustments size={15} />}>
-          More filters{advancedFilterCount(draft) ? ` · ${advancedFilterCount(draft)}` : ""}
-        </Button>
-      </Popover.Target>
-      <Popover.Dropdown>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+    <Paper withBorder radius="md" p="sm" mt={8}>
+        <Box className="world-advanced-fields">
           <FacetSelect label="Lifecycle" value={draft.lifecycle} data={facets.lifecycle} onChange={(value) => set("lifecycle", value)} />
           <FacetSelect label="Identity state" value={draft.identity_state} data={facets.identity_state} onChange={(value) => set("identity_state", value)} />
           <FacetSelect label="Biometric state" value={draft.biometric_state} data={facets.biometric_state} onChange={(value) => set("biometric_state", value)} />
@@ -373,10 +358,9 @@ function WorldAdvancedFilters({ draft, facets, set }) {
           <FacetSelect label="Pattern type" value={draft.pattern_type} data={facets.pattern_type} onChange={(value) => set("pattern_type", value)} />
           <TagsInput label="Relationship type" size="xs" value={draft.relationship_type || []} onChange={(value) => set("relationship_type", value)} placeholder="Backend relationship type" />
           <NumberInput label="Minimum evidence strength" size="xs" min={1} allowDecimal={false} value={draft.min_relationship_strength ?? ""} onChange={(value) => set("min_relationship_strength", value === "" ? null : value)} />
-        </SimpleGrid>
-        <Text size="10px" c="dimmed" mt="xs">Selections express request intent. SentriFace applies and returns the effective scope.</Text>
-      </Popover.Dropdown>
-    </Popover>
+        </Box>
+        <Text size="xs" c="dimmed" mt="xs">Selections take effect when you apply the scope.</Text>
+    </Paper>
   );
 }
 
@@ -390,39 +374,31 @@ function WorldTotals({ data }) {
   const locations = Array.isArray(facets.locations) ? facets.locations : [];
   const missing = locations.find((item) => item.value === "MISSING")?.count;
   const items = [
-    { label: "Effective people", value: totals.people, icon: IconUsers },
-    { label: "Finalized events", value: totals.finalized_events, icon: IconCalendarStats },
-    { label: "Relationships", value: totals.relationships, icon: IconRoute },
-    { label: "Evidence clusters", value: totals.clusters, icon: IconBinaryTree },
-    { label: "Location facets", value: data.pagination.LOCATION_FACETS.total_count, note: missing ? `${missing} events missing location` : "No missing-location count", icon: IconWorld },
+    { label: "Effective people", value: totals.people },
+    { label: "Finalized events", value: totals.finalized_events },
+    { label: "Relationships", value: totals.relationships },
+    { label: "Evidence clusters", value: totals.clusters },
+    { label: "Location facets", value: data.pagination.LOCATION_FACETS.total_count },
+    { label: "Missing location", value: missing ?? (data.pagination.LOCATION_FACETS.truncated ? "—" : 0) },
   ];
   return (
-    <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="xs" className="world-summary-grid">
-      {items.map((item) => {
-        const SummaryIcon = item.icon;
-        return (
-        <Paper key={item.label} withBorder radius="md" p="xs" className="world-summary-item">
-          <Group gap="xs" wrap="nowrap">
-            <ThemeIcon size={28} variant="light" color="teal"><SummaryIcon size={15} /></ThemeIcon>
-            <Box miw={0}>
-              <Text size="lg" fw={800} lh={1}>{item.value}</Text>
-              <Text size="10px" c="dimmed" truncate>{item.note || item.label}</Text>
-            </Box>
-          </Group>
-        </Paper>
-      )})}
-    </SimpleGrid>
+    <Box className="world-summary-grid">
+      {items.map((item) => <Box key={item.label} p="sm" className="world-summary-item">
+        <Text size="lg" fw={650} lh={1}>{item.value}</Text>
+        <Text size="xs" c="dimmed" mt={3}>{item.label}</Text>
+      </Box>)}
+    </Box>
   );
 }
 
-function WorldCollection({ data, collection, onInspect, onOpenCluster, selected }) {
-  if (collection === "PEOPLE") return <WorldOverview data={data} onInspect={onInspect} onOpenCluster={onOpenCluster} selected={selected} />;
+function WorldCollection({ data, collection, onInspect, onOpenCluster, onCollection, selected }) {
+  if (collection === "PEOPLE") return <WorldOverview data={data} onInspect={onInspect} onOpenCluster={onOpenCluster} onCollection={onCollection} selected={selected} />;
   if (collection === "CLUSTERS") return <ClusterGrid clusters={data.clusters} onOpenCluster={onOpenCluster} selected={selected} />;
   if (collection === "RELATIONSHIPS") return <RelationshipList relationships={data.relationships} onInspect={onInspect} selected={selected} />;
   return <PatternList patterns={data.patterns} onInspect={onInspect} selected={selected} />;
 }
 
-function WorldOverview({ data, onInspect, onOpenCluster, selected }) {
+function WorldOverview({ data, onInspect, onOpenCluster, onCollection, selected }) {
   return (
     <Box className="world-overview-grid">
       <WorldSection title="Ranked people" subtitle="People in this scope, ranked by evidence" count={data.pagination.PEOPLE?.total_count}>
@@ -430,10 +406,10 @@ function WorldOverview({ data, onInspect, onOpenCluster, selected }) {
       </WorldSection>
       <Stack gap="sm" className="world-overview-secondary">
         <WorldSection title="Evidence-connected clusters" subtitle="Revision-bound summaries, not affiliations" count={data.pagination.CLUSTERS?.total_count}>
-          <ClusterGrid clusters={data.clusters} onOpenCluster={onOpenCluster} selected={selected} compact />
+          <ClusterGrid clusters={data.clusters} page={data.pagination.CLUSTERS} onOpenCluster={onOpenCluster} onOpenCollection={onCollection} selected={selected} compact />
         </WorldSection>
         <WorldSection title="Measured patterns" subtitle="Deterministic facts returned for this scope" count={data.pagination.PATTERNS?.total_count}>
-          <PatternList patterns={data.patterns} onInspect={onInspect} selected={selected} compact />
+          <PatternList patterns={data.patterns} page={data.pagination.PATTERNS} onInspect={onInspect} onOpenCollection={onCollection} selected={selected} compact />
         </WorldSection>
       </Stack>
     </Box>
@@ -453,11 +429,34 @@ function WorldSection({ title, subtitle, count, children }) {
   );
 }
 
+function WorldPersonAvatar({ person, size = 32 }) {
+  const portrait = person.display?.portrait;
+  return <Avatar
+    src={portrait?.availability === "AVAILABLE" && portrait.media_reference ? mediaUrl(portrait.media_reference) : null}
+    name={person.display_name}
+    color="initials"
+    size={size}
+    radius="xl"
+    data-portrait-state={portrait?.availability || "NO_PORTRAIT"}
+  />;
+}
+
+function ancillaryEmpty({ page, emptyTitle, emptyDetail, collectionLabel, collection, onOpenCollection }) {
+  if (page?.truncation_reason === "collection_not_requested" && page.total_count > 0) {
+    return <WorldEmpty
+      title={`${page.total_count} ${collectionLabel} in scope`}
+      detail="Not loaded on this People page. Open the collection to inspect them without changing graph scope."
+      action={<Button size="xs" variant="default" onClick={() => onOpenCollection?.(collection)}>Open {collectionLabel}</Button>}
+    />;
+  }
+  return <WorldEmpty title={emptyTitle} detail={emptyDetail} />;
+}
+
 function PeopleList({ people, onInspect, selected }) {
   if (!people.length) return <WorldEmpty title="No people in this scope" detail="No one in this scope has qualifying evidence yet." />;
   return <Stack gap={0}>{people.map((person) => (
     <button key={person.canonical_person_id} type="button" className="world-row world-person-row" data-selected={selected?.type === "person" && selected.value.canonical_person_id === person.canonical_person_id} onClick={() => onInspect({ type: "person", value: person })}>
-      <ThemeIcon size={32} radius="xl" color={person.lifecycle_state === "ACTIVE" ? "teal" : "gray"} variant="light"><IconUsers size={16} /></ThemeIcon>
+      <WorldPersonAvatar person={person} size={32} />
       <span className="world-row-main">
         <Text component="span" size="sm" fw={800}>{person.display_name}</Text>
         <Text component="span" size="10px" c="dimmed">{[person.display?.rank, person.display?.country, humanize(person.biometric_state)].filter(Boolean).join(" · ") || "No profile facets"}</Text>
@@ -476,13 +475,20 @@ function PeopleList({ people, onInspect, selected }) {
   ))}</Stack>;
 }
 
-function ClusterGrid({ clusters, onOpenCluster, selected, compact = false }) {
-  if (!clusters.length) return <WorldEmpty title="No evidence-connected clusters" detail="No group of people is connected by enough evidence in this scope." />;
+function ClusterGrid({ clusters, page = null, onOpenCluster, onOpenCollection = null, selected, compact = false }) {
+  if (!clusters.length) return ancillaryEmpty({
+    page, collection: "CLUSTERS", collectionLabel: "clusters", onOpenCollection,
+    emptyTitle: "No evidence-connected clusters",
+    emptyDetail: "No group of people is connected by enough evidence in this scope.",
+  });
   return <SimpleGrid cols={compact ? 1 : { base: 1, md: 2 }} spacing={0}>{clusters.map((cluster) => (
-    <button key={cluster.cluster_id} type="button" className="world-row world-cluster-row" onClick={() => onOpenCluster(cluster)}>
+    <button key={cluster.cluster_id} type="button" className="world-row world-cluster-row" data-selected={selected?.type === "cluster" && selected.value.cluster_id === cluster.cluster_id} onClick={() => onOpenCluster(cluster)}>
       <span className="world-row-main">
         <Group gap="xs" wrap="nowrap"><Text component="span" size="sm" fw={800}>Cluster {cluster.ranking?.rank_position || "—"}</Text><Badge size="xs" variant="outline">{cluster.member_count} members</Badge></Group>
-        <Text component="span" size="10px" c="dimmed">{cluster.member_preview.map((person) => person.display_name).join(", ") || "Member preview unavailable"}</Text>
+        {cluster.member_preview.length > 0 && <Group gap={6} wrap="wrap">
+          <Avatar.Group spacing={8}>{cluster.member_preview.slice(0, 6).map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={22} />)}</Avatar.Group>
+          <Text component="span" size="10px" c="dimmed">{cluster.member_count > Math.min(6, cluster.member_preview.length) && `+${cluster.member_count - Math.min(6, cluster.member_preview.length)} more`}</Text>
+        </Group>}
         <Text component="span" size="10px">{cluster.evidence_basis?.evidence_count ?? "—"} evidence · {cluster.evidence_basis?.relationship_count ?? "—"} relationships · {cluster.activity_summary?.member_event_contributions ?? "—"} event contributions</Text>
       </span>
       {cluster.member_preview_state?.truncated ? <Badge size="xs" color="yellow" variant="light">Preview limited</Badge> : null}
@@ -496,7 +502,7 @@ function RelationshipList({ relationships, onInspect, selected }) {
     <button key={relationship.relationship_id} type="button" className="world-row world-relationship-row" data-selected={selected?.type === "relationship" && selected.value.relationship_id === relationship.relationship_id} onClick={() => onInspect({ type: "relationship", value: relationship })}>
       <ThemeIcon size={30} variant="light" color="blue"><IconRoute size={15} /></ThemeIcon>
       <span className="world-row-main">
-        <Text component="span" size="xs" fw={800}>{shortId(relationship.source_person_id)} <Text span c="dimmed">{relationship.directionality === "UNDIRECTED" ? "↔" : "→"}</Text> {shortId(relationship.target_person_id)}</Text>
+        <Text component="span" size="xs" fw={800}>{relationship.source_display_name || shortId(relationship.source_person_id)} <Text span c="dimmed">{relationship.directionality === "UNDIRECTED" ? "↔" : "→"}</Text> {relationship.target_display_name || shortId(relationship.target_person_id)}</Text>
         <Text component="span" size="10px" c="dimmed">{relationship.relationship_types.map(humanize).join(", ") || "Typed relationship"} · {humanize(relationship.directionality)}</Text>
       </span>
       <Metric value={relationship.evidence_count} label="evidence" />
@@ -505,8 +511,12 @@ function RelationshipList({ relationships, onInspect, selected }) {
   ))}</Stack>;
 }
 
-function PatternList({ patterns, onInspect, selected, compact = false }) {
-  if (!patterns.length) return <WorldEmpty title="No measured patterns" detail="SentriFace did not return a supported pattern for this scope." />;
+function PatternList({ patterns, page = null, onInspect, onOpenCollection = null, selected, compact = false }) {
+  if (!patterns.length) return ancillaryEmpty({
+    page, collection: "PATTERNS", collectionLabel: "patterns", onOpenCollection,
+    emptyTitle: "No measured patterns",
+    emptyDetail: "SentriFace did not return a supported pattern for this scope.",
+  });
   return <Stack gap={compact ? 0 : "xs"}>{patterns.map((pattern) => (
     <button key={pattern.pattern_id} type="button" className="world-row world-pattern-row" data-selected={selected?.type === "pattern" && selected.value.pattern_id === pattern.pattern_id} onClick={() => onInspect({ type: "pattern", value: pattern })}>
       <ThemeIcon size={30} variant="light" color="yellow"><IconInfoCircle size={16} /></ThemeIcon>
@@ -518,31 +528,35 @@ function PatternList({ patterns, onInspect, selected, compact = false }) {
   ))}</Stack>;
 }
 
-function WorldInspector({ item, onOpenPerson }) {
-  if (!item) return (
-    <Stack gap="xs" p="sm">
-      <Text fw={800}>World inspector</Text>
-      <Text size="sm" c="dimmed">Select a person, cluster, relationship, or pattern to see why it appears and the facts behind it.</Text>
-      <Divider />
-      <Text size="xs" c="dimmed">World summarizes recorded evidence in this scope. Groups and rankings update when the evidence changes.</Text>
-    </Stack>
-  );
+function WorldInspector({ item, people = [], minimum }) {
   const value = item.value;
   const explanation = value.explanation || {};
+  const relationship = item.type === "relationship";
+  const strength = value.selected_evidence_strength ?? value.evidence_count;
+  const endpoints = relationship ? [value.source_person_id, value.target_person_id].map((id, index) =>
+    people.find(person => person.canonical_person_id === id) || {
+      canonical_person_id: id, display_name: (index === 0 ? value.source_display_name : value.target_display_name) || shortId(id),
+    }) : [];
   return (
-    <Stack gap="sm" p="sm">
+    <Stack gap="sm" mb="sm">
       <Box>
-        <Text size="xs" c="dimmed" tt="uppercase" fw={700}>{item.type}</Text>
-        <Text fw={800}>{itemTitle(item)}</Text>
+        <Badge size="sm" variant="default">{relationship ? "Direct relationship" : humanize(item.type)}</Badge>
+        <Text component="h2" size="lg" fw={650} mt={4} mb={0}>{itemTitle(item)}</Text>
       </Box>
-      <Text size="sm">{explanation.summary || "No explanation summary returned."}</Text>
-      <Divider />
+      {relationship && <Group gap={8} wrap="nowrap"><Avatar.Group spacing={8}>{endpoints.map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={36} />)}</Avatar.Group>
+        <Box><Text size="sm" fw={650}>{strength} selected evidence records</Text>{minimum != null && <Badge size="sm" variant="light">{strength >= minimum ? "Qualifies" : "Below minimum"}</Badge>}</Box></Group>}
+      <details className="world-proof-facts">
+      <summary><Text span size="sm" fw={650}>{relationship ? "Why this relationship is listed" : item.type === "pattern" ? "Why this pattern is listed" : "Factual explanation"}</Text></summary>
+      <Stack gap={6} mt={8}>
+      <Text size="xs">{explanation.summary || "No explanation summary returned."}</Text>
       <InspectorRow label="Basis" value={humanize(explanation.basis_type)} />
       {item.type === "person" ? <InspectorRow label="Canonical identity" value={value.canonical_person_id} /> : null}
       {item.type === "person" ? <InspectorRow label="Lifecycle" value={humanize(value.lifecycle_state)} /> : null}
       {item.type === "person" ? <InspectorRow label="Biometric state" value={humanize(value.biometric_state)} /> : null}
       {item.type === "person" ? <InspectorRow label="Allowed actions" value={(value.allowed_actions || []).map(humanize).join(", ") || "None"} /> : null}
-      {item.type === "relationship" ? <InspectorRow label="Strength basis" value={humanize(value.strength_basis)} /> : null}
+      {relationship && <><InspectorRow label="Strength basis" value={humanize(value.strength_basis)} />
+        <InspectorRow label="Directionality" value={humanize(value.directionality)} />
+        <InspectorRow label="Evidence types" value={Object.entries(value.evidence_type_counts || {}).map(([type, count]) => `${humanize(type)} ${count}`).join(" · ")} /></>}
       {item.type === "pattern" ? <InspectorRow label="Measurements" value={formatFactorValue(value.metrics)} /> : null}
       {value.ranking?.rank_position ? <InspectorRow label="Rank" value={value.ranking.rank_position} /> : null}
       {explanation.evidence_count !== null && explanation.evidence_count !== undefined ? <InspectorRow label="Evidence items" value={explanation.evidence_count} /> : null}
@@ -559,7 +573,8 @@ function WorldInspector({ item, onOpenPerson }) {
           {(explanation.limitations || []).map((limitation) => <Text key={limitation} size="xs" c="dimmed">{limitation}</Text>)}
         </Box>
       ) : null}
-      {item.type === "person" ? <Button size="xs" variant="light" rightSection={<IconArrowRight size={14} />} onClick={() => onOpenPerson(value)}>Open scoped person</Button> : null}
+      </Stack>
+      </details>
     </Stack>
   );
 }
@@ -590,8 +605,8 @@ function WorldPageEmpty({ total, collection, onFirstPage, disabled }) {
   );
 }
 
-function WorldEmpty({ title, detail }) {
-  return <Stack align="center" gap={2} p="xl" ta="center"><Text size="sm" fw={700}>{title}</Text><Text size="xs" c="dimmed">{detail}</Text></Stack>;
+function WorldEmpty({ title, detail, action = null }) {
+  return <Stack align="center" gap={6} p="xl" ta="center"><Text size="sm" fw={700}>{title}</Text><Text size="xs" c="dimmed">{detail}</Text>{action}</Stack>;
 }
 
 function facetOptions(values) {
@@ -618,7 +633,7 @@ function effectiveScopeLabel(filters = {}) {
 function itemTitle(item) {
   if (item.type === "person") return item.value.display_name;
   if (item.type === "cluster") return `Cluster ${item.value.ranking?.rank_position || shortId(item.value.cluster_id)}`;
-  if (item.type === "relationship") return `${shortId(item.value.source_person_id)} ${item.value.directionality === "UNDIRECTED" ? "↔" : "→"} ${shortId(item.value.target_person_id)}`;
+  if (item.type === "relationship") return `${item.value.source_display_name || shortId(item.value.source_person_id)} ${item.value.directionality === "UNDIRECTED" ? "↔" : "→"} ${item.value.target_display_name || shortId(item.value.target_person_id)}`;
   return humanize(item.value.pattern_type);
 }
 

@@ -43,7 +43,7 @@ export function WorldPersonDrilldownView({
   onRefresh,
   onCollection,
   onNextPage,
-  onOpenEvent,
+  onOpenEvent, onOpenRelationship,
 }) {
   const collectionState = person.collections[person.collection];
   const data = collectionState?.data;
@@ -112,7 +112,7 @@ export function WorldPersonDrilldownView({
 
         <Stack gap="sm" className="world-person-context">
           <Paper withBorder radius="md" className="world-person-clusters"><ClusterMemberships memberships={root.cluster_memberships} /></Paper>
-          <Paper withBorder radius="md" className="world-person-inspector"><PersonSelectionInspector item={selected} binding={person.binding} onOpenEvent={onOpenEvent} /></Paper>
+          <Paper withBorder radius="md" className="world-person-inspector"><PersonSelectionInspector item={selected} binding={person.binding} onOpenEvent={onOpenEvent} onOpenRelationship={onOpenRelationship} /></Paper>
         </Stack>
       </Box>
     </Stack>
@@ -120,7 +120,9 @@ export function WorldPersonDrilldownView({
 }
 
 function PersonHeader({ person, binding, origin, state, page, onBack, onRefresh }) {
-  const mediaReference = person.display?.representative_media_reference || person.display?.representative_media || null;
+  const portrait = person.display?.portrait;
+  const mediaReference = portrait?.availability === "AVAILABLE" ? portrait.media_reference
+    : person.display?.representative_media_reference || person.display?.representative_media || null;
   const loaded = person.analytics_state === "LOADED";
   return (
     <Stack gap="xs">
@@ -148,14 +150,21 @@ function PersonHeader({ person, binding, origin, state, page, onBack, onRefresh 
         {loaded ? (
           <>
             <HeaderFact label="Finalized events" value={person.activity_summary.finalized_event_count} />
-            <HeaderFact label="Relationships" value={person.intelligence_summary.relationship_count} />
             <HeaderFact label="Evidence" value={person.intelligence_summary.relationship_evidence_count} />
             <HeaderFact label="Activity" value={humanize(person.activity_summary.activity_bucket)} />
           </>
         ) : <Badge size="xs" color="gray" variant="light">Scoped analytics not loaded</Badge>}
-        <Paper withBorder radius="sm" px="xs" py={5} className="world-person-actions"><Text span size="10px" c="dimmed">Allowed actions </Text><Text span size="xs" fw={700}>{person.allowed_actions.map(humanize).join(", ") || "None"}</Text></Paper>
-        {page?.truncated ? <Badge size="xs" color="yellow" variant="light">Current collection is bounded</Badge> : null}
       </Group>
+      <details className="world-proof-facts">
+        <summary><Text span size="sm" fw={650}>Scoped person summary</Text> <Text span size="xs" c="dimmed">Identity and allowed actions</Text></summary>
+        <Stack gap={5} mt={8}>
+          <InspectorRow label="Canonical identity" value={person.canonical_person_id} />
+          <InspectorRow label="Effective scope" value={effectiveScopeLabel(binding?.filters)} />
+          {loaded && <InspectorRow label="Relationships" value={person.intelligence_summary.relationship_count} />}
+          <InspectorRow label="Allowed actions" value={person.allowed_actions.map(humanize).join(", ") || "None"} />
+        </Stack>
+      </details>
+      {page?.truncated ? <Badge size="xs" color="yellow" variant="light">Current collection is bounded</Badge> : null}
     </Stack>
   );
 }
@@ -226,7 +235,7 @@ function PersonEmpty({ page, noun }) {
   return <Stack gap={2} align="center" ta="center" p="lg"><Text size="sm" fw={700}>{complete ? `No scoped ${noun}` : `No ${noun} returned on this page`}</Text><Text size="xs" c="dimmed">{page ? `${page.returned_count} returned of ${page.total_count} authoritative ${noun}.` : "Page state is unavailable."}</Text></Stack>;
 }
 
-function PersonSelectionInspector({ item, binding, onOpenEvent }) {
+function PersonSelectionInspector({ item, binding, onOpenEvent, onOpenRelationship }) {
   if (!item) return <Stack gap="xs" p="sm"><Text fw={800}>Selection details</Text><Text size="sm" c="dimmed">Select a relationship or event for its authoritative scoped summary.</Text></Stack>;
   if (item.type === "event") {
     const event = item.value;
@@ -250,7 +259,7 @@ function PersonSelectionInspector({ item, binding, onOpenEvent }) {
   const explanation = relationship.explanation;
   return (
     <Stack gap="sm" p="sm">
-      <Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Relationship</Text><Text fw={800}>{shortId(relationship.source_person_id)} {relationship.directionality === "UNDIRECTED" ? "↔" : "→"} {shortId(relationship.target_person_id)}</Text></Box>
+      <Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Relationship</Text><Text fw={800}>{relationship.source_display_name || shortId(relationship.source_person_id)} {relationship.directionality === "UNDIRECTED" ? "↔" : "→"} {relationship.target_display_name || shortId(relationship.target_person_id)}</Text></Box>
       <Text size="sm">{explanation.summary}</Text>
       <Divider />
       <InspectorRow label="Types" value={relationship.relationship_types.map(humanize).join(", ")} />
@@ -262,7 +271,7 @@ function PersonSelectionInspector({ item, binding, onOpenEvent }) {
       <InspectorRow label="Last occurrence" value={formatEventDate(relationship.last_occurrence_at)} />
       <FactorRows factors={explanation.factual_factors} />
       <Box className="world-limitations"><Text size="xs" fw={700}>Limitations</Text>{explanation.limitations.map((limitation) => <Text key={limitation} size="xs" c="dimmed">{limitation}</Text>)}</Box>
-      <Text size="10px" c="dimmed">Evidence navigation remains reserved for P10-F5.</Text>
+      {onOpenRelationship && <Button size="xs" onClick={() => onOpenRelationship(relationship)}>Inspect supporting proof</Button>}
     </Stack>
   );
 }

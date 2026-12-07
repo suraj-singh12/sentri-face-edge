@@ -90,6 +90,9 @@ class IdentityStore(Protocol):
     def get_effective_person(self, person_id: str) -> Person | None:
         """Resolve an identity and load its current canonical person."""
 
+    def people_collection_counts(self) -> dict[str, int]:
+        """Read People sidebar totals without constructing identity profiles."""
+
     def list_persons(self, archived: bool = False) -> list[PersonSummary]:
         """List active or archived people with summary counts."""
 
@@ -495,6 +498,7 @@ class IdentityStore(Protocol):
 
     def get_world_graph_v2_read(
         self, request: WorldGraphRequest | None = None,
+        *, cancelled: Callable[[], bool] | None = None,
     ) -> WorldGraphV2ReadModel:
         """Build one bounded, revision-consistent World API v2 projection."""
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,6 +23,67 @@ from sentriface.storage.sqlite_store import SQLiteIdentityStore
 
 
 class WorldGraphV2Test(unittest.TestCase):
+
+    def test_world_people_include_bounded_representative_portraits(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = self._store(Path(root))
+            visible = store.create_person("Visible Person").person_id
+            hidden = store.create_person("Hidden Person").person_id
+            media = Path(root) / "portrait.jpg"
+            media.write_bytes(b"not-a-real-image-but-registered")
+            crop = Path(root) / "crop.jpg"
+            crop.write_bytes(b"crop")
+            source_only = store.add_embedding(visible, (1.0, 0.0), 0.9, source_image=str(media))
+            cropped = store.add_embedding(visible, (0.8, 0.2), 0.9, source_image=str(media), crop_path=str(crop))
+            store.update_person_preferences(
+                visible, f"pref-{visible}", representative_embedding_id=source_only.embedding_id,
+            )
+
+            read = store.get_world_graph_v2_read()
+            people = {person.canonical_person_id: person for person in read.people}
+            portrait = people[visible].display["portrait"]
+            self.assertEqual(portrait["availability"], "AVAILABLE")
+            self.assertEqual(portrait["media_reference"], str(media))
+            self.assertEqual(portrait["representation"], "SOURCE")
+            self.assertEqual(portrait["embedding_id"], source_only.embedding_id)
+            self.assertEqual(people[hidden].display["portrait"]["availability"], "NO_PORTRAIT")
+
+            store.update_person_preferences(
+                visible, f"pref-crop-{visible}", representative_embedding_id=cropped.embedding_id,
+            )
+            read = store.get_world_graph_v2_read()
+            portrait = {person.canonical_person_id: person for person in read.people}[visible].display["portrait"]
+            self.assertEqual(portrait["media_reference"], str(crop))
+            self.assertEqual(portrait["representation"], "CROP")
+
+    def test_world_portrait_falls_back_when_registered_media_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = self._store(Path(root))
+            person_id = store.create_person("Missing Media").person_id
+            store.add_embedding(person_id, (1.0, 0.0), 0.9, source_image=str(Path(root) / "missing.jpg"))
+            read = store.get_world_graph_v2_read()
+            portrait = read.people[0].display["portrait"]
+            self.assertEqual(portrait["availability"], "UNAVAILABLE")
+            self.assertIsNone(portrait["media_reference"])
+
+    def test_interrupted_world_read_releases_snapshot_and_preserves_revision(self):
+        from scripts.benchmark_world_v2 import _seed
+
+        with tempfile.TemporaryDirectory() as root:
+            store = self._store(Path(root))
+            _seed(store, 100, 1_000, participants_per_event=3, relationship_events=100)
+            revision = store.get_graph_revision()
+            calls = 0
+
+            def cancelled():
+                nonlocal calls
+                calls += 1
+                return calls >= 2
+
+            with self.assertRaises(InterruptedError):
+                store.get_world_graph_v2_read(cancelled=cancelled)
+            self.assertEqual(store.get_world_graph_v2_read().graph_revision, revision)
+
     def _store(self, root: Path) -> SQLiteIdentityStore:
         store = SQLiteIdentityStore(root / "sentriface.db", embedding_dim=2)
         store.initialize()
@@ -280,6 +342,34 @@ class WorldGraphV2Test(unittest.TestCase):
             self.assertEqual(model.limits.people, 100)
             self.assertEqual(len(model.people), 100)
             self.assertTrue(model.has_more)
+
+    def test_first_explore_projection_matches_independent_cluster_pages(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = self._store(Path(directory))
+            people = [store.create_person(name).person_id for name in ("Amber", "Birch", "Cedar", "Dune")]
+            for i in range(2):
+                self._observe(store, f"group-{i}", people, observed_at="2026-08-01", location="HQ")
+            request = WorldGraphRequest(
+                view="EXPLORE", collection=WorldCollection.CLUSTERS, include_below_threshold=True,
+                include_cluster_projection=True, limits=WorldReadLimits(people=2, relationships=2),
+                filters=WorldReadFilter(evidence_type=("CO_OBSERVED",), min_relationship_strength=2),
+            )
+            scope = store.get_world_graph_v2_read(request)
+            projection = scope.cluster_projection
+            self.assertEqual(projection.cluster.cluster_id, scope.clusters[0].cluster_id)
+            self.assertEqual(projection.cluster.member_count, 4)
+            for collection, attribute in ((WorldCollection.MEMBERS, "people"),
+                                          (WorldCollection.RELATIONSHIPS, "relationships")):
+                bound = replace(request, detail_level=WorldDetailLevel.CLUSTER,
+                                collection=collection, focus_type="CLUSTER", focus_id=projection.cluster.cluster_id,
+                                revision=scope.graph_revision, as_of=scope.as_of, include_cluster_projection=False)
+                direct = store.get_world_graph_v2_read(bound)
+                self.assertEqual(getattr(projection, attribute), getattr(direct, attribute))
+                self.assertEqual(projection.pagination[collection.value], direct.pagination[collection.value])
+                cursor = projection.pagination[collection.value].next_cursor
+                self.assertIsNotNone(cursor)
+                later = store.get_world_graph_v2_read(replace(bound, cursor=cursor))
+                self.assertNotEqual(getattr(direct, attribute), getattr(later, attribute))
 
     def test_scope_is_bounded_cursor_is_revision_bound_and_effective_filters_echo(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -1340,6 +1430,38 @@ class WorldGraphV2Test(unittest.TestCase):
             self.assertNotIn("relationship_evidence", payload)
             self.assertEqual(payload["scope_totals"]["relationships"], 0)
             self.assertEqual(payload["clusters"], [])
+
+
+def test_world_portrait_follows_event_face_reassignment_and_removal(tmp_path):
+    from test_individual_count_contract import DIM, finalize
+
+    store = SQLiteIdentityStore(tmp_path / "identity.db", embedding_dim=DIM)
+    store.initialize()
+    first, second, corrected = (store.create_person(name).person_id for name in ("First", "Second", "Corrected"))
+    observation_id, _ = finalize(store, [[("existing", first), ("existing", second)]])
+    revision = store.get_encounter_read(observation_id)["revision"]
+    portrait_ids = lambda: {
+        person.canonical_person_id: person.display["portrait"]["embedding_id"]
+        for person in store.get_world_graph_v2_read().people
+    }
+    original = portrait_ids()
+    assert original[first] and original[second] and original[corrected] is None
+
+    store.correct_encounter(observation_id, "reassign-first", expected_revision=revision,
+                            participant_correction={"action": "REASSIGN", "person_id": first, "to_person_id": corrected},
+                            relations=[{"first_person_id": corrected, "second_person_id": second, "disposition": "INCLUDE"}])
+    reassigned = portrait_ids()
+    assert reassigned[corrected] == original[first]
+    assert reassigned[first] is None
+    assert [embedding.embedding_id for embedding in store.list_embeddings_for_person(first)] == []
+
+    store.correct_encounter(observation_id, "remove-second",
+                            expected_revision=store.get_encounter_read(observation_id)["revision"],
+                            participant_correction={"action": "REMOVE", "person_id": second})
+    removed = portrait_ids()
+    assert removed[second] is None
+    assert [embedding.embedding_id for embedding in store.list_embeddings_for_person(second)] == []
+    assert removed[corrected] == original[first]
 
 
 if __name__ == "__main__":

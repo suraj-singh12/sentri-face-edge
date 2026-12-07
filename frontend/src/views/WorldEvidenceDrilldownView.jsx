@@ -37,10 +37,14 @@ const EVIDENCE_COLLECTIONS = [
   { label: "Supporting media", value: "MEDIA" },
 ];
 
-export function WorldEvidenceDrilldownView({ evidence, onBack, onRefresh, onCollection, onNextPage, onValidateMediaOrigin }) {
+export function WorldEvidenceDrilldownView({ evidence, onBack, onRefresh, onCollection, onNextPage, onValidateMediaOrigin, onOpenSavedEvent }) {
   const collectionState = evidence.collections[evidence.collection];
   const data = collectionState?.data;
   const detail = evidence.detail || data?.evidence?.[0] || null;
+  const eventReference = detail?.supporting_references.find(ref =>
+    (detail.evidence_type === "CO_OBSERVED" && ref.source_entity_type === "OBSERVATION")
+    || (detail.evidence_type === "NOTE_REFERENCE" && ref.source_entity_type === "NOTE" && ref.event_id));
+  const sourceEventId = eventReference?.source_entity_type === "OBSERVATION" ? eventReference.source_entity_id : eventReference?.event_id;
   const page = data?.pagination?.[evidence.collection] || null;
   const [previewMedia, setPreviewMedia] = useState(null);
   const closeMediaPreview = async () => {
@@ -68,6 +72,7 @@ export function WorldEvidenceDrilldownView({ evidence, onBack, onRefresh, onColl
         <SupportingMedia evidence={detail} state={collectionState} data={data} page={page} onPreview={setPreviewMedia} onRetry={onRefresh} />
       )}
       {page?.has_more ? <Group justify="center"><Button variant="default" size="xs" rightSection={<IconArrowRight size={14} />} onClick={onNextPage} disabled={collectionState?.loading || !page.next_cursor}>Next authoritative page</Button></Group> : null}
+      {sourceEventId && onOpenSavedEvent && <Group justify="flex-end" className="world-proof-event-action"><Button size="xs" variant="default" onClick={() => onOpenSavedEvent(sourceEventId)}>Open Event</Button></Group>}
       <WorldMediaPreview item={previewMedia} opened={Boolean(previewMedia)} onClose={closeMediaPreview} origin={{ type: "EVIDENCE", evidenceId: detail.evidence_id, eventId: previewMedia?.supporting_event_id }} />
     </Stack>
   );
@@ -104,7 +109,7 @@ function EvidenceDetail({ evidence, binding, onMedia }) {
       <Stack gap="sm" className="world-evidence-primary">
         <Paper withBorder radius="md" p="sm" className="world-evidence-endpoints">
           <Group justify="space-between" align="flex-start"><Box><Text fw={800}>Authoritative endpoints</Text><Text size="10px" c="dimmed">Historical raw identity remains distinct from current effective identity</Text></Box>{changed ? <Badge size="xs" variant="light" color="violet">Interpretation changed</Badge> : <Badge size="xs" variant="outline" color="gray">No endpoint divergence</Badge>}</Group>
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="sm"><EndpointPanel label="Raw endpoints" endpoints={evidence.raw_endpoints} directionality={evidence.directionality} color="gray" /><EndpointPanel label="Current effective endpoints" endpoints={evidence.effective_endpoints} directionality={evidence.directionality} color="teal" /></SimpleGrid>
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="sm"><EndpointPanel label="Raw endpoints" names={evidence.endpoint_display_names} endpoints={evidence.raw_endpoints} directionality={evidence.directionality} color="gray" /><EndpointPanel label="Current effective endpoints" names={evidence.endpoint_display_names} endpoints={evidence.effective_endpoints} directionality={evidence.directionality} color="teal" /></SimpleGrid>
           <Text size="10px" c="dimmed" mt="xs">Endpoint resolution and directionality are returned by the backend; this view does not reconstruct correction or canonical chains.</Text>
         </Paper>
         <Paper withBorder radius="md" p="sm" className="world-evidence-provenance">
@@ -122,8 +127,8 @@ function EvidenceDetail({ evidence, binding, onMedia }) {
   );
 }
 
-function EndpointPanel({ label, endpoints, directionality, color }) {
-  return <Paper withBorder radius="sm" p="xs" className="world-evidence-endpoint-panel"><Text size="10px" tt="uppercase" fw={800} c="dimmed">{label}</Text><Group gap="xs" wrap="nowrap" mt={5}><Badge size="sm" variant="light" color={color}>{shortId(endpoints[0])}</Badge><Text fw={800} c="dimmed">{directionGlyph(directionality)}</Text><Badge size="sm" variant="light" color={color}>{shortId(endpoints[1])}</Badge></Group></Paper>;
+function EndpointPanel({ label, names, endpoints, directionality, color }) {
+  return <Paper withBorder radius="sm" p="xs" className="world-evidence-endpoint-panel"><Text size="10px" tt="uppercase" fw={800} c="dimmed">{label}</Text><Group gap="xs" wrap="nowrap" mt={5}><Badge size="sm" variant="light" color={color}>{names?.[endpoints[0]] || shortId(endpoints[0])}</Badge><Text fw={800} c="dimmed">{directionGlyph(directionality)}</Text><Badge size="sm" variant="light" color={color}>{names?.[endpoints[1]] || shortId(endpoints[1])}</Badge></Group></Paper>;
 }
 
 function EvidenceExplanation({ evidence, binding }) {
@@ -194,5 +199,4 @@ function shortId(value) {
   const text = String(value || "");
   return text.length > 18 ? `${text.slice(0, 9)}…${text.slice(-6)}` : text;
 }
-
 
