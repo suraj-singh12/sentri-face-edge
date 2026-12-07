@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { formatBackupDateTime, requirePersonContract } from "../utils.js";
+import { useRecoveryVerification } from "./useRecoveryVerification.js";
 import { SESSION_ENDED_CODES } from "./useApiClient.js";
 
 export function useAppData({ activeView, capabilities = [], apiGet, apiPost, apiUpload, apiDownload, apiDelete, showToast }) {
@@ -39,6 +40,13 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
   const loadedViews = useRef(new Set());
 
   const loadProfile = useCallback(async (options = {}) => setProfile(await apiGet("/api/profile", options)), [apiGet]);
+  useRecoveryVerification(
+    activeView === "debug" && profile?.recovery?.automatic_backup_status === "verification-pending",
+    async (active) => {
+      const current = await apiGet("/api/profile", { silent: true });
+      if (active()) setProfile((previous) => ({ ...previous, ...current }));
+    },
+  );
   const loadPeople = useCallback(async (options = {}) => {
     const payload = await apiGet("/api/persons", options);
     const active = (payload.persons || []).map(requirePersonContract);
@@ -191,8 +199,10 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
       recovery_readiness: result.readiness || current?.recovery_readiness,
     }));
     showToast(
-      result.initial_backup_error ? `Recovery kit saved, but the first backup failed: ${result.initial_backup_error}` : "Automatic encrypted disaster recovery is configured",
-      result.initial_backup_error ? "yellow" : "teal",
+      result.automatic_backup_status === "verification-pending"
+        ? "Recovery kit saved. SentriFace is checking your Safety Copy."
+        : "Safety Copy settings saved.",
+      "teal",
     );
     return result;
   };

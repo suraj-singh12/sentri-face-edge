@@ -186,3 +186,10 @@ names while holding the managed backup lock. An already encrypted detached
 backup that fails verification remains available for explicit investigation
 without preventing startup of the live authority. Live encryption and legacy
 plaintext migration still fail closed on errors.
+
+Saving a destination returns its setup result and any first-time recovery code
+before running the expensive first-copy proof. The existing maintenance worker
+is woken after that response. The active Safety Copy screens refresh status
+only while proof is in progress. This keeps the recovery code available to the
+operator within the configuration request and leaves readiness false until
+verification completes.

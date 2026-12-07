@@ -1,3 +1,4 @@
-Desktop Settings navigation and verified Safety Copy status: 163 ms
-Narrow Settings navigation and managed proof status: 60 ms
+The first-time code arrived before asynchronous verification marked Safety Copy usable.
+Desktop Settings navigation and verified Safety Copy status: 162 ms
+Narrow Settings navigation and managed proof status: 78 ms
 Manual deletion showed the conservative last-copy warning and disabled submit until typed confirmation.

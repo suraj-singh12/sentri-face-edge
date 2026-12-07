@@ -543,6 +543,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         )
         self._scavenge_stale_files()
         self.maintenance_stop = threading.Event()
+        self.maintenance_wake = threading.Event()
         self.maintenance_thread = threading.Thread(
             target=self._maintenance_loop,
             name="sentriface-retention",
@@ -908,6 +909,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
 
     def _maintenance_loop(self) -> None:
         while not self.maintenance_stop.is_set():
+            self.maintenance_wake.clear()
             try:
                 with self.operation_gate.exclusive():
                     self.purge_expired_deleted_faces()
@@ -923,8 +925,8 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                     self.log_event("automatic-recovery-backup", backup_id=automatic.backup_id)
             except Exception:  # noqa: BLE001
                 self.log_event("automatic-recovery-backup-failed", outcome=self.recovery.last_attempt)
-            if self.maintenance_stop.wait(3600):
-                break
+            if not self.maintenance_stop.is_set():
+                self.maintenance_wake.wait(3600)
 
     def _network_policy_loop(self) -> None:
         while not self.network_policy_stop.wait(30):
@@ -966,8 +968,11 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                     cancellation.set()
         maintenance_stop = getattr(self, "maintenance_stop", None)
         maintenance_thread = getattr(self, "maintenance_thread", None)
+        maintenance_wake = getattr(self, "maintenance_wake", None)
         if maintenance_stop is not None:
             maintenance_stop.set()
+        if maintenance_wake is not None:
+            maintenance_wake.set()
         if maintenance_thread is not None and maintenance_thread.is_alive():
             maintenance_thread.join(timeout=2)
         network_policy_stop = getattr(self, "network_policy_stop", None)
@@ -1000,6 +1005,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             for cancellation in self.queue_cancellations.values():
                 cancellation.set()
         self.maintenance_stop.set()
+        self.maintenance_wake.set()
         self.network_policy_stop.set()
         drained = self.operation_gate.wait_for_idle(drain_timeout)
         self.shutdown()
@@ -2410,18 +2416,13 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 return
             if parsed.path == "/api/recovery/configure":
                 result = self.server.recovery.configure(Path(_required(payload, "destination")))
-                try:
-                    initial_backup = self.server.recovery.automatic_backup_if_due(self.server.config.automatic_backup_interval_hours)
-                    if initial_backup is not None:
-                        result["initial_backup_id"] = initial_backup.backup_id
-                        result.update(self.server.recovery.status())
-                except Exception:  # Keep the one-time recovery code visible even if the first export fails.
-                    result["initial_backup_error"] = "SentriFace could not verify a usable Safety Copy."
-                    result.update(self.server.recovery.status())
-                    self.server.log_event("automatic-recovery-backup-failed", outcome=self.server.recovery.last_attempt)
+                if result.get("recoverability") != "usable":
+                    self.server.recovery.last_attempt = "verification-pending"
+                    result["automatic_backup_status"] = "verification-pending"
                 result["readiness"] = self.server.recovery_readiness()
                 self.server.log_event("disaster-recovery-configured", destination=result["destination"])
                 self._json(result)
+                self.server.maintenance_wake.set()
                 return
             if parsed.path == "/api/recovery/acknowledge":
                 if payload.get("acknowledge_risk") is not True:

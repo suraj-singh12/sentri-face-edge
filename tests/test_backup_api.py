@@ -5,10 +5,9 @@ import base64
 import json
 import tempfile
 import threading
+import time
 import unittest
 import uuid
-import zipfile
-from io import BytesIO
 from pathlib import Path
 
 from sentriface.api_server import create_server
@@ -17,6 +16,52 @@ from sentriface.backup_crypto import MAGIC
 
 
 class PortableBackupApiTest(unittest.TestCase):
+    def test_recovery_code_is_returned_before_first_copy_verification(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            server = create_server(port=0, data_dir=Path(temp) / "data", runtime="dev")
+            server._test_admin_cookie = bootstrap_admin_cookie(server)
+            entered = threading.Event()
+            release = threading.Event()
+            real_proof = server.backups.prove_encrypted_export
+
+            def delayed_proof(*args):
+                entered.set()
+                if not release.wait(8):
+                    raise RuntimeError("Synthetic proof did not resume")
+                return real_proof(*args)
+
+            server.backups.prove_encrypted_export = delayed_proof
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                status, configured = self._json_request(server, "POST", "/api/recovery/configure", {
+                    "destination": str(Path(temp) / "destination"),
+                })
+                self.assertEqual(status, 200)
+                self.assertTrue(configured["recovery_code"])
+                self.assertEqual(configured["automatic_backup_status"], "verification-pending")
+                self.assertFalse(configured["readiness"]["ready"])
+                self.assertTrue(entered.wait(8))
+
+                status, readiness = self._json_request(server, "GET", "/api/recovery/readiness")
+                self.assertEqual(status, 200)
+                self.assertFalse(readiness["ready"])
+                self.assertEqual(readiness["automatic_backup_status"], "verification-pending")
+                self.assertNotIn("recovery_code", readiness)
+
+                release.set()
+                deadline = time.monotonic() + 8
+                while not readiness["ready"] and time.monotonic() < deadline:
+                    _, readiness = self._json_request(server, "GET", "/api/recovery/readiness")
+                    if not readiness["ready"]:
+                        time.sleep(0.04)
+                self.assertTrue(readiness["ready"])
+            finally:
+                release.set()
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
+
     def test_restore_is_admin_only_session_attributed_and_model_independent(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             server = create_server(port=0, data_dir=Path(temp) / "data", runtime="dev", debug=False)

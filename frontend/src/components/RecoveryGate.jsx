@@ -19,6 +19,9 @@ import {
 } from "@mantine/core";
 import { IconAlertTriangle, IconCopy, IconLifebuoy } from "@tabler/icons-react";
 
+import { useRecoveryVerification } from "../hooks/useRecoveryVerification.js";
+import { recoveryAttentionText } from "../recoveryStatus.js";
+
 import { useApiClient } from "../hooks/useApiClient.js";
 
 export function RecoveryGate({ user, logout, children }) {
@@ -53,6 +56,17 @@ export function RecoveryGate({ user, logout, children }) {
     };
   }, []);
 
+  const verification = (configuredReadiness || status)?.automatic_backup_status;
+  const checkingCopy = verification === "verification-pending";
+  const refreshReadiness = async (active = () => true) => {
+    const readiness = await apiGet("/api/recovery/readiness", { silent: true });
+    if (active()) {
+      setStatus(readiness);
+      setConfiguredReadiness(readiness);
+    }
+  };
+  useRecoveryVerification(checkingCopy, refreshReadiness);
+
   if (!status && !error) {
     return <Center mih="100vh"><Loader /></Center>;
   }
@@ -74,7 +88,6 @@ export function RecoveryGate({ user, logout, children }) {
       setSharesDataDrive(Boolean(result.destination_shares_data_drive));
       setConfiguredReadiness(result.readiness || null);
       if (!result.recovery_code && result.readiness) setStatus(result.readiness);
-      if (result.initial_backup_error) setError(result.initial_backup_error);
     } catch (caught) {
       setError(caught.message);
     } finally {
@@ -132,11 +145,11 @@ export function RecoveryGate({ user, logout, children }) {
                 <Code block fz="md" style={{ flex: 1, overflowWrap: "anywhere" }}>{recoveryCode}</Code>
                 <Button variant="light" leftSection={<IconCopy size={16} />} onClick={copyRecoveryCode}>Copy</Button>
               </Group>
-              {configuredReadiness && !configuredReadiness.ready ? (
-                <Alert color="yellow" title="The backup drive is not ready">
-                  Check that the drive is connected and try again.
+              {configuredReadiness && !configuredReadiness.ready && (
+                <Alert color={checkingCopy ? "blue" : "yellow"} role="status">
+                  {recoveryAttentionText(verification) || "Check that the backup drive is connected and try again."}
                 </Alert>
-              ) : null}
+              )}
               <Button onClick={() => {
                 setRecoveryCode("");
                 setStatus(configuredReadiness || status);
@@ -185,7 +198,16 @@ export function RecoveryGate({ user, logout, children }) {
                 onChange={(event) => setDestination(event.currentTarget.value)}
                 disabled={working}
               />
-              <Button onClick={configure} loading={working} disabled={!destination.trim()}>
+              {checkingCopy && (
+                <Alert color="blue" role="status">
+                  {recoveryAttentionText(verification)}
+                  <Button size="compact-sm" variant="subtle" onClick={() => refreshReadiness().catch(() => {})}>Check status</Button>
+                </Alert>
+              )}
+              {!checkingCopy && recoveryAttentionText(verification) && (
+                <Alert color="yellow" role="status">{recoveryAttentionText(verification)}</Alert>
+              )}
+              <Button onClick={configure} loading={working} disabled={!destination.trim() || checkingCopy}>
                 Create safety copy
               </Button>
 
