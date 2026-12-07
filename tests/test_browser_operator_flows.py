@@ -2696,6 +2696,52 @@ def test_connections_relationship_source_event_returns_to_proof(app):
     expect(source).to_be_focused()
 
 
+@pytest.mark.parametrize("width", [320, 390])
+def test_compact_world_keeps_collections_and_toolbar_in_view(app, width):
+    page = app.page()
+    page.set_viewport_size({"width": width, "height": 844})
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    toolbar = page.locator(".shell-toolbar")
+    for name in ("Find", "Switch to dark mode", re.compile(r"\d+ notifications")):
+        expect(toolbar.get_by_role("button", name=name)).to_be_in_viewport(ratio=1)
+    collections = page.locator(".world-collection-bar")
+    for name in ("Overview", "Clusters", "Relationships", "Patterns"):
+        expect(collections.locator("label", has_text=name)).to_be_in_viewport(ratio=1)
+    collections.get_by_role("radio", name="Overview").focus()
+    page.keyboard.press("ArrowLeft")
+    expect(collections.get_by_role("radio", name="Patterns")).to_be_checked()
+
+
+def test_evidence_media_shortcut_keeps_keyboard_focus_in_the_proof(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    people = {label: store.create_person(f"Photograph {label}").person_id for label in "AB"}
+    finalize_move_event(store, app.tmp, app.server.config.embedding_dim, people,
+                        ["AB"], {"AB": "INCLUDE"}, name="Shared photograph")
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.locator(".mantine-SegmentedControl-label", has_text="Relationships").click()
+    page.locator(".world-relationship-row").first.click()
+    proof = page.get_by_role("region", name="World supporting proof")
+    proof.get_by_role("button", name=re.compile("^Seen together")).first.click()
+    proof.get_by_role("button", name="View supporting media").press("Enter")
+    panel = proof.get_by_role("region", name="Supporting photographs")
+    expect(panel).to_be_focused()
+    photograph = panel.get_by_role("button", name=re.compile("^Photograph 1"))
+    expect(photograph).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(photograph).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("dialog")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(photograph).to_be_focused()
+
+
 def test_connections_saved_location_search_can_page_with_keyboard(app):
     from tests.test_world_intelligence import observe
 

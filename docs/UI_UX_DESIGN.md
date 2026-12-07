@@ -11,7 +11,7 @@
 
 The toolbar groups navigation, context, Find, appearance and Notifications. Contextual Retry handles a connection failure. Backups & restore in Settings and **Back up** in the backup recommendation are the shared backup entry points.
 
-World Connections presents the applied scope, summary counts and concise collection rows. World previews share the representative photograph authority. The relationship Inspector shows a bounded list of actual, in-scope Source Events that support **Seen together** evidence. Evidence describes the recorded finding and shows originally recorded people alongside people after corrections. Note mentions retain their direction. Source records and photographs remain available through proof.
+World Connections presents the applied scope, summary counts and concise collection rows. World previews share the representative photograph authority. The relationship Inspector shows a bounded list of actual, in-scope Source Events that support **Seen together** evidence. Evidence describes the recorded finding and shows originally recorded people alongside people after corrections. Note mentions retain their direction. Source records and photographs remain available through proof. On narrow windows the four collection choices wrap and stay visible. The evidence shortcut focuses Supporting photographs so keyboard users can continue to the viewer and return to the same photograph.
 
 Connections relationship proof shares the Source Events list with the Explore Inspector. It opens the saved Event and restores focus to its original control when the operator returns to the same World scope.
 

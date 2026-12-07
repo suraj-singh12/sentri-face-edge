@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Group, Loader, ScrollArea, SegmentedControl, SimpleGrid, Stack, Text, ThemeIcon } from "@mantine/core";
 import { IconArrowRight, IconPhoto } from "@tabler/icons-react";
 import { SafeImage } from "../components/Shared.jsx";
@@ -18,6 +18,15 @@ export function WorldEvidenceDrilldownView({ evidence, onRefresh, onCollection, 
   const detail = evidence.detail || data?.evidence?.[0] || null;
   const page = data?.pagination?.[evidence.collection];
   const [previewMedia, setPreviewMedia] = useState(null);
+  const mediaPanel = useRef(null);
+  const focusMediaPanel = useRef(false);
+  const media = evidence.collection === "MEDIA";
+  useEffect(() => {
+    if (media && focusMediaPanel.current && mediaPanel.current) {
+      focusMediaPanel.current = false;
+      mediaPanel.current.focus();
+    }
+  }, [media, detail]);
   const closeMediaPreview = async () => {
     if (await onValidateMediaOrigin()) setPreviewMedia(null);
   };
@@ -31,7 +40,6 @@ export function WorldEvidenceDrilldownView({ evidence, onRefresh, onCollection, 
     (detail.evidence_type === "CO_OBSERVED" && ref.source_entity_type === "OBSERVATION")
     || (detail.evidence_type === "NOTE_REFERENCE" && ref.source_entity_type === "NOTE" && ref.event_id));
   const sourceEventId = eventReference?.source_entity_type === "OBSERVATION" ? eventReference.source_entity_id : eventReference?.event_id;
-  const media = evidence.collection === "MEDIA";
   return <Stack gap="sm" className="world-evidence-shell" data-world-level="EVIDENCE">
     <Box className="world-evidence-heading">
       <Text component="h2" className="world-relationship-title">{evidenceLabel(detail.evidence_type)}</Text>
@@ -44,8 +52,13 @@ export function WorldEvidenceDrilldownView({ evidence, onRefresh, onCollection, 
       {media && page && <Text size="xs" c="dimmed">Page {state.pageNumber} · {page.returned_count} of {page.total_count}</Text>}
     </Group>
     {media
-      ? <SupportingMedia evidence={detail} state={state} data={data} onPreview={setPreviewMedia} onRetry={onRefresh} />
-      : <EvidenceDetail evidence={detail} onMedia={() => onCollection("MEDIA")} />}
+      ? <section ref={mediaPanel} className="world-evidence-media" aria-label="Supporting photographs" tabIndex={-1}>
+        <SupportingMedia evidence={detail} state={state} data={data} onPreview={setPreviewMedia} onRetry={onRefresh} />
+      </section>
+      : <EvidenceDetail evidence={detail} onMedia={() => {
+        focusMediaPanel.current = true;
+        onCollection("MEDIA");
+      }} />}
     {page?.has_more && <Group justify="space-between"><Text size="xs" c="dimmed">More results available</Text>
       <Button variant="default" size="xs" rightSection={<IconArrowRight size={14} />} onClick={onNextPage}
         disabled={state?.loading || !page.next_cursor}>Next authoritative page</Button></Group>}

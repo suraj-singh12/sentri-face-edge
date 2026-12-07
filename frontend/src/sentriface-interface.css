@@ -4568,7 +4568,9 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
 .world-connections .world-overview-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--mantine-spacing-lg); height: auto; }
 .world-scope-fields, .world-advanced-fields { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; align-items: end; }
 .world-scope-fields > * { width: auto; min-width: 0; }
-.world-scope-fields .mantine-InputWrapper-label, .world-advanced-fields .mantine-InputWrapper-label { margin-bottom: 3px; }
+.world-scope-fields .mantine-InputWrapper-label, .world-advanced-fields .mantine-InputWrapper-label { margin-bottom: 3px; color: var(--sf-muted); font-weight: 500; }
+.world-scope-fields input[placeholder="All time"]::placeholder,
+.world-scope-fields input[placeholder="All locations"]::placeholder { color: var(--sf-text); opacity: 1; }
 .world-scope-controls .mantine-Button-root { min-height: 28px; }
 .world-scope-label { border-radius: 6px; padding: 3px 8px; background: var(--sf-accent-soft); color: var(--sf-accent); }
 .world-connections .world-summary-grid { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); border: 1px solid var(--sf-line); border-radius: 10px; background: var(--sf-surface); }
@@ -4587,6 +4589,7 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
 .world-connections .world-section-header { border-bottom: 1px solid var(--sf-line); }
 .world-connections .world-person-metrics { flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
 .world-connections .world-metric { display: inline; min-width: 0; white-space: nowrap; }
+.world-person-metrics .world-metric + .world-metric::before { content: ""; display: inline-block; width: 3px; height: 3px; margin-inline-end: 7px; border-radius: 50%; vertical-align: 0.18em; background: currentColor; }
 .world-connections .world-cluster-grid { padding: 10px; }
 .world-connections .world-cluster-row { padding: 12px 15px; border: 1px solid var(--sf-line); border-radius: var(--sf-radius); }
 .world-connections .world-section-count { font-variant-numeric: tabular-nums; }
@@ -4627,6 +4630,7 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
 .world-proof-page :is(.world-cluster-collection,.world-person-collection,.world-event-collection) { min-height: 0; }
 .world-proof-page :is(.world-cluster-header-facts,.world-person-header-facts,.world-event-header-facts,.world-evidence-header-facts) { padding-left: 0; }
 .world-proof-page .world-evidence-media-collection { min-height: 0; }
+.world-evidence-media:focus-visible { outline: 2px solid var(--sf-focus); outline-offset: -2px; }
 .world-proof-page :is(.world-evidence-media-collection,.world-event-collection) .mantine-SimpleGrid-root:has(.world-evidence-media-card,.world-event-media-card) { grid-template-columns: minmax(0,1fr); }
 .world-proof-page :is(.world-evidence-media-card,.world-event-media-card) { flex-direction: row; align-items: center; background: transparent; }
 .world-proof-page :is(.world-evidence-media-thumb,.world-event-media-thumb) { flex: none; width: 68px; height: 54px; object-fit: cover; }
@@ -4664,6 +4668,17 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
 }
 @media (max-width: 540px) {
   .world-scope-fields, .world-advanced-fields { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .world-connections .world-collection-bar { flex: 0 0 auto; flex-wrap: wrap; gap: 4px; }
+  .world-connections .world-collection-bar .mantine-SegmentedControl-root { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .world-connections .world-collection-bar > .mantine-Text-root { margin-inline-start: auto; padding-bottom: 4px; }
+  .world-connections .world-person-row { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .world-connections .world-person-metrics { grid-column: 2; }
+  .shell-toolbar:has(.world-mode-control) .shell-find kbd { display: none; }
+}
+@media (max-width: 360px) {
+  .shell-toolbar:has(.world-mode-control) { padding-inline: 4px; }
+  .shell-toolbar:has(.world-mode-control) .mantine-ActionIcon-root { width: 22px; min-width: 22px; }
+  .world-mode-control .mantine-SegmentedControl-label { padding-inline: 3px; }
 }
 @media (max-width: 1279px) {
   .world-connections .world-summary-item:nth-child(4) { border-left: 0; }

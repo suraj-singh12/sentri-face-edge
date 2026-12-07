@@ -232,7 +232,7 @@ export function WorldView({
 
       <WorldTotals data={data} />
 
-      <Group justify="space-between" align="center" gap="sm" wrap="nowrap" className="world-collection-bar">
+      <Group justify="space-between" align="center" gap="sm" className="world-collection-bar">
         <SegmentedControl
           size="xs"
           value={state.collection}

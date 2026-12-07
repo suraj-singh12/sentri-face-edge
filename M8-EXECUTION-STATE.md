@@ -32,3 +32,21 @@ Complete the non-native-Windows M8 work on the existing feature branch and PR #1
 ## Next action
 
 Run the paired Cloud Chromium audit against immutable r4 and the recovered app. Review the World Connections and proof captures first, verify the restore keyboard flow, and trace any material discrepancy to the existing components before making changes.
+
+## Unit 2 — Published recovery and live audit
+
+- Verified push `3e8cee9464430d414bde58d4fe827a8d4f87b610`, full tree `da963390ad10962635b604fcbfa3423487532527`. PR #120 tracks the same feature branch.
+- Recovered-source Chromium run: 3 passed for two-step restore, CHK-15 sorting and Connections Source Events.
+- Captured fresh side-by-side r4 versus recovered application at 1440, 1024, 620 and 390 pixel widths and the restore flow. Captures, exact candidate and logs are at `/workspace/shared/downloads/m8-continuation/{baseline,logs}`.
+- Observed compact World toolbar clipping the notification control and the collection rail partially hiding Patterns. At desktop widths the filter defaults are styled as faint placeholders, live filter labels are visually heavy, and People metrics lack separators.
+- Retrieved Issue #6, the approved D7 milestone plan, key operator decisions, and PR #120 through GitHub. A direct attempt to the Devin evidence session was denied by the Cloud proxy (HTTP 403). D7 points to r1–r3 operation registers. The published r2 contents endpoint returned 404. Check the historical Git tree for the surviving design inventory and retain the exact reconciliation distinction.
+- Next: correct the observed compact toolbar and Connections layout, then check proof media keyboard transfer and pagination. Run focused browser assertions before broader qualification.
+
+## Unit 3 — Compact World and comparable fixture
+
+- Fixed compact toolbar clipping and Connections collections at 320 and 390 pixels. The layout now lets the collection region grow vertically with its controls. Filter labels and default values have distinct readable hierarchy, and People metrics have separators.
+- The evidence shortcut now moves focus to Supporting photographs. From there the keyboard can open the photograph viewer, dismiss it, and return to the same photograph.
+- Chromium focused verification passed all 3 cases (320 and 390 pixel widths, and keyboard evidence/media flow). Full details are in `/workspace/shared/downloads/m8-continuation/logs/refinement-focused.log`.
+- The retained historical D1 register was recovered from Git and saved with the acceptance inputs. The earlier M8 152-operation register and its original authorization matrix remain inaccessible after checking Git history and the recorded private session.
+- The comparable fixture successfully seeded 44 fictional People and 44 Events into a disposable encrypted development runtime using the private keyring. Captured fixture smoke output in `/workspace/shared/downloads/m8-continuation/logs/fixture.log`.
+- Remove the previous ZIP from the final checkout while keeping its immutable committed URL. Run consolidated suite on the resulting application files. Next, record named paired chapters using the comparable fixture and map the available coverage to exact-candidate results.

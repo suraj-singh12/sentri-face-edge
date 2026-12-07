@@ -309,7 +309,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
           </>}
         {selectedView === "world" && <WorldModeControl mode={state.worldMode} onMode={actions.setWorldMode} />}
         {canFind && <Button ref={findButton} size="compact-sm" variant="default" className="shell-find"
-          aria-label="Find" aria-haspopup="dialog" aria-keyshortcuts="Control+Space" onClick={openFind}>
+          aria-label="Find" aria-haspopup="dialog" aria-keyshortcuts="Control+Space" title="Find (Ctrl+Space)" onClick={openFind}>
           <IconSearch size={15} aria-hidden="true" /><span>Find</span><kbd>Ctrl+Space</kbd>
         </Button>}
         <Tooltip floatingStrategy="fixed" label={`Switch to ${nextColorScheme} mode`}>
