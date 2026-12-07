@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-from sentriface.secure_files import ProtectedFileError, is_protected_file, read_protected_bytes, write_protected_bytes
+from sentriface.secure_files import ProtectedFileError, read_protected_bytes, write_protected_bytes
 
 # Bump whenever the staged validation, compatibility or receipt semantics change.
 PROOF_VERSION = 1
@@ -124,9 +124,9 @@ class ProofBook:
     def read(self) -> list[dict]:
         try:
             identity(self.path)
-            if self.path.stat().st_size > MAX_RECEIPT_BYTES or not is_protected_file(self.path):
-                return []
-            value = json.loads(read_protected_bytes(self.path, self.key))
+            value = json.loads(read_protected_bytes(
+                self.path, self.key, require_protected=True, maximum_bytes=MAX_RECEIPT_BYTES,
+            ))
             if value["version"] != PROOF_VERSION or value["scope"] != self.scope:
                 return []
             entries = value["entries"]

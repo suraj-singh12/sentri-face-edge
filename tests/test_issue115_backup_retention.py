@@ -439,3 +439,17 @@ def test_network_mounted_destination_is_rejected_before_access(tmp_path, monkeyp
         recovery.configure(target)
     assert not target.exists()
     assert not recovery.settings_path.exists()
+
+
+def test_cleartext_receipt_with_correct_scope_is_never_trusted(tmp_path):
+    _, service, _, _ = source_at(tmp_path / "source", 1)
+    original = service.create_backup()
+    book = service._proof_book()
+    entries = book.read()
+    assert entries
+    book.path.write_text(json.dumps({"version": 1, "scope": book.scope, "entries": entries}))
+    restarted = service._proof_book()
+    assert restarted.read() == []
+    assert service.managed_recovery_status()["recoverability"] == "unconfirmed"
+    assert service.enforce_retention() == []
+    assert (service.backup_dir / original.backup_id).exists()

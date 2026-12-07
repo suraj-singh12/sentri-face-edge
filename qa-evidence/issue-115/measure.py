@@ -53,9 +53,17 @@ def measure(label, root, action):
     return result
 
 
+def hint_cold(path):
+    """Request eviction of only the disposable archive's cached pages."""
+    if hasattr(os, "posix_fadvise"):
+        with path.open("rb") as stream:
+            os.posix_fadvise(stream.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+
+
 with TemporaryDirectory(prefix="issue115-perf-") as base:
     root = Path(base)
-    for count in (1, 10, 100):
+    media_mib = int(os.environ.get("SENTRIFACE_BENCHMARK_MEDIA_MIB", "256"))
+    for count in (() if os.environ.get("SENTRIFACE_BENCHMARK_LARGE_ONLY") else (1, 10, 100)):
         case = root / str(count)
         store = store_at(case)
         service = service_for(store, count, Clock())
@@ -76,7 +84,7 @@ with TemporaryDirectory(prefix="issue115-perf-") as base:
     media.parent.mkdir()
     rng = Random(115)
     with media.open("wb") as handle:
-        for _ in range(256):
+        for _ in range(media_mib):
             handle.write(rng.randbytes(1024 * 1024))
     store.add_embedding(person.person_id, (1.0,) + (0.0,) * 511, 0.9, str(media))
     codes = {}
@@ -95,11 +103,13 @@ with TemporaryDirectory(prefix="issue115-perf-") as base:
         finally:
             admitted.append((perf_counter()-start)*1000)
 
-    measure("256 MiB: first automatic snapshot + export + proof", case,
+    measure(f"{media_mib} MiB: first automatic snapshot + export + proof", case,
             lambda: worker.automatic_backup_if_due(capture_gate=gate))
     recovery.time.time = lambda: 4_000_000_000
-    measure("256 MiB: next automatic snapshot + export + proof + pruning", case,
+    measure(f"{media_mib} MiB: next automatic snapshot + export + proof + pruning", case,
             lambda: worker.automatic_backup_if_due(capture_gate=gate))
-    print(f"256 MiB: capture gate durations ms={[round(value, 1) for value in admitted]}")
-    measure("256 MiB: status first invocation", case, worker.status)
-    measure("256 MiB: status second invocation", case, worker.status)
+    print(f"{media_mib} MiB: capture gate durations ms={[round(value, 1) for value in admitted]}")
+    archive = Path(worker.status()["last_external_backup_path"])
+    hint_cold(archive)
+    measure(f"{media_mib} MiB: status after cache eviction hint", case, worker.status)
+    measure(f"{media_mib} MiB: repeated status", case, worker.status)

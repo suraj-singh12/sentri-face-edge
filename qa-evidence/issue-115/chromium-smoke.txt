@@ -1,0 +1,3 @@
+Desktop Settings navigation and verified Safety Copy status: 163 ms
+Narrow Settings navigation and managed proof status: 60 ms
+Manual deletion showed the conservative last-copy warning and disabled submit until typed confirmation.
