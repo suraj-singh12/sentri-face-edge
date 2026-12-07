@@ -339,31 +339,64 @@ def database_is_encrypted(path: Path) -> bool:
         return source.read(len(SQLITE_HEADER)) != SQLITE_HEADER
 
 
-def protect_existing_managed_data(data_dir: Path, key: bytes) -> dict[str, int]:
-    """Migrate legacy managed databases and biometric files to encrypted storage."""
+def protect_existing_managed_data(
+    data_dir: Path, key: bytes, *, backup_dir: Path | None = None,
+) -> dict[str, int]:
+    """Migrate live managed storage while isolating unpublished backup scratch."""
+    from contextlib import nullcontext
+
+    from sentriface.backup_proof import BACKUP_ID_PATTERN, is_backup_staging_name, root_lock
     from sentriface.secure_files import copy_into_protected_storage, is_protected_file
 
     migrated = {"databases": 0, "files": 0}
     if not data_dir.exists():
         return migrated
-    for candidate in data_dir.rglob("*"):
-        if candidate.is_symlink():
-            raise StorageSecurityError("Managed storage contains an unsafe symbolic link")
-    for database in data_dir.rglob("*.db"):
-        if database.is_file() and ensure_encrypted_database(database, key):
-            migrated["databases"] += 1
+    backup_dir = (backup_dir or data_dir / "backups").absolute()
+
+    def backup_child(path: Path) -> str:
+        candidate = path.absolute()
+        return candidate.relative_to(backup_dir).parts[0] if candidate.is_relative_to(backup_dir) and candidate != backup_dir else ""
+
+    def managed_files(root: Path):
+        for current, dirs, files in os.walk(root):
+            directory = Path(current)
+            if directory.absolute() == backup_dir:
+                dirs[:] = [name for name in dirs if not is_backup_staging_name(name)]
+            yield from (directory / name for name in (*dirs, *files))
+
     image_suffixes = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
-    for image in data_dir.rglob("*"):
-        if not image.is_file() or image.suffix.lower() not in image_suffixes or is_protected_file(image):
-            continue
-        temporary = image.with_name(f".{image.name}.{uuid.uuid4().hex}.protected")
-        try:
-            copy_into_protected_storage(image, temporary, key)
-            os.replace(temporary, image)
-            migrated["files"] += 1
-        finally:
-            temporary.unlink(missing_ok=True)
+    with root_lock(backup_dir) if backup_dir.is_dir() else nullcontext():
+        # Check paths before making encryption changes to retain fail-closed
+        # handling of symlink authority in the live storage tree.
+        for candidate in managed_files(data_dir):
+            if candidate.is_symlink():
+                raise StorageSecurityError("Managed storage contains an unsafe symbolic link")
+        for candidate in managed_files(data_dir):
+            if not candidate.is_file():
+                continue
+            if candidate.suffix == ".db":
+                try:
+                    if ensure_encrypted_database(candidate, key):
+                        migrated["databases"] += 1
+                except StorageSecurityError:
+                    # A detached encrypted snapshot may be damaged or belong
+                    # to different custody. Its bytes belong to P12 validation.
+                    # Live databases and plaintext migration still fail closed.
+                    if not (
+                        BACKUP_ID_PATTERN.fullmatch(backup_child(candidate))
+                        and database_is_encrypted(candidate)
+                    ):
+                        raise
+            elif candidate.suffix.lower() in image_suffixes and not is_protected_file(candidate):
+                temporary = candidate.with_name(f".{candidate.name}.{uuid.uuid4().hex}.protected")
+                try:
+                    copy_into_protected_storage(candidate, temporary, key)
+                    os.replace(temporary, candidate)
+                    migrated["files"] += 1
+                finally:
+                    temporary.unlink(missing_ok=True)
     return migrated
+
 
 def _verify_encrypted_database(path: Path, key: bytes) -> None:
     try:

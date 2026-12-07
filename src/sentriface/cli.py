@@ -384,7 +384,7 @@ def main() -> int:
             detector_model=args.data_dir / "models" / "detector.onnx",
             recognizer_model=args.data_dir / "models" / "recognizer.onnx",
         )
-        protect_existing_managed_data(args.data_dir, config.storage_key)
+        protect_existing_managed_data(args.data_dir, config.storage_key, backup_dir=config.backup_dir)
         config = _apply_runtime_overrides(config, args)
         if args.runtime == "onnx":
             authority = ModelBundleAuthority(args.data_dir / "models")

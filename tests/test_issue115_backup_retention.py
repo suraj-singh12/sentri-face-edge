@@ -453,3 +453,27 @@ def test_cleartext_receipt_with_correct_scope_is_never_trusted(tmp_path):
     assert service.managed_recovery_status()["recoverability"] == "unconfirmed"
     assert service.enforce_retention() == []
     assert (service.backup_dir / original.backup_id).exists()
+
+
+def test_restart_with_unpublished_and_damaged_detached_backup(tmp_path, monkeypatch):
+    from sentriface.api_server import create_server
+
+    store, service, alias, target = source_at(tmp_path / "source", 3)
+    healthy = service.create_backup()
+    damaged = service.create_backup()
+    damaged_db = service.backup_dir / damaged.backup_id / store.db_path.name
+    damaged_db.write_bytes(b"interrupted ciphertext")
+    scratch = service.backup_dir / (".create-" + "f" * 32)
+    scratch.mkdir()
+    (scratch / store.db_path.name).write_bytes(b"incomplete SQLCipher database")
+    monkeypatch.setattr("sentriface.api_server.load_or_create_master_key", lambda _path: FIXTURE_KEY)
+    server = create_server(port=0, data_dir=store.db_path.parent, runtime="dev")
+    try:
+        assert server.backups.managed_recovery_status()["retained_anchor_id"] == healthy.backup_id
+        with pytest.raises(BackupError):
+            server.backups.verify_backup(damaged.backup_id)
+        assert scratch.is_dir()
+        assert damaged_db.read_bytes() == b"interrupted ciphertext"
+    finally:
+        server.server_close()
+    restore_managed(tmp_path / "fresh", service, healthy, alias, target)

@@ -180,3 +180,9 @@ been confirmed, a failed attempt, paused cleanup, an unavailable destination and
 storage pressure. File presence alone cannot report recovery readiness. Legacy
 configured users retain advisory access while the first proved copy is
 established. Receipt state carries no plaintext secrets or backup domain data.
+
+The startup encryption scan excludes the backup service's unpublished scratch
+names while holding the managed backup lock. An already encrypted detached
+backup that fails verification remains available for explicit investigation
+without preventing startup of the live authority. Live encryption and legacy
+plaintext migration still fail closed on errors.

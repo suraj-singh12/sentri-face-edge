@@ -26,7 +26,8 @@ from sentriface.backup_crypto import (
 )
 from sentriface.secure_storage import connect_database
 from sentriface.backup_proof import (
-    MAX_ROTATION_DELETIONS, ProofBook, file_digest, identity, publish_new_file, root_lock, sync_directory,
+    BACKUP_ID_PATTERN, MAX_ROTATION_DELETIONS, ProofBook, file_digest, identity,
+    is_backup_staging_name, publish_new_file, root_lock, sync_directory,
 )
 from sentriface.secure_files import (
     ProtectedFileError,
@@ -42,10 +43,6 @@ from sentriface.media_registry import (
 )
 
 
-BACKUP_ID_PATTERN = re.compile(
-    r"^backup_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}"
-    r"(?:_[a-z0-9][a-z0-9-]{0,95})?(?:_\d{2})?$"
-)
 PORTABLE_BACKUP_FORMAT_VERSION = 3
 LEGACY_PORTABLE_BACKUP_FORMAT_VERSION = 2
 # Invariants whose recorded findings may be reassessed under the current
@@ -1123,7 +1120,7 @@ class BackupService:
             for path in self.backup_dir.iterdir():
                 if removed == MAX_ROTATION_DELETIONS:
                     break
-                if not re.fullmatch(r"\.(?:create|import)-[a-f0-9]{32}", path.name):
+                if not is_backup_staging_name(path.name):
                     continue
                 try:
                     identity(path, directory=True)

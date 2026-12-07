@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import stat
 import threading
 import time
@@ -16,6 +17,17 @@ from sentriface.secure_files import ProtectedFileError, read_protected_bytes, wr
 
 # Bump whenever the staged validation, compatibility or receipt semantics change.
 PROOF_VERSION = 1
+BACKUP_ID_PATTERN = re.compile(
+    r"^backup_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}"
+    r"(?:_[a-z0-9][a-z0-9-]{0,95})?(?:_\d{2})?$"
+)
+_STAGING_NAME = re.compile(
+    r"\.(?:(?:create|import)-[a-f0-9]{32}|(?:proof|prove-export|export)-[a-z0-9_]{8})"
+)
+
+
+def is_backup_staging_name(name: str) -> bool:
+    return _STAGING_NAME.fullmatch(name) is not None
 MAX_RECEIPTS = 4096
 MAX_RECEIPT_BYTES = 2_000_000
 MAX_ROTATION_DELETIONS = 4

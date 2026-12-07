@@ -81,3 +81,13 @@ status proof rereads took 143.1 and 143.0 ms. A 100-entry inventory listed in
 volume benchmark used a disposable local directory. True cold-cache I/O,
 multi-gigabyte loads, Windows antivirus and physical removable-media behaviour
 remain part of native qualification.
+
+The [1 GiB follow-up](../qa-evidence/issue-115/cloud-performance-1g.txt) used the
+same fixture with high-entropy synthetic media. First and subsequent proof and
+rotation took 57.62 s and 56.41 s. Application capture held exclusive admission
+for 5.73 s and 3.44 s. Additional sampled storage reached 5.37 GB. Status
+verification after a file-specific advisory cache eviction hint took 578 ms,
+and immediate repetition took 539 ms. See the raw evidence for logical reads
+and writes. Restart testing also placed a truncated database in unpublished
+staging beside a damaged detached encrypted backup and confirmed the service
+could restart, preserve the damaged bytes, and restore the good anchor.

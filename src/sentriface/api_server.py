@@ -3660,7 +3660,7 @@ def create_server(
             if linux_source_onnx and runtime == "onnx"
             else load_or_create_master_key(data_dir)
         ))
-        protect_existing_managed_data(data_dir, config.storage_key)
+        protect_existing_managed_data(data_dir, config.storage_key, backup_dir=config.backup_dir)
         authority = ModelBundleAuthority(data_dir / "models")
         authority.cleanup_stale_uploads()
         startup_bundle = resolve_startup_model_bundle(authority) if runtime == "onnx" else None
