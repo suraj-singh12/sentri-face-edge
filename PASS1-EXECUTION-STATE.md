@@ -70,3 +70,5 @@ Reconcile #115 during the later combined candidate by retaining its proof/receip
 The package also preserves exact scope and revision checks, focused browser results and the code/asset verification checksums. Existing bounded recovery and production authorization continue to govern every operation.
 
 Publication checkpoint. The review archive is retained at commit `c031408ad79c4fe1bf380cca9fe3be850ece55ed` and indexed by `qa-evidence/PASS1-REVIEW.md`. SHA-256 `9db172a3d4fd85fe529800b4f4cc0b41074c381f38250f0a4a4833c6c4278f6e`. The branch tip omits the archive blob and preserves the recorded production assets. The next action is to verify the remote HEAD and download, then wait for the automatic exact-candidate checks and post the Issue #6 and PR #120 checkpoint.
+
+The first hosted run found a frontend assertion pinned to the superseded People card font weight. The revised assertion uses the approved weight and retains focus and badge checks. All three tests in that contract file passed locally. Git diff confirms the repair changes test and ledger content only. The pushed review ZIP and generated asset identity still apply.
