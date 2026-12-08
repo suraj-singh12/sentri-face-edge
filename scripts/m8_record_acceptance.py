@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from shutil import copyfile
 from tempfile import TemporaryDirectory
 from threading import Thread
 from types import MethodType
@@ -37,10 +38,25 @@ from tests.test_browser_operator_flows import (
     _sign_out,
     _tab,
 )
-from test_browser_smoke import PASSWORD, _clear_toasts, _image, _sign_up
+from test_browser_smoke import PASSWORD, _clear_toasts, _field, _sign_up
 
 VIEWPORT = {"width": 1440, "height": 900}
 FPS = 12
+CURSOR_SCRIPT = """
+window.addEventListener("DOMContentLoaded", () => {
+    const mark = document.createElement("span");
+    mark.setAttribute("aria-hidden", "true");
+    Object.assign(mark.style, {
+        position: "fixed", width: "18px", height: "18px", border: "2px solid #f5bd55",
+        borderRadius: "50%", boxShadow: "0 0 0 1px #222", zIndex: 2147483647,
+        pointerEvents: "none", display: "none", transform: "translate(-50%, -50%)",
+    });
+    document.body.append(mark);
+    window.addEventListener("mousemove", event => {
+        Object.assign(mark.style, { display: "block", left: event.clientX + "px", top: event.clientY + "px" });
+    }, { passive: true });
+});
+"""
 
 
 def text(label):
@@ -62,10 +78,11 @@ def collection(reference, app, label):
 
 
 class Capture:
-    def __init__(self, reference, app, work, output, group):
+    def __init__(self, reference, app, work, output, group, dwell):
         self.pages = (reference, app)
         self.work, self.output, self.group = work, output, group
         self.chapters = []
+        self.dwell = dwell
         self.started = monotonic()
 
     def frame(self, label):
@@ -84,15 +101,14 @@ class Capture:
         return canvas
 
     def record(self, label, seconds=4, *, chapter=False, screenshot=None):
-        if chapter:
-            self.chapters.append({"seconds": round(monotonic() - self.started, 1), "title": label})
-            print(f"{self.chapters[-1]['seconds']:5.1f}  {label}", flush=True)
+        self.chapters.append({"seconds": round(monotonic() - self.started, 1), "title": label, "section": chapter})
+        print(f"{self.chapters[-1]['seconds']:5.1f}  {label}", flush=True)
         self.pages[1].wait_for_timeout(180)
         if screenshot:
             image = self.frame(label)
             if not cv2.imwrite(str(self.output / f"{screenshot}.png"), image):
                 raise OSError(f"Could not write {screenshot}")
-        self.pages[1].wait_for_timeout(seconds * 1000)
+        self.pages[1].wait_for_timeout(seconds * self.dwell * 1000)
 
     def save(self, streams, finished, completed):
         if not self.chapters:
@@ -134,8 +150,10 @@ def world(capture, reference, app, root, prototype):
         collection(reference, app, label)
         capture.record(f"Connections: {label}", chapter=True, screenshot=f"paired-world-{label.lower()}")
         if label == "Clusters":
+            button(reference, re.compile(r"Open cluster", re.I)).first.click()
             app.locator(".world-cluster-row").first.click()
-            capture.record("Cluster preview and authorized portraits", screenshot="paired-cluster-preview")
+            expect(app.locator(".world-cluster-member-row").first).to_be_visible()
+            capture.record("Cluster members, real portraits and lifecycle labels", seconds=7, screenshot="paired-cluster-preview")
     reference.locator(".conn[role=button]").first.click()
     app.locator(".world-relationship-row").first.click()
     proof = app.get_by_role("region", name="World supporting proof")
@@ -159,7 +177,9 @@ def world(capture, reference, app, root, prototype):
     capture.record("Supporting photographs and visible keyboard focus", screenshot="paired-supporting-photographs")
     proof.locator(".world-evidence-media-card").first.click()
     reference.locator(".xrows button").first.click()
-    capture.record("Open the actual supporting photograph")
+    capture.record("Open the actual supporting photograph", screenshot="paired-evidence-media")
+    app.locator(".world-media-modal").get_by_text("Record references", exact=True).click()
+    capture.record("Source and evidence identifiers available in disclosure")
     for page in (reference, app):
         page.keyboard.press("Escape")
     capture.record("Return to the supporting media collection")
@@ -221,6 +241,12 @@ def people(capture, reference, app, root, prototype):
     button(removal, text("Delete")).click()
     button(app, re.compile(r"^Bin \d")).click()
     capture.record("Bin keeps the deleted Person available for eligible recovery")
+    binned = app.locator(".people-person-card", has_text="Halima Yusuf")
+    button(binned, "Restore").click()
+    restore_dialog = app.get_by_role("dialog", name="Restore Halima Yusuf?")
+    button(restore_dialog, text("Restore")).click()
+    expect(restore_dialog).to_be_hidden(timeout=30000)
+    capture.record("Recover the eligible Person from the Bin")
 
 
 def finish_ingest(capture, reference, app, root, prototype):
@@ -257,13 +283,23 @@ def finish_ingest(capture, reference, app, root, prototype):
 
     nav(reference, app, "Review photos")
     button(reference, "Add photos").click()
-    button(reference, "Choose photos…").click()
-    photos = [prototype / "assets/img" / filename for filename in ("e14.jpg", "e15.jpg", "e13.jpg")]
-    app.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(photos)
-    choice = button(app, "Multiple Events")
-    choice.wait_for()
-    capture.record("Batch grouping and photos assigned to Events", chapter=True, screenshot="paired-batch-grouping")
-    choice.click()
+    button(reference, "Choose a folder…").click()
+    folder = root / "Comparison batch"
+    for group, filename in (("Arrival", "e14.jpg"), ("Handover", "e15.jpg"), ("Handover", "e13.jpg")):
+        destination = folder / group / filename
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        copyfile(prototype / "assets/img" / filename, destination)
+    app.locator("input[type=file][webkitdirectory]").set_input_files(folder)
+    expect(button(app, "One Event")).to_be_visible()
+    for page in (reference, app):
+        button(page, "One Event").click()
+    capture.record("Batch grouping: one Event", chapter=True, screenshot="paired-batch-grouping")
+    for page in (reference, app):
+        button(page, "Multiple Events").click()
+    capture.record("Batch grouping: manually assign photos to multiple Events")
+    button(reference, text("Suggest from")).click()
+    button(app, "Suggest grouping").click()
+    capture.record("Batch grouping: starting suggestions from uploaded subfolders", screenshot="paired-suggest-grouping")
     button(app, "Confirm Event grouping").click()
     button(app, "Review").first.click()
     capture.record("Confirm grouping and continue to the Event review")
@@ -299,8 +335,14 @@ def recovery(capture, reference, app, root, prototype):
         reference.locator(".palette input").fill(term)
         palette.get_by_role("combobox").fill(term)
         capture.record(f"Find results for {term}", screenshot="paired-find" if term == "Halima" else None)
-    for page in (reference, app):
-        page.keyboard.press("Escape")
+    app.keyboard.press("ArrowDown")
+    capture.record("Find keyboard selection is visible without changing the underlying view")
+    palette.get_by_role("option", name=re.compile("Events at this place")).click()
+    reference.keyboard.press("Escape")
+    expect(app.get_by_role("main", name="Events")).to_be_visible()
+    capture.record("Find opens the saved Events location; Back restores the origin")
+    button(app, "Back").click()
+    expect(app.get_by_role("main", name="Check a photo")).to_be_visible()
 
     nav(reference, app, "Settings")
     for page in (reference, app):
@@ -334,6 +376,9 @@ def recovery(capture, reference, app, root, prototype):
         button(page, "Restore").click()
     expect(app.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True)).to_have_attribute("aria-current", "page", timeout=30000)
     capture.record("Successful restore reloads the application and retains a safety backup")
+    button(reference, "Restart SentriFace").click()
+    reference.get_by_label("Password", exact=True).fill("Synthetic prototype passphrase")
+    button(reference, "Sign in").click()
 
     _settings(app, "System details")
     button(app, "Change safety-copy folder").click()
@@ -344,6 +389,13 @@ def recovery(capture, reference, app, root, prototype):
     capture.record("Administrator can inspect local accounts", chapter=True)
     _add_account(app, "record-viewer", "Viewer")
     capture.record("Create a scoped synthetic Viewer account")
+    for page in (reference, app):
+        button(page.get_by_role("navigation", name="Settings sections"), "Integrity & recovery").click()
+    button(app, "Run integrity check").click()
+    expect(app.get_by_test_id("integrity-summary")).to_be_visible(timeout=30000)
+    capture.record("Run the actual integrity check and inspect its result")
+    button(app, "Load merge history").click()
+    capture.record("Guarded merge history uses the existing recovery authority")
 
 
 def photo_authority(capture, reference, app, root, prototype):
@@ -355,27 +407,39 @@ def photo_authority(capture, reference, app, root, prototype):
         page.get_by_text(name, exact=True).first.click()
         page.get_by_role("tab", name=text("Photos")).click()
     capture.record("Inspect a Person's photographs and their source", chapter=True)
+    for label in ("Overview", "Sightings", "Connections", "History", "Photos"):
+        for page in (reference, app):
+            page.get_by_role("tab", name=text(label)).click()
+        capture.record(f"Person profile with records: {label}", screenshot=f"paired-populated-{label.lower()}")
     button(app, "Reference photos…").click()
     reference.get_by_role("button", name=re.compile("Reference", re.I)).first.click()
     dialog = app.get_by_role("dialog", name="Reference Photos")
     expect(dialog).to_be_visible()
     capture.record("Reference Only and recognition eligibility", chapter=True, screenshot="paired-reference-only")
     button(dialog, "Add reference photo…").click()
+    button(reference, "Add reference photo…").click()
     capture.record("Reference intake requires a separate acknowledgment")
     dialog.get_by_role("checkbox", name="No reliable Event context is available").check()
-    dialog.locator("input[type=file]").set_input_files(_image(root / "synthetic-reference.png", 650))
-    expect(dialog.get_by_text(text("Detected one face"))).to_be_visible()
+    reference.get_by_role("checkbox", name=text("No reliable Event context")).check()
+    button(reference, "Choose cropped image…").click()
+    fixture = cv2.imread(str(prototype / "assets/img/p06.jpg"))
+    fixture[0, 0] = (37, 59, 83)
+    reference_image = root / "synthetic-reference.png"
+    assert cv2.imwrite(str(reference_image), fixture)
+    dialog.locator("input[type=file]").set_input_files(reference_image)
+    expect(dialog.get_by_text(text("One face detected"))).to_be_visible()
     capture.record("Review the prepared cropped reference and its quality")
-    button(dialog, "Confirm Reference Only").click()
+    for page in (reference, dialog):
+        button(page, "Confirm Reference Only").click()
     retire = button(dialog, "Retire")
-    expect(retire).to_be_enabled()
+    expect(retire).to_be_enabled(timeout=30000)
     capture.record("Reference Only becomes an active source", chapter=True)
     retire.click()
-    restore = button(dialog, "Restore Reference")
-    expect(restore).to_be_enabled()
+    restore = button(dialog, "Restore reference")
+    expect(restore).to_be_enabled(timeout=30000)
     capture.record("Retire suspends use and preserves the reference history")
     restore.click()
-    expect(retire).to_be_enabled()
+    expect(retire).to_be_enabled(timeout=30000)
     capture.record("Restore the reference after rechecking eligibility")
     app.keyboard.press("Escape")
     reference.keyboard.press("Escape")
@@ -400,6 +464,21 @@ def photo_authority(capture, reference, app, root, prototype):
 
 
 def authorization(capture, reference, app, root, prototype):
+    other = app.context.new_page()
+    other.goto(app.url)
+    expect(other.get_by_role("heading", name="SentriFace is open in another window")).to_be_visible()
+    button(other, "Use this window").click()
+    expect(other.get_by_role("navigation", name="Main navigation")).to_be_visible()
+    app.bring_to_front()
+    app.evaluate("window.dispatchEvent(new Event('focus'))")
+    reference.evaluate("SF.setGate('otherwin')")
+    expect(app.get_by_role("heading", name="SentriFace is now being used in another window")).to_be_visible()
+    capture.record("A real second window takes over and the original window blocks access", chapter=True)
+    button(reference, "Use SentriFace here").click()
+    button(app, "Use this window").click()
+    expect(app.get_by_role("navigation", name="Main navigation")).to_be_visible()
+    other.close()
+    capture.record("Use this window restores the single active window")
     nav(reference, app, "Settings")
     _add_account(app, "evidence-viewer", "Viewer")
     capture.record("Administrator account controls and accepted role", chapter=True)
@@ -425,6 +504,10 @@ def authorization(capture, reference, app, root, prototype):
     expect(button(app, "User accounts")).to_have_count(0)
     expect(button(app, "Backups & restore")).to_have_count(0)
     capture.record("Viewer Settings excludes administration and backups")
+    button(app, "Lock SentriFace").click()
+    expect(app.get_by_role("heading", name="SentriFace is locked")).to_be_visible()
+    assert _api(app, "/api/persons")["status"] == 401
+    capture.record("Viewer lock revokes the same protected session")
 
 
 def error_recovery(capture, reference, app, root, prototype, server):
@@ -468,18 +551,327 @@ def error_recovery(capture, reference, app, root, prototype, server):
     expect(app.get_by_text("Imported", exact=True)).to_be_visible()
     capture.record("The correct passphrase succeeds on retry")
 
-    server.license = LicenseAuthority(store=MemoryLicenseStore(), machine_id_provider=lambda: "SFE-M8-SYNTHETIC")
+    from datetime import timedelta
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from tests.test_p14_licensing import MACHINE, NOW, _claims, _token
+
+    key = Ed25519PrivateKey.generate()
+    simulated_time = [NOW]
+    server.license = LicenseAuthority(
+        public_keys={"test-only": key.public_key().public_bytes_raw()},
+        store=MemoryLicenseStore(), machine_id_provider=lambda: MACHINE,
+        clock=lambda: simulated_time[0],
+    )
     reference.evaluate("SF.setGate('license')")
     app.reload()
     expect(app.get_by_role("alert").get_by_text("Activation required", exact=True)).to_be_visible()
     assert _api(app, "/api/persons")["status"] == 402
-    capture.record("Activation required blocks People on an unlicensed authority", chapter=True,
+    capture.record("Activation required blocks People on an unlicensed test authority", chapter=True,
                    screenshot="paired-license-gate")
+    field = app.get_by_role("textbox", name="Offline license")
+    field.fill("SFE2.invalid.synthetic")
+    button(app, "Activate").click()
+    expect(app.get_by_text("The license is invalid", exact=True)).to_be_visible()
+    capture.record("A malformed synthetic activation is declined in place")
+    expires = NOW + timedelta(minutes=10)
+    token = _token(key, _claims(license_type="subscription", expires_at=expires.isoformat().replace("+00:00", "Z")))
+    field.fill(token)
+    button(app, "Activate").click()
+    expect(app.get_by_text("Activated", exact=True)).to_be_visible()
+    assert _api(app, "/api/persons")["status"] == 200
+    capture.record("Valid test-only subscription unlocks the running library")
+    simulated_time[0] = expires + timedelta(seconds=1)
+    app.reload()
+    expect(app.get_by_text("The license has expired", exact=True)).to_be_visible()
+    assert _api(app, "/api/persons")["status"] == 402
+    capture.record("Expired subscription blocks the library while retaining Settings")
+
+
+def system_settings(capture, reference, app, root, prototype):
+    nav(reference, app, "Settings")
+    for label in ("General", "License & activation", "Backups & restore", "User accounts",
+                  "Integrity & recovery", "System details", "Activity log", "About & support"):
+        for page in (reference, app):
+            button(page.get_by_role("navigation", name="Settings sections"), label).click()
+        capture.record(f"Settings: {label}", seconds=7, chapter=True,
+                       screenshot="paired-settings-" + re.sub(r"[^a-z]+", "-", label.lower()).strip("-"))
+
+    for page in (reference, app):
+        button(page.get_by_role("navigation", name="Settings sections"), "General").click()
+    bell = button(app, re.compile(r"^Notifications"))
+    button(reference, re.compile(r"\d+ notifications")).click()
+    bell.click()
+    notices = app.locator(".shell-notification-popover")
+    capture.record("Toolbar notification list, multiple advisories and read state", screenshot="paired-notifications")
+    button(notices, "Dismiss Demo mode").click()
+    capture.record("Dismiss one advisory without clearing the others")
+    app.keyboard.press("Escape")
+    expect(button(app, "Notifications")).to_be_focused()
+    reference.keyboard.press("Escape")
+
+    for page in (reference, app):
+        button(page, text("Change password")).click()
+    capture.record("Change password dialog", screenshot="paired-change-password")
+    for page in (reference, app):
+        page.keyboard.press("Escape")
+    for page in (reference, app):
+        button(page, "Lock SentriFace").click()
+    expect(app.get_by_role("heading", name="SentriFace is locked")).to_be_visible()
+    assert _api(app, "/api/persons")["status"] == 401
+    capture.record("Lock from General revokes library access", screenshot="paired-lock")
+    _sign_in(app, "smoke-owner", PASSWORD)
+    expect(app.get_by_role("navigation", name="Main navigation")).to_be_visible()
+    assert _api(app, "/api/persons")["status"] == 200
+    capture.record("Reauthentication restores the production session")
+
+
+
+def account_settings(capture, reference, app, root, prototype):
+    nav(reference, app, "Settings")
+    _settings(app, "User accounts")
+    button(reference.get_by_role("navigation", name="Settings sections"), "User accounts").click()
+    button(reference, "New account").click()
+    button(app, "Add account").click()
+    dialog = app.get_by_role("dialog", name="Create account")
+    capture.record("Create account dialog and role choices", screenshot="paired-create-account")
+    button(dialog, "Cancel").click()
+    button(reference, "Cancel").click()
+    _add_account(app, "pass1-operator", "Operator")
+    button(app, "Manage pass1-operator").click()
+    manage = app.get_by_role("dialog", name="Manage pass1-operator")
+    capture.record("Manage account and Administrator password reset")
+    manage.get_by_role("switch", name="Disable this account").click()
+    button(manage, "Save roles").click()
+    expect(app.get_by_text("Disabled", exact=True)).to_be_visible()
+    capture.record("Disabled account is visibly marked in the account list")
+
+
+def first_run_drive(capture, reference, app, root, prototype, server):
+    from dataclasses import replace
+    from sentriface import recovery as recovery_module
+    from sentriface.recovery_volumes import legacy_path, volume_for, volumes
+
+    drive = legacy_path(root) / "Synthetic backup drive"
+    drive.mkdir()
+    mounts = [replace(volume, selectable=False) for volume in volumes()]
+    drive_mount = replace(volume_for(drive, mounts), root=drive, selectable=True)
+    recovery_module.volumes = lambda: mounts
+    reference.evaluate("SF.setGate('first')")
+    capture.record("Create the first Administrator account", screenshot="paired-owner-create")
+    app.get_by_role("textbox", name="Account name").fill("smoke-owner")
+    app.get_by_role("textbox", name="Password", exact=True).fill(PASSWORD)
+    app.get_by_role("textbox", name="Confirm password", exact=True).fill(PASSWORD)
+    button(app, "Create account").click()
+    reference.evaluate("SF.setGate('backupgate')")
+    app.get_by_role("heading", name="Set up a safety copy").wait_for()
+    capture.record("Safety Copy first-run setup and acknowledgment before skip", screenshot="paired-safety-copy")
+    button(reference, "Choose another folder…").click()
+    button(app, "Browse drives").click()
+    dialog = app.get_by_role("dialog", name="Select a safety-copy drive")
+    expect(dialog.get_by_text("No eligible drives found.", exact=False)).to_be_visible()
+    capture.record("No mount available: Save is disabled until the drive is selected")
+    mounts.append(drive_mount)
+    button(dialog, "Refresh drives").click()
+    dialog.get_by_role("radio", name=drive.name).check()
+    capture.record("Refresh, select destination and review the same-drive warning")
+    mounts.remove(drive_mount)
+    button(dialog, "Save safety copy").click()
+    expect(dialog.get_by_role("alert")).to_be_visible()
+    capture.record("Save revalidates the mount and rejects removed storage")
+    mounts.append(drive_mount)
+    button(dialog, re.compile("Refresh drives|Retry")).click()
+    dialog.get_by_role("radio", name=drive.name).check()
+    button(dialog, "Cancel").click()
+    expect(button(app, "Browse drives")).to_be_focused()
+    button(app, "Browse drives").click()
+    dialog.get_by_role("radio", name=drive.name).check()
+    button(dialog, "Save safety copy").click()
+    expect(app.get_by_role("heading", name="Save your recovery code")).to_be_visible()
+    capture.record("Saving creates the encrypted first copy and displays its disposable recovery code")
+    button(app, "I saved the recovery code").click()
+    _settings(app, "System details")
+    expect(app.get_by_text("Drive ready", exact=True)).to_be_visible()
+    capture.record("Safety Copy Settings shows the actual destination status")
+
+
+def collection_pages(capture, reference, app, root, prototype, server):
+    nav(reference, app, "People")
+    more = button(app, re.compile("Show more", re.I)).first
+    expect(more).to_be_visible()
+    more.click()
+    capture.record("People: reveal the next group of records", screenshot="paired-people-more")
+    nav(reference, app, "Events")
+    main = app.get_by_role("main", name="Events")
+    main.get_by_role("textbox", name="Search Events").fill("Pagination Event")
+    button(main, "Search Events").click()
+    expect(button(main, text("Pagination Event 54"))).to_be_visible()
+    for view_page, expected in ((2, 29), (3, 4)):
+        button(main, "Next").click()
+        expect(button(main, text(f"Pagination Event {expected:02}"))).to_be_visible()
+        capture.record(f"Events: distinct results on page {view_page}", screenshot=f"paired-events-page-{view_page}")
+    expect(button(main, "Next")).to_be_disabled()
+    button(main, "Previous").click()
+    expect(button(main, text("Pagination Event 29"))).to_be_visible()
+    capture.record("Events: return to the intermediate page")
+    app.keyboard.press("Control+Space")
+    palette = app.get_by_role("dialog", name="Find")
+    palette.get_by_role("combobox").fill("Pagination Subject")
+    palette.get_by_role("option", name=re.compile("Pagination Subject")).click()
+    app.get_by_role("tab", name=text("Sightings")).click()
+    panel = app.get_by_role("tabpanel", name=text("Sightings"))
+    button(panel, "Next").click()
+    capture.record("Person Sightings: next page of finalized Events", screenshot="paired-sightings-page")
+    panel.get_by_role("textbox", name="Event or location").fill("Pagination Event 54")
+    expect(button(panel, text("Pagination Event 54"))).to_be_visible()
+    capture.record("Person Sightings: filtering resets the cursor to the first page")
+
+
+def collection_audit(capture, reference, app, root, prototype, server):
+    for number in range(105):
+        server.log_event("pagination-fixture", sample=number)
+    nav(reference, app, "Settings")
+    for page in (reference, app):
+        button(page.get_by_role("navigation", name="Settings sections"), "Activity log").click()
+    visible_log = _api(app, "/api/events")["body"]["events"]
+    assert len(visible_log) == 80
+    table = app.locator(".debug-table tbody")
+    expect(table.get_by_role("row")).to_have_count(25)
+    capture.record("Activity log: current 80-entry session window and first 25 rows",
+                   screenshot="paired-activity-pagination")
+    for index in range(3):
+        rows_before = table.inner_text()
+        button(app, "Next page").press("Enter")
+        assert table.inner_text() != rows_before
+        capture.record(f"Activity log: page {index + 2} with distinct rows")
+    expect(button(app, "Next page")).to_be_disabled()
+    expect(table.get_by_role("row")).to_have_count(5)
+    search = app.get_by_role("textbox", name="Search events")
+    search.fill("pagination-fixture")
+    expect(table.get_by_role("row")).to_have_count(25)
+    capture.record("Activity log: filtering resets to the first page")
+
+    nav(reference, app, "World")
+    button(reference, "Connections").click()
+    app.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    next_page = button(app, "Next authoritative page")
+    first_page = app.locator(".world-person-row").all_text_contents()
+    expect(next_page).to_be_enabled()
+    next_page.press("Enter")
+    expect(app.locator(".world-person-row").first).to_be_visible()
+    assert first_page != app.locator(".world-person-row").all_text_contents()
+    capture.record("World: bounded Connections shows a distinct subsequent People page", screenshot="paired-world-page")
+    button(app, "Previous authoritative page").press("Enter")
+    expect(app.locator(".world-person-row").first).to_be_visible()
+    capture.record("World: Previous returns to the first Connections page")
+
+
+def settings_roles(capture, reference, app, root, prototype):
+    roles = ("Operator", "Custodian", "Technician")
+    for role in roles:
+        account = "record-" + role.lower()
+        _add_account(app, account, role)
+    for role in roles:
+        _sign_out(app)
+        _sign_in(app, "record-" + role.lower(), PASSWORD)
+        _choose_own_password(app)
+        reference.locator("button.simpill").click()
+        reference.get_by_role("menuitem", name=role, exact=True).click()
+        nav(reference, app, "Settings")
+        settings = app.get_by_role("navigation", name="Settings sections")
+        expect(button(settings, "User accounts")).to_have_count(0)
+        expect(button(settings, "Backups & restore")).to_have_count(int(role != "Operator"))
+        expect(button(settings, "System details")).to_have_count(int(role == "Technician"))
+        assert _api(app, "/api/users")["status"] == 403
+        capture.record(f"{role} Settings sections follow the assigned role",
+                       screenshot=f"paired-role-{role.lower()}")
+    button(app, "Lock SentriFace").click()
+    expect(app.get_by_role("heading", name="SentriFace is locked")).to_be_visible()
+    capture.record("Technician can lock the same authenticated session")
+
+
+def management(capture, reference, app, root, prototype):
+    nav(reference, app, "People")
+    button(app, "Add person").click()
+    app.get_by_role("menuitem", name="Add without photo").click()
+    placeholder = app.get_by_role("dialog", name="Add person without a photograph")
+    button(placeholder, "Create person").click()
+    expect(placeholder.get_by_text("Name is required", exact=True)).to_be_visible()
+    capture.record("Add Person without photo: inline validation and evidence boundary")
+    _field(placeholder, "Rank").fill("Visitor")
+    _field(placeholder, "Name").fill("Synthetic Alias")
+    _field(placeholder, "Country").fill("India")
+    app.get_by_role("option", name="India", exact=True).click()
+    _field(placeholder, "Place Seen").fill("Visitor Reception")
+    _field(placeholder, "Event/Occasion").fill("Registration")
+    button(placeholder, "Create person").click()
+    expect(placeholder).to_be_hidden(timeout=30000)
+    app.get_by_placeholder("Search name, ID, role, country or Labels").fill("Synthetic Alias")
+    button(app, "Open Synthetic Alias").click()
+    capture.record("New Person is visible with truthful no-photo and sighting status")
+    button(app, "More").click()
+    app.get_by_role("menuitem", name="Merge into another person").click()
+    merge = app.get_by_role("dialog", name="Merge duplicate person")
+    merge.get_by_label("Keep this person").click()
+    app.get_by_role("option", name=text("Halima Yusuf")).click()
+    button(merge, "Review merge").click()
+    capture.record("Merge preview shows the preserved Person and historical alias")
+    button(merge, "Merge people").click()
+    expect(merge).to_be_hidden(timeout=30000)
+    capture.record("Merge commits to the surviving Person")
+
+    nav(reference, app, "Events")
+    fixture = next(event for event in read_frozen_data(prototype)["events"] if len(event["members"]) > 2)
+    _open_event(app, fixture["title"])
+    reference.get_by_text(fixture["title"], exact=True).first.click()
+    button(app, "Correct").click()
+    app.get_by_role("menuitem", name="Correct Participants").click()
+    correction = app.get_by_role("dialog", name="Correct Participants")
+    capture.record("Participant correction opens with the recorded Event and permitted choices")
+    button(correction, "Cancel").click()
+    button(app, "Correct").click()
+    app.get_by_role("menuitem", name="Correct Relations").click()
+    relation = app.get_by_role("dialog", name="Correct Relations")
+    field = relation.locator('input[aria-label^="Relation "]').first
+    field.click()
+    choice = "INCLUDE" if field.input_value() == "EXCLUDE" else "EXCLUDE"
+    app.get_by_role("option", name=choice, exact=True).click()
+    capture.record("Event relation correction distinguishes include from exclude")
+    button(relation, "Save correction").click()
+    expect(relation).to_be_hidden(timeout=30000)
+    app.locator(".events-history summary").click()
+    capture.record("Correction history shows the saved change", screenshot="paired-event-history")
+
+    _settings(app, "Backups & restore")
+    button(app, "Create Backup").click()
+    delete = button(app, text("Delete backup")).first
+    expect(delete).to_be_enabled(timeout=30000)
+    delete.click()
+    confirmation = app.get_by_role("dialog", name="Delete this backup?")
+    typed = confirmation.get_by_role("textbox", name="Type DELETE to confirm")
+    expect(button(confirmation, "Delete backup")).to_be_disabled()
+    capture.record("Delete the backup: a typed guard protects the encrypted copy")
+    typed.fill("DELETE")
+    button(confirmation, "Delete backup").click()
+    expect(confirmation).to_be_hidden(timeout=30000)
+    capture.record("The authorized synthetic backup is removed after confirmation")
+
+
+def seed_page_boundaries(store):
+    person = store.create_person("Pagination Subject")
+    for number in range(55):
+        date = f"2026-{9 + number // 28:02}-{1 + number % 28:02}T10:00:00+00:00"
+        event = store.create_observation(f"pagination-{number:02}", observed_at=date, location="Pagination Hall",
+                                        context={"occasion": f"Pagination Event {number:02}"},
+                                        participant_ids=[person.person_id])
+        store._finalize_observation_without_graph_evidence(event.observation_id, f"pagination-finalized-{number:02}")
 
 
 GROUPS = {
     "world": world, "people": people, "intake-events": finish_ingest, "shell-recovery": recovery,
     "photo-authority": photo_authority, "authorization": authorization, "error-recovery": error_recovery,
+    "system-settings": system_settings, "first-run-drive": first_run_drive, "collection-pages": collection_pages,
+    "collection-audit": collection_audit, "settings-roles": settings_roles, "management": management,
+    "account-settings": account_settings,
 }
 
 
@@ -498,6 +890,7 @@ def main():
     parser.add_argument("--prototype", required=True, type=Path, help="Path to the immutable r4 prototype")
     parser.add_argument("--reference-url", default="http://127.0.0.1:4173/")
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--dwell", type=float, default=1, help="Multiplier for operator reading time")
     args = parser.parse_args()
     args.output.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(prefix="sentriface-m8-record-") as temporary:
@@ -508,6 +901,8 @@ def main():
         try:
             people_seeded, events_seeded = seed_frozen_fixture(server, root, args.prototype)
             print(f"Seeded {len(people_seeded)} People and {len(events_seeded)} Events", flush=True)
+            if args.group == "collection-pages":
+                seed_page_boundaries(server.engine.store)
             if args.group == "intake-events":
                 detector = server.engine.detector
                 detector.detect = MethodType(detect_check_fixture, detector)
@@ -517,10 +912,11 @@ def main():
                 contexts = [browser.new_context(viewport=VIEWPORT, record_video_dir=capture_path,
                                                  record_video_size=VIEWPORT) for _ in range(2)]
                 reference, app = [context.new_page() for context in contexts]
-                capture = Capture(reference, app, root, args.output, args.group)
+                capture = Capture(reference, app, root, args.output, args.group, args.dwell)
                 streams = [page.video.path() for page in (reference, app)]
                 for page in (reference, app):
-                    page.set_default_timeout(8000)
+                    page.set_default_timeout(10000)
+                    page.add_init_script(CURSOR_SCRIPT)
                 reference.goto(args.reference_url)
                 app.goto(f"http://127.0.0.1:{server.server_port}/")
                 completed = False
@@ -529,13 +925,26 @@ def main():
                         reference.evaluate("SF.setGate('first')")
                         expect(app.get_by_role("heading", name="Create the owner account for this computer")).to_be_visible()
                         capture.record("First-run owner account gate", chapter=True, screenshot="paired-first-run")
-                        reference.evaluate("SF.setGate(null)")
-                    _sign_up(app)
+                        reference.evaluate("SF.setGate('backupgate')")
+                    if args.group == "shell-recovery":
+                        app.get_by_role("textbox", name="Account name").fill("smoke-owner")
+                        app.get_by_role("textbox", name="Password", exact=True).fill(PASSWORD)
+                        app.get_by_role("textbox", name="Confirm password", exact=True).fill(PASSWORD)
+                        button(app, "Create account").click()
+                        risk = re.compile("I understand that my data may not be recoverable")
+                        for page in (reference, app):
+                            page.get_by_role("checkbox", name=risk).check()
+                        capture.record("First-run skip requires visible acknowledgment", screenshot="paired-safety-copy-skip")
+                        for page in (reference, app):
+                            button(page, "Skip for now").click()
+                    elif args.group != "first-run-drive":
+                        _sign_up(app)
                     _clear_toasts(app)
-                    if args.group == "error-recovery":
-                        error_recovery(capture, reference, app, root, args.prototype, server)
+                    flow = GROUPS[args.group]
+                    if args.group in {"error-recovery", "first-run-drive", "collection-pages", "collection-audit"}:
+                        flow(capture, reference, app, root, args.prototype, server)
                     else:
-                        GROUPS[args.group](capture, reference, app, root, args.prototype)
+                        flow(capture, reference, app, root, args.prototype)
                     completed = True
                 except Exception:
                     capture.record("Last observed state before recording stopped", seconds=1,
