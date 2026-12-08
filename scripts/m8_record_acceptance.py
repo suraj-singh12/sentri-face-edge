@@ -947,7 +947,7 @@ def check_edges(capture, reference, app, root, prototype, server):
     palette = app.get_by_role("dialog", name="Find")
     event = read_frozen_data(prototype)["events"][0]["title"]
     palette.get_by_role("combobox").fill(event)
-    palette.get_by_role("option", name=text(event)).press("Enter")
+    palette.get_by_role("option", name=text(event)).first.click()
     expect(app.get_by_role("heading", name=event, exact=True)).to_be_visible()
     capture.record("Find opens a specific saved Event directly")
     button(app, "Back").click()
