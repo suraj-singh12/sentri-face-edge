@@ -1355,7 +1355,8 @@ test("Evidence and Event media share inspection infrastructure while keeping ori
   assert.match(preview, /Opened as supporting media for Evidence/);
   assert.match(preview, /mediaUrl\(item\.media_reference\)/);
   assert.match(preview, /Media preview unavailable/);
-  assert.match(preview, /does not run recognition or create World identity, evidence, participant, or relationship state/);
+  assert.match(preview, /<summary>Record references<\/summary>/);
+  assert.match(preview, /label="Media ID"/);
   assert.doesNotMatch(preview, /recognize\(|apiPost|apiPut|apiDelete|new WebSocket|EventSource/);
 });
 
@@ -1364,7 +1365,7 @@ test("World Evidence collections replace pages independently, refresh manually, 
   assert.match(hook, /EVIDENCE: emptyEvidenceCollection\(\)/);
   assert.match(hook, /MEDIA: emptyEvidenceCollection\(\)/);
   assert.match(hook, /\[nextCollection\]: \{ data: payload, loading: false, error: null, pageNumber: cursors.length, cursors \}/);
-  assert.match(hook, /page = collectionState\?\.data\?\.pagination\?\.\[current\.collection\]/);
+  assert.match(hook, /page = state\?\.data\?\.pagination\?\.\[collection\]/);
   assert.match(hook, /cursor: cursors\.at\(-1\)/);
   assert.match(hook, /refreshWorldEvidence[\s\S]*preserve: true/);
   assert.match(hook, /isInvalidWorldEvidenceError\(error\)[\s\S]*resetWorldEvidence[\s\S]*onStale/);

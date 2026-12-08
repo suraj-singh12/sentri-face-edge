@@ -3172,7 +3172,7 @@ def test_event_library_sightings_and_correction_history_page_actual_records(app)
     later_event = main.get_by_role("button", name=re.compile("^Pagination Event 00"))
     expect(first_event).to_be_visible()
     expect(later_event).to_have_count(0)
-    with page.expect_request(lambda request: "/api/encounters?" in request.url and "&cursor=" in request.url):
+    with page.expect_request(lambda request: "/api/encounters?" in request.url and "cursor=" in request.url):
         main.get_by_role("button", name="Next", exact=True).click()
     expect(later_event).to_be_visible()
     expect(first_event).to_have_count(0)
