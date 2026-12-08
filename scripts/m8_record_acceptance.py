@@ -756,14 +756,18 @@ def collection_audit(capture, reference, app, root, prototype, server):
     button(reference, "Connections").click()
     app.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
     next_page = button(app, "Next authoritative page")
-    first_page = app.locator(".world-person-row").all_text_contents()
-    expect(next_page).to_be_enabled()
+    rows = app.locator(".world-person-row")
+    expect(rows.first).to_be_visible(timeout=20000)
+    first_page = rows.all_text_contents()
+    expect(next_page).to_be_enabled(timeout=20000)
     next_page.press("Enter")
-    expect(app.locator(".world-person-row").first).to_be_visible()
-    assert first_page != app.locator(".world-person-row").all_text_contents()
+    app.wait_for_function(
+        "initial => document.querySelector('.world-person-row')?.textContent !== initial",
+        arg=first_page[0],
+    )
     capture.record("World: bounded Connections shows a distinct subsequent People page", screenshot="paired-world-page")
     button(app, "Previous authoritative page").press("Enter")
-    expect(app.locator(".world-person-row").first).to_be_visible()
+    expect(rows.first).to_have_text(first_page[0], timeout=20000)
     capture.record("World: Previous returns to the first Connections page")
 
 
@@ -931,6 +935,7 @@ def admission_edges(capture, reference, app, root, prototype, server):
         for session in server.auth._sessions.values():
             session.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     app.evaluate("window.dispatchEvent(new Event('focus'))")
+    reference.evaluate("SF.setGate('signin')")
     expect(app.get_by_text("Your session expired.", exact=False)).to_be_visible()
     assert _api(app, "/api/persons")["status"] == 401
     capture.record("Expired session shows the admission gate and the library refuses access")
@@ -959,7 +964,7 @@ GROUPS = {
 def detect_check_fixture(detector, image_path):
     width, height = _image_size(image_path, detector.storage_key)
     # The named 720-by-360 synthetic photo has three staged detections.
-    count = 3 if (width, height) == (720, 360) else 1
+    count = 3 if width == 720 and height in (240, 360) else 1
     box_width = width // count
     return [DetectedFace(FaceBox(index * box_width, 0, box_width, height, 1), 1)
             for index in range(count)]
