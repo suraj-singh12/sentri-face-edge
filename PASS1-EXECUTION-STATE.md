@@ -59,3 +59,12 @@ Reconcile #115 during the later combined candidate by retaining its proof/receip
 - Exact candidate Chromium verification passed for Event viewer zoom, Event/Sightings/history continuation, connection evidence return, World Explore/Connections/proof keyboard paging and superseded Events search. The three Reference Photos frontend tests passed.
 - Earlier extra fixtures and preliminary captures are retained locally for investigation. Only the `candidate` recordings use assets tree `987426b6957f6f8f3746e35a8f95ce17b0745214`.
 - Outstanding checks will be listed next to the corresponding operation in the review index. Installed Windows, authorized production models and the unavailable original operation register are separate qualification boundaries. No Pass 2 started.
+
+| Requirements | Before and after review pointers |
+| --- | --- |
+| P1-01 to P1-06 | `system-settings`, `account-settings`, `admission-edges`, `authorization`, `error-recovery`, `shell-recovery`, `management`. Prior ZIP supplied the activation and restore frames. |
+| P1-07 to P1-11 | `intake-events`, `review-edges`, `grouped-face`, `people`, `photo-authority`, `management`. Compare the matched Grouping, Event, People, profile and Photos frames. |
+| P1-12 to P1-15 | `first-run-drive`, `shell-recovery`, `photo-authority`, `check-edges`, `system-settings`, `admission-edges`. Compare paired Safety Copy, reference, Find and lock states. |
+| P1-16 to P1-20 | `world`, `collection-pages`, `collection-audit`, `management`. Compare matched cluster, relationship, supporting-media and paging frames. The current cluster activity total counts members represented in scoped Events, including historical members. Lifecycle badges describe their current Person state. |
+
+The package also preserves exact scope and revision checks, focused browser results and the code/asset verification checksums. Existing bounded recovery and production authorization continue to govern every operation.
