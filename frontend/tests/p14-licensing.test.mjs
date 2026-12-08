@@ -18,7 +18,7 @@ test("license UI uses only server status and signed token activation", () => {
 
 test("unlicensed mode renders a recovery shell rather than a startup gate", () => {
   assert.match(app, /licenseRestricted \? \["debug"\] : VIEWS/);
-  assert.match(app, /Backup.*restore.*integrity recovery.*support remain available/s);
+  assert.match(panel, /Backup, restore, integrity recovery, and support remain available/);
   assert.match(debug, /License & activation/);
   assert.match(debug, /Backups & restore/);
   assert.match(debug, /Integrity & recovery/);

@@ -35,9 +35,8 @@ for (const [role, capabilities] of Object.entries(roles)) {
     assert.equal(nav.includes("Activity log"), capabilities.includes("technical"));
     assert.equal(nav.includes("License &amp; activation"), capabilities.includes("backups") || capabilities.includes("technical"));
     assert.match(html, /Change password/);
-    const limited = role === "viewer" || role === "operator";
-    assert.equal(html.includes("Lock SentriFace"), !limited);
-    assert.equal(html.includes('aria-label="Privacy"'), !limited);
+    assert.match(html, /Lock SentriFace/);
+    assert.match(html, /aria-label="Privacy"/);
     assert.match(html, /Theme/);
   });
 }
