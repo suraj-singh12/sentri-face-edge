@@ -1,3 +1,4 @@
+import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
 import { useEffect, useState } from "react";
 import {
   ActionIcon,
@@ -102,11 +103,9 @@ export function WorldPersonDrilldownView({
               <PersonEvents events={data?.events || []} page={page} selected={selected} onSelect={(event) => setSelected({ type: "event", value: event })} />
             )}
           </Paper>
-          {page?.has_more ? (
-            <Group justify="center" mt="xs">
-              <Button variant="default" size="xs" rightSection={<IconArrowRight size={14} />} onClick={onNextPage} disabled={collectionState?.loading || !page.next_cursor}>Next authoritative page</Button>
-            </Group>
-          ) : null}
+          <WorldPagerControls hideWhenEmpty justify="center"
+            hasPrevious={collectionState?.pageNumber > 1} hasNext={Boolean(page?.next_cursor)}
+            loading={collectionState?.loading} onPage={onNextPage} />
         </Box>
 
         <Stack gap="sm" className="world-person-context">

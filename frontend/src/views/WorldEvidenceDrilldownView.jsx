@@ -1,6 +1,7 @@
+import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Group, Loader, ScrollArea, SegmentedControl, SimpleGrid, Stack, Text, ThemeIcon } from "@mantine/core";
-import { IconArrowRight, IconPhoto } from "@tabler/icons-react";
+import { IconPhoto } from "@tabler/icons-react";
 import { SafeImage } from "../components/Shared.jsx";
 import { WorldMediaPreview } from "../components/WorldMediaPreview.jsx";
 import { formatOccurrence, mediaUrl } from "../utils.js";
@@ -59,9 +60,9 @@ export function WorldEvidenceDrilldownView({ evidence, onRefresh, onCollection, 
         focusMediaPanel.current = true;
         onCollection("MEDIA");
       }} />}
-    {page?.has_more && <Group justify="space-between"><Text size="xs" c="dimmed">More results available</Text>
-      <Button variant="default" size="xs" rightSection={<IconArrowRight size={14} />} onClick={onNextPage}
-        disabled={state?.loading || !page.next_cursor}>Next authoritative page</Button></Group>}
+    <WorldPagerControls hideWhenEmpty justify="center"
+            hasPrevious={state?.pageNumber > 1} hasNext={Boolean(page?.next_cursor)}
+            loading={state?.loading} onPage={onNextPage} />
     {sourceEventId && onOpenSavedEvent && <Group justify="flex-end" className="world-proof-event-action">
       <Button size="xs" variant="default" onClick={() => onOpenSavedEvent(sourceEventId)}>Open Event</Button>
     </Group>}

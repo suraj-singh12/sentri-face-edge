@@ -219,7 +219,7 @@ def _add_account(page, username, role):
         page.get_by_role("option", name=role, exact=True).click()
         page.keyboard.press("Escape")
     dialog.get_by_role("button", name=re.compile("^Create")).click()
-    expect(page.get_by_text("Machine account created").last).to_be_visible()
+    expect(page.get_by_text("Account created").last).to_be_visible()
     page.get_by_role("dialog").wait_for(state="hidden")
 
 
@@ -518,7 +518,7 @@ def test_combined_operator_technician_can_review_and_back_up_without_owner_contr
     owner.get_by_role("option", name="Technician", exact=True).click()
     owner.keyboard.press("Escape")
     form.get_by_role("button", name=re.compile("^Create")).click()
-    expect(owner.get_by_text("Machine account created").last).to_be_visible()
+    expect(owner.get_by_text("Account created").last).to_be_visible()
 
     combined = app.page()
     _sign_in(combined, "combined-ui", PASSWORD)
@@ -2780,7 +2780,7 @@ def test_compact_world_keeps_collections_and_toolbar_in_view(app, width):
     _tab(page, "World")
     page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
     toolbar = page.locator(".shell-toolbar")
-    for name in ("Find", "Switch to dark mode", re.compile(r"\d+ notifications")):
+    for name in ("Find", "Switch to dark mode", re.compile(r"^Notifications(?:, \d+ unread)?$")):
         expect(toolbar.get_by_role("button", name=name)).to_be_in_viewport(ratio=1)
     expect(toolbar.get_by_text("Ctrl+Space", exact=True)).to_be_in_viewport(ratio=1)
     for name in ("Explore", "Connections"):
@@ -3054,3 +3054,152 @@ def test_world_five_roles_read_the_same_finalized_sighting_proof(app):
         assert _api(page, foreign)["status"] == 403
         assert domain_counts() == before, role
     assert _api(admin, proof_path)["status"] == 401
+
+
+def test_settings_lock_requires_successful_revocation_and_reauthentication(app):
+    from urllib.error import HTTPError
+    from urllib.request import Request, urlopen
+
+    page = app.page()
+    _sign_up(page)
+    _settings(page, "General")
+    lock = page.get_by_role("button", name="Lock SentriFace")
+    page.route("**/api/auth/logout", lambda route: route.fulfill(status=503, json={"error": "Unavailable"}), times=1)
+    lock.click()
+    expect(page.get_by_role("alert").get_by_text("Could not lock SentriFace. Try again.")).to_be_visible()
+    assert _api(page, "/api/persons")["status"] == 200
+
+    old_cookies = {cookie["name"]: cookie["value"] for cookie in page.context.cookies()}
+    token = page.locator('meta[name="sentriface-session-token"]').get_attribute("content")
+    with page.expect_request("**/api/auth/logout") as request:
+        lock.click()
+    window = request.value.headers["x-sentriface-window"]
+    expect(page.get_by_role("heading", name="SentriFace is locked")).to_be_visible()
+    expect(page.get_by_role("textbox", name="Account name")).to_be_focused()
+    assert _api(page, "/api/persons")["status"] == 401
+
+    stale_request = Request(page.url.rstrip("/") + "/api/persons", headers={
+        "Cookie": "; ".join(f"{key}={value}" for key, value in old_cookies.items()),
+        "X-SentriFace-Session": token,
+        "X-SentriFace-Window": window,
+    })
+    with pytest.raises(HTTPError) as stale:
+        urlopen(stale_request, timeout=5)
+    assert stale.value.code == 401
+    _sign_in(page, "smoke-owner", PASSWORD)
+    expect(page.get_by_role("navigation", name="Main navigation")).to_be_visible()
+    assert _api(page, "/api/persons")["status"] == 200
+
+
+def test_shell_notification_read_dismiss_and_action_in_compact_window(app):
+    page = app.page()
+    page.set_viewport_size({"width": 390, "height": 710})
+    _sign_up(page)
+    bell = page.get_by_role("button", name=re.compile(r"^Notifications, [2-9] unread$"))
+    bell.click()
+    panel = page.locator(".shell-notification-popover")
+    dismiss = panel.get_by_role("button", name="Dismiss Demo mode")
+    expect(dismiss).to_be_visible()
+    dismiss.click()
+    expect(dismiss).to_have_count(0)
+    page.keyboard.press("Escape")
+    bell = page.get_by_role("button", name="Notifications", exact=True)
+    expect(bell).to_be_focused()
+    bell.press("Enter")
+    expect(panel.get_by_text("Demo mode")).to_have_count(0)
+    panel.get_by_role("button", name="Settings").click()
+    expect(page.get_by_role("navigation", name="Settings sections")).to_be_visible()
+
+
+def test_world_cluster_pages_return_to_initial_members_with_real_cursor(app):
+    from urllib.parse import parse_qs, urlsplit
+
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    people = [store.create_person(f"Cluster member {number:02}") for number in range(26)]
+    for prev, current in zip(people, people[1:]):
+        observe(store, f"Meeting {current.person_id}", [prev, current])
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.locator(".world-collection-bar label", has_text="Clusters").click()
+    page.locator(".world-cluster-row").first.click()
+    members = page.locator(".world-cluster-member-row")
+    expect(members).to_have_count(25)
+    first_names = set(members.all_text_contents())
+    drawer = page.get_by_role("region", name="World supporting proof")
+    next_page = drawer.get_by_role("button", name="Next", exact=True)
+    previous_page = drawer.get_by_role("button", name="Previous", exact=True)
+    with page.expect_request(lambda request: "level=CLUSTER&" in request.url) as requested:
+        next_page.press("Enter")
+    assert parse_qs(urlsplit(requested.value.url).query).get("cursor")
+    expect(members).to_have_count(1)
+    assert set(members.all_text_contents()).isdisjoint(first_names)
+    expect(previous_page).to_be_focused()
+    with page.expect_request(lambda request: "level=CLUSTER&" in request.url) as requested:
+        previous_page.press("Enter")
+    assert "cursor" not in parse_qs(urlsplit(requested.value.url).query)
+    expect(members).to_have_count(25)
+    assert set(members.all_text_contents()) == first_names
+    expect(next_page).to_be_focused()
+
+
+def test_event_library_sightings_and_correction_history_page_actual_records(app):
+    store = app.server.engine.store
+    person = store.create_person("Pagination Subject")
+    for number in range(27):
+        event = store.create_observation(
+            f"pagination-event-{number:02}", observed_at=f"2026-09-{number + 1:02}T10:00:00+00:00",
+            location="Pagination Hall", context={"occasion": f"Pagination Event {number:02}"},
+            participant_ids=[person.person_id],
+        )
+        store._finalize_observation_without_graph_evidence(event.observation_id, f"finalize-pagination-{number:02}")
+    for number in range(101):
+        operation_id = f"pagination-history-{number:03}"
+        store.begin_operation(
+            "encounter.correct", operation_id=operation_id, actor={"display_name": f"Editor {number:03}"},
+            affected_entities=[{"entity_type": "observation", "entity_id": event.observation_id}],
+        )
+        store.mark_operation_committed(operation_id)
+
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Events")
+    main = page.get_by_role("main", name="Events")
+    first_event = main.get_by_role("button", name=re.compile("^Pagination Event 26"))
+    later_event = main.get_by_role("button", name=re.compile("^Pagination Event 00"))
+    expect(first_event).to_be_visible()
+    expect(later_event).to_have_count(0)
+    with page.expect_request(lambda request: "/api/encounters?" in request.url and "&cursor=" in request.url):
+        main.get_by_role("button", name="Next", exact=True).click()
+    expect(later_event).to_be_visible()
+    expect(first_event).to_have_count(0)
+    expect(main.get_by_role("button", name="Next", exact=True)).to_be_disabled()
+    later_event.click()
+    main.get_by_role("button", name="Back to Events").click()
+    expect(later_event).to_be_visible()
+    main.get_by_role("button", name="Previous", exact=True).click()
+    first_event.click()
+    history = main.locator(".events-history")
+    history.locator("summary").click()
+    expect(history.get_by_text("Editor 100", exact=False)).to_be_visible()
+    expect(history.get_by_text("Editor 000", exact=False)).to_have_count(0)
+    history.get_by_role("button", name="Next history page").click()
+    expect(history.get_by_text("Editor 000", exact=False)).to_be_visible()
+    expect(history.get_by_text("Editor 100", exact=False)).to_have_count(0)
+    history.get_by_role("button", name="Previous history page").click()
+    expect(history.get_by_text("Editor 100", exact=False)).to_be_visible()
+
+    _tab(page, "People")
+    page.get_by_role("button", name="Open Pagination Subject").click()
+    page.get_by_role("tab", name=re.compile("^Sightings")).click()
+    panel = page.get_by_role("tabpanel", name=re.compile("^Sightings"))
+    expect(panel.get_by_role("button", name=re.compile("^Pagination Event 26"))).to_be_visible()
+    panel.get_by_role("button", name="Next", exact=True).click()
+    expect(panel.get_by_role("button", name=re.compile("^Pagination Event 00"))).to_be_visible()
+    expect(panel.get_by_role("button", name="Next", exact=True)).to_be_disabled()
+    panel.get_by_role("textbox", name="Event or location").fill("Pagination Event 26")
+    expect(panel.get_by_role("button", name=re.compile("^Pagination Event 26"))).to_be_visible()
+    expect(panel.get_by_role("button", name=re.compile("^Pagination Event 00"))).to_have_count(0)

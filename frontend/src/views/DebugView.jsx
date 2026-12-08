@@ -56,7 +56,7 @@ export function DebugView({
   capabilities = [],
   currentUser,
   onChangePassword,
-  onSignOut,
+  onLock,
   licenseRestricted = false,
   profile,
   onRefreshProfile,
@@ -169,8 +169,9 @@ export function DebugView({
         <DebugSidebar section={section} onSection={setSection} summary={summary} onRefresh={refreshEvents} navItems={navItems} showSummary={capabilitySet.has("technical") && section === "events"} />
         <Box component="section" className="debug-main" aria-label={navItems.find(item => item.key === section)?.label}>
           <Box className="settings-page">
+          {licenseRestricted && !canSeeLicense && <Alert color="orange" title="Activation required" mb="md">Ask an administrator to activate SentriFace before you open your library.</Alert>}
           {section === "general" ? (
-            <PersonalSettingsPanel user={currentUser} onChangePassword={onChangePassword} onSignOut={onSignOut} limited={navItems.length === 2} />
+            <PersonalSettingsPanel user={currentUser} onChangePassword={onChangePassword} onLock={onLock} />
           ) : section === "license" ? (
             <LicensePanel license={license} canActivate={capabilitySet.has("license_administer")} />
           ) : section === "about" ? (
@@ -303,6 +304,7 @@ function EventsLogPanel({
       <Group justify="space-between" align="flex-start" className="debug-main-header">
         <Box>
           <Title order={3} size="h4">Activity log</Title>
+          <Text size="xs" c="dimmed">Shows recent activity from this session (up to 80 entries).</Text>
           <Text size="sm" c="dimmed">Technical activity and error details for troubleshooting</Text>
         </Box>
         <Group gap="sm" className="debug-actions">
@@ -420,7 +422,6 @@ function DatabaseBackupsPanel({
   onSafetyCopy,
 }) {
   const latest = backups[0] || null;
-  const previous = backups.slice(1);
   const importInputRef = useRef(null);
   const [exportBackup, setExportBackup] = useState(null);
   const [encryptedImport, setEncryptedImport] = useState(null);
@@ -488,11 +489,11 @@ function DatabaseBackupsPanel({
         </Group>
       </Group>
 
-      {onSafetyCopy ? <Text size="sm" c="dimmed">Automatic copies to a separate drive are a different feature. <Button variant="subtle" size="compact-sm" onClick={onSafetyCopy}>Safety copy, in System details</Button></Text> : null}
+      {onSafetyCopy ? <Text size="sm" c="dimmed">To keep an encrypted copy on a separate drive, open <Button variant="subtle" size="compact-sm" onClick={onSafetyCopy}>Safety Copy settings</Button></Text> : null}
       <Paper withBorder radius="md" p="md" className="database-backup-summary">
         <Group justify="space-between" align="flex-start" wrap="nowrap">
           <Box>
-            <Text size="xs" c="dimmed" fw={800} tt="uppercase">Last backup</Text>
+            <Text size="sm" fw={650}>Latest backup</Text>
             {latest ? (
               <>
                 <Text fw={900} size="lg">{formatDateTime(latest.created_at)}</Text>
@@ -612,11 +613,6 @@ function DatabaseBackupsPanel({
         </Box>
       </Paper>
 
-      {previous.length > 0 && (
-        <Text size="sm" c="dimmed">
-          Previous backups: {previous.slice(0, 3).map((backup) => `${formatDateTime(backup.created_at)} ${formatBytes(backup.size_bytes)}`).join(" · ")}
-        </Text>
-      )}
       <Modal
         opened={Boolean(exportBackup || encryptedImport)}
         onClose={closeSecurityDialog}

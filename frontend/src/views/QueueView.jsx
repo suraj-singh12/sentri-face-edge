@@ -492,17 +492,23 @@ function EncounterGrouping({ media, onConfirm, onExclude, initialReviews = [], g
   };
   return <Stack gap="sm" className="batch-grouping">
     <Box><Title order={2} size="h3">{readOnly ? "View grouping" : "Group photos by Event"}</Title><Text size="sm" c="dimmed">{readOnly ? grouping.reason : "Confirm which photos belong to each real-world occurrence before reviewing people."}</Text></Box>
-    {!readOnly && <Group align="flex-end">
-      <Button size="sm" disabled={busy} variant={mode === "one" ? "filled" : "light"} onClick={() => setMode("one")}>One Event</Button>
-      <Group gap="xs" align="center"><Button size="sm" variant={mode === "multiple" ? "filled" : "light"} disabled={busy || maxCount < 2} title={maxCount < 2 ? "At least two photos with detected faces are needed" : undefined} onClick={() => setMode("multiple")}>Multiple Events</Button>
-        {mode === "multiple" && <NumberInput label="How many?" className="grouping-count" size="sm" disabled={busy} aria-label="Number of Events" min={2} max={maxCount} clampBehavior="strict" allowDecimal={false} allowNegative={false} value={encounterCount} onChange={(value) => setCount(Number(value) || 2)} />}</Group>
-      <Button size="sm" variant="default" disabled={busy || !canSuggest} title={canSuggest ? "Suggest Events from the uploaded folder structure" : "No distinct uploaded subfolders with detected faces are available for this batch"} onClick={() => {
-        const folderNumbers = new Map(folders.map((folder, index) => [folder, index + 1]));
-        setCount(folders.length);
-        setAssignment(Object.fromEntries(usable.map((item) => [item.media_id, folderNumbers.get(groupingFolder(item))])));
-        setMode("multiple");
-      }}>Suggest grouping</Button>
-    </Group>}
+    {!readOnly && <>
+      <div className="grouping-controls">
+        <div className="grouping-modes" role="group" aria-label="Event grouping">
+          <Button size="sm" variant="default" aria-pressed={mode === "one"} disabled={busy} onClick={() => setMode("one")}>One Event</Button>
+          <Button size="sm" variant="default" aria-pressed={mode === "multiple"} disabled={busy || maxCount < 2}
+            title={maxCount < 2 ? "At least two photos with detected faces are needed" : undefined} onClick={() => setMode("multiple")}>Multiple Events</Button>
+        </div>
+        <Button size="sm" variant="default" disabled={busy || !canSuggest}
+          title={canSuggest ? "Suggest Events from the uploaded folder structure" : "No distinct uploaded subfolders with detected faces are available for this batch"} onClick={() => {
+            const folderNumbers = new Map(folders.map((folder, index) => [folder, index + 1]));
+            setCount(folders.length);
+            setAssignment(Object.fromEntries(usable.map((item) => [item.media_id, folderNumbers.get(groupingFolder(item))])));
+            setMode("multiple");
+          }}>Suggest grouping</Button>
+      </div>
+      {mode === "multiple" && <NumberInput label="How many?" className="grouping-count" size="sm" disabled={busy} aria-label="Number of Events" min={2} max={maxCount} clampBehavior="strict" allowDecimal={false} allowNegative={false} value={encounterCount} onChange={(value) => setCount(Number(value) || 2)} />}
+    </>}
     {!readOnly && !canSuggest && <Text size="xs" c="dimmed">Suggestions need distinct uploaded subfolders. You can group these photos manually.</Text>}
     {!readOnly && usable.length > 0 && (new Set(fileDays).size > 1 || fileDays.every(day => !day)) &&
       <Text size="sm" c="dimmed">{fileDateHint(fileDays)}</Text>}

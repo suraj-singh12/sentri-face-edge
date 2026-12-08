@@ -237,8 +237,8 @@ export function RecognizeView({
     requestFaceAction("new", faceIndex);
   };
 
-  if (targetPerson) return <Alert color="orange" title="Use Recognition References">
-    <Text>This older Add Face draft cannot be confirmed through Check a photo. Cancel it, then open {targetPerson.name}'s Recognition References to upload a cropped single-face image and acknowledge that no reliable Event context is available.</Text>
+  if (targetPerson) return <Alert color="orange" title="Use Reference Photos">
+    <Text>This older Add Face draft cannot be confirmed through Check a photo. Cancel it, then open {targetPerson.name}'s Reference Photos to upload a cropped single-face image and acknowledge that no reliable Event context is available.</Text>
     <Button mt="sm" variant="default" onClick={onCancelTarget}>Cancel older enrollment draft</Button>
   </Alert>;
 

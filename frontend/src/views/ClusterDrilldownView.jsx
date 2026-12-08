@@ -1,3 +1,4 @@
+import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
 import { useEffect, useState } from "react";
 import {
   ActionIcon,
@@ -107,13 +108,9 @@ export function ClusterDrilldownView({
               <ClusterRelationships relationships={data?.relationships || []} page={page} selected={selected} onSelect={(relationship) => setSelected({ type: "relationship", value: relationship })} />
             )}
           </Paper>
-          {page?.has_more ? (
-            <Group justify="center" mt="xs">
-              <Button variant="default" size="xs" rightSection={<IconArrowRight size={14} />} onClick={onNextPage} disabled={collectionState?.loading || !page.next_cursor}>
-                Next authoritative page
-              </Button>
-            </Group>
-          ) : null}
+          <WorldPagerControls hideWhenEmpty justify="center"
+            hasPrevious={collectionState?.pageNumber > 1} hasNext={Boolean(page?.next_cursor)}
+            loading={collectionState?.loading} onPage={onNextPage} />
         </Box>
 
         <Stack gap="sm" className="world-cluster-context">
@@ -172,6 +169,11 @@ function ClusterMembers({ people, page, selected, onSelect }) {
     <ScrollArea.Autosize mah={545}>
       <Stack gap={0}>
         {people.map((person) => {
+          const metadata = [person.display?.rank, person.display?.country, RECOGNITION_LABELS[person.biometric_state]].filter(Boolean).join(" · ");
+          const lifecycle = person.lifecycle_state !== "ACTIVE" ? PERSON_STATUS_LABELS[person.lifecycle_state] : "";
+          const activity = person.analytics_state === "LOADED"
+            ? `${person.activity_summary.finalized_event_count} events · ${person.intelligence_summary.relationship_count} relations · ${person.intelligence_summary.relationship_evidence_count} evidence`
+            : "Activity unavailable";
           return (
             <button
               key={person.canonical_person_id}
@@ -183,17 +185,11 @@ function ClusterMembers({ people, page, selected, onSelect }) {
             >
               <WorldPortrait person={person} size={36} />
               <span className="world-row-main">
-                <Text component="span" size="sm" fw={600}>{person.display_name}</Text>
-                <Text component="span" size="xs" c="dimmed">{[person.display.rank, person.display.country, RECOGNITION_LABELS[person.biometric_state]].filter(Boolean).join(" · ")}</Text>
+                <Text component="span" size="sm" fw={600} title={person.display_name}>{person.display_name}</Text>
+                <Text component="span" size="xs" c="dimmed" title={metadata}>{metadata || "Profile details unavailable"}</Text>
+                <Text component="span" size="xs" c="dimmed" title={activity}>{activity}</Text>
               </span>
-              {person.analytics_state === "LOADED" ? (
-                <span className="world-person-metrics">
-                  <Metric value={person.activity_summary.finalized_event_count} label="events" />
-                  <Metric value={person.intelligence_summary.relationship_count} label="relations" />
-                  <Metric value={person.intelligence_summary.relationship_evidence_count} label="evidence" />
-                </span>
-              ) : <Text size="xs" c="dimmed" className="world-analytics-unavailable">Activity unavailable</Text>}
-              {person.lifecycle_state !== "ACTIVE" && <Badge size="xs" variant="light" color={lifecycleColor(person.lifecycle_state)}>{PERSON_STATUS_LABELS[person.lifecycle_state]}</Badge>}
+              {lifecycle && <Badge size="xs" variant="light" color={lifecycleColor(person.lifecycle_state)} title={lifecycle}>{lifecycle}</Badge>}
             </button>
           );
         })}

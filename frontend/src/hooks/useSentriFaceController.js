@@ -19,7 +19,7 @@ export function useSentriFaceController({ capabilities = [], queueLicensed = fal
   }), [apiGet]);
   const canAdd = capabilities.includes("add");
   const uploads = useFileUploads(api);
-  const appData = useAppData({ activeView, capabilities, ...api });
+  const appData = useAppData({ activeView, capabilities, libraryAvailable: queueLicensed, ...api });
   const [worldMode, setWorldMode] = useState("explore");
   const worldApiGet = useMemo(() => createWorldReader(api.apiGet), [api.apiGet]);
   const world = useWorldController({ activeView: worldMode === "current" ? activeView : null, apiGet: worldApiGet });

@@ -21,10 +21,10 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
       <Card withBorder radius="md">
         <Group justify="space-between" align="flex-start">
           <Box>
-            <Text fw={800}>Safety copy</Text>
+            <Title order={3} size="h5">Safety Copy</Title>
             <Text size="sm" c="dimmed">Automatic encrypted backups to a separate or removable drive</Text>
           </Box>
-          <Badge color={profile.recovery?.configured ? "teal" : "yellow"} variant="light">{profile.recovery?.configured ? "Configured" : "Action required"}</Badge>
+          <Badge color={profile.recovery_readiness?.ready ? "teal" : "yellow"} variant="light">{profile.recovery_readiness?.ready ? "Drive ready" : profile.recovery?.configured ? "Check the destination" : "Setup needed"}</Badge>
         </Group>
         <Stack gap="xs" mt="md">
           <ProfileLine label="Destination" value={profile.recovery?.destination || "Not configured"} />
@@ -44,11 +44,13 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
 
       <Modal opened={Boolean(recoveryCode)} onClose={() => setRecoveryCode("")} title="Save this recovery code now" centered closeOnClickOutside={false} closeOnEscape={false}>
         <Stack>
-          <Alert color="red" title="This code is required after machine loss">Store it in a password manager or print it. SentriFace will not display it again.</Alert>
+          <Alert color="orange" title="You need this code to restore after machine loss">Store it in a password manager or print it. SentriFace will not display it again.</Alert>
           {profile.recovery?.destination_shares_data_drive ? <SameDriveWarning /> : null}
           <Text style={{ overflowWrap: "anywhere" }} fw={800}>{recoveryCode}</Text>
-          <Button onClick={() => navigator.clipboard?.writeText(recoveryCode)}>Copy recovery code</Button>
-          <Button variant="default" onClick={() => setRecoveryCode("")}>I saved the code</Button>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => navigator.clipboard?.writeText(recoveryCode)}>Copy recovery code</Button>
+            <Button onClick={() => setRecoveryCode("")}>I saved the code</Button>
+          </Group>
         </Stack>
       </Modal>
 

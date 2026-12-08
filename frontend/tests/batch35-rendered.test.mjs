@@ -70,7 +70,7 @@ test('rendered deferred badge and completion distinguish Skip from accepted/disc
 test('old cached Person enrollment cannot bypass shared Reference Only admission', () => {
   const person={person_id:'target',name:'Explicit target',biometric_status:'NO_FACE'};
   const initial=render(RecognizeView,recognitionProps({},person));
-  assert.match(initial,/Use Recognition References/);
+  assert.match(initial,/Use Reference Photos/);
   assert.equal(namedButton(initial,'Add Face 01 to'),undefined);
   const staged=render(RecognizeView,recognitionProps({1:'ACCEPT_EXISTING_PERSON',2:'EXCLUDE'},person));
   assert.equal(namedButton(staged,'Finish enrollment'),undefined);

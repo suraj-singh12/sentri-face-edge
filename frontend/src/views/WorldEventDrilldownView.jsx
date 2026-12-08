@@ -1,3 +1,4 @@
+import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
 import { useEffect, useState } from "react";
 import {
   ActionIcon,
@@ -20,7 +21,6 @@ import {
 } from "@mantine/core";
 import {
   IconArrowLeft,
-  IconArrowRight,
   IconCalendarEvent,
   IconFileDescription,
   IconFingerprint,
@@ -98,7 +98,9 @@ export function WorldEventDrilldownView({ event, onBack, onRefresh, onCollection
               <Stack align="center" justify="center" className="world-event-collection-loading"><Loader size={20} /><Text size="xs" c="dimmed">Loading authoritative {event.collection.toLowerCase()}…</Text></Stack>
             ) : <EventCollection collection={event.collection} event={data?.events?.[0]} evidence={data?.evidence || []} media={data?.media || []} page={page} selected={selected} onSelect={setSelected} />}
           </Paper>
-          {page?.has_more ? <Group justify="center" mt="xs"><Button variant="default" size="xs" rightSection={<IconArrowRight size={14} />} onClick={onNextPage} disabled={collectionState?.loading || !page.next_cursor}>Next authoritative page</Button></Group> : null}
+          <WorldPagerControls hideWhenEmpty justify="center"
+            hasPrevious={collectionState?.pageNumber > 1} hasNext={Boolean(page?.next_cursor)}
+            loading={collectionState?.loading} onPage={onNextPage} />
         </Box>
 
         {selected && <Stack gap="sm" className="world-event-context">

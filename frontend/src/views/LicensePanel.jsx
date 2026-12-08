@@ -10,24 +10,32 @@ export function LicensePanel({ license, canActivate = false }) {
 
   const activate = async () => {
     if (!token.trim()) return;
-    await license.activate(token.trim());
-    setToken("");
+    try {
+      await license.activate(token.trim());
+      setToken("");
+    } catch { /* The activation panel shows the authority’s response. */ }
   };
 
   return (
     <Stack gap="md" className="license-panel">
+      <div>
+        <Title order={2}>License & activation</Title>
+        <Text size="sm" c="dimmed" mt={4}>SentriFace checks your license on this computer.</Text>
+      </div>
       <Card withBorder radius="md" p="lg">
         <Group justify="space-between" align="flex-start">
           <div>
-            <Title order={3}>License & activation</Title>
-            <Text size="sm" c="dimmed" mt={4}>Verification happens locally. SentriFace does not contact an activation service.</Text>
+            <Title order={3} size="h5">SentriFace license</Title>
+            <Text size="sm" c="dimmed" mt={4}>{enforced && !licensed ? "Send the Machine ID to your supplier to request a license for this computer." : "Activation status for this computer."}</Text>
           </div>
-          <Badge color={licensed ? "teal" : enforced ? "orange" : "gray"} variant="light">
-            {licensed ? "Activated" : enforced ? "Activation required" : "Not enforced in this runtime"}
-          </Badge>
+          {!(enforced && !licensed) && <Badge color={licensed ? "teal" : "gray"} variant="light">
+            {license?.loading ? "Checking…" : licensed ? "Activated" : status ? "Activation is not required" : "Status unavailable"}
+          </Badge>}
         </Group>
         {license?.error ? <Alert color="red" mt="md">{license.error}</Alert> : null}
-        {status?.message ? <Alert color={licensed ? "teal" : "blue"} icon={licensed ? <IconShieldCheck size={18} /> : <IconKey size={18} />} mt="md">{status.message}</Alert> : null}
+        {status?.message && <Alert role={enforced && !licensed ? "alert" : undefined}
+          title={enforced && !licensed ? "Activation required" : undefined}
+          color={licensed ? "teal" : enforced ? "orange" : "blue"} icon={licensed ? <IconShieldCheck size={18} /> : <IconKey size={18} />} mt="md">{status.message}</Alert>}
         {status?.machine_id ? (
           <Stack gap={4} mt="md">
             <Text size="sm" fw={700}>Machine ID</Text>
@@ -39,16 +47,19 @@ export function LicensePanel({ license, canActivate = false }) {
         ) : null}
         {status?.license ? (
           <Stack gap={3} mt="md">
-            <Text size="sm"><b>License ID:</b> {status.license.license_id}</Text>
             <Text size="sm"><b>Edition:</b> {status.license.edition}</Text>
             <Text size="sm"><b>Type:</b> {status.license.license_type}</Text>
           </Stack>
         ) : null}
+        {status?.license?.license_id && <details className="settings-disclosure">
+          <summary>License details</summary>
+          <Text size="sm">License ID <Code>{status.license.license_id}</Code></Text>
+        </details>}
         {enforced && !licensed && canActivate ? (
           <Stack mt="md">
             <Textarea
-              label="Signed offline license"
-              description="Paste the complete SFE2 license issued for this machine."
+              label="Offline license"
+              description="Paste the complete license issued for this computer."
               value={token}
               onChange={(event) => setToken(event.currentTarget.value)}
               minRows={4}

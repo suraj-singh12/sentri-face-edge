@@ -748,8 +748,8 @@ class FaceEngine:
     def find(self, query: str, *, cancelled=None) -> dict:
         return self.store.find(query, cancelled=cancelled)
 
-    def get_encounter_read(self, observation_id: str) -> dict:
-        return self.store.get_encounter_read(observation_id)
+    def get_encounter_read(self, observation_id: str, *, history_cursor: str = "") -> dict:
+        return self.store.get_encounter_read(observation_id, history_cursor=history_cursor)
 
     def update_observation(
         self, observation_id: str, operation_id: str, **values,

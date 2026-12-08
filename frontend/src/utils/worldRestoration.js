@@ -35,11 +35,13 @@ export async function restoreWorldTrail({ trail, scope, binding, read }) {
   if (!trail) return restored;
   async function page(build, validate, identity, collection, pageNumber = 1, find) {
     let cursor;
+    const cursors = [];
     let current = 0;
     const visited = new Set();
     do {
       if (visited.has(cursor)) throw new Error("World returned a repeated continuation cursor.");
       visited.add(cursor);
+      cursors.push(cursor ?? null);
       const query = { ...binding, ...identity, collection, cursor };
       const payload = await read(build(query));
       // The existing EVIDENCE detail contract also returns a bounded, empty
@@ -52,9 +54,9 @@ export async function restoreWorldTrail({ trail, scope, binding, read }) {
       const data = validate(payload, { ...query, resolveAlias: true });
       if (data.as_of !== binding.asOf) throw new Error("The World snapshot changed during restoration.");
       current++;
-      if (find ? find(data) : current >= pageNumber) return { data, pageNumber: current };
+      if (find ? find(data) : current >= pageNumber) return { data, pageNumber: current, cursors };
       cursor = data.pagination[collection].next_cursor;
-      if (!cursor && !find) return { data, pageNumber: current };
+      if (!cursor && !find) return { data, pageNumber: current, cursors };
     } while (cursor);
     return null;
   }

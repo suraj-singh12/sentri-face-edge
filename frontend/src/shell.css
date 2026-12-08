@@ -211,3 +211,14 @@
   .settings-navigation button { flex: none; }
   .debug-main { min-height: 0; }
 }
+
+.find-palette { border: 1px solid var(--sf-line); border-radius: 12px; background: var(--sf-surface); box-shadow: var(--sf-pop-shadow); }
+.find-heading { min-height: 46px; padding: 8px 14px; background: var(--sf-surface); }
+.find-heading .mantine-Modal-title { font-size: 14px; font-weight: 650; }
+.find-body { padding: 0 10px 10px; }
+.find-body .mantine-Input-input { height: 40px; font-size: 14px; }
+.find-results [role="option"].find-category-start:not(:first-child) { margin-top: 5px; }
+.find-results [aria-selected="true"] { background: var(--sf-accent); color: var(--sf-surface); }
+.find-results [aria-selected="true"] :is(.find-result-icon, small) { color: inherit; }
+.find-result-category { margin-inline-start: auto; font-size: 11px; white-space: nowrap; color: var(--sf-muted); }
+.find-status { padding: 20px 12px; }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatBackupDateTime, requirePersonContract } from "../utils.js";
 import { SESSION_ENDED_CODES } from "./useApiClient.js";
 
-export function useAppData({ activeView, capabilities = [], apiGet, apiPost, apiUpload, apiDownload, apiDelete, showToast }) {
+export function useAppData({ activeView, capabilities = [], libraryAvailable, apiGet, apiPost, apiUpload, apiDownload, apiDelete, showToast }) {
   const canTechnical = capabilities.includes("technical");
   const canDestroy = capabilities.includes("destroy");
   const canBackups = capabilities.includes("backups");
@@ -116,20 +116,22 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
         await loadProfile(options);
         profileLoaded.current = true;
       }
-      if (["people", "queue", "encounters"].includes(activeView) || (options.force && loadedViews.current.has("people"))) {
-        if (options.force || !loadedViews.current.has("people")) await loadPeople(options);
-      } else if (options.force || (!loadedViews.current.has("counts") && !loadedViews.current.has("people"))) {
-        const counts = await apiGet("/api/persons?view=counts", options);
-        if (!loadedViews.current.has("people")) setPeopleCounts(counts);
-        loadedViews.current.add("counts");
-      }
-      if (activeView === "people" && (options.force || !loadedViews.current.has("deleted-faces"))) {
-        await loadDeletedFaces(options);
-        loadedViews.current.add("deleted-faces");
-      }
-      if (activeView === "encounters" && (options.force || !loadedViews.current.has("encounters"))) {
-        await loadEncounters();
-        loadedViews.current.add("encounters");
+      if (libraryAvailable) {
+        if (["people", "queue", "encounters"].includes(activeView) || (options.force && loadedViews.current.has("people"))) {
+          if (options.force || !loadedViews.current.has("people")) await loadPeople(options);
+        } else if (options.force || (!loadedViews.current.has("counts") && !loadedViews.current.has("people"))) {
+          const counts = await apiGet("/api/persons?view=counts", options);
+          if (!loadedViews.current.has("people")) setPeopleCounts(counts);
+          loadedViews.current.add("counts");
+        }
+        if (activeView === "people" && (options.force || !loadedViews.current.has("deleted-faces"))) {
+          await loadDeletedFaces(options);
+          loadedViews.current.add("deleted-faces");
+        }
+        if (activeView === "encounters" && (options.force || !loadedViews.current.has("encounters"))) {
+          await loadEncounters();
+          loadedViews.current.add("encounters");
+        }
       }
       if (activeView === "debug" && (options.force || !loadedViews.current.has("debug"))) {
         await loadEvents(options);
@@ -138,12 +140,15 @@ export function useAppData({ activeView, capabilities = [], apiGet, apiPost, api
       }
       setConnectionError("");
     } catch (error) {
-      if (!SESSION_ENDED_CODES.includes(error?.code)) {
+      if (error?.status === 402) {
+        setConnectionError("");
+        return;
+      } else if (!SESSION_ENDED_CODES.includes(error?.code)) {
         setConnectionError(error?.message || "SentriFace server is unavailable");
       }
       throw error;
     }
-  }, [activeView, apiGet, loadProfile, loadPeople, loadDeletedFaces, loadEvents, loadBackups, loadEncounters]);
+  }, [activeView, apiGet, libraryAvailable, loadProfile, loadPeople, loadDeletedFaces, loadEvents, loadBackups, loadEncounters]);
 
   const reloadAppData = useCallback(async () => {
     if (refreshing) return;

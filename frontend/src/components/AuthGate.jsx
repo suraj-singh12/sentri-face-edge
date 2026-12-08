@@ -19,16 +19,20 @@ export function AuthGate({ children }) {
   const [newPassword, setNewPassword] = useState("");
   const [newPasswordConfirmation, setNewPasswordConfirmation] = useState("");
   const windowActive = useRef(false);
+  const statusGeneration = useRef(0);
+  const [locked, setLocked] = useState(false);
   const clearError = (field) => setFieldErrors((current) => ({ ...current, [field]: undefined }));
 
   const checkStatus = useCallback(async (headers) => {
+    const generation = ++statusGeneration.current;
     try {
       const next = await apiGet("/api/auth/status", { silent: true, dedupe: false, headers });
+      if (generation !== statusGeneration.current) return null;
       // Keep the same object when nothing changed so focus re-checks do not re-render the app.
       setStatus((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
       return next;
     } catch (requestError) {
-      setError(requestError?.message || "SentriFace authentication is unavailable");
+      if (generation === statusGeneration.current) setError(requestError?.message || "SentriFace authentication is unavailable");
       return null;
     }
   }, [apiGet]);
@@ -147,6 +151,8 @@ export function AuthGate({ children }) {
       }, { silent: true });
       setPassword("");
       setConfirmation("");
+      ++statusGeneration.current;
+      setLocked(false);
       setStatus(next);
       showToast(status?.setup_required ? "Account created" : "Signed in");
     } catch (requestError) {
@@ -156,14 +162,27 @@ export function AuthGate({ children }) {
     }
   };
 
-  const logout = async () => {
-    try { await apiPost("/api/auth/logout", {}, { silent: true }); } catch (_) { /* Clear the local view regardless. */ }
+  const endSession = (lockScreen) => {
+    ++statusGeneration.current;
+    setLocked(lockScreen);
+    setError("");
     setPassword("");
     setNewPassword("");
     setNewPasswordConfirmation("");
     setFieldErrors({});
     setStatus((current) => ({ ...current, authenticated: false, user: null, setup_required: false }));
+  };
+
+  const logout = async () => {
+    try { await apiPost("/api/auth/logout", {}, { silent: true }); } catch (_) { /* Clear the local view regardless. */ }
+    endSession(false);
     showToast("Signed out", "gray");
+  };
+
+  const lock = async () => {
+    const result = await apiPost("/api/auth/logout", {}, { silent: true });
+    if (!result?.logged_out) throw new Error("Could not lock SentriFace. Try again.");
+    endSession(true);
   };
 
   const changePassword = async (currentPassword, newPassword) => {
@@ -193,11 +212,11 @@ export function AuthGate({ children }) {
         <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={480} className="application-gate-card">
           <form onSubmit={submit} noValidate>
             <Stack>
-              <Group gap="sm" wrap="nowrap">
+              <Group gap="sm" wrap="nowrap" className="application-gate-heading">
                 <img src="/sentriface-icon-64.png" alt="" className="auth-brand-icon" aria-hidden="true" />
                 <Box>
-                  <Title order={2}>{setup ? "Create the owner account for this computer" : "Sign in to SentriFace Edge"}</Title>
-                  <Text c="dimmed">{setup ? "The first account is the Administrator. It sets up face recognition and the safety copy." : "Works offline on this computer."}</Text>
+                  <Title order={2}>{setup ? "Create the owner account for this computer" : locked ? "SentriFace is locked" : "Sign in to SentriFace Edge"}</Title>
+                  <Text c="dimmed">{setup ? "The first account is the Administrator. It sets up face recognition and the safety copy." : locked ? "Sign in to continue." : "Works offline on this computer."}</Text>
                 </Box>
               </Group>
               {setup ? (
@@ -209,7 +228,7 @@ export function AuthGate({ children }) {
                 <Alert color="orange" title="Your session ended" role="alert">{status.session_ended.message}</Alert>
               ) : null}
               {error ? <Alert color="red">{error}</Alert> : null}
-              <TextInput label="Account name" description={setup ? "You will use this name to sign in." : undefined} value={username} onChange={(event) => { setUsername(event.currentTarget.value); clearError("username"); }} error={fieldErrors.username} autoComplete="username" required />
+              <TextInput label="Account name" description={setup ? "You will use this name to sign in." : undefined} value={username} onChange={(event) => { setUsername(event.currentTarget.value); clearError("username"); }} error={fieldErrors.username} autoFocus={locked} autoComplete="username" required />
               {setup ? <TextInput label="Your name (optional)" value={displayName} onChange={(event) => setDisplayName(event.currentTarget.value)} autoComplete="name" /> : null}
               <PasswordInput label="Password" description={setup ? "Use at least 12 characters." : undefined} value={password} onChange={(event) => { setPassword(event.currentTarget.value); clearError("password"); }} error={fieldErrors.password} autoComplete={setup ? "new-password" : "current-password"} required />
               {setup ? <PasswordInput label="Confirm password" value={confirmation} onChange={(event) => { setConfirmation(event.currentTarget.value); clearError("confirmation"); }} error={fieldErrors.confirmation} autoComplete="new-password" required /> : null}
@@ -250,7 +269,7 @@ export function AuthGate({ children }) {
         <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={480} className="application-gate-card">
           <form onSubmit={saveRequiredPassword} noValidate>
             <Stack>
-              <Group gap="sm" wrap="nowrap">
+              <Group gap="sm" wrap="nowrap" className="application-gate-heading">
                 <img src="/sentriface-icon-64.png" alt="" className="auth-brand-icon" aria-hidden="true" />
                 <Box>
                   <Title order={2}>SentriFace Edge</Title>
@@ -270,5 +289,5 @@ export function AuthGate({ children }) {
       </Center>
     );
   }
-  return children({ user: status.user, roles: status.roles || [], logout, changePassword, refreshAuth: refresh });
+  return children({ user: status.user, roles: status.roles || [], logout, lock, changePassword, refreshAuth: refresh });
 }

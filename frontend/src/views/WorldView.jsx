@@ -15,7 +15,6 @@ import {
   ScrollArea,
   SegmentedControl,
   Select,
-  SimpleGrid,
   Stack,
   TagsInput,
   Text,
@@ -152,7 +151,7 @@ export function WorldView({
   }
   if (binding && local?.type === "person") add("person", "Person", closeExtra, <WorldInspector item={local} />);
   if (binding && local?.type === "relationship") {
-    add("relationship", "Relationship", closeExtra, <><RelationshipSummary relationship={local.value} people={proofPeople || data.people} minimum={state.filters?.min_relationship_strength} onOpenEvent={openSavedEvent} /><WorldRelationshipProof key={local.value.relationship_id} relationship={local.value} binding={binding}
+    add("relationship", "Relationship", closeExtra, <><RelationshipSummary key={local.value.relationship_id} relationship={local.value} people={proofPeople || data.people} minimum={state.filters?.min_relationship_strength} onOpenEvent={openSavedEvent} /><WorldRelationshipProof key={local.value.relationship_id} relationship={local.value} binding={binding}
       apiGet={apiGet} onStale={onRefresh} onOpenEvidence={item => onOpenEvidence(item, {
         binding, origin: { level: "RELATIONSHIP", relationshipId: local.value.relationship_id },
       })} /></>, onShowInExplore && <Button size="compact-xs" variant="default" onClick={() => onShowInExplore("relationship", local.value)}>Show in Explore</Button>);
@@ -510,18 +509,29 @@ function ClusterGrid({ clusters, page = null, onOpenCluster, onOpenCollection = 
     emptyTitle: "No evidence-connected clusters",
     emptyDetail: "No group of people is connected by enough evidence in this scope.",
   });
-  return <SimpleGrid cols={compact ? 1 : { base: 1, md: 2 }} spacing="sm" className="world-cluster-grid">{clusters.map((cluster) => (
-    <button key={cluster.cluster_id} type="button" className="world-row world-cluster-row" data-selected={selected?.type === "cluster" && selected.value.cluster_id === cluster.cluster_id} onClick={() => onOpenCluster(cluster)}>
+  return <div className="world-cluster-grid" data-compact={compact || undefined}>{clusters.map((cluster) => {
+    const portraits = cluster.member_preview.slice(0, 6);
+    const relationshipCount = cluster.evidence_basis?.relationship_count;
+    const evidenceCount = cluster.evidence_basis?.evidence_count;
+    const eventCount = cluster.activity_summary?.member_event_contributions;
+    return <button key={cluster.cluster_id} type="button" className="world-row world-cluster-row"
+      data-selected={selected?.type === "cluster" && selected.value.cluster_id === cluster.cluster_id}
+      onClick={() => onOpenCluster(cluster)}>
       <span className="world-row-main">
-        <Group gap="xs" justify="space-between" wrap="nowrap"><Text component="span" size="sm" fw={600}>Cluster {cluster.ranking?.rank_position || ""}</Text><Text size="xs" c="dimmed">{cluster.member_count} people · {cluster.evidence_basis?.relationship_count ?? "—"} relationships</Text></Group>
-        {cluster.member_preview.length > 0 && <Group gap={6} wrap="wrap">
-          <Avatar.Group spacing={8}>{cluster.member_preview.slice(0, 6).map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={28} />)}</Avatar.Group>
-          <Text component="span" size="10px" c="dimmed">{cluster.member_count > Math.min(6, cluster.member_preview.length) && `+${cluster.member_count - Math.min(6, cluster.member_preview.length)} more`}</Text>
-        </Group>}
-        <Text component="span" size="xs" c="dimmed">{cluster.evidence_basis?.evidence_count ?? "—"} evidence · {cluster.activity_summary?.member_event_contributions ?? "—"} event contributions</Text>
+        <Text component="span" size="sm" fw={650}>Cluster {cluster.ranking?.rank_position || ""}</Text>
+        <span className="world-cluster-portraits">
+          <Avatar.Group spacing={7}>{portraits.map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={32} />)}</Avatar.Group>
+          {cluster.member_count > portraits.length && <Text component="span" size="xs" c="dimmed">+{cluster.member_count - portraits.length}</Text>}
+        </span>
+        <span className="world-cluster-metrics">
+          <Metric value={cluster.member_count} label="people" />
+          {relationshipCount != null && <Metric value={relationshipCount} label="relationships" />}
+          {evidenceCount != null && <Metric value={evidenceCount} label="evidence" />}
+        </span>
+        {eventCount != null && <Text component="span" size="xs" c="dimmed">{eventCount} event contributions</Text>}
       </span>
-    </button>
-  ))}</SimpleGrid>;
+    </button>;
+  })}</div>;
 }
 
 function RelationshipList({ relationships, onInspect, selected }) {
@@ -584,7 +594,7 @@ function RelationshipSummary({ relationship, people, minimum = 1, onOpenEvent })
       <Box miw={0}><Text component="h2" className="world-relationship-title">{relationshipNames(relationship)}</Text>
         <Text size="xs" c="dimmed">{strength} supporting {strength === 1 ? "record" : "records"}{below ? " · Below the cluster minimum" : ""}</Text></Box>
     </Group>
-    <details className="world-proof-facts">
+    <details className="world-proof-facts" open>
       <summary>Why this relationship is listed</summary>
       <Stack gap={6} mt={8}>
         <Text size="xs">{relationshipBreakdown(relationship)}</Text>

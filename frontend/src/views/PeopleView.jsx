@@ -51,6 +51,7 @@ import {
   IconFilter,
   IconEye,
   IconFlag,
+  IconHistory,
   IconGlobe,
   IconGridDots,
   IconImageInPicture,
@@ -894,9 +895,11 @@ function PersonCard({ person, favorite, viewMode, canEdit, canDestroy, now, onOp
     onFavorite();
   };
   const sightings = sightingCount(person);
-  const rank = profileValue(person, "rank") || "—";
+  const rank = profileValue(person, "rank");
   const priority = priorityDetails(person);
-  const photoFallback = <ThemeIcon size={54} radius="xl" variant="light" color="gray"><IconUser size={32} /></ThemeIcon>;
+  const photoFallback = <span className="people-card-initials" aria-label="No photo on file">
+    {person.name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join("").toLocaleUpperCase()}
+  </span>;
   return (
     <Card withBorder radius="md" p="xs" className={cardClass}>
       <Stack gap="xs" align="stretch" className="people-person-card-inner">
@@ -915,13 +918,13 @@ function PersonCard({ person, favorite, viewMode, canEdit, canDestroy, now, onOp
             </ImageFrame>
           </Box>
           <Box miw={0} className="people-card-copy">
-            <PersonName name={person.name} fw={800} focusable={!canOpen} />
+            <PersonName name={person.name} fw={600} focusable={!canOpen} />
             {historical && <Badge color="gray" variant="light" mt={4} style={{ flexShrink: 0 }}>{lifecycleStatusLabel(lifecycleStatus)}</Badge>}
             <Group gap="xs" mt={4} wrap="wrap">
               <Text size="xs" c="dimmed">{[rank, profileValue(person, "country")].filter(Boolean).join(" · ")}</Text>
             </Group>
-            <Text size="xs" c="dimmed">{plural(sightings, "sighting")} · {lastSeenLabelForCard(person.last_seen_at, person.sighting_count)}</Text>
-            {person.biometric_status !== "ENROLLED" && <Text size="xs" c="dimmed">No recognition-eligible photo</Text>}
+            <Text size="xs" c="dimmed">{sightings ? `${plural(sightings, "sighting")} · ${lastSeenLabelForCard(person.last_seen_at, person.sighting_count)}` : "No sightings yet"}</Text>
+            {person.representative_image && person.biometric_status !== "ENROLLED" && <Text size="xs" c="dimmed">No recognition-eligible photo</Text>}
             {recoverable && (
               <Text size="xs" c="dimmed" mt={5}>
                 {remainingHours >= 24 ? `${plural(Math.ceil(remainingHours / 24), "day")} left`
@@ -1454,7 +1457,7 @@ function PeopleGalleryView({
               <Menu.Item leftSection={<IconChartDots size={14} />} onClick={() => onOpenGraph(payload.person.person_id)}>Open Person Graph</Menu.Item>
               <Menu.Item leftSection={<IconGlobe size={14} />} disabled={archived} onClick={() => onShowInWorld?.(payload.person)}>Show in World</Menu.Item>
               <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => onCopyId(payload.person.person_id)}>Copy ID</Menu.Item>
-              <Menu.Item leftSection={<IconPhoto size={14} />} onClick={() => { setReferenceAdding(false); setReferenceOpen(true); }}>Manage Recognition References</Menu.Item>
+              <Menu.Item leftSection={<IconPhoto size={14} />} onClick={() => { setReferenceAdding(false); setReferenceOpen(true); }}>Reference photos…</Menu.Item>
               {canEdit && personAllows(payload.person, "EDIT") && <>
                 <Menu.Divider />
                 <Menu.Item leftSection={<IconNotes size={14} />} onClick={openNotesEdit}>Edit notes</Menu.Item>
@@ -1501,10 +1504,10 @@ function PeopleGalleryView({
             <div><dt>Connections</dt><dd>{relationships.length}</dd></div>
             <div><dt>First recorded</dt><dd>{compactChangeDate(earliestSighting ? earliestSighting.date + "T00:00:00" : payload.person.created_at, { dateOnly: true })}</dd></div>
           </dl>
-          {payload.person.biometric_status !== "ENROLLED" && <Text size="sm" c="dimmed" mt="sm">
-            {payload.person.representative_image ? "This portrait is kept as evidence. Proof Only, retired or conflicted samples cannot make this person eligible for recognition." : "Without an eligible face, recognition cannot suggest this person."}
-          </Text>}
-          {canEdit && !archived && payload.person.biometric_status !== "ENROLLED" && <Button size="xs" mt="sm" variant="default" onClick={() => { setReferenceAdding(true); setReferenceOpen(true); }}>Add Face</Button>}
+          {payload.person.biometric_status !== "ENROLLED" && <Group className="profile-recognition-note" gap="xs" justify="space-between">
+            <Text size="sm">{payload.person.representative_image ? "This portrait is kept as evidence. Recognition needs an eligible photo." : "Recognition needs a photo with an eligible face."}</Text>
+            {canEdit && !archived && <Button size="xs" variant="default" onClick={() => { setReferenceAdding(true); setReferenceOpen(true); }}>Add Face</Button>}
+          </Group>}
         </Box>
       </Group>
 
@@ -1610,7 +1613,7 @@ function PeopleGalleryView({
               );
             })}
             </Paper>}
-            {!eventsError && !eventsLoading && !personEvents.events?.length && <Text c="dimmed">No matching Events.</Text>}
+            {!eventsError && !eventsLoading && !personEvents.events?.length && <ProfileEmpty icon={IconCalendar} title={recordedSightings ? "No matching Events" : "No sightings to show"}>Present lists Events where this person was recorded. Mentioned lists Events whose notes name them.</ProfileEmpty>}
             {(personEventPageCursors.length > 1 || personEvents.next_cursor) && <Group>
               <Button size="xs" variant="default" disabled={eventsLoading || personEventPageCursors.length < 2} onClick={() => setPersonEventPageCursors((current) => current.slice(0, -1))}>Previous</Button>
               <Button size="xs" variant="default" disabled={eventsLoading || Boolean(eventsError) || !personEvents.next_cursor} onClick={() => setPersonEventPageCursors((current) => [...current, personEvents.next_cursor])}>Next</Button>
@@ -2151,7 +2154,7 @@ function PeopleProfilePhotos({
             {record.date ? ` · ${compactChangeDate(record.date.length === 10 ? record.date + "T00:00:00" : record.date, { dateOnly: true })}` : ""}
           </span>
         </button>)}
-        {!visibleRecords.length && <EmptyCard text={records.length ? "No matching photos." : "No photographs on file."} />}
+        {!visibleRecords.length && <ProfileEmpty icon={IconPhoto} title={records.length ? "No matching photos" : "No photos on file"}>{records.length ? "Choose another photo filter." : "Event photographs and reference photos will appear here."}</ProfileEmpty>}
       </div>
       {selectedIndex >= 0 && <Paper component="aside" aria-label="Photo details" tabIndex={-1} ref={photoDetailsRef} withBorder radius="md" p="sm" className="people-photo-inspector">
         <button type="button" className="people-photo-preview" onClick={(event) => openFullSize(selectedRecord.key, event.currentTarget)} aria-label="Open selected photo full size">
@@ -2291,7 +2294,7 @@ function PeopleProfileAssociations({ active, selectedId, onSelect, onClose, pers
             <ConnectionWeight count={association.evidence_count} />
             <IconChevronRight size={14} aria-hidden="true" />
           </Box>)}
-        </Paper> : <EmptyCard text="No person associations recorded yet." />}
+        </Paper> : <ProfileEmpty icon={IconChartDots} title="No connections recorded">Shared Events, notes and manual links will appear here when they support a connection.</ProfileEmpty>}
       </Box>
       <Modal opened={active && Boolean(selected)} returnFocus={false} closeButtonProps={{ "aria-label": "Close", "data-autofocus": true }} onClose={() => {
         setError("");
@@ -2398,7 +2401,7 @@ function PeopleProfileChanges({ activity, currentProfile, createdAt, sightings, 
             {change.observationId && <Button size="compact-xs" variant="subtle" onClick={() => onOpenEncounter(change.observationId)}>Open Event</Button>}
           </Group>
         </li>)}
-      </ol> : <EmptyCard text="No activity matches this filter." />}
+      </ol> : <ProfileEmpty icon={IconHistory} title="No activity matches this filter">Choose another filter to see earlier profile changes and recorded Events.</ProfileEmpty>}
     </Stack>
   );
   return (
@@ -2488,7 +2491,7 @@ function PeopleProfileChanges({ activity, currentProfile, createdAt, sightings, 
                 <Text size="sm" c="dimmed">{change.detail}</Text>
               </Stack>
             </Card>
-          )) : <EmptyCard text="No activity matches this filter." />}
+          )) : <ProfileEmpty icon={IconHistory} title="No activity matches this filter">Choose another filter to see earlier profile changes and recorded Events.</ProfileEmpty>}
         </Box>
         {historyView === "cards" && filteredHistoryCards.length > 1 && (
           <Group gap="xs" mt="sm" wrap="nowrap" className="people-change-scroll-hint">
@@ -2502,13 +2505,24 @@ function PeopleProfileChanges({ activity, currentProfile, createdAt, sightings, 
   );
 }
 
+function ProfileEmpty({ icon: Icon, title, children }) {
+  return <Paper withBorder radius="md" className="people-profile-empty">
+    <Icon size={23} stroke={1.5} aria-hidden="true" />
+    <Text fw={650} size="sm">{title}</Text>
+    <Text size="xs" c="dimmed">{children}</Text>
+  </Paper>;
+}
+
 function ProfilePhoto({ path, name, onOpen }) {
   return (
     <Paper component={onOpen ? "button" : "div"} type={onOpen ? "button" : undefined} onClick={onOpen} aria-label={onOpen ? "Open profile photo" : undefined} withBorder radius="md" className="people-profile-avatar">
       {path ? (
         <img src={mediaUrl(path)} alt={name} className="people-profile-avatar-image" />
       ) : (
-        <ThemeIcon size={72} radius="xl" variant="light" color="gray"><IconUser size={44} /></ThemeIcon>
+        <Stack align="center" gap={5} className="people-profile-no-photo">
+          <IconUser size={29} aria-hidden="true" />
+          <Text size="xs">No photo on file</Text>
+        </Stack>
       )}
     </Paper>
   );

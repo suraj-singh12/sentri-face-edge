@@ -422,7 +422,7 @@ class IdentityStore(Protocol):
     def find(self, query: str, *, cancelled=None) -> dict:
         """Find a bounded set of active People, finalized Events and their places."""
 
-    def get_encounter_read(self, observation_id: str) -> dict:
+    def get_encounter_read(self, observation_id: str, *, history_cursor: str = "") -> dict:
         """Read one finalized Encounter and its supporting records."""
 
     def list_observations_for_person(self, person_id: str) -> list[Observation]:

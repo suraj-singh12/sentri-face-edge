@@ -14,17 +14,21 @@ export function WorldMediaPreview({ item, origin, opened, onClose }) {
           <Badge size="xs" variant="default">Inspection only</Badge>
           <Title order={2} size="h4">{originLabel(origin)}</Title>
           <Box className="world-media-preview-frame">
-            <SafeImage src={item.media_reference ? mediaUrl(item.media_reference) : ""} alt={`Media ${item.media_id}`} fit="contain" className="world-media-preview-image" fallback={<Stack align="center" gap="xs"><ThemeIcon size={54} variant="light" color="gray"><IconPhoto size={28} /></ThemeIcon><Text size="sm" fw={700}>Media preview unavailable</Text><Text size="xs" c="dimmed">The authoritative reference exists, but no displayable asset was returned.</Text></Stack>} />
+            <SafeImage src={item.media_reference ? mediaUrl(item.media_reference) : ""} alt={origin?.type === "EVIDENCE" ? "Supporting photograph" : "Event photograph"} fit="contain" className="world-media-preview-image" fallback={<Stack align="center" gap="xs"><ThemeIcon size={54} variant="light" color="gray"><IconPhoto size={28} /></ThemeIcon><Text size="sm" fw={700}>Media preview unavailable</Text><Text size="xs" c="dimmed">This photograph is recorded, but a preview is unavailable.</Text></Stack>} />
           </Box>
           <dl className="world-media-preview-facts">
-            <PreviewRow label="Media ID" value={item.media_id} />
-            <PreviewRow label="Occurred" value={formatOccurrence(item)} />
-            <PreviewRow label="Source" value={item.source || "Not supplied"} />
-            <PreviewRow label="Supporting event" value={item.supporting_event_id || "Not supplied"} />
-            <PreviewRow label="Supporting evidence" value={item.supporting_evidence_id || "Not supplied"} />
-            <PreviewRow label="Origin" value={originDescription(origin)} />
+            <PreviewRow label="Recorded" value={formatOccurrence(item)} />
           </dl>
-          <Text size="xs" c="dimmed">This preview serves authorized media for inspection. It does not run recognition or create World identity, evidence, participant, or relationship state.</Text>
+          <details className="world-proof-facts" key={item.media_id}>
+            <summary>Record references</summary>
+            <dl className="world-media-preview-facts">
+              <PreviewRow label="Media ID" value={item.media_id} />
+              {item.source && <PreviewRow label="Source" value={item.source} />}
+              {item.supporting_event_id && <PreviewRow label="Event ID" value={item.supporting_event_id} />}
+              {item.supporting_evidence_id && <PreviewRow label="Evidence ID" value={item.supporting_evidence_id} />}
+              <PreviewRow label="Opened from" value={originDescription(origin)} />
+            </dl>
+          </details>
         </Stack>
       ) : null}
     </Modal>
@@ -36,7 +40,7 @@ function PreviewRow({ label, value }) {
 }
 
 function originLabel(origin) {
-  return origin?.type === "EVIDENCE" ? "Supporting Evidence media" : "Event media";
+  return origin?.type === "EVIDENCE" ? "Supporting photograph" : "Event photograph";
 }
 
 function originDescription(origin) {

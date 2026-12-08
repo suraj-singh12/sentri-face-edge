@@ -1377,7 +1377,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 return
             if parsed.path == "/api/encounter":
                 self._json(self.server.engine.get_encounter_read(
-                    _query_value(parsed.query, "observation_id")
+                    _query_value(parsed.query, "observation_id"),
+                    history_cursor=_query_value(parsed.query, "history_cursor"),
                 ))
                 return
             if parsed.path == "/api/deleted-faces":

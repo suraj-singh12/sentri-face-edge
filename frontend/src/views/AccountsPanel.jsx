@@ -5,7 +5,7 @@ import { useApiClient } from "../hooks/useApiClient.js";
 import { formatSavedTime } from "../utils.js";
 
 export function AccountsPanel({ currentUser }) {
-  const { apiGet, apiPost, guarded, showToast } = useApiClient();
+  const { apiGet, apiPost, showToast } = useApiClient();
   const [users, setUsers] = useState([]);
   const [roleCatalog, setRoleCatalog] = useState([]);
   const [createOpen, setCreateOpen] = useState(false);
@@ -16,25 +16,36 @@ export function AccountsPanel({ currentUser }) {
   const [roles, setRoles] = useState(["viewer"]);
   const [disabled, setDisabled] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const load = async () => {
-    const payload = await apiGet("/api/users");
-    setUsers(payload.users || []);
-    setRoleCatalog(payload.roles || []);
+    setLoading(true);
+    setError("");
+    try {
+      const payload = await apiGet("/api/users", { silent: true });
+      setUsers(payload.users || []);
+      setRoleCatalog(payload.roles || []);
+    } catch (failure) {
+      setError(failure.message);
+    } finally { setLoading(false); }
   };
-  useEffect(() => { guarded(load)(); }, []);
+  useEffect(() => { load(); }, []);
   const roleOptions = roleCatalog.map((role) => ({ value: role.role, label: role.role[0].toUpperCase() + role.role.slice(1), description: role.description }));
-  const clearForm = () => { setUsername(""); setDisplayName(""); setPassword(""); setRoles(["viewer"]); setDisabled(false); };
+  const clearForm = () => { setError(""); setUsername(""); setDisplayName(""); setPassword(""); setRoles(["viewer"]); setDisabled(false); };
   const createUser = async () => {
     setBusy(true);
+    setError("");
     try {
-      const payload = await apiPost("/api/users", { username, display_name: displayName, password, roles });
+      const payload = await apiPost("/api/users", { username, display_name: displayName, password, roles }, { silent: true });
       setUsers((current) => [payload.user, ...current.filter((user) => user.user_id !== payload.user.user_id)]);
-      showToast("Machine account created");
+      showToast("Account created");
       setCreateOpen(false);
       clearForm();
-    } finally { setBusy(false); }
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
   };
   const openEdit = (user) => {
+    setError("");
     setEditing(user);
     setDisplayName(user.display_name || "");
     setRoles(user.roles || []);
@@ -43,28 +54,34 @@ export function AccountsPanel({ currentUser }) {
   };
   const saveUser = async () => {
     setBusy(true);
+    setError("");
     try {
-      const payload = await apiPost("/api/users/update", { user_id: editing.user_id, display_name: displayName, roles, disabled });
+      const payload = await apiPost("/api/users/update", { user_id: editing.user_id, display_name: displayName, roles, disabled }, { silent: true });
       setUsers((current) => current.map((user) => user.user_id === payload.user.user_id ? payload.user : user));
-      showToast("Account roles updated");
+      showToast("Account updated");
       setEditing(null);
       clearForm();
-    } finally { setBusy(false); }
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
   };
   const resetPassword = async () => {
     if (password.length < 12) return;
     setBusy(true);
+    setError("");
     try {
-      await apiPost("/api/users/reset-password", { user_id: editing.user_id, password });
+      await apiPost("/api/users/reset-password", { user_id: editing.user_id, password }, { silent: true });
       showToast("Password reset; existing sessions were signed out");
       setUsers((current) => current.map((user) => user.user_id === editing.user_id ? { ...user, must_change_password: true } : user));
       setPassword("");
-    } finally { setBusy(false); }
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
   };
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="flex-start"><Box><Title order={3} size="h4">User accounts</Title><Text size="sm" c="dimmed">Accounts belong to this computer. Each person signs in with their own password.</Text></Box><Button onClick={() => { clearForm(); setCreateOpen(true); }}>Add account</Button></Group>
-      <Table.ScrollContainer minWidth={650}>
+      <Group justify="space-between" align="flex-start"><Box><Title order={2}>User accounts</Title><Text size="sm" c="dimmed">Accounts belong to this computer. Each person signs in with their own password.</Text></Box><Button onClick={() => { clearForm(); setCreateOpen(true); }}>Add account</Button></Group>
+      {loading && <Text role="status" size="sm" c="dimmed">Loading accounts…</Text>}
+      {error && !createOpen && !editing && <Alert role="alert" color="red">{error} <Button variant="subtle" size="compact-xs" onClick={load}>Retry</Button></Alert>}
+      <Card withBorder padding={0}><Table.ScrollContainer minWidth={650}>
         <Table verticalSpacing="sm" className="settings-accounts-table">
           <Table.Thead>
             <Table.Tr>
@@ -89,7 +106,7 @@ export function AccountsPanel({ currentUser }) {
             ))}
           </Table.Tbody>
         </Table>
-      </Table.ScrollContainer>
+      </Table.ScrollContainer></Card>
       {roleOptions.length > 0 && (
         <Stack component="section" aria-labelledby="machine-role-guide" gap="xs">
           <Title id="machine-role-guide" order={4} size="h5">What each role can do</Title>
@@ -103,11 +120,14 @@ export function AccountsPanel({ currentUser }) {
           </Card>
         </Stack>
       )}
-      <Modal opened={createOpen} onClose={() => setCreateOpen(false)} title="Add machine account" centered>
-        <Stack><TextInput label="Username" value={username} onChange={(event) => setUsername(event.currentTarget.value)} /><TextInput label="Display name" value={displayName} onChange={(event) => setDisplayName(event.currentTarget.value)} /><PasswordInput label="Temporary password" description="At least 12 characters. They must choose a new password when they first sign in." value={password} onChange={(event) => setPassword(event.currentTarget.value)} /><MultiSelect label="Roles" data={roleOptions} value={roles} onChange={setRoles} searchable /><Group justify="flex-end"><Button variant="default" onClick={() => setCreateOpen(false)}>Cancel</Button><Button loading={busy} disabled={!username || password.length < 12 || !roles.length} onClick={guarded(createUser)}>Create</Button></Group></Stack>
+      <Modal opened={createOpen} onClose={() => { if (!busy) { setCreateOpen(false); clearForm(); } }} title="Create account" centered closeOnEscape={!busy} closeOnClickOutside={!busy}>
+        <Stack>
+          <Text size="sm" c="dimmed">Set a temporary password and choose the roles this person needs.</Text>
+          {error && <Alert role="alert" color="red">{error}</Alert>}
+          <TextInput data-autofocus label="Username" value={username} onChange={(event) => setUsername(event.currentTarget.value)} /><TextInput label="Display name" value={displayName} onChange={(event) => setDisplayName(event.currentTarget.value)} /><PasswordInput label="Temporary password" description="At least 12 characters. They must choose a new password when they first sign in." value={password} onChange={(event) => setPassword(event.currentTarget.value)} /><MultiSelect label="Roles" data={roleOptions} value={roles} onChange={setRoles} searchable /><Group justify="flex-end"><Button variant="default" disabled={busy} onClick={() => { setCreateOpen(false); clearForm(); }}>Cancel</Button><Button loading={busy} disabled={!username.trim() || password.length < 12 || !roles.length} onClick={createUser}>Create</Button></Group></Stack>
       </Modal>
-      <Modal opened={Boolean(editing)} onClose={() => setEditing(null)} title={`Manage ${editing?.username || "account"}`} centered>
-        <Stack><TextInput label="Display name" value={displayName} onChange={(event) => setDisplayName(event.currentTarget.value)} /><MultiSelect label="Roles" data={roleOptions} value={roles} onChange={setRoles} searchable /><Switch label="Disable this account" checked={disabled} onChange={(event) => setDisabled(event.currentTarget.checked)} /><Group justify="flex-end"><Button variant="default" onClick={() => setEditing(null)}>Cancel</Button><Button loading={busy} disabled={!roles.length} onClick={guarded(saveUser)}>Save roles</Button></Group><Card withBorder><Text fw={700}>Administrator password reset</Text><Text size="xs" c="dimmed" mb="sm">Resets failed-login lockout and signs out all sessions for this account.</Text><PasswordInput label="Temporary password" description="At least 12 characters. They must choose a new password when they next sign in." value={password} onChange={(event) => setPassword(event.currentTarget.value)} /><Button mt="sm" variant="light" color="orange" loading={busy} disabled={password.length < 12} onClick={guarded(resetPassword)}>Reset password</Button></Card></Stack>
+      <Modal opened={Boolean(editing)} onClose={() => { if (!busy) { setEditing(null); clearForm(); } }} title={`Manage ${editing?.username || "account"}`} centered>
+        <Stack>{error && <Alert role="alert" color="red">{error}</Alert>}<TextInput data-autofocus label="Display name" value={displayName} onChange={(event) => setDisplayName(event.currentTarget.value)} /><MultiSelect label="Roles" data={roleOptions} value={roles} onChange={setRoles} searchable /><Switch label="Disable this account" checked={disabled} onChange={(event) => setDisabled(event.currentTarget.checked)} /><Group justify="flex-end"><Button variant="default" disabled={busy} onClick={() => { setEditing(null); clearForm(); }}>Cancel</Button><Button loading={busy} disabled={!roles.length} onClick={saveUser}>Save roles</Button></Group><Card withBorder><Text fw={700}>Administrator password reset</Text><Text size="xs" c="dimmed" mb="sm">Resets failed-login lockout and signs out all sessions for this account.</Text><PasswordInput label="Temporary password" description="At least 12 characters. They must choose a new password when they next sign in." value={password} onChange={(event) => setPassword(event.currentTarget.value)} /><Button mt="sm" variant="light" color="orange" loading={busy} disabled={password.length < 12} onClick={resetPassword}>Reset password</Button></Card></Stack>
       </Modal>
     </Stack>
   );

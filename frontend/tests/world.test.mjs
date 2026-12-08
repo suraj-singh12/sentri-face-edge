@@ -933,7 +933,7 @@ test("Cluster view renders header, explanation, member states, relationships, an
   assert.match(view, /evidenceCounts\(relationship\)/);
   assert.match(view, /onOpenPerson\(person\)/);
   assert.match(view, /WorldPortrait person=\{person\}/);
-  assert.match(view, /Next authoritative page/);
+  assert.match(view, /<WorldPagerControls[\s\S]*hasPrevious=/);
   assert.doesNotMatch(view, /inferCluster|deriveMembers|dedupeRelationships|combineRelationships|person-associations|\/api\/person/);
 });
 
@@ -954,9 +954,9 @@ test("Cluster collections retain independent loading, errors, and replacement pa
   const controller = await read("../src/hooks/useWorldController.js");
   assert.match(controller, /MEMBERS: emptyClusterCollection\(\)/);
   assert.match(controller, /RELATIONSHIPS: emptyClusterCollection\(\)/);
-  assert.match(controller, /\[nextCollection\]: \{ data: payload, loading: false, error: null, pageNumber \}/);
-  assert.match(controller, /page = state\?\.data\?\.pagination\?\.\[cluster\.collection\]/);
-  assert.match(controller, /cursor: page\.next_cursor/);
+  assert.match(controller, /\[nextCollection\]: \{ data: payload, loading: false, error: null, pageNumber: cursors.length, cursors \}/);
+  assert.match(controller, /page = state\?\.data\?\.pagination\?\.\[collection\]/);
+  assert.match(controller, /cursor: cursors\.at\(-1\)/);
   assert.doesNotMatch(controller, /\.concat\(|push\(\.\.\.payload|mergeClusterPages/);
 });
 
@@ -1065,7 +1065,7 @@ test("World Person view renders scoped header, authoritative memberships, relati
   assert.match(view, /Location not recorded/);
   assert.match(view, /Record references/);
   assert.match(view, /onOpenEvent\(event\)/);
-  assert.match(view, /Next authoritative page/);
+  assert.match(view, /<WorldPagerControls[\s\S]*hasPrevious=/);
   assert.doesNotMatch(view, /inferCluster|deriveMembership|calculateSightings|calculateRank|dedupeRelationships|combineRelationships|\/api\/person|\/api\/observations/);
 });
 
@@ -1073,9 +1073,9 @@ test("World Person collections keep independent lifecycle, replacement paginatio
   const controller = await read("../src/hooks/useWorldController.js");
   assert.match(controller, /RELATIONSHIPS: emptyPersonCollection\(\)/);
   assert.match(controller, /EVENTS: emptyPersonCollection\(\)/);
-  assert.match(controller, /\[nextCollection\]: \{ data: payload, loading: false, error: null, pageNumber \}/);
-  assert.match(controller, /page = state\?\.data\?\.pagination\?\.\[person\.collection\]/);
-  assert.match(controller, /cursor: page\.next_cursor/);
+  assert.match(controller, /\[nextCollection\]: \{ data: payload, loading: false, error: null, pageNumber: cursors.length, cursors \}/);
+  assert.match(controller, /page = state\?\.data\?\.pagination\?\.\[collection\]/);
+  assert.match(controller, /cursor: cursors\.at\(-1\)/);
   assert.match(controller, /refreshWorldPerson[\s\S]*preserve: true/);
   assert.match(controller, /isInvalidWorldPersonError\(error\)[\s\S]*recoverStalePerson/);
   assert.match(controller, /recoverStalePerson[\s\S]*setWorldCluster\(emptyWorldCluster\(\)\)[\s\S]*loadWorld\(\{/);
@@ -1207,7 +1207,7 @@ test("World Event workspace renders authoritative overview and four bounded chil
   assert.match(view, /Open evidence/);
   assert.match(view, /Open photograph/);
   assert.match(view, /WorldMediaPreview/);
-  assert.match(view, /Next authoritative page/);
+  assert.match(view, /<WorldPagerControls[\s\S]*hasPrevious=/);
   assert.doesNotMatch(view, /deriveParticipants|inferEvidence|profile.*photo|reconstructChain|function reconstruct|\/api\/observations|\/api\/person/);
 });
 
@@ -1216,9 +1216,9 @@ test("World Event child state is independent, page-replacing, refreshable, and s
   for (const collection of ["PARTICIPANTS", "PROVENANCE", "EVIDENCE", "MEDIA"]) {
     assert.match(controller, new RegExp(`${collection}: emptyEventCollection\\(\\)`));
   }
-  assert.match(controller, /\[nextCollection\]: \{ data: payload, loading: false, error: null, pageNumber \}/);
-  assert.match(controller, /page = state\?\.data\?\.pagination\?\.\[event\.collection\]/);
-  assert.match(controller, /cursor: page\.next_cursor/);
+  assert.match(controller, /\[nextCollection\]: \{ data: payload, loading: false, error: null, pageNumber: cursors.length, cursors \}/);
+  assert.match(controller, /page = state\?\.data\?\.pagination\?\.\[collection\]/);
+  assert.match(controller, /cursor: cursors\.at\(-1\)/);
   assert.match(controller, /refreshWorldEvent[\s\S]*preserve: true/);
   assert.match(controller, /isInvalidWorldEventError\(error\)[\s\S]*recoverStaleEvent/);
   assert.match(controller, /recoverStaleEvent[\s\S]*setWorldPerson\(emptyWorldPerson\(\)\)[\s\S]*setWorldCluster\(emptyWorldCluster\(\)\)[\s\S]*loadWorld\(\{/);
@@ -1363,9 +1363,9 @@ test("World Evidence collections replace pages independently, refresh manually, 
   const hook = await read("../src/hooks/useWorldEvidenceController.js");
   assert.match(hook, /EVIDENCE: emptyEvidenceCollection\(\)/);
   assert.match(hook, /MEDIA: emptyEvidenceCollection\(\)/);
-  assert.match(hook, /\[nextCollection\]: \{ data: payload, loading: false, error: null, pageNumber \}/);
+  assert.match(hook, /\[nextCollection\]: \{ data: payload, loading: false, error: null, pageNumber: cursors.length, cursors \}/);
   assert.match(hook, /page = collectionState\?\.data\?\.pagination\?\.\[current\.collection\]/);
-  assert.match(hook, /cursor: page\.next_cursor/);
+  assert.match(hook, /cursor: cursors\.at\(-1\)/);
   assert.match(hook, /refreshWorldEvidence[\s\S]*preserve: true/);
   assert.match(hook, /isInvalidWorldEvidenceError\(error\)[\s\S]*resetWorldEvidence[\s\S]*onStale/);
   assert.match(hook, /apiGet\(buildWorldEvidenceQuery/);

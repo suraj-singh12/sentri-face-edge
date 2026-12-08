@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Badge, Button, Checkbox, Group, Image, Modal, Select, Stack, Text, Title } from "@mantine/core";
+import { Alert, Badge, Button, Checkbox, Card, Group, Image, Modal, Select, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import { mediaUrl } from "../utils.js";
 import { usePersistentState } from "../hooks/usePersistentState.js";
 
@@ -27,14 +27,16 @@ export function RecognitionReferences({ opened, onClose, person, data = {}, acti
     finally { setBusy(false); }
   };
   const references = data.references || [];
-  return <Modal opened={opened} onClose={() => { if (!busy) onClose(); }} title="Recognition References" size="lg" closeButtonProps={{"aria-label":"Close Recognition References"}}>
+  return <Modal opened={opened} onClose={() => { if (!busy) onClose(); }} title="Reference Photos" size="lg" closeButtonProps={{"aria-label":"Close Reference Photos"}}>
     <Stack>
-      <Text>Reference Only · {data.active_count || 0} / 4 active sources</Text>
-      <Text size="sm">Ordinary photographs with known date, place or occurrence belong in an Event. Reference Only is for a known Person when no reliable Event context is available. It creates no Event, sighting, recurrence or relationship history.</Text>
-      {data.has_encounter_coverage && <Text size="sm" c="dimmed">This Person already has usable recognition coverage from Event photos. Add a Reference Only image only when no reliable Event context is available and it adds useful biometric value.</Text>}
+      <Alert color="blue">Reference photos help recognize {person.name} when there is no known Event. They do not create sightings, Events, or connections.</Alert>
+      <Group justify="space-between">
+        <Text size="sm" c="dimmed">{data.active_count || 0} of 4 active sources</Text>
+        {!adding && <Button variant="default" size="sm" disabled={!canMutate || busy || data.active_count >= 4} onClick={() => { setAdding(true); setAcknowledged(false); }}>Add reference photo…</Button>}
+      </Group>
+      {data.has_encounter_coverage && <Text size="sm" c="dimmed">Event photos already help recognize this person. Add a reference only if it contributes a useful face image and has no known Event.</Text>}
       {error && <Alert color="red">{error}</Alert>}
       {references.filter(r => r.active).length > data.active_count && <Text size="sm" c="dimmed">Legacy history contains multiple assignments for an exact image. It counts as one active source; retire each active historical assignment to free that source's slot.</Text>}
-      {!adding && <Button variant="light" disabled={!canMutate || busy || data.active_count >= 4} onClick={() => { setAdding(true); setAcknowledged(false); }}>Add Reference Only</Button>}
       {adding && <Stack>
         <Text>Upload a cropped image containing only this person's face. Do not upload group or scene photographs. If this photograph represents a known occurrence, use an Event instead.</Text>
         <Checkbox label="No reliable Event context is available" checked={acknowledged} onChange={e => setAcknowledged(e.currentTarget.checked)} disabled={busy} />
@@ -48,7 +50,7 @@ export function RecognitionReferences({ opened, onClose, person, data = {}, acti
         </Button>}
         {draft && <>
           <Image src={mediaUrl(draft.image_path)} h={160} fit="contain" alt="Staged Reference Only image" />
-          <Text>Detected one face · quality {draft.quality}</Text>
+          <Text size="sm">{String(draft.quality).toLowerCase() === "bad" ? "One face detected · low quality" : "One face detected"}</Text>
           {String(draft.quality).toLowerCase()==="bad" && <Select allowDeselect={false} label="Poor-quality Reference decision" value={quality} onChange={setQuality}
             data={[{value:"POOR_ACCEPTED",label:"Accept poor quality for recognition"},{value:"PROOF_ONLY",label:"Proof Only — excluded from recognition"}]} />}
           <Group><Button disabled={!canMutate || !acknowledged || busy || (String(draft.quality).toLowerCase() === "bad" && !quality)} onClick={() => run(async () => {
@@ -71,16 +73,27 @@ export function RecognitionReferences({ opened, onClose, person, data = {}, acti
         {!draft && <Button variant="subtle" disabled={busy} onClick={() => setAdding(false)}>Back to References</Button>}
       </Stack>}
       {data.active_count >= 4 && <Alert color="yellow">Retire an existing Reference before activating another. Four active sources keep Reference Only an exceptional biometric aid, rather than a contextless photo library.</Alert>}
-      {['Active References','Retired References'].map((heading,index)=><Stack key={heading}>
-        <Title order={4}>{heading}</Title>
-        {references.filter(r=>r.active===(index===0)).map(r=><Stack key={r.reference_id} gap="xs">
-          <Group><Image src={mediaUrl(r.crop_path || r.source_image)} w={72} h={72} fit="contain" alt="Reference Only" />
-            <Badge>Reference Only</Badge><Text size="sm">{{ GOOD: "Good", POOR_ACCEPTED: "Low quality · accepted", PROOF_ONLY: "Proof Only" }[r.recognition_state] || "Quality unavailable"}</Text>
-            <Button size="xs" variant="default" disabled={!canMutate || busy || (!r.active && data.active_count>=4)}
-              onClick={()=>run(()=>actions.lifecycle(person.person_id,r.reference_id,!r.active,crypto.randomUUID()))}>{r.active ? 'Retire' : 'Restore Reference'}</Button></Group>
-          {r.recognition_conflict && <Alert color="yellow">This Reference shares a biometric sample with another source assigned to a different Person. It remains assigned to {person.name} and occupies its slot, but the shared sample is excluded from recognition until the conflict is resolved.</Alert>}
-        </Stack>)}
-      </Stack>)}
+      {[true, false].map(active => {
+        const items = references.filter(reference => reference.active === active);
+        return <Stack key={String(active)} gap="xs">
+          <Title order={3} size="h5">{active ? "Active references" : "Retired references"}</Title>
+          {items.length ? <SimpleGrid cols={{ base: 1, xs: 2 }}>
+            {items.map(reference => <Card key={reference.reference_id} withBorder padding="sm" className="reference-photo-card">
+              <Image src={mediaUrl(reference.crop_path || reference.source_image)} h={120} fit="cover" alt="Reference Only photograph" />
+              <Group justify="space-between" gap={6} mt="xs">
+                <Badge variant="light" color="gray" size="xs">Reference Only</Badge>
+                <Text size="xs">{{ GOOD: "Good quality", POOR_ACCEPTED: "Low quality · accepted", PROOF_ONLY: "Proof Only" }[reference.recognition_state] || "Quality unavailable"}</Text>
+              </Group>
+              {reference.recognition_conflict && <Alert color="yellow" mt="xs">Another person shares this face sample. It stays assigned here and is excluded from recognition until the conflict is resolved.</Alert>}
+              <Group justify="flex-end" mt="xs"><Button size="xs" variant="default" disabled={!canMutate || busy || (!active && data.active_count >= 4)}
+                onClick={() => run(() => actions.lifecycle(person.person_id, reference.reference_id, !active, crypto.randomUUID()))}>
+                {active ? "Retire" : "Restore reference"}
+              </Button></Group>
+            </Card>)}
+          </SimpleGrid> : <Text c="dimmed" size="sm">{active ? "No active reference photos." : "No retired reference photos."}</Text>}
+        </Stack>;
+      })}
+      <Group justify="flex-end"><Button variant="default" onClick={onClose} disabled={busy}>Done</Button></Group>
     </Stack>
   </Modal>;
 }

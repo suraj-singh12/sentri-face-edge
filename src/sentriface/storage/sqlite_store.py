@@ -4479,12 +4479,14 @@ class SQLiteIdentityStore:
             )
             return {"events": items, "next_cursor": next_cursor}
 
-    def get_encounter_read(self, observation_id: str) -> dict:
+    def get_encounter_read(self, observation_id: str, *, history_cursor: str = "") -> dict:
         with self._connect() as conn:
             conn.execute("BEGIN")
             row = _require_observation(conn, observation_id)
             if row["status"] != "FINALIZED":
                 raise KeyError(f"Unknown finalized Event: {observation_id}")
+            if history_cursor:
+                return _encounter_history_page(conn, observation_id, history_cursor)
             record = _encounter_read_record(conn, row)
             record["revision"] = _encounter_revision(conn, observation_id)
             record["event_details"] = _encounter_event_details(row)
@@ -4504,18 +4506,7 @@ class SQLiteIdentityStore:
             record["relations"] = [{"first_person_id": pair[0], "second_person_id": pair[1],
                 "disposition": relation["disposition"], "support": relation["support"]}
                 for pair, relation in sorted(_effective_encounter_relations(conn, observation_id).items())]
-            record["history"] = []
-            operations = conn.execute(
-                "SELECT j.operation_id FROM operation_journal j WHERE j.status = 'COMMITTED' AND "
-                "(EXISTS(SELECT 1 FROM json_each(j.affected_entities) e WHERE json_extract(e.value, '$.entity_type') = 'observation' "
-                "AND json_extract(e.value, '$.entity_id') = ?) OR EXISTS(SELECT 1 FROM operation_journal_status_history h "
-                "WHERE h.operation_id = j.operation_id AND h.to_status = 'COMMITTED' AND json_extract(h.details, '$.observation_id') = ?)) "
-                "ORDER BY j.created_at DESC, j.rowid DESC LIMIT 101", (observation_id, observation_id)).fetchall()
-            record["history_has_more"] = len(operations) > 100
-            for operation in operations[:100]:
-                entry = _get_journal_operation(conn, str(operation[0]))
-                record["history"].append({**{key: entry.get(key) for key in ("operation_id", "operation_type", "actor", "created_at", "details")},
-                    "result": entry["status_history"][-1]["details"] if entry["status_history"] else {}})
+            record.update(_encounter_history_page(conn, observation_id))
             record["media"] = [
                 {"media_id": item.media_id, "media_path": item.media_path}
                 for item in _list_observation_media(conn, observation_id)
@@ -10125,6 +10116,42 @@ def _effective_encounter_relations(conn, observation_id):
         # Row ordering chooses a provenance predecessor, never current support.
         result[pair] = {**dict(row), "support": _encounter_pair_support(conn, observation_id, *pair, media_by_person=media_by_person)}
     return result
+
+
+def _encounter_history_page(conn, observation_id: str, cursor: str = "") -> dict:
+    conditions = [
+        "j.status = 'COMMITTED'",
+        "(EXISTS(SELECT 1 FROM json_each(j.affected_entities) e "
+        "WHERE json_extract(e.value, '$.entity_type') = 'observation' "
+        "AND json_extract(e.value, '$.entity_id') = ?) "
+        "OR EXISTS(SELECT 1 FROM operation_journal_status_history h "
+        "WHERE h.operation_id = j.operation_id AND h.to_status = 'COMMITTED' "
+        "AND json_extract(h.details, '$.observation_id') = ?))",
+    ]
+    parameters = [observation_id, observation_id]
+    if cursor:
+        conditions.append("(j.created_at, j.rowid) < (SELECT created_at, rowid FROM operation_journal WHERE operation_id = ?)")
+        parameters.append(cursor)
+    where = " AND ".join(conditions)
+    page_size = 100
+    rows = conn.execute(
+        f"SELECT j.operation_id FROM operation_journal j WHERE {where} "
+        "ORDER BY j.created_at DESC, j.rowid DESC LIMIT ?",
+        (*parameters, page_size + 1),
+    ).fetchall()
+    has_more = len(rows) > page_size
+    history = []
+    for row in rows[:page_size]:
+        entry = _get_journal_operation(conn, str(row[0]))
+        history.append({
+            **{key: entry.get(key) for key in ("operation_id", "operation_type", "actor", "created_at", "details")},
+            "result": entry["status_history"][-1]["details"] if entry["status_history"] else {},
+        })
+    return {
+        "history": history,
+        "history_has_more": has_more,
+        "history_next_cursor": history[-1]["operation_id"] if has_more else None,
+    }
 
 
 def _write_encounter_relation_revisions(conn, observation_id, desired, operation_id):

@@ -87,7 +87,7 @@ export function RecoveryGate({ user, logout, children }) {
     <Center mih="100vh" p="md" className="application-gate">
       <Card withBorder radius="lg" p="xl" maw={620} w="100%" className="application-gate-card">
         <Stack gap="lg">
-          <Group gap="md" align="flex-start">
+          <Group gap="md" align="flex-start" className="application-gate-heading">
             <ThemeIcon size={48} radius="xl" color="teal" variant="light">
               <IconLifebuoy size={26} />
             </ThemeIcon>
@@ -133,23 +133,26 @@ export function RecoveryGate({ user, logout, children }) {
                 disabled={working}
               />
 
-              <Alert color="red" icon={<IconAlertTriangle size={18} />} title="Skip the safety copy">
-                If this computer is damaged, stolen, or infected, your SentriFace data may be lost permanently.
-              </Alert>
-              <Checkbox
-                checked={riskAccepted}
-                onChange={(event) => setRiskAccepted(event.currentTarget.checked)}
-                label="I understand that my data may not be recoverable without a safety copy."
-              />
-              <Button
-                color="red"
-                variant="light"
-                loading={working}
-                disabled={!riskAccepted}
-                onClick={continueWithoutRecovery}
-              >
-                Skip for now
-              </Button>
+              <Stack gap="sm" className="safety-copy-skip">
+                <Group align="flex-start" wrap="nowrap" gap="xs">
+                  <IconAlertTriangle size={16} aria-hidden="true" />
+                  <Box>
+                    <Text fw={650} size="sm">Skip the safety copy</Text>
+                    <Text c="dimmed" size="sm">If this computer is damaged, stolen, or infected, your SentriFace data may be lost permanently.</Text>
+                  </Box>
+                </Group>
+                <Checkbox
+                  checked={riskAccepted}
+                  onChange={(event) => setRiskAccepted(event.currentTarget.checked)}
+                  label="I understand that my data may not be recoverable without a safety copy."
+                />
+                <Group justify="flex-end">
+                  <Button variant="default" onClick={logout} disabled={working}>Sign out</Button>
+                  <Button variant="default" loading={working} disabled={!riskAccepted} onClick={continueWithoutRecovery}>
+                    Skip for now
+                  </Button>
+                </Group>
+              </Stack>
             </>
           ) : (
             <>

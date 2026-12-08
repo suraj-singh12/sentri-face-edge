@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ActionIcon, Box, Button, Group, MantineProvider, Modal, PasswordInput, Popover, Stack, Text, Title, Tooltip, rem, useComputedColorScheme, useMantineColorScheme } from "@mantine/core";
-import { IconAlertTriangle, IconBell, IconChevronLeft, IconChevronRight, IconMoon, IconSearch, IconSun } from "@tabler/icons-react";
+import { ActionIcon, Box, Button, Group, MantineProvider, Modal, PasswordInput, Stack, Text, Title, Tooltip, rem, useComputedColorScheme, useMantineColorScheme } from "@mantine/core";
+import { IconAlertTriangle, IconChevronLeft, IconChevronRight, IconMoon, IconSearch, IconSun } from "@tabler/icons-react";
 
 import { useMediaQuery } from "@mantine/hooks";
+import { ShellNotifications } from "./components/ShellNotifications.jsx";
 import { ShellSidebar } from "./components/ShellSidebar.jsx";
 import { usePersistentState } from "./hooks/usePersistentState.js";
 import { AuthGate } from "./components/AuthGate.jsx";
@@ -69,7 +70,7 @@ function RetainedWorkspace({ name, active, children }) {
   return <div className="shell-retained-workspace" data-workspace={name} hidden={!active}>{children}</div>;
 }
 
-function SentriFaceShell({ user, logout, changePassword }) {
+function SentriFaceShell({ user, logout, lock, changePassword }) {
   const license = useLicenseController();
   const { state, refs, actions } = useSentriFaceController({
     capabilities: user?.capabilities || [],
@@ -201,11 +202,11 @@ function SentriFaceShell({ user, logout, changePassword }) {
   const canOpenSettings = visibleViews.includes("debug");
   const showRecoveryWarning = canBackups && state.profile?.recovery_readiness && !state.profile.recovery_readiness?.ready;
   const shellNotifications = [
-    showRecoveryWarning ? { color: "red", title: "Your safety copy needs attention", body: "Your latest external backup is not available. The owner can check it under Settings.", action: canOpenSettings ? <Button variant="subtle" color="red" size="compact-xs" onClick={() => { setNotificationsOpen(false); navigate("debug"); }}>Settings</Button> : null } : null,
-    showBackupReminder ? { color: "blue", title: "Backup recommended", body: "You have changes since your last backup.", action: <Button variant="subtle" size="compact-xs" loading={state.backupCreating} onClick={() => { setNotificationsOpen(false); actions.requestBackup(); }}>Back up</Button> } : null,
-    state.profile?.runtime === "dev" ? { color: "yellow", title: "Demo mode", body: "Results are simulated for testing and are not real face matches." } : null,
-    state.profile?.model_usage?.research_only ? { color: "orange", title: "Personal or research use only", body: "The selected model files are not approved here for business or paid use." } : null,
-    state.profile?.index?.degraded_reason ? { color: "yellow", title: "Compatibility mode", body: "Face search is still available, but may be slower than usual." } : null,
+    showRecoveryWarning ? { id: "safety-copy", color: "red", title: "Your safety copy needs attention", body: "Your latest external backup is unavailable. The owner can check it in Settings.", actionLabel: "Settings", action: canOpenSettings ? () => navigate("debug") : null } : null,
+    showBackupReminder ? { id: "backup", color: "blue", title: "Backup recommended", body: "You have changes since your last backup.", actionLabel: "Back up", action: actions.requestBackup } : null,
+    state.profile?.runtime === "dev" ? { id: "demo", color: "yellow", title: "Demo mode", body: "Results are simulated for testing and are not real face matches." } : null,
+    state.profile?.model_usage?.research_only ? { id: "model", color: "orange", title: "Personal or research use only", body: "The selected model files are not approved here for business or paid use." } : null,
+    state.profile?.index?.degraded_reason ? { id: "compatibility", color: "yellow", title: "Compatibility mode", body: "Face search is still available, but may be slower than usual." } : null,
   ].filter(Boolean);
   const { loadBackups } = actions;
   useEffect(() => {
@@ -323,50 +324,21 @@ function SentriFaceShell({ user, logout, changePassword }) {
               {computedColorScheme === "dark" ? <IconSun size={18} /> : <IconMoon size={18} />}
             </ActionIcon>
           </Tooltip>
-          {shellNotifications.length ? (
-            <Popover opened={notificationsOpen} onChange={setNotificationsOpen} trapFocus returnFocus width={340} position="bottom-end" offset={8} shadow="md">
-              <Popover.Target>
-                <ActionIcon variant="subtle" size={36} onClick={() => setNotificationsOpen((open) => !open)} aria-label={`${shellNotifications.length} notifications`} aria-expanded={notificationsOpen} className="shell-notification-button">
-                  <IconBell size={18} />
-                  <span className="shell-notification-count">{shellNotifications.length}</span>
-                </ActionIcon>
-              </Popover.Target>
-              <Popover.Dropdown className="shell-notification-popover" aria-label="Notifications">
-                <Text size="xs" fw={600} tabIndex={-1} data-autofocus className="shell-notification-title">Notifications</Text>
-                {shellNotifications.map((notice) => (
-                  <Box key={notice.title} className="shell-notification-row" data-color={notice.color}>
-                    <Group align="flex-start" wrap="nowrap" gap="sm">
-                      <IconAlertTriangle size={16} className="shell-notification-icon" aria-hidden="true" />
-                      <Box style={{ flex: 1 }}>
-                        <Text size="xs" fw={600}>{notice.title}</Text>
-                        <Text size="xs" c="dimmed">{notice.body}</Text>
-                        {notice.action}
-                      </Box>
-                    </Group>
-                  </Box>
-                ))}
-              </Popover.Dropdown>
-            </Popover>
-          ) : null}
+          <ShellNotifications notices={shellNotifications} opened={notificationsOpen} onChange={setNotificationsOpen} />
         </div>
       </header>
       {canFind && <FindPalette opened={findOpen} onClose={() => setFindOpen(false)} onChoose={chooseFindResult}
         search={actions.find} views={visibleViews} />}
       <main ref={mainRef} className="shell-main" data-world-active={selectedView === "world" || undefined} data-settings-active={selectedView === "debug" || undefined} aria-label={tabLabel(selectedView)}>
-        <Stack gap={6} mb={10} className="shell-notices">
-          {state.connectionError ? (
+        {state.connectionError && (
+          <div className="shell-notices">
             <ShellNotice color="red" title="SentriFace is not responding"
               action={<Button variant="subtle" color="red" size="compact-xs" loading={state.refreshing}
                 onClick={guarded(actions.reloadAppData)}>Retry</Button>}>
               Make sure SentriFace is still running, then try again.
             </ShellNotice>
-          ) : null}
-          {licenseRestricted ? (
-            <ShellNotice color="orange" title="Activation required">
-              Product operations are disabled. License activation, backups, restore, integrity recovery, model prerequisites, and support remain available.
-            </ShellNotice>
-          ) : null}
-        </Stack>
+          </div>
+        )}
         <RetainedWorkspace name="recognize" active={selectedView === "recognize"}>
           <RecognizeView
             active={selectedView === "recognize"}
@@ -635,7 +607,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
               setPasswordError("");
               setPasswordOpen(true);
             }}
-            onSignOut={logout}
+            onLock={lock}
             licenseRestricted={licenseRestricted}
             profile={state.profile}
             onRefreshProfile={guarded(() => actions.refreshAll({ includeProfile: true }))}

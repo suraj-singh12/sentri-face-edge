@@ -50,7 +50,7 @@ export function useWorldEvidenceController({ apiGet, getEvent, getOrigin, onStal
   const loadWorldEvidenceCollection = useCallback(async ({
     collection,
     cursor = null,
-    pageNumber = 1,
+    cursors = [cursor],
     preserve = false,
   } = {}) => {
     const current = evidenceRef.current;
@@ -71,7 +71,6 @@ export function useWorldEvidenceController({ apiGet, getEvent, getOrigin, onStal
           data: preserve ? value.collections[nextCollection].data : null,
           loading: true,
           error: null,
-          pageNumber,
         },
       },
     }));
@@ -94,7 +93,7 @@ export function useWorldEvidenceController({ apiGet, getEvent, getOrigin, onStal
           detail: payload.evidence[0],
           collections: {
             ...value.collections,
-            [nextCollection]: { data: payload, loading: false, error: null, pageNumber },
+            [nextCollection]: { data: payload, loading: false, error: null, pageNumber: cursors.length, cursors },
           },
         }));
       }
@@ -161,25 +160,22 @@ export function useWorldEvidenceController({ apiGet, getEvent, getOrigin, onStal
     if (!current.active || !current.collections[collection]) return null;
     setEvidence((value) => ({ ...value, collection }));
     if (current.collections[collection].data) return current.collections[collection].data;
-    return loadWorldEvidenceCollection({ collection, pageNumber: 1, preserve: false });
+    return loadWorldEvidenceCollection({ collection });
   }, [loadWorldEvidenceCollection]);
 
-  const nextWorldEvidencePage = useCallback(() => {
+  const nextWorldEvidencePage = useCallback((previous) => {
     const current = evidenceRef.current;
-    const collectionState = current.collections[current.collection];
-    const page = collectionState?.data?.pagination?.[current.collection];
-    if (!page?.has_more || !page.next_cursor) return null;
-    return loadWorldEvidenceCollection({
-      collection: current.collection,
-      cursor: page.next_cursor,
-      pageNumber: collectionState.pageNumber + 1,
-      preserve: false,
-    });
+    const collection = current.collection;
+    const state = current.collections[collection];
+    const page = state?.data?.pagination?.[collection];
+    const history = state?.cursors || [null];
+    if (state?.loading || (previous ? history.length < 2 : !page?.has_more || !page.next_cursor)) return null;
+    const cursors = previous ? history.slice(0, -1) : [...history, page.next_cursor];
+    return loadWorldEvidenceCollection({ collection, cursor: cursors.at(-1), cursors, preserve: true });
   }, [loadWorldEvidenceCollection]);
 
   const refreshWorldEvidence = useCallback(() => loadWorldEvidenceCollection({
     collection: evidenceRef.current.collection,
-    pageNumber: 1,
     preserve: true,
   }), [loadWorldEvidenceCollection]);
 

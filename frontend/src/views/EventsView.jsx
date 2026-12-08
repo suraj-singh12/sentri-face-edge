@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Avatar, Badge, Box, Button, Group, Image, Menu, Select, SimpleGrid, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
-import { IconCalendar, IconChevronRight, IconFilter, IconMapPin, IconPencil, IconPhoto, IconSearch } from "@tabler/icons-react";
+import { IconArrowLeft, IconCalendar, IconChevronRight, IconFilter, IconMapPin, IconPencil, IconPhoto, IconSearch } from "@tabler/icons-react";
+import { useApiClient } from "../hooks/useApiClient.js";
+import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
 import { formatEventWhen, mediaUrl } from "../utils.js";
 
 import { AttachMediaButton } from "../components/AttachMediaButton.jsx";
@@ -245,7 +247,7 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
   const attributed = faces.filter(face => face.media_id);
   const participants = new Map(detail.participants.map(person => [person.person_id, person]));
   return <Stack gap="lg" className="encounter-detail events-detail">
-    <Group justify="space-between" className="events-detail-toolbar"><Button variant="subtle" onClick={onClose}>Back to Events</Button><Group gap="xs">
+    <Group justify="space-between" className="events-detail-toolbar"><Button variant="subtle" leftSection={<IconArrowLeft size={16} />} onClick={onClose}>Back to Events</Button><Group gap="xs">
       {canAttach && <AttachMediaButton opened={attachmentOpen} onOpen={openAttachment} onClose={() => setAttachmentOpen(false)} origin={attachTrigger} active={active} detail={detail} disabled={busy} onError={setError} {...attachMedia} />}
       {canCorrect && <Menu position="bottom-end" returnFocus><Menu.Target><Button ref={correctTrigger} variant="default" leftSection={<IconPencil size={15} />}>Correct</Button></Menu.Target><Menu.Dropdown>
         <Menu.Item onClick={() => open("metadata")}>Correct Event</Menu.Item><Menu.Item onClick={() => open("participants")}>Correct Participants</Menu.Item><Menu.Item onClick={() => open("relations")} disabled={detail.participant_ids.length < 2}>Correct Relations</Menu.Item>
@@ -253,9 +255,13 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
     </Group></Group>
     {(error || queryError) && !mode && <Text c="red" role="alert">{error || queryError}</Text>}
     {!canAttach && !canCorrect && <Text size="xs" c="dimmed">Read-only access. Adding photos and correcting Events requires the corresponding permission.</Text>}
+    <section className="events-detail-header">
+        <Title ref={headerRef} tabIndex={-1} order={2}>{detail.occasion || "Unnamed Event"}</Title>
+        <Stack gap={6} className="events-metadata"><Group gap="xs"><IconCalendar size={16} /><Text size="sm">{eventDateTime(detail)}</Text></Group><Group gap="xs"><IconMapPin size={16} />{detail.location ? <Button variant="subtle" size="compact-sm" aria-label={`Browse Events at ${detail.location}`} onClick={() => onLocation(detail.location)}>{detail.location}</Button> : <Text size="sm">Location unknown</Text>}</Group><Text size="sm" c="dimmed">{contextLabel(detail.context)}</Text></Stack>
+    </section>
     <div className="events-detail-columns">
       <div className="events-photographs">
-        {media[photoIndex] ? <div className="event-hero"><EventPhotograph key={media[photoIndex].media_id} item={media[photoIndex]} faces={faces} onPerson={onOpenProfile} onOpen={event => openViewer(photoIndex, event.currentTarget)} /></div> : <div className="event-photo-unavailable">No photograph retained</div>}
+        {media[photoIndex] ? <div className="event-hero"><EventPhotograph key={media[photoIndex].media_id} item={media[photoIndex]} faces={faces} onPerson={onOpenProfile} onOpen={event => openViewer(photoIndex, event.currentTarget)} /></div> : <div className="event-photo-unavailable"><IconPhoto size={26} aria-hidden="true" />No photograph retained</div>}
         <section className="events-section"><Title order={3}>Photos ({media.length})</Title><div className="events-photo-strip">{media.map((item, index) => <button key={item.media_id} type="button" aria-label={`Open photo ${index + 1}`} data-selected={photoIndex === index} onClick={event => { setPhotoIndex(index); openViewer(index, event.currentTarget); }}>
           <Image src={mediaUrl(item.media_path)} alt="" fit="cover" /></button>)}{canAttach && <button type="button" className="event-attach-tile" disabled={busy} onClick={openAttachment}>+ Add photos</button>}</div></section>
         {attributed.some(face => face.media_id === media[photoIndex]?.media_id) && <details className="events-photo-attribution"><summary>People recorded in photo {photoIndex + 1}</summary>
@@ -275,8 +281,6 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
         </section>
       </div>
       <div className="events-facts">
-        <Title ref={headerRef} tabIndex={-1} order={2}>{detail.occasion || "Unnamed Event"}</Title>
-        <Stack gap={6} className="events-metadata"><Group gap="xs"><IconCalendar size={16} /><Text size="sm">{eventDateTime(detail)}</Text></Group><Group gap="xs"><IconMapPin size={16} />{detail.location ? <Button variant="subtle" size="compact-sm" aria-label={`Browse Events at ${detail.location}`} onClick={() => onLocation(detail.location)}>{detail.location}</Button> : <Text size="sm">Location unknown</Text>}</Group><Text size="sm" c="dimmed">{contextLabel(detail.context)}</Text></Stack>
         {(detail.event_notes || detail.mentioned_people?.length > 0) && <section className="events-section"><Title order={3}>Event Note</Title><div className="events-note"><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{detail.event_notes || "No Event Note text"}</Text><Group gap="xs" mt="xs">{detail.mentioned_people?.map(person => <EventPersonLink key={person.person_id} person={person} onOpen={onOpenProfile} />)}</Group>{detail.mentioned_people?.length > 0 && <Text size="xs" c="dimmed" mt="xs">Selected mentions record a reference to a Person. Attendance is listed below.</Text>}</div></section>}
         <section className="events-section"><Title order={3}>People ({detail.participants?.length || 0})</Title><div className="events-participants">{(detail.participants || []).map(person => {
           const notes = detail.sighting_notes?.filter(note => note.person_id === person.person_id) || [];
@@ -286,13 +290,52 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
         {attributed.some(face => face.state !== "present") && <section className="events-section"><Title order={3}>Historical faces</Title>{attributed.filter(face => face.state !== "present").map(face => <div key={face.assignment_id} className="events-historical-face"><Text size="sm">{face.name}</Text><Text size="xs" c="dimmed">{eventFaceState[face.state]} · photo {media.findIndex(item => item.media_id === face.media_id) + 1}</Text></div>)}</section>}
         {faces.some(face => !face.geometry) && <Text size="xs" c="dimmed">Face labels are available only for verified, retained geometry. The original photographs and recorded history remain available.</Text>}
         {detail.sighting_notes?.some(note => !detail.participant_ids?.includes(note.person_id)) && <section className="events-section"><Title order={3}>Historical Sighting Notes</Title>{detail.sighting_notes.filter(note => !detail.participant_ids?.includes(note.person_id)).map((note, index) => <div key={note.note_id || index}><Text size="sm">{names[note.person_id] || "Historical Person"} · {note.content}</Text><SightingMentionLinks notes={[note]} onOpen={onOpenProfile} /></div>)}</section>}
-        <details className="events-history"><summary>Correction and provenance history</summary><Stack gap="sm" mt="md">{faces.filter(face => !face.media_id).map(face => <Text size="sm" key={face.assignment_id}>{face.name} · {eventFaceState[face.state]} · Source photograph unverified</Text>)}{(detail.history || []).map(entry => <div key={entry.operation_id} className="events-history-entry"><Text size="xs" c="dimmed">{entry.created_at?.slice(0, 10)} · {entry.actor?.display_name || entry.actor?.username || "Operator"}</Text><Text size="sm">{historyDescription(entry, names)}</Text></div>)}{detail.history_has_more && <Text size="xs">Showing the latest 100 operations.</Text>}</Stack></details>
+        <EventHistory key={`${detail.observation_id}:${detail.revision}`} detail={detail} faces={faces} names={names} />
       </div>
     </div>
     <EventPhotoViewer active={active} detail={detail} selected={viewerIndex} onSelect={setViewerIndex} onClose={() => setViewerIndex(null)} onPerson={onOpenProfile} trigger={viewerTrigger} />
     {mode === "metadata" && <EncounterDetailsModal opened={active} correction values={values} people={[...people, ...(detail.mentioned_people || []).filter((p) => !people.some((candidate) => candidate.person_id === p.person_id))]} busy={busy} error={error} onChange={(field, value) => { setError(""); setValues((old) => ({ ...old, [field]: value })); }} onClose={closeCorrection} onConfirm={saveMetadata} onReload={reloadCurrentEvent} />}
     {active && (mode === "participants" || mode === "relations") && <EncounterManagementModal key={mode} detail={detail} people={people} mode={mode} onClose={closeCorrection} onSave={save} onNoChanges={onNoChanges} onReload={reloadCurrentEvent} reloadBusy={busy} />}
   </Stack>;
+}
+
+function EventHistory({ detail, faces, names }) {
+  const { apiGet } = useApiClient();
+  const [cursors, setCursors] = useState([""]);
+  const [page, setPage] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const current = page || detail;
+  const changePage = async previous => {
+    const next = previous ? cursors.slice(0, -1) : [...cursors, current.history_next_cursor];
+    setLoading(true);
+    setError("");
+    try {
+      const cursor = next.at(-1);
+      const result = cursor ? await apiGet(`/api/encounter?observation_id=${encodeURIComponent(detail.observation_id)}&history_cursor=${encodeURIComponent(cursor)}`, { silent: true }) : null;
+      setPage(result);
+      setCursors(next);
+    } catch {
+      setError("Could not load that history page. Try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+  return <details className="events-history">
+    <summary>Correction and provenance history</summary>
+    <Stack gap="sm" mt="md" aria-busy={loading}>
+      {cursors.length === 1 && faces.filter(face => !face.media_id).map(face => <Text size="sm" key={face.assignment_id}>{face.name} · {eventFaceState[face.state]} · Source photograph unverified</Text>)}
+      {(current.history || []).map(entry => <div key={entry.operation_id} className="events-history-entry">
+        <Text size="xs" c="dimmed">{entry.created_at?.slice(0, 10)} · {entry.actor?.display_name || entry.actor?.username || "Operator"}</Text>
+        <Text size="sm">{historyDescription(entry, names)}</Text>
+      </div>)}
+      {error && <Text role="alert" size="sm" c="red">{error}</Text>}
+      {(cursors.length > 1 || current.history_next_cursor) && <Group justify="space-between">
+        <Text size="xs" c="dimmed" aria-live="polite">History page {cursors.length}</Text>
+        <WorldPagerControls name="history" hasPrevious={cursors.length > 1} hasNext={Boolean(current.history_next_cursor)} loading={loading} onPage={changePage} />
+      </Group>}
+    </Stack>
+  </details>;
 }
 
 function EventPersonLink({ person, onOpen, sightingMention = false }) {

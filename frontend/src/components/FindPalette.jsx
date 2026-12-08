@@ -1,7 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Avatar, Button, Group, Modal, TextInput } from "@mantine/core";
-import { IconCalendar, IconMapPin, IconSearch } from "@tabler/icons-react";
+import { IconCalendar, IconCamera, IconMapPin, IconNetwork, IconPhoto, IconSearch, IconSettings, IconUsers } from "@tabler/icons-react";
 import { formatEventWhen, mediaUrl, tabLabel } from "../utils.js";
+
+const destinationIcons = {
+  recognize: IconCamera, queue: IconPhoto, people: IconUsers,
+  encounters: IconCalendar, world: IconNetwork, debug: IconSettings,
+};
+const categories = { destination: "Go to", person: "People", event: "Events", place: "Places" };
 
 function formatResults({ people, events, places }) {
   return [
@@ -68,7 +74,7 @@ export function FindPalette({ opened, onClose, onChoose, search, views }) {
       listRef.current?.children[next]?.scrollIntoView({ block: "nearest" });
     }
   };
-  return <Modal opened={opened} onClose={close} title="Find" size={540} classNames={{ content: "find-palette" }}>
+  return <Modal opened={opened} onClose={close} title="Find" size={540} classNames={{ content: "find-palette", header: "find-heading", body: "find-body" }}>
     <TextInput ref={inputRef} data-autofocus placeholder="Find a person, Event or place…" aria-label="Find a person, Event or place"
       role="combobox" aria-autocomplete="list" aria-controls={listId} aria-expanded={Boolean(results.length)}
       aria-activedescendant={results.length ? `${listId}-${index}` : undefined}
@@ -83,14 +89,17 @@ export function FindPalette({ opened, onClose, onChoose, search, views }) {
       }}
       onKeyDown={handleKeys} />
     <ul ref={listRef} id={listId} role="listbox" aria-label="Find results" className="find-results">
-      {results.map((item, i) => (
-        <li key={`${item.kind}:${item.id}`} id={`${listId}-${i}`} role="option" aria-selected={i === index}
+      {results.map((item, i) => {
+        const Icon = item.kind === "event" ? IconCalendar : item.kind === "place" ? IconMapPin : destinationIcons[item.id] || IconSearch;
+        return <li key={`${item.kind}:${item.id}`} id={`${listId}-${i}`} role="option" aria-selected={i === index}
+          className={results[i - 1]?.kind !== item.kind ? "find-category-start" : undefined}
           onMouseMove={() => setActive(i)} onMouseDown={event => event.preventDefault()} onClick={() => choose(item)}>
           {item.portrait || item.kind === "person" ? <Avatar size={28} src={item.portrait ? mediaUrl(item.portrait) : null} name={item.name} color="initials" aria-hidden="true" />
-            : <span className="find-result-icon" aria-hidden="true">{item.kind === "event" ? <IconCalendar size={17} /> : item.kind === "place" ? <IconMapPin size={17} /> : <IconSearch size={17} />}</span>}
-          <span className="find-result-text"><span>{item.name}</span><small>{item.description}</small></span>
-        </li>
-      ))}
+            : <span className="find-result-icon" aria-hidden="true"><Icon size={17} /></span>}
+          <span className="find-result-text"><span>{item.name}</span>{item.kind !== "destination" && <small>{item.description}</small>}</span>
+          <small className="find-result-category">{categories[item.kind]}</small>
+        </li>;
+      })}
     </ul>
     {pending && <div className="find-status" role="status">Searching…</div>}
     {current?.error
