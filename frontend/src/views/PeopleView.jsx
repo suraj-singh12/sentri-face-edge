@@ -1478,7 +1478,8 @@ function PeopleGalleryView({
           ? (event) => openViewer(representativeRecord.key, event.currentTarget, {
             original: representativePath === representativeRecord.path,
           })
-          : undefined} />
+          : undefined}
+          onAdd={!representativePath && canEdit && !archived ? () => { setReferenceAdding(true); setReferenceOpen(true); } : undefined} />
         <Box miw={0} className="people-profile-heading">
           <Group gap="xs" align="center">
             <Title order={2} size="h3" style={{ overflowWrap: "anywhere" }}>{payload.person.name}</Title>
@@ -1505,8 +1506,8 @@ function PeopleGalleryView({
             <div><dt>First recorded</dt><dd>{compactChangeDate(earliestSighting ? earliestSighting.date + "T00:00:00" : payload.person.created_at, { dateOnly: true })}</dd></div>
           </dl>
           {payload.person.biometric_status !== "ENROLLED" && <Group className="profile-recognition-note" gap="xs" justify="space-between">
-            <Text size="sm">{payload.person.representative_image ? "This portrait is kept as evidence. Recognition needs an eligible photo." : "Recognition needs a photo with an eligible face."}</Text>
-            {canEdit && !archived && <Button size="xs" variant="default" onClick={() => { setReferenceAdding(true); setReferenceOpen(true); }}>Add Face</Button>}
+            <Text size="sm">{payload.person.representative_image ? "This portrait is kept as evidence. Recognition needs an eligible photo." : "Without an eligible face, recognition cannot suggest this person."}</Text>
+            {representativePath && canEdit && !archived && <Button size="xs" variant="default" onClick={() => { setReferenceAdding(true); setReferenceOpen(true); }}>Add Face</Button>}
           </Group>}
         </Box>
       </Group>
@@ -2513,15 +2514,16 @@ function ProfileEmpty({ icon: Icon, title, children }) {
   </Paper>;
 }
 
-function ProfilePhoto({ path, name, onOpen }) {
+function ProfilePhoto({ path, name, onOpen, onAdd }) {
   return (
-    <Paper component={onOpen ? "button" : "div"} type={onOpen ? "button" : undefined} onClick={onOpen} aria-label={onOpen ? "Open profile photo" : undefined} withBorder radius="md" className="people-profile-avatar">
+    <Paper component={onOpen ? "button" : "div"} type={onOpen ? "button" : undefined} onClick={onOpen} aria-label={onOpen ? "Open profile photo" : undefined} withBorder radius="md" className="people-profile-avatar" data-missing={!path || undefined}>
       {path ? (
         <img src={mediaUrl(path)} alt={name} className="people-profile-avatar-image" />
       ) : (
         <Stack align="center" gap={5} className="people-profile-no-photo">
           <IconUser size={29} aria-hidden="true" />
           <Text size="xs">No photo on file</Text>
+          {onAdd && <Button variant="default" size="compact-xs" onClick={onAdd}>Add Face</Button>}
         </Stack>
       )}
     </Paper>

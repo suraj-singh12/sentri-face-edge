@@ -137,7 +137,7 @@
   font: 500 11px/15px var(--sf-font);
   white-space: nowrap;
 }
-.find-palette { margin-top: clamp(8px, 9vh, 90px); }
+.find-palette { margin-top: clamp(8px, 12vh, 104px); }
 .find-results { padding: 0; margin: 6px 0 0; list-style: none; max-height: min(52vh, 400px); overflow: auto; }
 .find-results:empty { margin: 0; }
 .find-results [role="option"] {

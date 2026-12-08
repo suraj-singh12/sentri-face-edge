@@ -183,10 +183,10 @@ function Evidence({ items, page, selected, onSelect }) {
 
 function Media({ items, page, selected, onSelect }) {
   if (!items.length) return <EventEmpty page={page} noun="media references" />;
-  return <ScrollArea.Autosize mah={535}><SimpleGrid cols={{ base: 2, sm: 3, lg: 4 }} spacing="xs" p="xs">{items.map((item) => (
+  return <ScrollArea.Autosize mah={535}><SimpleGrid cols={{ base: 2, sm: 3, lg: 4 }} spacing="xs" p="xs">{items.map((item, index) => (
     <button key={item.media_id} type="button" className="world-event-media-card" data-selected={selected?.type === "media" && selected.value.media_id === item.media_id} onClick={() => onSelect({ type: "media", value: item })}>
       <SafeImage src={item.media_reference ? mediaUrl(item.media_reference) : ""} alt="" className="world-event-media-thumb" fallback={<ThemeIcon size={42} variant="light" color="gray"><IconPhoto size={21} /></ThemeIcon>} />
-      <span className="world-row-main"><Text component="span" size="xs" fw={800}>{shortId(item.media_id)}</Text><Text component="span" size="10px" c="dimmed">{formatOccurrence(item)}</Text><Text component="span" size="10px">{item.source || "Source not supplied"}</Text></span>
+      <span className="world-row-main"><Text component="span" size="xs" fw={800}>Photograph {index + 1}</Text><Text component="span" size="xs" c="dimmed">{formatOccurrence(item)}</Text></span>
     </button>
   ))}</SimpleGrid></ScrollArea.Autosize>;
 }

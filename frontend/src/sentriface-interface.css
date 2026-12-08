@@ -4759,7 +4759,6 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
 .settings-disclosure { border-top: 1px solid var(--sf-line); margin-top: 12px; padding-block: 10px 0; }
 .settings-disclosure summary { cursor: pointer; font-size: 13px; font-weight: 600; }
 .settings-disclosure p { padding-top: 6px; overflow-wrap: anywhere; }
-.settings-workspace .debug-nav-button[aria-current="page"] { background: var(--sf-accent-soft); color: var(--sf-accent); }
 .shell-main[data-settings-active] > .shell-notices { margin: 10px 16px; }
 
 .grouping-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }

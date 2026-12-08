@@ -74,7 +74,7 @@ export function FindPalette({ opened, onClose, onChoose, search, views }) {
       listRef.current?.children[next]?.scrollIntoView({ block: "nearest" });
     }
   };
-  return <Modal opened={opened} onClose={close} title="Find" size={540} classNames={{ content: "find-palette", header: "find-heading", body: "find-body" }}>
+  return <Modal opened={opened} onClose={close} title="Find" size={600} classNames={{ content: "find-palette", header: "find-heading", body: "find-body" }}>
     <TextInput ref={inputRef} data-autofocus placeholder="Find a person, Event or place…" aria-label="Find a person, Event or place"
       role="combobox" aria-autocomplete="list" aria-controls={listId} aria-expanded={Boolean(results.length)}
       aria-activedescendant={results.length ? `${listId}-${index}` : undefined}

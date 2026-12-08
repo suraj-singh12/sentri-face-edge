@@ -10,7 +10,6 @@ from shutil import copyfile
 
 import cv2
 
-from sentriface.graph_service import GlobalIdentityGraphService
 from sentriface.models import DetectedFace, FaceBox, InitFace, QualityReport, QualityStatus
 
 
@@ -108,14 +107,15 @@ def seed_frozen_fixture(server, root: Path, prototype: Path):
             store.update_person_preferences(person.person_id, f"m8-fixture-preferences-{key}",
                                             favorite=source.get("fav"), representative_embedding_id=record.embedding_id)
 
-    graph = GlobalIdentityGraphService(store)
     for source in data["people"]:
         note = source.get("note")
         if source["id"] in people and note and note.get("text"):
             mentioned = aliases.get(note.get("mention"), note.get("mention"))
             targets = [people[mentioned].person_id] if mentioned in people and mentioned != source["id"] else []
-            graph.create_note(people[source["id"]].person_id, note["text"], f"m8-fixture-note-{source['id']}",
-                              mentioned_person_ids=targets)
+            store.update_person_notes(
+                people[source["id"]].person_id, note["text"], "", "Synthetic fixture",
+                f"m8-fixture-note-{source['id']}", mentioned_person_ids=targets,
+            )
     for event in reversed(data["events"]):
         saved = finalize_event(store, root, prototype, event, people, vectors, aliases)
         if saved:
