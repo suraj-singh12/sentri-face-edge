@@ -332,7 +332,7 @@ function WorldScopeControls({ apiGet, data, draft, ranking, disabled, canApply, 
         <Button size="compact-xs" variant="default" leftSection={<IconAdjustments size={13} />} aria-expanded={advanced} aria-controls="world-advanced-filters" onClick={() => setAdvanced(value => !value)}>
           More filters{advancedFilterCount(draft) ? ` · ${advancedFilterCount(draft)}` : ""}
         </Button>
-        <Button size="compact-xs" onClick={onApply} disabled={disabled || !canApply}>Apply scope</Button>
+        <Button size="compact-xs" variant={canApply && !disabled ? "filled" : "default"} onClick={onApply} disabled={disabled || !canApply}>Apply scope</Button>
         <Button size="compact-xs" variant="default" onClick={onReset} disabled={disabled || !canReset}>Reset</Button>
         <Button size="compact-xs" variant="subtle" aria-label="Refresh World" leftSection={<IconRefresh size={13} />} onClick={onRefresh} disabled={disabled}>Refresh</Button>
       </Group>
@@ -503,6 +503,8 @@ function PeopleList({ people, onInspect, selected }) {
   ))}</Stack>;
 }
 
+const countLabel = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
 function ClusterGrid({ clusters, page = null, onOpenCluster, onOpenCollection = null, selected, compact = false }) {
   if (!clusters.length) return ancillaryEmpty({
     page, collection: "CLUSTERS", collectionLabel: "clusters", onOpenCollection,
@@ -514,21 +516,22 @@ function ClusterGrid({ clusters, page = null, onOpenCluster, onOpenCollection = 
     const relationshipCount = cluster.evidence_basis?.relationship_count;
     const evidenceCount = cluster.evidence_basis?.evidence_count;
     const eventCount = cluster.activity_summary?.member_event_contributions;
+    const summary = [countLabel(cluster.member_count, "person", "people"), relationshipCount != null ? countLabel(relationshipCount, "relationship", "relationships") : ""].filter(Boolean).join(" · ");
+    const basis = [evidenceCount != null ? `${evidenceCount} evidence` : "", eventCount != null ? countLabel(eventCount, "Event contribution", "Event contributions") : ""].filter(Boolean).join(" · ");
     return <button key={cluster.cluster_id} type="button" className="world-row world-cluster-row"
+      aria-label={`Open cluster ${cluster.ranking?.rank_position || ""}: ${summary}`}
       data-selected={selected?.type === "cluster" && selected.value.cluster_id === cluster.cluster_id}
       onClick={() => onOpenCluster(cluster)}>
       <span className="world-row-main">
-        <Text component="span" size="sm" fw={650}>Cluster {cluster.ranking?.rank_position || ""}</Text>
+        <span className="world-cluster-head">
+          <span className="world-cluster-title">Cluster {cluster.ranking?.rank_position || ""}</span>
+          <span className="world-cluster-summary">{summary}</span>
+        </span>
         <span className="world-cluster-portraits">
-          <Avatar.Group spacing={7}>{portraits.map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={32} />)}</Avatar.Group>
-          {cluster.member_count > portraits.length && <Text component="span" size="xs" c="dimmed">+{cluster.member_count - portraits.length}</Text>}
+          {portraits.map(person => <WorldPersonAvatar key={person.canonical_person_id} person={person} size={28} />)}
+          {cluster.member_count > portraits.length && <span className="world-cluster-more">+{cluster.member_count - portraits.length} more</span>}
         </span>
-        <span className="world-cluster-metrics">
-          <Metric value={cluster.member_count} label="people" />
-          {relationshipCount != null && <Metric value={relationshipCount} label="relationships" />}
-          {evidenceCount != null && <Metric value={evidenceCount} label="evidence" />}
-        </span>
-        {eventCount != null && <Text component="span" size="xs" c="dimmed">{eventCount} event contributions</Text>}
+        <span className="world-cluster-basis">{basis ? `${basis}. ` : ""}Connected by evidence. Not an affiliation.</span>
       </span>
     </button>;
   })}</div>;
@@ -710,7 +713,7 @@ function formatFactorValue(value) {
 }
 
 function humanize(value) {
-  return String(value ?? "").replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return String(value ?? "").replace(/[_-]+/g, " ").toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
 function shortId(value) {

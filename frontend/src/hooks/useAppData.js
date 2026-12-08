@@ -25,6 +25,7 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
   const encounterRequestRef = useRef(0);
   const detailRequestRef = useRef(0);
   const [backups, setBackups] = useState([]);
+  const [backupsLoaded, setBackupsLoaded] = useState(false);
   const [lastDataChange, setLastDataChange] = useState("");
   const [backupModalOpen, setBackupModalOpen] = useState(false);
   const [backupCreating, setBackupCreating] = useState(false);
@@ -106,6 +107,7 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
     if (!canBackups) { setBackups([]); setLastDataChange(""); return { backups: [] }; }
     const payload = await apiGet("/api/backups", options);
     setBackups(payload.backups || []);
+    setBackupsLoaded(true);
     setLastDataChange(payload.last_data_change || "");
     return payload;
   }, [apiGet, canBackups]);
@@ -194,7 +196,7 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
       recovery_readiness: result.readiness || current?.recovery_readiness,
     }));
     showToast(
-      result.initial_backup_error ? `Recovery kit saved, but the first backup failed: ${result.initial_backup_error}` : "Automatic encrypted disaster recovery is configured",
+      result.initial_backup_error ? `Safety copy saved, but the first backup failed: ${result.initial_backup_error}` : "Safety copy set up. The first encrypted copy is on the drive.",
       result.initial_backup_error ? "yellow" : "teal",
     );
     return result;
@@ -414,6 +416,7 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
     backups,
     lastDataChange,
     backupModalOpen,
+    backupsLoaded,
     backupCreating,
     backupImporting,
     backupRestoring,

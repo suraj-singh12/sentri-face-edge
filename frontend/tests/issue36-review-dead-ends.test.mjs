@@ -32,10 +32,13 @@ test('disabled Complete Review explains what is missing instead of failing silen
 });
 
 test('Event details can be cancelled from Check a photo and Review photos', () => {
-  for (const file of ['../src/views/RecognizeView.jsx','../src/views/QueueView.jsx']) {
-    const source=readFileSync(new URL(file, import.meta.url),'utf8');
-    assert.match(source,/<EncounterDetailsModal [^\n]*onClose=\{(?:onBack|\(\) => setSavingPhoto\(false\))\} \/>/);
-  }
+  const recognize=readFileSync(new URL('../src/views/RecognizeView.jsx', import.meta.url),'utf8');
+  assert.match(recognize,/<EncounterDetailsModal [^\n]*onClose=\{(?:onBack|\(\) => setSavingPhoto\(false\))\} \/>/);
+  const queue=readFileSync(new URL('../src/views/QueueView.jsx', import.meta.url),'utf8');
+  // The Event step opens without a face group. The step bar keeps Back to grouping, and Batches always leaves the review.
+  assert.match(queue,/onClose=\{queueSelectedGroup \? onBack : undefined\} \/>/);
+  assert.match(queue,/\{groupingEditable \? "Back to grouping" : "View grouping"\}/);
+  assert.match(queue,/onClick=\{\(\) => \{ setGroupingEditor\(null\); setLibrarySession\(queueSessionId\); \}\}>Batches<\/Button>/);
 });
 
 test('deferred Encounter groups stay recoverable while other groups are pending', () => {
@@ -71,8 +74,8 @@ test('counts pluralize and unknown times read as unknown', async () => {
   const { plural, formatSeenDateTime } = await server.ssrLoadModule('/src/utils.js');
   assert.equal(plural(1, 'participant'), '1 participant');
   assert.equal(plural(2, 'participant'), '2 participants');
-  assert.equal(formatSeenDateTime({ date: '2026-11-21' }), '2026-11-21 · Time unknown');
-  assert.equal(formatSeenDateTime({ date: '2026-11-21', time: '10:30' }), '2026-11-21 · 10:30');
+  assert.equal(formatSeenDateTime({ date: '2026-11-21' }), '21 Nov 2026 · Time unknown');
+  assert.equal(formatSeenDateTime({ date: '2026-11-21', time: '10:30' }), '21 Nov 2026 · 10:30');
 });
 
 test('Review photos confirmation no longer requires a typed Added by', () => {

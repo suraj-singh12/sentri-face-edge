@@ -75,7 +75,9 @@ test('backup reminder appears only when data changed after the latest backup', (
   assert.match(source('SentriFaceApp.jsx'), /You have changes since your last backup/);
 });
 
-test("Activity Last Activity uses the formatted change date, not the raw timestamp", () => {
+test("Profile History is one filtered list of formatted records without a card view (SS17)", () => {
   const source = readFileSync(new URL("../src/views/PeopleView.jsx", import.meta.url), "utf8");
-  assert.match(source, /label="Last Activity" value=\{compactChangeDate\(activeHistory\?\.createdAt\)\}/);
+  assert.match(source, /compactChangeDate\(change\.createdAt, \{ dateOnly: true \}\)/);
+  assert.match(source, /aria-label="Filter profile history"/);
+  assert.doesNotMatch(source, /Card view|historyView/);
 });

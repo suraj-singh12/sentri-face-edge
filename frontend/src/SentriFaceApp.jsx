@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActionIcon, Box, Button, Group, MantineProvider, Modal, PasswordInput, Stack, Text, Title, Tooltip, rem, useComputedColorScheme, useMantineColorScheme } from "@mantine/core";
+import { ActionIcon, Box, Button, Group, MantineProvider, Modal, PasswordInput, Stack, Text, Title, Tooltip, useComputedColorScheme, useMantineColorScheme } from "@mantine/core";
 import { IconAlertTriangle, IconChevronLeft, IconChevronRight, IconMoon, IconSearch, IconSun } from "@tabler/icons-react";
 
 import { useMediaQuery } from "@mantine/hooks";
@@ -14,6 +14,7 @@ import { ModelGate } from "./components/ModelGate.jsx";
 import { RecoveryGate } from "./components/RecoveryGate.jsx";
 import { RestoreBackupDialog } from "./components/RestoreBackupDialog.jsx";
 import { VIEWS } from "./constants.js";
+import { sentriFaceTheme } from "./theme.js";
 import { useSentriFaceController } from "./hooks/useSentriFaceController.js";
 import { useLicenseController } from "./hooks/useLicenseController.js";
 import { backupLabel, backupReminderDue, formatBackupDateTime, tabLabel } from "./utils.js";
@@ -41,15 +42,7 @@ export default function SentriFaceApp() {
   return (
     <MantineProvider
       defaultColorScheme="light"
-      theme={{
-        primaryColor: "teal",
-        fontFamily: "var(--sf-font)",
-        headings: { fontFamily: "var(--sf-font)" },
-        radius: { md: rem(8), lg: rem(8) },
-        components: {
-          PasswordInput: { defaultProps: { visibilityToggleButtonProps: { tabIndex: 0, "aria-label": "Show or hide password" } } },
-        },
-      }}
+      theme={sentriFaceTheme}
     >
       <ToastStack />
       <AuthGate>{(auth) => (
@@ -614,6 +607,7 @@ function SentriFaceShell({ user, logout, lock, changePassword }) {
             onConfigureRecovery={can("recovery") ? actions.configureRecovery : undefined}
             events={state.events}
             backups={state.backups}
+            backupsLoaded={state.backupsLoaded}
             backupCreating={state.backupCreating}
             backupImporting={state.backupImporting}
             onRefresh={guarded(actions.loadEvents)}
@@ -663,8 +657,7 @@ function SentriFaceShell({ user, logout, lock, changePassword }) {
       <ConfirmDialog
         opened={Boolean(state.backupDeleteTarget)}
         title="Delete this backup?"
-        message="The backup file is deleted from this computer. This can't be undone."
-        item={backupItem(state.backupDeleteTarget)}
+        message={`The ${backupDeleteSummary(state.backupDeleteTarget)} is deleted from this computer. This can't be undone.`}
         note={backupDeleteNote(state.backups, state.backupDeleteTarget)}
         typed="DELETE"
         actionLabel="Delete backup"
@@ -687,6 +680,11 @@ function SentriFaceShell({ user, logout, lock, changePassword }) {
       </Modal>
     </div>
   );
+}
+
+function backupDeleteSummary(backup) {
+  if (!backup) return "backup";
+  return backup.created_at ? `backup made ${formatBackupDateTime(backup.created_at)}` : "backup";
 }
 
 function backupItem(backup) {

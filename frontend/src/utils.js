@@ -69,15 +69,37 @@ export function tabLabel(view) {
 
 const STORED_DATE = /^(\d{4}-\d{2}-\d{2})(?:$|T(?!.*(?:Z|[+-]\d{2}:?\d{2})$))/;
 
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// r4 fmtDate: "22 Nov 2026". A stored date-only value is read as text, never through a clock.
+export function displayDate(year, month, day) {
+  return `${Number(day)} ${SHORT_MONTHS[Number(month) - 1]} ${year}`;
+}
+
+// Genuine system timestamps (backups, sign-ins, activity) in the r4 date style.
+export function formatSystemDate(value) {
+  const parsed = new Date(value);
+  if (!value || Number.isNaN(parsed.getTime())) return String(value || "-");
+  return displayDate(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate());
+}
+
+export function formatSystemTime(value) {
+  const parsed = new Date(value);
+  if (!value || Number.isNaN(parsed.getTime())) return "";
+  return `${String(parsed.getHours()).padStart(2, "0")}:${String(parsed.getMinutes()).padStart(2, "0")}`;
+}
+
 function recordedDate(value) {
   const text = String(value || "").trim();
   if (!text) return null;
   const stored = STORED_DATE.exec(text);
-  if (stored) return stored[1];
+  if (stored) {
+    const [year, month, day] = stored[1].split("-");
+    return displayDate(year, month, day);
+  }
   const parsed = new Date(text);
   if (Number.isNaN(parsed.getTime())) return null;
-  const pad = (part) => String(part).padStart(2, "0");
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}`;
+  return displayDate(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate());
 }
 
 // The one formatter for when an Event happened. It shows only what was recorded.
@@ -260,11 +282,5 @@ export function backupLabel(backup) {
 export function formatBackupDateTime(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value || "-");
-  return date.toLocaleString([], {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return `${formatSystemDate(value)} at ${formatSystemTime(value)}`;
 }

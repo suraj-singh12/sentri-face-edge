@@ -266,7 +266,7 @@ function formatFactorValue(value) {
 }
 
 function humanize(value) {
-  return String(value ?? "").replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return String(value ?? "").replace(/[_-]+/g, " ").toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
 function shortId(value) {

@@ -51,10 +51,12 @@ test("personal About exposes version and contact without privileged diagnostics"
   const html = render(AboutSupportPanel, { profile });
   assert.match(html, /2\.0\.0/);
   assert.match(html, /sentriface-support@gmail.com/);
-  assert.doesNotMatch(html, /Copy diagnostic report|Export support package|secret-model|private\/data/);
+  assert.doesNotMatch(html, /Diagnostic report|Copy report|Save support file|secret-model|private\/data/);
+  assert.match(html, /Ctrl\+Space/);
   const technical = render(AboutSupportPanel, { profile, canSupport: true });
-  assert.match(technical, /Copy diagnostic report/);
-  assert.match(technical, /Export support package/);
+  assert.match(technical, /Diagnostic report/);
+  assert.match(technical, /Copy report/);
+  assert.match(technical, /Save support file/);
   assert.doesNotMatch(technical, /Support diagnostics|Models in use|secret-model/);
 });
 test("ordinary System details omits technical clutter and gates configuration", () => {

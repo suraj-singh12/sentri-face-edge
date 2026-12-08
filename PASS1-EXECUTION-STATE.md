@@ -1,5 +1,7 @@
 # Final Product Finishing — Pass 1
 
+> Superseded: this is Pass 1 history. The current execution record is `FINISHING-EXECUTION-STATE.md`.
+
 Baseline `ebe7ba5604cfdcca0cbbd6edc38968eaf048b87b`, tree `8e1c66b2c935d990d8ec550432555509c433fa44`. Live named branch and PR #120 agreed at kickoff. Integration base `e7d22d2207ec77ae4c2efce9fcf82df0c949f6ad`. Frozen executable r4 `8bd4c8bcff903d5f40540825d64faa7582e4356a`. PR #121 was inspected read-only at `64ef1b7`.
 
 Baseline ZIP hash verified (`7ae0f4ce16422e6af429d1e305b48c72c8740fac4299a0f578f25f7e1fb107e8`). Decoded all seven recordings and reviewed representative paired screens. Extracted recordings and contact sheets are under `/workspace/scratch/pass1-before*`. The prior 92-group reconstructed operation register is `qa-evidence/m8/operation-register.md`. The original 152-operation register was previously inaccessible.

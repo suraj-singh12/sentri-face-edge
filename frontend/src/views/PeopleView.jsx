@@ -61,6 +61,7 @@ import {
   IconPhoto,
   IconPhotoStar,
   IconRefresh,
+  IconArrowRight,
   IconSearch,
   IconSortDescending,
   IconStar,
@@ -76,7 +77,9 @@ import {
 } from "@tabler/icons-react";
 
 import { EmptyCard, ImageFrame, NAME_TOOLTIP_PROPS, PersonName, SafeImage } from "../components/Shared.jsx";
-import { ConfirmDialog } from "../components/ConfirmDialog.jsx";
+import { ConfirmDialog, confirmButtonProps } from "../components/ConfirmDialog.jsx";
+import { PersonChip, PersonFace } from "../components/PersonChip.jsx";
+import { SfNote, SfSheetSub, SfTag } from "../components/R4Layout.jsx";
 import { CountrySelect } from "../components/CountrySelect.jsx";
 import { SavedLocationInput } from "../components/SavedLocationInput.jsx";
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
@@ -88,6 +91,8 @@ import {
   currentDateTimeParts,
   detailsForEmbedding,
   formatSeenDateTime,
+  formatSystemDate,
+  formatSystemTime,
   mediaUrl,
   personProfile,
   personAllows,
@@ -776,19 +781,19 @@ function PeopleStatsStrip({ statistics, collection }) {
   const historical = collection === "archived" || collection === "bin";
   const stats = collection === "bin" ? [
     { label: "Profiles in this view", value: statistics.people_count || 0, icon: IconTrash, color: "gray" },
-    { label: "Retained Photos", value: Number(statistics.embedding_count || 0).toLocaleString(), icon: IconImageInPicture, color: "violet" },
+    { label: "Retained photos", value: Number(statistics.embedding_count || 0).toLocaleString(), icon: IconImageInPicture, color: "violet" },
   ] : historical ? [
-    { label: "Archived Records", value: statistics.people_count || 0, icon: IconArchive, color: "gray" },
-    { label: "Retained Photos", value: Number(statistics.embedding_count || 0).toLocaleString(), icon: IconImageInPicture, color: "violet" },
-    { label: "Merged Records", value: statistics.merged_count || 0, icon: IconSwitchHorizontal, color: "blue" },
-    { label: "Archived Today", value: statistics.archived_today_count || 0, icon: IconRefresh, color: "green" },
+    { label: "Archived records", value: statistics.people_count || 0, icon: IconArchive, color: "gray" },
+    { label: "Retained photos", value: Number(statistics.embedding_count || 0).toLocaleString(), icon: IconImageInPicture, color: "violet" },
+    { label: "Merged records", value: statistics.merged_count || 0, icon: IconSwitchHorizontal, color: "blue" },
+    { label: "Archived today", value: statistics.archived_today_count || 0, icon: IconRefresh, color: "green" },
   ] : [
-    { label: "Total People", value: statistics.people_count || 0, icon: IconUser, color: "teal" },
-    { label: "With Photos", value: statistics.with_photos_count || 0, icon: IconImageInPicture, color: "violet" },
-    { label: "No Photos", value: statistics.without_photos_count || 0, icon: IconUser, color: "indigo" },
+    { label: "Total people", value: statistics.people_count || 0, icon: IconUser, color: "teal" },
+    { label: "With photos", value: statistics.with_photos_count || 0, icon: IconImageInPicture, color: "violet" },
+    { label: "No photos", value: statistics.without_photos_count || 0, icon: IconUser, color: "indigo" },
     { label: "Favorites", value: statistics.favorite_count || 0, icon: IconStar, color: "yellow" },
     { label: "Seen in last 7 days", value: statistics.seen_last_7_days_count || 0, icon: IconEye, color: "blue" },
-    { label: "Added Today", value: statistics.added_today_count || 0, icon: IconRefresh, color: "blue" },
+    { label: "Added today", value: statistics.added_today_count || 0, icon: IconRefresh, color: "blue" },
   ];
   return (
     <SimpleGrid cols={{ base: 2, sm: 3, lg: historical ? stats.length : 6 }} spacing="sm" className="people-stats-strip">
@@ -1106,6 +1111,7 @@ function PeopleGalleryView({
   const [managementSample, setManagementSample] = useState(null);
   const [managementConflict, setManagementConflict] = useState(null);
   const [targetPersonId, setTargetPersonId] = useState("");
+  const [mergeQuery, setMergeQuery] = useState("");
   const [movePreview, setMovePreview] = useState(null);
   const [moveChoices, setMoveChoices] = useState({});
   const [moveError, setMoveError] = useState("");
@@ -1366,6 +1372,10 @@ function PeopleGalleryView({
       label: `${person.name} · ${person.embedding_count || 0} photos`,
     }));
   const mergeTarget = people.find((person) => person.person_id === targetPersonId);
+  const mergeCandidates = people
+    .filter((person) => person.person_id !== payload.person.person_id && personAllows(person, "OPEN")
+      && (!mergeQuery.trim() || `${person.name} ${person.metadata?.rank || ""} ${person.metadata?.country || ""}`.toLowerCase().includes(mergeQuery.trim().toLowerCase())))
+    .slice(0, 30);
   const runManagement = async (action, rethrow = false) => {
     if (actionBusy) return;
     setManagementConflict(null);
@@ -1444,7 +1454,7 @@ function PeopleGalleryView({
           <Title order={1} className="people-profile-breadcrumb">{payload.person.name}</Title>
         </Group>
           <Group gap="xs">
-            {!archived && (canEdit || favorite) && <ActionIcon variant="subtle" color={favorite ? "yellow" : "gray"} size="sm"
+            {!archived && (canEdit || favorite) && <ActionIcon className="people-profile-favorite" variant="subtle" color={favorite ? "yellow" : "gray"} size="sm"
               onClick={() => onFavorite(payload.person.person_id, !favorite)} disabled={!canEdit}
               aria-label={favorite ? "Remove favorite" : "Add favorite"}>
               <IconStar size={16} fill={favorite ? "currentColor" : "none"} />
@@ -1642,7 +1652,7 @@ function PeopleGalleryView({
           />
         </Tabs.Panel>
         <Tabs.Panel value="changes">
-          <PeopleProfileChanges activity={activity} currentProfile={summaryProfile} createdAt={payload.person.created_at} sightings={latestSightings} onOpenEncounter={onOpenEncounter} />
+          <PeopleProfileChanges activity={activity} createdAt={payload.person.created_at} sightings={latestSightings} onOpenEncounter={onOpenEncounter} />
         </Tabs.Panel>
         </Box>
       </Tabs>
@@ -1737,8 +1747,7 @@ function PeopleGalleryView({
                     <Button
                       type="button"
                       size="xs"
-                      variant="light"
-                      color="orange"
+                      variant="default"
                       leftSection={<IconUserPlus size={14} />}
                       onClick={openNotePlaceholder}
                     >
@@ -1788,7 +1797,7 @@ function PeopleGalleryView({
             <PlaceholderPersonFields values={notePlaceholderValues} onChange={setNotePlaceholderValues} people={people} errors={notePlaceholderErrors} onFieldChange={(field) => setNotePlaceholderErrors((current) => ({ ...current, [field]: undefined }))} />
             <Group justify="flex-end">
               <Button type="button" variant="default" disabled={notePlaceholderBusy} onClick={() => setNotePlaceholderOpen(false)}>Cancel</Button>
-              <Button type="submit" color="orange" loading={notePlaceholderBusy}>
+              <Button type="submit" loading={notePlaceholderBusy}>
                 Create profile without photo
               </Button>
             </Group>
@@ -1799,8 +1808,9 @@ function PeopleGalleryView({
       <ConfirmDialog
         opened={active && managementDialog === "archive"}
         tone="caution"
+        icon={IconArchive}
         title={`Archive ${payload.person.name}?`}
-        message={`${payload.person.name} is hidden from recognition. Everything is kept; restore anytime.`}
+        message="They will no longer be suggested by recognition and will be shown as inactive in World. All photos, sightings and connections are kept. An authorized user can restore them at any time."
         actionLabel="Archive person"
         onClose={() => setManagementDialog(null)}
         onExitTransitionEnd={restoreMoreFocus}
@@ -1832,64 +1842,66 @@ function PeopleGalleryView({
         opened={active && managementDialog === "merge"}
         onClose={() => !actionBusy && setManagementDialog(null)}
         onExitTransitionEnd={restoreMoreFocus}
-        title="Merge duplicate person"
+        title="Merge with another person"
         size={560}
         closeOnClickOutside={false}
         closeButtonProps={{ disabled: actionBusy }}
         classNames={{ content: "people-merge-dialog", body: "people-merge-dialog-body" }}
         centered
       >
-        <Stack className="people-merge-layout">
-          <Stack className="people-merge-review">
-          {managementConflict && <Box>
-            <Text size="sm" c="red" role="alert">This merge would combine contradictory Event Relations. Correct the affected Event before retrying.</Text>
-            <Button mt="xs" variant="light" onClick={() => { setManagementDialog(null); onOpenEncounter?.(managementConflict); }}>Open conflicting Event</Button>
-          </Box>}
-          <Text size="sm">
-            <strong>{payload.person.name}</strong> will resolve to the selected person. Photos, sightings, notes, and other history keep their original provenance.
-          </Text>
-          <Select
-            label="Keep this person"
-            placeholder="Search for the correct identity"
-            searchable
-            data={targetOptions}
-            value={targetPersonId}
+        <Stack className="people-merge-layout" gap={10}>
+          <SfSheetSub>Use this when {payload.person.name} and someone else are the same person. Choose the record to keep.</SfSheetSub>
+          {managementConflict && <SfNote tone="crit" role="alert">
+            This merge would combine contradictory Event Relations. Correct the affected Event before retrying.
+            <Button mt={6} size="xs" variant="default" onClick={() => { setManagementDialog(null); onOpenEncounter?.(managementConflict); }}>Open conflicting Event</Button>
+          </SfNote>}
+          <TextInput
+            aria-label="Search for the person to keep"
+            placeholder="Search for the person to keep"
+            leftSection={<IconSearch size={14} />}
+            value={mergeQuery}
             disabled={actionBusy}
-            onChange={(value) => { setTargetPersonId(value || ""); setMergePreview(null); setMergeError(""); setManagementConflict(null); }}
-            nothingFoundMessage="No other active people"
+            data-autofocus
+            onChange={(event) => setMergeQuery(event.currentTarget.value)}
           />
-          {mergeTarget && <>
-            <Group justify="center" align="flex-start" gap="xl" wrap="nowrap" role="group" aria-label="Merge identities" className="people-merge-identities">
-              {[{ person: payload.person, disposition: "Will be folded in" }, { person: mergeTarget, disposition: "Will be kept" }].map(({ person, disposition }) => (
-                <Stack key={person.person_id} gap={5} align="center" className="people-merge-identity">
-                  <Box className="people-merge-portrait">
-                    <SafeImage src={person.representative_image ? mediaUrl(person.representative_image) : ""} alt={person.name}
-                      h="100%" w="100%" fit="cover" radius="sm" fallback={<IconUser size={48} aria-hidden="true" />} />
-                  </Box>
-                  <Text size="sm" fw={600} ta="center">{person.name}</Text>
-                  <Text size="xs" c="dimmed" ta="center">{disposition}</Text>
-                </Stack>
-              ))}
-            </Group>
-          </>}
-          {mergeError && <Alert color="red" role="alert">{mergeError}</Alert>}
-          {mergePreview && <Stack gap="xs">
-            <Text size="sm" fw={600}>{plural(mergePreview.affected_item_count, "record")} affected</Text>
-            {mergePreview.conflicts.map(conflict => <Text size="sm" key={conflict.conflict_id}>
-              {(conflict.field_name === "tags" ? "Labels" : conflict.field_name.replaceAll("_", " "))} · {MERGE_STRATEGY_LABELS[conflict.strategy]}
-            </Text>)}
-          </Stack>}
-          </Stack>
-          {mergeTarget && <Alert className="people-merge-disclosure" color="blue" icon={<IconSwitchHorizontal size={16} />}>
-            {payload.person.name}’s photos, sightings, notes and connections will appear under {mergeTarget.name}. Both records and the full history are kept.
-          </Alert>}
-          <Group justify="flex-end">
+          <div className="people-merge-candidates" role="listbox" aria-label="Person to keep">
+            {mergeCandidates.map((person) => (
+              <button key={person.person_id} type="button" role="option" className="sf-cand" aria-selected={person.person_id === targetPersonId}
+                disabled={actionBusy}
+                onClick={() => { setTargetPersonId(person.person_id); setMergePreview(null); setMergeError(""); setManagementConflict(null); }}>
+                <PersonFace name={person.name} size={28} src={person.representative_image ? mediaUrl(person.representative_image) : null} />
+                <span className="sf-cand-copy"><b>{person.name}</b><span className="sf-cap">{[person.metadata?.rank, plural(person.embedding_count || 0, "photo")].filter(Boolean).join(" · ")}</span></span>
+              </button>
+            ))}
+            {!mergeCandidates.length && <Text size="sm" c="dimmed" p={8}>{mergeQuery ? `Nobody active matches “${mergeQuery}”.` : "No other active people"}</Text>}
+          </div>
+          {mergeTarget && <div role="group" aria-label="Merge identities" className="sf-compare people-merge-identities">
+            {[{ person: payload.person, disposition: "Will be folded in" }, { person: mergeTarget, disposition: "Will be kept" }].map(({ person, disposition }, index) => [
+              index ? <span key="vs" className="sf-compare-vs" aria-hidden="true"><IconArrowRight size={16} /></span> : null,
+              <figure key={person.person_id} className="people-merge-identity">
+                <SafeImage src={person.representative_image ? mediaUrl(person.representative_image) : ""} alt={person.name}
+                  fit="cover" className="sf-compare-photo" fallback={<span className="sf-compare-blank">No photo on file</span>} />
+                <figcaption><b>{person.name}</b><span>{disposition}</span></figcaption>
+              </figure>,
+            ])}
+          </div>}
+          {mergeError && <SfNote tone="crit" role="alert">{mergeError}</SfNote>}
+          {mergePreview && <div className="sf-rows compact" aria-label="Merge review">
+            <div className="sf-r"><b>{plural(mergePreview.affected_item_count, "record")} affected</b></div>
+            {mergePreview.conflicts.map(conflict => <div className="sf-r" key={conflict.conflict_id}>
+              <span className="sf-r-key">{conflict.field_name === "tags" ? "Labels" : conflict.field_name.replaceAll("_", " ")}</span>
+              <span>{MERGE_STRATEGY_LABELS[conflict.strategy]}</span>
+            </div>)}
+          </div>}
+          {mergeTarget && <SfNote tone="info" className="people-merge-disclosure">
+            {payload.person.name}’s photos, sightings, notes and connections will appear under {mergeTarget.name}. Both records and the full history are kept, and the merge is listed in Settings › Integrity &amp; recovery.
+          </SfNote>}
+          <Group justify="flex-end" gap={8} mt={4}>
             <Button variant="default" onClick={() => setManagementDialog(null)} disabled={actionBusy}>Cancel</Button>
             <Button
-              color="orange"
+              {...confirmButtonProps("caution")}
               loading={actionBusy}
               disabled={!targetPersonId}
-              leftSection={<IconSwitchHorizontal size={16} />}
               onClick={async () => {
                 setActionBusy(true);
                 setMergeError("");
@@ -2351,11 +2363,11 @@ function AssociationIdentity({ person, relationship }) {
         <ThemeIcon size={36} radius="xl" variant="light" color="gray"><IconUser size={19} /></ThemeIcon>
       )}
       <Box miw={0}>
-        <PersonName name={person.name} fw={800} />
-        <Group gap="xs" wrap="wrap">
-          {person.is_placeholder && <Badge size="xs" color="gray" variant="light">No photo</Badge>}
+        <Group gap={6} wrap="nowrap" miw={0}>
+          <PersonName name={person.name} fw={600} size="sm" />
+          {person.is_placeholder && <SfTag>No photo</SfTag>}
           {requirePersonContract(person).lifecycle_status !== "ACTIVE" && (
-            <Badge size="xs" color="gray">{lifecycleStatusLabel(person.lifecycle_status)}</Badge>
+            <SfTag>{lifecycleStatusLabel(person.lifecycle_status)}</SfTag>
           )}
         </Group>
         <Text size="xs" c="dimmed" truncate>{relationship}</Text>
@@ -2364,7 +2376,7 @@ function AssociationIdentity({ person, relationship }) {
   );
 }
 
-function PeopleProfileChanges({ activity, currentProfile, createdAt, sightings, onOpenEncounter }) {
+function PeopleProfileChanges({ activity, createdAt, sightings, onOpenEncounter }) {
   const eventsById = new Map(sightings.filter(sighting => sighting.observation_id).map(sighting => [sighting.observation_id, sighting]));
   const historyCards = [
     ...activity.map(normalizeManagementChange),
@@ -2382,17 +2394,13 @@ function PeopleProfileChanges({ activity, currentProfile, createdAt, sightings, 
     }] : []),
   ].sort((first, second) => (second.createdAt || "").localeCompare(first.createdAt || ""));
   const [historyFilter, setHistoryFilter] = useState("all");
-  const [historyView, setHistoryView] = useState("list");
-  const [activeIndex, setActiveIndex] = useState(0);
   const filteredHistoryCards = historyCards.filter((change) => historyChangeMatchesFilter(change, historyFilter));
-  const activeHistory = filteredHistoryCards[activeIndex] || null;
-  useEffect(() => setActiveIndex(0), [historyFilter]);
-  if (historyView === "list") return (
+  return (
     <Stack mt="md" gap="sm">
       <Group justify="space-between" gap="xs">
         <Select size="xs" aria-label="Filter profile history" allowDeselect={false} value={historyFilter} onChange={setHistoryFilter}
           data={["all", "identity", "metadata", "photos", "management"].map(value => ({ value, label: historyFilterLabel(value) }))} />
-        <Button size="xs" variant="default" onClick={() => setHistoryView("cards")}>Card view</Button>
+        <Text size="xs" c="dimmed">{filteredHistoryCards.length === historyCards.length ? plural(historyCards.length, "entry") : `${filteredHistoryCards.length} of ${plural(historyCards.length, "entry")}`} · newest first</Text>
       </Group>
       {filteredHistoryCards.length ? <ol className="people-history-list">
         {filteredHistoryCards.map(change => <li key={change.id}>
@@ -2401,108 +2409,10 @@ function PeopleProfileChanges({ activity, currentProfile, createdAt, sightings, 
             <Text size="sm">{change.title}</Text>
             {change.observationId && <Button size="compact-xs" variant="subtle" onClick={() => onOpenEncounter(change.observationId)}>Open Event</Button>}
           </Group>
+          {change.detail && change.detail !== change.title ? <Text size="xs" c="dimmed">{change.detail}</Text> : null}
         </li>)}
       </ol> : <ProfileEmpty icon={IconHistory} title="No activity matches this filter">Choose another filter to see earlier profile changes and recorded Events.</ProfileEmpty>}
     </Stack>
-  );
-  return (
-    <Box mt="md" className="people-change-history-shell">
-      <Card withBorder radius="md" className="people-profile-panel people-current-diff-card">
-        <Group justify="space-between" mb="md">
-          <Box>
-            <Text fw={900} c="teal.3">Current Information</Text>
-            <Text size="xs" c="dimmed">Authoritative profile values</Text>
-          </Box>
-        </Group>
-        <Stack gap="xs">
-          <CurrentInfoRow icon={IconUser} label="Name" value={currentProfile.name || "-"} />
-          <CurrentInfoRow icon={IconShield} label="Rank" value={currentProfile.rank || "-"} />
-          <CurrentInfoRow icon={IconGlobe} label="Country" value={currentProfile.country || "-"} />
-          <CurrentInfoRow icon={IconFlag} label="Tag" value={currentProfile.importance || "-"} pill={importanceColor(currentProfile.importance)} />
-          <Divider />
-          <CurrentInfoRow icon={IconRefresh} label="Last Activity" value={compactChangeDate(activeHistory?.createdAt)} subvalue={`By ${activeHistory?.editor || "System"}`} />
-        </Stack>
-      </Card>
-      <Card withBorder radius="md" className="people-profile-panel people-change-history-panel">
-        <Group justify="space-between" mb="sm" wrap="nowrap">
-          <Group gap="sm" align="baseline">
-            <Text fw={900}>Profile History</Text>
-            <Text size="xs" c="dimmed">(Newest → Oldest)</Text>
-          </Group>
-          <Group gap="xs" wrap="nowrap">
-            <Group gap={0} className="people-change-view-toggle">
-              <ActionIcon
-                variant={historyView === "cards" ? "light" : "default"}
-                aria-label="Card view"
-                aria-pressed={historyView === "cards"}
-                onClick={() => setHistoryView("cards")}
-              >
-                <IconGridDots size={16} />
-              </ActionIcon>
-              <ActionIcon
-                variant={historyView === "list" ? "light" : "default"}
-                aria-label="List view"
-                aria-pressed={historyView === "list"}
-                onClick={() => setHistoryView("list")}
-              >
-                <IconLayoutList size={16} />
-              </ActionIcon>
-            </Group>
-            <Menu withinPortal position="bottom-end">
-              <Menu.Target>
-                <Button size="xs" variant="default" rightSection={<IconChevronDown size={14} />}>
-                  {historyFilterLabel(historyFilter)}
-                </Button>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Item onClick={() => setHistoryFilter("all")}>All Changes</Menu.Item>
-                <Menu.Item onClick={() => setHistoryFilter("identity")}>Identity Changes</Menu.Item>
-                <Menu.Item onClick={() => setHistoryFilter("metadata")}>Metadata Changes</Menu.Item>
-                <Menu.Item onClick={() => setHistoryFilter("photos")}>Photo &amp; Favorite Changes</Menu.Item>
-                <Menu.Item onClick={() => setHistoryFilter("management")}>Record Management</Menu.Item>
-              </Menu.Dropdown>
-            </Menu>
-          </Group>
-        </Group>
-        <Box className="people-change-timeline" data-view={historyView}>
-          {filteredHistoryCards.length ? filteredHistoryCards.map((change, index) => (
-            <Card
-              key={change.id}
-              withBorder
-              radius="md"
-              component="button"
-              className="mantine-click-card people-change-card"
-              data-active={index === activeIndex}
-              onClick={() => setActiveIndex(index)}
-              onFocus={() => setActiveIndex(index)}
-            >
-              <Group justify="space-between" align="flex-start" mb="sm" wrap="nowrap">
-                <Box>
-                  <Group gap="xs" wrap="nowrap">
-                    <IconCalendarMini />
-                    <Text size="xs">{compactChangeDate(change.createdAt)}</Text>
-                  </Group>
-                  <Text size="xs" c="dimmed" mt={2}>By {change.editor || "System"}</Text>
-                </Box>
-                {index === activeIndex && <Badge size="sm" variant="light">Active</Badge>}
-              </Group>
-              <Stack gap="sm" className="people-change-management-summary">
-                <ThemeIcon size={42} radius="xl" variant="light"><IconRefresh size={21} /></ThemeIcon>
-                <Text fw={800}>{change.title}</Text>
-                <Text size="sm" c="dimmed">{change.detail}</Text>
-              </Stack>
-            </Card>
-          )) : <ProfileEmpty icon={IconHistory} title="No activity matches this filter">Choose another filter to see earlier profile changes and recorded Events.</ProfileEmpty>}
-        </Box>
-        {historyView === "cards" && filteredHistoryCards.length > 1 && (
-          <Group gap="xs" mt="sm" wrap="nowrap" className="people-change-scroll-hint">
-            <Text c="dimmed">‹</Text>
-            <Box className="people-change-scroll-track"><Box className="people-change-scroll-fill" style={{ width: `${Math.max(18, ((activeIndex + 1) / filteredHistoryCards.length) * 100)}%` }} /></Box>
-            <Text c="dimmed">›</Text>
-          </Group>
-        )}
-      </Card>
-    </Box>
   );
 }
 
@@ -2532,30 +2442,38 @@ function ProfilePhoto({ path, name, onOpen, onAdd }) {
 
 function ProfileNoteSummary({ note, onOpen }) {
   const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const textRef = useRef(null);
+  // The clamp depends on the available width, so measure it instead of guessing from the length.
+  useEffect(() => {
+    const element = textRef.current;
+    if (!element || expanded) return undefined;
+    const measure = () => setOverflowing(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [note.content, expanded]);
   if (!note.content.trim()) return <Text size="sm" c="dimmed">No notes added.</Text>;
-  const clipped = note.content.length > 180 || note.content.split("\n").length > 2;
+  const clipped = expanded || overflowing || note.content.split("\n").length > 2;
   return (
     <Stack gap="xs" className={expanded ? "people-profile-note-summary people-profile-note-expanded" : "people-profile-note-summary"}>
-      <Text size="sm" className="people-profile-note-text">{note.content}</Text>
+      <Text ref={textRef} size="sm" className="people-profile-note-text">{note.content}</Text>
       {clipped && <Button size="compact-xs" variant="subtle" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded}>{expanded ? "Show less" : "Read full note"}</Button>}
-      <Group gap="xs">
+      {!!(note.mentions || []).length && <div className="sf-mentions" role="group" aria-label="Note mentions">
+        <span className="sf-cap">Mentions:</span>
         {(note.mentions || []).map((mention) => (
-          <Badge
+          <PersonChip
             key={mention.occurrence_id}
-            component="button"
-            type="button"
-            variant="light"
-            color="violet"
-            className="people-note-person-chip"
-            disabled={!personAllows(mention.person, "OPEN")}
-            onClick={() => {
-              if (personAllows(mention.person, "OPEN")) {
-                onOpen(mention.effective_person_id, { archived: false });
-              }
-            }}
-          >@{mention.display_name}</Badge>
+            small
+            size={18}
+            person={{ ...mention.person, name: mention.display_name, person_id: mention.effective_person_id, canonical_person_id: mention.effective_person_id }}
+            portrait={mention.person?.representative_image || null}
+            onOpen={personAllows(mention.person, "OPEN") ? (personId) => onOpen(personId, { archived: false }) : undefined}
+          />
         ))}
-      </Group>
+      </div>}
     </Stack>
   );
 }
@@ -2669,32 +2587,6 @@ function SightingImage({ detail, imageRecords, fallbackPath, size = 56 }) {
   return <Image src={mediaUrl(path)} alt={detail.place_seen || "sighting"} h={size} w={size} fit="cover" radius="sm" className="sighting-thumb" />;
 }
 
-function CurrentInfoRow({ icon: Icon, label, value, subvalue, active, pill, tags, multiline }) {
-  return (
-    <Paper withBorder radius="md" p="xs" className={active ? "current-info-row current-info-row--active" : "current-info-row"}>
-      <Group gap="sm" align={multiline ? "flex-start" : "center"} wrap="nowrap">
-        <ThemeIcon variant="subtle" color="gray" size="sm"><Icon size={16} /></ThemeIcon>
-        <Text size="xs" fw={700} className="current-info-label">{label}</Text>
-        <Box className="current-info-accent" />
-        <Box miw={0} className="current-info-value">
-          {Array.isArray(value) && tags ? (
-            <Group gap="xs">{value.map((item) => <Badge key={item} variant="outline">{item}</Badge>)}</Group>
-          ) : pill ? (
-            <Badge color={pill} variant="light">{value}</Badge>
-          ) : (
-            <Text size="sm" fw={700} className={multiline ? "current-info-text-multiline" : ""}>{value}</Text>
-          )}
-          {subvalue && <Text size="xs" c="dimmed">{subvalue}</Text>}
-        </Box>
-      </Group>
-    </Paper>
-  );
-}
-
-function IconCalendarMini() {
-  return <Text component="span" size="xs" c="dimmed">▣</Text>;
-}
-
 function ProfileInfoRows({ rows, compact = false }) {
   return (
     <Stack gap={compact ? 0 : "sm"}>
@@ -2745,16 +2637,11 @@ function lastSeenLabel(detail) {
   const dayDifference = Math.round((startOfToday - startOfSeen) / 86_400_000);
   if (dayDifference === 0) return "Today";
   if (dayDifference === 1) return "Yesterday";
-  return seen.toLocaleDateString([], { day: "2-digit", month: "short", year: seen.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  // r4 ago(): days, then weeks, then the date.
+  if (dayDifference > 1 && dayDifference < 14) return `${dayDifference} days ago`;
+  if (dayDifference >= 14 && dayDifference < 60) return `${Math.round(dayDifference / 7)} weeks ago`;
+  return formatSystemDate(seen.toISOString());
 }
-
-function importanceColor(value) {
-  const normalized = String(value || "").toLowerCase();
-  if (normalized.includes("suspicious") || normalized.includes("watch")) return "red";
-  if (normalized.includes("vip") || normalized.includes("high")) return "yellow";
-  return "teal";
-}
-
 
 function managementEventLabel(event) {
   if (event.operation_type === "person-preferences" || event.operation_type === "identity.preferences.update") {
@@ -2857,12 +2744,7 @@ function compactChangeDate(value, { dateOnly = false } = {}) {
   if (!value) return "-";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return String(value).split("T").join(", ").slice(0, 22);
-  return parsed.toLocaleString([], {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    ...(!dateOnly && { hour: "2-digit", minute: "2-digit" }),
-  });
+  return dateOnly ? formatSystemDate(value) : `${formatSystemDate(value)} · ${formatSystemTime(value)}`;
 }
 
 function PeopleEditableFields({ values, onChange, errors = {} }) {

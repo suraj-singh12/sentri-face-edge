@@ -14,7 +14,8 @@ test("shared confirmation never closes from outside and locks while running", as
   assert.match(dialog, /<form onSubmit=\{submit\}/);
   assert.match(dialog, /error \? "Try again" : actionLabel/);
   assert.match(dialog, /failure\?\.code === "request_timeout"/);
-  assert.match(dialog, /CONFIRM_TONE_COLORS = \{ danger: "red", caution: "orange", safe: "teal" \}/);
+  assert.match(dialog, /CONFIRM_TONE_COLORS = \{ danger: "red", caution: "caution", safe: "teal" \}/);
+  assert.match(dialog, /if \(tone === "caution"\) return \{ variant: "default", className: "sf-btn-caution" \};/);
 });
 
 test("backup deletion uses the shared dialog instead of a browser prompt", async () => {

@@ -301,10 +301,9 @@ def finish_ingest(capture, reference, app, root, prototype):
         button(page, "Multiple Events").click()
     capture.record("Batch grouping: manually assign photos to multiple Events")
     button(reference, text("Suggest from")).click()
-    button(app, "Suggest grouping").click()
+    button(app, text("Suggest from")).click()
     capture.record("Batch grouping: starting suggestions from uploaded subfolders", screenshot="paired-suggest-grouping")
     button(app, "Confirm Event grouping").click()
-    button(app, "Review").first.click()
     capture.record("Confirm grouping and continue to the Event review")
 
     nav(reference, app, "Events")
@@ -351,15 +350,22 @@ def recovery(capture, reference, app, root, prototype):
     for page in (reference, app):
         button(page, "Backups & restore").click()
     button(app, "Create Backup").first.click()
-    restore = button(app, text("Restore from Backup")).first
-    expect(restore).to_be_enabled()
+    actions = button(app, text("Actions for the backup made")).first
+    expect(actions).to_be_visible()
+
+    class _Restore:
+        def click(self):
+            actions.click()
+            app.get_by_role("menuitem", name=text("Restore from Backup")).click()
+
+    restore = _Restore()
     capture.record("Create a restorable encrypted backup", chapter=True)
     restore.click()
     button(reference, text("Actions for this copy")).first.click()
     reference.get_by_text("Restore from this copy…", exact=True).click()
     capture.record("Restore begins with an acknowledgment", chapter=True, screenshot="paired-restore-acknowledgment")
     button(app.get_by_role("dialog"), "Cancel").click()
-    expect(restore).to_be_focused()
+    expect(actions).to_be_focused()
     restore.click()
     for page in (reference, app):
         page.get_by_role("checkbox", name=re.compile("I understand")).check()
@@ -421,6 +427,7 @@ def photo_authority(capture, reference, app, root, prototype):
     capture.record("Reference Only and recognition eligibility", chapter=True, screenshot="paired-reference-only")
     button(dialog, "Add reference photo…").click()
     button(reference, "Add reference photo…").click()
+    dialog = app.get_by_role("dialog", name="Add a reference photo")
     capture.record("Reference intake requires a separate acknowledgment")
     dialog.get_by_role("checkbox", name="No reliable Event context is available").check()
     reference.get_by_role("checkbox", name=text("No reliable Event context")).check()
@@ -434,11 +441,12 @@ def photo_authority(capture, reference, app, root, prototype):
     capture.record("Review the prepared cropped reference and its quality")
     for page in (reference, dialog):
         button(page, "Confirm Reference Only").click()
+    dialog = app.get_by_role("dialog", name="Reference Photos")
     retire = button(dialog, "Retire")
     expect(retire).to_be_enabled(timeout=30000)
     capture.record("Reference Only becomes an active source", chapter=True)
     retire.click()
-    restore = button(dialog, "Restore reference")
+    restore = button(dialog, "Use again")
     expect(restore).to_be_enabled(timeout=30000)
     capture.record("Retire suspends use and preserves the reference history")
     restore.click()
@@ -634,18 +642,20 @@ def account_settings(capture, reference, app, root, prototype):
     _settings(app, "User accounts")
     button(reference.get_by_role("navigation", name="Settings sections"), "User accounts").click()
     button(reference, "New account").click()
-    button(app, "Add account").click()
-    dialog = app.get_by_role("dialog", name="Create account")
+    button(app, "New account").click()
+    dialog = app.get_by_role("dialog", name="New account")
     capture.record("Create account dialog and role choices", screenshot="paired-create-account")
     button(dialog, "Cancel").click()
     button(reference, "Cancel").click()
     _add_account(app, "pass1-operator", "Operator")
-    button(app, "Manage pass1-operator").click()
-    manage = app.get_by_role("dialog", name="Manage pass1-operator")
-    capture.record("Manage account and Administrator password reset")
-    manage.get_by_role("switch", name="Disable this account").click()
-    button(manage, "Save roles").click()
-    expect(app.get_by_text("Disabled", exact=True)).to_be_visible()
+    button(app, text("Actions for Pass1-Operator")).click()
+    app.get_by_role("menuitem", name="Reset password…").click()
+    capture.record("Administrator password reset for another account")
+    app.keyboard.press("Escape")
+    button(app, text("Actions for Pass1-Operator")).click()
+    app.get_by_role("menuitem", name="Turn off account…").click()
+    button(app.get_by_role("dialog"), "Turn off").click()
+    expect(app.get_by_text("Turned off", exact=True)).to_be_visible()
     capture.record("Disabled account is visibly marked in the account list")
 
 
@@ -706,7 +716,7 @@ def collection_pages(capture, reference, app, root, prototype, server):
     nav(reference, app, "Events")
     main = app.get_by_role("main", name="Events")
     main.get_by_role("textbox", name="Search Events").fill("Pagination Event")
-    button(main, "Search Events").click()
+    main.get_by_role("textbox", name="Search Events").press("Enter")
     expect(button(main, text("Pagination Event 54"))).to_be_visible()
     for view_page, expected in ((2, 29), (3, 4)):
         button(main, "Next").click()
@@ -817,9 +827,9 @@ def management(capture, reference, app, root, prototype):
     capture.record("New Person is visible with truthful no-photo and sighting status")
     button(app, "More").click()
     app.get_by_role("menuitem", name="Merge into another person").click()
-    merge = app.get_by_role("dialog", name="Merge duplicate person")
-    merge.get_by_label("Keep this person").click()
-    app.get_by_role("option", name=text("Halima Yusuf")).click()
+    merge = app.get_by_role("dialog", name="Merge with another person")
+    merge.get_by_role("textbox", name="Search for the person to keep").fill("Halima")
+    merge.get_by_role("option", name=text("Halima Yusuf")).click()
     button(merge, "Review merge").click()
     capture.record("Merge preview shows the preserved Person and historical alias")
     button(merge, "Merge people").click()
@@ -838,10 +848,9 @@ def management(capture, reference, app, root, prototype):
     button(app, "Correct").click()
     app.get_by_role("menuitem", name="Correct Relations").click()
     relation = app.get_by_role("dialog", name="Correct Relations")
-    field = relation.locator('input[aria-label^="Relation "]').first
-    field.click()
-    choice = "INCLUDE" if field.input_value() == "EXCLUDE" else "EXCLUDE"
-    app.get_by_role("option", name=choice, exact=True).click()
+    group = relation.get_by_role("group", name=re.compile("^Relation ")).first
+    included = group.get_by_role("button", name="Include").get_attribute("aria-pressed") == "true"
+    group.get_by_role("button", name="Exclude" if included else "Include").click()
     capture.record("Event relation correction distinguishes include from exclude")
     button(relation, "Save correction").click()
     expect(relation).to_be_hidden(timeout=30000)
@@ -871,7 +880,6 @@ def review_edges(capture, reference, app, root, prototype, server):
     app.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(pictures)
     button(app, "Multiple Events").click()
     button(app, "Confirm Event grouping").click()
-    button(app, "Review").first.click()
     form = app.get_by_role("region", name="Event details")
     _field(form, "Event / occasion").fill("Unsaved briefing")
     button(app, "Back to grouping").click()
@@ -896,7 +904,6 @@ def review_edges(capture, reference, app, root, prototype, server):
     expect(app.get_by_role("heading", name="Group photos by Event")).to_be_hidden()
     app.reload()
     _tab(app, "Review photos")
-    button(app, "Review").first.click()
     expect(_field(form, "Event / occasion")).to_have_value("Recorded briefing")
     capture.record("Regroup retry reconciles the committed grouping and reload preserves details")
 
@@ -1018,7 +1025,6 @@ def grouped_face(capture, reference, app, root, prototype, server):
     path = _wide_image(root / "pass1-same-group.png", 2, 704)
     app.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(path)
     button(app, "Confirm Event grouping").click()
-    button(app, "Review").click()
     _event_details(app, app.get_by_role("region", name="Event details"), "Group selection", "Reception")
     app.get_by_text("1 of 2 group faces selected").click()
     button(app, "Select all").click()

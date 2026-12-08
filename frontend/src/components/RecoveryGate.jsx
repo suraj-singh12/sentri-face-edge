@@ -1,23 +1,12 @@
 import { useEffect, useState } from "react";
-import {
-  Alert,
-  Box,
-  Button,
-  Card,
-  Center,
-  Checkbox,
-  Code,
-  Group,
-  Loader,
-  Stack,
-  Text,
-  ThemeIcon,
-  Title,
-} from "@mantine/core";
-import { IconAlertTriangle, IconCopy, IconLifebuoy } from "@tabler/icons-react";
+import { Button, Center, Loader } from "@mantine/core";
+import { IconArchive } from "@tabler/icons-react";
 
 import { useApiClient } from "../hooks/useApiClient.js";
 import { SafetyCopyDriveSelector } from "./SafetyCopyDriveSelector.jsx";
+import { AdmissionGate, GateActions, GateNotice, SetupSteps } from "./AdmissionGate.jsx";
+import { RecoveryCodeDialog } from "./RecoveryCodeDialog.jsx";
+import { SfNote } from "./R4Layout.jsx";
 
 export function RecoveryGate({ user, logout, children }) {
   const { apiGet, apiPost } = useApiClient();
@@ -28,10 +17,12 @@ export function RecoveryGate({ user, logout, children }) {
   const [recoveryCode, setRecoveryCode] = useState("");
   const [sharesDataDrive, setSharesDataDrive] = useState(false);
   const [configuredReadiness, setConfiguredReadiness] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const canConfigure = (user?.capabilities || []).includes("recovery");
 
   useEffect(() => {
     let active = true;
+    setError("");
     apiGet("/api/recovery/readiness")
       .then((readiness) => {
         if (active) setStatus(readiness);
@@ -42,16 +33,20 @@ export function RecoveryGate({ user, logout, children }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
 
   if (!status && !error) {
     return <Center mih="100vh"><Loader /></Center>;
   }
   if (error && !status) {
     return (
-      <Center mih="100vh" p="md" className="application-gate">
-        <Alert color="red" title="Could not check your backup">{error}</Alert>
-      </Center>
+      <AdmissionGate icon={IconArchive} title="Could not check your backup" text="SentriFace could not read the safety-copy status on this computer.">
+        <GateNotice tone="crit" role="alert">{error}</GateNotice>
+        <GateActions>
+          <Button variant="default" onClick={logout}>Sign out</Button>
+          <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
+        </GateActions>
+      </AdmissionGate>
     );
   }
   if ((status.ready || status.acknowledged) && !recoveryCode) return children;
@@ -79,99 +74,68 @@ export function RecoveryGate({ user, logout, children }) {
     }
   };
 
-  const copyRecoveryCode = async () => {
-    await navigator.clipboard.writeText(recoveryCode);
+  const acknowledgeCode = () => {
+    setRecoveryCode("");
+    setStatus(configuredReadiness || { ...status, ready: true });
   };
 
+  if (!canConfigure) {
+    return (
+      <AdmissionGate icon={IconArchive} title="The owner account is needed" text="Ask the person who set up SentriFace to sign in and create a safety copy, or choose to skip it.">
+        <GateActions><Button variant="default" onClick={logout}>Sign out</Button></GateActions>
+      </AdmissionGate>
+    );
+  }
+
   return (
-    <Center mih="100vh" p="md" className="application-gate">
-      <Card withBorder radius="lg" p="xl" maw={620} w="100%" className="application-gate-card">
-        <Stack gap="lg">
-          <Group gap="md" align="flex-start" className="application-gate-heading">
-            <ThemeIcon size={48} radius="xl" color="teal" variant="light">
-              <IconLifebuoy size={26} />
-            </ThemeIcon>
-            <Box>
-              <Title order={2}>{recoveryCode ? "Save your recovery code" : "Set up a safety copy"}</Title>
-              <Text c="dimmed" mt={4}>
-                {recoveryCode
-                  ? "This code is shown once. Store it separately from this machine."
-                  : "Save an encrypted copy on a different drive so your data can be restored if this computer is lost or damaged."}
-              </Text>
-            </Box>
-          </Group>
-
-          {error ? <Alert color="red" title="Backup setup failed">{error}</Alert> : null}
-
-          {recoveryCode ? (
-            <>
-              <Alert color="orange" icon={<IconAlertTriangle size={18} />} title="Do not lose this code">
-                  You cannot restore your backup without this code.
-              </Alert>
-              {sharesDataDrive ? <SameDriveWarning /> : null}
-              <Group wrap="nowrap">
-                <Code block fz="md" style={{ flex: 1, overflowWrap: "anywhere" }}>{recoveryCode}</Code>
-                <Button variant="light" leftSection={<IconCopy size={16} />} onClick={copyRecoveryCode}>Copy</Button>
-              </Group>
-              {configuredReadiness && !configuredReadiness.ready ? (
-                <Alert color="yellow" title="The backup drive is not ready">
-                  Check that the drive is connected and try again.
-                </Alert>
-              ) : null}
-              <Button onClick={() => {
-                setRecoveryCode("");
-                setStatus(configuredReadiness || { ...status, ready: true });
-              }}>
-                I saved the recovery code
-              </Button>
-            </>
-          ) : canConfigure ? (
-            <>
-              <SafetyCopyDriveSelector
-                onSave={(selection_id) => apiPost("/api/recovery/configure", { selection_id }, { silent: true })}
-                onSaved={onSaved}
-                disabled={working}
-              />
-
-              <Stack gap="sm" className="safety-copy-skip">
-                <Group align="flex-start" wrap="nowrap" gap="xs">
-                  <IconAlertTriangle size={16} aria-hidden="true" />
-                  <Box>
-                    <Text fw={650} size="sm">Skip the safety copy</Text>
-                    <Text c="dimmed" size="sm">If this computer is damaged, stolen, or infected, your SentriFace data may be lost permanently.</Text>
-                  </Box>
-                </Group>
-                <Checkbox
-                  checked={riskAccepted}
-                  onChange={(event) => setRiskAccepted(event.currentTarget.checked)}
-                  label="I understand that my data may not be recoverable without a safety copy."
-                />
-                <Group justify="flex-end">
-                  <Button variant="default" onClick={logout} disabled={working}>Sign out</Button>
-                  <Button variant="default" loading={working} disabled={!riskAccepted} onClick={continueWithoutRecovery}>
-                    Skip for now
-                  </Button>
-                </Group>
-              </Stack>
-            </>
-          ) : (
-            <>
-              <Alert color="orange" title="The owner account is needed">
-                Ask the person who set up SentriFace to create a safety copy or choose to skip it.
-              </Alert>
-              <Button variant="default" onClick={logout}>Sign out</Button>
-            </>
-          )}
-        </Stack>
-      </Card>
-    </Center>
+    <AdmissionGate
+      wide
+      icon={IconArchive}
+      title="Set up a safety copy"
+      text="Save an encrypted copy on a different drive so your data can be restored if this computer is lost or damaged."
+      steps={<SetupSteps current={2} />}
+    >
+      {error ? <GateNotice tone="crit" title="Backup setup failed" role="alert">{error}</GateNotice> : null}
+      <div className="sf-gate-label">Choose a connected drive</div>
+      <p className="sf-cap sf-gate-cap">SentriFace keeps encrypted automatic backups in a SentriFace Backup folder on the drive you choose. A separate or removable drive is safest.</p>
+      <GateActions align="between">
+        <SafetyCopyDriveSelector
+          onSave={(selection_id) => apiPost("/api/recovery/configure", { selection_id }, { silent: true })}
+          onSaved={onSaved}
+          disabled={working}
+        />
+      </GateActions>
+      <hr className="sf-gate-rule" />
+      <div className="sf-gate-label">Skip the safety copy</div>
+      <p className="sf-cap sf-gate-cap">If this computer is damaged, stolen, or infected, your SentriFace data may be lost permanently.</p>
+      <label className="sf-check">
+        <input
+          type="checkbox"
+          checked={riskAccepted}
+          onChange={(event) => setRiskAccepted(event.currentTarget.checked)}
+        />
+        <span>I understand that my data may not be recoverable without a safety copy.</span>
+      </label>
+      <GateActions>
+        <Button variant="default" onClick={logout} disabled={working}>Sign out</Button>
+        <Button variant="default" loading={working} disabled={!riskAccepted} onClick={continueWithoutRecovery}>
+          Skip for now
+        </Button>
+      </GateActions>
+      <RecoveryCodeDialog
+        code={recoveryCode}
+        sharesDataDrive={sharesDataDrive}
+        notReady={Boolean(configuredReadiness && !configuredReadiness.ready)}
+        onAcknowledge={acknowledgeCode}
+      />
+    </AdmissionGate>
   );
 }
 
 export function SameDriveWarning() {
   return (
-    <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title="This folder is on the same drive as your SentriFace data">
-      If this drive fails, the safety copy is lost too. Choose a folder on a separate or removable drive in Settings when you can.
-    </Alert>
+    <SfNote tone="warn">
+      <b>This folder is on the same drive as your SentriFace data. </b>If this drive fails, the safety copy is lost too. Choose a folder on a separate or removable drive in Settings when you can.
+    </SfNote>
   );
 }

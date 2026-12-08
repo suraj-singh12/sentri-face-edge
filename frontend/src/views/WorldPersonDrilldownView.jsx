@@ -192,9 +192,9 @@ function PersonRelationships({ root, people, relationships, page, selected, onSe
           <span className="world-row-main">
             <Text component="span" size="sm" fw={600}>{neighbor.display_name}</Text>
             <Text component="span" size="xs" c="dimmed">{evidenceCounts(relationship)}</Text>
+            <Text component="span" size="xs" c="dimmed" className="world-person-neighbor-state">Last recorded {formatEventDate(relationship.last_occurrence_at)}</Text>
           </span>
           <Metric value={relationship.evidence_count} label="evidence" />
-          <Text size="xs" c="dimmed" className="world-person-neighbor-state">Last recorded {formatEventDate(relationship.last_occurrence_at)}</Text>
         </button>
       );
     })}</Stack></ScrollArea.Autosize>
@@ -206,14 +206,14 @@ function PersonEvents({ events, page, selected, onSelect }) {
   return (
     <ScrollArea.Autosize mah={545}><Stack gap={0}>{events.map((event) => (
       <button key={event.event_id} type="button" className="world-row world-person-event-row" data-selected={selected?.type === "event" && selected.value.event_id === event.event_id} onClick={() => onSelect(event)}>
-        <ThemeIcon size={32} variant="light" color="teal"><IconCalendarEvent size={16} /></ThemeIcon>
+        <ThemeIcon size={32} variant="light" color="gray"><IconCalendarEvent size={16} /></ThemeIcon>
         <span className="world-row-main">
-          <Text component="span" size="xs" fw={800}>{formatOccurrence(event)}</Text>
-          <Text component="span" size="10px" c={event.location ? "dimmed" : "yellow.7"}><IconMapPin size={11} /> {event.location || "Location not recorded"}</Text>
-          <Text component="span" size="10px">{eventContext(event.context_summary, event.source)}</Text>
+          <Text component="span" size="sm" fw={600}>{formatOccurrence(event)}</Text>
+          <Text component="span" size="xs" c="dimmed"><IconMapPin size={11} /> {event.location || "Location not recorded"}</Text>
+          <Text component="span" size="xs" c="dimmed">{eventContext(event.context_summary, event.source)}</Text>
+          <span className="world-event-metrics"><Metric value={event.participant_summary.total_count} label="participants" /><Metric value={event.evidence_summary.total_count} label="evidence" /><Metric value={event.media_summary.total_count} label="media" /></span>
         </span>
-        <span className="world-event-metrics"><Metric value={event.participant_summary.total_count} label="participants" /><Metric value={event.evidence_summary.total_count} label="evidence" /><Metric value={event.media_summary.total_count} label="media" /></span>
-        <Text size="10px" c="dimmed">{shortId(event.event_id)}</Text>
+        <Text size="xs" c="dimmed">{shortId(event.event_id)}</Text>
       </button>
     ))}</Stack></ScrollArea.Autosize>
   );
@@ -272,7 +272,7 @@ function InspectorRow({ label, value }) {
 }
 
 function Metric({ value, label }) {
-  return <span className="world-metric"><Text component="span" size="xs" fw={800}>{value}</Text><Text component="span" size="9px" c="dimmed">{label}</Text></span>;
+  return <Text component="span" className="world-metric" size="xs" c="dimmed"><b className="world-metric-value">{value ?? "—"}</b> {label}</Text>;
 }
 
 function backLabel(origin) {
@@ -303,7 +303,7 @@ function formatFactorValue(value) {
 }
 
 function humanize(value) {
-  return String(value ?? "").replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return String(value ?? "").replace(/[_-]+/g, " ").toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
 function lifecycleColor(value) {

@@ -37,6 +37,7 @@ import { ReviewSteps } from "../components/ReviewSteps.jsx";
 import { ReviewFinish } from "../components/ReviewFinish.jsx";
 import { ReviewFaces } from "../components/ReviewFaces.jsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx";
+import { SfNote } from "../components/R4Layout.jsx";
 import { RecognitionFollowupForm } from "../components/RecognitionFollowupForm.jsx";
 import { DraftEventDetails, EncounterDetailsModal } from "../components/EncounterDetailsModal.jsx";
 import { useIntentionalFormScroll } from "../hooks/useIntentionalFormScroll.js";
@@ -428,18 +429,28 @@ export function RecognizeView({
         onClose={() => setClearRequested(false)} onConfirm={async () => { await onClear(); setClearRequested(false); }} />
       <ConfirmDialog
         opened={active && Boolean(qualityOverride)}
-        tone="caution"
+        tone="choice"
+        icon={IconAlertTriangle}
         title="Use this low-quality face?"
-        message={`Face ${faceNumber(qualityOverride?.face?.index)} ${qualityOverride?.face?.quality?.reasons?.length
-          ? `is ${qualityOverride.face.quality.reasons.map((reason) => qualityReasonLabel(reason).toLowerCase()).join(", ")}`
-          : "is low quality"}. Recognition may be less accurate.`}
         cancelLabel="Keep as proof only"
-        actionLabel="Use face"
+        actionLabel="Also use for recognition"
+        size={480}
         onClose={() => setQualityOverride(null)}
         onCancel={() => confirmQualityOverride(false)}
         onConfirm={() => confirmQualityOverride(true)}
       >
-        <FaceCrop src={imageSrc} face={qualityOverride?.face} imageSize={imageSize} className="quality-override-thumb" />
+        <div className="sf-lowq">
+          <FaceCrop src={imageSrc} face={qualityOverride?.face} imageSize={imageSize} className="quality-override-thumb" />
+          <div className="sf-lowq-copy">
+            <SfNote tone="warn">{`Face ${faceNumber(qualityOverride?.face?.index)} ${qualityOverride?.face?.quality?.reasons?.length
+              ? `is ${qualityOverride.face.quality.reasons.map((reason) => qualityReasonLabel(reason).toLowerCase()).join(", ")}`
+              : "is small or blurred"}. Recognition may be less accurate.`}</SfNote>
+            <dl className="sf-lowq-options">
+              <dt>Keep as proof only</dt><dd>It is kept with the Event as proof, and is not used to suggest this person.</dd>
+              <dt>Also use for recognition</dt><dd>It will be used to suggest this person in future. Poor photos can cause wrong suggestions.</dd>
+            </dl>
+          </div>
+        </div>
       </ConfirmDialog>
       {peoplePickerFace && <ReviewPeoplePicker active={active} face={<FaceCrop src={imageSrc} face={selectedFace} imageSize={imageSize} />} loadProfile={onGallery} onOpenProfile={onOpenProfile}
         people={peopleCandidates[peoplePickerFace] || []}

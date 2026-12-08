@@ -82,6 +82,7 @@ export function useSentriFaceController({ capabilities = [], queueLicensed = fal
       backups: appData.backups,
       lastDataChange: appData.lastDataChange,
       backupModalOpen: appData.backupModalOpen,
+      backupsLoaded: appData.backupsLoaded,
       backupCreating: appData.backupCreating,
       backupImporting: appData.backupImporting,
       backupRestoring: appData.backupRestoring,

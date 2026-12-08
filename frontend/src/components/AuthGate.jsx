@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Box, Button, Card, Center, Group, Loader, PasswordInput, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Button, Center, Loader, PasswordInput, Stack, Text, TextInput } from "@mantine/core";
+import { IconAppWindow, IconKey, IconLock, IconRefresh } from "@tabler/icons-react";
 
 import { RELOADED_FROM_WINDOW_ID, rememberWindowForReload, releaseWindow, useApiClient } from "../hooks/useApiClient.js";
 import { requiredFieldErrors } from "../utils.js";
+import { AdmissionGate, GateActions, GateNotice, PasswordGuidance, SetupSteps } from "./AdmissionGate.jsx";
 
 export function AuthGate({ children }) {
   const { apiGet, apiPost, showToast } = useApiClient();
@@ -115,6 +117,7 @@ export function AuthGate({ children }) {
       ["newPassword", "New password"], ["newPasswordConfirmation", "Password confirmation"],
     ]);
     if (!errors.newPassword && newPassword.length < 12) errors.newPassword = "Use at least 12 characters";
+    if (!errors.newPassword && newPassword.toLowerCase() === String(status?.user?.username || "").toLowerCase()) errors.newPassword = "Use a password that is different from the account name";
     if (!errors.newPasswordConfirmation && newPassword !== newPasswordConfirmation) errors.newPasswordConfirmation = "Passwords do not match";
     setFieldErrors(errors);
     if (Object.keys(errors).length) return;
@@ -139,6 +142,8 @@ export function AuthGate({ children }) {
     const errors = requiredFieldErrors({ username, password, confirmation }, [
       ["username", "Account name"], ["password", "Password"], ...(setup ? [["confirmation", "Password confirmation"]] : []),
     ]);
+    if (setup && !errors.password && password.length < 12) errors.password = "Use at least 12 characters";
+    if (setup && !errors.password && password.toLowerCase() === username.trim().toLowerCase()) errors.password = "Use a password that is different from the account name";
     if (setup && !errors.confirmation && password !== confirmation) errors.confirmation = "Passwords do not match";
     setFieldErrors(errors);
     if (Object.keys(errors).length) return;
@@ -193,71 +198,54 @@ export function AuthGate({ children }) {
 
   if (reloadRequired) {
     return (
-      <Center mih="100vh" p="md" className="application-gate">
-        <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={480} className="application-gate-card">
-          <Stack>
-            <Title order={2}>SentriFace was restarted</Title>
-            <Text>This window is from before the restart. Reload it to sign in again. Changes that were not saved before the restart are not kept.</Text>
-            <Button onClick={() => window.location.reload()}>Reload</Button>
-          </Stack>
-        </Card>
-      </Center>
+      <AdmissionGate icon={IconRefresh} title="SentriFace was restarted" text="This window is from before the restart. Reload it to sign in again. Changes that were not saved before the restart are not kept.">
+        <GateActions><Button onClick={() => window.location.reload()}>Reload</Button></GateActions>
+      </AdmissionGate>
     );
   }
   if (loading) return <Center mih="100vh"><Stack align="center"><Loader /><Text c="dimmed">Opening the local vault...</Text></Stack></Center>;
   if (!status?.authenticated) {
     const setup = Boolean(status?.setup_required);
+    const below = ["label", "input", "description", "error"];
     return (
-      <Center mih="100vh" p="md" className="application-gate">
-        <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={480} className="application-gate-card">
-          <form onSubmit={submit} noValidate>
-            <Stack>
-              <Group gap="sm" wrap="nowrap" className="application-gate-heading">
-                <img src="/sentriface-icon-64.png" alt="" className="auth-brand-icon" aria-hidden="true" />
-                <Box>
-                  <Title order={2}>{setup ? "Create the owner account for this computer" : locked ? "SentriFace is locked" : "Sign in to SentriFace Edge"}</Title>
-                  <Text c="dimmed">{setup ? "The first account is the Administrator. It sets up face recognition and the safety copy." : locked ? "Sign in to continue." : "Works offline on this computer."}</Text>
-                </Box>
-              </Group>
-              {setup ? (
-                <Alert color="blue" title="Private by default">
-                  Your account and face data stay on this computer. Nothing is sent to an online service.
-                </Alert>
-              ) : null}
-              {!setup && status?.session_ended ? (
-                <Alert color="orange" title="Your session ended" role="alert">{status.session_ended.message}</Alert>
-              ) : null}
-              {error ? <Alert color="red">{error}</Alert> : null}
-              <TextInput label="Account name" description={setup ? "You will use this name to sign in." : undefined} value={username} onChange={(event) => { setUsername(event.currentTarget.value); clearError("username"); }} error={fieldErrors.username} autoFocus={locked} autoComplete="username" required />
-              {setup ? <TextInput label="Your name (optional)" value={displayName} onChange={(event) => setDisplayName(event.currentTarget.value)} autoComplete="name" /> : null}
-              <PasswordInput label="Password" description={setup ? "Use at least 12 characters." : undefined} value={password} onChange={(event) => { setPassword(event.currentTarget.value); clearError("password"); }} error={fieldErrors.password} autoComplete={setup ? "new-password" : "current-password"} required />
-              {setup ? <PasswordInput label="Confirm password" value={confirmation} onChange={(event) => { setConfirmation(event.currentTarget.value); clearError("confirmation"); }} error={fieldErrors.confirmation} autoComplete="new-password" required /> : null}
-              <Button type="submit" loading={submitting}>{setup ? "Create account" : "Sign in"}</Button>
-            </Stack>
-          </form>
-        </Card>
-      </Center>
+      <AdmissionGate
+        brand={!locked}
+        icon={locked ? IconLock : undefined}
+        title={setup ? "Create the owner account for this computer" : locked ? "SentriFace is locked" : "Sign in to SentriFace Edge"}
+        text={setup ? "This first account is the Administrator. It is needed to set up face recognition and the safety copy." : locked ? "Locked to protect the records. Your place and any unfinished review are kept. Sign in to continue." : "Works offline on this computer."}
+        steps={setup ? <SetupSteps current={0} /> : null}
+      >
+        <form onSubmit={submit} noValidate>
+          {setup ? (
+            <GateNotice tone="info" title="Private by default">
+              Your account and face data stay on this computer. Nothing is sent to an online service.
+            </GateNotice>
+          ) : null}
+          {!setup && status?.session_ended ? (
+            <GateNotice tone="warn" title="Your session ended" role="alert">{status.session_ended.message}</GateNotice>
+          ) : null}
+          {error ? <GateNotice tone="crit" role="alert">{error}</GateNotice> : null}
+          <TextInput label="Account name" description={setup ? "Required. You will use this name to sign in." : undefined} inputWrapperOrder={below} value={username} onChange={(event) => { setUsername(event.currentTarget.value); clearError("username"); }} error={fieldErrors.username} autoFocus={locked} autoComplete="username" required withAsterisk={false} />
+          {setup ? <TextInput label="Your name (optional)" value={displayName} onChange={(event) => setDisplayName(event.currentTarget.value)} autoComplete="name" /> : null}
+          <PasswordInput label="Password" value={password} onChange={(event) => { setPassword(event.currentTarget.value); clearError("password"); }} error={fieldErrors.password} autoComplete={setup ? "new-password" : "current-password"} required withAsterisk={false} />
+          {setup ? <PasswordInput label="Confirm password" value={confirmation} onChange={(event) => { setConfirmation(event.currentTarget.value); clearError("confirmation"); }} error={fieldErrors.confirmation} autoComplete="new-password" required withAsterisk={false} /> : null}
+          {setup ? <PasswordGuidance password={password} confirmation={confirmation} accountName={username} showMatch={!fieldErrors.confirmation} /> : null}
+          <GateActions><Button type="submit" loading={submitting}>{setup ? "Create account" : locked ? "Unlock" : "Sign in"}</Button></GateActions>
+        </form>
+      </AdmissionGate>
     );
   }
   if (windowState === "in_use" || windowState === "replaced") {
     const replaced = windowState === "replaced";
     return (
-      <Center mih="100vh" p="md" className="application-gate">
-        <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={480} className="application-gate-card">
-          <Stack>
-            <Title order={2}>{replaced ? "SentriFace is now being used in another window" : "SentriFace is open in another window"}</Title>
-            {replaced ? (
-              <Text>This window has stopped so that only one window makes changes. Close it, or use it here instead.</Text>
-            ) : (
-              <>
-                <Text>Only one window can be used at a time. Use this one instead, and the other window will stop.</Text>
-                <Text size="sm" c="dimmed">Changes that were not saved in the other window are not kept.</Text>
-              </>
-            )}
-            <Button loading={submitting} onClick={useThisWindow}>Use this window</Button>
-          </Stack>
-        </Card>
-      </Center>
+      <AdmissionGate
+        icon={IconAppWindow}
+        title={replaced ? "SentriFace is now being used in another window" : "SentriFace is open in another window"}
+        text={replaced ? "This window has stopped so that only one window makes changes. Close it, or use it here instead." : "To keep the records safe, SentriFace is used in one window at a time on this computer. Use this one instead, and the other window will stop."}
+      >
+        {!replaced ? <GateNotice tone="info">Changes that were not saved in the other window are not kept.</GateNotice> : null}
+        <GateActions><Button loading={submitting} onClick={useThisWindow}>Use this window</Button></GateActions>
+      </AdmissionGate>
     );
   }
   if (status.user?.must_change_password) {
@@ -265,28 +253,18 @@ export function AuthGate({ children }) {
       ? `${status.user.display_name} (${status.user.username})`
       : status.user.username;
     return (
-      <Center mih="100vh" p="md" className="application-gate">
-        <Card withBorder shadow="md" radius="lg" p="xl" w="100%" maw={480} className="application-gate-card">
-          <form onSubmit={saveRequiredPassword} noValidate>
-            <Stack>
-              <Group gap="sm" wrap="nowrap" className="application-gate-heading">
-                <img src="/sentriface-icon-64.png" alt="" className="auth-brand-icon" aria-hidden="true" />
-                <Box>
-                  <Title order={2}>SentriFace Edge</Title>
-                  <Text c="dimmed">Signed in as {who}</Text>
-                </Box>
-              </Group>
-              <Title order={3} size="h4">Choose a new password</Title>
-              <Alert color="blue">An administrator set this password. Choose your own before you continue.</Alert>
-              {error ? <Alert color="red" role="alert">{error}</Alert> : null}
-              <PasswordInput label="New password" description="Use at least 12 characters." value={newPassword} onChange={(event) => { setNewPassword(event.currentTarget.value); clearError("newPassword"); }} error={fieldErrors.newPassword} autoComplete="new-password" required data-autofocus />
-              <PasswordInput label="Confirm new password" value={newPasswordConfirmation} onChange={(event) => { setNewPasswordConfirmation(event.currentTarget.value); clearError("newPasswordConfirmation"); }} error={fieldErrors.newPasswordConfirmation} autoComplete="new-password" required />
-              <Button type="submit" loading={submitting}>Save and continue</Button>
-              <Button variant="subtle" color="gray" onClick={logout} disabled={submitting}>Sign out</Button>
-            </Stack>
-          </form>
-        </Card>
-      </Center>
+      <AdmissionGate icon={IconKey} title="Choose a new password" text={`Signed in as ${who}. An administrator set this password. Choose your own before you continue.`}>
+        <form onSubmit={saveRequiredPassword} noValidate>
+          {error ? <GateNotice tone="crit" role="alert">{error}</GateNotice> : null}
+          <PasswordInput label="New password" value={newPassword} onChange={(event) => { setNewPassword(event.currentTarget.value); clearError("newPassword"); }} error={fieldErrors.newPassword} autoComplete="new-password" required withAsterisk={false} data-autofocus />
+          <PasswordInput label="Confirm new password" value={newPasswordConfirmation} onChange={(event) => { setNewPasswordConfirmation(event.currentTarget.value); clearError("newPasswordConfirmation"); }} error={fieldErrors.newPasswordConfirmation} autoComplete="new-password" required withAsterisk={false} />
+          <PasswordGuidance password={newPassword} confirmation={newPasswordConfirmation} accountName={status.user.username} showMatch={!fieldErrors.newPasswordConfirmation} />
+          <GateActions>
+            <Button variant="default" onClick={logout} disabled={submitting}>Sign out</Button>
+            <Button type="submit" loading={submitting}>Save and continue</Button>
+          </GateActions>
+        </form>
+      </AdmissionGate>
     );
   }
   return children({ user: status.user, roles: status.roles || [], logout, lock, changePassword, refreshAuth: refresh });

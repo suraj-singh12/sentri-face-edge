@@ -220,9 +220,9 @@ function ClusterRelationships({ relationships, page, selected, onSelect }) {
             <span className="world-row-main">
               <Text component="span" size="sm" fw={600}>{relationshipNames(relationship)}</Text>
               <Text component="span" size="xs" c="dimmed">{evidenceCounts(relationship)}</Text>
+              <Text component="span" size="xs" c="dimmed" className="world-cluster-occurrence">Last recorded {formatEventDate(relationship.last_occurrence_at)}</Text>
             </span>
             <Metric value={relationship.evidence_count} label="evidence" />
-            <Text size="xs" c="dimmed" className="world-cluster-occurrence">Last recorded {formatEventDate(relationship.last_occurrence_at)}</Text>
           </button>
         ))}
       </Stack>
@@ -301,7 +301,7 @@ function InspectorRow({ label, value }) {
 }
 
 function Metric({ value, label }) {
-  return <span className="world-metric"><Text component="span" size="xs" fw={800}>{value ?? "—"}</Text><Text component="span" size="9px" c="dimmed">{label}</Text></span>;
+  return <Text component="span" className="world-metric" size="xs" c="dimmed"><b className="world-metric-value">{value ?? "—"}</b> {label}</Text>;
 }
 
 function effectiveScopeLabel(filters = {}) {
@@ -323,7 +323,7 @@ function formatFactorValue(value) {
 }
 
 function humanize(value) {
-  return String(value ?? "").replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return String(value ?? "").replace(/[_-]+/g, " ").toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
 function lifecycleColor(value) {

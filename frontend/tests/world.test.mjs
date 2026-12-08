@@ -1561,6 +1561,6 @@ test("Explore v2 renders compact criteria and authoritative type-specific Inspec
     assert.doesNotMatch(markup, /CO_OBSERVED|NOTE_REFERENCE|MANUAL_ASSOCIATION/);
     assert.match(markup, /Supporting Events/);
     assert.doesNotMatch(markup, />99</);
-    assert.match(markup, /2026-08-05/);
+    assert.match(markup, /5 Aug 2026/);
   });
 });

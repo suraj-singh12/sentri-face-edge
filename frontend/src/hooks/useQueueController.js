@@ -79,6 +79,16 @@ export function useQueueController({
   const queueAbortControllers = useRef(new Map());
   const restoredQueueRef = useRef(false);
   const activeEncounter = queueEncounterReviews.find((review) => review.status === "IN_PROGRESS" && review.phase !== "WAITING") || null;
+  // r4 flow: confirmed grouping goes straight to Event details. Prepare the same draft the
+  // face-group route would, so the Event step shows its form instead of the face queue.
+  useEffect(() => {
+    if (!activeEncounter || activeEncounter.phase !== "EVENT" || activeEncounter.event_details_complete || activeEncounter.target_observation_id) return;
+    if (queueEventDraft?.reviewId === activeEncounter.review_id) return;
+    const { date } = currentDateTimeParts();
+    setQueueEvent(null);
+    setQueueEventDraft(regroupedDrafts[queueSessionId]?.[activeEncounter.review_id]
+      || { ...eventFromApi({ date, ...activeEncounter.event_details }), reviewId: activeEncounter.review_id });
+  }, [activeEncounter?.review_id, activeEncounter?.phase, activeEncounter?.event_details_complete]);
   const activeFaceIds = activeEncounter ? new Set(activeEncounter.faces.map((face) => face.face_id)) : null;
   const visibleQueueGroups = queueAttachment && !activeEncounter ? [] : activeFaceIds ? queueGroups.map((group) => ({
     ...group, faces: group.faces.filter((face) => activeFaceIds.has(face.init_face_id)),

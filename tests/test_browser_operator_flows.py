@@ -109,7 +109,8 @@ def _tab(page, name):
 def _sign_in(page, username, password):
     page.get_by_role("textbox", name="Account name").fill(username)
     page.get_by_role("textbox", name="Password").fill(password)
-    page.get_by_role("button", name="Sign in", exact=True).click()
+    # A locked session reopens with Unlock (r4 locked gate); a new sign-in uses Sign in.
+    page.get_by_role("button", name=re.compile("^(Sign in|Unlock)$")).click()
 
 
 def _choose_own_password(page, password=PASSWORD + "-own"):
@@ -207,20 +208,21 @@ def test_proof_only_duplicate_dialog_takes_focus_over_new_person(app, monkeypatc
     assert names == ({"Proof Subject"} if use_existing else {"Proof Subject", "New Subject"})
 
 
-def _add_account(page, username, role):
+def _add_account(page, username, *roles):
     _settings(page, "User accounts")
-    page.get_by_role("button", name="Add account").click()
-    dialog = page.get_by_role("dialog")
-    _field(dialog, "Username").fill(username)
-    _field(dialog, "Display name").fill(username.title())
+    page.get_by_role("button", name="New account").click()
+    dialog = page.get_by_role("dialog", name="New account")
+    _field(dialog, "Sign-in name").fill(username)
+    _field(dialog, "Full name").fill(username.title())
     dialog.get_by_label(re.compile("password", re.I)).and_(dialog.locator("input")).first.fill(PASSWORD)
-    if role != "Viewer":
-        dialog.get_by_label("Roles").click()
-        page.get_by_role("option", name=role, exact=True).click()
-        page.keyboard.press("Escape")
-    dialog.get_by_role("button", name=re.compile("^Create")).click()
-    expect(page.get_by_text("Account created").last).to_be_visible()
-    page.get_by_role("dialog").wait_for(state="hidden")
+    choices = dialog.get_by_role("group", name="Roles")
+    for role in ("Viewer", "Operator", "Custodian", "Technician", "Administrator"):
+        checkbox = choices.get_by_role("checkbox", name=role, exact=True)
+        if (role in roles) != checkbox.is_checked():
+            checkbox.click()
+    dialog.get_by_role("button", name="Create account").click()
+    expect(page.get_by_text(re.compile("^Account created for"))).to_be_visible()
+    dialog.wait_for(state="hidden")
 
 
 def test_batch_file_dates_are_hints_and_expire_after_reload(app):
@@ -240,7 +242,6 @@ def test_batch_file_dates_are_hints_and_expire_after_reload(app):
     page.reload()
     expect(page.get_by_text("File modification date unavailable.", exact=True).first).to_be_visible()
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     dialog = page.get_by_role("region", name="Event details")
     expect(_field(dialog, "Date")).to_have_value(date.today().isoformat())
     expect(dialog.get_by_text("File modification date unavailable.")).to_be_visible()
@@ -257,7 +258,6 @@ def test_clicking_a_face_in_a_shared_queue_group_stages_only_that_face(app, mult
     path = _wide_image(app.tmp / "same-group.png", 2, 704)
     page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(str(path))
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).click()
     _event_details(page, page.get_by_role("region", name="Event details"), "Group selection", "Reception")
     page.get_by_text("1 of 2 group faces selected").click()
     page.get_by_role("button", name="Select all", exact=True).click()
@@ -363,7 +363,7 @@ def test_cancel_check_drops_late_result_and_releases_its_staging(app, multi_face
     assert _persons(page) == []
 
 
-@pytest.mark.parametrize(("choice", "state"), [("Keep as proof only", "PROOF_ONLY"), ("Use face", "POOR_ACCEPTED")])
+@pytest.mark.parametrize(("choice", "state"), [("Keep as proof only", "PROOF_ONLY"), ("Also use for recognition", "POOR_ACCEPTED")])
 def test_check_low_quality_photo_retains_operator_choice(app, choice, state):
     import cv2
     import numpy as np
@@ -422,7 +422,7 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     _add_account(admin, "reg-viewer", "Viewer")
     _add_account(admin, "reg-technician", "Technician")
 
-    expect(admin.get_by_role("row").filter(has_text="reg-viewer").get_by_text("Must change password")).to_be_visible()
+    expect(admin.get_by_role("row").filter(has_text="reg-viewer").get_by_text("Must choose a password")).to_be_visible()
     expect(admin.get_by_role("row").filter(has_text="reg-viewer").get_by_role("cell", name="Never")).to_be_visible()
     expect(admin.get_by_role("heading", name="What each role can do")).to_be_visible()
 
@@ -491,12 +491,12 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     _sign_in(admin, "smoke-owner", PASSWORD)
     _settings(admin, "User accounts")
     expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_role("cell", name="Never")).to_have_count(0)
-    expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_text("Must change password")).to_have_count(0)
-    admin.get_by_role("row").filter(has_text="reg-technician").get_by_role("button", name="Manage reg-technician").click()
-    dialog = admin.get_by_role("dialog", name=re.compile("Manage"))
-    dialog.get_by_label("Disable this account").check()
-    dialog.get_by_role("button", name="Save roles").click()
-    expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_text("Disabled", exact=True)).to_be_visible()
+    expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_text("Must choose a password")).to_have_count(0)
+    admin.get_by_role("row").filter(has_text="reg-technician").get_by_role("button", name=re.compile("^Actions for")).click()
+    admin.get_by_role("menuitem", name="Turn off account…").click()
+    dialog = admin.get_by_role("dialog", name=re.compile("Turn off"))
+    dialog.get_by_role("button", name="Turn off").click()
+    expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_text("Turned off", exact=True)).to_be_visible()
     assert _api(technician, "/api/persons")["status"] == 401
     signin = app.page()
     _sign_in(signin, "reg-technician", PASSWORD + "-own")
@@ -508,17 +508,8 @@ def test_combined_operator_technician_can_review_and_back_up_without_owner_contr
     owner = app.page()
     _sign_up(owner)
     _settings(owner, "User accounts")
-    owner.get_by_role("button", name="Add account").click()
-    form = owner.get_by_role("dialog")
-    _field(form, "Username").fill("combined-ui")
-    _field(form, "Display name").fill("Combined operator and technician")
-    form.get_by_label(re.compile("password", re.I)).and_(form.locator("input")).first.fill(PASSWORD)
-    _field(form, "Roles").click()
-    owner.get_by_role("option", name="Operator", exact=True).click()
-    owner.get_by_role("option", name="Technician", exact=True).click()
-    owner.keyboard.press("Escape")
-    form.get_by_role("button", name=re.compile("^Create")).click()
-    expect(owner.get_by_text("Account created").last).to_be_visible()
+    _add_account(owner, "combined-ui", "Operator", "Technician")
+    expect(owner.get_by_role("row").filter(has_text="combined-ui").get_by_role("cell", name="Operator and Technician")).to_be_visible()
 
     combined = app.page()
     _sign_in(combined, "combined-ui", PASSWORD)
@@ -527,7 +518,7 @@ def test_combined_operator_technician_can_review_and_back_up_without_owner_contr
     expect(nav.get_by_role("button", name="Review photos")).to_be_visible()
     _settings(combined, "Backups & restore")
     expect(combined.get_by_role("button", name="Create Backup")).to_be_enabled()
-    expect(combined.get_by_role("button", name="Import", exact=True)).to_be_disabled()
+    expect(combined.get_by_role("button", name="Import backup…", exact=True)).to_be_disabled()
     _settings(combined, "System details")
     expect(combined.get_by_role("button", name="Change safety-copy folder")).to_have_count(0)
     settings = combined.get_by_role("navigation", name="Settings sections")
@@ -563,15 +554,16 @@ def test_events_search_ignores_superseded_failure_and_preserves_loading(app):
     _enroll_from_photo(page, app.tmp, "Search Bravo", "Bravo occasion", 38)
     _tab(page, "Events")
     library = page.locator(".events-library")
-    search = library.get_by_role("button", name="Search Events", exact=True)
+    search = library.get_by_role("textbox", name="Search Events")
+    expect(library.get_by_role("button", name="Search Events")).to_have_count(0)
     alpha = library.get_by_role("button", name=re.compile("^Alpha occasion"))
     bravo = library.get_by_role("button", name=re.compile("^Bravo occasion"))
     expect(alpha).to_be_visible()
     expect(bravo).to_be_visible()
     library.get_by_role("button", name="Filters").click()
     library.get_by_label("Participant", exact=True).fill("Search Alpha")
+    # Choosing a filter applies it at once, as in r4.
     page.get_by_role("option", name="Search Alpha", exact=True).click()
-    search.click()
     remove = library.get_by_role("button", name="Remove Participant filter")
     expect(remove).to_be_visible()
     expect(bravo).to_have_count(0)
@@ -580,9 +572,9 @@ def test_events_search_ignores_superseded_failure_and_preserves_loading(app):
     pending = []
     request = re.compile(r"/api/encounters\?.*events_mode=1")
     page.route(request, lambda route: pending.append(route))
-    library.get_by_role("textbox", name="Search Events").fill("No such occasion")
+    search.fill("No such occasion")
     with page.expect_request(request):
-        search.click()
+        search.press("Enter")
     expect(library).to_have_attribute("aria-busy", "true")
     with page.expect_request(request):
         remove.click()
@@ -818,8 +810,10 @@ def test_legacy_event_with_implicit_relation_can_be_corrected(app):
     page.get_by_role("button", name="Correct", exact=True).click()
     page.get_by_role("menuitem", name="Correct Relations").click()
     dialog = page.get_by_role("dialog", name="Correct Relations")
-    dialog.get_by_role("combobox", name=re.compile("Relation Legacy")).click()
-    page.get_by_role("option", name="EXCLUDE").click()
+    choice = dialog.get_by_role("group", name=re.compile("Relation Legacy"))
+    expect(choice.get_by_role("button", name="Include")).to_have_attribute("aria-pressed", "true")
+    choice.get_by_role("button", name="Exclude").click()
+    expect(choice.get_by_role("button", name="Exclude")).to_have_attribute("aria-pressed", "true")
     dialog.get_by_role("button", name="Save correction").click()
     expect(dialog).to_be_hidden()
     assert [pair["disposition"] for pair in store.get_encounter_read(oid)["relations"]] == ["EXCLUDE"]
@@ -841,7 +835,7 @@ def test_compact_event_facts_wrap_long_person_and_location(app):
         assert button.evaluate("""button => {
             const area = button.closest('.events-facts').getBoundingClientRect();
             const rect = button.getBoundingClientRect();
-            const label = button.querySelector('.mantine-Button-label');
+            const label = button.querySelector('.mantine-Button-label, .events-person-name');
             return rect.left >= area.left - 1 && rect.right <= area.right + 1
                 && label.scrollWidth <= label.clientWidth + 1 && label.scrollHeight <= label.clientHeight + 1;
         }""")
@@ -920,9 +914,9 @@ def test_newly_merged_card_opens_the_survivor_and_explains_the_alias(app, theme)
     _open_profile(page, alias.name)
     page.get_by_role("button", name="More", exact=True).click()
     page.get_by_role("menuitem", name="Merge into another person").click()
-    dialog = page.get_by_role("dialog", name="Merge duplicate person")
-    dialog.get_by_label("Keep this person").click()
-    page.get_by_role("option", name=survivor.name, exact=False).click()
+    dialog = page.get_by_role("dialog", name="Merge with another person")
+    dialog.get_by_role("textbox", name="Search for the person to keep").fill(survivor.name)
+    dialog.get_by_role("option", name=re.compile("^" + survivor.name)).click()
     identities = dialog.get_by_role("group", name="Merge identities")
     expect(identities.get_by_text(alias.name, exact=True)).to_be_visible()
     expect(identities.get_by_text(survivor.name, exact=True)).to_be_visible()
@@ -1048,7 +1042,9 @@ def test_archive_restore_and_delete_keep_history(app):
     expect(page.get_by_role("main", name="People").get_by_text("Life Alpha")).to_be_visible()
     _open_event(page, "Lifecycle event")
     detail = page.get_by_role("main", name="Events")
-    expect(detail.locator(".events-participants").get_by_text("Life Alpha (deleted)", exact=True)).to_be_visible()
+    participant = detail.locator(".events-participants .events-person-row").filter(has_text="Life Alpha")
+    expect(participant.get_by_text("In the Bin", exact=True)).to_be_visible()
+    expect(participant.get_by_role("button")).to_have_count(0)
     expect(detail.get_by_role("button", name=re.compile(r"^Life Alpha \(deleted\) ·"))).to_be_disabled()
 
 
@@ -1133,7 +1129,7 @@ def test_encrypted_backup_import_retries_wrong_passphrase_in_the_same_dialog(app
 
     _settings(page, "Backups & restore")
     with page.expect_file_chooser() as chooser:
-        page.get_by_role("button", name="Import", exact=True).click()
+        page.get_by_role("button", name="Import backup…", exact=True).click()
     chooser.value.set_files(file)
     dialog = page.get_by_role("dialog", name="Unlock encrypted backup")
     field = dialog.get_by_label("Passphrase")
@@ -1156,22 +1152,29 @@ def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
     _enroll_from_photo(page, app.tmp, "Kept Alpha", "Before backup", 41)
     _settings(page, "Backups & restore")
     page.get_by_role("button", name="Create Backup").first.click()
-    rows = page.get_by_role("button", name=re.compile("^Restore from Backup"))
-    expect(rows.first).to_be_enabled()
+    actions = page.get_by_role("button", name=re.compile("^Actions for the backup made"))
+    expect(actions.first).to_be_visible()
+
+    def open_restore():
+        actions.first.click()
+        item = page.get_by_role("menuitem", name=re.compile("^Restore from Backup"))
+        expect(item).to_be_enabled()
+        item.click()
+
     backups_before = len(_backups(page))
 
     _enroll_from_photo(page, app.tmp, "Later Bravo", "After backup", 42)
     assert any("Later Bravo" in str(p) for p in _persons(page))
     _settings(page, "Backups & restore")
-    rows.first.click()
-    dialog = page.get_by_role("dialog", name="Restore from a safety copy")
+    open_restore()
+    dialog = page.get_by_role("dialog", name="Restore from a backup")
     expect(dialog.get_by_role("button", name="Continue…")).to_be_disabled()
     dialog.get_by_role("button", name="Cancel").click()
     dialog.wait_for(state="hidden")
     assert any("Later Bravo" in str(p) for p in _persons(page))
 
     def open_final_confirmation():
-        rows.first.click()
+        open_restore()
         acknowledge = dialog.get_by_role("checkbox", name="I understand that newer records will be replaced.")
         expect(acknowledge).not_to_be_checked()
         acknowledge.check()
@@ -1212,7 +1215,7 @@ def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
 
 
 CLOCK = re.compile(r"\b\d{1,2}:\d{2}\b")
-NO_TIME = re.compile(r"^\d{4}-\d{2}-\d{2} · Time unknown$")
+NO_TIME = re.compile(r"^\d{1,2} [A-Z][a-z]{2} \d{4} · Time unknown$")
 
 
 def _row_value(page, label):
@@ -1277,7 +1280,7 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
     expect(page.get_by_text("Review completed")).to_be_visible()
 
     _tab(page, "Events")
-    expect(page.get_by_text(re.compile(r"\d{4}-\d{2}-\d{2} · Time unknown")).first).to_be_visible()
+    expect(page.get_by_text(re.compile(r"\d{1,2} [A-Z][a-z]{2} \d{4} · Time unknown")).first).to_be_visible()
 
     _tab(page, "World")
     page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
@@ -1294,11 +1297,11 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
     page.locator("[aria-label='Open graph for Time Alpha']").first.click()
     inspector = page.locator(".person-graph-inspector")
     last_seen = _row_value(inspector, "Last seen")
-    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", last_seen), last_seen
+    assert re.fullmatch(r"\d{1,2} [A-Z][a-z]{2} \d{4}", last_seen), last_seen
     page.locator(".person-graph-edge-hit").first.click(force=True)
     for label in ("First occurrence", "Last occurrence", "Latest shared Event"):
         value = _row_value(inspector, label)
-        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", value), (label, value)
+        assert re.fullmatch(r"\d{1,2} [A-Z][a-z]{2} \d{4}", value), (label, value)
 
 
 def test_return_from_world_reloads_profile_before_editing(app):
@@ -1592,7 +1595,8 @@ def test_sighting_note_links_only_the_selected_person_and_retains_the_event(app,
     page.get_by_role("button", name="Back to People").click()
     sighting = page.get_by_role("button", name=re.compile("Selected Sighting.*Sighting note"))
     if target_archived_during_visit:
-        expect(mentions.get_by_text(f"{selected.name} (archived)", exact=True)).to_be_visible()
+        expect(mentions.get_by_text(selected.name, exact=True)).to_be_visible()
+        expect(mentions.get_by_text("Archived", exact=True)).to_be_visible()
         expect(links).to_have_count(0)
         expect(sighting).to_be_focused()
         return
@@ -1629,8 +1633,8 @@ def test_event_return_skips_unavailable_profiles_in_the_people_trail(app):
     page = app.page()
     _sign_up(page)
     _open_profile(page, "Trail First")
-    page.get_by_role("button", name="@Trail Middle", exact=True).click()
-    page.get_by_role("button", name="@Trail Origin", exact=True).click()
+    page.get_by_role("group", name="Note mentions").get_by_role("button", name="Trail Middle", exact=True).click()
+    page.get_by_role("group", name="Note mentions").get_by_role("button", name="Trail Origin", exact=True).click()
     page.get_by_role("tab", name=re.compile(r"^Sightings \(")).click()
     page.get_by_role("button", name=re.compile("Trail Event")).click()
     store.archive_person(origin.person_id, "archive-trail-origin")
@@ -1755,7 +1759,6 @@ def _prepare_attachment_for_completion(page):
     page.get_by_role("dialog", name="Cancel attaching 1 photo?").get_by_role("button", name="Keep going").click()
     preview.get_by_role("button", name="Review faces").click()
     page.get_by_text(re.compile("^Attaching media to Attachment regression")).wait_for()
-    page.get_by_role("button", name="Review", exact=True).click()
     _new_person_form(page, "Attachment Beta")
     expect(page.get_by_text(re.compile("^1 of 1 faces resolved"))).to_be_visible()
     page.get_by_role("button", name="Continue to Relations").click()
@@ -1998,7 +2001,6 @@ def test_regroup_cancel_retry_reload_and_read_only_after_decision(app, multi_fac
     page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(paths)
     page.get_by_role("button", name="Multiple Events", exact=True).click()
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     form = page.get_by_role("region", name="Event details")
     expect(form).to_be_visible()
     session = _api(page, "/api/queue-sessions")["body"]["sessions"][0]["session_id"]
@@ -2042,7 +2044,6 @@ def test_regroup_cancel_retry_reload_and_read_only_after_decision(app, multi_fac
     assert not current["reviews"][0]["event_details_complete"]
     page.reload()
     _tab(page, "Review photos")
-    page.get_by_role("button", name="Review", exact=True).first.click()
     expect(_field(form, "Event / occasion")).to_have_value("Morning briefing")
     form.get_by_role("button", name="Confirm Event", exact=True).click()
     expect(form).to_be_hidden()
@@ -2086,7 +2087,6 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
     page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(paths)
     page.get_by_role("button", name="Multiple Events", exact=True).click()
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     form = page.get_by_role("region", name="Event details")
     _event_details(page, form, "Morning briefing", "Studio")
     page.get_by_role("button", name="Back to grouping", exact=True).click()
@@ -2261,7 +2261,6 @@ def test_saved_notification_position_never_covers_review_controls(app, multi_fac
     page.get_by_role("button", name="Multiple Events", exact=True).click()
     assert_clear("Confirm Event grouping", "One Event")
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     form = page.get_by_role("region", name="Event details")
     assert_clear("Back to grouping", "Confirm Event")
     if position == "heading":
@@ -2297,7 +2296,6 @@ def test_saved_notification_position_never_covers_review_controls(app, multi_fac
     _open_event(page, "Placement check")
     _attach_file(page, _wide_image(app.tmp / "placement-attach.png", 1, 320))
     page.get_by_role("button", name="Review faces").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     assert_clear("Create new person")
     _new_person_form(page, "Placement Gamma")
     page.get_by_role("button", name="Continue to Relations").click()
@@ -2334,7 +2332,6 @@ def test_stale_grouping_keeps_editor_and_supports_reload(app, multi_face):
         str(_wide_image(app.tmp / f"stale-{index}.png", 1, 50 + index)) for index in range(2)
     ])
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     page.get_by_role("button", name="Back to grouping", exact=True).click()
     session = _api(page, "/api/queue-sessions")["body"]["sessions"][0]["session_id"]
     review = _api(page, f"/api/queue-encounters?session_id={session}")["body"]["reviews"][0]
@@ -2357,7 +2354,6 @@ def test_unconfirmed_details_follow_only_the_chosen_waiting_event_across_reload(
         str(_wide_image(app.tmp / f"partial-{index}.png", 1, 80 + index)) for index in range(2)
     ])
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     form = page.get_by_role("region", name="Event details")
     _field(form, "Event / occasion").fill("Partial briefing")
     page.get_by_role("button", name="Back to grouping", exact=True).click()
@@ -2368,7 +2364,6 @@ def test_unconfirmed_details_follow_only_the_chosen_waiting_event_across_reload(
     page.get_by_role("option", name="Enter new Event details", exact=True).click()
     expect(page.get_by_role("combobox", name="Event 2 details")).to_have_value("From Event 1 · Partial briefing")
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     expect(_field(form, "Event / occasion")).to_have_value("")
     session = _api(page, "/api/queue-sessions")["body"]["sessions"][0]["session_id"]
     first, second = app.server.engine.store.list_init_session_encounter_reviews(session)
@@ -2376,7 +2371,6 @@ def test_unconfirmed_details_follow_only_the_chosen_waiting_event_across_reload(
     app.server.engine.store.cancel_photo_review(first["review_id"])
     page.reload()
     _tab(page, "Review photos")
-    page.get_by_role("button", name="Review", exact=True).first.click()
     expect(_field(form, "Event / occasion")).to_have_value("Partial briefing")
 
 
@@ -2388,24 +2382,20 @@ def test_second_regroup_keeps_confirmed_details_over_superseded_partial_form(app
         str(_wide_image(app.tmp / f"revision-{index}.png", 1, 210 + index)) for index in range(2)
     ])
     confirm = page.get_by_role("button", name="Confirm Event grouping")
-    open_review = page.get_by_role("button", name="Review", exact=True).first
     regroup = page.get_by_role("button", name="Back to grouping", exact=True)
     form = page.get_by_role("region", name="Event details")
     confirm.click()
-    open_review.click()
     _field(form, "Event / occasion").fill("Early draft")
     regroup.click()
     page.get_by_role("button", name="Multiple Events").click()
     page.locator(".batch-allocation .mantine-Select-input").last.click()
     page.get_by_role("option", name="Event 2", exact=True).click()
     confirm.click()
-    open_review.click()
     expect(_field(form, "Event / occasion")).to_have_value("Early draft")
     _event_details(page, form, "Confirmed title", "Reception")
     regroup.click()
     page.get_by_role("button", name="One Event", exact=True).click()
     confirm.click()
-    open_review.click()
     expect(_field(form, "Event / occasion")).to_have_value("Confirmed title")
 
 
