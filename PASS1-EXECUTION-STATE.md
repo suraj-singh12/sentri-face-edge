@@ -32,24 +32,24 @@ Reconcile #115 during the later combined candidate by retaining its proof/receip
 ## Verification and next action
 
 - First focused Chromium run passed 9 cases (Find, grouping, People Show More, bounded World and compact toolbar). The log is at `/workspace/shared/downloads/pass1/focused-browser.log`.
-- Local Vite build passed after the grouped presentation and pager edits. Latest candidate build also passed. ESLint ran without errors and reported repository-wide warnings.
-- Implementation and test edits are in the selected checkout. No candidate pushed. A second focused run passed six Chromium cases for lock, notifications, real cluster paging, role navigation, activation restriction and restore. Log `/workspace/shared/downloads/pass1/focused-shell-recovery.log`. Next run the Event, Sightings and history boundaries, then complete paired recording flows and qualify the same production assets.
+- Local Vite build passed. Production candidate `6744a741a39e8e1fc635964ec32a2ef0500b72a2`, tree `da1b1c69d82b26257d6c515a270c74068b06818c`, generated assets tree `7277478b04dea73fa800559d4c3ae4700c2a2c06`. Local only. Remote baseline unchanged. ESLint ran without errors and reported repository-wide warnings.
+- Implementation and test edits are in the selected checkout. No candidate pushed. A second focused run passed six Chromium cases for lock, notifications, real cluster paging, role navigation, activation restriction and restore. Log `/workspace/shared/downloads/pass1/focused-shell-recovery.log`. Five more focused Chromium cases passed for five-role World read, Safety Copy drive selection, backup import retry, password change and active-window takeover. Event/Sightings/history boundary case passed. Nine selected Node World pagination contracts passed. Recordings on final candidate are in progress under `/workspace/shared/downloads/pass1/final`. Earlier comparison draft under `recordings` is diagnostic only. Next: validate final chapter logs, relaunch the recorder where scripts fail, index coverage and publish alongside exact hosted verification.
 
 ## Collection inventory in progress
 
 | Surface | Backend and presentation | Disposition |
 | --- | --- | --- |
 | People library | Existing authorized People read model; opens in groups of 24 with Show More | Existing Show More case passed. Verify all filters, grouping, sorting and large data. |
-| Events and Profile Sightings | `/api/encounters` opaque cursor, independent filter sets | Both have Previous/Next. Need actual events beyond the default boundary. |
+| Events and Profile Sightings | `/api/encounters` opaque cursor, default 25 and server maximum 50, independent filter sets | Tested 27 finalized Events in both destinations. Verified distinct final-page records, Event return and Sightings filtering back to page one. |
 | Person Overview | Three recent sightings, five connections and four photos are previews | Full tabs supply continuation; verify populated navigation. |
 | Person Photos, Connections and History | Profile read feeds rendered tabs; investigate capped sources, raw history and role authority | Pending. |
 | Review Photos | Queue session list, up to three cover images per session; actual media and review detail behind open | Pending fixture and navigation. |
-| Find | Authorized bounded quick results for People, Events and places | Keyboard and direct navigation verified. Verify caps and complete-library routes. |
+| Find | Authorized bounded quick results for People (7), Events (6) and places (3) | Keyboard and direct navigation verified. Verify caps and complete-library routes. |
 | World Explore, Connections and proof | Existing controllers use revision-bound pages for graph projections and evidence | Baseline later-page tests passed. Verify all collections and relationship proof. |
 | World cluster, Person, Event and Evidence detail | Independent revision-bound collection pages; previous controls added with cursor history | Real 26-member cluster passed default-limit next/previous and keyboard focus. Need other detail collections and compact coverage. |
 | User accounts | Existing authorized list in Settings | Verify list includes more than one screen and scroll through it. |
 | Backups | Existing retained local catalog in Settings, all returned records in table | Removed duplicate latest-three summary. Verify viewing all retained records and operational access. |
 | Activity and diagnostics | `/api/events` returns latest 80 session entries, table filters and pages locally. System details and integrity diagnostics need inventory | Make recent-window limit explicit and verify later rows. |
-| Event correction history | Event detail currently indicates latest 100 operations and has no continuation | Existing protected read now serves older entries via a bounded cursor. Browser case seeded 101 journal operations and 27 Events, pending run. |
+| Event correction history | Event detail currently indicates latest 100 operations and has no continuation | Existing protected read now serves older entries via a bounded cursor. Browser verified first/last and return with 101 journal operations. |
 
 No Pass 2 started.
