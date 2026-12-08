@@ -1380,7 +1380,7 @@ def test_people_filters_and_photo_browse_keep_the_current_collection(app):
     people.get_by_role("tab", name=re.compile(r"^Photos \(")).click()
     people.get_by_role("button", name="Browse photos", exact=True).click()
     page.get_by_role("textbox", name="Search photos").fill("unmatched")
-    expect(people.get_by_text("No matching photos.")).to_be_visible()
+    expect(people.get_by_text("No matching photos", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(people.get_by_role("button", name="Browse photos (filtered)", exact=True)).to_be_focused()
     page.get_by_role("button", name="Back to People", exact=True).click()
