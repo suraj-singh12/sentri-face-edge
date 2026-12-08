@@ -247,7 +247,7 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
   const attributed = faces.filter(face => face.media_id);
   const participants = new Map(detail.participants.map(person => [person.person_id, person]));
   return <Stack gap="lg" className="encounter-detail events-detail">
-    <Group justify="space-between" className="events-detail-toolbar"><Button variant="subtle" leftSection={<IconArrowLeft size={16} />} onClick={onClose}>Back to Events</Button><Group gap="xs">
+    <Group justify="space-between" className="events-detail-toolbar"><Button size="compact-sm" variant="subtle" leftSection={<IconArrowLeft size={16} />} onClick={onClose}>Back to Events</Button><Group gap="xs">
       {canAttach && <AttachMediaButton opened={attachmentOpen} onOpen={openAttachment} onClose={() => setAttachmentOpen(false)} origin={attachTrigger} active={active} detail={detail} disabled={busy} onError={setError} {...attachMedia} />}
       {canCorrect && <Menu position="bottom-end" returnFocus><Menu.Target><Button ref={correctTrigger} variant="default" leftSection={<IconPencil size={15} />}>Correct</Button></Menu.Target><Menu.Dropdown>
         <Menu.Item onClick={() => open("metadata")}>Correct Event</Menu.Item><Menu.Item onClick={() => open("participants")}>Correct Participants</Menu.Item><Menu.Item onClick={() => open("relations")} disabled={detail.participant_ids.length < 2}>Correct Relations</Menu.Item>
@@ -255,10 +255,6 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
     </Group></Group>
     {(error || queryError) && !mode && <Text c="red" role="alert">{error || queryError}</Text>}
     {!canAttach && !canCorrect && <Text size="xs" c="dimmed">Read-only access. Adding photos and correcting Events requires the corresponding permission.</Text>}
-    <section className="events-detail-header">
-        <Title ref={headerRef} tabIndex={-1} order={2}>{detail.occasion || "Unnamed Event"}</Title>
-        <Stack gap={6} className="events-metadata"><Group gap="xs"><IconCalendar size={16} /><Text size="sm">{eventDateTime(detail)}</Text></Group><Group gap="xs"><IconMapPin size={16} />{detail.location ? <Button variant="subtle" size="compact-sm" aria-label={`Browse Events at ${detail.location}`} onClick={() => onLocation(detail.location)}>{detail.location}</Button> : <Text size="sm">Location unknown</Text>}</Group><Text size="sm" c="dimmed">{contextLabel(detail.context)}</Text></Stack>
-    </section>
     <div className="events-detail-columns">
       <div className="events-photographs">
         {media[photoIndex] ? <div className="event-hero"><EventPhotograph key={media[photoIndex].media_id} item={media[photoIndex]} faces={faces} onPerson={onOpenProfile} onOpen={event => openViewer(photoIndex, event.currentTarget)} /></div> : <div className="event-photo-unavailable"><IconPhoto size={26} aria-hidden="true" />No photograph retained</div>}
@@ -281,6 +277,10 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
         </section>
       </div>
       <div className="events-facts">
+        <section className="events-detail-header">
+          <Title ref={headerRef} tabIndex={-1} order={2}>{detail.occasion || "Unnamed Event"}</Title>
+          <Stack gap={6} className="events-metadata"><Group gap="xs"><IconCalendar size={16} /><Text size="sm">{eventDateTime(detail)}</Text></Group><Group gap="xs"><IconMapPin size={16} />{detail.location ? <Button variant="subtle" size="compact-sm" aria-label={`Browse Events at ${detail.location}`} onClick={() => onLocation(detail.location)}>{detail.location}</Button> : <Text size="sm">Location unknown</Text>}</Group><Text size="sm" c="dimmed">{contextLabel(detail.context)}</Text></Stack>
+        </section>
         {(detail.event_notes || detail.mentioned_people?.length > 0) && <section className="events-section"><Title order={3}>Event Note</Title><div className="events-note"><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{detail.event_notes || "No Event Note text"}</Text><Group gap="xs" mt="xs">{detail.mentioned_people?.map(person => <EventPersonLink key={person.person_id} person={person} onOpen={onOpenProfile} />)}</Group>{detail.mentioned_people?.length > 0 && <Text size="xs" c="dimmed" mt="xs">Selected mentions record a reference to a Person. Attendance is listed below.</Text>}</div></section>}
         <section className="events-section"><Title order={3}>People ({detail.participants?.length || 0})</Title><div className="events-participants">{(detail.participants || []).map(person => {
           const notes = detail.sighting_notes?.filter(note => note.person_id === person.person_id) || [];

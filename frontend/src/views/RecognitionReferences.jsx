@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Badge, Button, Checkbox, Card, Group, Image, Modal, Select, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { IconInfoCircle } from "@tabler/icons-react";
 import { mediaUrl } from "../utils.js";
 import { usePersistentState } from "../hooks/usePersistentState.js";
 
@@ -27,9 +28,9 @@ export function RecognitionReferences({ opened, onClose, person, data = {}, acti
     finally { setBusy(false); }
   };
   const references = data.references || [];
-  return <Modal opened={opened} onClose={() => { if (!busy) onClose(); }} title="Reference Photos" size="lg" closeButtonProps={{"aria-label":"Close Reference Photos"}}>
+  return <Modal opened={opened} onClose={() => { if (!busy) onClose(); }} title="Reference Photos" centered size={860} closeButtonProps={{"aria-label":"Close Reference Photos"}}>
     <Stack>
-      <Alert color="blue">Reference photos help recognize {person.name} when there is no known Event. They do not create sightings, Events, or connections.</Alert>
+      <Alert color="blue" icon={<IconInfoCircle size={17} />}>Reference photos help recognize {person.name} when there is no known Event. They do not create sightings, Events, or connections.</Alert>
       <Group justify="space-between">
         <Text size="sm" c="dimmed">{data.active_count || 0} of 4 active sources</Text>
         {!adding && <Button variant="default" size="sm" disabled={!canMutate || busy || data.active_count >= 4} onClick={() => { setAdding(true); setAcknowledged(false); }}>Add reference photo…</Button>}
@@ -77,9 +78,9 @@ export function RecognitionReferences({ opened, onClose, person, data = {}, acti
         const items = references.filter(reference => reference.active === active);
         return <Stack key={String(active)} gap="xs">
           <Title order={3} size="h5">{active ? "Active references" : "Retired references"}</Title>
-          {items.length ? <SimpleGrid cols={{ base: 1, xs: 2 }}>
+          {items.length ? <SimpleGrid cols={{ base: 1, xs: 2, sm: 4 }}>
             {items.map(reference => <Card key={reference.reference_id} withBorder padding="sm" className="reference-photo-card">
-              <Image src={mediaUrl(reference.crop_path || reference.source_image)} h={120} fit="cover" alt="Reference Only photograph" />
+              <Image src={mediaUrl(reference.crop_path || reference.source_image)} fit="cover" alt="Reference Only photograph" />
               <Group justify="space-between" gap={6} mt="xs">
                 <Badge variant="light" color="gray" size="xs">Reference Only</Badge>
                 <Text size="xs">{{ GOOD: "Good quality", POOR_ACCEPTED: "Low quality · accepted", PROOF_ONLY: "Proof Only" }[reference.recognition_state] || "Quality unavailable"}</Text>
@@ -93,7 +94,7 @@ export function RecognitionReferences({ opened, onClose, person, data = {}, acti
           </SimpleGrid> : <Text c="dimmed" size="sm">{active ? "No active reference photos." : "No retired reference photos."}</Text>}
         </Stack>;
       })}
-      <Group justify="flex-end"><Button variant="default" onClick={onClose} disabled={busy}>Done</Button></Group>
+      <Group justify="flex-end"><Button onClick={onClose} disabled={busy}>Done</Button></Group>
     </Stack>
   </Modal>;
 }

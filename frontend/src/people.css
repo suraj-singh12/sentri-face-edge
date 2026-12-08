@@ -339,6 +339,6 @@ button.people-profile-avatar { cursor: zoom-in; }
 .people-tab-count { border-radius: 8px; background: var(--sf-sunken); padding-inline: 5px; font-size: 11px; }
 .people-profile-empty { grid-column: 1 / -1; display: grid; justify-items: center; align-content: center; min-height: 148px; gap: 5px; padding: 22px 14px; text-align: center; background: var(--sf-surface); }
 .people-profile-empty svg { margin-bottom: 4px; color: var(--sf-muted); }
-.reference-photo-card .mantine-Image-root { border-radius: var(--sf-radius); background: var(--sf-sunken); }
+.reference-photo-card .mantine-Image-root { aspect-ratio: 1; border-radius: var(--sf-radius); background: var(--sf-sunken); }
 
 .people-profile-avatar[data-missing] { border: 1px dashed var(--sf-line-strong); }
