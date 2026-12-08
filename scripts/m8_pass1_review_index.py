@@ -87,6 +87,10 @@ COVERAGE = {
     ),
     "collection-audit": (("Activity log:", "SE02"), ("World:", "WO04")),
     "settings-roles": (("Settings sections", "SE04"),),
+    "review-edges": (("Regroup", "RV06 RV08"), ("Review Relations", "RV05")),
+    "admission-edges": (
+        ("Change password", "SH04 GA06"), ("Password change", "GA06"), ("Expired session", "GA05 GA07"),
+    ),
     "management": (
         ("Add Person", "PE04"), ("New Person", "PE04"),
         ("Merge preview", "PP12"), ("Merge commits", "PP12"),

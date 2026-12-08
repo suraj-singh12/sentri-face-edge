@@ -27,6 +27,8 @@ from tests.test_browser_operator_flows import (
     _add_account,
     _api,
     _choose_own_password,
+    _check_photo,
+    _wide_image,
     _correct_occasion,
     _attach_file,
     _event_details,
@@ -856,6 +858,84 @@ def management(capture, reference, app, root, prototype):
     capture.record("The authorized synthetic backup is removed after confirmation")
 
 
+def review_edges(capture, reference, app, root, prototype, server):
+    nav(reference, app, "Review photos")
+    button(reference, "Add photos").click()
+    button(reference, "Choose photos…").click()
+    pictures = [_wide_image(root / f"pass1-regroup-{index}.png", 1, 200 + index) for index in range(3)]
+    app.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(pictures)
+    button(app, "Multiple Events").click()
+    button(app, "Confirm Event grouping").click()
+    button(app, "Review").first.click()
+    form = app.get_by_role("region", name="Event details")
+    _field(form, "Event / occasion").fill("Unsaved briefing")
+    button(app, "Back to grouping").click()
+    button(app, "Leave photo 1 out of this Event").click()
+    button(app, "Cancel").click()
+    expect(_field(form, "Event / occasion")).to_have_value("Unsaved briefing")
+    capture.record("Regroup cancellation restores the unsaved Event draft")
+    _event_details(app, form, "Recorded briefing", "Studio")
+    button(app, "Back to grouping").click()
+    button(app, "One Event").click()
+
+    def drop_committed_response(route):
+        response = route.fetch()
+        assert response.ok
+        route.abort("failed")
+
+    app.route("**/api/queue-encounters-plan", drop_committed_response, times=1)
+    button(app, "Confirm Event grouping").click()
+    expect(app.locator(".batch-grouping [role=alert]")).to_be_visible()
+    capture.record("Regroup shows retry when the response is lost")
+    button(app, "Confirm Event grouping").click()
+    expect(app.get_by_role("heading", name="Group photos by Event")).to_be_hidden()
+    app.reload()
+    _tab(app, "Review photos")
+    button(app, "Review").first.click()
+    expect(_field(form, "Event / occasion")).to_have_value("Recorded briefing")
+    capture.record("Regroup retry reconciles the committed grouping and reload preserves details")
+
+    server.engine.detector.detect = MethodType(detect_check_fixture, server.engine.detector)
+    _check_photo(app, _wide_image(root / "pass1-review-three.png", 3, 94), "Pair evidence decisions")
+    for index, name in enumerate(("Review Alice", "Review Bram", "Review Cleo"), 1):
+        button(app, text(f"Face {index} ·")).click()
+        _new_person_form(app, name)
+    button(app, "Review decisions").click()
+    button(app, "Include all pairs").click()
+    expect(app.get_by_role("button", name="Include", exact=True, pressed=True)).to_have_count(3)
+    capture.record("Review Relations: all three independently recorded pairs included")
+    button(app, "Exclude all pairs").click()
+    expect(app.get_by_role("button", name="Exclude", exact=True, pressed=True)).to_have_count(3)
+    capture.record("Review Relations: explicit exclusion of all three pairs")
+
+
+def admission_edges(capture, reference, app, root, prototype, server):
+    from datetime import datetime, timedelta, timezone
+
+    nav(reference, app, "Settings")
+    button(app, text("Change password")).click()
+    dialog = app.get_by_role("dialog", name="Change password")
+    _field(dialog, "Current password").fill("Incorrect existing passphrase")
+    _field(dialog, "New password").fill(PASSWORD + "-updated")
+    _field(dialog, "Confirm new password").fill(PASSWORD + "-updated")
+    button(dialog, "Change password").click()
+    expect(dialog.get_by_role("alert")).to_be_visible()
+    capture.record("Change password rejects incorrect reauthentication in place")
+    _field(dialog, "Current password").fill(PASSWORD)
+    button(dialog, "Change password").click()
+    expect(app.get_by_role("heading", name="Sign in to SentriFace Edge")).to_be_visible()
+    capture.record("Password change ends the previous session")
+    _sign_in(app, "smoke-owner", PASSWORD + "-updated")
+    expect(app.get_by_role("navigation", name="Main navigation")).to_be_visible()
+    with server.auth._lock:
+        for session in server.auth._sessions.values():
+            session.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    app.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(app.get_by_text("Your session expired.", exact=False)).to_be_visible()
+    assert _api(app, "/api/persons")["status"] == 401
+    capture.record("Expired session shows the admission gate and the library refuses access")
+
+
 def seed_page_boundaries(store):
     person = store.create_person("Pagination Subject")
     for number in range(55):
@@ -871,7 +951,8 @@ GROUPS = {
     "photo-authority": photo_authority, "authorization": authorization, "error-recovery": error_recovery,
     "system-settings": system_settings, "first-run-drive": first_run_drive, "collection-pages": collection_pages,
     "collection-audit": collection_audit, "settings-roles": settings_roles, "management": management,
-    "account-settings": account_settings,
+    "account-settings": account_settings, "review-edges": review_edges,
+    "admission-edges": admission_edges,
 }
 
 
@@ -941,7 +1022,7 @@ def main():
                         _sign_up(app)
                     _clear_toasts(app)
                     flow = GROUPS[args.group]
-                    if args.group in {"error-recovery", "first-run-drive", "collection-pages", "collection-audit"}:
+                    if args.group in {"error-recovery", "first-run-drive", "collection-pages", "collection-audit", "review-edges", "admission-edges"}:
                         flow(capture, reference, app, root, args.prototype, server)
                     else:
                         flow(capture, reference, app, root, args.prototype)
