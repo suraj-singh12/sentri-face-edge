@@ -52,7 +52,7 @@ COVERAGE = {
         ("Complete Review", "CH10 RV06"), ("Batch grouping: one", "RV01 RV02"),
         ("Batch grouping: manually", "RV02"), ("Batch grouping: starting", "RV01 RV02"),
         ("Confirm grouping", "RV06"), ("Event details", "EV01 EV02"), ("Event corrections", "EV03"),
-        ("Attach Media", "EV05"), ("Cancel attachment", "EV06"),
+        ("Attach Media", "EV05"), ("Attachment cancellation", "EV06"),
     ),
     "people": (
         ("People library", "PE01 PE02 PE03"), ("Person Overview", "CH04 PP01"),
@@ -87,6 +87,7 @@ COVERAGE = {
     ),
     "collection-audit": (("Activity log:", "SE02"), ("World:", "WO04")),
     "settings-roles": (("Settings sections", "SE04"),),
+    "grouped-face": (("Grouped review", "RV04"), ("Direct selection", "RV04")),
     "review-edges": (("Regroup", "RV06 RV08"), ("Review Relations", "RV05")),
     "admission-edges": (
         ("Change password", "SH04 GA06"), ("Password change", "GA06"), ("Expired session", "GA05 GA07"),

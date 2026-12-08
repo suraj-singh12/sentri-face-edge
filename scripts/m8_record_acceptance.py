@@ -27,6 +27,7 @@ from tests.test_browser_operator_flows import (
     _add_account,
     _api,
     _choose_own_password,
+    _confirm_new_person,
     _check_photo,
     _wide_image,
     _correct_occasion,
@@ -957,12 +958,11 @@ def check_edges(capture, reference, app, root, prototype, server):
     capture.record("Find destination is retained through Back and Forward")
     button(app, "Back").click()
 
-    attachment = app.locator("input[type=file]").first
+    attachment = app.locator(".identify-start input[type=file]")
     invalid = root / "invalid-image.jpg"
     invalid.write_text("Synthetic malformed image", encoding="utf-8")
-    with app.expect_response("**/api/recognize") as reply:
-        attachment.set_input_files(invalid)
-    assert not reply.value.ok
+    attachment.set_input_files(invalid)
+    expect(app.get_by_text("Invalid input skipped", exact=True)).to_be_visible()
     capture.record("Check a photo refuses malformed image contents")
 
     detector = server.engine.detector
@@ -1008,6 +1008,34 @@ def model_gate(capture, reference, app, root, prototype, server):
     capture.record("Model licensing and file choice remain required before recognition")
 
 
+def grouped_face(capture, reference, app, root, prototype, server):
+    detector = server.engine.detector
+    server.engine.embedder.encode = lambda *_: (1.0,) + (0.0,) * (server.config.embedding_dim - 1)
+    detector.detect = lambda *_: [DetectedFace(FaceBox(index * 240, 0, 240, 240, 1), 1) for index in range(2)]
+    nav(reference, app, "Review photos")
+    button(reference, "Add photos").click()
+    button(reference, "Choose photos…").click()
+    path = _wide_image(root / "pass1-same-group.png", 2, 704)
+    app.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(path)
+    button(app, "Confirm Event grouping").click()
+    button(app, "Review").click()
+    _event_details(app, app.get_by_role("region", name="Event details"), "Group selection", "Reception")
+    app.get_by_text("1 of 2 group faces selected").click()
+    button(app, "Select all").click()
+    expect(app.get_by_text("2 of 2 group faces selected")).to_be_visible()
+    capture.record("Grouped review shows both faces selected")
+    second = button(app, "Photo 1, face 2 · Undecided")
+    second.click()
+    expect(app.get_by_text("1 of 2 group faces selected")).to_be_visible()
+    second.press("n")
+    with app.expect_response(lambda reply: reply.url.endswith("/api/queue-encounter-decision")) as saved:
+        _confirm_new_person(app, "Second face only")
+    assert saved.value.ok
+    faces = sorted(saved.value.json()["review"]["faces"], key=lambda face: face["box"]["x"])
+    assert faces[0]["decision"] is None and faces[1]["new_person_name"] == "Second face only"
+    capture.record("Direct selection stages only the chosen face, preserving its grouped neighbour")
+
+
 def seed_page_boundaries(store):
     person = store.create_person("Pagination Subject")
     for number in range(55):
@@ -1025,6 +1053,7 @@ GROUPS = {
     "collection-audit": collection_audit, "settings-roles": settings_roles, "management": management,
     "account-settings": account_settings, "review-edges": review_edges,
     "admission-edges": admission_edges, "check-edges": check_edges, "model-gate": model_gate,
+    "grouped-face": grouped_face,
 }
 
 
@@ -1094,7 +1123,7 @@ def main():
                         _sign_up(app)
                     _clear_toasts(app)
                     flow = GROUPS[args.group]
-                    if args.group in {"error-recovery", "first-run-drive", "collection-pages", "collection-audit", "review-edges", "admission-edges", "check-edges", "model-gate"}:
+                    if args.group in {"error-recovery", "first-run-drive", "collection-pages", "collection-audit", "review-edges", "admission-edges", "check-edges", "model-gate", "grouped-face"}:
                         flow(capture, reference, app, root, args.prototype, server)
                     else:
                         flow(capture, reference, app, root, args.prototype)

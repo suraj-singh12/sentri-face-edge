@@ -3203,3 +3203,69 @@ def test_event_library_sightings_and_correction_history_page_actual_records(app)
     panel.get_by_role("textbox", name="Event or location").fill("Pagination Event 26")
     expect(panel.get_by_role("button", name=re.compile("^Pagination Event 26"))).to_be_visible()
     expect(panel.get_by_role("button", name=re.compile("^Pagination Event 00"))).to_have_count(0)
+
+
+def test_world_person_event_and_media_continuations_keep_distinct_records(app):
+    from sentriface.graph_service import GlobalIdentityGraphService
+
+    store = app.server.engine.store
+    root = store.create_person("World page owner")
+    witnesses = [store.create_person(f"Scoped witness {number:02}") for number in range(26)]
+    for number in range(26):
+        event = store.create_observation(
+            f"world-paged-solo-{number:02}", observed_at=f"2026-10-{number + 1:02}T09:00:00+00:00",
+            location=f"World page location {number:02}", participant_ids=[root.person_id],
+        )
+        store._finalize_observation_without_graph_evidence(event.observation_id, f"world-solo-finalize-{number:02}")
+    main_event = store.create_observation(
+        "world-paged-group", observed_at="2026-11-01T09:00:00+00:00",
+        location="World page group", participant_ids=[root.person_id, *(item.person_id for item in witnesses)],
+    )
+    for number in range(26):
+        path = _image(app.tmp / f"world-paged-media-{number:02}.png", 400 + number)
+        store.add_embedding(root.person_id, (1.0,) + (0.0,) * (app.server.config.embedding_dim - 1), 0.9,
+                            source_image=str(path))
+        store.attach_observation_media(
+            main_event.observation_id, f"world-paged-media-{number:02}", f"world-paged-attach-{number:02}",
+            media_path=str(path), source="TEST_FIXTURE",
+        )
+    store._finalize_observation_without_graph_evidence(main_event.observation_id, "world-group-finalize")
+    GlobalIdentityGraphService(store).record_observation_evidence(main_event.observation_id, "world-group-evidence")
+
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.locator(".world-person-row", has_text=root.name).click()
+    person = page.locator('[data-world-level="PERSON"]')
+    person.locator("label", has_text="Events").click()
+    events = person.locator(".world-person-event-row")
+    expect(events).to_have_count(25)
+    person.get_by_role("button", name="Next", exact=True).press("Enter")
+    expect(events).to_have_count(2)
+    expect(events.first).to_contain_text("World page location 01")
+    person.get_by_role("button", name="Previous", exact=True).press("Enter")
+    expect(events).to_have_count(25)
+    person.locator(".world-person-event-row", has_text="World page group").first.click()
+    person.get_by_role("button", name="Open Event", exact=True).click()
+
+    detail = page.locator('[data-world-level="EVENT"]')
+    participants = detail.locator(".world-event-participant-row")
+    expect(participants).to_have_count(25)
+    first_participants = set(participants.all_text_contents())
+    detail.get_by_role("button", name="Next", exact=True).press("Enter")
+    expect(participants).to_have_count(2)
+    assert first_participants.isdisjoint(participants.all_text_contents())
+    detail.locator("label", has_text="Media").click()
+    media = detail.locator(".world-event-media-card")
+    expect(media).to_have_count(25)
+    with page.expect_response(lambda response: "level=EVENT&" in response.url and "collection=MEDIA&" in response.url) as next_media:
+        detail.get_by_role("button", name="Next", exact=True).press("Enter")
+    expect(media).to_have_count(1)
+    assert [item["media_id"] for item in next_media.value.json()["media"]] == ["world-paged-media-25"]
+    detail.get_by_role("button", name="Previous", exact=True).press("Enter")
+    expect(media).to_have_count(25)
+    detail.locator("label", has_text="Participants").click()
+    expect(participants).to_have_count(2)
+    page.get_by_role("region", name="World supporting proof").get_by_role("button", name="Back to Person", exact=True).click()
+    expect(person.locator(".world-person-event-row", has_text="World page group")).to_be_visible()
