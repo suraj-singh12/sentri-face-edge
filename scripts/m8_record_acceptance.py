@@ -941,6 +941,73 @@ def admission_edges(capture, reference, app, root, prototype, server):
     capture.record("Expired session shows the admission gate and the library refuses access")
 
 
+def check_edges(capture, reference, app, root, prototype, server):
+    nav(reference, app, "Check a photo")
+    app.keyboard.press("Control+Space")
+    palette = app.get_by_role("dialog", name="Find")
+    event = read_frozen_data(prototype)["events"][0]["title"]
+    palette.get_by_role("combobox").fill(event)
+    palette.get_by_role("option", name=text(event)).press("Enter")
+    expect(app.get_by_role("heading", name=event, exact=True)).to_be_visible()
+    capture.record("Find opens a specific saved Event directly")
+    button(app, "Back").click()
+    expect(app.get_by_role("main", name="Check a photo")).to_be_visible()
+    button(app, "Forward").click()
+    expect(app.get_by_role("heading", name=event, exact=True)).to_be_visible()
+    capture.record("Find destination is retained through Back and Forward")
+    button(app, "Back").click()
+
+    attachment = app.locator("input[type=file]").first
+    invalid = root / "invalid-image.jpg"
+    invalid.write_text("Synthetic malformed image", encoding="utf-8")
+    with app.expect_response("**/api/recognize") as reply:
+        attachment.set_input_files(invalid)
+    assert not reply.value.ok
+    capture.record("Check a photo refuses malformed image contents")
+
+    detector = server.engine.detector
+    previous_detect = detector.detect
+    detector.detect = lambda *_: []
+    attachment.set_input_files(prototype / "assets/img/e19.jpg")
+    expect(app.get_by_text("No faces were detected", exact=True)).to_be_visible()
+    capture.record("No-face result offers a useful retry without opening an Event")
+    button(app, "Clear").click()
+    detector.detect = previous_detect
+
+    dim_photo = root / "pass1-dim.png"
+    assert cv2.imwrite(str(dim_photo), np.full((240, 240, 3), 10, dtype=np.uint8))
+    _check_photo(app, dim_photo, "Low-light fixture")
+    button(app, "Create new person").click()
+    quality = app.get_by_role("dialog", name="Use this low-quality face?")
+    expect(quality).to_be_visible()
+    capture.record("Low-quality admission distinguishes proof from recognition eligibility")
+    button(quality, "Keep as proof only").click()
+    _field(app, "Rank").fill("Inspector")
+    _field(app, "Name").fill("Synthetic proof subject")
+    _field(app, "Country").fill("India")
+    app.get_by_role("option", name="India", exact=True).click()
+    _field(app, "Tag").click()
+    app.get_by_role("option").first.click()
+    button(app, "Confirm").click()
+    button(app, "Review decisions").click()
+    button(app, "Complete Review").click()
+    expect(app.get_by_role("heading", name="Review finished and saved")).to_be_visible()
+    capture.record("Proof-only decision finalizes with the recorded source photo")
+
+
+def model_gate(capture, reference, app, root, prototype, server):
+    reference.evaluate("SF.setGate('models')")
+    app.get_by_role("textbox", name="Account name").fill("smoke-owner")
+    app.get_by_role("textbox", name="Password", exact=True).fill(PASSWORD)
+    app.get_by_role("textbox", name="Confirm password", exact=True).fill(PASSWORD)
+    button(app, "Create account").click()
+    expect(app.get_by_role("heading", name="Set up face recognition")).to_be_visible()
+    assert not server.model_ready
+    expect(app.get_by_role("navigation", name="Main navigation")).to_have_count(0)
+    capture.record("Missing ONNX files reach the real model setup gate", screenshot="paired-missing-model")
+    capture.record("Model licensing and file choice remain required before recognition")
+
+
 def seed_page_boundaries(store):
     person = store.create_person("Pagination Subject")
     for number in range(55):
@@ -957,7 +1024,7 @@ GROUPS = {
     "system-settings": system_settings, "first-run-drive": first_run_drive, "collection-pages": collection_pages,
     "collection-audit": collection_audit, "settings-roles": settings_roles, "management": management,
     "account-settings": account_settings, "review-edges": review_edges,
-    "admission-edges": admission_edges,
+    "admission-edges": admission_edges, "check-edges": check_edges, "model-gate": model_gate,
 }
 
 
@@ -981,7 +1048,7 @@ def main():
     args.output.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(prefix="sentriface-m8-record-") as temporary:
         root = Path(temporary)
-        server = create_server(port=0, data_dir=root / "data", runtime="dev")
+        server = create_server(port=0, data_dir=root / "data", runtime="onnx" if args.group == "model-gate" else "dev")
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
@@ -1023,11 +1090,11 @@ def main():
                         capture.record("First-run skip requires visible acknowledgment", screenshot="paired-safety-copy-skip")
                         for page in (reference, app):
                             button(page, "Skip for now").click()
-                    elif args.group != "first-run-drive":
+                    elif args.group not in {"first-run-drive", "model-gate"}:
                         _sign_up(app)
                     _clear_toasts(app)
                     flow = GROUPS[args.group]
-                    if args.group in {"error-recovery", "first-run-drive", "collection-pages", "collection-audit", "review-edges", "admission-edges"}:
+                    if args.group in {"error-recovery", "first-run-drive", "collection-pages", "collection-audit", "review-edges", "admission-edges", "check-edges", "model-gate"}:
                         flow(capture, reference, app, root, args.prototype, server)
                     else:
                         flow(capture, reference, app, root, args.prototype)

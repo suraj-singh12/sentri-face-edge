@@ -91,6 +91,12 @@ COVERAGE = {
     "admission-edges": (
         ("Change password", "SH04 GA06"), ("Password change", "GA06"), ("Expired session", "GA05 GA07"),
     ),
+    "check-edges": (
+        ("Find opens", "FI03"), ("Find destination", "FI05"),
+        ("Check a photo refuses", "CH08"), ("No-face", "CH08"),
+        ("Low-quality admission", "CH07"), ("Proof-only decision", "CH07"),
+    ),
+    "model-gate": (("Missing ONNX", "GA08"), ("Model licensing", "SE14")),
     "management": (
         ("Add Person", "PE04"), ("New Person", "PE04"),
         ("Merge preview", "PP12"), ("Merge commits", "PP12"),
