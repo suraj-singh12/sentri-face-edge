@@ -109,7 +109,7 @@ Known limitation (not changed): r4 shows each person’s sighting note under Rec
 
 ## Master comparison recording
 
-- Recorded production source `8af969a` (tree `2d7efc598634f1bda3bdab7548182bd24cca6809`); later commits change only recording tools and evidence records.
+- Recorded production source `8af969a` (tree `2d7efc598634f1bda3bdab7548182bd24cca6809`) for 19 groups. The `management` group (Add Person, merge, Event corrections, backup deletion) was re-recorded at `175446e` after the merge-dialog fix below; `175446e` differs from `8af969a` only in `frontend/src/views/PeopleView.jsx`, `frontend/src/people.css` and the regenerated `ui_static`.
 - 20 paired groups recorded in Chromium at 1440×900 (dwell 1.2) with `scripts/m8_record_acceptance.py`, frozen r4 left and the running application right, then joined losslessly by `scripts/m8_finishing_master.py` into `SentriFace-Edge-Finishing-Master.mp4`: 18:07, 179 chapters, H.264 2896×956 at 12 fps.
 - Indexes: `MASTER-CHAPTERS.md` (every chapter with its master timestamp), `SS-DISPOSITIONS.md` (SS01–SS35 with timestamps and a paired PNG per finding taken from the master), `OPERATION-COVERAGE.md` (87 of the 92 reconstructed operation groups mapped; the five unmapped are native Ctrl+Space, Event deletion, installer/tray, screen-reader audio and the deferred Encounter split/merge).
 - Reference-side limits: the prototype cannot reach a few states (for example its Event step refuses to continue without typed details), so those chapters show the product state beside the nearest r4 state. The development detector produces synthetic face boxes.
@@ -120,10 +120,12 @@ Known limitation (not changed): r4 shows each person’s sighting note under Rec
 - Python `pytest -q` 1338 passed, 179 skipped.
 - Chromium browser suites 117/117 (941 s).
 
-## Publication
+## Hosted CI finding and fix
 
-- Review ZIP committed at `5445d86c81d6b749243602fe48ac382bb8cab5a9` (`qa-evidence/finishing-bundles/SentriFace-Edge-Finishing-Review.zip`) and removed from the tree in the following commit; index in `qa-evidence/FINISHING-REVIEW.md`. SHA-256 `7858c0c0342cc411e40c65b89bb51e956710d2f39a4a52a496ee63d0f7850a91`, 79,967,694 bytes, 154 checksummed files.
+- First push `ac2ef8c` (PR #120 run 48210436470): every job passed except `lint-and-browser-smoke`, where `test_newly_merged_card_opens_the_survivor_and_explains_the_alias[light|dark]` failed at 900×700. The Merge with another person actions sat inside the scrolling content, which was 12 px taller than the dialog, so the hosted runner's fonts left the button centres clipped. Locally the centres were still visible, which is why the local 117/117 run passed.
+- Fix `175446e`: the actions sit below the scrolling area and the consequences note scrolls into view after Review merge. Local merge tests 2/2; frontend 236/236.
+- The superseded first review ZIP at `5445d86` (SHA-256 `7858c0c0…0a91`) predates this fix and is replaced by the archive below.
 
 ## Next action
 
-Push once, verify the raw download and its hash, monitor PR #120 CI (required checks and both unsigned Windows engineering variants), then update PR #120 and issue #6 and give the final report.
+Rebuild the master and review ZIP, publish it at an immutable commit, push once, verify the download, monitor PR #120 CI, update PR #120 and issue #6, final report.
