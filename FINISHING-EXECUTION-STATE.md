@@ -120,6 +120,10 @@ Known limitation (not changed): r4 shows each person’s sighting note under Rec
 - Python `pytest -q` 1338 passed, 179 skipped.
 - Chromium browser suites 117/117 (941 s).
 
+## Publication
+
+- Review ZIP committed at `5445d86c81d6b749243602fe48ac382bb8cab5a9` (`qa-evidence/finishing-bundles/SentriFace-Edge-Finishing-Review.zip`) and removed from the tree in the following commit; index in `qa-evidence/FINISHING-REVIEW.md`. SHA-256 `7858c0c0342cc411e40c65b89bb51e956710d2f39a4a52a496ee63d0f7850a91`, 79,967,694 bytes, 154 checksummed files.
+
 ## Next action
 
-Package the review ZIP, publish it at an immutable commit, push once, monitor PR #120 CI (required checks and both unsigned Windows engineering variants), update PR #120 and issue #6, final report.
+Push once, verify the raw download and its hash, monitor PR #120 CI (required checks and both unsigned Windows engineering variants), then update PR #120 and issue #6 and give the final report.
