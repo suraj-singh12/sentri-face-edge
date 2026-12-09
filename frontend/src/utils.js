@@ -24,27 +24,40 @@ export function currentDateTimeParts() {
 
 export function recognitionText(match) {
   if (!match || !match.is_known) return "New Person";
-  if (["strong", "duplicate"].includes(match.classification)) return `${match.name} - Strong Match`;
-  if (match.classification === "likely") return `${match.name} - Likely Match`;
-  if (match.classification === "possible") return `${match.name} - Maybe Match`;
-  return `${match.name} - No Match`;
+  return `${match.name} · ${matchDisplay(match).badge}`;
 }
 
 export function isNewPersonSuggestion(match) {
   return !match || !match.is_known;
 }
 
-export function matchDisplay(match) {
+// Issue #122 A7: r4 similarity bands (identify.js BAND). The calibrated tiers map onto r4's four
+// bands: strong 4, likely 3, possible 2, anything below the suggestion threshold 1. The words
+// describe likeness only, never confidence or probability.
+export const SIMILARITY_BANDS = { 4: "Strong similarity", 3: "Moderate similarity", 2: "Weak similarity", 1: "Very weak similarity" };
+const SIMILARITY_GUIDANCE = {
+  4: "The faces are very alike. Compare them yourself before confirming",
+  3: "The faces are fairly alike. Check carefully — this is often a different person",
+  2: "Only a slight likeness. Probably someone else",
+  1: "Only a slight likeness. Probably someone else",
+};
+const SIMILARITY_COLORS = { 4: "green", 3: "green", 2: "yellow", 1: "gray" };
+
+export function similarityBand(match) {
   switch (match?.classification) {
-    case "draft": return { badge: "Event draft", color: "teal", guidance: "Proposed from a resolved face in this Event" };
-    case "manual": return { badge: "Selected", color: "teal", guidance: "Chosen manually" };
     case "duplicate":
-    case "strong": return { badge: "Strong Match", color: "green", guidance: "Strong match based on the calibrated model setting" };
-    case "likely": return { badge: "Likely Match", color: "blue", guidance: "Review recommended" };
-    case "possible": return { badge: "Maybe Match", color: "yellow", guidance: "Manual review required" };
-    case "weak": return { badge: "No Match", color: "orange", guidance: "Treat as a new or unknown person" };
-    default: return { badge: "No Match", color: "red", guidance: "Treat as a new or unknown person" };
+    case "strong": return 4;
+    case "likely": return 3;
+    case "possible": return 2;
+    default: return 1;
   }
+}
+
+export function matchDisplay(match) {
+  if (match?.classification === "draft") return { band: null, badge: "Event draft", color: "teal", guidance: "Proposed from a resolved face in this Event" };
+  if (match?.classification === "manual") return { band: null, badge: "Chosen by hand", color: "teal", guidance: "No similarity is shown for a person you chose yourself" };
+  const band = similarityBand(match);
+  return { band, badge: SIMILARITY_BANDS[band], color: SIMILARITY_COLORS[band], guidance: SIMILARITY_GUIDANCE[band] };
 }
 export function qualityColor(status) {
   return { good: "green", ambiguous: "yellow", unknown: "gray", bad: "red", warn: "yellow" }[status] || "gray";

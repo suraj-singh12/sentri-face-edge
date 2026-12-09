@@ -98,8 +98,9 @@ test('accepted recognition identity comes from operator resolution, never an unr
       assert.match(html,new RegExp(`aria-label="Face 1 · ${name} · Accepted"`));
       assert.match(html,/aria-label="Face 2 · Skipped"/);
       if (name !== 'Proposal A') assert.doesNotMatch(html,/>Proposal A</);
-      if (new_person_name) assert.match(html,/New Person · pending completion/);
-      else { assert.match(html,/Existing person/); assert.doesNotMatch(html,new RegExp(`ID ${person_id}`)); }
+      // Issue #122 A7: r4 decided view names the operator's resolution, never the proposal.
+      if (new_person_name) assert.match(html,new RegExp(`You chose: new person, ${name}`));
+      else { assert.match(html,new RegExp(`You chose: ${name}<`)); assert.doesNotMatch(html,new RegExp(`ID ${person_id}`)); }
     }
   }
 });

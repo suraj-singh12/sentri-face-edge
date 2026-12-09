@@ -47,8 +47,10 @@ export function RecognitionFollowupForm({ values, people = [], confirmed, onChan
         <div className={face ? "review-person-fields" : ""}>
           {face && <figure>{face}<figcaption>This face</figcaption></figure>}
           {isNew ? <Stack gap="xs">
-            <TextInput autoFocus required label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)} />
-            <TextInput required label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} />
+            <TextInput autoFocus required label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)}
+              placeholder="Full name, or a description if unknown" inputWrapperOrder={["label", "input", "description", "error"]}
+              description="If you don’t know the name, describe them: “Man in grey hood, Car Park East”." />
+            <TextInput required label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} placeholder="For example: Courier" />
           </Stack> : <Text fw={650}>{values.name}</Text>}
         </div>
         {isNew && <SimpleGrid cols={2} spacing="sm">

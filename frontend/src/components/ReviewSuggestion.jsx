@@ -1,32 +1,50 @@
 import { useState } from "react";
-import { Badge, Button, Group, Modal, Text } from "@mantine/core";
+import { Button, Group, Modal, Text } from "@mantine/core";
 import { IconPhoto, IconUser } from "@tabler/icons-react";
-import { matchDisplay, mediaUrl, plural } from "../utils.js";
+import { formatSystemDate, matchDisplay, mediaUrl, plural } from "../utils.js";
+
+/** r4 `band()`: four bars and the similarity words. People chosen by hand show no bars. */
+export function SimilarityBand({ match }) {
+  const display = matchDisplay(match);
+  if (!display.band) return <span className="sf-band">{display.badge}</span>;
+  return <span className="sf-band" data-band={display.band}>
+    <span className="sf-band-bars" aria-hidden="true"><i /><i /><i /><i /></span>{display.badge}
+  </span>;
+}
 
 /** Inspecting a candidate changes only the comparison. Acceptance stays with the face workspace. */
-export function ReviewSuggestion({ match, candidates = [], people, face, onSelect, onOpenProfile, onGallery }) {
+// Issue #122 A7: r4 `.suggest` card: band and Suggestion tag, band-specific guidance, the
+// person's tag, last sighting and count, then Open profile and Compare photos, and "Other
+// possibilities" as portrait rows with their own band.
+export function ReviewSuggestion({ match, candidates = [], people, face, onSelect, onOpenProfile, onGallery, onReject }) {
   const [zoom, setZoom] = useState(null);
   const person = people.find(item => item.person_id === match.person_id);
   const image = match.representative_image || person?.representative_image;
   const display = matchDisplay(match);
   const savedProfile = person && !match.draft && !match.draft_created;
-  const facts = [person?.metadata?.importance, person?.last_seen_at && `Last seen ${person.last_seen_at.slice(0, 10)}`,
+  const importance = person?.metadata?.importance;
+  const facts = [person?.last_seen_at && `Last seen ${formatSystemDate(person.last_seen_at)}`,
     person?.sighting_count != null && plural(person.sighting_count, "sighting")].filter(Boolean);
   return <section className="review-suggestion" aria-label="Identity suggestion">
-    <Group justify="space-between"><Badge color={display.color} variant="light">{display.badge}</Badge><small>{match.manual_selection ? "Your selection" : "Suggestion"}</small></Group>
-    <p>{display.guidance}. Compare the faces to check the suggestion.</p>
-    {facts.length > 0 && <p>{facts.join(" · ")}</p>}
+    <div className="review-suggestion-head"><SimilarityBand match={match} /><span className="sf-tag">{match.manual_selection ? "Your selection" : "Suggestion"}</span></div>
+    <p>{display.guidance}.{display.band ? " Similarity is a measure of likeness, not a probability." : ""}</p>
+    {(importance || facts.length > 0) && <p className="review-suggestion-facts">{importance && <b>{importance}</b>}{importance && facts.length ? " · " : ""}{facts.join(" · ")}</p>}
     <Group gap="xs">
       {savedProfile && <Button size="compact-sm" variant="default" leftSection={<IconUser size={14} />} onClick={() => onOpenProfile(match.person_id)}>Open profile</Button>}
       {image && <Button size="compact-sm" variant="default" leftSection={<IconPhoto size={14} />} onClick={() => setZoom(1)}>Compare photos</Button>}
       {onGallery && savedProfile && <Button size="compact-sm" variant="subtle" onClick={onGallery}>Reference gallery</Button>}
+      {onReject && <Button size="compact-sm" variant="subtle" color="gray" onClick={onReject} title="Stops suggesting this person for these faces. No faces or people are deleted.">Not this person</Button>}
     </Group>
     {candidates.length > 1 && <div className="review-alternatives"><h3>Other possibilities</h3>
-      {candidates.map(item => <button type="button" key={item.draft_person_key || item.person_id} className="review-candidate"
-        aria-pressed={item.person_id === match.person_id} onClick={() => onSelect(item)}>
-        {item.representative_image && <img src={mediaUrl(item.representative_image)} alt="" />}
-        <strong>{item.name}</strong><span>{matchDisplay(item).badge}</span>
-      </button>)}
+      {candidates.map(item => {
+        const rank = people.find(candidate => candidate.person_id === item.person_id)?.metadata?.rank;
+        return <button type="button" key={item.draft_person_key || item.person_id} className="review-candidate"
+          aria-pressed={item.person_id === match.person_id} onClick={() => onSelect(item)}>
+          {item.representative_image ? <img src={mediaUrl(item.representative_image)} alt="" /> : <span className="review-candidate-blank" aria-hidden="true" />}
+          <span className="review-candidate-name"><strong>{item.name}</strong>{rank && <small>{rank}</small>}</span>
+          <SimilarityBand match={item} />
+        </button>;
+      })}
     </div>}
     <Modal opened={zoom !== null} centered title="Compare photos" size={820} onClose={() => setZoom(null)}
       classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }}>

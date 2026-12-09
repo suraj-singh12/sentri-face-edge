@@ -6,6 +6,8 @@ import { ReviewPeoplePicker } from "../components/ReviewPeoplePicker.jsx";
 import { ReviewPhoto, facesInPhoto } from "../components/ReviewPhoto.jsx";
 import { ReviewSteps } from "../components/ReviewSteps.jsx";
 import { SfNote } from "../components/R4Layout.jsx";
+import { Kbd } from "../components/Kbd.jsx";
+import { FaceDecisionSummary } from "../components/FaceDecisionSummary.jsx";
 import { ReviewFinish } from "../components/ReviewFinish.jsx";
 import { ReviewFaces, faceLabel, Portrait } from "../components/ReviewFaces.jsx";
 import { fileDateHint } from "../fileDates.js";
@@ -40,8 +42,10 @@ import {
 import {
   IconAlertTriangle,
   IconArrowLeft,
+  IconArrowRight,
   IconArrowsHorizontal,
   IconCheck,
+  IconClock,
   IconChevronLeft,
   IconChevronRight,
   IconCopy,
@@ -221,26 +225,45 @@ export function QueueView({
     && (Boolean(queueSelectedGroup) || eventDraft?.reviewId === activeEncounter.review_id);
   const faceReview = activeEncounter?.phase === "IDENTITIES" && !revisiting && !viewingGrouping;
   const Stage = faceReview ? ReviewShortcutScope : "div";
-  const focusedFace = activeEncounter?.faces.find(face => face.face_id === focusedFaceId);
   const groupFaces = queueSelectedGroup?.faces || [];
   const selectedId = groupFaces.some(face => face.init_face_id === focusedFaceId)
     ? focusedFaceId : groupFaces.find(face => queueSelectedFaces.includes(face.init_face_id))?.init_face_id || groupFaces[0]?.init_face_id || focusedFaceId;
   const openSession = async id => { await onSelectSession(id); setLibrarySession(null); };
   // SS11 / r4 stFaces: the Faces step opens on the next face that needs a decision,
   // beside its photograph, instead of a separate queue of group cards.
-  const nextPendingGroup = faceReview && !queueSelectedGroup && !queueFollowup
-    ? visibleQueueGroups.find(group => group.status === "pending" && group.faces.length) : null;
+  // Issue #122 A7: "next" follows r4 nextFace(), the first undecided face in photo and face order,
+  // not the server's group order. A face the operator has just reopened is preferred.
+  const pendingGroups = visibleQueueGroups.filter(group => group.status === "pending" && group.faces.length);
+  const faceOrder = useMemo(() => {
+    if (!activeEncounter) return new Map();
+    const paths = [...new Set([...(activeEncounter.media || []).map(item => item.media_path), ...activeEncounter.faces.map(face => face.source_image)])];
+    return new Map(paths.flatMap(path => facesInPhoto(activeEncounter, path)).map((face, index) => [face.face_id, index]));
+  }, [activeEncounter]);
+  const groupRank = group => Math.min(...group.faces.map(face => faceOrder.get(face.init_face_id) ?? Number.MAX_SAFE_INTEGER));
+  const pendingFaceIds = new Set(pendingGroups.flatMap(group => group.faces.map(face => face.init_face_id)));
+  // r4: selecting a decided or skipped face shows that decision; Next face continues.
+  const [viewingFaceId, setViewingFaceId] = useState(null);
+  useEffect(() => { setViewingFaceId(null); }, [activeEncounter?.review_id, activeEncounter?.phase]);
+  const viewingFace = faceReview && viewingFaceId && !pendingFaceIds.has(viewingFaceId)
+    ? activeEncounter.faces.find(face => face.face_id === viewingFaceId) || null : null;
+  const nextPendingGroup = faceReview && !queueSelectedGroup && !queueFollowup && !viewingFace
+    ? pendingGroups.find(group => focusedFaceId && group.faces.some(face => face.init_face_id === focusedFaceId))
+      || [...pendingGroups].sort((left, right) => groupRank(left) - groupRank(right))[0] || null
+    : null;
   useEffect(() => {
-    if (active && nextPendingGroup) onOpenGroup(nextPendingGroup);
+    if (active && nextPendingGroup) onOpenGroup(nextPendingGroup, focusedFaceId && nextPendingGroup.faces.some(face => face.init_face_id === focusedFaceId) ? focusedFaceId : undefined);
   }, [active, nextPendingGroup?.group_id, nextPendingGroup?.session_id]);
   const reopen = async faceId => { await onReopenIdentities(); setFocusedFaceId(faceId || null); };
   const inspect = face => {
     if (queueFollowup) return;
     setFocusedFaceId(face.face_id);
-    const group = visibleQueueGroups.find(g => g.status === "pending" && g.faces.some(f => f.init_face_id === face.face_id));
-    if (group) onOpenGroup(group, face.face_id);
-    else if (!group && queueSelectedGroup) onBack();
+    const group = pendingGroups.find(g => g.faces.some(f => f.init_face_id === face.face_id));
+    if (group) { setViewingFaceId(null); onOpenGroup(group, face.face_id); return; }
+    setViewingFaceId(face.face_id);
+    if (queueSelectedGroup) onBack();
   };
+  const pendingFaceCount = pendingGroups.reduce((total, group) => total + group.faces.length, 0);
+  const skippedFaceCount = visibleQueueGroups.filter(group => group.status === "skipped" && group.faces.length).reduce((total, group) => total + group.faces.length, 0);
   const recoveryPanel = recovering && (
             <div className="attach-recovery" role="status">
               <Title order={3} size="h4">Attach Media draft</Title>
@@ -386,11 +409,14 @@ export function QueueView({
             </QueueState>
           ) : activeEncounter?.phase === "EVENT" ? (
             <QueueState loading title="Opening Event details…" />
+          ) : viewingFace ? (
+            <DecidedFace review={activeEncounter} face={viewingFace} people={people} pendingCount={pendingFaceCount}
+              onEditFace={onEditFace} onNext={() => setViewingFaceId(null)} onAll={() => { setViewingFaceId(null); setFocusedFaceId(null); }}
+              onDecideNow={async () => { await onResumeSkipped(); setViewingFaceId(null); }} />
           ) : activeEncounter ? (
             <ReviewDecisions review={activeEncounter} people={people} attaching={attaching}
-              pendingCount={visibleQueueGroups.filter(group => group.status === "pending" && group.faces.length).reduce((total, group) => total + group.faces.length, 0)}
-              skippedCount={visibleQueueGroups.filter(group => group.status === "skipped" && group.faces.length).reduce((total, group) => total + group.faces.length, 0)}
-              focusedFace={faceReview && focusedFace?.decision && focusedFace.decision !== "SKIP" ? focusedFace : null}
+              pendingCount={pendingFaceCount}
+              skippedCount={skippedFaceCount}
               onEditFace={onEditFace} onResumeSkipped={onResumeSkipped} onComplete={onCompleteIdentities}
               onDiscard={() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true)} />
           ) : (
@@ -736,9 +762,53 @@ function QueueState({ loading = false, tone, title, children, action }) {
   );
 }
 
+// Issue #122 A7: r4 stFaces for a face that already has a decision (or was left for later):
+// the face beside the chosen person, "You chose: …" with Change (the existing face editor),
+// the saved Sighting Note, and Next face. A skipped face can be decided now.
+function DecidedFace({ review, face, people, pendingCount, onEditFace, onNext, onAll, onDecideNow }) {
+  const [busy, setBusy] = useState(false);
+  const photoIndex = review.media.findIndex(item => item.media_path === face.source_image);
+  const photoFaces = facesInPhoto(review, face.source_image);
+  const number = photoFaces.findIndex(item => item.face_id === face.face_id) + 1;
+  const skipped = Boolean(face.skipped || face.decision === "SKIP");
+  const kind = skipped ? "skip" : face.decision === "EXCLUDE" ? "exclude" : face.decision === "ACCEPT_NEW_PERSON" ? "new" : "existing";
+  const person = kind === "existing" ? people.find(item => item.person_id === face.person_id) : null;
+  const name = faceLabel(face, people);
+  const detail = kind === "new" ? ["New person", face.new_person_metadata?.rank].filter(Boolean).join(" · ")
+    : [person?.metadata?.rank, person?.metadata?.country].filter(Boolean).join(" · ");
+  const Mark = kind === "exclude" ? IconX : kind === "skip" ? IconClock : IconCheck;
+  return (
+    <Stack className="queue-group-review-v2"><div className="batch-face-body review-decided-face">
+      <div className="batch-face-heading">
+        <h2>Face {number} of {photoFaces.length}</h2>
+        <span>{photoIndex >= 0 && `Photo ${photoIndex + 1} of ${review.media.length} · `}{review.event_details?.event_occasion}</span>
+      </div>
+      <div className="review-compare batch-face-compare">
+        <figure><Portrait path={face.crop_path} label="Selected face" /><figcaption>This face</figcaption></figure>
+        <Mark aria-hidden="true" size={16} />
+        <figure>{kind === "exclude" ? <div className="review-no-portrait">Not used</div>
+          : kind === "skip" ? <div className="review-no-portrait">Not decided yet</div>
+            : <Portrait path={(kind === "existing" && person?.representative_image) || face.crop_path} label={name} />}
+          <figcaption>{kind === "exclude" ? "Left out of this Event" : kind === "skip" ? "Left for later" : <><b>{name}</b>{detail && <small>{detail}</small>}</>}</figcaption></figure>
+      </div>
+      <FaceDecisionSummary kind={kind} name={name} firstPhoto={Boolean(person && !person.representative_image)}
+        action={!skipped && <ReviewFaces review={review} people={people} selectedId={face.face_id} onSave={onEditFace} editLabel="Change" />} />
+      {!skipped && kind !== "exclude" && face.notes && <dl className="review-decided-note"><dt>Sighting note</dt><dd>“{face.notes}”</dd></dl>}
+      <Group gap="xs" className="review-decided-next">
+        {skipped && <Button loading={busy} onClick={async () => { setBusy(true); try { await onDecideNow(); } finally { setBusy(false); } }}>Decide now</Button>}
+        {pendingCount > 0
+          ? <Button variant={skipped ? "default" : "filled"} rightSection={<IconArrowRight size={14} />} onClick={onNext}>Next face</Button>
+          : <Button variant="default" onClick={onAll}>All faces</Button>}
+      </Group>
+    </div>
+    <footer className="batch-face-footer"><span>{pendingCount ? `${pendingCount} ${pendingCount === 1 ? "face still needs" : "faces still need"} a decision` : review.identity_total - review.identity_resolved === 0 ? "Every face has a decision" : "Only faces left for later remain"}</span></footer>
+    </Stack>
+  );
+}
+
 // r4 stFaces when no face is open: the decided faces stay reviewable and the footer action
 // continues once every face has a decision. Skipped faces are offered again here.
-function ReviewDecisions({ review, people, attaching, pendingCount, skippedCount, focusedFace, onEditFace, onResumeSkipped, onComplete, onDiscard }) {
+function ReviewDecisions({ review, people, attaching, pendingCount, skippedCount, onEditFace, onResumeSkipped, onComplete, onDiscard }) {
   const ready = review.event_details_complete && review.identity_resolved === review.identity_total;
   const target = review.target_observation_id ? review.event_details : null;
   const title = ready ? "Every face has a decision"
@@ -753,8 +823,6 @@ function ReviewDecisions({ review, people, attaching, pendingCount, skippedCount
         Faces left for later come back when the others are decided. This Event cannot be saved until every face has a decision.
         <div><Button size="xs" variant="default" mt={8} leftSection={<IconRefresh size={14} />} onClick={onResumeSkipped}>Review skipped now ({skippedCount})</Button></div>
       </SfNote>}
-      {focusedFace && <div className="review-person-row"><Portrait path={focusedFace.crop_path} /><span>{faceLabel(focusedFace, people)}</span>
-        <ReviewFaces review={review} people={people} selectedId={focusedFace.face_id} onSave={onEditFace} /></div>}
       <ReviewFaces key={review.review_id} review={review} people={people} onSave={onEditFace} />
       <Group justify="space-between" className="review-decisions-actions">
         <Button variant="subtle" color="red" onClick={onDiscard}>{attaching ? "Cancel attachment" : "Discard Event"}</Button>
@@ -1041,6 +1109,9 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
   const photoFaces = review ? facesInPhoto(review, face?.source_image) : [];
   const faceNumber = photoFaces.findIndex(item => item.face_id === face?.init_face_id) + 1;
   const matchPicture = best?.representative_image || best?.image_path;
+  const bestPerson = best && people.find(item => item.person_id === best.person_id);
+  const bestFacts = [bestPerson?.metadata?.rank, bestPerson?.metadata?.country].filter(Boolean).join(" · ");
+  const lowQuality = face?.quality?.status === "bad";
   const compareAvailable = best && !best.draft && !isNewPersonSuggestion(best);
 
   return (
@@ -1080,15 +1151,17 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
       {mode === "summary" && review ? <>
         {!followup && <><div className="review-compare batch-face-compare">
           <figure><Portrait path={face?.crop_path} label="Selected face"/><figcaption>This face</figcaption></figure>
-          <IconArrowsHorizontal aria-hidden="true" size={18} />
+          <IconArrowRight aria-hidden="true" size={16} />
           <figure>{matchPicture ? <Portrait path={matchPicture} label={best.name} /> :
-            <div className="review-no-portrait">{best ? "Photograph unavailable" : "No suggested identity"}</div>}
-            <figcaption>{best?.name || "No suggestion"}</figcaption></figure>
+            <div className="review-no-portrait">{best ? "Photograph unavailable" : "Nobody on file looks similar"}</div>}
+            <figcaption>{best ? <><b>{best.name}</b>{bestFacts && <small>{bestFacts}</small>}</> : "No suggestion"}</figcaption></figure>
         </div>
         {best ? <ReviewSuggestion match={best} people={people} candidates={group.matches.filter(item => item.is_known)}
           face={<Portrait path={face?.crop_path} label="Selected face" large />} onOpenProfile={onOpenProfile}
-          onSelect={setManualPerson} onGallery={compareAvailable ? openCompare : null} /> :
-          <div className="review-context"><IconInfoCircle size={17} aria-hidden="true" /><span>{weakMatch ? "The closest candidate is below the match threshold. Check the face before choosing a Person." : "Nobody on file looks similar. Create a Person or choose someone from People."}</span></div>}
+          onSelect={setManualPerson} onGallery={compareAvailable ? openCompare : null}
+          onReject={automaticKnown && !manualPerson && !automaticBest?.draft_created && !accepted ? onRejectSuggestedMatch : null} /> :
+          <div className="review-context"><IconInfoCircle size={17} aria-hidden="true" /><span>{weakMatch ? "The closest person on file is below the suggestion threshold. Compare the face before choosing anyone." : "Nobody on file looks similar to this face. Add them as a new person, or look through People yourself."}</span></div>}
+        {lowQuality && <SfNote tone="warn" className="review-lowq">This face is small or blurred, so suggestions are less reliable.</SfNote>}
         {group.faces.length > 1 && <details className="batch-group-selection"><summary>{selectedCount} of {group.faces.length} group faces selected</summary>
           <p>Each selected face receives this decision.</p>
           <Group gap={8}><Button size="compact-xs" variant="default" onClick={onSelectAllFaces}>Select all</Button>
@@ -1156,7 +1229,21 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
         </Card>
       )}
 
-      {(!review || !followup) && <Group grow={!review} className="queue-review-actionbar">
+      {review && !followup && <div className="review-decide" role="group" aria-label="Decide this face">
+        {best && <Button className="review-decide-primary" aria-keyshortcuts="Enter" leftSection={<IconCheck size={17} />} disabled={!selectedCount || accepted}
+          onClick={() => { scrollToFollowup(); onAcceptExisting(best); }}>
+          {selectedCount > 1 ? `Yes, these ${selectedCount} faces are ${best.name}` : `Yes, this is ${best.name}`}<Kbd>↩</Kbd>
+        </Button>}
+        <div className="review-decide-row">
+          <Button aria-keyshortcuts="N" variant={best ? "default" : "filled"} leftSection={<IconUserPlus size={16} />} onClick={() => { scrollToFollowup(); onNewPerson(); }} disabled={!selectedCount || accepted}>Create new person<Kbd>N</Kbd></Button>
+          <Button aria-keyshortcuts="B" variant="default" leftSection={<IconSearch size={15} />} onClick={openPeoplePicker} disabled={!selectedCount || accepted}>Browse People<Kbd>B</Kbd></Button>
+        </div>
+        <div className="review-decide-row" data-tone="quiet">
+          <Button aria-keyshortcuts={group.faces.length === 1 ? "S" : undefined} variant="subtle" color="gray" leftSection={<IconClock size={15} />} onClick={onSkip} disabled={accepted}>{group.faces.length > 1 ? "Skip group for now" : "Skip for now"}{group.faces.length === 1 && <Kbd>S</Kbd>}</Button>
+          <Button variant="subtle" color="gray" leftSection={<IconX size={15} />} onClick={() => setDiscardFacesOpen(true)} disabled={!selectedCount || accepted} title="Removes only the selected faces from this group. Unselected faces stay.">{selectedCount ? `Discard ${plural(selectedCount, "selected face")}` : "Discard selected faces"}</Button>
+        </div>
+      </div>}
+      {!review && <Group grow className="queue-review-actionbar">
         <Button aria-keyshortcuts={best ? "Enter" : "B"} variant={best ? "filled" : "default"} leftSection={best ? <IconCheck size={18} /> : <IconSearch size={16} />} onClick={() => {
           if (!best) {
             openPeoplePicker();

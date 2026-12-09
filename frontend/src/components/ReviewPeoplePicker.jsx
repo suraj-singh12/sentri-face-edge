@@ -4,7 +4,8 @@ import { IconSearch } from "@tabler/icons-react";
 import { PersonName } from "./Shared.jsx";
 import { Portrait } from "./ReviewFaces.jsx";
 import { browsePeopleCandidates, inspectionPeople, PROFILE_BROWSE_MODES } from "../utils/profileBrowse.js";
-import { matchDisplay, mediaUrl } from "../utils.js";
+import { formatSystemDate, mediaUrl } from "../utils.js";
+import { SimilarityBand } from "./ReviewSuggestion.jsx";
 
 export function ReviewPeoplePicker({ active = true, inspection = false, suggestions = [], face, people, allPeople, mode, onMode,
   loading, query, onQuery, onClose, onNewPerson, onSelect, loadProfile, onOpenProfile }) {
@@ -39,7 +40,7 @@ export function ReviewPeoplePicker({ active = true, inspection = false, suggesti
   const gallery = detail?.photos || [];
   return <Modal opened={active} classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }} onClose={detail ? back : close} title={detail ? detail.person.name : "Browse People"} size={860} centered>
     {detail ? <>
-      <Text size="sm" c="dimmed" mb="md">Compare the face with this profile.</Text>
+      <Text size="sm" c="dimmed" mb="md">Look at this person’s photos before you decide. Nothing is chosen yet.</Text>
       <div className="review-profile-inspect">
         <figure>{face}<figcaption>This face</figcaption></figure>
         <figure>{gallery.length ? <Portrait path={gallery[photo]} label={detail.person.name} large />
@@ -48,11 +49,16 @@ export function ReviewPeoplePicker({ active = true, inspection = false, suggesti
           {gallery.length > 1 && <Group gap={4} className="review-profile-strip">{gallery.map((path, i) =>
             <button key={i} type="button" aria-label={`Profile photo ${i + 1}`} aria-pressed={i === photo} onClick={() => setPhoto(i)}>
               <img src={mediaUrl(path)} alt="" /></button>)}</Group>}</figure>
-        <dl><dt>ID</dt><dd>{detail.person.person_id}</dd><dt>Rank</dt><dd>{detail.person.metadata?.rank || "Not recorded"}</dd>
-          <dt>Country</dt><dd>{detail.person.metadata?.country || "Not recorded"}</dd>
-          <dt>Last seen</dt><dd>{detail.person.last_seen_at?.slice(0, 10) || "No sightings yet"}</dd>
-          {detail.person.sighting_count != null && <><dt>Sightings</dt><dd>{detail.person.sighting_count}</dd></>}
-        </dl>
+        <div className="review-profile-facts">
+          <div className="review-profile-tags">{detail.person.metadata?.importance && <span className="sf-tag">{detail.person.metadata.importance}</span>}
+            <span className="sf-tag">{detail.person.representative_image ? "Biometric available" : "No biometric"}</span></div>
+          <dl><dt>ID</dt><dd>{detail.person.person_id}</dd><dt>Rank</dt><dd>{detail.person.metadata?.rank || "Not recorded"}</dd>
+            <dt>Country</dt><dd>{detail.person.metadata?.country || "Not recorded"}</dd>
+            {detail.person.sighting_count != null && <><dt>Sightings</dt><dd>{detail.person.sighting_count}</dd></>}
+            <dt>Last seen</dt><dd>{detail.person.last_seen_at ? formatSystemDate(detail.person.last_seen_at) : "No sightings yet"}</dd>
+            <dt>Similarity</dt><dd>{detail.person.match ? <SimilarityBand match={detail.person.match} /> : detail.person.representative_image ? "Not suggested for this face" : "None — chosen by hand, no score"}</dd>
+          </dl>
+        </div>
       </div>
       <Group justify="space-between" mt="md"><Button variant="default" onClick={back}>Back to People</Button>
         {onOpenProfile && <Button variant="default" onClick={() => onOpenProfile(detail.person.person_id)}>Open full profile</Button>}
@@ -65,9 +71,9 @@ export function ReviewPeoplePicker({ active = true, inspection = false, suggesti
       <SegmentedControl aria-label="Profile type" value={mode} onChange={onMode} data={PROFILE_BROWSE_MODES} />
       <div className="review-browse-list" aria-busy={loading}>
         {matches.map(person => <div key={person.person_id} className="review-browse-row"><Portrait path={person.representative_image} />
-          <div className="review-browse-name"><PersonName name={person.name} fw={650} size="sm" /><small>{[person.person_id, person.metadata?.rank, person.metadata?.country].filter(Boolean).join(" · ")}</small></div>
-          <small>{person.match ? (person.match.classification === "unknown" ? "Weak match" : matchDisplay(person.match).badge)
-            : mode === "no_face" ? "No score" : "Not suggested"}</small>
+          <div className="review-browse-name"><PersonName name={person.name} fw={650} size="sm" /><small>{[person.metadata?.rank || "Rank not recorded", person.metadata?.country || "Country not recorded"].join(" · ")}</small></div>
+          {/* A below-threshold ("unknown") candidate shows r4's lowest band, Very weak similarity. */}
+          {person.match ? <SimilarityBand match={person.match} /> : <small>{mode === "no_face" ? "No score — manual choice" : "Not suggested"}</small>}
           {!person.draft && !person.draft_created && <Button variant="default" size="compact-sm" aria-label={`Inspect ${person.name}`}
             onClick={() => inspect(person)}>{person.representative_image ? "View photos" : "View details"}</Button>}
           {!inspection && <Button size="compact-sm" aria-label={`Choose ${person.name}`} onClick={() => choice(person)}>Choose</Button>}

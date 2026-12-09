@@ -174,8 +174,9 @@ def _revisit_event(page, occasion):
 def _edit_staged_face(page, *, queue=False, new_name):
     if queue:
         page.get_by_text(re.compile("^Decided faces ")).click()
+    # Issue #122 A7: a decided face in Check a photo shows r4's "You chose" box with Change.
     edit = (page.locator(".review-person-row").filter(has_text=new_name).get_by_role("button", name="Edit face decision")
-            if queue and new_name else page.get_by_role("button", name="Edit face decision").first)
+            if queue and new_name else page.get_by_role("button", name=re.compile("^(Edit face decision|Change this face decision)$")).first)
     edit.click()
     dialog = page.get_by_role("dialog", name="Edit face decision")
     before = dialog.get_by_label("Sighting Notes").input_value()

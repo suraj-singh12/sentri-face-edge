@@ -11,6 +11,7 @@ import {
   Button,
   Card,
   Group,
+  Loader,
   Modal,
   Progress,
   Select,
@@ -22,6 +23,7 @@ import {
 import {
   IconAlertTriangle,
   IconCheck,
+  IconClock,
   IconInfoCircle,
   IconPhoto,
   IconAdjustmentsHorizontal,
@@ -30,11 +32,14 @@ import {
   IconArrowRight,
   IconCalendarEvent,
   IconUsers,
+  IconX,
 } from "@tabler/icons-react";
 
 import { fileDateHint } from "../fileDates.js";
 import { ReviewSteps } from "../components/ReviewSteps.jsx";
 import { ReviewFinish } from "../components/ReviewFinish.jsx";
+import { FaceDecisionSummary } from "../components/FaceDecisionSummary.jsx";
+import { Kbd } from "../components/Kbd.jsx";
 import { ReviewFaces } from "../components/ReviewFaces.jsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx";
 import { SfNote } from "../components/R4Layout.jsx";
@@ -384,21 +389,29 @@ export function RecognizeView({
             !recognitionFollowup && <>
               {compare}
               {selectedDecided ? <>
-                <div className="review-context"><IconCheck size={17} /><span>{decision === "EXCLUDE" ? "Discarded" : selectedMatch?.staged_new ? "New Person · pending completion" : selectedMatch ? "Existing person · accepted" : "Reloading saved decision"}</span></div>
-                <ReviewFaces review={recognition.eventReview} people={people} selectedId={`face-${selectedFace.index}`} onSave={onEditFace} />
+                {decision !== "EXCLUDE" && !selectedMatch ? <div className="review-context"><Loader size={14} /><span>Reloading saved decision</span></div> :
+                  <FaceDecisionSummary kind={decision === "EXCLUDE" ? "exclude" : selectedMatch?.staged_new ? "new" : "existing"} name={selectedMatch?.name}
+                    firstPhoto={Boolean(selectedProfile && !selectedProfile.representative_image)}
+                    action={<ReviewFaces review={recognition.eventReview} people={people} selectedId={`face-${selectedFace.index}`} onSave={onEditFace} editLabel="Change" />} />}
                 {selectedMatch?.person_id && decision !== "EXCLUDE" && <Group gap="xs">
                   <Button variant="default" onClick={() => onOpenProfile(selectedMatch.person_id)}>Open profile</Button>
                   <Button variant="subtle" onClick={() => onGallery(selectedMatch.person_id)}>Reference gallery</Button>
                 </Group>}
               </> : <>
-                {decision === "SKIP" && <div className="review-context">Skipped for now. Choose how to record this face before finishing.</div>}
-                {inspectSuggestion || <div className="review-context"><IconInfoCircle size={17} /><span>No match found. Create a new Person or choose someone from People.</span></div>}
-                {selectedIsKnown && <Button aria-keyshortcuts="Enter" onClick={() => requestFaceAction("accept", selectedFace.index)}>{selectedFace.quality?.status === "bad" ? "Accept Anyway" : "Accept"} · {selectedMatch.name}</Button>}
-                <div className="review-face-actions">
-                  <Button aria-keyshortcuts="N" title="New person (N)" variant={selectedIsKnown ? "default" : "filled"} leftSection={<IconUserPlus size={16} />} onClick={() => requestFaceAction("new", selectedFace.index)}>Create new person</Button>
-                  <Button aria-keyshortcuts="B" title="Browse People (B)" variant="default" leftSection={<IconUsers size={16} />} onClick={() => openPeoplePicker(selectedFace.index)}>Browse People</Button>
-                  <Button aria-keyshortcuts="S" title="Skip for now (S)" variant="subtle" onClick={() => onSkip(selectedFace.index)}>Skip for now<Text component="span" className="review-accessible-detail">Come back to this face later</Text></Button>
-                  <Button variant="subtle" color="gray" onClick={() => onDiscard(selectedFace.index)}>Discard Face</Button>
+                {decision === "SKIP" && <SfNote tone="warn" className="review-lowq">Left for later. This Event cannot be saved until every face has a decision.</SfNote>}
+                {inspectSuggestion || <div className="review-context"><IconInfoCircle size={17} /><span>Nobody on file looks similar to this face. Add them as a new person, or look through People yourself.</span></div>}
+                {selectedFace.quality?.status === "bad" && <SfNote tone="warn" className="review-lowq">This face is small or blurred, so suggestions are less reliable.</SfNote>}
+                {/* Issue #122 A7: r4 decision stack. A low-quality face still asks how it may be used. */}
+                <div className="review-decide" role="group" aria-label="Decide this face">
+                  {selectedIsKnown && <Button className="review-decide-primary" aria-keyshortcuts="Enter" leftSection={<IconCheck size={17} />} onClick={() => requestFaceAction("accept", selectedFace.index)}>Yes, this is {selectedMatch.name}<Kbd>↩</Kbd></Button>}
+                  <div className="review-decide-row">
+                    <Button aria-keyshortcuts="N" variant={selectedIsKnown ? "default" : "filled"} leftSection={<IconUserPlus size={16} />} onClick={() => requestFaceAction("new", selectedFace.index)}>Create new person<Kbd>N</Kbd></Button>
+                    <Button aria-keyshortcuts="B" variant="default" leftSection={<IconUsers size={16} />} onClick={() => openPeoplePicker(selectedFace.index)}>Browse People<Kbd>B</Kbd></Button>
+                  </div>
+                  <div className="review-decide-row" data-tone="quiet">
+                    <Button aria-keyshortcuts="S" variant="subtle" color="gray" leftSection={<IconClock size={15} />} onClick={() => onSkip(selectedFace.index)}>Skip for now<Text component="span" className="review-accessible-detail">Come back to this face later</Text><Kbd>S</Kbd></Button>
+                    <Button variant="subtle" color="gray" leftSection={<IconX size={15} />} onClick={() => onDiscard(selectedFace.index)}>Discard Face</Button>
+                  </div>
                 </div>
               </>}
               {qualityOptions}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alert, Button, Checkbox, Group, Modal, MultiSelect, Select, SimpleGrid, Stack, Text, Textarea, TextInput } from "@mantine/core";
-import { IconUser } from "@tabler/icons-react";
+import { IconArrowBackUp, IconUser } from "@tabler/icons-react";
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
 import { mediaUrl } from "../utils.js";
 import { CountrySelect } from "./CountrySelect.jsx";
@@ -26,14 +26,15 @@ export function Portrait({ path, label = "", large = false }) {
   </span>;
 }
 
-export function ReviewFaces({ review, people, selectedId, onSave }) {
+export function ReviewFaces({ review, people, selectedId, onSave, editLabel = "Edit face decision" }) {
   const [editing, setEditing] = useState(null);
   if (review?.phase !== "IDENTITIES") return null;
   const faces = review.faces.filter(face => finalDecision(face.decision) && (!selectedId || face.face_id === selectedId));
   if (!faces.length) return null;
   const open = face => setEditing({ face, review });
   return <>
-    {selectedId ? <Button variant="default" onClick={() => open(faces[0])}>Edit face decision</Button> :
+    {selectedId ? <Button variant="default" size={editLabel === "Change" ? "compact-sm" : undefined} leftSection={editLabel === "Change" ? <IconArrowBackUp size={14} /> : undefined}
+      aria-label={editLabel === "Change" ? "Change this face decision" : undefined} onClick={() => open(faces[0])}>{editLabel}</Button> :
       <details className="review-decided"><summary>Decided faces ({faces.length})</summary>
         {faces.map(face => <div className="review-person-row" key={face.face_id}>
           <Portrait path={face.crop_path} /><span>Face {review.faces.indexOf(face) + 1} · {faceLabel(face, people)}</span>

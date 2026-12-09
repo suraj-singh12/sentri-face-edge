@@ -23,13 +23,15 @@ test("comparison identity card and photo grid cannot collapse into each other", 
 
 test("weak queue matches use a human-controlled People picker", () => {
   assert.match(queue, /automaticBest[\s\S]*automaticKnown[\s\S]*weakMatch/);
-  assert.match(picker, /"Weak match"/);
+  // Issue #122 A7: a below-threshold candidate shows r4's lowest band rather than "Weak match".
+  assert.match(picker, /person\.match \? <SimilarityBand match=\{person\.match\} \/>/);
+  assert.match(picker, /No score — manual choice/);
   assert.match(queue, />Browse People</);
   assert.match(queue, /<ReviewPeoplePicker/);
   assert.match(picker, />New person</);
   assert.match(picker, /browsePeopleCandidates/);
   assert.match(queue, /setManualPerson\(null\);[\s\S]*onGalleryBack\(\);[\s\S]*onNewPerson\(\);/);
-  assert.match(picker, /person\.match\.classification === "unknown"/);
+  assert.match(picker, /below-threshold \("unknown"\) candidate shows r4's lowest band/);
   assert.match(picker, /Inspect \$\{person\.name\}/);
   assert.match(queue, /if \(!best\) \{\s*openPeoplePicker\(\);\s*return;\s*\}/);
   assert.match(queue, /scrollToFollowup\(\);\s*onAcceptExisting\(best\);/);

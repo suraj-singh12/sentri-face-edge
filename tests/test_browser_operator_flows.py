@@ -3266,3 +3266,58 @@ def test_world_person_event_and_media_continuations_keep_distinct_records(app):
     expect(participants).to_have_count(2)
     page.get_by_role("region", name="World supporting proof").get_by_role("button", name="Back to Person", exact=True).click()
     expect(person.locator(".world-person-event-row", has_text="World page group")).to_be_visible()
+
+
+def test_issue122_faces_step_follows_r4_states(app, multi_face, monkeypatch):
+    """Issue #122 A7: similarity bands, photo-order progression, decided and deferred faces."""
+    import math
+
+    store = app.server.engine.store
+    dim = app.server.config.embedding_dim
+    known = store.create_person("Band Subject", {"rank": "Courier", "country": "India", "importance": "Regular"})
+    store.add_embedding(known.person_id, (1.0,) + (0.0,) * (dim - 1), .9, source_image=str(_image(app.tmp / "band.png", 7)))
+
+    def vector(slot, cosine):
+        values = [0.0] * dim
+        values[0] = cosine
+        values[slot] = math.sqrt(1 - cosine * cosine)
+        return tuple(values)
+
+    # Face 1 is a strong suggestion; faces 2 and 3 have nobody similar on file.
+    vectors = [vector(dim - 1, .8), vector(dim - 2, 0.0), vector(dim - 3, 0.0)]
+    monkeypatch.setattr(app.server.engine.embedder, "encode", lambda _path, face: vectors[face.box.x // STRIP])
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(str(_wide_image(app.tmp / "bands.png", 3, 122)))
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    _event_details(page, page.get_by_role("region", name="Event details"), "Band review", "Dock 7")
+
+    suggestion = page.get_by_role("region", name="Identity suggestion")
+    expect(suggestion.get_by_text("Strong similarity")).to_be_visible()
+    expect(suggestion.get_by_text("Similarity is a measure of likeness, not a probability.", exact=False)).to_be_visible()
+    expect(suggestion).not_to_contain_text(re.compile(r"\d+\.\d+|%|confidence|probability of", re.I))
+    page.get_by_role("button", name="Yes, this is Band Subject").click()
+    page.get_by_role("dialog", name="Record sighting").get_by_label("Sighting Notes").fill("At the gate")
+    page.get_by_role("dialog", name="Record sighting").get_by_role("button", name="Confirm").click()
+
+    # The first undecided face in photo order opens next.
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(page.get_by_text("Nobody on file looks similar to this face.", exact=False)).to_be_visible()
+    page.get_by_role("button", name=re.compile("^Photo 1, face 1 · Band Subject")).click()
+    decided = page.get_by_role("status").filter(has_text="You chose: Band Subject")
+    expect(decided).to_be_visible()
+    expect(page.get_by_text("“At the gate”")).to_be_visible()
+    decided.get_by_role("button", name="Change this face decision").click()
+    expect(page.get_by_role("dialog", name="Edit face decision")).to_be_visible()
+    page.get_by_role("dialog", name="Edit face decision").get_by_role("button", name="Cancel").click()
+    page.get_by_role("button", name="Next face").click()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+
+    page.get_by_role("button", name="Skip for now").click()
+    expect(page.get_by_role("heading", name="Face 3 of 3")).to_be_visible()
+    page.get_by_role("button", name=re.compile("^Photo 1, face 2 · Skipped for now")).click()
+    expect(page.get_by_role("status").filter(has_text="Left for later")).to_be_visible()
+    page.get_by_role("button", name="Decide now").click()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(page.get_by_role("button", name="Create new person")).to_be_enabled()
