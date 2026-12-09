@@ -145,7 +145,19 @@ export function activityDetails(event, describeBackupReason = () => "") {
     return [event.occasion || "", event.faces != null ? plural(event.faces, "face") : ""].filter(Boolean).join(" · ");
   }
   if (name === "login" && event.reason) return String(event.reason).replace(/[_-]+/g, " ");
+  // Entries without a plain-language summary show their short sanitized values, so rows stay distinguishable.
+  if (!TITLES[name]) return genericDetails(event);
   return "";
+}
+
+const GENERIC_SKIP = new Set(["event", "timestamp", "level", "actor", "username", "user", "by", "message", "error"]);
+
+function genericDetails(event) {
+  return Object.entries(event)
+    .filter(([key, value]) => !GENERIC_SKIP.has(key) && ["string", "number", "boolean"].includes(typeof value) && String(value).length <= 60)
+    .slice(0, 3)
+    .map(([key, value]) => `${key.replace(/[_-]+/g, " ").replace(/^./, letter => letter.toUpperCase())} ${value}`)
+    .join(" · ");
 }
 
 export function activitySearchText(entry) {

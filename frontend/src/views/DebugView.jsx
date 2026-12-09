@@ -38,6 +38,7 @@ import { SfEmpty, SfNote, SfPageHead, SfRow, SfRows, SfSection, SfSheetSub, SfSt
 import { AccountsPanel } from "./AccountsPanel.jsx";
 import { AboutSupportPanel } from "./AboutSupportPanel.jsx";
 import { MachineProfilePanel } from "./MachineProfilePanel.jsx";
+import { afterMenuReturnsFocus } from "../utils/menuFocus.js";
 import { LicensePanel } from "./LicensePanel.jsx";
 import { RecoveryPanel } from "./RecoveryPanel.jsx";
 import { PersonalSettingsPanel } from "./PersonalSettingsPanel.jsx";
@@ -564,7 +565,7 @@ function DatabaseBackupsPanel({
                       <td className="num nowrap">{formatBytes(backup.size_bytes)}</td>
                       <td><SfTag tone={status.tone} icon={status.icon}>{status.label}</SfTag></td>
                       <td className="end">
-                        <Menu position="bottom-end" withinPortal shadow="md">
+                        <Menu position="bottom-end" withinPortal shadow="md" returnFocus>
                           <Menu.Target>
                             <ActionIcon variant="subtle" color="gray" aria-label={`Actions for the backup made ${when}`}><IconDots size={16} /></ActionIcon>
                           </Menu.Target>
@@ -572,7 +573,7 @@ function DatabaseBackupsPanel({
                             <Menu.Item
                               leftSection={<IconDownload size={14} />}
                               disabled={!backup.portable}
-                              onClick={() => { setExportBackup(backup); setPassphrase(""); setPassphraseConfirmation(""); }}
+                              onClick={() => afterMenuReturnsFocus(() => { setExportBackup(backup); setPassphrase(""); setPassphraseConfirmation(""); })}
                               aria-label={`Download backup ${formatDateTime(backup.created_at)}`}
                             >
                               {backup.portable ? "Export…" : "Export unavailable for this older backup"}
@@ -581,7 +582,7 @@ function DatabaseBackupsPanel({
                               leftSection={<IconRestore size={14} />}
                               disabled={!canRestore || !backup.restorable || !backup.portable || !backup.verified}
                               rightSection={!canRestore ? <Text size="xs" c="dimmed">Administrator</Text> : null}
-                              onClick={() => onRestore(backup)}
+                              onClick={() => afterMenuReturnsFocus(() => onRestore(backup))}
                               aria-label={`Restore from Backup… ${formatDateTime(backup.created_at)}`}
                             >
                               Restore from this backup…
@@ -595,7 +596,7 @@ function DatabaseBackupsPanel({
                               leftSection={<IconTrash size={14} />}
                               disabled={!canDelete}
                               rightSection={!canDelete ? <Text size="xs" c="dimmed">Custodian</Text> : null}
-                              onClick={() => onDelete(backup.backup_id)}
+                              onClick={() => afterMenuReturnsFocus(() => onDelete(backup.backup_id))}
                               aria-label={`Delete backup ${formatDateTime(backup.created_at)}`}
                             >
                               Delete backup…

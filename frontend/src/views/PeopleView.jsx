@@ -79,6 +79,7 @@ import {
 import { EmptyCard, ImageFrame, NAME_TOOLTIP_PROPS, PersonName, SafeImage } from "../components/Shared.jsx";
 import { ConfirmDialog, confirmButtonProps } from "../components/ConfirmDialog.jsx";
 import { PersonChip, PersonFace } from "../components/PersonChip.jsx";
+import { afterMenuReturnsFocus } from "../utils/menuFocus.js";
 import { SfNote, SfSheetSub, SfTag } from "../components/R4Layout.jsx";
 import { CountrySelect } from "../components/CountrySelect.jsx";
 import { SavedLocationInput } from "../components/SavedLocationInput.jsx";
@@ -1159,6 +1160,9 @@ function PeopleGalleryView({
   const recordedSightings = payload.person.sighting_count ?? latestSightings.length;
   const activity = payload.activity || [];
   const relationships = payload.relationships || [];
+  // One row per connected person, as in World: separate evidence relationships (for example a
+  // co-observation and a one-way note mention) are shown together with their combined evidence.
+  const connections = personConnections(relationships);
   const activeMentionQuery = noteMentionQuery(notesDraft);
   const noteMentionSuggestions = useMemo(() => {
     if (!notesEditOpen || activeMentionQuery.length < 3) return [];
@@ -1469,13 +1473,13 @@ function PeopleGalleryView({
             </ActionIcon>}
           {canEdit && personAllows(payload.person, "EDIT") && <Button size="xs" variant="default" leftSection={<IconEdit size={14} />} onClick={openProfileEdit}>Edit</Button>}
           {canRestore && canDestroy && <Button size="xs" onClick={() => setManagementDialog("restore")}>Restore</Button>}
-          <Menu withinPortal position="bottom-end">
+          <Menu withinPortal position="bottom-end" returnFocus>
             <Menu.Target><ActionIcon ref={moreActionsRef} variant="subtle" aria-label="More"><IconDots size={18} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
               <Menu.Item leftSection={<IconChartDots size={14} />} onClick={() => onOpenGraph(payload.person.person_id)}>Open Person Graph</Menu.Item>
               <Menu.Item leftSection={<IconGlobe size={14} />} disabled={archived} onClick={() => onShowInWorld?.(payload.person)}>Show in World</Menu.Item>
               <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => onCopyId(payload.person.person_id)}>Copy ID</Menu.Item>
-              <Menu.Item leftSection={<IconPhoto size={14} />} onClick={() => { setReferenceAdding(false); setReferenceOpen(true); }}>Reference photos…</Menu.Item>
+              <Menu.Item leftSection={<IconPhoto size={14} />} onClick={() => afterMenuReturnsFocus(() => { setReferenceAdding(false); setReferenceOpen(true); })}>Reference photos…</Menu.Item>
               {canEdit && personAllows(payload.person, "EDIT") && <>
                 <Menu.Divider />
                 <Menu.Item leftSection={<IconNotes size={14} />} onClick={openNotesEdit}>Edit notes</Menu.Item>
@@ -1520,7 +1524,7 @@ function PeopleGalleryView({
             <div><dt>Last seen</dt><dd>{[latestSightingLabel, latestSightings[0]?.place_seen].filter(Boolean).join(" · ")}</dd></div>
             <div><dt>Sightings</dt><dd>{recordedSightings}</dd></div>
             <div><dt>Photos</dt><dd>{imageRecords.length}</dd></div>
-            <div><dt>Connections</dt><dd>{relationships.length}</dd></div>
+            <div><dt>Connections</dt><dd>{connections.length}</dd></div>
             <div><dt>First recorded</dt><dd>{compactChangeDate(earliestSighting ? earliestSighting.date + "T00:00:00" : payload.person.created_at, { dateOnly: true })}</dd></div>
           </dl>
           {payload.person.biometric_status !== "ENROLLED" && <Group className="profile-recognition-note" gap="xs" justify="space-between">
@@ -1536,7 +1540,7 @@ function PeopleGalleryView({
           <Tabs.Tab value="overview">Overview</Tabs.Tab>
           <Tabs.Tab value="photos" aria-label={`Photos (${imageRecords.length})`}>Photos<span aria-hidden="true" className="people-tab-count">{imageRecords.length}</span></Tabs.Tab>
           <Tabs.Tab ref={sightingsTabRef} value="sightings" aria-label={`Sightings (${recordedSightings})`}>Sightings<span aria-hidden="true" className="people-tab-count">{recordedSightings}</span></Tabs.Tab>
-          <Tabs.Tab value="associations" aria-label={`Connections (${relationships.length})`}>Connections<span aria-hidden="true" className="people-tab-count">{relationships.length}</span></Tabs.Tab>
+          <Tabs.Tab value="associations" aria-label={`Connections (${connections.length})`}>Connections<span aria-hidden="true" className="people-tab-count">{connections.length}</span></Tabs.Tab>
           <Tabs.Tab value="changes">History</Tabs.Tab>
         </Tabs.List>
         <Box className="people-profile-tab-content">
@@ -1549,7 +1553,7 @@ function PeopleGalleryView({
             onEditNotes={openNotesEdit}
             onOpen={onOpen}
             people={people}
-            relationships={relationships}
+            relationships={connections}
             onOpenGraph={onOpenGraph}
             onOpenConnection={openConnection}
             onPhoto={openViewer}
@@ -1650,7 +1654,7 @@ function PeopleGalleryView({
             canEdit={canEdit && !archived}
             onCreate={onCreateAssociation}
             onRetire={onRetireAssociation}
-            associations={relationships}
+            associations={connections}
             evidenceRelationships={payload.intelligence?.relationships}
             sightings={latestSightings}
             profileNote={profileNote}
@@ -2041,6 +2045,24 @@ function ConnectionWeight({ count }) {
   </span>;
 }
 
+function personConnections(relationships) {
+  const byPerson = new Map();
+  for (const relationship of relationships) {
+    const key = relationship.person?.person_id || relationship.person_id || relationship.relationship_id;
+    const current = byPerson.get(key);
+    if (!current) {
+      byPerson.set(key, { ...relationship, members: [relationship], evidence_type_counts: { ...(relationship.evidence_type_counts || {}) } });
+      continue;
+    }
+    current.members.push(relationship);
+    current.evidence_count = Number(current.evidence_count || 0) + Number(relationship.evidence_count || 0);
+    for (const [type, count] of Object.entries(relationship.evidence_type_counts || {})) {
+      current.evidence_type_counts[type] = Number(current.evidence_type_counts[type] || 0) + Number(count || 0);
+    }
+  }
+  return [...byPerson.values()].sort((first, second) => Number(second.evidence_count || 0) - Number(first.evidence_count || 0));
+}
+
 function connectionEvidenceLabel({ evidence_type_counts: counts = {}, presentation_label }) {
   const types = [];
   if (counts.CO_OBSERVED) types.push(counts.CO_OBSERVED === 1 ? "Seen together" : `Seen together ${counts.CO_OBSERVED} times`);
@@ -2270,9 +2292,9 @@ function PeopleProfileAssociations({ active, selectedId, onSelect, onClose, pers
   const [error, setError] = useState("");
   const operationRef = useRef({});
   const selected = associations.find(item => item.relationship_id === selectedId);
-  const evidence = evidenceRelationships.find(item => item.person_id === selected?.person_id
-    && item.source_person_id === selected?.source_person_id && item.target_person_id === selected?.target_person_id
-    && item.directionality === selected?.directionality && item.relationship_type === selected?.relationship_type)?.evidence || [];
+  const evidence = (selected?.members || (selected ? [selected] : [])).flatMap(member => evidenceRelationships.find(item => item.person_id === member.person_id
+    && item.source_person_id === member.source_person_id && item.target_person_id === member.target_person_id
+    && item.directionality === member.directionality && item.relationship_type === member.relationship_type)?.evidence || []);
   const create = async () => {
     setBusy(true); setError("");
     const key = `create:${target}`;

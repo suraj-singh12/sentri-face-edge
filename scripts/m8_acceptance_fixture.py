@@ -77,6 +77,9 @@ def finalize_event(store, root, prototype, event, people, vectors, aliases):
         store.set_photo_review_face_decision(
             review, face.init_face_id, "ACCEPT_EXISTING_PERSON", person_id=people[person_id].person_id,
             notes=member.get("note") or "", mentioned_person_ids=mentions,
+            # As in the review form, a decision carries its sighting detail, so r4 member notes become
+            # Sighting Notes on this Event rather than profile notes.
+            recognition_detail={"date": event["date"], "time_precision": "unknown"},
         )
     excluded = {frozenset((canonical(first), canonical(second))) for first, second in event.get("excluded", [])}
     dispositions = {frozenset(f"person:{people[key].person_id}" for key in (first, second)):

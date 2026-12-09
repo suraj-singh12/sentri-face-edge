@@ -80,6 +80,13 @@ def collection(reference, app, label):
     app.locator(".world-collection-bar label", has_text=label).click()
 
 
+def ascii_caption(value):
+    """OpenCV's Hershey fonts draw ASCII only; chapter metadata keeps the original punctuation."""
+    for original, replacement in (("·", "-"), ("…", "..."), ("“", '"'), ("”", '"'), ("’", "'"), ("—", "-"), ("–", "-"), ("×", "x")):
+        value = value.replace(original, replacement)
+    return value.encode("ascii", "replace").decode("ascii")
+
+
 class Capture:
     def __init__(self, reference, app, work, output, group, dwell):
         self.pages = (reference, app)
@@ -99,7 +106,7 @@ class Capture:
             canvas[y:y + height, x:x + width] = image
             cv2.putText(canvas, heading, (offset + 24, 26), cv2.FONT_HERSHEY_SIMPLEX,
                         .65, (206, 223, 237), 1, cv2.LINE_AA)
-            cv2.putText(canvas, label, (offset + 24, 50), cv2.FONT_HERSHEY_SIMPLEX,
+            cv2.putText(canvas, ascii_caption(label), (offset + 24, 50), cv2.FONT_HERSHEY_SIMPLEX,
                         .55, (248, 247, 240), 1, cv2.LINE_AA)
         return canvas
 
@@ -124,15 +131,33 @@ class Capture:
             lines.extend(("[CHAPTER]", "TIMEBASE=1/1000", f"START={int(chapter['seconds'] * 1000)}",
                           f"END={int(following['seconds'] * 1000)}", f"title={title}"))
         captions.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        left = "[0:v]pad=1456:948:0:48:color=0x161a1e,drawtext=text='Frozen r4 | Design prototype':x=24:y=14:fontsize=23:fontcolor=white[l]"
-        right = "[1:v]pad=1440:948:0:48:color=0x161a1e,drawtext=text='Running application | Synthetic data':x=24:y=14:fontsize=23:fontcolor=white[r]"
+        # A caption bar names both sides and the current chapter. It is rendered with OpenCV so the
+        # composition needs only the pad, hstack and vstack filters (no drawtext/font dependency).
+        bars = self.work / "caption-bars"
+        bars.mkdir(exist_ok=True)
+        playlist = ["ffconcat version 1.0"]
+        for index, (chapter, following) in enumerate(zip(self.chapters, self.chapters[1:] + [{"seconds": seconds}], strict=True)):
+            bar = np.full((56, 2896, 3), (30, 26, 22), dtype=np.uint8)
+            for offset, heading in ((0, "FROZEN R4  |  DESIGN PROTOTYPE"), (1456, "RUNNING APPLICATION  |  SYNTHETIC DATA")):
+                cv2.putText(bar, heading, (offset + 24, 22), cv2.FONT_HERSHEY_SIMPLEX, .6, (206, 223, 237), 1, cv2.LINE_AA)
+                cv2.putText(bar, ascii_caption(chapter["title"])[:110], (offset + 24, 46), cv2.FONT_HERSHEY_SIMPLEX, .6, (248, 247, 240), 1, cv2.LINE_AA)
+            path = bars / f"{index:03}.png"
+            cv2.imwrite(str(path), bar)
+            start = 0 if index == 0 else chapter["seconds"]
+            playlist.extend((f"file '{path}'", f"duration {max(following['seconds'] - start, .1):.3f}"))
+        playlist.append(f"file '{bars / f'{len(self.chapters) - 1:03}.png'}'")
+        caption_list = self.work / "captions.ffconcat"
+        caption_list.write_text("\n".join(playlist) + "\n", encoding="utf-8")
         name = self.group if completed else f"{self.group}-partial"
         temporary_video = self.output / f".{name}.mp4"
+        graph = (f"[0:v]fps={FPS},pad=1456:900:0:0:color=0x161a1e[l];[1:v]fps={FPS},pad=1440:900:0:0:color=0x161a1e[r];"
+                 f"[l][r]hstack=shortest=1[p];[3:v]fps={FPS},format=yuv420p[c];[c][p]vstack=shortest=1,format=yuv420p[v]")
         subprocess.run([
-            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(streams[0]), "-i", str(streams[1]),
-            "-i", str(captions), "-filter_complex_threads", "2",
-            "-filter_complex", f"{left};{right};[l][r]hstack=shortest=1,fps={FPS}[v]", "-map", "[v]",
-            "-map_chapters", "2", "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-crf", "20",
+            os.environ.get("SENTRIFACE_FFMPEG", "ffmpeg"), "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(streams[0]), "-i", str(streams[1]), "-i", str(captions),
+            "-f", "concat", "-safe", "0", "-i", str(caption_list), "-filter_complex_threads", "2",
+            "-filter_complex", graph, "-map", "[v]",
+            "-map_chapters", "2", "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-crf", "22",
             "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(temporary_video),
         ], check=True)
         temporary_video.replace(self.output / f"{name}.mp4")
@@ -545,7 +570,7 @@ def error_recovery(capture, reference, app, root, prototype, server):
     for page in (reference, app):
         button(page, "Backups & restore").click()
     with app.expect_file_chooser() as chooser:
-        button(app, "Import").click()
+        button(app, "Import backup…").click()
     chooser.value.set_files(exported)
     dialog = app.get_by_role("dialog", name="Unlock encrypted backup")
     field = dialog.get_by_label("Passphrase")
@@ -588,7 +613,7 @@ def error_recovery(capture, reference, app, root, prototype, server):
     token = _token(key, _claims(license_type="subscription", expires_at=expires.isoformat().replace("+00:00", "Z")))
     field.fill(token)
     button(app, "Activate").click()
-    expect(app.get_by_text("Activated", exact=True)).to_be_visible()
+    expect(app.get_by_text(re.compile("^Activated( just now)?$")).first).to_be_visible()
     assert _api(app, "/api/persons")["status"] == 200
     capture.record("Valid test-only subscription unlocks the running library")
     simulated_time[0] = expires + timedelta(seconds=1)
@@ -703,7 +728,7 @@ def first_run_drive(capture, reference, app, root, prototype, server):
     capture.record("Saving creates the encrypted first copy and displays its disposable recovery code")
     button(app, "I saved the recovery code").click()
     _settings(app, "System details")
-    expect(app.get_by_text("Drive ready", exact=True)).to_be_visible()
+    expect(app.get_by_role("region", name="Safety copy").get_by_text("Ready", exact=True)).to_be_visible()
     capture.record("Safety Copy Settings shows the actual destination status")
 
 
@@ -754,11 +779,12 @@ def collection_audit(capture, reference, app, root, prototype, server):
     for index in range(3):
         rows_before = table.inner_text()
         button(app, "Next page").press("Enter")
+        expect(app.get_by_text(f"Page {index + 2} of", exact=False)).to_be_visible()
         assert table.inner_text() != rows_before
         capture.record(f"Activity log: page {index + 2} with distinct rows")
     expect(button(app, "Next page")).to_be_disabled()
     expect(table.get_by_role("row")).to_have_count(5)
-    search = app.get_by_role("textbox", name="Search events")
+    search = app.get_by_role("textbox", name="Search activity")
     search.fill("pagination-fixture")
     expect(table.get_by_role("row")).to_have_count(25)
     capture.record("Activity log: filtering resets to the first page")
@@ -859,9 +885,10 @@ def management(capture, reference, app, root, prototype):
 
     _settings(app, "Backups & restore")
     button(app, "Create Backup").click()
-    delete = button(app, text("Delete backup")).first
-    expect(delete).to_be_enabled(timeout=30000)
-    delete.click()
+    actions = button(app, text("Actions for the backup made")).first
+    expect(actions).to_be_visible(timeout=30000)
+    actions.click()
+    app.get_by_role("menuitem", name=text("Delete backup")).click()
     confirmation = app.get_by_role("dialog", name="Delete this backup?")
     typed = confirmation.get_by_role("textbox", name="Type DELETE to confirm")
     expect(button(confirmation, "Delete backup")).to_be_disabled()
@@ -1052,7 +1079,174 @@ def seed_page_boundaries(store):
         store._finalize_observation_without_graph_evidence(event.observation_id, f"pagination-finalized-{number:02}")
 
 
+def _best_effort(page, action):
+    """Drive the frozen prototype where it has an equivalent state; the product side must succeed."""
+    try:
+        action()
+    except Exception as failure:  # noqa: BLE001 - the prototype is reference only
+        print(f"      reference step skipped: {type(failure).__name__}", flush=True)
+    page.wait_for_timeout(150)
+
+
+def _close_reference(reference):
+    reference.keyboard.press("Escape")
+    reference.wait_for_timeout(150)
+    for _ in range(4):
+        if not reference.locator(".scrim").count():
+            return
+        reference.locator(".scrim .sheet-f .btn").first.click()
+        reference.wait_for_timeout(150)
+
+
+def _reference_more(reference, item):
+    reference.locator('button[aria-label="More actions"]').last.click()
+    reference.get_by_role("menuitem", name=text(item)).first.click()
+
+
+def _app_more(app, item):
+    button(app, "More").click()
+    app.get_by_role("menuitem", name=text(item)).first.click()
+
+
+def finishing(capture, reference, app, root, prototype, server):
+    """Finishing chapters: SS01-SS35 states and unique dialogs not shown by the other groups."""
+    nav(reference, app, "Review photos")
+    expect(app.get_by_role("heading", name="Recently finished")).to_be_visible()
+    capture.record("SS12 SS23 SS25 · Review photos landing with unfinished batches and Recently finished rows",
+                   seconds=5, chapter=True, screenshot="ss12-review-landing")
+
+    nav(reference, app, "Events")
+    events = app.get_by_role("main", name="Events")
+    search = events.get_by_role("textbox", name="Search Events")
+    search.fill("lobby")
+    search.press("Enter")
+    expect(button(events, text("Second lobby visit"))).to_be_visible()
+    _best_effort(reference, lambda: (reference.get_by_role("textbox", name=re.compile("Search Events")).fill("lobby"),
+                                     reference.keyboard.press("Enter")))
+    capture.record("SS04 · Events search applies on Enter, with a neutral Clear and no Search button", chapter=True,
+                   screenshot="ss04-events-search")
+    search.fill("")
+    search.press("Enter")
+    _best_effort(reference, lambda: reference.get_by_role("textbox", name=re.compile("Search Events")).fill(""))
+    expect(button(events, text("Gate incident"))).to_be_visible()
+    button(events, text("Gate incident")).click()
+    expect(app.get_by_role("heading", name="Gate incident")).to_be_visible()
+    _best_effort(reference, lambda: reference.get_by_text("Gate incident", exact=True).first.click())
+    capture.record("SS01 · Event People rows and Seen together pairs use neutral r4 names and chips",
+                   seconds=5, chapter=True, screenshot="ss01-event-people")
+    button(app, "Correct").click()
+    expect(app.get_by_role("menuitem", name="Who is in it…")).to_be_visible()
+    _best_effort(reference, lambda: reference.get_by_role("button", name=text("Correct")).first.click())
+    capture.record("Pass 2 · Event Correct menu uses the r4 wording")
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+    app.mouse.wheel(0, 700)
+    reference.mouse.wheel(0, 700)
+    capture.record("SS01 · Seen together list continues with excluded pairs explained")
+
+    nav(reference, app, "People")
+    app.get_by_placeholder("Search name, ID, role, country or Labels").fill("Karim")
+    reference.get_by_role("textbox", name="Search people").fill("Karim")
+    for page in (reference, app):
+        page.get_by_text("Karim Haddad", exact=True).first.click()
+    expect(app.get_by_role("heading", name="Karim Haddad", exact=True, level=2)).to_be_visible()
+    capture.record("SS01 · Profile header tag, note mention chips and Closest connections", seconds=5, chapter=True,
+                   screenshot="ss01-profile-overview")
+    for page in (reference, app):
+        page.get_by_role("tab", name=text("Connections")).click()
+    capture.record("SS01 · Profile Connections rows with inline Archived tag", screenshot="ss01-profile-connections")
+    button(app, "Link to another person…").click()
+    expect(app.get_by_role("dialog", name="Link to another person")).to_be_visible()
+    _best_effort(reference, lambda: reference.get_by_role("button", name=text("Link to another person")).first.click())
+    capture.record("Dialog · Link to another person records a manual association", chapter=True)
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+    for page in (reference, app):
+        page.get_by_role("tab", name=text("Overview")).click()
+    button(app, "Edit note").click()
+    expect(app.get_by_role("dialog")).to_be_visible()
+    _best_effort(reference, lambda: reference.locator(".card, section").filter(has_text="Notes").get_by_role("button", name="Edit").first.click())
+    capture.record("Dialog · Edit the profile note with Person mentions")
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+    button(app, "Edit").click()
+    expect(app.get_by_role("dialog")).to_be_visible()
+    _best_effort(reference, lambda: reference.get_by_role("button", name="Edit", exact=True).first.click())
+    capture.record("Dialog · Edit person details")
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+    _app_more(app, "Copy ID")
+    _best_effort(reference, lambda: _reference_more(reference, "Copy ID"))
+    capture.record("Pass 2 · Copy ID confirmation uses the r4 toast anatomy", screenshot="pass2-toast")
+    for page in (reference, app):
+        page.get_by_role("tab", name=text("Photos")).click()
+    app.get_by_role("button", name="Inspect photo 1").click()
+    button(app, "Open full size").click()
+    expect(app.get_by_role("dialog", name="Photograph")).to_be_visible()
+    _best_effort(reference, lambda: reference.locator(".photo-grid button, .pgrid button, button.ph").first.dblclick())
+    capture.record("Dialog · Profile photo viewer", chapter=True)
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+    _app_more(app, "Open Person Graph")
+    _best_effort(reference, lambda: _reference_more(reference, "Open connections graph"))
+    app.wait_for_timeout(1200)
+    capture.record("Person connections graph opened from the profile", chapter=True)
+
+    nav(reference, app, "People")
+    for page in (reference, app):
+        _best_effort(page, lambda page=page: page.get_by_role("button", name=text("Removed faces")).first.click())
+    capture.record("People · Removed faces collection", chapter=True)
+
+    _settings(app, "Backups & restore")
+    _best_effort(reference, lambda: (reference.locator("button.nav-item").filter(has_text=text("Settings")).first.click(),
+                                     button(reference.get_by_role("navigation", name="Settings sections"), "Backups & restore").click()))
+    button(app, "Create Backup").first.click()
+    actions = button(app, text("Actions for the backup made")).first
+    expect(actions).to_be_visible(timeout=30000)
+    actions.click()
+    expect(app.get_by_role("menuitem", name=text("Restore from Backup"))).to_be_visible()
+    _best_effort(reference, lambda: button(reference, text("Actions for this copy")).first.click())
+    capture.record("SS05 SS28 · Backup row actions are grouped in one menu", chapter=True, screenshot="ss05-backup-menu")
+    app.get_by_role("menuitem", name=text("Download backup")).click()
+    expect(app.get_by_role("dialog")).to_be_visible()
+    _best_effort(reference, lambda: reference.get_by_text(re.compile("^Export"), exact=False).first.click())
+    capture.record("Dialog · Export an encrypted backup with its own passphrase")
+    button(app.get_by_role("dialog"), "Cancel").click()
+    expect(actions).to_be_focused()
+    _close_reference(reference)
+
+    button(app.get_by_role("navigation", name="Settings sections"), "Activity log").click()
+    _best_effort(reference, lambda: button(reference.get_by_role("navigation", name="Settings sections"), "Activity log").click())
+    app.locator(".debug-table tbody tr").first.click()
+    expect(app.get_by_role("dialog")).to_be_visible()
+    _best_effort(reference, lambda: reference.locator("table tbody tr, .rows .r.click").first.click())
+    capture.record("SS03 · Activity log entry in plain language with its technical record", chapter=True,
+                   screenshot="ss03-activity-detail")
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+
+    _add_account(app, "record-operator", "Operator")
+    _best_effort(reference, lambda: button(reference.get_by_role("navigation", name="Settings sections"), "User accounts").click())
+    account = button(app, "Actions for Record-Operator")
+    account.click()
+    app.get_by_role("menuitem", name="Change name or role…").click()
+    expect(app.get_by_role("dialog")).to_be_visible()
+    _best_effort(reference, lambda: (reference.locator("table tbody tr").nth(1).get_by_role("button").last.click(),
+                                     reference.get_by_role("menuitem").first.click()))
+    capture.record("SS27 SS31 · Change name or role uses role checkboxes", chapter=True, screenshot="ss27-account-role")
+    button(app.get_by_role("dialog"), "Cancel").click()
+    expect(account).to_be_focused()
+    _close_reference(reference)
+    account.click()
+    app.get_by_role("menuitem", name="Turn off account…").click()
+    expect(app.get_by_role("dialog")).to_be_visible()
+    capture.record("Dialog · Turn off an account keeps its history")
+    button(app.get_by_role("dialog"), "Cancel").click()
+    expect(account).to_be_focused()
+
+
 GROUPS = {
+    "finishing": finishing,
     "world": world, "people": people, "intake-events": finish_ingest, "shell-recovery": recovery,
     "photo-authority": photo_authority, "authorization": authorization, "error-recovery": error_recovery,
     "system-settings": system_settings, "first-run-drive": first_run_drive, "collection-pages": collection_pages,
@@ -1129,7 +1323,7 @@ def main():
                         _sign_up(app)
                     _clear_toasts(app)
                     flow = GROUPS[args.group]
-                    if args.group in {"error-recovery", "first-run-drive", "collection-pages", "collection-audit", "review-edges", "admission-edges", "check-edges", "model-gate", "grouped-face"}:
+                    if args.group in {"finishing", "error-recovery", "first-run-drive", "collection-pages", "collection-audit", "review-edges", "admission-edges", "check-edges", "model-gate", "grouped-face"}:
                         flow(capture, reference, app, root, args.prototype, server)
                     else:
                         flow(capture, reference, app, root, args.prototype)

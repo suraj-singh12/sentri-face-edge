@@ -7,6 +7,7 @@ import { SfNote, SfSection, SfSheetSub, SfTag } from "../components/R4Layout.jsx
 import { useApiClient } from "../hooks/useApiClient.js";
 import { formatSystemDate as formatDate } from "../utils.js";
 import { ROLE_GUIDE, roleName, roleSummary, sortRoles } from "../utils/roles.js";
+import { afterMenuReturnsFocus } from "../utils/menuFocus.js";
 
 const STATUS_CLEAR_MS = 6000;
 
@@ -167,19 +168,19 @@ export function AccountsPanel({ currentUser }) {
                   </td>
                   <td className="num" title={user.last_login_at ? new Date(user.last_login_at).toLocaleString() : undefined}>{user.last_login_at ? formatDate(user.last_login_at) : "Never"}</td>
                   <td className="end">
-                    <Menu position="bottom-end" withinPortal shadow="md">
+                    <Menu position="bottom-end" withinPortal shadow="md" returnFocus>
                       <Menu.Target>
                         <ActionIcon variant="subtle" color="gray" aria-label={`Actions for ${name}`}><IconDots size={16} /></ActionIcon>
                       </Menu.Target>
                       <Menu.Dropdown>
-                        <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => openEdit(user)}>Change name or role…</Menu.Item>
-                        <Menu.Item leftSection={<IconKey size={14} />} onClick={() => { setError(""); setPassword(""); setResetting(user); }}>Reset password…</Menu.Item>
+                        <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => afterMenuReturnsFocus(() => openEdit(user))}>Change name or role…</Menu.Item>
+                        <Menu.Item leftSection={<IconKey size={14} />} onClick={() => afterMenuReturnsFocus(() => { setError(""); setPassword(""); setResetting(user); })}>Reset password…</Menu.Item>
                         <Menu.Divider />
                         {user.disabled ? (
                           <Menu.Item leftSection={<IconCheck size={14} />} onClick={() => turnOn(user)}>Turn account back on</Menu.Item>
                         ) : (
                           <Menu.Item leftSection={<IconLock size={14} />} disabled={self} rightSection={self ? <Text size="xs" c="dimmed">This is you</Text> : null}
-                            onClick={() => { setError(""); setTurningOff(user); }}>Turn off account…</Menu.Item>
+                            onClick={() => afterMenuReturnsFocus(() => { setError(""); setTurningOff(user); })}>Turn off account…</Menu.Item>
                         )}
                       </Menu.Dropdown>
                     </Menu>

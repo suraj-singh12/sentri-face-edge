@@ -89,6 +89,15 @@ Whole-product inventory against r4 at 1440×900 light/dark and compact widths. M
 - Acceptance fixture: Events carry their r4 context (Public / group, Ordinary / small) so comparisons show the same tags.
 - Verification: frontend 236/236; focused Chromium run of the affected flows 18/18 (Event corrections, toasts, archive/restore, Event returns, Events search).
 
+Second Pass 2 batch (found while recording the comparison):
+
+- Focus: dialogs opened from row menus (backup actions, account actions, profile Reference photos) return focus to the menu button on Cancel or Escape. Before, focus fell to the page body because the menu item had already been removed. Shared helper `utils/menuFocus.js`.
+- Activity log: entries without a plain-language summary show their short sanitized values, so paged rows stay distinguishable.
+- Profile Connections: one row per connected person with combined evidence (for example “Seen together 2 times · Mentioned in a note”), matching r4 and World. The count, Closest connections and the “Why are they connected?” dialog use the merged rows; the dialog lists every evidence source. This removes the duplicate-person observation recorded in Stage A.
+- Acceptance fixture: r4 member notes are seeded as Sighting Notes (the review form always sends the sighting detail), so Event People rows show them as in r4.
+- Recorder: OpenCV caption bar instead of FFmpeg drawtext; selectors updated; new `finishing` group for SS states and unique dialogs.
+- Verification: frontend 236/236; focused Chromium runs 23/23 and 33/33 (connections, backups, restore, accounts, activity, roles, People, notes, Settings, Safety Copy, license, integrity).
+
 Known limitation (not changed): r4 shows each person’s sighting note under Recent sightings on the profile. The product’s sighting payload has no per-person note field, so the note is shown on the Event page only. Adding it needs a payload change outside Pass 2’s minor scope.
 
 ## Next action
