@@ -35,10 +35,11 @@ test("profile and graph labels use explicit operator language", () => {
 
 test("Person Graph renders mapped record and evidence labels", async () => {
   const source = await readFile(new URL("../src/views/PersonGraphView.jsx", import.meta.url), "utf8");
-  assert.ok(source.includes("edge.evidence_types.map(evidenceLabel)"));
-  assert.ok(source.includes("RECOGNITION_LABELS[node.biometric_status]"));
-  assert.ok(source.includes("RECORD_STATE_LABELS[node.state_indicator]"));
+  // r4 graph nodes show the portrait and name only; lifecycle and evidence use mapped labels.
+  assert.ok(source.includes("evidenceLabel(type)"));
+  assert.ok(source.includes("PERSON_STATUS_LABELS[node.lifecycle_status]"));
   assert.ok(!source.includes("{node.biometric_status}"));
+  assert.ok(!source.includes("{node.state_indicator}"));
   assert.doesNotMatch(source, />\s*\{node\.lifecycle_status\}/);
   assert.ok(!source.includes("{edge.relationship_type_summary}"));
 });

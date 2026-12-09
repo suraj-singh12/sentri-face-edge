@@ -1294,14 +1294,15 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
 
     _open_profile(page, "Time Alpha")
     page.get_by_role("button", name="Open Person Graph", exact=True).click()
-    page.locator("[aria-label='Open graph for Time Alpha']").first.click()
-    inspector = page.locator(".person-graph-inspector")
-    last_seen = _row_value(inspector, "Last seen")
-    assert re.fullmatch(r"\d{1,2} [A-Z][a-z]{2} \d{4}", last_seen), last_seen
-    page.locator(".person-graph-edge-hit").first.click(force=True)
-    for label in ("First occurrence", "Last occurrence", "Latest shared Event"):
-        value = _row_value(inspector, label)
-        assert re.fullmatch(r"\d{1,2} [A-Z][a-z]{2} \d{4}", value), (label, value)
+    inspector = page.get_by_role("complementary", name="Connection details")
+    date = r"\d{1,2} [A-Z][a-z]{2} \d{4}"
+    expect(inspector.get_by_text(re.compile(rf"^Last seen {date}$"))).to_be_visible()
+    # The edge is keyboard selectable; the Inspector list is the r4 pointer path.
+    page.get_by_role("button", name=re.compile(r"^Connection between Time Alpha and ")).first.focus()
+    page.keyboard.press("Enter")
+    expect(inspector.get_by_text(re.compile(rf"^Seen together · {date}$")).first).to_be_visible()
+    expect(inspector.get_by_text(re.compile(rf"^First recorded {date} · Last recorded {date}$"))).to_be_visible()
+    assert not CLOCK.search(inspector.inner_text())
 
 
 def test_return_from_world_reloads_profile_before_editing(app):

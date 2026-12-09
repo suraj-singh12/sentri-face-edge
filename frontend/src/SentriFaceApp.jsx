@@ -322,7 +322,7 @@ function SentriFaceShell({ user, logout, lock, changePassword }) {
       </header>
       {canFind && <FindPalette opened={findOpen} onClose={() => setFindOpen(false)} onChoose={chooseFindResult}
         search={actions.find} views={visibleViews} />}
-      <main ref={mainRef} className="shell-main" data-world-active={selectedView === "world" || undefined} data-settings-active={selectedView === "debug" || undefined} aria-label={tabLabel(selectedView)}>
+      <main ref={mainRef} className="shell-main" data-world-active={selectedView === "world" || undefined} data-settings-active={selectedView === "debug" || undefined} data-graph-active={(selectedView === "people" && state.personGraph?.active) || undefined} aria-label={tabLabel(selectedView)}>
         {state.connectionError && (
           <div className="shell-notices">
             <ShellNotice color="red" title="SentriFace is not responding"

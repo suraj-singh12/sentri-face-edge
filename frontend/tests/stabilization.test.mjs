@@ -201,9 +201,9 @@ test("Peek In uses an existing crop or stored coordinates and keeps explicit dec
   assert.doesNotMatch(queue, /const \[removed, setRemoved\]/);
 });
 
-test("Person Graph hover explains canonical Encounter counts and note direction", () => {
+test("Person Graph Inspector explains canonical Encounter counts and note direction", () => {
   const graph = read("../src/views/PersonGraphView.jsx");
-  assert.match(graph, /setHovered\(connection \? \{ type: "edge", value: connection \}/);
+  assert.match(graph, /onPick=\{\(edge\) => setSelectedId\(otherEnd\(edge, rootId\)\)\}/);
   assert.match(graph, /provenance\.distinct_encounter_count/);
   assert.match(graph, /provenance\.latest_shared_encounter_at/);
   assert.match(graph, /provenance\.note_reference_direction_counts/);

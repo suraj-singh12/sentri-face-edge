@@ -24,9 +24,10 @@ test("long Person Notes have an explicit read-only expansion path", async () => 
 
 test("Person Graph edges are keyboard selectable", async () => {
   const graph = await read("../src/views/PersonGraphView.jsx");
-  assert.match(graph, /role="button" tabIndex=\{0\} aria-label=\{`Inspect relationship evidence/);
+  assert.match(graph, /<g key=\{edge\.edge_id\} role="button" tabIndex=\{0\} aria-label=\{label\}/);
+  assert.match(graph, /const label = `Connection between \$\{rootName\} and/);
   assert.match(graph, /event\.key.*Enter.* /s);
-  assert.match(graph, /onClick=\{choose\}/);
+  assert.match(graph, /onClick=\{\(event\) => \{ event\.stopPropagation\(\); choose\(\); \}\}/);
 });
 
 test("read-only roles see the permission boundary instead of a dead end", async () => {

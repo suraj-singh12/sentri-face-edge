@@ -296,13 +296,28 @@ export function PeopleView({
   const toggleFavorite = (person) => { if (canEdit) onFavorite(person.person_id, !person.favorite); };
 
   return (
-    <Paper withBorder radius="md" p="md" className="people-workspace" data-density={density}>
+    <Paper withBorder radius="md" p={personGraph?.active ? 0 : "md"} className="people-workspace" data-density={density}>
       {personGraph?.active && personGraph.personId && (
         <PersonGraphView
           state={personGraph}
+          people={[...(people || []), ...(archivedPeople || [])]}
           onBack={onCloseGraph}
           onRefresh={onRefreshGraph}
           onOpenNode={onOpenGraphNode}
+          onOpenProfile={async (node) => {
+            const personId = node.canonical_person_id || node.person_id;
+            // The profile under the graph is already open for its own root; otherwise open the Person.
+            if (peopleGallery?.person.person_id !== personId) await onOpen(personId);
+            onCloseGraph();
+          }}
+          onShowInWorld={onShowInWorld}
+          onOpenEncounter={onOpenEncounter}
+          profileEvidence={peopleGallery ? {
+            personId: peopleGallery.person.person_id,
+            relationships: peopleGallery.intelligence?.relationships || [],
+            sightings: peopleGallery.sightings || [],
+            note: peopleGallery.profile_note || null,
+          } : null}
         />
       )}
       {peopleGallery && <div className="people-profile-page" hidden={personGraph?.active}>
