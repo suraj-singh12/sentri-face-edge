@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Alert, Box, Button, Card, Center, Checkbox, FileButton, Group,
-  Loader, Modal, Paper, SimpleGrid, Stack, Text, TextInput, ThemeIcon, Title,
-} from "@mantine/core";
-import {
-  IconAlertTriangle, IconBriefcase, IconCheck,
-  IconFileCheck, IconFlask, IconLock, IconShieldCheck, IconUpload,
-} from "@tabler/icons-react";
+import { Button, Center, Checkbox, FileButton, Loader, Stack, Text, TextInput } from "@mantine/core";
+import { IconCheck, IconFaceId, IconLock } from "@tabler/icons-react";
 
 import { useApiClient } from "../hooks/useApiClient.js";
+import { AdmissionGate, GateActions, SetupSteps } from "./AdmissionGate.jsx";
 import { ConfirmDialog } from "./ConfirmDialog.jsx";
+import { SfNote, SfTag } from "./R4Layout.jsx";
 
 const EMPTY_FORM = {
   detectorUploadId: "",
@@ -27,24 +23,30 @@ const EMPTY_FORM = {
   accepted: false,
 };
 
+// First-run gate: until a verified model is active, signed-in users see the setup screen.
 export function ModelGate({ user, logout, children }) {
-  const { apiGet, apiPost, apiUpload, showToast } = useApiClient();
-  const [status, setStatus] = useState(null);
-  const [usageMode, setUsageMode] = useState("");
-  const [selectedId, setSelectedId] = useState("");
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [loading, setLoading] = useState(true);
-  const [installing, setInstalling] = useState(false);
-  const [uploading, setUploading] = useState("");
-  const [preparation, setPreparation] = useState(null);
-  const [candidateBundle, setCandidateBundle] = useState(null);
-  const [error, setError] = useState("");
+  const { status, setStatus, loading, refresh, error } = useModelStatus();
+  useEffect(() => {
+    const requireModels = () => refresh(true);
+    window.addEventListener("sentriface-models-required", requireModels);
+    return () => window.removeEventListener("sentriface-models-required", requireModels);
+  }, [refresh]);
+  if (loading) {
+    return <Center mih="100vh"><Stack align="center"><Loader /><Text c="dimmed">Preparing face recognition...</Text></Stack></Center>;
+  }
+  if (status?.ready) return children;
+  return <ModelSetup user={user} status={status} statusError={error} onStatus={setStatus} onCancel={logout} cancelLabel="Sign out" />;
+}
 
-  const refresh = useCallback(async () => {
+export function useModelStatus() {
+  const { apiGet } = useApiClient();
+  const [status, setStatus] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const refresh = useCallback(async (showLoading = false) => {
+    if (showLoading) setLoading(true);
     try {
-      const next = await apiGet("/api/models/status", { silent: true });
-      setStatus(next);
-      setCandidateBundle((current) => current || next.candidate_bundles?.[0] || null);
+      setStatus(await apiGet("/api/models/status", { silent: true }));
       setError("");
     } catch (requestError) {
       setError(requestError?.message || "Model status is unavailable");
@@ -52,13 +54,27 @@ export function ModelGate({ user, logout, children }) {
       setLoading(false);
     }
   }, [apiGet]);
-
   useEffect(() => { refresh(); }, [refresh]);
+  return { status, setStatus, loading, refresh, error };
+}
+
+// Issue #122 A8: r4 ONB-02 model setup (settings.js modelGate) in the shared admission gate:
+// use, source, the two files, licence record, confirmation, then explicit activation. The same
+// screen replaces the active files from System details (`replacing`).
+export function ModelSetup({ user, status, statusError = "", onStatus, onCancel, cancelLabel = "Cancel", replacing = false, onActivated }) {
+  const { apiPost, apiUpload, showToast } = useApiClient();
+  const [usageMode, setUsageMode] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [installing, setInstalling] = useState(false);
+  const [uploading, setUploading] = useState("");
+  const [preparation, setPreparation] = useState(null);
+  const [candidateBundle, setCandidateBundle] = useState(() => (replacing ? null : status?.candidate_bundles?.[0] || null));
+  const [error, setError] = useState(statusError);
+  const [retryBoth, setRetryBoth] = useState(false);
   useEffect(() => {
-    const requireModels = () => { setLoading(true); refresh(); };
-    window.addEventListener("sentriface-models-required", requireModels);
-    return () => window.removeEventListener("sentriface-models-required", requireModels);
-  }, [refresh]);
+    if (!replacing && status?.candidate_bundles?.[0]) setCandidateBundle((current) => current || status.candidate_bundles[0]);
+  }, [replacing, status]);
 
   const combinations = useMemo(
     () => [...(status?.combinations?.research || []), ...(status?.combinations?.commercial || [])],
@@ -86,6 +102,11 @@ export function ModelGate({ user, logout, children }) {
     const value = event?.currentTarget?.type === "checkbox" ? event.currentTarget.checked : event.currentTarget.value;
     setForm((current) => ({ ...current, [field]: value }));
   };
+  const chooseUse = (mode) => {
+    setUsageMode(mode); setSelectedId("");
+    if (candidateBundle) setForm(EMPTY_FORM);
+    setCandidateBundle(null); setError(""); setRetryBoth(false);
+  };
 
   const selectModel = (kind) => async (file) => {
     if (!file) return;
@@ -93,6 +114,7 @@ export function ModelGate({ user, logout, children }) {
     if (candidateBundle) setForm(EMPTY_FORM);
     setCandidateBundle(null);
     setError("");
+    setRetryBoth(false);
     try {
       const uploaded = await apiUpload(
         `/api/models/upload?kind=${kind}&filename=${encodeURIComponent(file.name)}`,
@@ -106,7 +128,6 @@ export function ModelGate({ user, logout, children }) {
         [`${kind}Name`]: uploaded.filename,
         [`${kind}Size`]: uploaded.size,
       }));
-      showToast(`${uploaded.filename} is ready`);
     } catch (requestError) {
       setError(requestError?.message || `The ${kind} model could not be read`);
     } finally {
@@ -131,9 +152,14 @@ export function ModelGate({ user, logout, children }) {
       }, { silent: true, timeoutMs: 10 * 60 * 1000 });
       setPreparation(next.preparation);
       setCandidateBundle(next.bundle);
-      showToast("Model bundle checked and ready for confirmation");
     } catch (requestError) {
+      // Issue #122 A8: a failed check consumes the staged uploads on the server, so a retry with
+      // only one new file was refused ("upload reference was already consumed"). Both files are
+      // chosen again; the usage choice, licence fields and confirmation are kept.
+      setForm((current) => ({ ...EMPTY_FORM, organization: current.organization, licensor: current.licensor,
+        licenseReference: current.licenseReference, licenseName: current.licenseName, accepted: current.accepted }));
       setError(requestError?.message || "The model bundle could not be activated");
+      setRetryBoth(true);
     } finally {
       setInstalling(false);
     }
@@ -163,12 +189,13 @@ export function ModelGate({ user, logout, children }) {
       const next = await apiPost("/api/models/activation/execute", {
         token: preparation.token,
         operation_id: crypto.randomUUID(),
-        reason: "Administrator confirmed model activation",
+        reason: replacing ? "Administrator replaced the model files" : "Administrator confirmed model activation",
       }, { silent: true, timeoutMs: 10 * 60 * 1000 });
       setPreparation(null);
       setCandidateBundle(null);
-      setStatus(next);
+      onStatus?.(next);
       showToast("Face recognition is ready");
+      onActivated?.(next);
     } catch (requestError) {
       setPreparation(null);
       setError(requestError?.message || "The prepared model activation was refused");
@@ -177,228 +204,182 @@ export function ModelGate({ user, logout, children }) {
     }
   };
 
-  if (loading) {
-    return <Center mih="100vh"><Stack align="center"><Loader /><Text c="dimmed">Preparing face recognition...</Text></Stack></Center>;
-  }
-  if (status?.ready) return children;
-
   const required = Boolean(selected)
     && form.detectorUploadId && /^[a-f0-9]{64}$/i.test(form.detectorSha256)
     && form.recognizerUploadId && /^[a-f0-9]{64}$/i.test(form.recognizerSha256)
     && form.accepted
     && (selected.usage_basis !== "commercial-license" || (form.licensor && form.licenseReference))
     && (selected.usage_basis !== "permissive-license" || form.licenseName);
+  const steps = replacing ? null : <SetupSteps current={1} />;
+  const title = replacing ? "Replace model files" : "Set up face recognition";
+  const text = replacing
+    ? "Choose the two new model files. The current files stay active until the new ones pass every check and you confirm."
+    : "Choose the two model files on this computer. SentriFace checks, copies, and configures them for you.";
+  const errorNote = error ? (
+    <SfNote tone="crit" role="alert"><b>{retryBoth || selected || candidateBundle ? "Setup could not be finished. " : "This file could not be used. "}</b>
+      {friendlySetupError(error)}{retryBoth ? " Choose both files again." : ""}</SfNote>
+  ) : null;
+  const fileStep = usageMode === "commercial" ? 3 : 2;
+
+  if (!status?.can_configure) {
+    return (
+      <AdmissionGate icon={IconLock} title="The owner account is needed" text="Ask the person who set up SentriFace to sign in and choose the two model files." steps={steps}>
+        <GateActions><Button variant="default" onClick={onCancel}>{cancelLabel}</Button></GateActions>
+      </AdmissionGate>
+    );
+  }
 
   return (
-    <Box className="application-gate model-setup-gate" mih="100vh" p={{ base: "md", md: "xl" }}>
+    <AdmissionGate icon={IconFaceId} title={title} text={text} wide steps={steps} label={title}>
       <ConfirmDialog
         opened={Boolean(preparation)}
         tone="safe"
         title="Activate this model?"
         message="This model will be used for all recognition from now on."
         item={{
-          name: preparation?.bundle?.bundle_id || "Prepared model",
-          detail: preparation?.expires_at ? `All checks passed · Plan expires ${new Date(preparation.expires_at).toLocaleString()}` : "All checks passed",
+          name: form.detectorName && form.recognizerName ? `${form.detectorName} and ${form.recognizerName}` : componentSummary(preparation?.bundle),
+          detail: preparation?.expires_at ? `All checks passed · Confirm before ${new Date(preparation.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "All checks passed",
         }}
         actionLabel="Activate model"
         busy={installing}
         onClose={() => setPreparation(null)}
         onConfirm={activate}
       />
-      <Stack maw={920} mx="auto" gap="lg" className="application-gate-card">
-        <Group justify="space-between" align="flex-start">
-          <Group gap="sm" wrap="nowrap" align="flex-start">
-            <img src="/sentriface-icon-64.png" alt="" className="auth-brand-icon" aria-hidden="true" />
-            <Box>
-              <Title order={1} size="h2">Set up face recognition</Title>
-              <Text c="dimmed" mt={6}>Choose the two model files on this computer. SentriFace checks, copies, and configures them for you.</Text>
-            </Box>
-          </Group>
-          <Stack gap={2} align="flex-end"><Text size="sm" fw={700}>{user?.display_name}</Text><Button size="compact-sm" variant="subtle" color="gray" onClick={logout}>Sign out</Button></Stack>
-        </Group>
+      {!replacing && status?.active_bundle ? (
+        <SfNote tone="warn"><b>Recognition stopped. </b>A model file changed or is missing. Choose both files again.</SfNote>
+      ) : null}
+      {candidateBundle && !selected ? (
+        <>
+          <SfNote tone="info"><b>Model files were copied earlier. </b>They have not been activated. Check them again to continue, or choose different files.</SfNote>
+          <p className="sf-gate-cap sf-cap">{componentSummary(candidateBundle)}</p>
+          {errorNote}
+          <GateActions align="between">
+            <Button variant="default" onClick={() => { setCandidateBundle(null); setError(""); }}>Choose different files</Button>
+            <Button loading={installing} onClick={prepareCandidate}>Check again</Button>
+          </GateActions>
+        </>
+      ) : (
+        <>
+          <p className="sf-gate-label">1. How will you use SentriFace?</p>
+          <div className="sf-model-cards" role="group" aria-label="How will you use SentriFace?">
+            <ChoiceCard selected={usageMode === "research"} title="Personal or research" description="Not for a paid service, a product you sell, or other business use." onClick={() => chooseUse("research")} />
+            <ChoiceCard selected={usageMode === "commercial"} title="Business or paid use" description="You have model files whose licence allows this use." onClick={() => chooseUse("commercial")} />
+          </div>
 
-        {status?.error ? (
-          <Alert color="orange" icon={<IconAlertTriangle size={18} />} title="Model files are needed">
-            Choose both model files below to finish setup.
-          </Alert>
-        ) : null}
-        {!status?.can_configure ? (
-          <Card withBorder radius="lg" p="xl"><Stack align="center" py="xl"><ThemeIcon size={56} radius="xl" color="orange" variant="light"><IconLock size={28} /></ThemeIcon><Title order={2} size="h3">The owner account is needed</Title><Text c="dimmed" ta="center" maw={620}>Ask the person who set up SentriFace to sign in and choose the two model files.</Text></Stack></Card>
-        ) : (
-          candidateBundle && !selected ? (
-            <Card withBorder radius="lg" p="xl" shadow="sm">
-              <Stack>
-                <Alert color="blue" icon={<IconShieldCheck size={18} />} title="A verified candidate bundle is waiting">
-                  SentriFace retained this immutable server-owned bundle. Prepare a fresh compatibility token to continue safely.
-                </Alert>
-                <Text size="sm">Bundle <strong>{candidateBundle.bundle_id}</strong></Text>
-                {error ? <Alert color="red" title="Setup could not be finished">{friendlySetupError(error)}</Alert> : null}
-                <Group justify="space-between">
-                  <Button variant="default" onClick={() => { setCandidateBundle(null); setError(""); }}>Choose different files</Button>
-                  <Button loading={installing} onClick={prepareCandidate}>Review prepared bundle</Button>
-                </Group>
-              </Stack>
-            </Card>
-          ) : (
-          <Card withBorder radius="lg" p={{ base: "md", md: "xl" }} shadow="sm">
-            <Stack gap="xl">
-              <Box>
-                <Text fw={800} mb="sm">1. How will you use SentriFace?</Text>
-                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                  <UseChoice
-                    selected={usageMode === "research"}
-                    icon={IconFlask}
-                    title="Personal or research"
-                    description="Not for a paid service, a product you sell, or other business use."
-                    onClick={() => { setUsageMode("research"); setSelectedId(""); if (candidateBundle) setForm(EMPTY_FORM); setCandidateBundle(null); setError(""); }}
-                  />
-                  <UseChoice
-                    selected={usageMode === "commercial"}
-                    icon={IconBriefcase}
-                    title="Business or paid use"
-                    description="You have model files whose licence allows this use."
-                    onClick={() => { setUsageMode("commercial"); setSelectedId(""); if (candidateBundle) setForm(EMPTY_FORM); setCandidateBundle(null); setError(""); }}
-                  />
-                </SimpleGrid>
-              </Box>
+          {usageMode === "commercial" ? (
+            <>
+              <p className="sf-gate-label">2. Where did your licensed model files come from?</p>
+              <div className="sf-model-cards" data-count="3" role="group" aria-label="Where did your licensed model files come from?">
+                {(status?.combinations?.commercial || []).map((item) => (
+                  <ChoiceCard key={item.id} selected={selectedId === item.id} title={licenseName(item)} description={item.note}
+                    onClick={() => { setSelectedId(item.id); if (candidateBundle) setForm(EMPTY_FORM); setCandidateBundle(null); }} />
+                ))}
+              </div>
+            </>
+          ) : null}
 
-              {usageMode === "commercial" ? (
-                <Box>
-                  <Text fw={800} mb="sm">2. Where did your licensed model files come from?</Text>
-                  <Stack gap="sm">
-                    {(status?.combinations?.commercial || []).map((item) => (
-                      <LicenseChoice key={item.id} item={item} selected={selectedId === item.id} onClick={() => { setSelectedId(item.id); if (candidateBundle) setForm(EMPTY_FORM); setCandidateBundle(null); }} />
-                    ))}
-                  </Stack>
-                </Box>
-              ) : null}
+          {usageMode ? (
+            <>
+              <p className="sf-gate-label">{fileStep}. Choose the two model files on this computer</p>
+              <div className="sf-rows sf-model-files">
+                <ModelFileRow title="Face finder file" description="Usually starts with det_ and ends in .onnx." filename={form.detectorName} size={form.detectorSize}
+                  loading={uploading === "detector"} disabled={Boolean(uploading) || installing} onSelect={selectModel("detector")} />
+                <ModelFileRow title="Face matching file" description="Usually starts with w600k_ and ends in .onnx." filename={form.recognizerName} size={form.recognizerSize}
+                  loading={uploading === "recognizer"} disabled={Boolean(uploading) || installing} onSelect={selectModel("recognizer")} />
+              </div>
+              {usageMode === "research" && researchMatch ? (
+                <SfNote tone="pos"><b>Files recognized. </b>{researchMatch.name}. SentriFace will create the matching settings automatically. You do not need to type a path or create a checksum.</SfNote>
+              ) : usageMode === "research" && bothFilesChosen ? (
+                <SfNote tone="crit"><b>These files are not a supported pair. </b>Check that both files belong to the same supported model package, then choose both files again.</SfNote>
+              ) : !bothFilesChosen ? <p className="sf-gate-cap sf-cap">Click each button and choose the matching file. You do not need to type a path or create a checksum.</p> : null}
 
-              {usageMode ? (
+              {selected ? (
                 <>
-                  <Box>
-                    <Text fw={800} mb="xs">{usageMode === "commercial" ? "3" : "2"}. Choose your two model files</Text>
-                    <Text size="sm" c="dimmed" mb="md">Click each button and choose the matching file. You do not need to type a path or create a checksum.</Text>
-                    <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
-                      <ModelFilePicker
-                        title="Face finder file"
-                        filename={form.detectorName}
-                        size={form.detectorSize}
-                        loading={uploading === "detector"}
-                        disabled={Boolean(uploading)}
-                        onSelect={selectModel("detector")}
-                        description="Usually starts with det_ and ends in .onnx."
-                      />
-                      <ModelFilePicker
-                        title="Face matching file"
-                        filename={form.recognizerName}
-                        size={form.recognizerSize}
-                        loading={uploading === "recognizer"}
-                        disabled={Boolean(uploading)}
-                        onSelect={selectModel("recognizer")}
-                        description="Usually starts with w600k_ and ends in .onnx."
-                      />
-                    </SimpleGrid>
-                  </Box>
-
-                  {usageMode === "research" && researchMatch ? (
-                    <Alert color="teal" icon={<IconCheck size={18} />} title="Files recognized">
-                      {researchMatch.name}. SentriFace will create the matching settings automatically.
-                    </Alert>
-                  ) : null}
-                  {usageMode === "research" && bothFilesChosen && !researchMatch ? (
-                    <Alert color="red" icon={<IconAlertTriangle size={18} />} title="These files are not a supported pair">
-                      Choose both files from the same InsightFace model package. For your files, choose <strong>det_500m.onnx</strong> and <strong>w600k_r50.onnx</strong>.
-                    </Alert>
-                  ) : null}
-
-                  {selected ? (
-                    <>
-                      <SimpleGrid cols={{ base: 1, md: 2 }}>
-                        <TextInput disabled={Boolean(candidateBundle)} label="Organization or owner (optional)" value={form.organization} onChange={update("organization")} placeholder="Your name or organization" />
-                        {selected.usage_basis === "commercial-license" ? <TextInput disabled={Boolean(candidateBundle)} required label="Model supplier" value={form.licensor} onChange={update("licensor")} placeholder="Name on your model licence" /> : null}
-                        {selected.usage_basis === "commercial-license" ? <TextInput disabled={Boolean(candidateBundle)} required label="Licence or invoice number" value={form.licenseReference} onChange={update("licenseReference")} placeholder="Your agreement, invoice, or entitlement ID" /> : null}
-                        {selected.usage_basis === "permissive-license" ? <TextInput disabled={Boolean(candidateBundle)} required label="Model licence" value={form.licenseName} onChange={update("licenseName")} placeholder="For example, Apache-2.0" /> : null}
-                      </SimpleGrid>
-                      <Paper withBorder p="md" radius="md" bg="var(--mantine-color-default-hover)">
-                        <Checkbox disabled={Boolean(candidateBundle)} checked={form.accepted} onChange={update("accepted")} label="I confirm that I am allowed to use these model files and process face data for the purpose selected above." />
-                      </Paper>
-                      {error ? <Alert color="red" title="Setup could not be finished">{friendlySetupError(error)}</Alert> : null}
-                      <Group justify="flex-end">
-                        <Button size="md" leftSection={<IconShieldCheck size={18} />} loading={installing} disabled={!required} onClick={candidateBundle ? prepareCandidate : install}>{candidateBundle ? "Review prepared bundle" : "Prepare setup"}</Button>
-                      </Group>
-                    </>
-                  ) : null}
+                  <p className="sf-gate-label">{fileStep + 1}. Licence record</p>
+                  <div className="sf-model-licence">
+                    <TextInput disabled={Boolean(candidateBundle)} label="Organization or owner (optional)" value={form.organization} onChange={update("organization")} placeholder="Your name or organization" />
+                    {selected.usage_basis === "commercial-license" ? <TextInput disabled={Boolean(candidateBundle)} required label="Model supplier" value={form.licensor} onChange={update("licensor")} placeholder="Name on your model licence" /> : null}
+                    {selected.usage_basis === "commercial-license" ? <TextInput disabled={Boolean(candidateBundle)} required label="Licence or invoice number" value={form.licenseReference} onChange={update("licenseReference")} placeholder="Your agreement, invoice, or entitlement ID" /> : null}
+                    {selected.usage_basis === "permissive-license" ? <TextInput disabled={Boolean(candidateBundle)} required label="Model licence" value={form.licenseName} onChange={update("licenseName")} placeholder="For example, Apache-2.0" /> : null}
+                  </div>
+                  <Checkbox className="sf-model-confirm" disabled={Boolean(candidateBundle)} checked={form.accepted} onChange={update("accepted")} label="I confirm that I am allowed to use these model files and process face data for the purpose selected above." />
                 </>
               ) : null}
-            </Stack>
-          </Card>
-          )
-        )}
-        <Text size="xs" c="dimmed" ta="center">Your model supplier's licence still applies. SentriFace does not provide rights to third-party model files.</Text>
-      </Stack>
-    </Box>
+            </>
+          ) : null}
+          {errorNote}
+          <p className="sf-gate-cap sf-cap">Your model supplier’s licence still applies. SentriFace does not provide rights to third-party model files.</p>
+          <GateActions align="between">
+            <Button variant="default" onClick={onCancel} disabled={installing}>{cancelLabel}</Button>
+            {selected ? <Button loading={installing} disabled={!required} onClick={candidateBundle ? prepareCandidate : install}>{candidateBundle ? "Check again" : "Prepare setup"}</Button> : null}
+          </GateActions>
+          {user?.display_name && !replacing ? <p className="sf-gate-cap sf-cap sf-model-user">Signed in as {user.display_name}</p> : null}
+        </>
+      )}
+    </AdmissionGate>
   );
 }
 
-function UseChoice({ selected, icon: Icon, title, description, onClick }) {
+function ChoiceCard({ selected, title, description, onClick }) {
   return (
-    <Paper component="button" type="button" withBorder radius="md" p="md" ta="left" onClick={onClick} style={{ cursor: "pointer", borderColor: selected ? "var(--mantine-color-teal-6)" : undefined, background: selected ? "var(--mantine-color-teal-light)" : undefined }}>
-      <Group wrap="nowrap" align="flex-start">
-        <ThemeIcon color={selected ? "teal" : "gray"} variant="light" size="lg" radius="xl"><Icon size={19} /></ThemeIcon>
-        <Box style={{ flex: 1 }}><Text fw={800}>{title}</Text><Text size="sm" c="dimmed" mt={3}>{description}</Text></Box>
-        {selected ? <ThemeIcon color="teal" radius="xl" size="sm"><IconCheck size={13} /></ThemeIcon> : null}
-      </Group>
-    </Paper>
+    <button type="button" className="sf-model-card" aria-pressed={selected} onClick={onClick}>
+      <b>{title}</b>{description ? <span className="sf-cap">{description}</span> : null}
+    </button>
   );
 }
 
-function LicenseChoice({ item, selected, onClick }) {
-  const plainNames = {
+function licenseName(item) {
+  return {
     "insightface-commercial": "Licensed directly for InsightFace models",
-    "other-commercial": "Licensed by another model supplier",
-    "permissive-compatible": "Open-licence compatible models",
-  };
+    "compatible-commercial": "Licensed by another model supplier",
+    "compatible-permissive": "Open-licence compatible models",
+  }[item.id] || item.name;
+}
+
+function ModelFileRow({ title, description, filename, size, loading, disabled, onSelect }) {
   return (
-    <Paper component="button" type="button" withBorder radius="md" p="md" ta="left" onClick={onClick} style={{ cursor: "pointer", borderColor: selected ? "var(--mantine-color-teal-6)" : undefined, background: selected ? "var(--mantine-color-teal-light)" : undefined }}>
-      <Group justify="space-between" wrap="nowrap">
-        <Box><Text fw={700}>{plainNames[item.id] || item.name}</Text><Text size="sm" c="dimmed">{item.note}</Text></Box>
-        {selected ? <ThemeIcon color="teal" radius="xl" size="sm"><IconCheck size={13} /></ThemeIcon> : null}
-      </Group>
-    </Paper>
+    <div className="sf-r">
+      <div className="sf-grow">
+        <b>{title}</b>
+        <div className="sf-cap">{filename ? `${filename} · ${formatBytes(size)}` : description}</div>
+      </div>
+      {filename ? <SfTag tone="pos" icon={IconCheck}>Chosen</SfTag> : null}
+      <FileButton onChange={onSelect} accept=".onnx,application/octet-stream">
+        {(props) => (
+          <Button {...props} size="compact-sm" variant="default" loading={loading} disabled={disabled} aria-label={`${filename ? "Choose a different file" : "Choose file…"} for ${title}`}>
+            {filename ? "Choose a different file" : "Choose file…"}
+          </Button>
+        )}
+      </FileButton>
+    </div>
   );
 }
 
-function ModelFilePicker({ title, filename, size, loading, disabled, onSelect, description }) {
-  return (
-    <Paper withBorder radius="md" p="md">
-      <Stack gap="sm">
-        <Text fw={800}>{title}</Text>
-        <Text size="sm" c="dimmed">{description}</Text>
-        <FileButton onChange={onSelect} accept=".onnx,application/octet-stream">
-          {(props) => (
-            <Button {...props} variant={filename ? "light" : "filled"} leftSection={<IconUpload size={17} />} loading={loading} disabled={disabled}>
-              {filename ? "Choose a different file" : "Browse files"}
-            </Button>
-          )}
-        </FileButton>
-        {filename ? (
-          <Alert color="teal" icon={<IconFileCheck size={17} />} title={filename}>
-            <Text size="sm">Ready · {formatBytes(size)}</Text>
-          </Alert>
-        ) : null}
-      </Stack>
-    </Paper>
-  );
-}
-
-function friendlySetupError(message) {
+// Issue #122 A8: server and runtime messages are turned into plain sentences. Raw ONNX Runtime
+// text, which includes internal file locations, is never shown.
+export function friendlySetupError(message) {
   const text = String(message || "");
+  if (/onnxruntime|protobuf|load model|invalid_graph|model file not found/i.test(text)) return "One of the files is not a usable model file. It may be damaged or incomplete.";
+  if (/four-dimensional|input shape|output contract|embedding output|512-dimensional|scrfd/i.test(text)) return "These files are not a supported face finder and face matching pair.";
+  if (/already consumed|reference expired|unknown or already|upload changed/i.test(text)) return "The chosen files are no longer ready for setup.";
+  if (/identical model bundle already exists/i.test(text)) return "These exact files are already copied to this computer. Reload this page to check them again.";
+  if (/already active/i.test(text)) return "These files are the ones already in use.";
+  if (/upload is empty|ended unexpectedly|invalid model upload length/i.test(text)) return "The file could not be read completely.";
+  if (/disk space/i.test(text)) return "There is not enough free disk space to copy these files.";
+  if (/must be a \.onnx file|bounded metadata/i.test(text)) return "Choose a model file that ends in .onnx.";
   if (/hash|sha-?256|checksum/i.test(text)) return "One of the files changed while it was being checked. Choose both files again.";
   if (/not found|path|staged/i.test(text)) return "One of the selected files is no longer available. Choose both files again.";
   if (/calibrat/i.test(text)) return "SentriFace could not create the matching settings for these files. Check that both files belong to the same supported model package.";
-  return text || "Check the selected files and try again.";
+  return text.replace(/(?:[A-Za-z]:\\|\/)[^\s,;]+/g, "a file on this computer") || "Check the selected files and try again.";
 }
-function formatBytes(value) {
+
+export function componentSummary(bundle) {
+  const parts = [["detector", "Face finder"], ["recognizer", "Face matching"]]
+    .map(([kind, label]) => bundle?.components?.[kind]?.size ? `${label} · ${formatBytes(bundle.components[kind].size)}` : null).filter(Boolean);
+  return parts.length ? parts.join(" · ") : "Prepared model files";
+}
+
+export function formatBytes(value) {
   if (!Number.isFinite(value) || value <= 0) return "0 B";
   const units = ["B", "KB", "MB", "GB"];
   const exponent = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);

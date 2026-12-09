@@ -8,7 +8,9 @@ test("signed-in model onboarding browses local files and automates verification"
   const app = await readFile(new URL("../src/SentriFaceApp.jsx", import.meta.url), "utf8");
   assert.match(gate, /Personal or research/);
   assert.match(gate, /Business or paid use/);
-  assert.match(gate, /Browse files/);
+  assert.match(gate, /Choose file…/);
+  assert.match(gate, /<SetupSteps current=\{1\} \/>/);
+  assert.match(gate, /<AdmissionGate icon=\{IconFaceId\}/);
   assert.match(gate, /\/api\/models\/upload/);
   assert.match(gate, /detector_upload_id/);
   assert.match(gate, /recognizer_upload_id/);
@@ -19,7 +21,11 @@ test("signed-in model onboarding browses local files and automates verification"
   assert.match(gate, /candidate_bundles/);
   assert.match(gate, /token: preparation\.token/);
   assert.match(gate, /actionLabel="Activate model"/);
-  assert.match(gate, /preparation\?\.expires_at \? `All checks passed · Plan expires/);
+  assert.match(gate, /preparation\?\.expires_at \? `All checks passed · Confirm before/);
+  // Issue #122 A8: a failed check asks for both files again and never shows raw runtime text.
+  assert.match(gate, /setForm\(\(current\) => \(\{ \.\.\.EMPTY_FORM, organization: current\.organization/);
+  assert.match(gate, /onnxruntime\|protobuf\|load model/);
+  assert.doesNotMatch(gate, /Prepare a fresh compatibility token|immutable server-owned bundle/);
   assert.doesNotMatch(gate, /actor:/);
   assert.doesNotMatch(gate, /setInterval|setTimeout/);
   assert.match(gate, /You do not need to type a path or create a checksum/);

@@ -579,3 +579,24 @@ span.sf-pchip:not([data-inactive]) { cursor: default; }
 /* Full-screen photograph viewers stay dark in both themes (issue UX-09). */
 .mantine-Modal-content:is(.people-photo-viewer, .event-photo-viewer) { background: var(--sentriface-solid-card-bg); box-shadow: none; }
 .mantine-Modal-content:is(.people-photo-viewer, .event-photo-viewer) .mantine-Modal-header { background: var(--sentriface-solid-card-bg); }
+
+/* Issue #122 A8: r4 modelGate (settings.js ONB-02): choice cards, file rows, licence record. */
+.sf-model-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.sf-model-cards[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sf-model-card { display: grid; gap: 2px; align-content: start; padding: 10px 12px; border: 1px solid var(--sf-line); border-radius: 10px; background: transparent; color: var(--sf-text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.sf-model-card:hover { background: var(--sf-sunken); }
+.sf-model-card[aria-pressed="true"] { border-color: var(--sf-accent); background: var(--sf-accent-soft); }
+.sf-model-card:focus-visible { outline: 2px solid var(--sf-focus); outline-offset: 2px; }
+.sf-model-files { margin-bottom: 10px; }
+.sf-model-files .sf-r { gap: 10px; }
+.sf-model-files .sf-r b { font-size: 13px; }
+.sf-model-files .sf-cap { overflow-wrap: anywhere; }
+.sf-model-files .sf-grow { min-width: 0; }
+.sf-model-replace .sf-gate { min-height: 100dvh; }
+.sf-model-licence { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.sf-model-confirm { margin: 2px 0 12px; }
+.sf-model-confirm .mantine-Checkbox-label { font-size: 13px; }
+.sf-model-user { text-align: right; }
+@media (max-width: 560px) {
+  .sf-model-cards, .sf-model-cards[data-count="3"], .sf-model-licence { grid-template-columns: 1fr; }
+}

@@ -4,10 +4,12 @@ import { IconCheck, IconRefresh } from "@tabler/icons-react";
 import { SameDriveWarning } from "../components/RecoveryGate.jsx";
 import { RecoveryCodeDialog } from "../components/RecoveryCodeDialog.jsx";
 import { SafetyCopyDriveSelector } from "../components/SafetyCopyDriveSelector.jsx";
+import { ModelStatusSection } from "../components/ModelStatusSection.jsx";
 import { SfKeyValues, SfNote, SfSection, SfTag } from "../components/R4Layout.jsx";
 import { formatSystemDate, formatSystemTime } from "../utils.js";
 
-// r4 settings.js panes.technical: Safety copy, Profile, Machine and Security enforcement.
+// r4 settings.js panes.technical: Safety copy, Profile, Machine and Security enforcement, with
+// r4 panes.models (Face recognition) after the Profile (Issue #122 A8).
 export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, canConfigureRecovery = false }) {
   const [recoveryCode, setRecoveryCode] = useState("");
   const [savedSharesDrive, setSavedSharesDrive] = useState(false);
@@ -85,6 +87,7 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
           <p className="sf-muted sf-system-reason">{profileReason(hardware, profile.hardware_tier)}</p>
         </div>
       </SfSection>
+      <ModelStatusSection onChanged={onRefresh} />
       <ProfileRows title="Machine" items={[
         ["Operating system", hardware.operating_system || "Unknown"],
         ["Architecture", hardware.architecture || "Unknown"],

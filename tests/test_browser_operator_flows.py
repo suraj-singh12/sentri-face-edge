@@ -3321,3 +3321,52 @@ def test_issue122_faces_step_follows_r4_states(app, multi_face, monkeypatch):
     page.get_by_role("button", name="Decide now").click()
     expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
     expect(page.get_by_role("button", name="Create new person")).to_be_enabled()
+
+
+def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtime_text(tmp_path):
+    """Issue #122 A8: a damaged model file fails the real ONNX check; the retry starts cleanly."""
+    from playwright.sync_api import sync_playwright
+    from sentriface.api_server import create_server
+
+    server = create_server(port=0, data_dir=tmp_path / "data", runtime="onnx")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    damaged = tmp_path / "det_500m.onnx"
+    damaged.write_bytes(b"not an onnx graph" * 64)
+    recognizer = tmp_path / "w600k_r50.onnx"
+    recognizer.write_bytes(b"also not an onnx graph" * 64)
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=os.environ.get("SENTRIFACE_QA_CHROMIUM") or None)
+            page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+            page.set_default_timeout(15000)
+            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            _field(page, "Account name").fill("smoke-owner")
+            _field(page, "Password").fill(PASSWORD)
+            _field(page, "Confirm password").fill(PASSWORD)
+            page.get_by_role("button", name="Create account", exact=True).click()
+            gate = page.get_by_role("region", name="Set up face recognition")
+            expect(gate).to_be_visible()
+            expect(gate.get_by_role("list", name="Setup progress")).to_contain_text("2 · Face recognition")
+            gate.get_by_role("button", name=re.compile("^Personal or research")).click()
+            for title, path in (("Face finder file", damaged), ("Face matching file", recognizer)):
+                with page.expect_file_chooser() as chooser:
+                    gate.get_by_role("button", name=f"Choose file… for {title}").click()
+                with page.expect_response(lambda reply: "/api/models/upload" in reply.url):
+                    chooser.value.set_files(str(path))
+            expect(gate.get_by_text("Files recognized.", exact=False)).to_be_visible()
+            gate.get_by_label(re.compile("^I confirm that I am allowed")).check()
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")) as installed:
+                gate.get_by_role("button", name="Prepare setup").click()
+            assert installed.value.status >= 400
+            alert = gate.get_by_role("alert")
+            expect(alert).to_contain_text("One of the files is not a usable model file. It may be damaged or incomplete. Choose both files again.")
+            expect(alert).not_to_contain_text(re.compile("ONNXRuntime|protobuf|/data/|\\.model-authority", re.I))
+            expect(gate.get_by_role("button", name="Choose file… for Face finder file")).to_be_visible()
+            expect(gate.get_by_role("button", name="Choose file… for Face matching file")).to_be_visible()
+            assert not server.model_ready
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=10)
