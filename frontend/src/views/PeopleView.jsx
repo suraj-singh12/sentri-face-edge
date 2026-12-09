@@ -1566,6 +1566,8 @@ function PeopleGalleryView({
             imageRecords={imageRecords}
             latestSightings={latestSightings}
             recentSightings={recentSightings}
+            recentSightingNotes={payload.recent_sighting_notes}
+            sightingCount={recordedSightings}
             onSighting={selectSightingPhoto}
             onSightings={() => changeTab("sightings")}
           />
@@ -2076,7 +2078,14 @@ function connectionEvidenceLabel({ evidence_type_counts: counts = {}, presentati
   return types.join(" · ") || presentation_label;
 }
 
-function PeopleProfileOverview({ person, people, note, canEditNotes, onEditNotes, relationships, onOpenGraph, onOpenConnection, onOpen, imageRecords, recentSightings, onSighting, onSightings, onPhoto, onAllPhotos, onOpenEncounter }) {
+// Issue #122 A2 (r4 Recent sightings): the Person's own Sighting Note for that Event, quoted under
+// the row. Only notes owned by this Person's effective identity arrive here; long notes clamp.
+function RecentSightingNote({ notes }) {
+  const text = (notes || []).map(item => String(item.content || "").trim()).filter(Boolean).join(" · ");
+  return text ? <Text component="span" size="xs" className="people-sighting-note" title={text}>“{text}”</Text> : null;
+}
+
+function PeopleProfileOverview({ person, people, note, canEditNotes, onEditNotes, recentSightingNotes, sightingCount, relationships, onOpenGraph, onOpenConnection, onOpen, imageRecords, recentSightings, onSighting, onSightings, onPhoto, onAllPhotos, onOpenEncounter }) {
   return <div className="people-overview-columns">
     <Stack gap="lg">
       <section>
@@ -2084,11 +2093,11 @@ function PeopleProfileOverview({ person, people, note, canEditNotes, onEditNotes
         <Paper withBorder p="sm" radius="md" className={note.content.trim() ? undefined : "people-profile-notes-empty"}><ProfileNoteSummary note={note} onOpen={onOpen} /></Paper>
       </section>
       <section>
-        <Group justify="space-between" mb="xs"><Text fw={600} size="sm">Recent sightings</Text><Button size="compact-xs" variant="subtle" onClick={onSightings}>See all</Button></Group>
+        <Group justify="space-between" mb="xs"><Text fw={600} size="sm">Recent sightings</Text>{recentSightings.length > 0 && <Button size="compact-xs" variant="subtle" onClick={onSightings}>See all {sightingCount}</Button>}</Group>
         <Paper withBorder radius="md" className="people-overview-rows">
           {recentSightings.length ? recentSightings.map(detail => <button type="button" key={detail.detail_id} className="people-overview-row" onClick={() => detail.observation_id ? onOpenEncounter?.(detail.observation_id) : onSighting(detail)}>
             <SightingImage detail={detail} imageRecords={imageRecords} size={44} />
-            <span className="people-sighting-copy"><Text component="span" display="block" size="sm" fw={600}>{detail.event_occasion || detail.place_seen || "Sighting"}</Text><Text component="span" display="block" size="xs" c="dimmed">{formatSeenDateTime(detail)} · {detail.place_seen || "Location unknown"}</Text>{detail.notes && <Text component="span" display="block" size="xs">{detail.notes}</Text>}</span>
+            <span className="people-sighting-copy"><Text component="span" display="block" size="sm" fw={600}>{detail.event_occasion || detail.place_seen || "Sighting"}</Text><Text component="span" display="block" size="xs" c="dimmed">{formatSeenDateTime(detail)} · {detail.place_seen || "Location unknown"}</Text><RecentSightingNote notes={recentSightingNotes?.[detail.observation_id]} /></span>
             <SightingParticipants ids={detail.effective_participant_person_ids} currentPersonId={person.person_id} people={people} />
             <IconChevronRight size={14} aria-hidden="true" />
           </button>) : <Text size="sm" c="dimmed" p="sm">Not seen in any Event yet.</Text>}

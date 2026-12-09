@@ -4612,6 +4612,24 @@ class SQLiteIdentityStore:
             canonical_person_id = _resolve_canonical_person_id(conn, person_id)
             return _list_person_sightings(conn, canonical_person_id)
 
+    # The profile's Recent sightings show at most this many Events, so the read stays bounded.
+    RECENT_SIGHTING_NOTE_LIMIT = 3
+
+    def list_person_sighting_notes(self, person_id: str, observation_ids) -> dict[str, list[dict]]:
+        """Read-only: the Person's own active Sighting Notes for a few Events.
+
+        Ownership uses the same effective face assignment and canonical resolution as the Event
+        page, so a corrected or merged identity sees exactly the notes the Event shows for it.
+        Event notes and profile notes are different subjects and are never returned here.
+        """
+        selected = list(dict.fromkeys(str(item) for item in observation_ids if item))[:self.RECENT_SIGHTING_NOTE_LIMIT]
+        with self._connect() as conn:
+            canonical_person_id = _resolve_canonical_person_id(conn, person_id)
+            return {
+                observation_id: _encounter_sighting_notes(conn, observation_id, person_id=canonical_person_id)
+                for observation_id in selected
+            }
+
     def get_person_intelligence(self, person_id: str) -> PersonIntelligence:
         with self._connect() as conn:
             requested = conn.execute(

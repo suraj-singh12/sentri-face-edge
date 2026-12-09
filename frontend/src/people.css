@@ -369,3 +369,4 @@ button.people-profile-avatar { cursor: zoom-in; }
 .sf-ref-selected { display: flex; gap: 14px; align-items: flex-start; }
 .sf-ref-staged { width: 96px; min-width: 96px; height: 120px; flex: none; border-radius: 10px; }
 @media (max-width: 520px) { .sf-ref-selected { flex-direction: column; } }
+.people-sighting-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: var(--sf-text); margin-top: 2px; }

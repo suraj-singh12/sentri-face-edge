@@ -1470,6 +1470,11 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         "view": "raw" if raw_view else "effective",
                         "encounter_media": self.server.engine.list_person_encounter_media(person_id),
                         "recognition_references": self.server.engine.store.list_recognition_references(person_id),
+                        # Issue #122 A2: each Recent sightings row shows the Person's own Sighting Note.
+                        "recent_sighting_notes": self.server.engine.store.list_person_sighting_notes(
+                            person_id,
+                            [item.observation_id for item in sightings[:self.server.engine.store.RECENT_SIGHTING_NOTE_LIMIT]],
+                        ),
                         "embeddings": [
                             {**_embedding(record), "face_origins": face_origins[record.embedding_id]}
                             for record in embeddings
