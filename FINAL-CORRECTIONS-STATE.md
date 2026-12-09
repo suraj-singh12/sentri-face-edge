@@ -30,6 +30,11 @@ Read this first when resuming. Scope is the nine approved items in [#122](https:
 - Chromium suites (`SENTRIFACE_BROWSER_SMOKE=1`, smoke and operator flows, 119 tests): one full run gave 117 passed and 2 failed (`test_compact_world_keeps_collections_and_toolbar_in_view[320,390]`), because the A9 Find-hint rule also applied to World. The rule was narrowed to People in `f9dbce3`; compact flows then passed 14/14, and after the `3ba2dec` navigation fix graph/people/profile flows passed 12/12. Hosted CI runs the full suites on the final head.
 - Targeted video `SentriFace-Edge-Final-Corrections.mp4`: 05:25, 48 chapters, recorded on the `3ba2dec` build by the `corrections-*` groups and joined by `scripts/issue122_corrections_master.py`.
 
+## Review package
+
+- `qa-evidence/final-corrections-bundles/SentriFace-Edge-Final-Corrections-Review.zip`, committed at `dae1c77a0dbb0fa030ccb0b2ac25baf3d03ff367` and removed from the tree in the next commit. Index: `qa-evidence/FINAL-CORRECTIONS-REVIEW.md`.
+- 74,366,443 bytes, SHA-256 `65d83815a5930bc29616dc997d25edadd2d782ba7c694b675d02af3d1b7edaa0`, 159 checksummed files.
+
 ## Next action
 
-Publish the review package, push once, monitor hosted CI, then update #122, PR #120 and #6.
+Push once, monitor hosted CI on the final head, then update #122, PR #120 and #6.
