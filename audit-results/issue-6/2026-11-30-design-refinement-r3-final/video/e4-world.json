@@ -1,0 +1,40 @@
+{
+ "tag": "e4-world",
+ "title": "World: proof, drilldowns, paging, Patterns (r3)",
+ "role": "Custodian",
+ "file": "e4-world.mp4",
+ "length": 123.2,
+ "steps": [
+  {
+   "ids": "WLD-08 \u00b7 WLD-09 (complete)",
+   "caption": "Explore: a person's supporting proof \u2014 one relationship's evidence and back, Events, Clusters, Relationships, then Open profile.",
+   "start": 0.0,
+   "dur": 37.8
+  },
+  {
+   "ids": "WLD-14 pages",
+   "caption": "Connections: every page of the people list, forward and back. Totals stay the same.",
+   "start": 37.8,
+   "dur": 16.7
+  },
+  {
+   "ids": "WLD-14 person",
+   "caption": "Scoped person: relationships and Events, then one relationship with basis, evidence kinds, dates and limitations.",
+   "start": 54.5,
+   "dur": 24.9
+  },
+  {
+   "ids": "WLD-14 cluster",
+   "caption": "Scoped cluster: members, strongest relationships, method, threshold and limitations.",
+   "start": 79.4,
+   "dur": 25.2
+  },
+  {
+   "ids": "WLD-14 patterns",
+   "caption": "Patterns. Current: this dataset returns no measured pattern. Proposed: a simulated pattern shows how one would read, with method, sample and limitations.",
+   "start": 104.6,
+   "dur": 18.6
+  }
+ ],
+ "fails": []
+}

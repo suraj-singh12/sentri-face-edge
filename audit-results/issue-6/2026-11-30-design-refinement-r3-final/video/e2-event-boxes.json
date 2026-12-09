@@ -1,0 +1,46 @@
+{
+ "tag": "e2-event-boxes",
+ "title": "Event participant correction: face boxes (r3)",
+ "role": "Custodian",
+ "file": "e2-event-boxes.mp4",
+ "length": 140.8,
+ "steps": [
+  {
+   "ids": "EVT-03 (r3)",
+   "caption": "Open a multi-person Event with numbered face boxes.",
+   "start": 0.0,
+   "dur": 9.2
+  },
+  {
+   "ids": "EVT-09 (r3) add",
+   "caption": "Add someone who was there but is not in the photo. Proposed: the existing boxes do not move and no box is drawn for the added person.",
+   "start": 9.2,
+   "dur": 50.0
+  },
+  {
+   "ids": "EVT-09 (r3) remove",
+   "caption": "Remove a participant. Proposed: the other boxes keep their place; the removed face stays as a dashed, unassigned box.",
+   "start": 59.2,
+   "dur": 45.0
+  },
+  {
+   "ids": "EVT-09 (r3) add with a face",
+   "caption": "Proposed only: add someone and say which unassigned face in the photo is theirs; that face gets its box back.",
+   "start": 104.2,
+   "dur": 17.1
+  },
+  {
+   "ids": "EVT-09 (r3) reassign",
+   "caption": "Proposed only: change a face to a different person; the box stays on the same face.",
+   "start": 121.3,
+   "dur": 12.3
+  },
+  {
+   "ids": "EVT-03 (r3) sizes",
+   "caption": "Window sizes 1000, 1280\u00d7640, 1280\u00d7800: boxes stay on the faces.",
+   "start": 133.7,
+   "dur": 7.1
+  }
+ ],
+ "fails": []
+}

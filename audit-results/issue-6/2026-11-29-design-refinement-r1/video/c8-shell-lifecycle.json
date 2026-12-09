@@ -1,0 +1,40 @@
+{
+ "tag": "c8-shell-lifecycle",
+ "title": "Shell, lifecycle collections, Event media, canvas",
+ "role": "Administrator",
+ "file": "c8-shell-lifecycle.mp4",
+ "length": 64.6,
+ "steps": [
+  {
+   "ids": "SHL-02 \u00b7 SHL-03 \u00b7 SHL-04 \u00b7 SHL-05",
+   "caption": "Shell: appearance, notifications, refresh, and (proposed) Find.",
+   "start": 0.0,
+   "dur": 12.7
+  },
+  {
+   "ids": "PPL-05 \u00b7 PPL-08 \u00b7 PPL-14",
+   "caption": "People: sort, mark and unmark a favourite, refresh.",
+   "start": 12.7,
+   "dur": 12.6
+  },
+  {
+   "ids": "PPL-09 \u00b7 PPL-10 \u00b7 PPL-12",
+   "caption": "Lifecycle collections: Archived, Bin with days left, Deleted (Removed) faces.",
+   "start": 25.3,
+   "dur": 10.8
+  },
+  {
+   "ids": "EVT-06 \u00b7 EVT-12",
+   "caption": "Event: media at full size and the correction history.",
+   "start": 36.1,
+   "dur": 12.1
+  },
+  {
+   "ids": "WLD-11",
+   "caption": "World canvas: select a cluster, zoom, fit, reset.",
+   "start": 48.2,
+   "dur": 16.4
+  }
+ ],
+ "fails": []
+}

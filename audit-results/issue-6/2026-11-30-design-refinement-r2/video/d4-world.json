@@ -1,0 +1,58 @@
+{
+ "tag": "d4-world",
+ "title": "World: Explore and Connections (r2 redesign)",
+ "role": "Viewer",
+ "file": "d4-world.mp4",
+ "length": 128.8,
+ "steps": [
+  {
+   "ids": "WLD-01 \u00b7 WLD-02 \u00b7 WLD-03 (r2 redesign)",
+   "caption": "Explore opens by default. Collections and the 7/30/90-day period. Proposed: compact left rail, canvas has priority.",
+   "start": 0.0,
+   "dur": 14.2
+  },
+  {
+   "ids": "WLD-04 \u2026 WLD-07 (r2 redesign)",
+   "caption": "Graph criteria: evidence kinds, minimum strength 2, weaker links on; Apply and Reset.",
+   "start": 14.2,
+   "dur": 14.3
+  },
+  {
+   "ids": "WLD-08 \u00b7 WLD-09",
+   "caption": "Select a person, inspect supporting proof, open one relationship's evidence, then the person's Events.",
+   "start": 28.4,
+   "dur": 16.9
+  },
+  {
+   "ids": "WLD-10",
+   "caption": "Select a cluster: members, then its supporting proof.",
+   "start": 45.3,
+   "dur": 14.4
+  },
+  {
+   "ids": "WLD-17",
+   "caption": "Empty collection: Recently seen with a 7-day period.",
+   "start": 59.7,
+   "dur": 11.8
+  },
+  {
+   "ids": "WLD-13 \u00b7 WLD-14 \u00b7 WLD-15 (r2 redesign)",
+   "caption": "Connections: scope filters, More filters, Overview / Clusters / Relationships / Patterns, totals and paging.",
+   "start": 71.5,
+   "dur": 21.3
+  },
+  {
+   "ids": "WLD-15 drilldowns",
+   "caption": "Nested drilldowns: person \u2192 relationship \u2192 basis, method, threshold, sample and limitations; a pattern.",
+   "start": 92.9,
+   "dur": 22.0
+  },
+  {
+   "ids": "WLD-12",
+   "caption": "Narrow window (940 px). Current: Discover / Canvas / Details switch. Proposed: rail stays, inspector overlays.",
+   "start": 114.9,
+   "dur": 13.9
+  }
+ ],
+ "fails": []
+}
