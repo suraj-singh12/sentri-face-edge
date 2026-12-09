@@ -436,6 +436,7 @@ export function PeopleView({
               {filter === "deleted" ? (
                 <DeletedFacesPanel
                   faces={visibleDeletedFaces}
+                  hiddenBySearch={deletedFaces.length > 0 && !visibleDeletedFaces.length}
                   onOpenPerson={onOpen}
                   onRestore={onRestoreDeletedFace}
                   onPurge={onPermanentlyDeleteFace}
@@ -671,7 +672,7 @@ function PeopleToolbar({ query, count, country, countries, onCountry, priority, 
   );
 }
 
-function DeletedFacesPanel({ faces, onOpenPerson, onRestore, onPurge }) {
+function DeletedFacesPanel({ faces, hiddenBySearch = false, onOpenPerson, onRestore, onPurge }) {
   const [pendingPurge, setPendingPurge] = useState(null);
   const [busyId, setBusyId] = useState("");
   const run = async (face, action, rethrow = false) => {
@@ -774,7 +775,8 @@ function DeletedFacesPanel({ faces, onOpenPerson, onRestore, onPurge }) {
             })}
           </SimpleGrid>
         ) : (
-          <EmptyCard text="No deleted faces. Removed faces will remain recoverable here for 30 days." />
+          // Issue #122 A9: the search box is shared with People, so say when the search hides faces.
+          <EmptyCard text={hiddenBySearch ? "No removed faces match the current search." : "No deleted faces. Removed faces will remain recoverable here for 30 days."} />
         )}
       </Box>
       <ConfirmDialog

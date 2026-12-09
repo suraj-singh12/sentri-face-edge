@@ -163,6 +163,8 @@ i[data-decision="EXCLUDE"] { background:var(--sf-muted); }
 .batch-preview-row>div { flex:1 1 160px; }
 .batch-workspace { flex:1; min-height:0; display:flex; flex-direction:column; }
 .batch-nav { flex:none; display:flex; align-items:center; justify-content:space-between; padding:4px 16px; border-bottom:1px solid var(--sf-line); color:var(--sf-muted); font-size:12px; }
+/* Issue #122 A9: at 390 px Batches, Event details and Back to grouping were cut off. */
+@media (max-width:560px) { .batch-nav { flex-wrap:wrap; justify-content:flex-start; gap:4px 6px; padding:4px 10px; } .batch-nav > * { flex:none; } .batch-nav > span { margin-left:auto; } }
 .batch-stage { flex:1; min-height:0; }
 .batch-stage:has(.batch-grouping,.batch-event-editor) { padding-top:var(--review-notice-height,0); }
 .batch-stage-content { height:100%; overflow:auto; }

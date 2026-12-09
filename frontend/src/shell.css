@@ -173,6 +173,11 @@
   .shell-find kbd { font-size: 10px; padding-inline: 2px; }
   .shell-people-toolbar .mantine-Button-root { padding-inline: 7px; }
 }
+/* Issue #122 A9: at 390 px the People toolbar pushed the notifications button 11 px past the
+   window edge. Find keeps its icon, accessible name and Ctrl+Space shortcut. */
+@media (max-width: 420px) {
+  .shell-find kbd { display: none; }
+}
 
 .shell-notification-button { position: relative; }
 .shell-notification-count {
@@ -349,7 +354,7 @@
 .sf-statline[data-tone="crit"] .sf-statline-ic { background: var(--sf-crit-soft); color: var(--sf-critical); }
 .sf-statline .sf-statline-title { font-weight: 600; }
 .sf-statline > .sf-statline-main { flex: 1; min-width: 0; }
-.sf-table-wrap { border: 1px solid var(--sf-line); border-radius: 12px; overflow: auto; background: var(--sf-surface); }
+.sf-table-wrap { position: relative; border: 1px solid var(--sf-line); border-radius: 12px; overflow: auto; background: var(--sf-surface); }
 table.sf-list { width: 100%; border-collapse: collapse; background: var(--sf-surface); font-size: 13px; }
 table.sf-list th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--sf-text-3); padding: 8px 12px; border-bottom: 1px solid var(--sf-line); background: var(--sf-surface-2); white-space: nowrap; }
 table.sf-list td { padding: 7px 12px; border-top: 1px solid var(--sf-line); vertical-align: middle; }
