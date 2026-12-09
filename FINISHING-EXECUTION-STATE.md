@@ -126,6 +126,8 @@ Known limitation (not changed): r4 shows each person’s sighting note under Rec
 - Fix `175446e`: the actions sit below the scrolling area and the consequences note scrolls into view after Review merge. Local merge tests 2/2; frontend 236/236.
 - The superseded first review ZIP at `5445d86` (SHA-256 `7858c0c0…0a91`) predates this fix and is replaced by the archive below.
 
+- Second push `c4d0b0e` (run 48215475666): the 900×700 assertions passed; the same test then measured the consequences note at 90% inside a 320×220 window (`to_be_in_viewport(ratio=1)`). Locally the note was 146 px in a 130 px scroll area with the narrower local fonts the inner text still fitted. Fix `6cf4d57`: lighter header, body padding and note text at heights or widths up to 500 px (note 112 px in a 154 px area). Local merge and compact browser tests 16/16; frontend 236/236. This change does not affect the 1440×900 recordings, so the published archive stays valid; the in-tree index records it.
+
 ## Publication
 
 - Review ZIP committed at `c232bfccc8e8e7713a10442358393e82db493a3e` (`qa-evidence/finishing-bundles/SentriFace-Edge-Finishing-Review.zip`) and removed from the tree in the following commit; index in `qa-evidence/FINISHING-REVIEW.md`. SHA-256 `a695fb109c467ac70f5c683b70617255866b35e041e4c2128e4924c6a643d27b`, 79,982,409 bytes, 155 checksummed files. Master video 18:03, 179 chapters.
