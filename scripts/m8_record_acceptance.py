@@ -41,7 +41,7 @@ from tests.test_browser_operator_flows import (
     _sign_out,
     _tab,
 )
-from test_browser_smoke import PASSWORD, _clear_toasts, _field, _sign_up
+from test_browser_smoke import PASSWORD, _clear_toasts, _field, _location, _sign_up
 
 VIEWPORT = {"width": 1440, "height": 900}
 FPS = 12
@@ -329,7 +329,19 @@ def finish_ingest(capture, reference, app, root, prototype):
     button(app, text("Suggest from")).click()
     capture.record("Batch grouping: starting suggestions from uploaded subfolders", screenshot="paired-suggest-grouping")
     button(app, "Confirm Event grouping").click()
-    capture.record("Confirm grouping and continue to the Event review")
+    details = app.get_by_role("region", name="Event details")
+    expect(details).to_be_visible(timeout=30000)
+    _best_effort(reference, lambda: button(reference, text("Confirm grouping")).click())
+    capture.record("SS24 · Confirmed grouping opens the Event details form directly", chapter=True,
+                   screenshot="ss24-event-form")
+    _field(details, "Event / occasion").fill("Comparison batch")
+    _location(app, details, "Comparison quay")
+    button(details, "Confirm Event").click()
+    expect(details).to_be_hidden(timeout=30000)
+    expect(app.get_by_text(re.compile(r"faces? still need")).first).to_be_visible(timeout=30000)
+    _best_effort(reference, lambda: button(reference, text("Confirm Events")).click())
+    capture.record("SS11 · The next face that needs a decision opens beside its photograph", chapter=True,
+                   screenshot="ss11-next-face")
 
     nav(reference, app, "Events")
     event = read_frozen_data(prototype)["events"][0]

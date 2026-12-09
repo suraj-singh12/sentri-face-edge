@@ -17,45 +17,45 @@ Durable checkpoint for the owner's Opus 5.5 finishing assignment (`qa-evidence/o
 
 ## Stage A ledger
 
-Columns: finding → r4 reference/state → implementation → focused verification → final-video timestamp → status.
+Columns: finding → r4 reference/state → implementation → focused verification → master-video timestamps (`SentriFace-Edge-Finishing-Master.mp4`) → status.
 
 | ID | r4 reference | Implementation | Verification | Video | Status |
 | --- | --- | --- | --- | --- | --- |
-| SS01 | `library.js` participant/relationship rows (`pchip`, `.conn`), `mentionLine` | Neutral `PersonChip`/`PersonFace` for Event People rows, Seen together pairs and note mentions (Event and profile). Profile Connections and Closest connections rows use 600-weight names with inline neutral tags. World inspector rows: single inline evidence count, last-recorded caption. | Paired captures of Event detail, profile Overview/Connections, World Connections person inspector; frontend 236/236 | pending | implemented |
-| SS02 | `identify.js` `lowChoice` | `ConfirmDialog` `choice` tone with two equal actions: “Keep as proof only” / “Also use for recognition”, both explained. | Browser low-quality flows updated and passing | pending | implemented |
-| SS03 | `settings.js` `panes.activity` | Plain-language rows (`utils/activityLog.js`), summary bar, filters, row detail dialog with Technical details disclosure; detached Log Summary removed; raw JSONL export kept. | Paired Settings › Activity log captures; m7 settings tests | pending | implemented |
-| SS04 | `library.js` Events list `.search` | Enter applies search, Search button removed, selects/dates apply immediately, neutral Clear, icon cover fallback. | Events browser flows; paired Events capture | pending | implemented |
-| SS05 | `settings.js` `panes.backups` | r4 status line, Create/Automatic/Import rows, catalog actions in a “…” menu (Export, Restore, Copy reference, Delete). | p12 restore tests, browser restore via menu | pending | implemented |
-| SS06 | `settings.js` `SF.gates.license` | Activation-required composition inside the restricted Settings shell (no startup gate, per existing contract). | survey4 license states (required/invalid/activated/expired) with test-only authority | pending | implemented |
-| SS07 | `settings.js` `ownerGate`, `pwForm`, `steps` | `AdmissionGate` with setup steps and the real password rule (12–256 characters, differs from account name). | Paired gate captures; smoke sign-up flows | pending | implemented |
-| SS08 | `settings.js` `pickFolder` | Drive picker limited to server-listed drives and the managed `SentriFace Backup` folder; no typed or network paths; truthful “checks the drive again when you save”. | survey3 synthetic drive; browser Safety Copy flows | pending | implemented |
-| SS09 | `settings.js` recovery-code sheet | `RecoveryCodeDialog` r4 sheet. | Paired capture | pending | implemented |
-| SS10 | `settings.js` `panes.technical` Safety copy | Compact Safety copy facts with truthful recoverability. | Paired System details capture | pending | implemented |
-| SS11 | `identify.js` `stFaces` | IDENTITIES phase auto-opens the next pending group; footer “Back to review queue” removed; skipped faces return when nothing else is pending. | Smoke review flow updated and passing | pending | implemented |
-| SS12 | `identify.js` Recently finished | r4 rows: check icon, neutral title, location · finish date caption, chevron; accessible name = occasion. | Paired Review landing capture | pending | implemented |
-| SS13 | `identify.js` `stPhotos` | r4 `sf-seg` switch with How many inline; sr-only label kept; “Suggest from N subfolders”. Regression introduced by Pass 1 `830e6f0`. | Smoke folder upload test | pending | implemented |
-| SS14 | `library.js` merge sheet | “Merge with another person”: search plus candidate listbox, compare figures, provenance note, caution “Review merge”/“Merge people”. Survivor/field decisions and safeguards unchanged. | Browser merge flows updated and passing | pending | implemented |
-| SS15 | `library.js` correction relations | Segmented Include/Exclude switch per pair (`role=group`, `aria-pressed`); undecided pairs stay undecided with a “Choose” tag. | Browser relation correction flow | pending | implemented |
-| SS16 | `settings.js` delete-copy `confirm()` | r4 confirm anatomy, exact `DELETE` retained, danger action. | Browser delete-backup flow | pending | implemented |
-| SS17 | `library.js` profile History | Card view removed; filtered list retained. | `issue36-followups` regression test | pending | implemented |
-| SS18 | `library.js` archive `confirm()` | r4 wording and caution action (no orange). | Browser archive flows | pending | implemented |
-| SS19 | `library.js` Reference photos sheet | One modal: “In use (n of 4)”, Retire/Use again, Retired (n). | `recognition-references` tests; survey6 | pending | implemented |
-| SS20 | `library.js` add reference sheet | Add view “Add a reference photo”, “Choose cropped image…”, “Back to reference photos”. | survey6 paired captures | pending | implemented |
-| SS21 | `library.js` add reference selected | “Choose a different image…” (cancels then prepares), “Cancel upload”, “Confirm Reference Only”. | survey6; browser reference flows | pending | implemented |
-| SS22 | `library.js` populated Reference photos | Populated list with quality and eligibility facts preserved. | survey6 paired captures | pending | implemented |
-| SS23 | as SS12 | Same Recently finished rows in the second state. | Paired capture | pending | implemented |
-| SS24 | `identify.js` steps vs content | Event form shown directly in the EVENT phase (controller seeds the draft); exits via nav. Regression from M3 `3277d34`. | Smoke Event step | pending | implemented |
-| SS25 | `identify.js` Review photos landing | Return to landing only when the server no longer lists the session and nothing remains. | Browser review dead-end tests | pending | implemented |
-| SS26 | `identify.js` `eventForm` Date/Time | Date/Time segmented row (`useId`), `cancelLabel` prop. | `issue56-event-times` | pending | implemented |
-| SS27 | `settings.js` `panes.accounts` | Accounts table, role checkboxes (role unions kept), actions menu, inline success notice (no toast obstruction), neutral “Must choose a password”. | Browser account flows updated | pending | implemented |
-| SS28 | as SS05 | Backups empty/loading/populated states (`backupsLoaded`). | Paired captures | pending | implemented |
-| SS29 | `settings.js` `restoreFlow` 1 | Restore step 1 on r4 confirm anatomy. | p12 tests; browser restore | pending | implemented |
-| SS30 | `settings.js` `restoreFlow` 2 | Step 2 with exact `RESTORE` (lowercase rejected). | Browser restore negative case | pending | implemented |
-| SS31 | as SS27 | Administrator and Viewer views of Accounts. | Role-scope browser tests | pending | implemented |
-| SS32 | `settings.js` `panes.licence` | Real activated state verified with a test-only Ed25519 authority; no prototype values copied. | survey4 | pending | implemented |
-| SS33 | `settings.js` `panes.technical` | System details rows on r4 key/value anatomy. | Paired capture | pending | implemented |
-| SS34 | `settings.js` `panes.about` | Support rows; implemented shortcuts incl. Ctrl+Space. | `issue59-wording`, m7 settings tests | pending | implemented |
-| SS35 | `world.js` clusters | Wide cluster cards (`minmax(300px,1fr)`), counts, 28px portraits, “+N more”, evidence basis, “Connected by evidence. Not an affiliation.”; inspector metrics inline; sentence-case labels. | `world.test`; paired World captures | pending | implemented |
+| SS01 | `library.js` participant/relationship rows (`pchip`, `.conn`), `mentionLine` | Neutral `PersonChip`/`PersonFace` for Event People rows, Seen together pairs and note mentions (Event and profile). Profile Connections and Closest connections rows use 600-weight names with inline neutral tags. World inspector rows: single inline evidence count, last-recorded caption. | Paired captures of Event detail, profile Overview/Connections, World Connections person inspector; frontend 236/236 | 16:10, 16:27, 16:34, 14:33 | implemented, recorded |
+| SS02 | `identify.js` `lowChoice` | `ConfirmDialog` `choice` tone with two equal actions: “Keep as proof only” / “Also use for recognition”, both explained. | Browser low-quality flows updated and passing | 09:25, 09:32 | implemented, recorded |
+| SS03 | `settings.js` `panes.activity` | Plain-language rows (`utils/activityLog.js`), summary bar, filters, row detail dialog with Technical details disclosure; detached Log Summary removed; raw JSONL export kept. | Paired Settings › Activity log captures; m7 settings tests | 17:41, 03:08, 13:38 | implemented, recorded |
+| SS04 | `library.js` Events list `.search` | Enter applies search, Search button removed, selects/dates apply immediately, neutral Clear, icon cover fallback. | Events browser flows; paired Events capture | 16:04 | implemented, recorded |
+| SS05 | `settings.js` `panes.backups` | r4 status line, Create/Automatic/Import rows, catalog actions in a “…” menu (Export, Restore, Copy reference, Delete). | p12 restore tests, browser restore via menu | 02:33, 17:30, 00:37 | implemented, recorded |
+| SS06 | `settings.js` `SF.gates.license` | Activation-required composition inside the restricted Settings shell (no startup gate, per existing contract). | survey4 license states (required/invalid/activated/expired) with test-only authority | 06:09, 06:15 | implemented, recorded |
+| SS07 | `settings.js` `ownerGate`, `pwForm`, `steps` | `AdmissionGate` with setup steps and the real password rule (12–256 characters, differs from account name). | Paired gate captures; smoke sign-up flows | 00:00, 01:36 | implemented, recorded |
+| SS08 | `settings.js` `pickFolder` | Drive picker limited to server-listed drives and the managed `SentriFace Backup` folder; no typed or network paths; truthful “checks the drive again when you save”. | survey3 synthetic drive; browser Safety Copy flows | 01:47, 01:52, 01:57, 01:05 | implemented, recorded |
+| SS09 | `settings.js` recovery-code sheet | `RecoveryCodeDialog` r4 sheet. | Paired capture | 02:04 | implemented, recorded |
+| SS10 | `settings.js` `panes.technical` Safety copy | Compact Safety copy facts with truthful recoverability. | Paired System details capture | 02:59, 02:09 | implemented, recorded |
+| SS11 | `identify.js` `stFaces` | IDENTITIES phase auto-opens the next pending group; footer “Back to review queue” removed; skipped faces return when nothing else is pending. | Smoke review flow updated and passing | 07:45, 08:12, 07:03 | implemented, recorded |
+| SS12 | `identify.js` Recently finished | r4 rows: check icon, neutral title, location · finish date caption, chevron; accessible name = occasion. | Paired Review landing capture | 15:56 | implemented, recorded |
+| SS13 | `identify.js` `stPhotos` | r4 `sf-seg` switch with How many inline; sr-only label kept; “Suggest from N subfolders”. Regression introduced by Pass 1 `830e6f0`. | Smoke folder upload test | 07:33, 07:28 | implemented, recorded |
+| SS14 | `library.js` merge sheet | “Merge with another person”: search plus candidate listbox, compare figures, provenance note, caution “Review merge”/“Merge people”. Survivor/field decisions and safeguards unchanged. | Browser merge flows updated and passing | 12:22, 12:27 | implemented, recorded |
+| SS15 | `library.js` correction relations | Segmented Include/Exclude switch per pair (`role=group`, `aria-pressed`); undecided pairs stay undecided with a “Choose” tag. | Browser relation correction flow | 12:39, 08:58 | implemented, recorded |
+| SS16 | `settings.js` delete-copy `confirm()` | r4 confirm anatomy, exact `DELETE` retained, danger action. | Browser delete-backup flow | 12:52 | implemented, recorded |
+| SS17 | `library.js` profile History | Card view removed; filtered list retained. | `issue36-followups` regression test | 10:05, 11:10 | implemented, recorded |
+| SS18 | `library.js` archive `confirm()` | r4 wording and caution action (no orange). | Browser archive flows | 10:10 | implemented, recorded |
+| SS19 | `library.js` Reference photos sheet | One modal: “In use (n of 4)”, Retire/Use again, Retired (n). | `recognition-references` tests; survey6 | 11:21 | implemented, recorded |
+| SS20 | `library.js` add reference sheet | Add view “Add a reference photo”, “Choose cropped image…”, “Back to reference photos”. | survey6 paired captures | 11:26 | implemented, recorded |
+| SS21 | `library.js` add reference selected | “Choose a different image…” (cancels then prepares), “Cancel upload”, “Confirm Reference Only”. | survey6; browser reference flows | 11:32 | implemented, recorded |
+| SS22 | `library.js` populated Reference photos | Populated list with quality and eligibility facts preserved. | survey6 paired captures | 11:38, 11:44, 11:50 | implemented, recorded |
+| SS23 | as SS12 | Same Recently finished rows in the second state. | Paired capture | 15:56 | implemented, recorded |
+| SS24 | `identify.js` steps vs content | Event form shown directly in the EVENT phase (controller seeds the draft); exits via nav. Regression from M3 `3277d34`. | Smoke Event step | 07:39, 08:27 | implemented, recorded |
+| SS25 | `identify.js` Review photos landing | Return to landing only when the server no longer lists the session and nothing remains. | Browser review dead-end tests | 15:56 | implemented, recorded |
+| SS26 | `identify.js` `eventForm` Date/Time | Date/Time segmented row (`useId`), `cancelLabel` prop. | `issue56-event-times` | 06:58, 07:56 | implemented, recorded |
+| SS27 | `settings.js` `panes.accounts` | Accounts table, role checkboxes (role unions kept), actions menu, inline success notice (no toast obstruction), neutral “Must choose a password”. | Browser account flows updated | 03:53, 17:56, 02:42 | implemented, recorded |
+| SS28 | as SS05 | Backups empty/loading/populated states (`backupsLoaded`). | Paired captures | 02:33, 00:37 | implemented, recorded |
+| SS29 | `settings.js` `restoreFlow` 1 | Restore step 1 on r4 confirm anatomy. | p12 tests; browser restore | 00:42 | implemented, recorded |
+| SS30 | `settings.js` `restoreFlow` 2 | Step 2 with exact `RESTORE` (lowercase rejected). | Browser restore negative case | 00:48, 00:54 | implemented, recorded |
+| SS31 | as SS27 | Administrator and Viewer views of Accounts. | Role-scope browser tests | 04:49, 04:59, 17:56 | implemented, recorded |
+| SS32 | `settings.js` `panes.licence` | Real activated state verified with a test-only Ed25519 authority; no prototype values copied. | survey4 | 06:20 | implemented, recorded |
+| SS33 | `settings.js` `panes.technical` | System details rows on r4 key/value anatomy. | Paired capture | 02:59 | implemented, recorded |
+| SS34 | `settings.js` `panes.about` | Support rows; implemented shortcuts incl. Ctrl+Space. | `issue59-wording`, m7 settings tests | 03:17 | implemented, recorded |
+| SS35 | `world.js` clusters | Wide cluster cards (`minmax(300px,1fr)`), counts, 28px portraits, “+N more”, evidence basis, “Connected by evidence. Not an affiliation.”; inspector metrics inline; sentence-case labels. | `world.test`; paired World captures | 14:28, 14:33 | implemented, recorded |
 
 ## Stage A verification (local, 8 Dec 2026)
 
@@ -107,6 +107,19 @@ Third Pass 2 batch:
 
 Known limitation (not changed): r4 shows each person’s sighting note under Recent sightings on the profile. The product’s sighting payload has no per-person note field, so the note is shown on the Event page only. Adding it needs a payload change outside Pass 2’s minor scope.
 
+## Master comparison recording
+
+- Recorded production source `8af969a` (tree `2d7efc598634f1bda3bdab7548182bd24cca6809`); later commits change only recording tools and evidence records.
+- 20 paired groups recorded in Chromium at 1440×900 (dwell 1.2) with `scripts/m8_record_acceptance.py`, frozen r4 left and the running application right, then joined losslessly by `scripts/m8_finishing_master.py` into `SentriFace-Edge-Finishing-Master.mp4`: 18:07, 179 chapters, H.264 2896×956 at 12 fps.
+- Indexes: `MASTER-CHAPTERS.md` (every chapter with its master timestamp), `SS-DISPOSITIONS.md` (SS01–SS35 with timestamps and a paired PNG per finding taken from the master), `OPERATION-COVERAGE.md` (87 of the 92 reconstructed operation groups mapped; the five unmapped are native Ctrl+Space, Event deletion, installer/tray, screen-reader audio and the deferred Encounter split/merge).
+- Reference-side limits: the prototype cannot reach a few states (for example its Event step refuses to continue without typed details), so those chapters show the product state beside the nearest r4 state. The development detector produces synthetic face boxes.
+
+## Final local verification (exact revision `8af969a` product, before publication)
+
+- Frontend `npm run test:ci` 236/236; build reproduces the committed `ui_static` (empty diff); ESLint 0 errors.
+- Python `pytest -q` 1338 passed, 179 skipped.
+- Chromium browser suites 117/117 (941 s).
+
 ## Next action
 
-Pass 2 committed (see Git log). Then the master comparison video, review ZIP, one push, CI, PR #120 and issue #6 updates, final report.
+Package the review ZIP, publish it at an immutable commit, push once, monitor PR #120 CI (required checks and both unsigned Windows engineering variants), update PR #120 and issue #6, final report.
