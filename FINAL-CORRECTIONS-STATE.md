@@ -35,7 +35,7 @@ Read this first when resuming. Scope is the nine approved items in [#122](https:
 - `qa-evidence/final-corrections-bundles/SentriFace-Edge-Final-Corrections-Review.zip`, committed at `dae1c77a0dbb0fa030ccb0b2ac25baf3d03ff367` and removed from the tree in the next commit. Index: `qa-evidence/FINAL-CORRECTIONS-REVIEW.md`.
 - 74,366,443 bytes, SHA-256 `65d83815a5930bc29616dc997d25edadd2d782ba7c694b675d02af3d1b7edaa0`, 159 checksummed files.
 
-## Hosted review findings on `62269e8` (Devin Review, 5 findings)
+## Hosted review findings on `62269e8` and `425ee3b` (Devin Review)
 
 The PR's automated review listed five findings, and each was checked against the code. A follow-up commit fixes them, adds tests and re-runs the affected Chromium flows. Video and package evidence were not regenerated for these small follow-ups; the tests below cover them.
 
@@ -47,10 +47,12 @@ The PR's automated review listed five findings, and each was checked against the
 | Draft cancellation hidden during review (amber, raised on the earlier pass) | Real. While faces were pending, Discard Event and Cancel attachment were only on the all-decided screen. | r4's review "More actions" menu in the review bar, with Discard Event… or Cancel attachment… and the existing confirmations. Covered in the attachment helper and the A7 Chromium test. |
 | Blocked backups presented as restorable (amber, raised on the earlier pass) | Real. A verified, complete copy blocked by its integrity report showed the green summary. | The summary needs `restorable` and explains the integrity block. |
 | Decided face selection jumps away (earlier pass) | Already resolved by A7's decided-face view; the reviewer marked it resolved. | — |
+| Review confirmation loses keyboard focus (amber, raised on `425ee3b`) | Real. The new review menu opened its confirmation before the menu returned focus to its trigger. | Both confirmations open through `afterMenuReturnsFocus`, as the Settings menus do. The Chromium tests choose Discard Event with the keyboard, press Escape and assert focus on More review actions; Cancel attachment's Keep draft also returns focus. |
 
 Verification after the fixes:
 
 - Frontend 255/255, lint 0 errors.
+- After the focus fix: Chromium #122 Faces and attachment flows 7/7.
 - Chromium attach, review, backup and issue122 flows 23/23.
 - Graph, merge, model, issue122 and note flows 11/11.
 

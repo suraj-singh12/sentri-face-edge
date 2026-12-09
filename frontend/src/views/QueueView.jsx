@@ -7,6 +7,7 @@ import { ReviewPhoto, facesInPhoto } from "../components/ReviewPhoto.jsx";
 import { ReviewSteps } from "../components/ReviewSteps.jsx";
 import { SfNote } from "../components/R4Layout.jsx";
 import { Kbd } from "../components/Kbd.jsx";
+import { afterMenuReturnsFocus } from "../utils/menuFocus.js";
 import { FaceDecisionSummary } from "../components/FaceDecisionSummary.jsx";
 import { ReviewFinish } from "../components/ReviewFinish.jsx";
 import { ReviewFaces, faceLabel, Portrait } from "../components/ReviewFaces.jsx";
@@ -325,7 +326,7 @@ export function QueueView({
           {activeEncounter && !viewingGrouping && activeEncounter.phase !== "RELATIONS" && <Menu position="bottom-end" returnFocus>
             <Menu.Target><ActionIcon variant="subtle" color="gray" size="sm" aria-label="More review actions" title="More" disabled={Boolean(queueFollowup) || processing}><IconDots size={15} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
-              <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true)}>
+              <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => afterMenuReturnsFocus(() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true))}>
                 {attaching ? "Cancel attachment…" : "Discard Event…"}
               </Menu.Item>
             </Menu.Dropdown>

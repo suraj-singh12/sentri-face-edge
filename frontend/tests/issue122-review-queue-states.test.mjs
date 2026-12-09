@@ -100,7 +100,7 @@ test('batches saved before Event review keep their group list, which distinguish
 test('Issue #122 review: Discard Event and Cancel attachment stay reachable from the review bar', () => {
   const queue = readFileSync(new URL('../src/views/QueueView.jsx', import.meta.url), 'utf8');
   assert.match(queue, /aria-label="More review actions"/);
-  assert.match(queue, /attaching \? setAttachmentToClose\(attachment\) : setDiscardEncounterOpen\(true\)\}>\s*\{attaching \? "Cancel attachment…" : "Discard Event…"\}/);
+  assert.match(queue, /afterMenuReturnsFocus\(\(\) => attaching \? setAttachmentToClose\(attachment\) : setDiscardEncounterOpen\(true\)\)\}>\s*\{attaching \? "Cancel attachment…" : "Discard Event…"\}/);
 });
 
 test('Issue #122 review: the backup summary is green only when the latest copy can be restored', () => {

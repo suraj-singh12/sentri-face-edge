@@ -1761,11 +1761,13 @@ def _prepare_attachment_for_completion(page):
     preview.get_by_role("button", name="Review faces").click()
     page.get_by_text(re.compile("^Attaching media to Attachment regression")).wait_for()
     # Issue #122 review: Cancel attachment stays reachable while faces are reviewed (r4 More actions).
-    page.get_by_role("button", name="More review actions").click()
+    more = page.get_by_role("button", name="More review actions")
+    more.click()
     page.get_by_role("menuitem", name="Cancel attachment…").click()
     keep = page.get_by_role("dialog", name=re.compile("^Cancel attaching"))
     keep.get_by_role("button", name="Keep draft").click()
     expect(keep).to_be_hidden()
+    expect(more).to_be_focused()
     _new_person_form(page, "Attachment Beta")
     expect(page.get_by_text(re.compile("^1 of 1 faces resolved"))).to_be_visible()
     page.get_by_role("button", name="Continue to Relations").click()
@@ -3301,12 +3303,18 @@ def test_issue122_faces_step_follows_r4_states(app, multi_face, monkeypatch):
 
     suggestion = page.get_by_role("region", name="Identity suggestion")
     expect(suggestion.get_by_text("Strong similarity")).to_be_visible()
-    # Discard Event stays reachable from the review bar while faces are pending.
-    page.get_by_role("button", name="More review actions").click()
-    page.get_by_role("menuitem", name="Discard Event…").click()
+    # Discard Event stays reachable from the review bar while faces are pending; chosen with the
+    # keyboard, cancelling the confirmation returns focus to the menu button.
+    more = page.get_by_role("button", name="More review actions")
+    more.focus()
+    page.keyboard.press("Enter")
+    page.get_by_role("menuitem", name="Discard Event…").focus()
+    page.keyboard.press("Enter")
     discard = page.get_by_role("dialog", name="Discard this Event draft?")
-    discard.get_by_role("button", name="Cancel").click()
+    expect(discard).to_be_visible()
+    page.keyboard.press("Escape")
     expect(discard).to_be_hidden()
+    expect(more).to_be_focused()
     expect(suggestion.get_by_text("Similarity is a measure of likeness, not a probability.", exact=False)).to_be_visible()
     expect(suggestion).not_to_contain_text(re.compile(r"\d+\.\d+|%|confidence|probability of", re.I))
     page.get_by_role("button", name="Yes, this is Band Subject").click()
