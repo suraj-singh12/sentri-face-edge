@@ -1031,11 +1031,19 @@ function sightingCount(person) {
   return Number(person?.sighting_count || 0);
 }
 
+// Summaries carry the server's priority label; a profile record carries the stored importance.
+// The fallback mirrors api_payloads._priority_rank.
+function priorityKey(person) {
+  if (person.presentation?.priority_label) return person.presentation.priority_label;
+  const importance = String(person.metadata?.importance || "").trim().toLowerCase();
+  return ["important", "high"].includes(importance) ? "HIGH" : ["suspicious", "watch"].includes(importance) ? "WATCH" : null;
+}
+
 function priorityDetails(person) {
   return {
-    HIGH: { label: "Important", color: "blue" },
-    WATCH: { label: "Suspicious", color: "yellow" },
-  }[person.presentation?.priority_label];
+    HIGH: { label: "Important", color: "blue", tone: "info" },
+    WATCH: { label: "Suspicious", color: "yellow", tone: "warn" },
+  }[priorityKey(person)];
 }
 
 function lastSeenLabelForCard(value, sightingCount = 0) {
@@ -1493,13 +1501,13 @@ function PeopleGalleryView({
         <Box miw={0} className="people-profile-heading">
           <Group gap="xs" align="center">
             <Title order={2} size="h3" style={{ overflowWrap: "anywhere" }}>{payload.person.name}</Title>
+            {priorityDetails(payload.person) && <SfTag tone={priorityDetails(payload.person).tone}>{priorityDetails(payload.person).label}</SfTag>}
+            {archived && <SfTag>{lifecycleStatusLabel(lifecycleStatus)}</SfTag>}
           </Group>
           <Group gap="xs" mt={4}>
             <Text size="sm">{summaryProfile.rank || "Unknown role"}</Text>
-            <Text size="sm" c="dimmed">•</Text>
+            <Text size="sm" c="dimmed">·</Text>
             <Text size="sm">{summaryProfile.country || "Unknown country"}</Text>
-            {priorityDetails(payload.person) && <Badge color={priorityDetails(payload.person).color} variant="light">{priorityDetails(payload.person).label}</Badge>}
-            {archived && <Badge color="gray">{lifecycleStatusLabel(lifecycleStatus)}</Badge>}
           </Group>
           {(payload.person.tags || payload.person.metadata?.tags || []).length > 0 && (
             <Group gap={5} mt={7}>

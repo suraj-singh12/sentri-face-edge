@@ -52,9 +52,9 @@ export function EncounterManagementModal({ detail, people, mode, onClose, onSave
     finally { setBusy(false); }
   };
   const activeOptions = people.filter((p) => p.lifecycle_status === "ACTIVE" && !current.includes(p.person_id)).map((p) => ({ value: p.person_id, label: p.name }));
-  return <Modal opened onClose={() => !busy && onClose()} closeButtonProps={{ "aria-label": "Close correction" }} title={mode === "participants" ? "Correct Participants" : "Correct Relations"} size="lg" centered>
+  return <Modal opened onClose={() => !busy && onClose()} closeButtonProps={{ "aria-label": "Close correction" }} title={mode === "participants" ? "Correct who is in this Event" : "Correct relationships in this Event"} size="lg" centered>
     <Stack gap="sm" className="event-operation-sheet">
-      <Text size="sm" c="dimmed">Current interpretation changes after Save. Original assignments and previous decisions remain in history.</Text>
+      <Text size="sm" c="dimmed">{mode === "participants" ? "Change a face to a different person, remove someone who was not there, or add someone who was left out. Connections from this Event are worked out again." : "Only the “seen together” evidence from this Event changes. Other evidence between the same people is not affected."} The original assignments stay in the Event’s history.</Text>
       {mode === "participants" && <>
         <Select label="Correction" data={[{ value: "REASSIGN", label: "Wrong Person → correct Person" }, { value: "REMOVE", label: "Remove incorrect participant" }, { value: "ADD", label: "Add omitted participant" }]} value={action} onChange={(value) => { clearError(); setAction(value); setPersonId(null); setTargetId(null); setDecisions({}); }} />
         <Select searchable label={action === "ADD" ? "Omitted Person" : "Current participant"} value={personId} onChange={(value) => { clearError(); setPersonId(value); setDecisions({}); }} data={action === "ADD" ? activeOptions : current.map((id) => ({ value: id, label: names[id] || "Historical Person" }))} />

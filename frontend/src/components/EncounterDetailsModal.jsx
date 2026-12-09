@@ -61,7 +61,7 @@ export function EncounterDetailsModal({ opened, values, dateHint, people = [], o
   const form = (
       <form className={correction ? "event-correction-form" : undefined} onSubmit={submit} noValidate>
         <Stack gap="sm">
-          <Text size="sm" c="dimmed">{correction ? "Correct the current Event details. Historical values and selected mentions remain in correction history." : "Confirm these details once for this Event. Person decisions follow on the page."}</Text>
+          <Text size="sm" c="dimmed">{correction ? "The earlier values are kept in the Event’s history, together with the previous selected mentions." : "Confirm these details once for this Event. Person decisions follow on the page."}</Text>
           <TextInput required={!correction} label="Event / occasion" error={errors.eventOccasion} value={values.eventOccasion || ""} onChange={(event) => onChange("eventOccasion", event.currentTarget.value)} />
           <div className={`sf-date-time ${inline ? "review-date-time" : "review-date-time-modal"}`}>
           <TextInput required={!correction} type="date" label="Date" description={dateHint} inputWrapperOrder={["label", "input", "description", "error"]} error={errors.date} value={values.date || ""} onChange={(event) => onChange("date", event.currentTarget.value)} />
@@ -100,5 +100,5 @@ export function EncounterDetailsModal({ opened, values, dateHint, people = [], o
   }}>
     {heading && <h2>{heading}</h2>}{form}
   </section>;
-  return <Modal opened={opened} onClose={() => !busy && onClose?.()} withCloseButton={Boolean(onClose)} closeButtonProps={{ "aria-label": "Close Event details" }} closeOnEscape={Boolean(onClose) && !busy} closeOnClickOutside={false} title={correction ? "Correct Event" : "Event details"} centered size="lg">{form}</Modal>;
+  return <Modal opened={opened} onClose={() => !busy && onClose?.()} withCloseButton={Boolean(onClose)} closeButtonProps={{ "aria-label": "Close Event details" }} closeOnEscape={Boolean(onClose) && !busy} closeOnClickOutside={false} title={correction ? "Correct Event details" : "Event details"} centered size="lg">{form}</Modal>;
 }

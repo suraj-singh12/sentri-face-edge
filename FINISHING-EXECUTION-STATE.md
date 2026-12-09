@@ -74,6 +74,23 @@ Columns: finding → r4 reference/state → implementation → focused verificat
 
 - The profile Connections list can show one person twice when a co-observation and a note mention are separate relationships. This is the backend relationship projection, which Stage A does not change.
 
+## Stage A commit
+
+- Local commit `d3d45e3b15a3320010d9d5b14b4a0a0526812599`, tree `9497b6d7473e6dce19a92782dccb4ac0c8104e89` (parent `9cbaa75`). Not yet pushed.
+
+## Pass 2 (bounded polish, separate commit)
+
+Whole-product inventory against r4 at 1440×900 light/dark and compact widths. Minor refinements only:
+
+- Event page: Attach Media is a neutral toolbar button with an icon; the context line has its icon; the Correct menu and dialogs use r4 wording (“Event details…”, “Who is in it…”, “Relationships…”; “Correct Event details”, “Correct who is in this Event”, “Correct relationships in this Event”) with truthful sub-lines.
+- Events list: archived participants keep their portrait in row avatars.
+- Profile header: priority tag (Important/Suspicious, from the stored importance) and lifecycle tag sit beside the name, as in r4. Previously the profile never showed the priority because the profile record has no summary presentation.
+- Toasts: r4 toast anatomy (surface card, hairline border, 3px tone edge, 13px copy).
+- Acceptance fixture: Events carry their r4 context (Public / group, Ordinary / small) so comparisons show the same tags.
+- Verification: frontend 236/236; focused Chromium run of the affected flows 18/18 (Event corrections, toasts, archive/restore, Event returns, Events search).
+
+Known limitation (not changed): r4 shows each person’s sighting note under Recent sightings on the profile. The product’s sighting payload has no per-person note field, so the note is shown on the Event page only. Adding it needs a payload change outside Pass 2’s minor scope.
+
 ## Next action
 
-Commit Stage A (source, tests, rebuilt `ui_static`, this record). Then Pass 2 bounded polish as a separate commit, the master comparison video, the review ZIP, one push, CI, PR #120 and issue #6 updates.
+Pass 2 committed (see Git log). Then the master comparison video, review ZIP, one push, CI, PR #120 and issue #6 updates, final report.

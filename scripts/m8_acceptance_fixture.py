@@ -68,6 +68,7 @@ def finalize_event(store, root, prototype, event, people, vectors, aliases):
     store.save_encounter_review_event(review, {
         "event_occasion": event["title"], "place_seen": event.get("place") or "",
         "date": event["date"], "time_precision": "unknown", "event_notes": event.get("notes") or "",
+        "event_context": {"Public / group": "public", "Ordinary / small": "ordinary"}.get(event.get("context"), "unknown"),
     })
     for person_id, face in zip(members, faces, strict=True):
         member = members[person_id]

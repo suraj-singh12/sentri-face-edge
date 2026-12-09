@@ -841,13 +841,13 @@ def management(capture, reference, app, root, prototype):
     _open_event(app, fixture["title"])
     reference.get_by_text(fixture["title"], exact=True).first.click()
     button(app, "Correct").click()
-    app.get_by_role("menuitem", name="Correct Participants").click()
-    correction = app.get_by_role("dialog", name="Correct Participants")
+    app.get_by_role("menuitem", name="Who is in it…").click()
+    correction = app.get_by_role("dialog", name="Correct who is in this Event")
     capture.record("Participant correction opens with the recorded Event and permitted choices")
     button(correction, "Cancel").click()
     button(app, "Correct").click()
-    app.get_by_role("menuitem", name="Correct Relations").click()
-    relation = app.get_by_role("dialog", name="Correct Relations")
+    app.get_by_role("menuitem", name="Relationships…").click()
+    relation = app.get_by_role("dialog", name="Correct relationships in this Event")
     group = relation.get_by_role("group", name=re.compile("^Relation ")).first
     included = group.get_by_role("button", name="Include").get_attribute("aria-pressed") == "true"
     group.get_by_role("button", name="Exclude" if included else "Include").click()

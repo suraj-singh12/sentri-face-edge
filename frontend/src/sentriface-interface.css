@@ -4418,9 +4418,38 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
   pointer-events: auto;
 }
 
+/* r4 .toast: surface card, hairline border, 3px tone edge, 13px copy. */
 .sentriface-toast-stack .mantine-Notification-root {
   cursor: grab;
   touch-action: none;
+  padding: 10px 8px 10px 12px;
+  border: 1px solid var(--sf-line);
+  border-left: 3px solid var(--notification-color, var(--sf-positive));
+  border-radius: 10px;
+  background: var(--sf-surface);
+  box-shadow: var(--sf-pop-shadow);
+}
+
+.sentriface-toast-stack .mantine-Notification-root::before {
+  display: none;
+}
+
+.sentriface-toast-stack .mantine-Notification-title {
+  margin-bottom: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--sf-text);
+}
+
+.sentriface-toast-stack .mantine-Notification-description {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sf-text);
+}
+
+.sentriface-toast-stack .mantine-Notification-title + .mantine-Notification-description {
+  color: var(--sf-muted);
 }
 
 .sentriface-toast-stack[data-drag-locked] .mantine-Notification-root {

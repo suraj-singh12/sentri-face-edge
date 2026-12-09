@@ -583,6 +583,7 @@ function SentriFaceShell({ user, logout, lock, changePassword }) {
               onCancelDraft: actions.cancelQueueAttachment,
             }}
             people={state.people}
+            archivedPeople={state.archivedPeople}
             onQuery={actions.loadEncounters}
             onOpen={actions.loadEncounterDetail}
             onClose={actions.closeEncounterDetail}

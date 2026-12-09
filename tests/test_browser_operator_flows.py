@@ -808,8 +808,8 @@ def test_legacy_event_with_implicit_relation_can_be_corrected(app):
     _tab(page, "Events")
     page.locator(f'[data-event-id="{oid}"]').click()
     page.get_by_role("button", name="Correct", exact=True).click()
-    page.get_by_role("menuitem", name="Correct Relations").click()
-    dialog = page.get_by_role("dialog", name="Correct Relations")
+    page.get_by_role("menuitem", name="Relationships…").click()
+    dialog = page.get_by_role("dialog", name="Correct relationships in this Event")
     choice = dialog.get_by_role("group", name=re.compile("Relation Legacy"))
     expect(choice.get_by_role("button", name="Include")).to_have_attribute("aria-pressed", "true")
     choice.get_by_role("button", name="Exclude").click()
@@ -844,7 +844,7 @@ def test_compact_event_facts_wrap_long_person_and_location(app):
 
 def _correct_occasion(page, value):
     page.get_by_role("button", name="Correct", exact=True).click()
-    page.get_by_role("menuitem", name="Correct Event", exact=True).click()
+    page.get_by_role("menuitem", name="Event details…", exact=True).click()
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Event / occasion"))
     _field(dialog, "Event / occasion").fill(value)
     return dialog

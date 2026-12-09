@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Avatar, Badge, Box, Button, Group, Image, Loader, Menu, Select, SimpleGrid, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
-import { IconArrowLeft, IconCalendar, IconChevronRight, IconFilter, IconMapPin, IconPencil, IconPhoto, IconSearch } from "@tabler/icons-react";
+import { IconArrowLeft, IconCalendar, IconChevronRight, IconFilter, IconMapPin, IconPencil, IconPhoto, IconLink, IconSearch, IconUsers } from "@tabler/icons-react";
 import { useApiClient } from "../hooks/useApiClient.js";
 import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
 import { formatEventWhen, mediaUrl } from "../utils.js";
@@ -20,7 +20,7 @@ const CONTEXT_OPTIONS = [
 const EMPTY_FILTERS = { search: "", date_from: "", date_to: "", location: "", context: "", participant_id: "", mentioned_person_id: "" };
 const FILTER_LABELS = { date_from: "From", date_to: "To", context: "Context", participant_id: "Participant", mentioned_person_id: "Mentioned Person" };
 
-export function EventsView({ active = true, onOpenProfile, page, detail, people = [], onQuery, onOpen, onClose, onAddPhotos, onCheckPhoto, canAttach = false, canCorrect = false, onCorrect, onNoChanges, attachMedia, navigationContext, restoreContext }) {
+export function EventsView({ active = true, onOpenProfile, page, detail, people = [], archivedPeople = [], onQuery, onOpen, onClose, onAddPhotos, onCheckPhoto, canAttach = false, canCorrect = false, onCorrect, onNoChanges, attachMedia, navigationContext, restoreContext }) {
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [applied, setApplied] = useState(EMPTY_FILTERS);
   const [pageCursors, setPageCursors] = useState([""]);
@@ -58,7 +58,8 @@ export function EventsView({ active = true, onOpenProfile, page, detail, people 
     wasDetail.current = Boolean(detail);
   }, [active, detail]);
   const personOptions = people.map((person) => ({ value: person.person_id, label: person.name }));
-  const peopleById = new Map(people.map(person => [person.person_id, person]));
+  // Historical people keep their portrait in Event rows; filters still offer active people only.
+  const peopleById = new Map([...archivedPeople, ...people].map(person => [person.person_id, person]));
   const activeFilters = Object.keys(FILTER_LABELS).filter(key => applied[key]);
   const query = async values => {
     const request = ++queryRequest.current;
@@ -276,7 +277,7 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
     <Group justify="space-between" className="events-detail-toolbar"><Button size="compact-sm" variant="subtle" leftSection={<IconArrowLeft size={16} />} onClick={onClose}>Back to Events</Button><Group gap="xs">
       {canAttach && <AttachMediaButton opened={attachmentOpen} onOpen={openAttachment} onClose={() => setAttachmentOpen(false)} origin={attachTrigger} active={active} detail={detail} disabled={busy} onError={setError} {...attachMedia} />}
       {canCorrect && <Menu position="bottom-end" returnFocus><Menu.Target><Button ref={correctTrigger} variant="default" leftSection={<IconPencil size={15} />}>Correct</Button></Menu.Target><Menu.Dropdown>
-        <Menu.Item onClick={() => open("metadata")}>Correct Event</Menu.Item><Menu.Item onClick={() => open("participants")}>Correct Participants</Menu.Item><Menu.Item onClick={() => open("relations")} disabled={detail.participant_ids.length < 2}>Correct Relations</Menu.Item>
+        <Menu.Item leftSection={<IconCalendar size={14} />} onClick={() => open("metadata")}>Event details…</Menu.Item><Menu.Item leftSection={<IconUsers size={14} />} onClick={() => open("participants")}>Who is in it…</Menu.Item><Menu.Item leftSection={<IconLink size={14} />} onClick={() => open("relations")} disabled={detail.participant_ids.length < 2}>Relationships…</Menu.Item>
       </Menu.Dropdown></Menu>}
     </Group></Group>
     {(error || queryError) && !mode && <Text c="red" role="alert">{error || queryError}</Text>}
@@ -308,7 +309,7 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
       <div className="events-facts">
         <section className="events-detail-header">
           <Title ref={headerRef} tabIndex={-1} order={2}>{detail.occasion || "Unnamed Event"}</Title>
-          <Stack gap={6} className="events-metadata"><Group gap="xs"><IconCalendar size={16} /><Text size="sm">{eventDateTime(detail)}</Text></Group><Group gap="xs"><IconMapPin size={16} />{detail.location ? <Button variant="subtle" size="compact-sm" aria-label={`Browse Events at ${detail.location}`} onClick={() => onLocation(detail.location)}>{detail.location}</Button> : <Text size="sm">Location unknown</Text>}</Group><Text size="sm" c="dimmed">{contextLabel(detail.context)}</Text></Stack>
+          <Stack gap={6} className="events-metadata"><Group gap="xs"><IconCalendar size={16} /><Text size="sm">{eventDateTime(detail)}</Text></Group><Group gap="xs"><IconMapPin size={16} />{detail.location ? <Button variant="subtle" size="compact-sm" aria-label={`Browse Events at ${detail.location}`} onClick={() => onLocation(detail.location)}>{detail.location}</Button> : <Text size="sm">Location unknown</Text>}</Group><Group gap="xs"><IconUsers size={16} aria-hidden="true" /><Text size="sm" c="dimmed">{contextLabel(detail.context)}</Text></Group></Stack>
         </section>
         {(detail.event_notes || detail.mentioned_people?.length > 0) && <section className="events-section"><Title order={3}>Event Note</Title><div className="events-note"><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{detail.event_notes || "No Event Note text"}</Text>{detail.mentioned_people?.length > 0 && <div className="sf-mentions"><span className="sf-cap">Mentions:</span>{detail.mentioned_people.map(person => <PersonChip key={person.person_id} small size={18} person={person} onOpen={onOpenProfile} portrait={peopleById.get(person.person_id)?.representative_image} />)}</div>}{detail.mentioned_people?.length > 0 && <Text size="xs" c="dimmed" mt="xs">Selected mentions record a reference to a Person. Attendance is listed below.</Text>}</div></section>}
         <section className="events-section"><Title order={3}>People ({detail.participants?.length || 0})</Title><div className="events-participants sf-rows">{(detail.participants || []).map(person => {
