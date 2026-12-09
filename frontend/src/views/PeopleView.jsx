@@ -1116,6 +1116,11 @@ function PeopleGalleryView({
   const [mergeError, setMergeError] = useState("");
   const moreActionsRef = useRef(null);
   const restoreMoreFocus = () => { if (active) moreActionsRef.current?.focus({ preventScroll: true }); };
+  const mergeDisclosureRef = useRef(null);
+  // After Review merge, keep the consequences in view right above the final action.
+  useEffect(() => {
+    if (mergePreview) mergeDisclosureRef.current?.scrollIntoView({ block: "nearest" });
+  }, [mergePreview]);
   const [managementSample, setManagementSample] = useState(null);
   const [managementConflict, setManagementConflict] = useState(null);
   const [targetPersonId, setTargetPersonId] = useState("");
@@ -1904,10 +1909,12 @@ function PeopleGalleryView({
               <span>{MERGE_STRATEGY_LABELS[conflict.strategy]}</span>
             </div>)}
           </div>}
-          {mergeTarget && <SfNote tone="info" className="people-merge-disclosure">
+          {mergeTarget && <SfNote tone="info" className="people-merge-disclosure" ref={mergeDisclosureRef}>
             {payload.person.name}’s photos, sightings, notes and connections will appear under {mergeTarget.name}. Both records and the full history are kept, and the merge is listed in Settings › Integrity &amp; recovery.
           </SfNote>}
-          <Group justify="flex-end" gap={8} mt={4}>
+        </Stack>
+        {/* The actions stay outside the scrolling content so short windows never clip them. */}
+        <Group justify="flex-end" gap={8} className="people-merge-actions">
             <Button variant="default" onClick={() => setManagementDialog(null)} disabled={actionBusy}>Cancel</Button>
             <Button
               {...confirmButtonProps("caution")}
@@ -1937,8 +1944,7 @@ function PeopleGalleryView({
             >
               {mergePreview ? "Merge people" : "Review merge"}
             </Button>
-          </Group>
-        </Stack>
+        </Group>
       </Modal>
 
       <Modal

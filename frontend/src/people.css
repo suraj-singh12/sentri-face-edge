@@ -15,7 +15,8 @@
 }
 .people-merge-dialog { display: flex; flex-direction: column; overflow: hidden; }
 .people-merge-dialog .mantine-Modal-header { flex-shrink: 0; }
-.people-merge-dialog-body { display: flex; min-height: 0; overflow: hidden; }
+.people-merge-dialog-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: hidden; }
+.people-merge-actions { flex-shrink: 0; }
 .people-merge-layout { flex: 1; min-height: 0; overflow-y: auto; }
 .people-merge-layout > * { flex-shrink: 0; }
 .people-merge-candidates { max-height: 240px; min-height: 64px; overflow: auto; flex-shrink: 1 !important; margin: 0 -4px; padding: 0 4px; }
