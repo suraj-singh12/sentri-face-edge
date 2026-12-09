@@ -173,10 +173,11 @@
   .shell-find kbd { font-size: 10px; padding-inline: 2px; }
   .shell-people-toolbar .mantine-Button-root { padding-inline: 7px; }
 }
-/* Issue #122 A9: at 390 px the People toolbar pushed the notifications button 11 px past the
-   window edge. Find keeps its icon, accessible name and Ctrl+Space shortcut. */
+/* Issue #122 A9: at 390 px the People toolbar (with Add person) pushed the notifications button
+   11 px past the window edge. Only there, Find keeps its icon, accessible name and Ctrl+Space
+   shortcut without the visible hint. World keeps its accepted second-row layout with the hint. */
 @media (max-width: 420px) {
-  .shell-find kbd { display: none; }
+  .shell-toolbar:has(.shell-people-toolbar:not(:empty)) .shell-find kbd { display: none; }
 }
 
 .shell-notification-button { position: relative; }

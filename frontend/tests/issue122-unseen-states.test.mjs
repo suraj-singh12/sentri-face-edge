@@ -8,7 +8,7 @@ test("Issue #122 A9: compact layouts keep controls inside the window", () => {
   const shell = read("shell.css");
   // An off-screen sr-only label inside a scrolling table widened the whole page by 147 px.
   assert.match(shell, /\.sf-table-wrap \{ position: relative;[^}]*overflow: auto;/);
-  assert.match(shell, /@media \(max-width: 420px\) \{\s*\.shell-find kbd \{ display: none; \}/);
+  assert.match(shell, /@media \(max-width: 420px\) \{\s*\.shell-toolbar:has\(\.shell-people-toolbar:not\(:empty\)\) \.shell-find kbd \{ display: none; \}/);
   const identify = read("identify.css");
   assert.match(identify, /@media \(max-width:560px\) \{ \.batch-nav \{ flex-wrap:wrap;/);
 });
