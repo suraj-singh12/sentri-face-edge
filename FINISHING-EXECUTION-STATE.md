@@ -126,6 +126,10 @@ Known limitation (not changed): r4 shows each person’s sighting note under Rec
 - Fix `175446e`: the actions sit below the scrolling area and the consequences note scrolls into view after Review merge. Local merge tests 2/2; frontend 236/236.
 - The superseded first review ZIP at `5445d86` (SHA-256 `7858c0c0…0a91`) predates this fix and is replaced by the archive below.
 
+## Publication
+
+- Review ZIP committed at `c232bfccc8e8e7713a10442358393e82db493a3e` (`qa-evidence/finishing-bundles/SentriFace-Edge-Finishing-Review.zip`) and removed from the tree in the following commit; index in `qa-evidence/FINISHING-REVIEW.md`. SHA-256 `a695fb109c467ac70f5c683b70617255866b35e041e4c2128e4924c6a643d27b`, 79,982,409 bytes, 155 checksummed files. Master video 18:03, 179 chapters.
+
 ## Next action
 
-Rebuild the master and review ZIP, publish it at an immutable commit, push once, verify the download, monitor PR #120 CI, update PR #120 and issue #6, final report.
+Push once, verify the raw download and its hash, monitor PR #120 CI (required checks and both unsigned Windows engineering variants), then update PR #120 and issue #6 and give the final report.
