@@ -27,6 +27,17 @@ test('location suggestions start at three letters and offer create only when not
   assert.match(source('views/PeopleView.jsx'), /import \{ SavedLocationInput \} from "\.\.\/components\/SavedLocationInput\.jsx";/);
 });
 
+test('Issue #122 A4: field hints sit under their inputs so paired fields line up', () => {
+  // Mantine places a description between the label and the input by default, which pushed
+  // Place Seen below Event/Occasion and Tag below Country when "Suspicious" was chosen.
+  assert.match(source('components/SavedLocationInput.jsx'), /inputWrapperOrder=\{\["label", "input", "description", "error"\]\}/);
+  const people = source('views/PeopleView.jsx');
+  assert.match(people, /label="Tag"[^\n]*\n\s*inputWrapperOrder=\{\["label", "input", "description", "error"\]\}/);
+  const fields = people.slice(people.indexOf('function PlaceholderPersonFields'), people.indexOf('function SightingImage'));
+  assert.doesNotMatch(fields, /leftSection=/);
+  assert.match(fields, /<SimpleGrid cols=\{\{ base: 1, sm: 2 \}\}>/);
+});
+
 test('required forms report missing fields inline instead of browser bubbles', () => {
   assert.deepEqual(requiredFieldErrors({ name: ' ', rank: 'Capt' }, [['name', 'Name'], ['rank', 'Rank']]), { name: 'Name is required' });
   assert.deepEqual(Object.keys(encounterDetailsErrors({ timePrecision: 'exact' })), ['eventOccasion', 'date', 'time', 'endTime', 'placeSeen']);

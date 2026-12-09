@@ -55,7 +55,6 @@ import {
   IconGridDots,
   IconImageInPicture,
   IconLayoutList,
-  IconMapPin,
   IconNotes,
   IconPhoto,
   IconPhotoStar,
@@ -2600,10 +2599,10 @@ function PlaceholderPersonFields({ values, onChange, people, errors = {}, onFiel
         <TextInput required label="Name" error={errors.name} value={values.name} onChange={(event) => update("name", event.currentTarget.value)} />
         <CountrySelect error={errors.country} value={values.country} onChange={(value) => update("country", value)} />
         <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance} onChange={(value) => update("importance", value)} />
-        <TextInput required label="Date" error={errors.date} type="date" leftSection={<IconCalendar size={18} />} value={values.date} onChange={(event) => update("date", event.currentTarget.value)} />
-        <TextInput required label="Time" error={errors.time} type="time" leftSection={<IconCalendar size={18} />} value={values.time} onChange={(event) => update("time", event.currentTarget.value)} />
-        <SavedLocationInput required error={errors.placeSeen} label="Place Seen" leftSection={<IconMapPin size={18} />} placeholder="e.g., Office, Gate A, Reception, Building C" value={values.placeSeen || ""} onChange={(value) => update("placeSeen", value)} />
-        <TextInput required label="Event/Occasion" error={errors.eventOccasion} leftSection={<IconCalendar size={18} />} placeholder="e.g., Meeting, Visit, Delivery, Staff Interaction, Security Check" value={values.eventOccasion} onChange={(event) => update("eventOccasion", event.currentTarget.value)} />
+        <TextInput required label="Date" error={errors.date} type="date" value={values.date} onChange={(event) => update("date", event.currentTarget.value)} />
+        <TextInput required label="Time" error={errors.time} type="time" value={values.time} onChange={(event) => update("time", event.currentTarget.value)} />
+        <SavedLocationInput required error={errors.placeSeen} label="Place Seen" placeholder="e.g., Office, Gate A, Reception, Building C" value={values.placeSeen || ""} onChange={(value) => update("placeSeen", value)} />
+        <TextInput required label="Event/Occasion" error={errors.eventOccasion} placeholder="e.g., Meeting, Visit, Delivery" value={values.eventOccasion} onChange={(event) => update("eventOccasion", event.currentTarget.value)} />
       </SimpleGrid>
       <Textarea
         autosize
@@ -2813,6 +2812,7 @@ function PeopleEditableFields({ values, onChange, errors = {} }) {
       <TextInput required label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} />
       <CountrySelect error={errors.country} value={values.country} onChange={(value) => onChange("country", value)} />
       <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance} onChange={(value) => onChange("importance", value)}
+        inputWrapperOrder={["label", "input", "description", "error"]}
         description={values.importance === "Suspicious" ? "“Suspicious” marks someone to look out for. It does not change recognition." : undefined} />
       <Box style={{ gridColumn: "1 / -1" }}>
         <TagsInput

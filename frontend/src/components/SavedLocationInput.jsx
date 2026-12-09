@@ -102,6 +102,8 @@ export function SavedLocationInput({ value, onChange, required, label = "Locatio
         filter={({ options: all }) => all}
         renderOption={({ option }) => isNew(option.value) ? <Text size="sm">Create “{option.value}”</Text> : <Text size="sm">{option.value}</Text>}
         description={state.loading ? "Loading saved locations…" : "Type 3 letters to see saved locations. Pick one to reuse it, or create a new one."}
+        // Issue #122 A4: the hint sits under the field so the input lines up with its neighbours.
+        inputWrapperOrder={["label", "input", "description", "error"]}
       />
       {saved && <Badge size="xs" variant="light">Saved location</Badge>}
       {state.error && <Text size="xs" c="red">Saved locations unavailable. You can still enter a location.</Text>}
