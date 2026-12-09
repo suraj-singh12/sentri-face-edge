@@ -411,6 +411,8 @@ function SentriFaceShell({ user, logout, lock, changePassword }) {
             activeEncounter={state.queueActiveEncounter}
             visibleQueueGroups={state.queueVisibleGroups}
             queueSessionId={state.queueSessionId}
+            queueLoadedSessionId={state.queueLoadedSessionId}
+            queueLoadFailure={state.queueLoadFailure}
             queueProgress={state.queueProgress}
             queueSelectedGroup={state.queueSelectedGroup}
             queueSelectedFaces={state.queueSelectedFaces}

@@ -154,7 +154,8 @@ test("Skip defers Encounter groups while Relations and proof-only review keep ex
   const controller = read("../src/hooks/useQueueController.js");
   assert.match(controller, /const queueSkipGroup = async \(\) => \{[\s\S]*apiPost\("\/api\/queue-skip"/);
   assert.match(controller, /await loadQueueGroups\(queueSelectedGroup\.session_id\)/);
-  assert.match(queue, /encounterReview=\{Boolean\(activeEncounter\)\}/);
+  assert.match(queue, /skippedCount=\{visibleQueueGroups\.filter\(group => group\.status === "skipped"/);
+  assert.match(queue, /onResumeSkipped=\{onResumeSkipped\} onComplete=\{onCompleteIdentities\}/);
   assert.match(queue, /!encounterReview && sessionId/);
   const finish = read("../src/components/ReviewFinish.jsx");
   assert.match(finish, /\["INCLUDE", "EXCLUDE"\]\.map/);

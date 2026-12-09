@@ -6,9 +6,9 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 test("Attach Media review keeps target Event context visible", async () => {
   const queue = await read("../src/views/QueueView.jsx");
-  assert.match(queue, /Attaching media to \{activeEncounter\.event_details\?\.event_occasion/);
-  assert.match(queue, /activeEncounter\.event_details\?\.date/);
-  assert.match(queue, /activeEncounter\.event_details\?\.place_seen/);
+  assert.match(queue, /<ReviewDecisions review=\{activeEncounter\}/);
+  assert.match(queue, /const target = review\.target_observation_id \? review\.event_details : null/);
+  assert.match(queue, /Attaching media to \{target\.event_occasion[^\n]*target\.date[^\n]*target\.place_seen/);
   assert.match(queue, /<ReviewFinish[^>]*review=\{activeEncounter\}/);
   assert.match(await read("../src/components/ReviewFinish.jsx"), /Attaching media to [^\n]*event\.event_occasion[^\n]*event\.date[^\n]*event\.place_seen/);
 });

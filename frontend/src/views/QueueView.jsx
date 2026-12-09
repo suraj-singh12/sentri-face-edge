@@ -5,6 +5,7 @@ import { ReviewReceipt } from "../components/ReviewReceipt.jsx";
 import { ReviewPeoplePicker } from "../components/ReviewPeoplePicker.jsx";
 import { ReviewPhoto, facesInPhoto } from "../components/ReviewPhoto.jsx";
 import { ReviewSteps } from "../components/ReviewSteps.jsx";
+import { SfNote } from "../components/R4Layout.jsx";
 import { ReviewFinish } from "../components/ReviewFinish.jsx";
 import { ReviewFaces, faceLabel, Portrait } from "../components/ReviewFaces.jsx";
 import { fileDateHint } from "../fileDates.js";
@@ -21,6 +22,7 @@ import {
   Grid,
   Group,
   Image,
+  Loader,
   Modal,
   NumberInput,
   Paper,
@@ -91,6 +93,8 @@ export function QueueView({
   activeEncounter = null,
   visibleQueueGroups = [],
   queueSessionId,
+  queueLoadedSessionId,
+  queueLoadFailure = null,
   queueProgress,
   queueSelectedGroup,
   queueSelectedFaces,
@@ -193,11 +197,25 @@ export function QueueView({
   // longer lists the batch as open and nothing remains here: no Event in progress or waiting, no
   // photos awaiting grouping, no legacy groups, no attachment, processing or failure to show.
   const sessionListed = !Array.isArray(queueSessions) || queueSessions.some(session => session.session_id === queueSessionId);
-  const sessionFinished = Boolean(queueSessionId) && !sessionListed && !processing && queueProgress?.status !== "failed"
+  // A3: nothing is concluded from collections that have not loaded yet. Until this batch's groups
+  // and Events arrive the screen says it is opening it; a failed read keeps a Retry here.
+  const sessionLoaded = !queueSessionId || queueLoadedSessionId === undefined || queueLoadedSessionId === queueSessionId;
+  const loadFailed = queueLoadFailure?.sessionId === queueSessionId ? queueLoadFailure : null;
+  const opening = Boolean(queueSessionId) && !sessionLoaded && !loadFailed && !processing && !recovering;
+  const legacyGroups = !activeEncounter && !attachment && !encounterMedia.length && !encounterReviews.length
+    && (queueGroups || []).some(group => ["pending", "skipped"].includes(group.status) && group.faces?.length);
+  const sessionFinished = Boolean(queueSessionId) && sessionLoaded && !sessionListed && !processing && queueProgress?.status !== "failed"
     && !attachment && !recovering && !encounterReviews.some(review => review.status === "IN_PROGRESS")
     && !(encounterMedia.length && !encounterReviews.length)
     && !(queueGroups || []).some(group => ["pending", "skipped"].includes(group.status) && group.faces?.length);
-  const showLibrary = recovering || processing || sessionFinished || (queueProgress?.status !== "failed" && (!queueSessionId || librarySession === queueSessionId));
+  // A loaded batch with nothing left to group, describe or decide returns to the Review photos
+  // landing (its row there keeps Continue and Discard). There is no separate empty queue screen.
+  const nothingToReview = Boolean(queueSessionId) && sessionLoaded && !loadFailed && !processing && queueProgress?.status !== "failed"
+    && !attachment && !recovering && !activeEncounter && !viewingGrouping && !queueSelectedGroup
+    && !(encounterMedia.length && !encounterReviews.length) && !legacyGroups;
+  const inLibrary = Boolean(queueSessionId) && librarySession === queueSessionId;
+  const showLibrary = !(loadFailed && !inLibrary) && (recovering || processing || sessionFinished || nothingToReview
+    || (queueProgress?.status !== "failed" && (!queueSessionId || inLibrary)));
   // SS24: the Event details step shows its form; it no longer waits for a face group to be opened.
   const showEventForm = !attaching && activeEncounter?.phase === "EVENT" && eventDetails?.reviewId !== activeEncounter.review_id
     && (Boolean(queueSelectedGroup) || eventDraft?.reviewId === activeEncounter.review_id);
@@ -278,7 +296,7 @@ export function QueueView({
           {groupingError && <Text size="sm" c="red" role="alert">{groupingError}</Text>}
           {activeEncounter && !viewingGrouping && <span>Event {activeEncounter.sequence_number + 1} of {encounterReviews.length}</span>}
         </div>}
-        {!showLibrary && queueSessionId && (!relations || viewingGrouping) && <ReviewSteps labels={stepLabels} current={viewingGrouping ? 0 : revisiting ? 1 : step} />}
+        {!showLibrary && queueSessionId && !opening && !loadFailed && (!relations || viewingGrouping) && <ReviewSteps labels={stepLabels} current={viewingGrouping ? 0 : revisiting ? 1 : step} />}
         {showLibrary && <>
           <div className="batch-intro"><h2>Review photos</h2><p>Group photos by Event, then review who was there. You can return to an unfinished batch at any time.</p></div>
             <QueueInputPanel
@@ -356,39 +374,38 @@ export function QueueView({
               onBack={onBack}
               targetDetails={activeEncounter?.target_observation_id ? activeEncounter.event_details : null}
             />
+          ) : opening ? (
+            <QueueState loading title="Opening this batch…">Reading its photos and Events on this computer.</QueueState>
+          ) : loadFailed ? (
+            <QueueState tone="crit" title="This batch could not be opened" action={<Button onClick={onRefresh}>Try again</Button>}>
+              {loadFailed.message} Your photos and decisions are kept.
+            </QueueState>
+          ) : queueProgress?.status === "failed" ? (
+            <QueueState tone="crit" title="Processing stopped" action={<Button variant="default" onClick={onCancelProcessing}>Dismiss</Button>}>
+              {queueProgress.error || "The folder could not be processed. Select it again to retry."}
+            </QueueState>
+          ) : activeEncounter?.phase === "EVENT" ? (
+            <QueueState loading title="Opening Event details…" />
+          ) : activeEncounter ? (
+            <ReviewDecisions review={activeEncounter} people={people} attaching={attaching}
+              pendingCount={visibleQueueGroups.filter(group => group.status === "pending" && group.faces.length).reduce((total, group) => total + group.faces.length, 0)}
+              skippedCount={visibleQueueGroups.filter(group => group.status === "skipped" && group.faces.length).reduce((total, group) => total + group.faces.length, 0)}
+              focusedFace={faceReview && focusedFace?.decision && focusedFace.decision !== "SKIP" ? focusedFace : null}
+              onEditFace={onEditFace} onResumeSkipped={onResumeSkipped} onComplete={onCompleteIdentities}
+              onDiscard={() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true)} />
           ) : (
-            <Stack>
-            {activeEncounter && <Card withBorder radius="md" p="md">
-              <Group justify="space-between">
-                <Box>
-                  <Text fw={700}>{activeEncounter.event_details?.event_occasion || "Event details"}</Text>
-                  {activeEncounter.target_observation_id && <Text size="sm" fw={700} c="teal">Attaching media to {activeEncounter.event_details?.event_occasion || "the selected Event"}{activeEncounter.event_details?.date ? ` · ${activeEncounter.event_details.date}` : ""}{activeEncounter.event_details?.place_seen ? ` · ${activeEncounter.event_details.place_seen}` : ""}</Text>}
-                  <Text size="sm" c="dimmed">{activeEncounter.identity_resolved} of {activeEncounter.identity_total} faces resolved. Event details are saved once for this Event.</Text>
-                </Box>
-                <Group>
-                  <Button variant="subtle" color="red" onClick={() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true)}>{attaching ? "Cancel attachment" : "Discard Event"}</Button>
-                  <Button disabled={!activeEncounter.event_details_complete || activeEncounter.identity_resolved !== activeEncounter.identity_total} onClick={onCompleteIdentities}>Continue to Relations</Button>
-                </Group>
-              </Group>
-            </Card>}
-            {faceReview && focusedFace?.decision && focusedFace.decision !== "SKIP" &&
-              <div className="review-person-row"><Portrait path={focusedFace.crop_path} /><span>{faceLabel(focusedFace, people)}</span>
-                <ReviewFaces review={activeEncounter} people={people} selectedId={focusedFace.face_id} onSave={onEditFace} /></div>}
-            {activeEncounter && <ReviewFaces key={activeEncounter.review_id} review={activeEncounter} people={people} onSave={onEditFace} />}
+            // Batches saved before Event review: their face groups are reviewed from this list.
             <QueueGroupList
-              groups={activeEncounter || attachment ? visibleQueueGroups : queueGroups}
+              groups={queueGroups}
               progress={queueProgress}
               sessionId={queueSessionId}
               stats={queueReviewStats}
               onCancelProcessing={onCancelProcessing}
               onOpen={group => { setFocusedFaceId(null); onOpenGroup(group); }}
               onDiscardGroup={setGroupPendingDiscard}
-              eventDetailsIncomplete={Boolean(activeEncounter && !activeEncounter.event_details_complete)}
               onResumeSkipped={onResumeSkipped}
               onViewPeople={onViewPeople}
-              encounterReview={Boolean(activeEncounter)}
             />
-            </Stack>
           )}
           </div>
         </Stage>}
@@ -704,6 +721,46 @@ function QueueInputPanel({ sessions, sessionId, recoveryPanel, qualityOnly, onQu
         </div> : <Text size="sm" c="dimmed">Finished reviews appear here.</Text>}
       </section>
     </Stack>
+  );
+}
+
+// A3: one quiet status panel for opening, failed and transitional states of a batch.
+function QueueState({ loading = false, tone, title, children, action }) {
+  return (
+    <div className="queue-state" role={tone === "crit" ? "alert" : "status"} aria-busy={loading || undefined}>
+      {loading ? <Loader size="sm" /> : null}
+      <h2 className="queue-state-title">{title}</h2>
+      {children ? <p className="sf-cap">{children}</p> : null}
+      {action ? <div className="queue-state-action">{action}</div> : null}
+    </div>
+  );
+}
+
+// r4 stFaces when no face is open: the decided faces stay reviewable and the footer action
+// continues once every face has a decision. Skipped faces are offered again here.
+function ReviewDecisions({ review, people, attaching, pendingCount, skippedCount, focusedFace, onEditFace, onResumeSkipped, onComplete, onDiscard }) {
+  const ready = review.event_details_complete && review.identity_resolved === review.identity_total;
+  const target = review.target_observation_id ? review.event_details : null;
+  const title = ready ? "Every face has a decision"
+    : pendingCount ? `${pendingCount} face${pendingCount === 1 ? " still needs" : "s still need"} a decision`
+      : skippedCount ? `${skippedCount} face${skippedCount === 1 ? "" : "s"} left for later` : "Faces";
+  return (
+    <div className="review-decisions">
+      {target && <Text size="sm" fw={600}>Attaching media to {target.event_occasion || "the selected Event"}{target.date ? ` · ${target.date}` : ""}{target.place_seen ? ` · ${target.place_seen}` : ""}</Text>}
+      <h2 className="review-decisions-title">{title}</h2>
+      <Text size="sm" c="dimmed">{review.identity_resolved} of {review.identity_total} faces resolved{skippedCount ? ` · ${skippedCount} skipped` : ""}. Event details are saved once for this Event.</Text>
+      {skippedCount > 0 && <SfNote tone="warn" className="review-decisions-skipped">
+        Faces left for later come back when the others are decided. This Event cannot be saved until every face has a decision.
+        <div><Button size="xs" variant="default" mt={8} leftSection={<IconRefresh size={14} />} onClick={onResumeSkipped}>Review skipped now ({skippedCount})</Button></div>
+      </SfNote>}
+      {focusedFace && <div className="review-person-row"><Portrait path={focusedFace.crop_path} /><span>{faceLabel(focusedFace, people)}</span>
+        <ReviewFaces review={review} people={people} selectedId={focusedFace.face_id} onSave={onEditFace} /></div>}
+      <ReviewFaces key={review.review_id} review={review} people={people} onSave={onEditFace} />
+      <Group justify="space-between" className="review-decisions-actions">
+        <Button variant="subtle" color="red" onClick={onDiscard}>{attaching ? "Cancel attachment" : "Discard Event"}</Button>
+        <Button disabled={!ready} title={ready ? undefined : "Decide every face first"} onClick={onComplete}>Continue to Relations</Button>
+      </Group>
+    </div>
   );
 }
 

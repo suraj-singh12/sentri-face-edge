@@ -22,5 +22,8 @@ test("group discard is not offered before Event details are complete", async () 
   assert.match(view, /eventDetailsIncomplete=\{Boolean\(activeEncounter && !activeEncounter\.event_details_complete\)\}/);
   assert.match(view, /Complete Event details before discarding a group/);
   assert.match(view, /Complete Event details before discarding</);
-  assert.equal((view.match(/eventDetailsIncomplete=\{Boolean\(activeEncounter && !activeEncounter\.event_details_complete\)\}/g) || []).length, 2);
+  // Encounter groups are discarded only from the open face review; the remaining list serves
+  // batches saved before Event review, which have no Event details to complete.
+  assert.equal((view.match(/eventDetailsIncomplete=\{Boolean\(activeEncounter && !activeEncounter\.event_details_complete\)\}/g) || []).length, 1);
+  assert.match(view, /<QueueGroupList\s+groups=\{queueGroups\}/);
 });

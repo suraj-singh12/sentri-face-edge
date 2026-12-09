@@ -42,6 +42,10 @@ export function useQueueController({
   const [queueAttachment, setQueueAttachment] = useState(null);
   const [queueEncounterReviews, setQueueEncounterReviews] = useState([]);
   const [queueGrouping, setQueueGrouping] = useState(null);
+  // A3: the batch whose groups and Events have both loaded. Until then the screen shows a loading
+  // state instead of drawing conclusions from empty, not-yet-loaded collections.
+  const [queueLoadedSessionId, setQueueLoadedSessionId] = useState("");
+  const [queueLoadFailure, setQueueLoadFailure] = useState(null);
   useEffect(() => {
     void refreshQueueCount();
     return () => { ++countGeneration.current; };
@@ -116,11 +120,19 @@ export function useQueueController({
       return;
     }
     const generation = ++queueLoadGeneration.current;
-    const payload = await apiGet(`/api/queue-groups?session_id=${encodeURIComponent(sessionId)}`);
+    let payload, encounters;
+    try {
+      payload = await apiGet(`/api/queue-groups?session_id=${encodeURIComponent(sessionId)}`);
+      if (generation !== queueLoadGeneration.current) return payload;
+      setQueueGroups(payload.groups);
+      encounters = await loadQueueEncounters(sessionId, generation);
+    } catch (failure) {
+      if (generation === queueLoadGeneration.current) setQueueLoadFailure({ sessionId, message: failure.message || "This batch could not be opened." });
+      throw failure;
+    }
     if (generation !== queueLoadGeneration.current) return payload;
-    setQueueGroups(payload.groups);
-    const encounters = await loadQueueEncounters(sessionId, generation);
-    if (generation !== queueLoadGeneration.current) return payload;
+    setQueueLoadFailure(null);
+    setQueueLoadedSessionId(sessionId);
     const selectedId = selectedGroupIdRef.current;
     if (typeof payload.quality_only === "boolean") setQualityOnly(payload.quality_only);
     queueSessionIdRef.current = sessionId;
@@ -143,7 +155,15 @@ export function useQueueController({
 
   const loadQueueSessions = useCallback(async (preferredSessionId = queueSessionId) => {
     const generation = queueLoadGeneration.current;
-    const payload = await apiGet("/api/queue-sessions", { dedupe: false });
+    let payload;
+    try {
+      payload = await apiGet("/api/queue-sessions", { dedupe: false });
+    } catch (failure) {
+      if (generation === queueLoadGeneration.current && preferredSessionId) {
+        setQueueLoadFailure({ sessionId: preferredSessionId, message: failure.message || "Review photos could not be loaded." });
+      }
+      throw failure;
+    }
     if (generation !== queueLoadGeneration.current) return payload;
     const sessions = payload.sessions || [];
     setRegroupedDrafts(current => Object.fromEntries(Object.entries(current).filter(([id]) => sessions.some(session => session.session_id === id))));
@@ -152,6 +172,8 @@ export function useQueueController({
     const selected = sessions.find((session) => session.session_id === preferredSessionId) || sessions[0] || null;
     if (!selected) {
       setQueueSessionId("");
+      setQueueLoadedSessionId("");
+      setQueueLoadFailure(null);
       setQueueGroups([]);
       setQueueEncounterMedia([]);
       setQueueEncounterReviews([]);
@@ -272,6 +294,9 @@ export function useQueueController({
       setQueueGroups(payload.groups);
       setQueueEncounterMedia(payload.media || []);
       setQueueEncounterReviews([]);
+      // The scan response carries the new batch's groups and photos, so it is fully loaded.
+      setQueueLoadFailure(null);
+      setQueueLoadedSessionId(payload.session_id);
       setQueueAttachment(options.targetObservationId ? {
         session_id: payload.session_id,
         observation_id: options.targetObservationId, recovery_state: "scanning",
@@ -1096,6 +1121,8 @@ export function useQueueController({
       queueActiveEncounter: activeEncounter,
       queueVisibleGroups: visibleQueueGroups,
       queueSessionId,
+      queueLoadedSessionId,
+      queueLoadFailure,
       queueProgress,
       queueSelectedGroup,
       queueSelectedFaces,
