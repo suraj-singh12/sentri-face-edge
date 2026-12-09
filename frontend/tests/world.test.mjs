@@ -1352,12 +1352,16 @@ test("Evidence and Event media share inspection infrastructure while keeping ori
   ]);
   assert.match(eventView, /origin=\{\{ type: "EVENT", eventId: summary\.event_id \}\}/);
   assert.match(evidenceView, /origin=\{\{ type: "EVIDENCE", evidenceId: detail\.evidence_id/);
-  assert.match(preview, /Opened from Event/);
-  assert.match(preview, /Opened as supporting media for Evidence/);
+  assert.match(preview, /title=\{`\$\{evidence \? "Evidence" : "Event"\} › Media`\}/);
+  assert.match(preview, /evidence \? "Supporting photograph" : "Event photograph"/);
   assert.match(preview, /mediaUrl\(item\.media_reference\)/);
   assert.match(preview, /Media preview unavailable/);
-  assert.match(preview, /<summary>Record references<\/summary>/);
-  assert.match(preview, /label="Media ID"/);
+  // Issue #122 A6: no identifier box in the photograph view; readable context only.
+  assert.doesNotMatch(preview, /Record references|Media ID|Event ID|Evidence ID|item\.media_id|supporting_event_id|supporting_evidence_id|item\.source\b/);
+  assert.match(preview, /label="Recorded"/);
+  assert.match(preview, /label="Place"/);
+  assert.match(evidenceView, /context=\{\{ place: detail\.provenance\?\.encounter_location, shows: evidenceFinding\(detail\) \}\}/);
+  assert.match(eventView, /context=\{\{ event: summary\.context_summary\?\.occasion \|\| "Saved Event", place: summary\.location \}\}/);
   assert.doesNotMatch(preview, /recognize\(|apiPost|apiPut|apiDelete|new WebSocket|EventSource/);
 });
 

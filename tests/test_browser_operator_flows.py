@@ -2816,7 +2816,13 @@ def test_evidence_media_shortcut_keeps_keyboard_focus_in_the_proof(app):
     page.keyboard.press("Tab")
     expect(photograph).to_be_focused()
     page.keyboard.press("Enter")
-    expect(page.get_by_role("dialog")).to_be_visible()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_be_visible()
+    # Issue #122 A6: the photograph, its date and readable context; no identifier box.
+    expect(dialog.get_by_role("heading", name="Supporting photograph")).to_be_visible()
+    expect(dialog.get_by_text("Recorded", exact=True)).to_be_visible()
+    expect(dialog.get_by_text(re.compile("were seen together in this Event"))).to_be_visible()
+    expect(dialog.get_by_text(re.compile("Record references|Media ID|Evidence ID|Event ID"))).to_have_count(0)
     page.keyboard.press("Escape")
     expect(photograph).to_be_focused()
 

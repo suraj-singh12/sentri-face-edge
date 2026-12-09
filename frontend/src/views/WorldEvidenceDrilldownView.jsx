@@ -67,7 +67,8 @@ export function WorldEvidenceDrilldownView({ evidence, onRefresh, onCollection, 
       <Button size="xs" variant="default" onClick={() => onOpenSavedEvent(sourceEventId)}>Open Event</Button>
     </Group>}
     <WorldMediaPreview item={previewMedia} opened={Boolean(previewMedia)} onClose={closeMediaPreview}
-      origin={{ type: "EVIDENCE", evidenceId: detail.evidence_id, eventId: previewMedia?.supporting_event_id }} />
+      origin={{ type: "EVIDENCE", evidenceId: detail.evidence_id, eventId: previewMedia?.supporting_event_id }}
+      context={{ place: detail.provenance?.encounter_location, shows: evidenceFinding(detail) }} />
   </Stack>;
 }
 

@@ -4342,6 +4342,7 @@ button.encounter-list-row:hover { background: var(--mantine-color-default-hover)
 .world-media-preview-facts { margin: 0; display: grid; grid-template-columns: minmax(98px, 30%) minmax(0, 1fr); gap: 5px 12px; font-size: 12px; }
 .world-media-preview-facts dt { color: var(--sf-muted); }
 .world-media-preview-facts dd { margin: 0; overflow-wrap: anywhere; }
+.world-media-preview-tag { align-self: flex-start; }
 @container (max-width: 650px) {
   .world-proof-page :is(.world-person-workarea,.world-event-workarea,.world-cluster-workarea,.world-evidence-workarea) { display: flex; flex-direction: column; }
 }

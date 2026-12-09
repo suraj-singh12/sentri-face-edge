@@ -206,8 +206,8 @@ def world(capture, reference, app, root, prototype):
     proof.locator(".world-evidence-media-card").first.click()
     reference.locator(".xrows button").first.click()
     capture.record("Open the actual supporting photograph", screenshot="paired-evidence-media")
-    app.locator(".world-media-modal").get_by_text("Record references", exact=True).click()
-    capture.record("Source and evidence identifiers available in disclosure")
+    # Issue #122 A6: the photograph view shows the date and readable context, not identifiers.
+    expect(app.locator(".world-media-modal").get_by_text("Supports", exact=True)).to_be_visible()
     for page in (reference, app):
         page.keyboard.press("Escape")
     capture.record("Return to the supporting media collection")
