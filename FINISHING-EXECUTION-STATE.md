@@ -126,7 +126,7 @@ Known limitation (not changed): r4 shows each person’s sighting note under Rec
 - Fix `175446e`: the actions sit below the scrolling area and the consequences note scrolls into view after Review merge. Local merge tests 2/2; frontend 236/236.
 - The superseded first review ZIP at `5445d86` (SHA-256 `7858c0c0…0a91`) predates this fix and is replaced by the archive below.
 
-- Second push `c4d0b0e` (run 48215475666): the 900×700 assertions passed; the same test then measured the consequences note at 90% inside a 320×220 window (`to_be_in_viewport(ratio=1)`). Locally the note was 146 px in a 130 px scroll area with the narrower local fonts the inner text still fitted. Fix `6cf4d57`: lighter header, body padding and note text at heights or widths up to 500 px (note 112 px in a 154 px area). Local merge and compact browser tests 16/16; frontend 236/236. This change does not affect the 1440×900 recordings, so the published archive stays valid; the in-tree index records it.
+- Second push `c4d0b0e` (run 48215475666): the 900×700 assertions passed; the same test then measured the consequences note at 90% inside a 320×220 window (`to_be_in_viewport(ratio=1)`). Locally the note box was 146 px in a 130 px scroll area, but its text still fitted with the narrower local fonts, so the local run passed. Fix `6cf4d57`: lighter header, body padding and note text at heights or widths up to 500 px (note 112 px in a 154 px area). Local merge and compact browser tests 16/16; frontend 236/236. This change does not affect the 1440×900 recordings, so the published archive stays valid; the in-tree index records it.
 
 ## Publication
 
@@ -134,4 +134,4 @@ Known limitation (not changed): r4 shows each person’s sighting note under Rec
 
 ## Next action
 
-Push once, verify the raw download and its hash, monitor PR #120 CI (required checks and both unsigned Windows engineering variants), then update PR #120 and issue #6 and give the final report.
+Monitor PR #120 CI on the final head (required checks and both unsigned Windows engineering variants); record the results in the PR #120 description and comments and in issue #6, then give the final report. Do not merge.
