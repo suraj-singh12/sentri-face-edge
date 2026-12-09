@@ -1328,7 +1328,7 @@ def test_return_from_world_reloads_profile_before_editing(app):
 
     def edit_profile(field, value):
         page.get_by_role("button", name="Edit", exact=True).click()
-        dialog = page.get_by_role("dialog", name="Edit Person")
+        dialog = page.get_by_role("dialog", name="Edit details")
         dialog.get_by_role("textbox", name=field).fill(value)
         dialog.get_by_role("button", name="Save Changes").click()
         expect(dialog).to_be_hidden()

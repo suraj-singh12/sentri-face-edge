@@ -11,7 +11,6 @@ import {
   Card,
   Collapse,
   Divider,
-  Drawer,
   Grid,
   Group,
   Image,
@@ -1681,7 +1680,7 @@ function PeopleGalleryView({
         onExitTransitionEnd={restoreViewerFocus}
       />
 
-      <Drawer opened={active && editOpen} onClose={() => setEditOpen(false)} position="right" size={380} title="Edit Person" className="people-edit-drawer">
+      <Modal opened={active && editOpen} onClose={() => setEditOpen(false)} centered size={520} title="Edit details" className="people-edit-sheet">
         <form onSubmit={saveEdit} noValidate>
           <Stack>
             <PeopleEditableFields values={editValues} errors={editErrors} onChange={updateEditValue} />
@@ -1691,9 +1690,9 @@ function PeopleGalleryView({
             </Group>
           </Stack>
         </form>
-      </Drawer>
+      </Modal>
 
-      <Drawer opened={active && notesEditOpen} closeOnEscape={!notePlaceholderOpen} trapFocus={!notePlaceholderOpen} onClose={() => !notesBusy && cancelNotesEdit()} position="right" size={420} title="Edit Notes" className="people-edit-drawer">
+      <Modal opened={active && notesEditOpen} closeOnEscape={!notePlaceholderOpen} trapFocus={!notePlaceholderOpen} onClose={() => !notesBusy && cancelNotesEdit()} centered size={560} title="Edit notes" className="people-edit-sheet">
         <Stack>
           <Textarea
             data-autofocus
@@ -1775,7 +1774,7 @@ function PeopleGalleryView({
             <Button loading={notesBusy} onClick={saveNotes}>Save notes</Button>
           </Group>
         </Stack>
-      </Drawer>
+      </Modal>
 
       <Modal
         opened={active && notePlaceholderOpen}
@@ -2780,15 +2779,16 @@ function compactChangeDate(value, { dateOnly = false } = {}) {
 function PeopleEditableFields({ values, onChange, errors = {} }) {
   return (
     <SimpleGrid cols={{ base: 1, sm: 2 }}>
+      <TextInput required label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)} data-autofocus />
       <TextInput required label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} />
-      <TextInput required label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)} />
       <CountrySelect error={errors.country} value={values.country} onChange={(value) => onChange("country", value)} />
-      <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance} onChange={(value) => onChange("importance", value)} />
+      <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance} onChange={(value) => onChange("importance", value)}
+        description={values.importance === "Suspicious" ? "“Suspicious” marks someone to look out for. It does not change recognition." : undefined} />
       <Box style={{ gridColumn: "1 / -1" }}>
         <TagsInput
-          label="Tags"
-          description="Use tags for roles, teams, access groups, or other searchable labels"
-          placeholder="Type a tag and press Enter"
+          label="Labels (optional)"
+          description="Searchable labels for roles, teams or access groups. Up to 20."
+          placeholder="Role, team, access group… press Enter to add"
           value={values.tags || []}
           onChange={(value) => onChange("tags", value)}
           maxTags={20}

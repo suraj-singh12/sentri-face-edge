@@ -267,12 +267,13 @@ button.people-profile-avatar { cursor: zoom-in; }
 }
 .people-photo-viewer-toolbar { min-height: 52px; padding: 6px 16px; }
 .people-photo-viewer-secondary { color: #c5c5bf; }
-.people-photo-viewer .mantine-Button-root, .people-photo-viewer .mantine-ActionIcon-root {
+/* The viewer is always dark; outrank the shell's light default-button surface. */
+.people-photo-viewer :is(.mantine-Button-root, .mantine-ActionIcon-root)[data-variant]:not(:disabled) {
   background: rgb(255 255 255 / 12%);
   border-color: transparent;
   color: white;
 }
-.people-photo-viewer .mantine-Button-root:hover, .people-photo-viewer .mantine-ActionIcon-root:hover {
+.people-photo-viewer :is(.mantine-Button-root, .mantine-ActionIcon-root)[data-variant]:not(:disabled):hover {
   background: rgb(255 255 255 / 22%);
 }
 .people-photo-viewer-stage { position: relative; display: grid; place-items: center; padding: 8px 60px; }

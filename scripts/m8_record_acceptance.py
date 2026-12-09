@@ -1293,6 +1293,8 @@ def main():
                 capture_path = root / "streams"
                 contexts = [browser.new_context(viewport=VIEWPORT, record_video_dir=capture_path,
                                                  record_video_size=VIEWPORT) for _ in range(2)]
+                for context in contexts:
+                    context.grant_permissions(["clipboard-read", "clipboard-write"])
                 reference, app = [context.new_page() for context in contexts]
                 capture = Capture(reference, app, root, args.output, args.group, args.dwell)
                 streams = [page.video.path() for page in (reference, app)]

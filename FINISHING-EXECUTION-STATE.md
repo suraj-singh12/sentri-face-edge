@@ -98,6 +98,13 @@ Second Pass 2 batch (found while recording the comparison):
 - Recorder: OpenCV caption bar instead of FFmpeg drawtext; selectors updated; new `finishing` group for SS states and unique dialogs.
 - Verification: frontend 236/236; focused Chromium runs 23/23 and 33/33 (connections, backups, restore, accounts, activity, roles, People, notes, Settings, Safety Copy, license, integrity).
 
+Third Pass 2 batch:
+
+- Profile Edit details and Edit notes are centered r4 sheets instead of side drawers; Edit details lists Name first, explains the Suspicious tag and calls the free labels “Labels (optional)”.
+- Profile photo viewer: its toolbar buttons keep the dark viewer styling (the shell's light default-button surface had made them white-on-white).
+- Acceptance fixture: r4 tags map to the product's importance values (watch → Suspicious), so Edit details shows the stored tag.
+- Verification: frontend 236/236; focused Chromium run of edit, note and viewer flows 10/10.
+
 Known limitation (not changed): r4 shows each person’s sighting note under Recent sightings on the profile. The product’s sighting payload has no per-person note field, so the note is shown on the Event page only. Adding it needs a payload change outside Pass 2’s minor scope.
 
 ## Next action

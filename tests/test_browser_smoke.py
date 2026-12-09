@@ -943,7 +943,7 @@ def test_nested_placeholder_returns_to_the_note_draft(app, dismissal):
     page.get_by_role("button", name="Open Note example", exact=True).click()
     page.get_by_role("button", name="More", exact=True).click()
     page.get_by_role("menuitem", name="Edit notes").click()
-    drawer = page.get_by_role("dialog", name="Edit Notes")
+    drawer = page.get_by_role("dialog", name="Edit notes")
     notes = drawer.get_by_role("textbox", name="Notes")
     notes.fill("@Unknownname")
     drawer.get_by_role("button", name="Create profile").click()

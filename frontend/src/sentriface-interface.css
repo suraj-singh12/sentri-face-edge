@@ -3139,8 +3139,7 @@ button {
   min-height: 0;
 }
 
-.people-profile-panel,
-.people-edit-drawer .mantine-Drawer-content {
+.people-profile-panel {
   background: var(--sentriface-card-bg);
   border-color: var(--sentriface-card-border);
   box-shadow: var(--sentriface-card-shadow);
@@ -3398,15 +3397,6 @@ button {
   height: 100%;
   border-radius: inherit;
   background: var(--sentriface-accent-border);
-}
-
-.people-edit-drawer .mantine-Drawer-header,
-.people-edit-drawer .mantine-Drawer-body {
-  background: var(--sentriface-card-bg);
-}
-
-.people-edit-drawer .mantine-Drawer-title {
-  font-weight: 800;
 }
 
 .people-gallery-grid,

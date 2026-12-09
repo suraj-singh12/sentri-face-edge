@@ -101,7 +101,7 @@ def seed_frozen_fixture(server, root: Path, prototype: Path):
         if key in aliases or source["state"] == "bin":
             continue
         person = store.create_person(source["name"], {
-            "rank": source["role"], "country": source["country"], "importance": source.get("tag", "").title(),
+            "rank": source["role"], "country": source["country"], "importance": {"important": "Important", "watch": "Suspicious", "regular": "Regular"}.get(source.get("tag", ""), "Regular"),
         })
         people[key] = person
         vectors[key] = synthetic_vector(server.config.embedding_dim, index)
