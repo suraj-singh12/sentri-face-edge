@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Center, Checkbox, FileButton, Loader, Stack, Text, TextInput } from "@mantine/core";
 import { IconCheck, IconFaceId, IconLock } from "@tabler/icons-react";
 
@@ -153,6 +153,15 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       setPreparation(next.preparation);
       setCandidateBundle(next.bundle);
     } catch (requestError) {
+      // The same two files and licence record were already copied (for example a replacement that
+      // was prepared and then cancelled). Check that copy again instead of asking for a reload.
+      const existing = /identical model bundle already exists:\s*([0-9a-f]{16,64})/i.exec(requestError?.message || "");
+      if (existing) {
+        setCandidateBundle({ bundle_id: existing[1] });
+        setError("");
+        setRetryBoth(false);
+        return;
+      }
       // Issue #122 A8: a failed check consumes the staged uploads on the server, so a retry with
       // only one new file was refused ("upload reference was already consumed"). Both files are
       // chosen again; the usage choice, licence fields and confirmation are kept.
@@ -307,6 +316,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
               ) : null}
             </>
           ) : null}
+          {selected && candidateBundle && !error ? <SfNote tone="info"><b>These files were copied earlier. </b>They have not been activated. Check them again to continue.</SfNote> : null}
           {errorNote}
           <p className="sf-gate-cap sf-cap">Your model supplier’s licence still applies. SentriFace does not provide rights to third-party model files.</p>
           <GateActions align="between">
@@ -337,6 +347,9 @@ function licenseName(item) {
 }
 
 function ModelFileRow({ title, description, filename, size, loading, disabled, onSelect }) {
+  // The native input is cleared after every choice, so choosing the same file again (for example
+  // after a failed check consumed its upload) still uploads it.
+  const resetRef = useRef(null);
   return (
     <div className="sf-r">
       <div className="sf-grow">
@@ -344,7 +357,7 @@ function ModelFileRow({ title, description, filename, size, loading, disabled, o
         <div className="sf-cap">{filename ? `${filename} · ${formatBytes(size)}` : description}</div>
       </div>
       {filename ? <SfTag tone="pos" icon={IconCheck}>Chosen</SfTag> : null}
-      <FileButton onChange={onSelect} accept=".onnx,application/octet-stream">
+      <FileButton resetRef={resetRef} onChange={(file) => { resetRef.current?.(); onSelect(file); }} accept=".onnx,application/octet-stream">
         {(props) => (
           <Button {...props} size="compact-sm" variant="default" loading={loading} disabled={disabled} aria-label={`${filename ? "Choose a different file" : "Choose file…"} for ${title}`}>
             {filename ? "Choose a different file" : "Choose file…"}
@@ -362,7 +375,7 @@ export function friendlySetupError(message) {
   if (/onnxruntime|protobuf|load model|invalid_graph|model file not found/i.test(text)) return "One of the files is not a usable model file. It may be damaged or incomplete.";
   if (/four-dimensional|input shape|output contract|embedding output|512-dimensional|scrfd/i.test(text)) return "These files are not a supported face finder and face matching pair.";
   if (/already consumed|reference expired|unknown or already|upload changed/i.test(text)) return "The chosen files are no longer ready for setup.";
-  if (/identical model bundle already exists/i.test(text)) return "These exact files are already copied to this computer. Reload this page to check them again.";
+  if (/identical model bundle already exists/i.test(text)) return "These exact files are already copied to this computer. Choose Check again.";
   if (/already active/i.test(text)) return "These files are the ones already in use.";
   if (/upload is empty|ended unexpectedly|invalid model upload length/i.test(text)) return "The file could not be read completely.";
   if (/disk space/i.test(text)) return "There is not enough free disk space to copy these files.";

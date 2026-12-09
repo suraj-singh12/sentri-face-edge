@@ -1760,6 +1760,12 @@ def _prepare_attachment_for_completion(page):
     page.get_by_role("dialog", name="Cancel attaching 1 photo?").get_by_role("button", name="Keep going").click()
     preview.get_by_role("button", name="Review faces").click()
     page.get_by_text(re.compile("^Attaching media to Attachment regression")).wait_for()
+    # Issue #122 review: Cancel attachment stays reachable while faces are reviewed (r4 More actions).
+    page.get_by_role("button", name="More review actions").click()
+    page.get_by_role("menuitem", name="Cancel attachment…").click()
+    keep = page.get_by_role("dialog", name=re.compile("^Cancel attaching"))
+    keep.get_by_role("button", name="Keep draft").click()
+    expect(keep).to_be_hidden()
     _new_person_form(page, "Attachment Beta")
     expect(page.get_by_text(re.compile("^1 of 1 faces resolved"))).to_be_visible()
     page.get_by_role("button", name="Continue to Relations").click()
@@ -3295,6 +3301,12 @@ def test_issue122_faces_step_follows_r4_states(app, multi_face, monkeypatch):
 
     suggestion = page.get_by_role("region", name="Identity suggestion")
     expect(suggestion.get_by_text("Strong similarity")).to_be_visible()
+    # Discard Event stays reachable from the review bar while faces are pending.
+    page.get_by_role("button", name="More review actions").click()
+    page.get_by_role("menuitem", name="Discard Event…").click()
+    discard = page.get_by_role("dialog", name="Discard this Event draft?")
+    discard.get_by_role("button", name="Cancel").click()
+    expect(discard).to_be_hidden()
     expect(suggestion.get_by_text("Similarity is a measure of likeness, not a probability.", exact=False)).to_be_visible()
     expect(suggestion).not_to_contain_text(re.compile(r"\d+\.\d+|%|confidence|probability of", re.I))
     page.get_by_role("button", name="Yes, this is Band Subject").click()
@@ -3364,6 +3376,22 @@ def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtim
             expect(alert).not_to_contain_text(re.compile("ONNXRuntime|protobuf|/data/|\\.model-authority", re.I))
             expect(gate.get_by_role("button", name="Choose file… for Face finder file")).to_be_visible()
             expect(gate.get_by_role("button", name="Choose file… for Face matching file")).to_be_visible()
+            # Choosing the very same files again still uploads them (the native inputs are reset).
+            for title, path in (("Face finder file", damaged), ("Face matching file", recognizer)):
+                with page.expect_file_chooser() as chooser:
+                    gate.get_by_role("button", name=f"Choose file… for {title}").click()
+                with page.expect_response(lambda reply: "/api/models/upload" in reply.url) as uploaded:
+                    chooser.value.set_files(str(path))
+                assert uploaded.value.status == 201
+            # The identical pair was already copied, so setup offers to check that copy again.
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")):
+                gate.get_by_role("button", name="Prepare setup").click()
+            expect(gate.get_by_text("These files were copied earlier.", exact=False)).to_be_visible()
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/activation/prepare")) as prepared:
+                gate.get_by_role("button", name="Check again").click()
+            assert prepared.value.status >= 400
+            expect(gate.get_by_role("alert")).to_contain_text("One of the files is not a usable model file.")
+            expect(gate.get_by_role("alert")).not_to_contain_text(re.compile("ONNXRuntime|protobuf|/data/", re.I))
             assert not server.model_ready
             browser.close()
     finally:

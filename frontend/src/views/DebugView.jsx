@@ -479,7 +479,9 @@ function DatabaseBackupsPanel({
       setSecurityBusy(false);
     }
   };
-  const latestUsable = latest && latest.verified && latest.complete;
+  // Issue #122 review: a verified, complete copy can still be blocked from restore by its integrity
+  // report; the summary must agree with the row's disabled Restore action.
+  const latestUsable = latest && latest.verified && latest.complete && latest.restorable !== false;
   return (
     <div className="sf-backups">
       {!loaded ? (
@@ -488,7 +490,8 @@ function DatabaseBackupsPanel({
         <SfStatusLine tone={latestUsable ? "ok" : "warn"} icon={latestUsable ? IconCheck : IconAlertTriangle} title={`Last backup ${formatDate(latest.created_at)} at ${formatTime(latest.created_at)}`}>
           {latestUsable
             ? "Verified. Backups keep your people, photos and face data together in one restorable file on this computer."
-            : latest.complete ? "This backup did not pass verification. Create a new backup." : `${latest.missing_file_count || 0} files are missing from this backup. Create a new backup.`}
+            : latest.complete && latest.verified ? "This backup cannot be restored because its integrity check found a problem. Check Integrity & recovery, then create a new backup."
+              : latest.complete ? "This backup did not pass verification. Create a new backup." : `${latest.missing_file_count || 0} files are missing from this backup. Create a new backup.`}
         </SfStatusLine>
       ) : (
         <SfStatusLine tone="warn" icon={IconDatabase} title="No backup yet">Create your first backup.</SfStatusLine>

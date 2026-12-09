@@ -2,6 +2,7 @@
 // to the screen that matches what is left to do, and nothing is concluded from unloaded data.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MantineProvider } from '@mantine/core';
@@ -94,4 +95,16 @@ test('batches saved before Event review keep their group list, which distinguish
   assert.match(html, /Review Queue/);
   assert.match(html, /1 group/);
   assert.match(html, /Showing 1 of 1 pending groups/);
+});
+
+test('Issue #122 review: Discard Event and Cancel attachment stay reachable from the review bar', () => {
+  const queue = readFileSync(new URL('../src/views/QueueView.jsx', import.meta.url), 'utf8');
+  assert.match(queue, /aria-label="More review actions"/);
+  assert.match(queue, /attaching \? setAttachmentToClose\(attachment\) : setDiscardEncounterOpen\(true\)\}>\s*\{attaching \? "Cancel attachment…" : "Discard Event…"\}/);
+});
+
+test('Issue #122 review: the backup summary is green only when the latest copy can be restored', () => {
+  const debug = readFileSync(new URL('../src/views/DebugView.jsx', import.meta.url), 'utf8');
+  assert.match(debug, /const latestUsable = latest && latest\.verified && latest\.complete && latest\.restorable !== false;/);
+  assert.match(debug, /This backup cannot be restored because its integrity check found a problem\./);
 });

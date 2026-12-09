@@ -39,3 +39,10 @@ test("signed-in model onboarding browses local files and automates verification"
   assert.doesNotMatch(gate, /https?:\/\//);
   assert.match(app, /<AuthGate>.*<ModelGate/s);
 });
+
+test("Issue #122 review: model files can be chosen again and an identical copy is checked again", async () => {
+  const gate = await readFile(new URL("../src/components/ModelGate.jsx", import.meta.url), "utf8");
+  assert.match(gate, /<FileButton resetRef=\{resetRef\} onChange=\{\(file\) => \{ resetRef\.current\?\.\(\); onSelect\(file\); \}\}/);
+  assert.match(gate, /identical model bundle already exists:\\s\*\(\[0-9a-f\]\{16,64\}\)/);
+  assert.match(gate, /setCandidateBundle\(\{ bundle_id: existing\[1\] \}\)/);
+});

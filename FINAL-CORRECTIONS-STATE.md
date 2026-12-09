@@ -35,6 +35,25 @@ Read this first when resuming. Scope is the nine approved items in [#122](https:
 - `qa-evidence/final-corrections-bundles/SentriFace-Edge-Final-Corrections-Review.zip`, committed at `dae1c77a0dbb0fa030ccb0b2ac25baf3d03ff367` and removed from the tree in the next commit. Index: `qa-evidence/FINAL-CORRECTIONS-REVIEW.md`.
 - 74,366,443 bytes, SHA-256 `65d83815a5930bc29616dc997d25edadd2d782ba7c694b675d02af3d1b7edaa0`, 159 checksummed files.
 
+## Hosted review findings on `62269e8` (Devin Review, 5 findings)
+
+The PR's automated review listed five findings, and each was checked against the code. A follow-up commit fixes them, adds tests and re-runs the affected Chromium flows. Video and package evidence were not regenerated for these small follow-ups; the tests below cover them.
+
+| Finding | Assessment | Fix |
+| --- | --- | --- |
+| Cancelled model replacement cannot resume (red) | Real. After a replacement was prepared and the screen closed, the same files and licence were refused as an identical bundle. Ready status lists no candidates, so it could not be resumed. | The setup recognizes the server's "identical model bundle already exists: <id>" and offers **Check again** on that copy, with a fresh compatibility check and explicit activation. Verified with the real models: prepare, cancel, close, reopen, re-choose, Check again, activate; the previous pair is kept. |
+| Model retry ignores unchanged files (red) | Real. The native file inputs kept their selection, so choosing the same file again fired no change. | `FileButton` `resetRef` clears each input after a choice. The Chromium model-gate test now re-chooses the identical files, asserts two new uploads, and covers the Check again path. |
+| Merged notes attributed to the wrong person in the graph (amber) | Real for directed note evidence after a merge: attribution used the raw note owner. | Evidence carries its relationship's effective source. The profile note is quoted only for its own raw mention. |
+| Draft cancellation hidden during review (amber, raised on the earlier pass) | Real. While faces were pending, Discard Event and Cancel attachment were only on the all-decided screen. | r4's review "More actions" menu in the review bar, with Discard Event… or Cancel attachment… and the existing confirmations. Covered in the attachment helper and the A7 Chromium test. |
+| Blocked backups presented as restorable (amber, raised on the earlier pass) | Real. A verified, complete copy blocked by its integrity report showed the green summary. | The summary needs `restorable` and explains the integrity block. |
+| Decided face selection jumps away (earlier pass) | Already resolved by A7's decided-face view; the reviewer marked it resolved. | — |
+
+Verification after the fixes:
+
+- Frontend 255/255, lint 0 errors.
+- Chromium attach, review, backup and issue122 flows 23/23.
+- Graph, merge, model, issue122 and note flows 11/11.
+
 ## Next action
 
-Push once, monitor hosted CI on the final head, then update #122, PR #120 and #6.
+Push the review-finding fixes, confirm hosted CI on the final head, then update #122, PR #120 and #6.

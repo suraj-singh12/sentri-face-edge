@@ -25,6 +25,7 @@ import {
   Group,
   Image,
   Loader,
+  Menu,
   Modal,
   NumberInput,
   Paper,
@@ -46,6 +47,7 @@ import {
   IconArrowsHorizontal,
   IconCheck,
   IconClock,
+  IconDots,
   IconChevronLeft,
   IconChevronRight,
   IconCopy,
@@ -318,6 +320,16 @@ export function QueueView({
             {groupingEditable ? "Back to grouping" : "View grouping"}</Button>}
           {groupingError && <Text size="sm" c="red" role="alert">{groupingError}</Text>}
           {activeEncounter && !viewingGrouping && <span>Event {activeEncounter.sequence_number + 1} of {encounterReviews.length}</span>}
+          {/* Issue #122 review: r4 review header "More actions". Discard Event and Cancel attachment stay
+              reachable during Event details and Faces; both keep their existing confirmations. */}
+          {activeEncounter && !viewingGrouping && activeEncounter.phase !== "RELATIONS" && <Menu position="bottom-end" returnFocus>
+            <Menu.Target><ActionIcon variant="subtle" color="gray" size="sm" aria-label="More review actions" title="More" disabled={Boolean(queueFollowup) || processing}><IconDots size={15} /></ActionIcon></Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true)}>
+                {attaching ? "Cancel attachment…" : "Discard Event…"}
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>}
         </div>}
         {!showLibrary && queueSessionId && !opening && !loadFailed && (!relations || viewingGrouping) && <ReviewSteps labels={stepLabels} current={viewingGrouping ? 0 : revisiting ? 1 : step} />}
         {showLibrary && <>

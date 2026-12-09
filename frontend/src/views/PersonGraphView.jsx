@@ -381,10 +381,16 @@ function ConnectionInspector({ edge, root, other, evidence, onBack, onOpenProfil
 // r4 inspEdge evidence list. When the graph belongs to the open profile, its existing
 // relationship read already lists each evidence record; nothing is recomputed here.
 function EvidenceList({ evidence, root, other, onOpenEncounter }) {
-  const items = evidence.relationships.filter((item) => item.person_id === other?.person_id).flatMap((item) => item.evidence || []);
+  // A directed relationship (a note reference) carries its effective source after merges; each
+  // record keeps its raw endpoints for provenance. Attribution uses the effective source.
+  const items = evidence.relationships.filter((item) => item.person_id === other?.person_id).flatMap((item) => (item.evidence || [])
+    .map((record) => ({ ...record, effective_source_person_id: item.directionality === "DIRECTED" ? item.source_person_id : null })));
+  const isFromRoot = (item) => (item.effective_source_person_id
+    ? item.effective_source_person_id === root.person_id || item.effective_source_person_id === evidence.personId
+    : item.raw_source_person_id === root.person_id || item.raw_source_person_id === evidence.personId);
   const sightings = new Map((evidence.sightings || []).filter((item) => item.observation_id).map((item) => [item.observation_id, item]));
   if (!items.length) return <p className="sf-cap">The records behind this connection are listed on {other?.display_name}’s profile.</p>;
-  const noteReferences = items.filter((item) => item.evidence_type === "NOTE_REFERENCE" && (item.raw_source_person_id === root.person_id || item.raw_source_person_id === evidence.personId)).length;
+  const noteReferences = items.filter((item) => item.evidence_type === "NOTE_REFERENCE" && isFromRoot(item)).length;
   return (
     <div className="pg-rows">
       {items.map((item) => {
@@ -404,8 +410,11 @@ function EvidenceList({ evidence, root, other, onOpenEncounter }) {
         if (item.evidence_type === "NOTE_REFERENCE") {
           // The evidence names the note's owner. Quote the open profile's note only when it is the
           // single note reference from this Person and that note selects the other Person.
-          const fromRoot = item.raw_source_person_id === root.person_id || item.raw_source_person_id === evidence.personId;
-          const quote = fromRoot && noteReferences === 1 && (evidence.note?.mentions || []).some((mention) => mention.effective_person_id === other?.person_id)
+          const fromRoot = isFromRoot(item);
+          // Quote the open profile's note only when this record is that note's own mention (raw owner
+          // is the profile itself), not a note inherited through a merge.
+          const ownNote = item.raw_source_person_id === evidence.personId || item.raw_source_person_id === root.person_id;
+          const quote = fromRoot && ownNote && noteReferences === 1 && (evidence.note?.mentions || []).some((mention) => mention.effective_person_id === other?.person_id)
             ? String(evidence.note?.content || "") : "";
           return (
             <div key={item.evidence_id} className="pg-row static"><IconNotes size={16} className="pg-row-icon" aria-hidden="true" />
