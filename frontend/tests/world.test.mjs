@@ -921,14 +921,15 @@ test("Cluster contract fails explicitly when required semantics are missing", ()
 test("Cluster view renders header, explanation, member states, relationships, and selection intent", async () => {
   const view = await read("../src/views/ClusterDrilldownView.jsx");
   assert.match(view, /Evidence-connected cluster/);
-  assert.match(view, /Why these people are grouped/);
+  assert.match(view, /Why this cluster exists/);
+  assert.match(view, /<details className="world-drill-explain">/);
   assert.match(view, /summary\.evidence_basis\.evidence_count/);
   assert.match(view, /summary\.activity_summary\.member_event_contributions/);
   assert.match(view, /person\.analytics_state === "LOADED"/);
   assert.match(view, /Activity unavailable/);
   assert.match(view, /data-lifecycle=\{person\.lifecycle_state\}/);
-  assert.match(view, /ARCHIVED/);
-  assert.match(view, /DELETED/);
+  assert.match(view, /const inactive = person\.lifecycle_state !== "ACTIVE"/);
+  assert.match(view, /PERSON_STATUS_LABELS\[person\.lifecycle_state\]/);
   assert.match(view, /relationship\.directionality/);
   assert.match(view, /evidenceCounts\(relationship\)/);
   assert.match(view, /onOpenPerson\(person\)/);

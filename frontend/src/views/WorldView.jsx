@@ -517,7 +517,7 @@ function ClusterGrid({ clusters, page = null, onOpenCluster, onOpenCollection = 
     const evidenceCount = cluster.evidence_basis?.evidence_count;
     const eventCount = cluster.activity_summary?.member_event_contributions;
     const summary = [countLabel(cluster.member_count, "person", "people"), relationshipCount != null ? countLabel(relationshipCount, "relationship", "relationships") : ""].filter(Boolean).join(" · ");
-    const basis = [evidenceCount != null ? `${evidenceCount} evidence` : "", eventCount != null ? countLabel(eventCount, "Event contribution", "Event contributions") : ""].filter(Boolean).join(" · ");
+    const basis = [evidenceCount != null ? `${evidenceCount} evidence` : "", eventCount != null ? countLabel(eventCount, "Event appearance", "Event appearances") : ""].filter(Boolean).join(" · ");
     return <button key={cluster.cluster_id} type="button" className="world-row world-cluster-row"
       aria-label={`Open cluster ${cluster.ranking?.rank_position || ""}: ${summary}`}
       data-selected={selected?.type === "cluster" && selected.value.cluster_id === cluster.cluster_id}
