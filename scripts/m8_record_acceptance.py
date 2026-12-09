@@ -1257,7 +1257,371 @@ def finishing(capture, reference, app, root, prototype, server):
     expect(account).to_be_focused()
 
 
+# Issue #122 final r4 corrections (A1-A9). Each chapter title starts with its item number so the
+# corrections master (scripts/issue122_corrections_master.py) can index the ledger.
+A7_STRIP = 240
+# (r4 portrait, candidate cosines by r4 person id): strong, two candidates, likely, below threshold,
+# nobody similar, and a dark low-quality face.
+A7_FACES = (
+    ("p30v1.jpg", (("p30", .80),)), ("p17v2.jpg", (("p17", .62), ("p14", .52))), ("p15v1.jpg", (("p15", .55),)),
+    ("u4.jpg", (("p21", .33),)), ("u2.jpg", ()), (None, (("p12", .45),)),
+)
+
+
+def _a7_batch(server, root, prototype):
+    slots = {person["id"]: index for index, person in enumerate(read_frozen_data(prototype)["people"])}
+    dim = server.config.embedding_dim
+    vectors = []
+    for index, (_, candidates) in enumerate(A7_FACES):
+        vector = np.zeros(dim)
+        for key, cosine in candidates:
+            vector[slots[key]] = cosine
+        vector[dim - 1 - index] = np.sqrt(max(1 - sum(cosine * cosine for _, cosine in candidates), 0))
+        vectors.append(tuple(float(value) for value in vector))
+    tiles = []
+    for image, _ in A7_FACES:
+        if image is None:
+            tiles.append(np.full((A7_STRIP, A7_STRIP, 3), 12, np.uint8))
+            continue
+        source = cv2.imread(str(prototype / "assets" / "img" / image))
+        height, width = source.shape[:2]
+        side = min(height, width)
+        top, left = (height - side) // 2, (width - side) // 2
+        tiles.append(cv2.resize(source[top:top + side, left:left + side], (A7_STRIP, A7_STRIP)))
+    path = root / "issue122-faces.png"
+    cv2.imwrite(str(path), np.hstack(tiles))
+    server.engine.detector.detect = lambda *_: [
+        DetectedFace(box=FaceBox(x=index * A7_STRIP, y=0, width=A7_STRIP, height=A7_STRIP, confidence=1.0), quality_score=1.0, crop_path=None)
+        for index in range(len(A7_FACES))]
+    server.engine.embedder.encode = lambda _path, face: vectors[face.box.x // A7_STRIP]
+    return path
+
+
+def _a7_face(app, number):
+    face = app.locator("[data-review-face]").nth(number - 1)
+    if face.get_attribute("aria-pressed") != "true":
+        face.click()
+    app.wait_for_timeout(500)
+
+
+def _r4_face(reference, photo, face):
+    _best_effort(reference, lambda: reference.locator(f'.fthumb[title^="Photo {photo}, face {face}"]').first.click())
+
+
+def corrections_review(capture, reference, app, root, prototype, server):
+    """A3 and A7: Review photos states with similarity bands, decisions and the end of a batch."""
+    path = _a7_batch(server, root, prototype)
+    nav(reference, app, "Review photos")
+    app.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(str(path))
+    button(app, "Confirm Event grouping").click()
+    region = app.get_by_role("region", name="Event details")
+    expect(region).to_be_visible()
+    _best_effort(reference, lambda: reference.get_by_text("Dock 7 camera export").first.click())
+    capture.record("A3 · Confirmed grouping opens Event details directly, with no empty queue", chapter=True)
+    _event_details(app, region, "Loading bay check", "Loading bay north")
+    expect(app.get_by_role("heading", name="Face 1 of 6")).to_be_visible()
+    for number, r4_target, title in (
+        (1, (3, 2), "A7 · Strong similarity: four bars, guidance and the r4 decision stack with key hints"),
+        (2, (1, 3), "A7 · Two candidates: Other possibilities with their own bands"),
+        (3, (2, 2), "A7 · Moderate similarity: check carefully, often a different person"),
+        (4, (4, 1), "A7 · Below the suggestion threshold: nobody on file looks similar"),
+        (5, None, "A7 · No candidate at all: create a person or look through People"),
+        (6, (1, 2), "A7 · Low-quality face: weak similarity and the small-or-blurred note"),
+    ):
+        _a7_face(app, number)
+        if r4_target:
+            _r4_face(reference, *r4_target)
+        capture.record(title, seconds=5, chapter=number == 1, screenshot=f"a7-state-{number}")
+    _a7_face(app, 1)
+    _r4_face(reference, 3, 2)
+    button(app, "Compare photos").click()
+    _best_effort(reference, lambda: button(reference, "Compare photos").first.click())
+    capture.record("A7 · Compare photos with shared zoom")
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+    button(app, "Browse People").click()
+    expect(app.get_by_role("dialog", name="Browse People")).to_be_visible()
+    _best_effort(reference, lambda: button(reference, text("Someone else")).first.click())
+    capture.record("A7 · Browse People: suggestions first, each with its band", screenshot="a7-browse")
+    app.get_by_role("dialog").get_by_role("button", name=re.compile("^Inspect ")).first.click()
+    _best_effort(reference, lambda: button(reference, text("View photos")).first.click())
+    capture.record("A7 · Inspect a person: tags, sightings and similarity before choosing")
+    app.keyboard.press("Escape")
+    app.wait_for_timeout(200)
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+    button(app, "Create new person").click()
+    _best_effort(reference, lambda: button(reference, text("New person")).first.click())
+    capture.record("A7 · New person sheet with r4's name hint")
+    button(app.get_by_role("dialog", name="New person"), "Cancel").click()
+    _close_reference(reference)
+    button(app, text("Yes, this is")).click()
+    sighting = app.get_by_role("dialog", name="Record sighting")
+    sighting.get_by_label("Sighting Notes").fill("Waiting by the loading bay door.")
+    button(sighting, "Confirm").click()
+    expect(app.get_by_role("heading", name="Face 2 of 6")).to_be_visible()
+    _best_effort(reference, lambda: button(reference, text("Yes, this is")).first.click())
+    capture.record("A7 · After a decision the next face in photo order opens", chapter=True)
+    _a7_face(app, 1)
+    expect(app.get_by_text("You chose: Man in grey hood, Car Park East")).to_be_visible()
+    _r4_face(reference, 3, 2)
+    capture.record("A7 · A decided face: You chose, Change, the saved Sighting Note and Next face", seconds=5,
+                   screenshot="a7-decided")
+    button(app, "Next face").click()
+    expect(app.get_by_role("heading", name="Face 2 of 6")).to_be_visible()
+    button(app, text("Yes, this is")).click()
+    button(app.get_by_role("dialog", name="Record sighting"), "Confirm").click()
+    expect(app.get_by_role("heading", name="Face 3 of 6")).to_be_visible()
+    button(app, text("Yes, this is")).click()
+    button(app.get_by_role("dialog", name="Record sighting"), "Confirm").click()
+    expect(app.get_by_role("heading", name="Face 4 of 6")).to_be_visible()
+    button(app, "Skip for now").click()
+    expect(app.get_by_role("heading", name="Face 5 of 6")).to_be_visible()
+    _a7_face(app, 4)
+    expect(app.get_by_text("Left for later", exact=True).first).to_be_visible()
+    _r4_face(reference, 1, 2)
+    capture.record("A7 · A skipped face is left for later and can be decided now", screenshot="a7-deferred")
+    button(app, "Decide now").click()
+    expect(app.get_by_role("heading", name="Face 4 of 6")).to_be_visible()
+    capture.record("A7 · Decide now reopens that face")
+    for number in (4, 5, 6):
+        expect(app.get_by_role("heading", name=f"Face {number} of 6")).to_be_visible()
+        button(app, "Discard 1 selected face").click()
+        app.get_by_role("dialog", name="Discard 1 selected face?").get_by_role("button", name=re.compile("^Discard")).click()
+    expect(app.get_by_role("heading", name="Every face has a decision")).to_be_visible()
+    _best_effort(reference, lambda: reference.get_by_text("Every face has a decision").first.wait_for(timeout=500))
+    capture.record("A3 · Every face has a decision: decided faces and Continue to Relations, not an empty queue",
+                   seconds=5, chapter=True, screenshot="a3-every-face-decided")
+    app.reload()
+    expect(app.get_by_role("heading", name="Every face has a decision")).to_be_visible()
+    capture.record("A3 · After a reload the same step returns; no Review Queue screen appears")
+    button(app, "Batches").click()
+    expect(app.get_by_role("heading", name="Recently finished")).to_be_visible()
+    nav(reference, app, "Review photos")
+    capture.record("A3 · Batches returns to the Review photos landing with Continue and Discard", screenshot="a3-landing")
+
+
+def corrections_library(capture, reference, app, root, prototype, server):
+    """A1, A2, A4, A5 and A6: profile, graph, forms and World views."""
+    nav(reference, app, "People")
+    app.get_by_placeholder("Search name, ID, role, country or Labels").fill("Karim")
+    reference.get_by_role("textbox", name="Search people").fill("Karim")
+    for page in (reference, app):
+        page.get_by_text("Karim Haddad", exact=True).first.click()
+    expect(app.get_by_role("heading", name="Karim Haddad", exact=True, level=2)).to_be_visible()
+    capture.record("A2 · Recent sightings quote this person's own Sighting Note", seconds=5, chapter=True,
+                   screenshot="a2-recent-sightings")
+    _app_more(app, "Open Person Graph")
+    _best_effort(reference, lambda: _reference_more(reference, "Open connections graph"))
+    app.wait_for_timeout(1500)
+    capture.record("A1 · Connections graph: circular portraits, weighted edges, full-width canvas", seconds=5,
+                   chapter=True, screenshot="a1-graph")
+    app.get_by_role("complementary", name="Connection details").get_by_role("button", name=re.compile("^Leyla Demir")).click()
+    _best_effort(reference, lambda: reference.locator(".conn").filter(has_text="Leyla Demir").first.click())
+    capture.record("A1 · A connection: both portraits, evidence count and the records behind it", seconds=5,
+                   screenshot="a1-connection")
+    app.locator(".pg-bar label", has_text="Stronger only").click()
+    _best_effort(reference, lambda: button(reference, "Stronger only").click())
+    capture.record("A1 · Stronger only keeps the same camera and inspector")
+    button(app, "Zoom in").click()
+    button(app, "Zoom in").click()
+    capture.record("A1 · Zoom in")
+    button(app, "Fit graph").click()
+    capture.record("A1 · Fit returns the whole graph to view")
+
+    nav(reference, app, "People")
+    button(app, "Add person").click()
+    app.get_by_role("menuitem", name="Add without photo").click()
+    _best_effort(reference, lambda: reference.evaluate("SF.addNoPhoto && SF.addNoPhoto()"))
+    capture.record("A4 · Add person without a photograph: Place Seen and Event/Occasion line up", chapter=True,
+                   screenshot="a4-no-photo")
+    button(app, "Create person").click()
+    capture.record("A4 · With errors the paired fields still line up", screenshot="a4-no-photo-errors")
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+
+    nav(reference, app, "World")
+    button(reference, "Connections").click()
+    app.locator("label.mantine-SegmentedControl-label", has_text="Connections").click()
+    reference.get_by_role("tab", name=re.compile("^Clusters")).click()
+    app.locator(".world-collection-bar label", has_text="Clusters").click()
+    _best_effort(reference, lambda: reference.get_by_role("button", name=re.compile("Open cluster", re.I)).first.click())
+    app.locator(".world-cluster-row").first.click()
+    expect(app.locator(".world-cluster-member-row").first).to_be_visible()
+    capture.record("A5 · Cluster Inspector: metric cards, collapsed explanation, tabs with counts, compact rows",
+                   seconds=5, chapter=True, screenshot="a5-cluster")
+    app.get_by_text("Why this cluster exists").click()
+    _best_effort(reference, lambda: reference.locator(".xwhy summary").first.click())
+    capture.record("A5 · Why this cluster exists, in plain words; activity counts Event appearances", seconds=5,
+                   screenshot="a5-cluster-why")
+    app.get_by_role("tablist", name="Cluster collection").get_by_role("tab", name=re.compile("^Relationships")).click()
+    _best_effort(reference, lambda: reference.locator(".xtabs button", has_text="Relationships").first.click())
+    capture.record("A5 · Cluster relationships")
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+    reference.get_by_role("tab", name=re.compile("^Relationships")).click()
+    app.locator(".world-collection-bar label", has_text="Relationships").click()
+    _best_effort(reference, lambda: reference.locator(".conn[role=button]").first.click())
+    app.locator(".world-relationship-row").first.click()
+    proof = app.get_by_role("region", name="World supporting proof")
+    proof.get_by_role("button", name=re.compile("Seen together")).first.click()
+    _best_effort(reference, lambda: reference.locator(".xrows button").filter(has_text=re.compile("Seen together|Co-observed", re.I)).first.click())
+    button(proof, "View supporting media").click()
+    proof.locator(".world-evidence-media-card").first.click()
+    expect(app.locator(".world-media-modal").get_by_text("Supports", exact=True)).to_be_visible()
+    _best_effort(reference, lambda: reference.locator(".xrows button").first.click())
+    capture.record("A6 · Supporting photograph: date, place and the evidence sentence; no record identifiers",
+                   seconds=5, chapter=True, screenshot="a6-photo")
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+
+
+def corrections_models(capture, reference, app, root, prototype, server):
+    """A8: real ONNX model admission, failure and retry, activation, status and replacement."""
+    models = Path(os.environ["SENTRIFACE_QA_MODELS"])
+    detector, recognizer = models / "det_500m.onnx", models / "w600k_r50.onnx"
+    damaged = root / "damaged" / "det_500m.onnx"
+    damaged.parent.mkdir()
+    damaged.write_bytes(detector.read_bytes()[:400_000])
+    unsupported = root / "notes.onnx"
+    unsupported.write_text("meeting notes, not a model\n", encoding="utf-8")
+
+    def choose(title, path):
+        with app.expect_file_chooser() as chooser:
+            app.get_by_role("button", name=re.compile(f"(Choose file…|Choose a different file) for {title}$")).click()
+        with app.expect_response(lambda reply: "/api/models/upload" in reply.url, timeout=600000):
+            chooser.value.set_files(str(path))
+
+    _field(app, "Account name").fill("smoke-owner")
+    _field(app, "Password").fill(PASSWORD)
+    _field(app, "Confirm password").fill(PASSWORD)
+    button(app, "Create account").click()
+    expect(app.get_by_role("heading", name="Set up face recognition")).to_be_visible()
+    reference.evaluate("SF.setGate('models')")
+    capture.record("A8 · Missing models: the setup gate with r4's steps", chapter=True, screenshot="a8-missing")
+    button(app, text("Personal or research")).click()
+    _best_effort(reference, lambda: button(reference, text("Personal or research")).click())
+    choose("Face finder file", detector)
+    choose("Face matching file", unsupported)
+    _best_effort(reference, lambda: (reference.locator(".r").filter(has_text="Face finder file").get_by_role("button").click(),
+                                     button(reference, "Prototype: simulate a wrong file").click(),
+                                     reference.locator(".r").filter(has_text="Face matching file").get_by_role("button").click()))
+    capture.record("A8 · A file that is not a supported pair is named plainly", screenshot="a8-unsupported")
+    choose("Face finder file", damaged)
+    choose("Face matching file", recognizer)
+    app.get_by_label(re.compile("^I confirm that I am allowed")).check()
+    with app.expect_response(lambda reply: reply.url.endswith("/api/models/install"), timeout=600000):
+        button(app, "Prepare setup").click()
+    expect(app.get_by_text("One of the files is not a usable model file", exact=False)).to_be_visible()
+    _best_effort(reference, lambda: button(reference, "Prototype: use a valid pair").click())
+    capture.record("A8 · A damaged file fails the real ONNX check: plain words, both files chosen again", seconds=5,
+                   chapter=True, screenshot="a8-failed-check")
+    app.reload()
+    expect(app.get_by_text("Model files were copied earlier", exact=False)).to_be_visible()
+    capture.record("A8 · After a reload the unactivated copy can be checked again")
+    button(app, "Choose different files").click()
+    button(app, text("Personal or research")).click()
+    choose("Face finder file", detector)
+    choose("Face matching file", recognizer)
+    if not app.get_by_label(re.compile("^I confirm that I am allowed")).is_checked():
+        app.get_by_label(re.compile("^I confirm that I am allowed")).check()
+    capture.record("A8 · Retry with the real InsightFace files: files recognized", screenshot="a8-retry")
+    with app.expect_response(lambda reply: reply.url.endswith("/api/models/install"), timeout=600000):
+        button(app, "Prepare setup").click()
+    dialog = app.get_by_role("dialog", name="Activate this model?")
+    expect(dialog).to_be_visible()
+    capture.record("A8 · Every check passed; activation needs confirmation", screenshot="a8-confirm")
+    with app.expect_response(lambda reply: reply.url.endswith("/api/models/activation/execute"), timeout=600000):
+        button(dialog, "Activate model").click()
+    expect(app.get_by_role("heading", name="Set up a safety copy")).to_be_visible()
+    assert server.model_ready
+    reference.evaluate("SF.setGate('backupgate')")
+    capture.record("A8 · Activated: setup continues to the safety copy", chapter=True)
+    _field(app, "I understand that my data may not be recoverable without a safety copy.").check()
+    button(app, "Skip for now").click()
+    expect(app.get_by_role("navigation", name="Main navigation")).to_be_visible()
+    _clear_toasts(app)
+    reference.goto(reference.url.split("#")[0])
+    _settings(app, "System details")
+    _best_effort(reference, lambda: (reference.locator("button.nav-item").filter(has_text=text("Settings")).first.click(),
+                                     button(reference.get_by_role("navigation", name="Settings sections"), "System details").click()))
+    app.get_by_role("heading", name="Face recognition").scroll_into_view_if_needed()
+    capture.record("A8 · System details: recognition is ready, with the installed files", seconds=5,
+                   screenshot="a8-status")
+    button(app, "Show install screen").click()
+    button(app, text("Personal or research")).click()
+    choose("Face finder file", detector)
+    choose("Face matching file", recognizer)
+    app.get_by_label("Organization or owner (optional)").fill("Replacement check")
+    app.get_by_label(re.compile("^I confirm that I am allowed")).check()
+    capture.record("A8 · Replace model files: the same verified screen; current files stay active", chapter=True,
+                   screenshot="a8-replace")
+    with app.expect_response(lambda reply: reply.url.endswith("/api/models/install"), timeout=600000):
+        button(app, "Prepare setup").click()
+    with app.expect_response(lambda reply: reply.url.endswith("/api/models/activation/execute"), timeout=600000):
+        button(app.get_by_role("dialog", name="Activate this model?"), "Activate model").click()
+    expect(app.get_by_text("Yes, the previous pair is kept")).to_be_visible()
+    _clear_toasts(app)
+    app.get_by_text("Yes, the previous pair is kept").scroll_into_view_if_needed()
+    capture.record("A8 · Replaced: the earlier pair is kept", screenshot="a8-replaced")
+    _tab(app, "Check a photo")
+    nav(reference, app, "Check a photo")
+    with app.expect_response(lambda reply: "/api/recognize" in reply.url, timeout=600000):
+        app.locator("input[type=file]").first.set_input_files(str(prototype / "assets" / "img" / "n3.jpg"))
+    expect(app.get_by_role("heading", name="Face 1 of 2")).to_be_visible()
+    capture.record("A8 · The real detector finds both faces in an r4 photograph", seconds=5, chapter=True,
+                   screenshot="a8-real-detection")
+
+
+def corrections_compact(capture, reference, app, root, prototype, server):
+    """A9 and compact checks of A1-A8 surfaces at 390 px."""
+    path = _a7_batch(server, root, prototype)
+    for page in (reference, app):
+        page.set_viewport_size({"width": 390, "height": 844})
+    nav(reference, app, "Review photos")
+    app.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(str(path))
+    button(app, "Confirm Event grouping").click()
+    _event_details(app, app.get_by_role("region", name="Event details"), "Loading bay check", "Loading bay north")
+    expect(app.get_by_role("heading", name="Face 1 of 6")).to_be_visible()
+    capture.record("A9 · 390 px Review photos: the bar wraps instead of cutting its buttons", chapter=True,
+                   screenshot="a9-review-compact")
+    nav(reference, app, "People")
+    capture.record("A9 · 390 px People toolbar fits; Find keeps its icon and shortcut", screenshot="a9-people-compact")
+    _settings(app, "User accounts")
+    _best_effort(reference, lambda: (reference.locator("button.nav-item").filter(has_text=text("Settings")).first.click(),
+                                     button(reference.get_by_role("navigation", name="Settings sections"), "User accounts").click()))
+    assert app.evaluate("document.scrollingElement.scrollWidth") <= 391
+    capture.record("A9 · 390 px User accounts: the table scrolls inside its card; the page does not",
+                   screenshot="a9-accounts-compact")
+    nav(reference, app, "People")
+    app.get_by_role("button", name="Add person").click()
+    app.get_by_role("menuitem", name="Add without photo").click()
+    capture.record("A4 · 390 px the no-photo form stacks into one column")
+    app.keyboard.press("Escape")
+    nav(reference, app, "World")
+    button(reference, "Connections").click()
+    app.locator("label.mantine-SegmentedControl-label", has_text="Connections").click()
+    app.locator(".world-collection-bar label", has_text="Clusters").click()
+    app.locator(".world-cluster-row").first.click()
+    expect(app.locator(".world-cluster-member-row").first).to_be_visible()
+    capture.record("A5 · 390 px cluster Inspector", chapter=True)
+    app.keyboard.press("Escape")
+    for page in (reference, app):
+        page.set_viewport_size(VIEWPORT)
+    nav(reference, app, "People")
+    app.get_by_placeholder("Search name, ID, role, country or Labels").fill("Karim")
+    app.get_by_text("Karim Haddad", exact=True).first.click()
+    _app_more(app, "Open Person Graph")
+    expect(app.get_by_text("Connections graph", exact=True)).to_be_visible()
+    capture.record("A9 · From the Connections graph ...", seconds=2, chapter=True)
+    nav(reference, app, "People")
+    expect(app.get_by_role("heading", name="All people")).to_be_visible()
+    capture.record("A9 · ... People in the sidebar returns to the list, as in r4", screenshot="a9-people-from-graph")
+
+
 GROUPS = {
+    "corrections-review": corrections_review, "corrections-library": corrections_library,
+    "corrections-models": corrections_models, "corrections-compact": corrections_compact,
     "finishing": finishing,
     "world": world, "people": people, "intake-events": finish_ingest, "shell-recovery": recovery,
     "photo-authority": photo_authority, "authorization": authorization, "error-recovery": error_recovery,
@@ -1289,7 +1653,7 @@ def main():
     args.output.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(prefix="sentriface-m8-record-") as temporary:
         root = Path(temporary)
-        server = create_server(port=0, data_dir=root / "data", runtime="onnx" if args.group == "model-gate" else "dev")
+        server = create_server(port=0, data_dir=root / "data", runtime="onnx" if args.group in {"model-gate", "corrections-models"} else "dev")
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
@@ -1333,11 +1697,11 @@ def main():
                         capture.record("First-run skip requires visible acknowledgment", screenshot="paired-safety-copy-skip")
                         for page in (reference, app):
                             button(page, "Skip for now").click()
-                    elif args.group not in {"first-run-drive", "model-gate"}:
+                    elif args.group not in {"first-run-drive", "model-gate", "corrections-models"}:
                         _sign_up(app)
                     _clear_toasts(app)
                     flow = GROUPS[args.group]
-                    if args.group in {"finishing", "error-recovery", "first-run-drive", "collection-pages", "collection-audit", "review-edges", "admission-edges", "check-edges", "model-gate", "grouped-face"}:
+                    if args.group.startswith("corrections-") or args.group in {"finishing", "error-recovery", "first-run-drive", "collection-pages", "collection-audit", "review-edges", "admission-edges", "check-edges", "model-gate", "grouped-face"}:
                         flow(capture, reference, app, root, args.prototype, server)
                     else:
                         flow(capture, reference, app, root, args.prototype)

@@ -163,7 +163,8 @@ function SentriFaceShell({ user, logout, lock, changePassword }) {
     ++navigationGeneration.current;
     if (view !== selectedView || (view === "people" && state.peopleGallery)) retainOrigin();
     setWorldFocusRequest(null);
-    if (view === "people") { actions.peopleBack({ clear: true }); setPeopleCollection("all"); }
+    // Issue #122 A9: People in the sidebar returns to the list (as in r4), also from the Connections graph.
+    if (view === "people") { actions.closePersonGraph(); actions.peopleBack({ clear: true }); setPeopleCollection("all"); }
     selectView(view);
   };
   const [passwordOpen, setPasswordOpen] = useState(false);

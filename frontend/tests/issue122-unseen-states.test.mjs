@@ -18,3 +18,8 @@ test("Issue #122 A9: Removed faces says when the shared search hides faces", () 
   assert.match(people, /hiddenBySearch=\{deletedFaces\.length > 0 && !visibleDeletedFaces\.length\}/);
   assert.match(people, /No removed faces match the current search\./);
 });
+
+test("Issue #122 A9: People in the sidebar closes the Connections graph", () => {
+  const app = read("SentriFaceApp.jsx");
+  assert.match(app, /if \(view === "people"\) \{ actions\.closePersonGraph\(\); actions\.peopleBack\(\{ clear: true \}\);/);
+});
