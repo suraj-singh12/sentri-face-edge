@@ -159,6 +159,26 @@ def test_unfinished_integrity_check_is_not_claimed(server, monkeypatch):
     assert database["status"] == "PARTIAL"
 
 
+def test_capped_integrity_findings_are_stated_as_truncated(server, monkeypatch):
+    import dataclasses
+
+    from sentriface import integrity
+
+    original = integrity.ReadOnlyIntegrityChecker.run
+
+    def capped(self):
+        return dataclasses.replace(original(self), findings_truncated=True)
+
+    monkeypatch.setattr(integrity.ReadOnlyIntegrityChecker, "run", capped)
+    data, index = build_diagnostic_package(server)
+    database = next(item for item in index["collectors"] if item["collector"] == "database")
+    assert database["truncated"]
+    with _open(data) as archive:
+        payload = json.loads(archive.read("subsystems/02-database.json"))
+        assert any("stopped listing findings" in item for item in payload["omissions"])
+        assert "stopped listing findings" in archive.read("START-HERE.html").decode()
+
+
 def test_support_package_endpoint_keeps_the_previous_summary(server):
     with _open(_support_package_bytes(server)) as archive:
         assert "diagnostic-report.json" in archive.namelist() and "START-HERE.html" in archive.namelist()

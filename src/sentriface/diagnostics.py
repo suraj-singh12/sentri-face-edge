@@ -307,7 +307,12 @@ def collect_database(server, result: CollectorResult, budget: Budget, deadline: 
             "findings_truncated": report.findings_truncated, "started_at": report.started_at, "completed_at": report.completed_at,
         }
         result.check("Read-only integrity check (P11)", PASSED if not report.findings else FAILED,
-                     f"{len(report.checks_run)} checks ran; {len(report.findings)} findings")
+                     f"{len(report.checks_run)} checks ran; {len(report.findings)} findings"
+                     + (" (more exist; only the first are listed)" if report.findings_truncated else ""))
+        if report.findings_truncated:
+            result.truncated = True
+            result.omissions.append(f"The integrity check stopped listing findings at {len(report.findings):,}; "
+                                    "the severity counts cover only the listed findings.")
         findings = [{
             "invariant_id": item.invariant_id, "domain": item.domain, "severity": str(getattr(item.severity, "value", item.severity)),
             "message": redactor.safe_text(item.message, phrase=True) or "Message omitted",
