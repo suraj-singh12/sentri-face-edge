@@ -471,8 +471,15 @@ def test_network_mounted_destination_is_rejected_before_access(tmp_path, monkeyp
     assert not recovery.settings_path.exists()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Simulates macOS paths, which need POSIX path semantics: on Windows "
+                    "'/private/var' has no drive, so configure() refuses it as not absolute before volume_for() runs")
 def test_macos_firmlinked_network_store_is_rejected_before_access(tmp_path, monkeypatch, vault):
-    """The macOS firmlink route of volume_for(), simulated so every hosted runner checks it."""
+    """The macOS firmlink route of volume_for(), simulated on Linux and also run on macOS.
+
+    The route needs POSIX paths, so Windows cannot represent it (hosted CI run 48469645828); there
+    volume_for() never takes the darwin branch, and the two network-refusal tests above and
+    test_recovery_rejects_network_share_before_access run against the native Windows volume table.
+    """
     from sentriface import recovery_volumes
     from sentriface.recovery_volumes import Volume
 

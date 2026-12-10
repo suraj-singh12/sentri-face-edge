@@ -85,9 +85,18 @@ commit. The commit identity is recorded in `FOLLOWUP-EXECUTION-STATE.md`.
      through firmlinks to a synthetic volume that copies the Data volume's
      flags, so marking only that synthetic entry as remote changed nothing.
      The fixture now marks the backing store as remote by identity, with
-     control assertions. A new test simulates darwin firmlinks so every runner
-     exercises the macOS route. The product refusal is unchanged and no
-     assertion was weakened.
+     control assertions. A new test simulates darwin firmlinks so Linux
+     runners also exercise the macOS route. The product refusal is unchanged
+     and no assertion was weakened.
+6. Hosted CI on `31c5e8b` (run 48469645828) failed that simulated test on
+   Windows only. Windows pathlib keeps Windows semantics: `/private/var` has
+   a root but no drive, so `configure()` refused it as not absolute before the
+   simulated darwin branch ran, and the control assertion caught the
+   mismatch. A macOS path cannot be represented there, and `volume_for` never
+   takes its darwin branch on Windows. The simulation now runs on POSIX hosts
+   only, following the file's existing convention for simulated POSIX
+   mounts. Windows keeps its native network refusal tests against the real
+   volume table and the UNC forms; both passed in that run.
 
 ## Consolidated native Windows qualification
 
