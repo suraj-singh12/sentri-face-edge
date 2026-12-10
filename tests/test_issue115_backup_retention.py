@@ -437,22 +437,69 @@ def test_capture_gate_is_released_during_encrypted_proof(tmp_path, monkeypatch, 
     assert recovery.automatic_backup_if_due(capture_gate=gate)
 
 
-def test_network_mounted_destination_is_rejected_before_access(tmp_path, monkeypatch, vault):
+def _remote_backing_store(table, target):
+    """Report the store behind `target` as a network mount, as the OS mount table would.
+
+    On macOS, volume_for() reaches /private/var and /Users through system firmlinks and returns a
+    synthetic entry that copies the Data volume's flags; marking that synthetic entry remote
+    changed nothing (hosted CI run 48446288525). The backing entries share its identity.
+    """
     from dataclasses import replace
+    from sentriface import recovery_volumes
+
+    covering = recovery_volumes.volume_for(target, table)
+    assert covering is not None and covering.local, "control: the target is admitted while local"
+    remote = [replace(volume, local=False) if volume.identity == covering.identity else volume for volume in table]
+    reported = recovery_volumes.volume_for(target, remote)
+    assert reported is None or not reported.local, "the fixture must change what admission sees"
+    return remote
+
+
+def test_network_mounted_destination_is_rejected_before_access(tmp_path, monkeypatch, vault):
     from sentriface import recovery_volumes
 
     store, service, _, _ = source_at(tmp_path / "source", 1)
     recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
     target = recovery_volumes.legacy_path(tmp_path / "unavailable-network-mount")
     # M8 admission: the OS reports the covering mount as remote, so nothing is opened.
-    # macOS can report more than one mount entry for the same backing store (firmlinks), so
-    # every entry is reported remote rather than only the one volume_for() picks here.
-    remote = [replace(volume, local=False) for volume in recovery_volumes.volumes()]
+    remote = _remote_backing_store(recovery_volumes.volumes(), target)
     monkeypatch.setattr("sentriface.recovery.volumes", lambda: remote)
     monkeypatch.setattr("sentriface.recovery.hold_directory", lambda *_a, **_k: pytest.fail("remote mount opened"))
     with pytest.raises(RecoveryError, match="local or removable"):
         recovery.configure(target)
     assert not target.exists()
+    assert not recovery.settings_path.exists()
+
+
+def test_macos_firmlinked_network_store_is_rejected_before_access(tmp_path, monkeypatch, vault):
+    """The macOS firmlink route of volume_for(), simulated so every hosted runner checks it."""
+    from sentriface import recovery_volumes
+    from sentriface.recovery_volumes import Volume
+
+    store, service, _, _ = source_at(tmp_path / "source", 1)
+    recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    monkeypatch.setattr(recovery_volumes.sys, "platform", "darwin")
+    monkeypatch.setattr(recovery_volumes, "_mac_firmlinks", lambda: ((Path("/private/var"), "private/var"),))
+    table = [Volume(Path("/"), "darwin:1:1:/dev/disk1s1", True, False, False),
+             Volume(Path("/System/Volumes/Data"), "darwin:2:2:/dev/disk1s2", True, True, False)]
+    target = Path("/private/var/folders/synthetic/SentriFace Backup")
+    opened = []
+
+    def hold(*_args, **_kwargs):
+        opened.append(True)
+        raise RecoveryError("control reached the destination")
+
+    monkeypatch.setattr("sentriface.recovery.hold_directory", hold)
+    monkeypatch.setattr("sentriface.recovery.volumes", lambda: table)
+    with pytest.raises(RecoveryError, match="control reached the destination"):
+        recovery.configure(target)
+    assert opened == [True]
+
+    remote = _remote_backing_store(table, target)
+    monkeypatch.setattr("sentriface.recovery.volumes", lambda: remote)
+    with pytest.raises(RecoveryError, match="local or removable"):
+        recovery.configure(target)
+    assert opened == [True]
     assert not recovery.settings_path.exists()
 
 

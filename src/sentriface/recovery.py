@@ -210,10 +210,14 @@ class RecoveryService:
 
     def configure(self, destination: Path) -> dict[str, object]:
         """Configure a local destination for trusted source-runtime and test callers."""
-        # #115: UNC and traversal paths are refused before they become cwd-relative on POSIX.
-        if ".." in destination.parts or str(destination).startswith(("\\\\", "//")):
+        # M8 admitted only absolute paths and #115 refused UNC and traversal text. Both rules apply
+        # before admission: on POSIX "\\server\share" is otherwise a cwd-relative name, which the
+        # integration briefly made absolute and admitted (hosted CI run 48446288525).
+        destination = destination.expanduser()
+        if (not destination.is_absolute() or ".." in destination.parts
+                or str(destination).startswith(("\\\\", "//"))):
             raise RecoveryError("Safety copy must be on an available local or removable drive")
-        return self._configure(legacy_path(destination.expanduser().absolute()))
+        return self._configure(legacy_path(destination))
 
     def _configure(self, destination: Path, selected: tuple[Volume, str] | None = None) -> dict[str, object]:
         # M8 admission refuses network, cloud and unlisted volumes before any access.
