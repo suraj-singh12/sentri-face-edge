@@ -68,6 +68,26 @@ commit. The commit identity is recorded in `FOLLOWUP-EXECUTION-STATE.md`.
    `test_selected_drive_proof_survives_device_change_and_drive_switch` covers
    proof through a selection token, a replaced device and a drive switch, with
    restores into fresh installations.
+5. Hosted CI on the integration commit `08c2c3f` found two failures, and both
+   were investigated before any change:
+   - `test_recovery_rejects_network_share_before_access` (Ubuntu, macOS) was a
+     real integration regression. M8 refused relative paths; #115 refused UNC
+     text. The composed `configure()` called `.absolute()` first, which on
+     POSIX turns `\\server\share` into a working-directory path that was
+     admitted and reached the backup lock. The refusal was reproduced on
+     `08c2c3f` and confirmed absent on both parents. `configure()` now refuses
+     any path that is not absolute, contains `..`, or starts with `\\` or `//`
+     before admission or access. The test runs from a temporary working
+     directory, covers four path forms and asserts no backup, settings or
+     destination access.
+   - `test_network_mounted_destination_is_rejected_before_access` (macOS) had
+     an outdated fixture. On macOS, `volume_for` resolves `/private/var`
+     through firmlinks to a synthetic volume that copies the Data volume's
+     flags, so marking only that synthetic entry as remote changed nothing.
+     The fixture now marks the backing store as remote by identity, with
+     control assertions. A new test simulates darwin firmlinks so every runner
+     exercises the macOS route. The product refusal is unchanged and no
+     assertion was weakened.
 
 ## Consolidated native Windows qualification
 

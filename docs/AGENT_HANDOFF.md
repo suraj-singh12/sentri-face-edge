@@ -16,7 +16,7 @@ On macOS, the P10 dense-heavy million-Event fixture had four million participant
 
 ## Current handoff — Product Studio #6 and release gates
 
-**Integrated baseline:** `release-v2.0.0-hardening` at `0c5d451424f56ca236f921c08e3e4d6e09236458` incorporates World #31 / merged PR #32 and accepted source QA Foundation #17, Normal #19, Moderate #20 and Advanced #21. **Explore** is the opening World UI, with **Connections** preserving the original Current view. Backend `view=CURRENT` default is unchanged. The current integration branch is `v2-hardening-followups`, with schema v37 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`).
+**Integrated baseline:** `release-v2.0.0-hardening` at `0c5d451424f56ca236f921c08e3e4d6e09236458` incorporates World #31 / merged PR #32 and accepted source QA Foundation #17, Normal #19, Moderate #20 and Advanced #21. **Explore** is the opening World UI, with **Connections** preserving the original Current view. Backend `view=CURRENT` default is unchanged. The current integration branch is `v2-hardening-followups`, with schema v38 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`, v38 `temporary_name_allocations`).
 
 **Next v2.0.0 requirement:** [#6 operator UI/UX refinement](https://github.com/suraj-singh12/sentri-face-edge/issues/6) precedes #5 release acceptance. Follow the approved r4 design and milestone authorization on #6, with [UI_UX_DESIGN.md](UI_UX_DESIGN.md) and [FEATURES_BY_TAB.md](FEATURES_BY_TAB.md) as the charter and implemented feature map. [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0. #9 `main` CI remains explicitly deferred.
 

@@ -1,11 +1,54 @@
 # M8 follow-up execution ledger (#115 integration, A10–A14, B1, B2)
 
-Branch `feature/issue-6-m8-integrated-acceptance` (PR #120), starting head
-`46c4cae826296e32894f6b3d48fa56e2dedb0ddb`. Design authority: frozen r4
-`8bd4c8bc…` prototype. Coverage inventory: the reconstructed 92-group register
-in `qa-evidence/m8/operation-register.md`. The original 152-operation register
-is unavailable and is not claimed.
+Tracked by issue #123 on branch `feature/issue-6-m8-integrated-acceptance`
+(PR #120), starting head `46c4cae826296e32894f6b3d48fa56e2dedb0ddb`. Design
+authority: the frozen r4 prototype at `8bd4c8bc…`. Coverage inventory: the
+reconstructed 92-group register in `qa-evidence/m8/operation-register.md`. The
+original 152-operation register is unavailable and is not claimed.
+
+Local test counts are focused runs on the commit named in the row. Broad suites
+(all backend platforms, the full Chromium suite, Windows packaging) run in
+hosted CI on the final head; see "Delivery" below.
 
 | Requirement | Implementation | Commit | Verification | Evidence | Outstanding limitation |
 |---|---|---|---|---|---|
-| Stage 1: integrate #115 | `--no-ff` merge of `64ef1b7`. M8 admission, tokens and held directory carry #115 staging, no-clobber publication, read-back proof, anchors and owned-only deletion. Single lock order. Code kept on drive change. r4 UI carries recoverability, background check and Show recovery code. | integration merge (see `git log --merges`) | Focused backend 192 passed / 1 skipped; frontend 255/255; Chromium recovery flows 9 passed; new `test_selected_drive_proof_survives_device_change_and_drive_switch` | `docs/ISSUE_115_EXECUTION.md` § Integration outcome | Native Windows qualification of the integrated tree is separate from hosted CI |
+| Stage 1: integrate #115 | `--no-ff` merge of `64ef1b7`. M8 admission, tokens and held directory carry #115 staging, no-clobber publication, read-back proof, anchors and owned-only deletion. Single lock order. Code kept on drive change. r4 UI carries recoverability, background check and Show recovery code. | `08c2c3f` | Focused backend 192 passed / 1 skipped; frontend 255/255; Chromium recovery flows 9 passed; new `test_selected_drive_proof_survives_device_change_and_drive_switch` (limits 1 and 3, restores into fresh installs) | `docs/ISSUE_115_EXECUTION.md` § Integration outcome | Native Windows qualification of the integrated tree is separate from hosted CI |
+| CI finding: `\\server\share` admitted on POSIX | Integration regression. `configure()` refuses non-absolute, `..`, `\\` and `//` paths before admission, backup lock, settings or destination access. | `d64fee6`, `9885bcf` | Reproduced on `08c2c3f`, refused on `46c4cae`, `64ef1b7` and the fix. `test_recovery_rejects_network_share_before_access` runs from a temporary cwd, four path forms, asserts no access | `docs/ISSUE_115_EXECUTION.md` item 5 | None known |
+| CI finding: macOS network mount | Outdated fixture. macOS firmlinks give `/private/var` a synthetic volume copied from the Data volume; the fixture now marks the backing store remote by identity with control assertions. Product refusal unchanged. | `9885bcf` | `test_network_mounted_destination_is_rejected_before_access` and new `test_macos_firmlinked_network_store_is_rejected_before_access` (simulated darwin, runs on every runner) | `docs/ISSUE_115_EXECUTION.md` item 5 | Real macOS result depends on a hosted macOS runner |
+| A10 comparison sheet | r4 `.insp-grid`: 150 px 4:5 face, 340 px photo stage (250 px short, 215 px compact), 230 px facts, actions right, short reference ID, explicit focus return. | `e4d226c` | `test_profile_inspect_sheet_keeps_r4_proportions_and_keyboard_return`; full Chromium suite 120 passed on that commit | r4/product pairs at 1440×900, 1280×640, 390×844 and multi-face (review package `a10/`) | None known |
+| A11 inline existing-person sighting | `ExistingSightingPanel` and `SightingNoteField` in Review photos and Check a photo; draft-backed note, mentions and quality; staged on Next face / Done; Browse Choose decides directly; New person form unchanged. | `1c41304` | `test_issue122_existing_person_sighting_is_inline_and_survives_reload_and_retry`, `test_issue122_check_photo_records_an_existing_sighting_inline`; review subset 43 passed | r4/product pair at 1440 (package `a11/`) | Deviation: the face strip marks a face decided after Next face, not on "This is …" |
+| A12 safe model errors | `model_errors.py` stable codes and plain messages; `ModelBundleAlreadyPresent` returns `candidate_bundle`; routes use `_model_route_error`; sanitized detail only in activity event `model-setup-refused` (not in B2). | `c4ef85f` | `tests/test_issue122_model_errors.py` 16 passed (includes real-model cancel, reselect, Check again, activate); model suites 23 passed; frontend model-onboarding tests | Test output | Production model qualification is separate |
+| A13 Use previous model files | Administrator row in System details → Face recognition using `/api/models/rollback/prepare` and `/execute`, r4 caution confirmation; stale, expired or failed results close the dialog with the reason. | `dd2cf31` | `test_issue122_use_previous_model_files_from_system_details`, `…_is_unavailable_without_an_earlier_pair` (fake runtime factory, runs on hosted CI) | Light 1440 and dark 390 captures (package `a13/`) | Real-model rollback on Windows is part of native qualification |
+| A14 cluster Evidence and Events | Read-only CLUSTER collections `EVIDENCE` (pair-key focus, newest first, total = `evidence_basis.evidence_count`) and `EVENTS` (distinct finalized CO_OBSERVED Events). Inspector tabs with backend counts. | `576676d` | `tests/test_issue122_cluster_contributions.py` 10 passed; World backend 120 passed; `test_issue122_cluster_evidence_and_event_contributions_open_records_and_return` | r4 and product captures (package `a14/`) | Deviations: Event rows open the saved Event through the existing contextual return, not r4's in-drawer level; 25 rows per page, not r4's 6 |
+| B1 temporary names | Schema v38 `temporary_name_allocations` (append-only, seeded baseline, no recycling); `GET /api/temporary-names/next`, `POST /api/temporary-names/reserve` with `expected_name` (409 `temporary_name_changed` with `proposed`); hook and r4 dialog in all creation paths; r4 no-photo form. | `055300c` | `tests/test_issue122_temporary_names.py` 12 passed (concurrency, collisions, no recycling, v37 upgrade, restore); `test_issue122_temporary_names_in_the_no_photo_form`, `…_for_a_new_person_in_review_survives_reload_and_finalizes`; people subset 49 passed | r4/product pairs light 1440 and dark 390 (package `b1/`) | Reservation semantics: a confirmed reservation is bound to its request ID; an abandoned reservation leaves a gap, as approved |
+| B2 diagnostic package | `diagnostics.py`, ten collectors with per-collector byte/row/time budgets (about 62 MB plus 4 MB reserve), size checked before compression and again on the archive, newest first with Today/Yesterday/Earlier, START-HERE, manifest, SHA-256 sums, read-only, timeout gives NOT_RUN. | `043ef6a`, `5cf98bb` (truncation statement) | `tests/test_issue122_diagnostics.py` 7 passed; `test_support_package` 2 passed; synthetic measurement below | `qa-evidence/issue-122-followup/b2-measurement.json`; START-HERE capture (package `b2/`) | Measured on synthetic data only; real Windows library sizes are not measured |
+
+## B2 measurement (synthetic fixture)
+
+`scripts/b2_diagnostics_measure.py` built 96,333,727 bytes of encrypted logs
+(7 files, 315,000 records), 30,000 journal rows and 25,000 audit rows, then
+exported through the product code path.
+
+- Archive: 3,459,174 bytes, strictly below 100,000,000. Uncompressed:
+  43,873,788 bytes. Export time: 8.5 s.
+- Logs: 200,000 records exported newest first, from 2026-12-10T04:02:56Z back
+  to 2026-12-01T06:43:00Z; the row cap is stated as truncation.
+- Checksums verified; no secret names, account name or data-directory path in
+  the archive.
+- Statuses: environment, history-world, models and performance PASSED.
+  Database and journal FAILED: the fixture inserts journal rows directly, one
+  in 500 marked failed, so the journal collector and the P11-JOURNAL-001
+  invariant report them. Storage, security and logs PARTIAL. Backups-recovery
+  NOT_RUN because the fixture has no proven backup.
+- The integrity check listed its first 2,000 findings. A review of the first
+  measurement found that this cap was recorded only inside the database facts;
+  the database collector now marks itself truncated and START-HERE states it
+  (`test_capped_integrity_findings_are_stated_as_truncated`).
+
+## Delivery
+
+| Item | State |
+|---|---|
+| Docs | `FEATURES_BY_TAB.md`, `UI_UX_DESIGN.md`, `DOMAIN_MODEL.md` (v38, A14 contract), `ISSUE_115_EXECUTION.md` (CI findings) and schema mentions updated |
+| Hosted CI on the final head | Recorded in the PR #120 update and the final report |
+| Chaptered r4/product video and review package | Recorded in the PR #120 update and the final report |
