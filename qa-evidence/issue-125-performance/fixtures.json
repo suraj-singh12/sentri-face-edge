@@ -1,0 +1,2350 @@
+[
+  {
+    "kind": "fixture",
+    "fixture": "empty",
+    "planned": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 0,
+      "observations": 0,
+      "observation_participants": 0,
+      "observation_media": 0,
+      "operation_journal": 0,
+      "auth_audit": 2,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 667648,
+    "total_bytes": 667648,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "api"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "small",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 4,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 770048,
+    "total_bytes": 770048,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "api"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "small",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 4,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 102,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 4,
+      "init_faces": 4,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 4,
+        "bytes": 4172
+      },
+      "backups": {
+        "count": 6,
+        "bytes": 1547897
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 806912,
+    "total_bytes": 2358981,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "api"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "medium",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      16
+    ],
+    "planned_drafts": 16,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1048576,
+    "total_bytes": 1048576,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "api"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "medium",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      16
+    ],
+    "planned_drafts": 16,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 102,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 16,
+      "init_faces": 16,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 16,
+        "bytes": 16688
+      },
+      "backups": {
+        "count": 14,
+        "bytes": 6301330
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1134592,
+    "total_bytes": 7452610,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "api"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "large",
+    "planned": [
+      1000,
+      2000,
+      100,
+      80,
+      48
+    ],
+    "planned_drafts": 48,
+    "counts": {
+      "persons": 1000,
+      "observations": 2000,
+      "observation_participants": 2000,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 2043904,
+    "total_bytes": 2043904,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "api"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "large",
+    "planned": [
+      1000,
+      2000,
+      100,
+      80,
+      48
+    ],
+    "planned_drafts": 48,
+    "counts": {
+      "persons": 1000,
+      "observations": 2000,
+      "observation_participants": 2000,
+      "observation_media": 0,
+      "operation_journal": 102,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 48,
+      "init_faces": 48,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 48,
+        "bytes": 50064
+      },
+      "backups": {
+        "count": 6,
+        "bytes": 4091525
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 2293760,
+    "total_bytes": 6435349,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "api"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "stress",
+    "planned": [
+      2500,
+      5000,
+      100,
+      80,
+      96
+    ],
+    "planned_drafts": 96,
+    "counts": {
+      "persons": 2500,
+      "observations": 5000,
+      "observation_participants": 5000,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 3981312,
+    "total_bytes": 3981312,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "api"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "stress",
+    "planned": [
+      2500,
+      5000,
+      100,
+      80,
+      96
+    ],
+    "planned_drafts": 96,
+    "counts": {
+      "persons": 2500,
+      "observations": 5000,
+      "observation_participants": 5000,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 96,
+      "init_faces": 96,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 96,
+        "bytes": 100128
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 4485120,
+    "total_bytes": 4585248,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "api"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "medium-breadth",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      16
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1048576,
+    "total_bytes": 1048576,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "breadth"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "empty",
+    "planned": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 0,
+      "observations": 0,
+      "observation_participants": 0,
+      "observation_media": 0,
+      "operation_journal": 0,
+      "operation_journal_status_history": 0,
+      "app_users": 1,
+      "auth_audit": 2,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 667648,
+    "total_bytes": 667648,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "browser-initial"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "small",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 4,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 4,
+      "init_faces": 4,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 4,
+        "bytes": 4172
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 786432,
+    "total_bytes": 790604,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "browser-initial"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "empty",
+    "planned": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 0,
+      "observations": 0,
+      "observation_participants": 0,
+      "observation_media": 0,
+      "operation_journal": 0,
+      "operation_journal_status_history": 0,
+      "app_users": 1,
+      "auth_audit": 2,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 667648,
+    "total_bytes": 667648,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "browser"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "small",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 4,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 4,
+      "init_faces": 4,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 4,
+        "bytes": 4172
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 786432,
+    "total_bytes": 790604,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "browser"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "medium",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      16
+    ],
+    "planned_drafts": 16,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 16,
+      "init_faces": 16,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 16,
+        "bytes": 16688
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1105920,
+    "total_bytes": 1122608,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "browser"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "small",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 4,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 4,
+      "init_faces": 4,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 4,
+        "bytes": 4172
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 786432,
+    "total_bytes": 790604,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "profile"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "medium",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      16
+    ],
+    "planned_drafts": 16,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 16,
+      "init_faces": 16,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 16,
+        "bytes": 16688
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1105920,
+    "total_bytes": 1122608,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "profile"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "same-overlay",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 770048,
+    "total_bytes": 770048,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "safety-initial"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "same-overlay",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 770048,
+    "total_bytes": 770048,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "safety"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "small",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 4,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 4,
+      "init_faces": 4,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 4,
+        "bytes": 4172
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 786432,
+    "total_bytes": 790604,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "skip-ui"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "medium",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      16
+    ],
+    "planned_drafts": 16,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 16,
+      "init_faces": 16,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 16,
+        "bytes": 16688
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1105920,
+    "total_bytes": 1122608,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "skip-ui"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "empty",
+    "planned": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 0,
+      "observations": 0,
+      "observation_participants": 0,
+      "observation_media": 0,
+      "operation_journal": 0,
+      "auth_audit": 2,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 667648,
+    "total_bytes": 667648,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "smoke-initial"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "small",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 4,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 741376,
+    "total_bytes": 741376,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "smoke-initial"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "small",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 4,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 4,
+      "init_faces": 4,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 4,
+        "bytes": 4172
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 774144,
+    "total_bytes": 778316,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "smoke-initial"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "empty",
+    "planned": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 0,
+      "observations": 0,
+      "observation_participants": 0,
+      "observation_media": 0,
+      "operation_journal": 0,
+      "auth_audit": 2,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 667648,
+    "total_bytes": 667648,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "smoke"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "small",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 4,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 770048,
+    "total_bytes": 770048,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "smoke"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "small",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 4,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 4,
+      "init_faces": 4,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 4,
+        "bytes": 4172
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 802816,
+    "total_bytes": 806988,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "smoke"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "existing-medium",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      16
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1048576,
+    "total_bytes": 1048576,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "startup"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "media-0",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      0
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1048576,
+    "total_bytes": 1048576,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "variants"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "media-4",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      0
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 250,
+      "observations": 504,
+      "observation_participants": 504,
+      "observation_media": 4,
+      "operation_journal": 108,
+      "operation_journal_status_history": 216,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 4,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 4,
+        "bytes": 3149784
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1048576,
+    "total_bytes": 4198360,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "variants"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "media-32",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      0
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 250,
+      "observations": 532,
+      "observation_participants": 532,
+      "observation_media": 32,
+      "operation_journal": 164,
+      "operation_journal_status_history": 328,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 32,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 32,
+        "bytes": 25198272
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1187840,
+    "total_bytes": 26386112,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "variants"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "history-high",
+    "planned": [
+      250,
+      500,
+      10000,
+      8000,
+      0
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 10000,
+      "operation_journal_status_history": 20000,
+      "app_users": 1,
+      "auth_audit": 8002,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 1,
+        "bytes": 41315
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 7340032,
+    "total_bytes": 7381347,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "variants"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "logs-high",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      0
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 1,
+        "bytes": 4188915
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1048576,
+    "total_bytes": 5237491,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "variants"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "history-low",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      0
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 1,
+        "bytes": 41315
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1048576,
+    "total_bytes": 1089891,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "variants"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "records-fixed",
+    "planned": [
+      250,
+      2000,
+      100,
+      80,
+      0
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 250,
+      "observations": 2000,
+      "observation_participants": 2000,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1843200,
+    "total_bytes": 1843200,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "variants"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "events-fixed",
+    "planned": [
+      500,
+      500,
+      100,
+      80,
+      0
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 500,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1114112,
+    "total_bytes": 1114112,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "variants"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "draft-4",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      16
+    ],
+    "planned_drafts": 4,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 4,
+      "init_faces": 4,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 4,
+        "bytes": 4172
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1073152,
+    "total_bytes": 1077324,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "variants"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "draft-16",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      16
+    ],
+    "planned_drafts": 16,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 16,
+      "init_faces": 16,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 16,
+        "bytes": 16688
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1130496,
+    "total_bytes": 1147184,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "variants"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "draft-64",
+    "planned": [
+      250,
+      500,
+      100,
+      80,
+      16
+    ],
+    "planned_drafts": 64,
+    "counts": {
+      "persons": 250,
+      "observations": 500,
+      "observation_participants": 500,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 1,
+      "init_session_media": 64,
+      "init_faces": 64,
+      "photo_reviews": 1,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 64,
+        "bytes": 66752
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 1404928,
+    "total_bytes": 1471680,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "variants"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "small-workflow",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 770048,
+    "total_bytes": 770048,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "workflow-initial"
+  },
+  {
+    "kind": "fixture",
+    "fixture": "small-workflow",
+    "planned": [
+      40,
+      80,
+      100,
+      80,
+      4
+    ],
+    "planned_drafts": 0,
+    "counts": {
+      "persons": 40,
+      "observations": 80,
+      "observation_participants": 80,
+      "observation_media": 0,
+      "operation_journal": 100,
+      "operation_journal_status_history": 200,
+      "app_users": 1,
+      "auth_audit": 82,
+      "init_sessions": 0,
+      "init_session_media": 0,
+      "init_faces": 0,
+      "photo_reviews": 0,
+      "embeddings": 0,
+      "relationship_evidence": 0
+    },
+    "files": {
+      "faces": {
+        "count": 0,
+        "bytes": 0
+      },
+      "logs": {
+        "count": 0,
+        "bytes": 0
+      },
+      "uploads": {
+        "count": 0,
+        "bytes": 0
+      },
+      "backups": {
+        "count": 1,
+        "bytes": 0
+      }
+    },
+    "schema": 38,
+    "cipher": "4.12.0 community",
+    "db_encrypted": true,
+    "db_bytes": 770048,
+    "total_bytes": 770048,
+    "runtime": "dev",
+    "config": {
+      "max_workers": 2,
+      "embedding_dim": 512,
+      "backup_retention_limit": 10
+    },
+    "run": "workflow"
+  }
+]

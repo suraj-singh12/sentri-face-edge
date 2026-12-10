@@ -1,0 +1,28 @@
+{
+  "people-list": {
+    "syscall_count": {
+      "openat sentriface.db": 124,
+      "openat sentriface.db-wal": 124,
+      "openat sentriface.db-shm": 124,
+      "pwrite64 sentriface.db-shm": 992,
+      "unlink sentriface.db-shm": 124,
+      "unlink sentriface.db-wal": 124
+    },
+    "pwrite_returned_bytes": {
+      "sentriface.db-shm": 992
+    }
+  },
+  "people-count": {
+    "syscall_count": {
+      "openat sentriface.db": 3,
+      "openat sentriface.db-wal": 3,
+      "openat sentriface.db-shm": 3,
+      "pwrite64 sentriface.db-shm": 24,
+      "unlink sentriface.db-shm": 3,
+      "unlink sentriface.db-wal": 3
+    },
+    "pwrite_returned_bytes": {
+      "sentriface.db-shm": 24
+    }
+  }
+}
