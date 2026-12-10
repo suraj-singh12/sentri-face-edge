@@ -1443,7 +1443,7 @@ def corrections_library(capture, reference, app, root, prototype, server):
     _best_effort(reference, lambda: reference.evaluate("SF.addNoPhoto && SF.addNoPhoto()"))
     capture.record("B1 · Add a person without a photo: r4 Who / Where they were seen, Name before Rank, Somebody N placeholder", chapter=True,
                    screenshot="b1-no-photo")
-    button(app, "Add person").click()
+    button(app.get_by_role("dialog", name="Add a person without a photo"), "Add person").click()
     capture.record("A4 · With errors the paired fields still line up", screenshot="a4-no-photo-errors")
     app.keyboard.press("Escape")
     _close_reference(reference)
@@ -1522,11 +1522,12 @@ def corrections_models(capture, reference, app, root, prototype, server):
         button(app, "Prepare setup").click()
     expect(app.get_by_text("One of the files is not a usable model file", exact=False)).to_be_visible()
     _best_effort(reference, lambda: button(reference, "Prototype: use a valid pair").click())
-    capture.record("A8 · A damaged file fails the real ONNX check: plain words, both files chosen again", seconds=5,
-                   chapter=True, screenshot="a8-failed-check")
+    capture.record("A8 · A12 · A damaged file fails the real ONNX check: a plain message from a stable code, no runtime text or paths",
+                   seconds=5, chapter=True, screenshot="a8-failed-check")
     app.reload()
     expect(app.get_by_text("Model files were copied earlier", exact=False)).to_be_visible()
-    capture.record("A8 · After a reload the unactivated copy can be checked again")
+    capture.record("A8 · A12 · After a reload the copied pair is offered as a structured candidate to check again",
+                   screenshot="a12-candidate")
     button(app, "Choose different files").click()
     button(app, text("Personal or research")).click()
     choose("Face finder file", detector)
@@ -1572,6 +1573,20 @@ def corrections_models(capture, reference, app, root, prototype, server):
     _clear_toasts(app)
     app.get_by_text("Yes, the previous pair is kept").scroll_into_view_if_needed()
     capture.record("A8 · Replaced: the earlier pair is kept", screenshot="a8-replaced")
+    use = button(app.get_by_role("region", name="Face recognition"), "Use previous model files…")
+    use.scroll_into_view_if_needed()
+    use.click()
+    rollback = app.get_by_role("dialog", name="Use the previous model files?")
+    expect(rollback).to_be_visible(timeout=600000)
+    capture.record("A13 · Use previous model files…: the r4 caution confirmation; current files stay active until it succeeds",
+                   seconds=5, chapter=True, screenshot="a13-confirm")
+    with app.expect_response(lambda reply: reply.url.endswith("/api/models/rollback/execute"), timeout=600000) as executed:
+        button(rollback, "Use previous files").click()
+    assert executed.value.ok and executed.value.json()["result"]["committed"]
+    expect(rollback).to_be_hidden()
+    expect(app.get_by_text("Recognition is ready")).to_be_visible()
+    _clear_toasts(app)
+    capture.record("A13 · The previous pair is active again and the replaced pair is kept", screenshot="a13-done")
     _tab(app, "Check a photo")
     nav(reference, app, "Check a photo")
     with app.expect_response(lambda reply: "/api/recognize" in reply.url, timeout=600000):
@@ -1627,7 +1642,322 @@ def corrections_compact(capture, reference, app, root, prototype, server):
     capture.record("A9 · ... People in the sidebar returns to the list, as in r4", screenshot="a9-people-from-graph")
 
 
+def _variant(path, name):
+    """A copy with different bytes, so a second flow does not reuse the first flow's retained photo."""
+    image = cv2.imread(str(path))
+    image[0, 0] = (image[0, 0].astype(int) + 7) % 256
+    target = path.with_name(name)
+    if not cv2.imwrite(str(target), image):
+        raise OSError(f"Could not write {name}")
+    return target
+
+
+def _viewports(reference, app, size):
+    for page in (reference, app):
+        page.set_viewport_size(size)
+    app.wait_for_timeout(400)
+
+
+def _open_inspect_sheet(reference, app):
+    button(app, "Browse People").click()
+    dialog = app.get_by_role("dialog", name="Browse People")
+    expect(dialog).to_be_visible()
+    _best_effort(reference, lambda: button(reference, text("Someone else")).first.click())
+    inspect = dialog.get_by_role("button", name=re.compile("^Inspect ")).first
+    inspect.click()
+    _best_effort(reference, lambda: button(reference, text("View photos")).first.click())
+    return inspect
+
+
+def _r4_open_batch(reference):
+    _best_effort(reference, lambda: reference.get_by_text("Dock 7 camera export").first.click())
+
+
+def _r4_check_faces(reference):
+    """r4 Check a photo: choose its sample photo, save it as an Event and continue to the faces."""
+    _best_effort(reference, lambda: button(reference, "Choose a photo…").click())
+    _best_effort(reference, lambda: button(reference, text("Save as an Event")).click())
+
+    def event():
+        reference.get_by_label("What was happening?").first.fill("Gate check")
+        place = reference.get_by_label("Place").first
+        place.fill("Barrier Lane 3")
+        place.press("Enter")
+        button(reference, "Continue to decisions").click()
+    _best_effort(reference, event)
+
+
+def _r4_settings(reference, section):
+    _best_effort(reference, lambda: (reference.locator("button.nav-item").filter(has_text=text("Settings")).first.click(),
+                                     button(reference.get_by_role("navigation", name="Settings sections"), section).click()))
+
+
+def _new_person_without_name(app, rank):
+    form = app.get_by_role("dialog", name="New person")
+    expect(form).to_be_visible()
+    _field(form, "Rank").fill(rank)
+    country = _field(form, "Country")
+    country.click()
+    country.press_sequentially("India")
+    app.get_by_role("option", name="India", exact=True).click()
+    _field(form, "Tag").click()
+    app.get_by_role("option").first.click()
+    return form
+
+
+def _cluster_drawer(reference, app):
+    nav(reference, app, "World")
+    button(reference, "Connections").click()
+    app.locator("label.mantine-SegmentedControl-label", has_text="Connections").click()
+    reference.get_by_role("tab", name=re.compile("^Clusters")).click()
+    app.locator(".world-collection-bar label", has_text="Clusters").click()
+    _best_effort(reference, lambda: reference.get_by_role("button", name=re.compile("Open cluster", re.I)).first.click())
+    app.locator(".world-cluster-row").first.click()
+    # The proof drawer is a region in wide windows and a dialog in compact ones; scope to the page.
+    tabs = app.get_by_role("tablist", name="Cluster collection")
+    expect(tabs).to_be_visible()
+    return app, tabs
+
+
+def _cluster_tab(reference, tabs, label, r4_label):
+    tabs.get_by_role("tab", name=re.compile("^" + re.escape(label))).click()
+    _best_effort(reference, lambda: reference.locator(".xtabs button", has_text=r4_label).first.click())
+
+
+def followup_123(capture, reference, app, root, prototype, server):
+    """Issue #123 A10, A11, B1, A14 and B2 on the current candidate (A12 and A13 are in corrections-models)."""
+    path = _a7_batch(server, root, prototype)
+    # Check a photo ranks against the in-memory index; include the seeded reference vectors.
+    server.engine._rebuild_index()
+
+    # A10: the shared comparison sheet at the normal, short and compact sizes.
+    nav(reference, app, "Review photos")
+    _r4_open_batch(reference)
+    app.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(str(path))
+    button(app, "Confirm Event grouping").click()
+    _event_details(app, app.get_by_role("region", name="Event details"), "Loading bay check", "Loading bay north")
+    expect(app.get_by_role("heading", name="Face 1 of 6")).to_be_visible()
+    _a7_face(app, 1)
+    _r4_face(reference, 3, 2)
+    inspect = _open_inspect_sheet(reference, app)
+    sheet = app.get_by_role("dialog").filter(has=app.get_by_role("button", name="Choose this Person"))
+    expect(sheet).to_be_visible()
+    capture.record("A10 · Comparison sheet at 1440 × 900: 4:5 face, fixed photo stage, facts, actions on the right",
+                   seconds=6, chapter=True, screenshot="a10-1440x900")
+    _viewports(reference, app, {"width": 1280, "height": 640})
+    capture.record("A10 · Short window 1280 × 640: smaller photo stage; faces uncropped and actions reachable",
+                   seconds=5, screenshot="a10-1280x640")
+    _viewports(reference, app, {"width": 390, "height": 844})
+    capture.record("A10 · Compact 390 × 844: one column; names readable and actions reachable", seconds=5,
+                   screenshot="a10-390x844")
+    _viewports(reference, app, VIEWPORT)
+    app.keyboard.press("Escape")
+    expect(inspect).to_be_focused()
+    capture.record("A10 · Escape closes the sheet and returns focus to the Inspect button")
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+
+    # A11 in Check a photo, then B1 for a new person in the same review.
+    check = _variant(path, "issue123-check.png")
+    nav(reference, app, "Check a photo")
+    _check_photo(app, check, occasion="Gate check", location="Barrier Lane 3")
+    expect(app.get_by_role("heading", name="Face 1 of 6")).to_be_visible()
+    _r4_check_faces(reference)
+    button(app, text("Yes, this is")).click()
+    _best_effort(reference, lambda: button(reference, text("Yes, this is")).first.click())
+    sighting = app.locator("form.review-sighting-inline")
+    expect(sighting).to_be_visible()
+    note = sighting.get_by_label("Sighting note (optional)")
+    note.fill("Waiting at the barrier with @Ada")
+    app.wait_for_timeout(300)
+    sighting.get_by_role("listbox", name="People to mention").get_by_role("option").first.click()
+    capture.record("A11 · Check a photo: Yes shows the decision inline with Change, Sighting note and a chosen mention",
+                   seconds=6, chapter=True, screenshot="a11-check-photo-inline")
+    app.reload()
+    sighting = app.locator("form.review-sighting-inline")
+    expect(sighting.get_by_label("Sighting note (optional)")).to_have_value(re.compile("^Waiting at the barrier with @"))
+    capture.record("A11 · After a reload the inline note and mention are still there; nothing is staged yet")
+    button(sighting, "Next face").click()
+    expect(app.get_by_role("heading", name="Face 2 of 6")).to_be_visible()
+    capture.record("A11 · Next face stages the sighting and opens the next face; nothing is saved until Complete")
+    # Check a photo keeps a skipped face selected, so open the face without a suggestion directly.
+    _a7_face(app, 5)
+    expect(app.get_by_role("heading", name="Face 5 of 6")).to_be_visible()
+    button(app, text("Create new person")).click()
+    _best_effort(reference, lambda: (reference.locator('.fthumb[title^="Photo 1, face 3"]').first.click(),
+                                     button(reference, text("New person")).first.click()))
+    form = _new_person_without_name(app, "Driver")
+    expect(_field(form, "Name")).to_have_attribute("placeholder", re.compile(r"^Somebody \d+$"))
+    capture.record("B1 · New person: the Name placeholder proposes the next Somebody N; leave blank to use it",
+                   seconds=5, chapter=True, screenshot="b1-new-person-placeholder")
+    _close_reference(reference)
+    form.get_by_role("button", name="Confirm", exact=True).click()
+    confirm = app.get_by_role("dialog", name="Save with a temporary name?")
+    expect(confirm).to_be_visible()
+    proposed = re.search(r"saved as (Somebody \d+)\.", confirm.inner_text()).group(1)
+    capture.record(f"B1 · Save with a temporary name? names {proposed}; Edit name or Use temporary name",
+                   seconds=6, screenshot="b1-confirm-review")
+    button(confirm, "Use temporary name").click()
+    expect(app.get_by_role("heading", name="Face 5 of 6")).to_have_count(0)
+    _a7_face(app, 5)
+    decided = app.get_by_role("status").filter(has_text=f"You chose: new person, {proposed}")
+    expect(decided).to_be_visible()
+    capture.record(f"B1 · Staged as {proposed}; no Person exists until the review is completed")
+    decided.get_by_role("button", name="Change this face decision").click()
+    editor = app.get_by_role("dialog", name="Edit face decision")
+    expect(_field(editor, "Name")).to_have_value(proposed)
+    _field(editor, "Rank").fill("Night driver")
+    capture.record(f"B1 · Editing the staged person keeps {proposed}; no second number is taken", screenshot="b1-edit-keeps")
+    button(editor, "Save face decision").click()
+    expect(editor).to_be_hidden()
+    expect(app.get_by_role("dialog", name="Save with a temporary name?")).to_have_count(0)
+
+    # B1: the r4 no-photo form and its confirmation.
+    nav(reference, app, "People")
+    button(app, "Add person").click()
+    app.get_by_role("menuitem", name="Add without photo").click()
+    _best_effort(reference, lambda: reference.evaluate("SF.addNoPhoto && SF.addNoPhoto()"))
+    dialog = app.get_by_role("dialog", name="Add a person without a photo")
+    _field(dialog, "Rank").fill("Courier")
+    country = _field(dialog, "Country")
+    country.click()
+    country.press_sequentially("India")
+    app.get_by_role("option", name="India", exact=True).click()
+    _field(dialog, "Event or occasion").fill("Gate visit")
+    _field(dialog, "Place seen").fill("Pune Gate")
+    capture.record("B1 · Add a person without a photo: Who, then Where they were seen; Name blank", chapter=True,
+                   seconds=5, screenshot="b1-no-photo-form")
+    button(dialog, "Add person").click()
+    confirm = app.get_by_role("dialog", name="Save with a temporary name?")
+    expect(confirm).to_be_visible()
+    capture.record("B1 · The same confirmation before the no-photo person is saved", screenshot="b1-confirm-no-photo")
+    with app.expect_response(lambda reply: reply.url.endswith("/api/person-create")) as created:
+        button(confirm, "Use temporary name").click()
+    assert created.value.ok
+    saved = created.value.request.post_data_json["name"]
+    expect(dialog).to_be_hidden()
+    _close_reference(reference)
+    app.get_by_placeholder("Search name, ID, role, country or Labels").fill(saved)
+    expect(app.get_by_text(saved, exact=True).first).to_be_visible()
+    capture.record(f"B1 · Saved as {saved}; the name can be updated later and the number is never reused")
+    app.get_by_placeholder("Search name, ID, role, country or Labels").fill("")
+
+    # A14: cluster Evidence and Event contributions.
+    drawer, tabs = _cluster_drawer(reference, app)
+    _cluster_tab(reference, tabs, "Evidence", "Evidence")
+    expect(drawer.locator(".world-cluster-evidence-row").first).to_be_visible()
+    capture.record("A14 · Cluster Evidence: newest first, plain findings, total equals the evidence basis",
+                   seconds=6, chapter=True, screenshot="a14-evidence")
+    drawer.locator(".world-cluster-evidence-row").first.click()
+    expect(drawer.get_by_role("navigation", name="Proof breadcrumb")).to_contain_text("Evidence")
+    _best_effort(reference, lambda: reference.locator(".xrows button").first.click())
+    capture.record("A14 · An evidence row opens its proof")
+    button(drawer, "Back to Cluster").click()
+    _close_reference(reference)
+    _best_effort(reference, lambda: reference.get_by_role("button", name=re.compile("Open cluster", re.I)).first.click())
+    _cluster_tab(reference, tabs, "Event contributions", "Event contributions")
+    expect(drawer.locator(".world-cluster-event-row").first).to_be_visible()
+    capture.record("A14 · Event contributions: each co-observed Event once, newest first, with participants",
+                   seconds=6, screenshot="a14-event-contributions")
+    first_event = drawer.locator(".world-cluster-event-row").first.inner_text().split("\n")[0]
+    drawer.locator(".world-cluster-event-row").first.click()
+    expect(app.get_by_role("main", name="Events").get_by_role("heading", name=first_event)).to_be_visible()
+    capture.record("A14 · An Event row opens the saved Event with a way back to World (recorded deviation)")
+    button(app, "Back to World").click()
+    expect(tabs.get_by_role("tab", name=re.compile("^Event contributions"))).to_have_attribute("aria-selected", "true")
+    capture.record("A14 · Back to World returns to the same cluster tab")
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+
+    # B2: the diagnostic package from About & support.
+    _settings(app, "About & support")
+    _r4_settings(reference, "About & support")
+    capture.record("B2 · About & support: Diagnostic report with Copy report and Save support file…", chapter=True,
+                   seconds=5, screenshot="b2-about-support")
+    with app.expect_download(timeout=120000) as download:
+        button(app, "Save support file…").click()
+    archive = root / "support.zip"
+    download.value.save_as(archive)
+    size = archive.stat().st_size
+    assert size < 100_000_000
+    import zipfile
+    with zipfile.ZipFile(archive) as package:
+        names = package.namelist()
+        html = package.read("START-HERE.html").decode()
+    capture.record(f"B2 · Saved {download.value.suggested_filename}: {size:,} bytes, strictly under 100,000,000",
+                   screenshot="b2-saved")
+    (root / "b2-files.json").write_text(json.dumps({"bytes": size, "files": names}, indent=2), encoding="utf-8")
+    copyfile(root / "b2-files.json", capture.output / "b2-package-files.json")
+    app.set_content(html)
+    capture.record("B2 · START-HERE opens offline: each area Passed, Failed, Not run, Unavailable or Partial",
+                   seconds=6, screenshot="b2-start-here")
+    app.mouse.wheel(0, 900)
+    capture.record("B2 · Newest records first, grouped Today, Yesterday and Earlier, with limits and omissions",
+                   seconds=6, screenshot="b2-start-here-timeline")
+
+
+def followup_123_compact(capture, reference, app, root, prototype, server):
+    """Issue #123 changed layouts in the dark appearance at 390 × 844."""
+    path = _a7_batch(server, root, prototype)
+    button(app, "Switch to dark mode").click()
+    _best_effort(reference, lambda: button(reference, "Switch to dark appearance").click())
+    _viewports(reference, app, {"width": 390, "height": 844})
+    nav(reference, app, "Review photos")
+    _r4_open_batch(reference)
+    app.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(str(path))
+    button(app, "Confirm Event grouping").click()
+    _event_details(app, app.get_by_role("region", name="Event details"), "Loading bay check", "Loading bay north")
+    expect(app.get_by_role("heading", name="Face 1 of 6")).to_be_visible()
+    _a7_face(app, 1)
+    _r4_face(reference, 3, 2)
+    _open_inspect_sheet(reference, app)
+    capture.record("A10 · Dark 390 × 844 comparison sheet", chapter=True, seconds=5, screenshot="a10-dark-390")
+    app.keyboard.press("Escape")
+    app.wait_for_timeout(200)
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+    button(app, text("Yes, this is")).click()
+    _best_effort(reference, lambda: button(reference, text("Yes, this is")).first.click())
+    sighting = app.locator("form.review-sighting-inline")
+    sighting.get_by_label("Sighting note (optional)").fill("By the loading bay door")
+    capture.record("A11 · Dark 390 × 844 inline sighting", chapter=True, seconds=5, screenshot="a11-dark-390")
+    button(sighting, "Next face").click()
+    for number in (2, 3, 4):
+        expect(app.get_by_role("heading", name=f"Face {number} of 6")).to_be_visible()
+        button(app, "Skip for now").click()
+    expect(app.get_by_role("heading", name="Face 5 of 6")).to_be_visible()
+    button(app, "Create new person").click()
+    form = _new_person_without_name(app, "Driver")
+    capture.record("B1 · Dark 390 × 844 New person with the Somebody N placeholder", chapter=True, screenshot="b1-dark-390-form")
+    form.get_by_role("button", name="Confirm", exact=True).click()
+    expect(app.get_by_role("dialog", name="Save with a temporary name?")).to_be_visible()
+    capture.record("B1 · Dark 390 × 844 temporary-name confirmation", screenshot="b1-dark-390-confirm")
+    button(app.get_by_role("dialog", name="Save with a temporary name?"), "Edit name").click()
+    app.keyboard.press("Escape")
+    nav(reference, app, "People")
+    button(app, "Add person").click()
+    app.get_by_role("menuitem", name="Add without photo").click()
+    _best_effort(reference, lambda: reference.evaluate("SF.addNoPhoto && SF.addNoPhoto()"))
+    capture.record("B1 · Dark 390 × 844 no-photo form stacks into one column", screenshot="b1-dark-390-no-photo")
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+    drawer, tabs = _cluster_drawer(reference, app)
+    _cluster_tab(reference, tabs, "Evidence", "Evidence")
+    expect(drawer.locator(".world-cluster-evidence-row").first).to_be_visible()
+    capture.record("A14 · Dark 390 × 844 cluster Evidence", chapter=True, screenshot="a14-dark-390-evidence")
+    _cluster_tab(reference, tabs, "Event contributions", "Event contributions")
+    expect(drawer.locator(".world-cluster-event-row").first).to_be_visible()
+    capture.record("A14 · Dark 390 × 844 Event contributions", screenshot="a14-dark-390-events")
+    app.keyboard.press("Escape")
+    _close_reference(reference)
+    _settings(app, "About & support")
+    _r4_settings(reference, "About & support")
+    capture.record("B2 · Dark 390 × 844 About & support", chapter=True, screenshot="b2-dark-390")
+    _viewports(reference, app, VIEWPORT)
+
+
 GROUPS = {
+    "followup-123": followup_123, "followup-123-compact": followup_123_compact,
     "corrections-review": corrections_review, "corrections-library": corrections_library,
     "corrections-models": corrections_models, "corrections-compact": corrections_compact,
     "finishing": finishing,
@@ -1709,7 +2039,7 @@ def main():
                         _sign_up(app)
                     _clear_toasts(app)
                     flow = GROUPS[args.group]
-                    if args.group.startswith("corrections-") or args.group in {"finishing", "error-recovery", "first-run-drive", "collection-pages", "collection-audit", "review-edges", "admission-edges", "check-edges", "model-gate", "grouped-face"}:
+                    if args.group.startswith(("corrections-", "followup-")) or args.group in {"finishing", "error-recovery", "first-run-drive", "collection-pages", "collection-audit", "review-edges", "admission-edges", "check-edges", "model-gate", "grouped-face"}:
                         flow(capture, reference, app, root, args.prototype, server)
                     else:
                         flow(capture, reference, app, root, args.prototype)
