@@ -20,9 +20,9 @@ hosted CI on the final head; see "Delivery" below.
 | A11 inline existing-person sighting | `ExistingSightingPanel` and `SightingNoteField` in Review photos and Check a photo; draft-backed note, mentions and quality; staged on Next face / Done; Browse Choose decides directly; New person form unchanged. | `1c41304` | `test_issue122_existing_person_sighting_is_inline_and_survives_reload_and_retry`, `test_issue122_check_photo_records_an_existing_sighting_inline`; review subset 43 passed | r4/product pair at 1440 (package `a11/`) | Deviation: the face strip marks a face decided after Next face, not on "This is …" |
 | A12 safe model errors | `model_errors.py` stable codes and plain messages; `ModelBundleAlreadyPresent` returns `candidate_bundle`; routes use `_model_route_error`; sanitized detail only in activity event `model-setup-refused` (not in B2). | `c4ef85f` | `tests/test_issue122_model_errors.py` 16 passed (includes real-model cancel, reselect, Check again, activate); model suites 23 passed; frontend model-onboarding tests | Test output | Production model qualification is separate |
 | A13 Use previous model files | Administrator row in System details → Face recognition using `/api/models/rollback/prepare` and `/execute`, r4 caution confirmation; stale, expired or failed results close the dialog with the reason. | `dd2cf31` | `test_issue122_use_previous_model_files_from_system_details`, `…_is_unavailable_without_an_earlier_pair` (fake runtime factory, runs on hosted CI) | Light 1440 and dark 390 captures (package `a13/`) | Real-model rollback on Windows is part of native qualification |
-| A14 cluster Evidence and Events | Read-only CLUSTER collections `EVIDENCE` (pair-key focus, newest first, total = `evidence_basis.evidence_count`) and `EVENTS` (distinct finalized CO_OBSERVED Events). Inspector tabs with backend counts. | `576676d` | `tests/test_issue122_cluster_contributions.py` 10 passed; World backend 120 passed; `test_issue122_cluster_evidence_and_event_contributions_open_records_and_return` | r4 and product captures (package `a14/`) | Deviations: Event rows open the saved Event through the existing contextual return, not r4's in-drawer level; 25 rows per page, not r4's 6 |
-| B1 temporary names | Schema v38 `temporary_name_allocations` (append-only, seeded baseline, no recycling); `GET /api/temporary-names/next`, `POST /api/temporary-names/reserve` with `expected_name` (409 `temporary_name_changed` with `proposed`); hook and r4 dialog in all creation paths; r4 no-photo form. | `055300c` | `tests/test_issue122_temporary_names.py` 12 passed (concurrency, collisions, no recycling, v37 upgrade, restore); `test_issue122_temporary_names_in_the_no_photo_form`, `…_for_a_new_person_in_review_survives_reload_and_finalizes`; people subset 49 passed | r4/product pairs light 1440 and dark 390 (package `b1/`) | Reservation semantics: a confirmed reservation is bound to its request ID; an abandoned reservation leaves a gap, as approved |
-| B2 diagnostic package | `diagnostics.py`, ten collectors with per-collector byte/row/time budgets (about 62 MB plus 4 MB reserve), size checked before compression and again on the archive, newest first with Today/Yesterday/Earlier, START-HERE, manifest, SHA-256 sums, read-only, timeout gives NOT_RUN. | `043ef6a`, `5cf98bb` (truncation statement) | `tests/test_issue122_diagnostics.py` 7 passed; `test_support_package` 2 passed; synthetic measurement below | `qa-evidence/issue-122-followup/b2-measurement.json`; START-HERE capture (package `b2/`) | Measured on synthetic data only; real Windows library sizes are not measured |
+| A14 cluster Evidence and Events | Read-only CLUSTER collections `EVIDENCE` (pair-key focus, newest first, total = `evidence_basis.evidence_count`) and `EVENTS` (distinct finalized CO_OBSERVED Events). Inspector tabs with backend counts. | `576676d`, review fixes | `tests/test_issue122_cluster_contributions.py` 11 passed; World backend 120 passed; `test_issue122_cluster_evidence_and_event_contributions_open_records_and_return` | r4 and product captures (package `a14/`) | Deviations: Event rows open the saved Event through the existing contextual return, not r4's in-drawer level; 25 rows per page, not r4's 6 |
+| B1 temporary names | Schema v38 `temporary_name_allocations` (append-only, seeded baseline, no recycling); `GET /api/temporary-names/next`, `POST /api/temporary-names/reserve` with `expected_name` (409 `temporary_name_changed` with `proposed`); hook and r4 dialog in all creation paths; r4 no-photo form. | `055300c`, review fixes | `tests/test_issue122_temporary_names.py` 14 passed (concurrency, collisions, no recycling, v37 upgrade, restore); `test_issue122_temporary_names_in_the_no_photo_form`, `…_for_a_new_person_in_review_survives_reload_and_finalizes`; people subset 49 passed | r4/product pairs light 1440 and dark 390 (package `b1/`) | Reservation semantics: a confirmed reservation is bound to its request ID; an abandoned reservation leaves a gap, as approved |
+| B2 diagnostic package | `diagnostics.py`, ten collectors with per-collector byte/row/time budgets (about 62 MB plus 4 MB reserve), size checked before compression and again on the archive, newest first with Today/Yesterday/Earlier, START-HERE, manifest, SHA-256 sums, read-only, timeout gives NOT_RUN. | `043ef6a`, `5cf98bb` (truncation statement), review fixes | `tests/test_issue122_diagnostics.py` 9 passed; `test_support_package` 2 passed; synthetic measurement below | `qa-evidence/issue-122-followup/b2-measurement.json`; START-HERE capture (package `b2/`) | Measured on synthetic data only; real Windows library sizes are not measured |
 
 ## B2 measurement (synthetic fixture)
 
@@ -30,10 +30,12 @@ hosted CI on the final head; see "Delivery" below.
 (7 files, 315,000 records), 30,000 journal rows and 25,000 audit rows, then
 exported through the product code path.
 
-- Archive: 3,459,174 bytes, strictly below 100,000,000. Uncompressed:
-  43,873,788 bytes. Export time: 8.5 s.
-- Logs: 200,000 records exported newest first, from 2026-12-10T04:02:56Z back
-  to 2026-12-01T06:43:00Z; the row cap is stated as truncation.
+- Archive: 3,459,016 bytes, strictly below 100,000,000. Uncompressed:
+  43,873,787 bytes. Export time: 7.7 s. Measured on the final product code
+  after the review fixes below.
+- Logs: 200,000 records exported newest first, from 2026-12-10T07:00:00Z back
+  to 2026-12-01T09:40:04Z (the fixture writes records relative to the
+  measurement time); the row cap is stated as truncation.
 - Checksums verified; no secret names, account name or data-directory path in
   the archive.
 - Statuses: environment, history-world, models and performance PASSED.
@@ -45,6 +47,29 @@ exported through the product code path.
   measurement found that this cap was recorded only inside the database facts;
   the database collector now marks itself truncated and START-HERE states it
   (`test_capped_integrity_findings_are_stated_as_truncated`).
+
+## Independent review of the follow-up
+
+Devin Review skipped head `31c5e8b` ("diff exceeds the size limit"), and its
+earlier findings on this PR are all resolved. An independent behavioural review
+of the product diff `08c2c3f..10cf2c1` (excluding generated assets) reported
+five findings. All five were confirmed. They are fixed in one commit together
+with a related sixth found while checking the first. Each fix has a regression
+test that fails without it.
+
+| Finding | Severity | Fix | Regression |
+|---|---|---|---|
+| Editing a staged `Somebody N` draft (Change → Edit face decision) asked for and reserved the next number, renaming the draft | Medium | The edit sheet passes the draft's confirmed name to the hook; an unchanged or blank name keeps it | `test_issue122_temporary_name_for_a_new_person_in_review_survives_reload_and_finalizes` now edits the staged draft's Rank and asserts the same name and one allocation |
+| `POST /api/temporary-names/reserve` allocated without `expected_name` | Low | `expected_name` is required (refused before allocation) | `test_api_reserve_requires_the_confirmed_name` |
+| A reloaded draft's dialog previewed the next number before the server returned the draft's own reservation | Low (found while checking the first finding) | `GET /api/temporary-names/next?request_id=` previews the request's existing reservation, read-only | `test_a_request_previews_its_own_reservation_without_allocating` |
+| A collector that set PARTIAL hid a FAILED check from its subsystem status | Low | A FAILED check always sets the subsystem to FAILED | `test_a_failed_check_sets_its_subsystem_status_even_when_partial` |
+| The P11 checker kept running after the export stopped waiting | Low | A SQLite progress handler interrupts the abandoned checker; its late report is discarded | `test_an_abandoned_integrity_check_is_interrupted_and_not_claimed` |
+| Cluster Evidence and Events included listed below-threshold pairs, so totals could exceed the evidence basis | Low (no current screen sends that request) | Only cluster-forming relationships contribute, as in `_world_clusters` | `test_listed_below_threshold_pairs_are_not_cluster_evidence` |
+
+The review also stated that a sighting note is lost on reload before Next
+face. That is not the case: the follow-up draft is persisted, and
+`test_issue122_existing_person_sighting_is_inline_and_survives_reload_and_retry`
+reloads before Next face and finds the note and mention.
 
 ## Delivery
 

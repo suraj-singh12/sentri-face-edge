@@ -159,6 +159,51 @@ def test_unfinished_integrity_check_is_not_claimed(server, monkeypatch):
     assert database["status"] == "PARTIAL"
 
 
+def test_an_abandoned_integrity_check_is_interrupted_and_not_claimed(server, monkeypatch):
+    """The time budget bounds the checker's work, not only the export's wait."""
+    import threading
+    import time
+
+    from sentriface import integrity
+
+    original = integrity.ReadOnlyIntegrityChecker._check_schema
+    finished = threading.Event()
+    outcome = {}
+
+    def slow_schema(self, conn):
+        try:
+            started = time.monotonic()
+            # A long read-only scan that only SQLite's interrupt can stop early.
+            conn.execute("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 200000000) "
+                         "SELECT COUNT(*) FROM n").fetchone()
+            outcome["completed"] = True
+        except Exception as exc:
+            outcome["interrupted"] = type(exc).__name__
+        finally:
+            outcome["seconds"] = time.monotonic() - started
+            finished.set()
+        return original(self, conn)
+
+    monkeypatch.setattr(integrity.ReadOnlyIntegrityChecker, "_check_schema", slow_schema)
+    _, index = build_diagnostic_package(server, budgets={"database": Budget(1_000_000, 100, 0.5)})
+    database = next(item for item in index["collectors"] if item["collector"] == "database")
+    assert database["status"] == "PARTIAL"
+    assert finished.wait(10), "the abandoned checker kept running"
+    assert "interrupted" in outcome and outcome["seconds"] < 10
+
+
+def test_a_failed_check_sets_its_subsystem_status_even_when_partial(server):
+    def partial_with_failure(_server, result, _budget, _deadline, _redactor):
+        result.check("Schema version matches this application", "FAILED", "Database v1, application v38")
+        result.check("Read-only integrity check (P11)", "NOT_RUN", "Did not finish")
+        result.status = "PARTIAL"
+
+    collectors = tuple((name, title, partial_with_failure if name == "database" else collect)
+                       for name, title, collect in diagnostics.COLLECTORS)
+    _, index = build_diagnostic_package(server, collectors=collectors)
+    assert next(item for item in index["collectors"] if item["collector"] == "database")["status"] == "FAILED"
+
+
 def test_capped_integrity_findings_are_stated_as_truncated(server, monkeypatch):
     import dataclasses
 

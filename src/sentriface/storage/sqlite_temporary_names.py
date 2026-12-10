@@ -88,6 +88,17 @@ def seed_temporary_name_baseline(conn: sqlite3.Connection) -> None:
     )
 
 
+def reserved_temporary_name(conn: sqlite3.Connection, request_id: str) -> dict[str, object] | None:
+    """The allocation a request already holds, so a reloaded draft shows its confirmed name. Read-only."""
+    request = str(request_id or "").strip()
+    if not request or len(request) > MAX_REQUEST_ID_LENGTH:
+        return None
+    row = conn.execute(
+        "SELECT number, name FROM temporary_name_allocations WHERE request_id = ? AND source = 'RESERVATION'", (request,),
+    ).fetchone()
+    return {"number": int(row["number"]), "name": str(row["name"]), "reserved": True} if row else None
+
+
 def next_temporary_name(conn: sqlite3.Connection) -> dict[str, object]:
     floor = int(conn.execute("SELECT COALESCE(MAX(number), 0) FROM temporary_name_allocations").fetchone()[0])
     used = _used_numbers(conn, floor)

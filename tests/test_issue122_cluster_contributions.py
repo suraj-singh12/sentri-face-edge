@@ -161,3 +161,22 @@ def test_projection_and_other_levels_are_unchanged(world):
     assert set(projection.pagination) == {"MEMBERS", "RELATIONSHIPS"}
     with pytest.raises(ValueError, match="Unsupported World collection"):
         store.get_world_graph_v2_read(replace(request, collection=WorldCollection.EVIDENCE, include_cluster_projection=False))
+
+
+def test_listed_below_threshold_pairs_are_not_cluster_evidence(world):
+    """Only cluster-forming relationships contribute, even when a request lists weaker pairs."""
+    store, _, _ = world
+    strong = WorldReadFilter(min_relationship_strength=2)
+    scope = store.get_world_graph_v2_read(WorldGraphRequest(filters=strong))
+    for cluster in scope.clusters:
+        totals = {}
+        for below in (False, True):
+            def page(collection, cursor=None, below=below):
+                return store.get_world_graph_v2_read(WorldGraphRequest(
+                    detail_level=WorldDetailLevel.CLUSTER, focus_type="CLUSTER", focus_id=cluster.cluster_id,
+                    collection=collection, filters=strong, revision=scope.graph_revision, as_of=scope.as_of,
+                    cursor=cursor, include_below_threshold=below, limits=WorldReadLimits(evidence=50, events=50)))
+            evidence, events = page(WorldCollection.EVIDENCE), page(WorldCollection.EVENTS)
+            assert evidence.pagination["EVIDENCE"].total_count == cluster.evidence_basis["evidence_count"] == len(evidence.evidence)
+            totals[below] = (len(evidence.evidence), [item.event_id for item in events.events])
+        assert totals[False] == totals[True]

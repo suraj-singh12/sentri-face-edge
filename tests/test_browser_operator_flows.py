@@ -3361,7 +3361,20 @@ def test_issue122_temporary_name_for_a_new_person_in_review_survives_reload_and_
     # Staged only: no Person exists until the review is completed, and a reload keeps the name.
     assert store.list_persons() == []
     page.reload()
-    expect(page.get_by_text("You chose: new person, Somebody 1")).to_be_visible()
+    decided = page.get_by_role("status").filter(has_text="You chose: new person, Somebody 1")
+    expect(decided).to_be_visible()
+    # Editing the staged draft keeps its confirmed name: no second number, no confirmation.
+    decided.get_by_role("button", name="Change this face decision").click()
+    editor = page.get_by_role("dialog", name="Edit face decision")
+    expect(_field(editor, "Name")).to_have_value("Somebody 1")
+    _field(editor, "Rank").fill("Ranger")
+    with page.expect_response(lambda reply: reply.url.endswith("/api/review-face-edit")) as edited:
+        editor.get_by_role("button", name="Save face decision").click()
+    assert edited.value.ok and edited.value.request.post_data_json["name"] == "Somebody 1"
+    expect(page.get_by_role("dialog", name="Save with a temporary name?")).to_have_count(0)
+    expect(editor).to_be_hidden()
+    with store._connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM temporary_name_allocations").fetchone()[0] == 1
     page.get_by_role("button", name="Review decisions").click()
     page.get_by_role("button", name="Complete Review").click()
     expect(page.get_by_text("Review completed")).to_be_visible()

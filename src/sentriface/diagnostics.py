@@ -281,10 +281,19 @@ def collect_database(server, result: CollectorResult, budget: Budget, deadline: 
                     f'SELECT {column}, COUNT(*) FROM "{table}" GROUP BY {column} ORDER BY {column}')}
         result.facts["state_counts"] = grouped
     report_holder: dict[str, Any] = {}
+    abandoned = threading.Event()
+
+    class BoundedChecker(ReadOnlyIntegrityChecker):
+        # The time budget bounds the work as well as the wait: once the export stops waiting, SQLite
+        # interrupts the checker's remaining statements, so it releases its connection promptly.
+        def _connect_read_only(self):
+            conn = super()._connect_read_only()
+            conn.set_progress_handler(lambda: 1 if abandoned.is_set() else 0, 10_000)
+            return conn
 
     def run_checker() -> None:
         try:
-            report_holder["report"] = ReadOnlyIntegrityChecker(
+            report_holder["report"] = BoundedChecker(
                 db_path, database_key=config.storage_key, max_findings=max(1, min(budget.rows, 2_000)),
             ).run()
         except Exception as exc:  # reported by class only
@@ -293,8 +302,10 @@ def collect_database(server, result: CollectorResult, budget: Budget, deadline: 
     worker = threading.Thread(target=run_checker, name="diagnostic-integrity", daemon=True)
     worker.start()
     worker.join(deadline.remaining)
-    report = report_holder.get("report")
     if worker.is_alive():
+        abandoned.set()  # any report after this point is discarded, never shown as a result
+    report = report_holder.get("report")
+    if abandoned.is_set():
         result.check("Read-only integrity check (P11)", NOT_RUN,
                      f"Did not finish within {budget.seconds:g} seconds; no result is claimed")
         result.status = PARTIAL
@@ -802,11 +813,13 @@ def build_diagnostic_package(server, *, budgets: dict[str, Budget] | None = None
         started = time.monotonic()
         try:
             collect(server, result, budget, deadline, redactor)
-            if result.status == PASSED:
-                statuses = {check["status"] for check in result.checks}
-                if FAILED in statuses:
-                    result.status = FAILED
-                elif result.truncated or PARTIAL in statuses or NOT_RUN in statuses and len(statuses) > 1:
+            statuses = {check["status"] for check in result.checks}
+            if FAILED in statuses:
+                # A failed check always shows on its subsystem, even when the collector itself
+                # also reported a partial or not-run result.
+                result.status = FAILED
+            elif result.status == PASSED:
+                if result.truncated or PARTIAL in statuses or NOT_RUN in statuses and len(statuses) > 1:
                     result.status = PARTIAL
                 elif statuses and statuses <= {UNAVAILABLE}:
                     result.status = UNAVAILABLE

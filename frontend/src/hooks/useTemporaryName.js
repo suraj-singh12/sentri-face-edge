@@ -20,7 +20,7 @@ const newRequestId = () => (globalThis.crypto?.randomUUID?.() || `temporary-${Da
  * new name and asks again. A confirmed reservation is reused for retries (the request ID can be
  * kept in a persisted draft so it also survives a reload).
  */
-export function useTemporaryName({ enabled = true, requestId = "", onRequestId } = {}) {
+export function useTemporaryName({ enabled = true, requestId = "", onRequestId, confirmedName = "" } = {}) {
   const { apiGet, apiPost } = useApiClient();
   const [preview, setPreview] = useState(null);
   const [dialog, setDialog] = useState(null);
@@ -32,7 +32,10 @@ export function useTemporaryName({ enabled = true, requestId = "", onRequestId }
 
   const refresh = useCallback(async () => {
     try {
-      const next = await apiGet("/api/temporary-names/next", { silent: true, dedupe: false });
+      // A request that already reserved a name previews that name (for example after a reload).
+      const query = requestRef.current ? `?request_id=${encodeURIComponent(requestRef.current)}` : "";
+      const next = await apiGet(`/api/temporary-names/next${query}`, { silent: true, dedupe: false });
+      if (next?.reserved) reservedRef.current = next;
       setPreview(next);
       return next;
     } catch {
@@ -51,6 +54,10 @@ export function useTemporaryName({ enabled = true, requestId = "", onRequestId }
   // Resolves to the name to save, or null when the operator chooses to edit the name instead.
   const resolveName = useCallback(async (value) => {
     if (!isTemporaryNameRequest(value)) return String(value).trim();
+    // A staged draft that already holds a confirmed temporary name keeps it when the name is left
+    // unchanged or blank; editing its other details never takes another number.
+    const kept = String(confirmedName || "").trim();
+    if (kept && TEMPORARY_NAME.test(kept) && (!String(value).trim() || String(value).trim().toLowerCase() === kept.toLowerCase())) return kept;
     const reserved = reservedRef.current;
     if (reserved && String(value).trim().toLowerCase() === reserved.name.toLowerCase()) return reserved.name;
     const shown = reserved?.name || (await refresh())?.name || preview?.name;
@@ -59,7 +66,7 @@ export function useTemporaryName({ enabled = true, requestId = "", onRequestId }
       pendingRef.current = resolve;
       setDialog({ name: shown, changed: false });
     });
-  }, [preview, refresh]);
+  }, [confirmedName, preview, refresh]);
 
   const use = useCallback(async () => {
     if (!dialog) return;

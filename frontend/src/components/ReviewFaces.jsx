@@ -70,7 +70,8 @@ function FaceEditor({ face, review, people, onSave, onClose }) {
     ...active.map(p => ({ value: "person:" + p.person_id, label: p.name }))];
   const editableDraft = choice === "new" || (choice.startsWith("draft:") && !review.faces.some(f => f.face_id !== face.face_id && faceRef(f) === choice));
   const nameRef = useRef(null);
-  const temporary = useTemporaryName({ enabled: editableDraft });
+  // An existing draft's temporary name was confirmed when it was staged; keep it on edit.
+  const temporary = useTemporaryName({ enabled: editableDraft, confirmedName: choice.startsWith("draft:") ? drafts.get(choice)?.new_person_name || "" : "" });
   const select = value => {
     setChoice(value); setConfirmed(false); setDuplicates([]); setError(""); setFields(fieldsFor(value));
     setNotes(value === original ? face.notes : "");

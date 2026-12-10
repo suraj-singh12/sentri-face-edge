@@ -1332,7 +1332,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 return
             if parsed.path == "/api/temporary-names/next":
                 # Issue #122 B1: a preview for the Name placeholder; nothing is allocated.
-                self._json(self.server.engine.store.preview_temporary_name())
+                request_id = parse_qs(parsed.query).get("request_id", [""])[0]
+                self._json(self.server.engine.store.preview_temporary_name(request_id or None))
                 return
             if parsed.path == "/api/models/status":
                 self._json(self.server.model_status(self.auth_user))
@@ -2674,9 +2675,10 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 if set(payload) - {"request_id", "expected_name"}:
                     raise InputValidationError("Temporary names accept only a request ID and the confirmed name")
                 try:
+                    # The confirmed name is required: the server never allocates a name nobody saw.
                     allocation = self.server.engine.store.reserve_temporary_name(
                         _required(payload, "request_id"),
-                        expected_name=str(payload.get("expected_name") or "") or None,
+                        expected_name=_required(payload, "expected_name"),
                         created_by=_attribution_name(self._operation_actor()),
                     )
                 except TemporaryNameChanged as changed:

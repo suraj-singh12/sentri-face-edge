@@ -337,7 +337,7 @@ The frontend owns visual layout, coordinates, rendering, line/node styling, anim
 
 ### Cluster Evidence and Event contributions (Issue #122 A14)
 
-The CLUSTER level also accepts `EVIDENCE` and `EVENTS` collections. Both are derived at read time from the current evidence of the cluster's listed member relationships under the request's scope: `EVIDENCE` pages those records newest first then by evidence ID, and its total equals the cluster's `evidence_basis.evidence_count`; `EVENTS` pages the distinct finalized Events whose `CO_OBSERVED` evidence connects members, newest first then by Event ID. Cursors stay bound to revision, scope and collection. No second graph authority is introduced.
+The CLUSTER level also accepts `EVIDENCE` and `EVENTS` collections. Both are derived at read time from the current evidence of the cluster-forming member relationships under the request's scope (below-threshold pairs a request lists are not cluster evidence): `EVIDENCE` pages those records newest first then by evidence ID, and its total equals the cluster's `evidence_basis.evidence_count`; `EVENTS` pages the distinct finalized Events whose `CO_OBSERVED` evidence connects members, newest first then by Event ID. Cursors stay bound to revision, scope and collection. No second graph authority is introduced.
 
 ### P10-E World API v2 read contract
 

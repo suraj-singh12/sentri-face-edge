@@ -1,22 +1,22 @@
 {
-  "measured_at": "2026-12-10T04:03:11+00:00",
+  "measured_at": "2026-12-10T07:00:14+00:00",
   "fixture": {
     "log_files": 7,
     "log_records": 315000,
     "encrypted_log_bytes": 96333727,
     "journal_rows": 30000,
     "audit_rows": 25000,
-    "build_seconds": 4.6
+    "build_seconds": 4.2
   },
-  "archive_bytes": 3459174,
+  "archive_bytes": 3459016,
   "archive_limit_bytes": 100000000,
   "strictly_below_limit": true,
-  "uncompressed_bytes": 43873788,
-  "export_seconds": 8.5,
+  "uncompressed_bytes": 43873787,
+  "export_seconds": 7.7,
   "log_records_exported": 200000,
   "log_range": {
-    "newest": "2026-12-10T04:02:56.587000+00:00",
-    "oldest": "2026-12-01T06:43:00.427065+00:00"
+    "newest": "2026-12-10T07:00:00.489000+00:00",
+    "oldest": "2026-12-01T09:40:04.329450+00:00"
   },
   "log_newest_first": true,
   "checksums_verified": true,
@@ -78,8 +78,8 @@
       "truncated": true,
       "coverage": {
         "returned": 20000,
-        "newest": "2026-12-10T04:02:56.587065+00:00",
-        "oldest": "2026-11-26T06:46:56.587065+00:00"
+        "newest": "2026-12-10T07:00:00.489450+00:00",
+        "oldest": "2026-11-26T09:44:00.489450+00:00"
       },
       "file": "subsystems/04-journal.json",
       "budget": {
@@ -146,8 +146,8 @@
       "truncated": true,
       "coverage": {
         "returned": 20000,
-        "newest": "2026-12-10T04:02:56.587065+00:00",
-        "oldest": "2026-11-26T06:43:56.587065+00:00"
+        "newest": "2026-12-10T07:00:00.489450+00:00",
+        "oldest": "2026-11-26T09:41:00.489450+00:00"
       },
       "file": "subsystems/08-security.json",
       "budget": {
@@ -160,7 +160,7 @@
       "collector": "performance",
       "title": "Performance and resources",
       "status": "PASSED",
-      "summary": "2 threads; database query 2.0 ms",
+      "summary": "2 threads; database query 1.7 ms",
       "truncated": false,
       "coverage": {},
       "file": "subsystems/09-performance.json",
@@ -178,8 +178,8 @@
       "truncated": true,
       "coverage": {
         "returned": 200000,
-        "newest": "2026-12-10T04:02:56.587000+00:00",
-        "oldest": "2026-12-01T06:43:00.427065+00:00"
+        "newest": "2026-12-10T07:00:00.489000+00:00",
+        "oldest": "2026-12-01T09:40:04.329450+00:00"
       },
       "file": "subsystems/10-logs.json",
       "budget": {

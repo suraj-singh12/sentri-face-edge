@@ -146,3 +146,52 @@ def test_a_restored_backup_carries_its_own_allocations(store, tmp_path):
 @pytest.mark.parametrize(("text", "number"), [("Somebody 128", 128), ("  somebody   7 ", 7), ("SOMEBODY 0042", 42), ("Somebody", None), ("Somebody 1a", None), ("Mr Somebody 3", None)])
 def test_temporary_name_pattern(text, number):
     assert temporary_number(text) == number
+
+
+def test_a_request_previews_its_own_reservation_without_allocating(store):
+    store.reserve_temporary_name("draft-one", expected_name="Somebody 1")
+    before = _allocations(store)
+    # After a reload the draft's request shows the name it confirmed, not the next number.
+    assert store.preview_temporary_name("draft-one") == {"number": 1, "name": "Somebody 1", "reserved": True}
+    assert store.preview_temporary_name("never-reserved") == {"number": 2, "name": "Somebody 2"}
+    assert store.preview_temporary_name("x" * 200) == {"number": 2, "name": "Somebody 2"}
+    assert _allocations(store) == before
+
+
+def test_api_reserve_requires_the_confirmed_name(tmp_path):
+    import http.client
+    import json
+
+    from sentriface.api_server import create_server
+    from sentriface.auth import AUTH_COOKIE_NAME
+
+    server = create_server(port=0, data_dir=tmp_path / "data", runtime="dev", debug=False)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    _, token = server.auth.signup_initial("owner", "Owner", "correct horse battery staple")
+    headers = {"X-SentriFace-Session": server.session_token, "Cookie": f"{AUTH_COOKIE_NAME}={token}", "Content-Type": "application/json"}
+
+    def call(method, path, payload=None):
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=30)
+        try:
+            connection.request(method, path, body=json.dumps(payload).encode() if payload is not None else None, headers=headers)
+            response = connection.getresponse()
+            return response.status, json.loads(response.read().decode())
+        finally:
+            connection.close()
+
+    try:
+        for payload in ({"request_id": "no-name"}, {"request_id": "blank-name", "expected_name": "  "}):
+            status, body = call("POST", "/api/temporary-names/reserve", payload)
+            assert 400 <= status < 500 and status != 409, (status, body)
+        assert _allocations(server.engine.store) == []
+        status, reserved = call("POST", "/api/temporary-names/reserve", {"request_id": "draft", "expected_name": "Somebody 1"})
+        assert status == 200 and reserved["name"] == "Somebody 1"
+        status, preview = call("GET", "/api/temporary-names/next?request_id=draft")
+        assert status == 200 and preview == {"number": 1, "name": "Somebody 1", "reserved": True}
+        status, preview = call("GET", "/api/temporary-names/next")
+        assert status == 200 and preview == {"number": 2, "name": "Somebody 2"}
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

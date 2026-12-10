@@ -295,6 +295,7 @@ from sentriface.storage.sqlite_temporary_names import (
     TEMPORARY_NAME_SCHEMA,
     next_temporary_name,
     reserve_temporary_name,
+    reserved_temporary_name,
     seed_temporary_name_baseline,
 )
 from sentriface.storage.sqlite_world import (
@@ -543,10 +544,14 @@ class SQLiteIdentityStore:
             )
         return person
 
-    def preview_temporary_name(self) -> dict[str, object]:
-        """Issue #122 B1: the next "Somebody N" a confirmation would receive. Allocates nothing."""
+    def preview_temporary_name(self, request_id: str | None = None) -> dict[str, object]:
+        """Issue #122 B1: the next "Somebody N" a confirmation would receive. Allocates nothing.
+
+        A request that already holds a reservation previews that name, so a draft reopened after a
+        reload shows the number the operator confirmed rather than the next one.
+        """
         with self._connect() as conn:
-            return next_temporary_name(conn)
+            return (reserved_temporary_name(conn, request_id) if request_id else None) or next_temporary_name(conn)
 
     def reserve_temporary_name(
         self, request_id: str, *, expected_name: str | None = None, created_by: str | None = None,
@@ -9709,15 +9714,18 @@ def _world_cluster_read(
 def _world_cluster_contributions(conn, context, cluster, relationships, canonical_map):
     """Issue #122 A14: bounded Evidence and Event contributions pages for one cluster.
 
-    Both come from the current evidence of the cluster's listed member relationships, the same
-    records whose count is the cluster's evidence basis. Nothing is stored or inferred.
+    Both come from the current evidence of the cluster-forming member relationships, the same
+    records whose count is the cluster's evidence basis. Below-threshold pairs that a request
+    asks to list are not cluster evidence, so they are excluded here as in `_world_clusters`.
+    Nothing is stored or inferred.
     """
     member_set = set(cluster.member_ids)
-    pairs = sorted({
-        "|".join(sorted((item["source_person_id"], item["target_person_id"])))
-        for item in relationships
+    forming = [
+        item for item in relationships
         if item["source_person_id"] in member_set and item["target_person_id"] in member_set
-    })
+        and item.get("qualifies_for_cluster", True)
+    ]
+    pairs = sorted({"|".join(sorted((item["source_person_id"], item["target_person_id"]))) for item in forming})
     evidence: tuple[WorldEvidence, ...] = ()
     events: tuple[WorldEvent, ...] = ()
     if context.collection == WorldCollection.EVIDENCE:
@@ -9728,10 +9736,7 @@ def _world_cluster_contributions(conn, context, cluster, relationships, canonica
             items = _world_evidence_encounter_support(conn, items)
         evidence = tuple(items)
     else:
-        evidence_total = sum(
-            int(item["evidence_count"]) for item in relationships
-            if item["source_person_id"] in member_set and item["target_person_id"] in member_set
-        )
+        evidence_total = sum(int(item["evidence_count"]) for item in forming)
     requested_events = context.collection == WorldCollection.EVENTS
     event_total, rows = _world_cluster_event_page(
         conn, context.filters, pairs, context.offset if requested_events else 0,
