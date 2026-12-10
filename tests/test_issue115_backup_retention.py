@@ -445,9 +445,9 @@ def test_network_mounted_destination_is_rejected_before_access(tmp_path, monkeyp
     recovery = RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
     target = recovery_volumes.legacy_path(tmp_path / "unavailable-network-mount")
     # M8 admission: the OS reports the covering mount as remote, so nothing is opened.
-    table = recovery_volumes.volumes()
-    covering = recovery_volumes.volume_for(target, table)
-    remote = [replace(volume, local=False) if volume == covering else volume for volume in table]
+    # macOS can report more than one mount entry for the same backing store (firmlinks), so
+    # every entry is reported remote rather than only the one volume_for() picks here.
+    remote = [replace(volume, local=False) for volume in recovery_volumes.volumes()]
     monkeypatch.setattr("sentriface.recovery.volumes", lambda: remote)
     monkeypatch.setattr("sentriface.recovery.hold_directory", lambda *_a, **_k: pytest.fail("remote mount opened"))
     with pytest.raises(RecoveryError, match="local or removable"):
