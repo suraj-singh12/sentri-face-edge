@@ -282,6 +282,46 @@ def test_clicking_a_face_in_a_shared_queue_group_stages_only_that_face(app, mult
     expect(page.get_by_role("button", name="Photo 1, face 2 · Second face", exact=True)).to_be_visible()
 
 
+def test_profile_inspect_sheet_keeps_r4_proportions_and_keyboard_return(app):
+    """Issue #122 A10: r4 .insp-grid proportions on desktop, short and compact windows."""
+    page = app.page()
+    _sign_up(page)
+    _enroll_from_photo(page, app.tmp, "Inspect Alpha", "Inspect occasion", 41)
+    _tab(page, "Check a photo")
+    page.locator("input[type=file]").first.set_input_files(str(_image(app.tmp / "inspect-probe.png", 42)))
+    expect(page.get_by_role("region", name="Recognition results")).to_be_visible()
+    measure = """grid => {
+        const box = element => element.getBoundingClientRect();
+        const face = box(grid.querySelector('.review-inspect-face > :first-child'));
+        const stage = grid.querySelector('.review-inspect-photo > :first-child');
+        const content = grid.closest('.mantine-Modal-content');
+        return {columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+                face: [Math.round(face.width), Math.round(face.height)],
+                stage: stage ? Math.round(box(stage).height) : 0,
+                scrolls: content.scrollHeight > content.clientHeight + 1};
+    }"""
+    for width, height, columns, face_width, stage in [(1440, 900, 3, 150, 340), (1280, 640, 3, 130, 250), (390, 844, 2, 110, 215)]:
+        page.set_viewport_size({"width": width, "height": height})
+        opener = page.get_by_role("button", name="Browse People…")
+        opener.click()
+        picker = page.get_by_role("dialog", name="Browse People")
+        inspect = picker.get_by_role("button", name="Inspect Inspect Alpha")
+        inspect.click()
+        sheet = page.get_by_role("dialog", name="Inspect Alpha")
+        expect(sheet.get_by_role("button", name="Back to People")).to_be_focused()
+        expect(sheet.get_by_text("Face being decided", exact=True)).to_be_visible()
+        expect(sheet.get_by_text(re.compile(r"^Photo 1 of 1"))).to_be_visible()
+        geometry = sheet.locator(".review-profile-inspect").evaluate(measure)
+        assert geometry["columns"] == columns, geometry
+        assert geometry["face"][0] == face_width and abs(geometry["face"][1] - face_width * 1.25) <= 2, geometry
+        assert geometry["stage"] == stage and not geometry["scrolls"], geometry
+        page.keyboard.press("Escape")
+        expect(inspect).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(picker).to_be_hidden()
+        expect(opener).to_be_focused()
+
+
 def test_multi_face_review_persists_only_after_every_face_is_decided(app, multi_face):
     page = app.page()
     _sign_up(page)

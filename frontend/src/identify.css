@@ -268,22 +268,41 @@ i[data-decision="EXCLUDE"] { background:var(--sf-muted); }
 .review-browse-list { overflow-y: auto; max-height: 48dvh; margin: 12px 0; }
 .review-browse-row { padding: 9px 0; border-bottom: 1px solid var(--sf-line); }
 .review-browse-row small, .review-profile-inspect dt, .review-profile-inspect figcaption { color: var(--sf-muted); font-size: 12px; }
-.review-profile-inspect { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 18px; }
+/* r4 identify.css .insp-grid: 150px face, flexible photo with a thumbnail strip, 230px facts. */
+.review-profile-inspect { display: grid; grid-template-columns: 150px minmax(0, 1fr) 230px; gap: 16px; align-items: start; }
 .review-profile-inspect figure, .review-profile-inspect dl, .review-profile-inspect dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.review-profile-inspect figure > :first-child { width: 100%; height: 180px; object-fit: contain; border-radius: 8px; }
-.review-profile-inspect figure > .review-portrait img { object-fit: contain; }
-.review-profile-inspect figcaption, .review-profile-inspect dd { padding: 5px 0; }
+.review-profile-inspect figcaption { margin-top: 4px; }
+.review-inspect-face > :first-child { display: block; width: 150px; height: auto; aspect-ratio: 4 / 5; border-radius: 12px; overflow: hidden; object-fit: cover; background: var(--sf-sunken); }
+.review-inspect-face > .review-portrait { display: grid; place-items: center; }
+.review-inspect-face > .review-portrait img { object-fit: cover; }
+/* A fixed stage keeps the sheet steady while the operator steps through photos of any shape. */
+.review-inspect-photo > .review-portrait.large { display: block; width: 100%; height: 340px; border-radius: 12px; background: var(--sf-sunken); }
+.review-inspect-photo > .review-portrait.large img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.review-inspect-photo > .review-portrait.large > svg { display: block; margin: calc(50% - 15px) auto 0; }
+.review-inspect-blank { min-height: 220px; aspect-ratio: auto; border-radius: 12px; }
 .review-profile-facts { min-width: 0; }
 .review-profile-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .review-profile-facts dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; align-items: baseline; font-size: 13px; }
 .review-profile-facts dd { padding: 3px 0; }
 .review-profile-facts dt { padding: 3px 0; }
-.review-profile-strip button { padding: 2px; background: transparent; border: 1px solid var(--sf-line); border-radius: 5px; }
+.review-profile-strip { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; }
+.review-profile-strip button { flex: none; padding: 2px; background: none; border: 2px solid transparent; border-radius: 10px; cursor: pointer; }
 .review-profile-strip button[aria-pressed=true] { border-color: var(--sf-accent); }
-.review-profile-strip img { width: 34px; height: 44px; object-fit: cover; }
+.review-profile-strip button:focus-visible { outline: 2px solid var(--sf-accent); outline-offset: 1px; }
+.review-profile-strip img { display: block; width: 52px; height: 64px; object-fit: cover; border-radius: 7px; }
+/* Short windows keep the whole profile and its actions in view without scrolling the sheet. */
+@media (max-height: 720px) and (min-width: 1000px) {
+  .review-inspect-photo > .review-portrait.large { height: 250px; }
+  .review-inspect-face > :first-child { width: 130px; }
+  .review-profile-inspect { grid-template-columns: 130px minmax(0, 1fr) 230px; }
+}
+@media (max-width: 999px) {
+  .review-profile-inspect { grid-template-columns: 110px minmax(0, 1fr); }
+  .review-profile-inspect > .review-profile-facts { grid-column: 1 / -1; }
+  .review-inspect-face > :first-child { width: 110px; }
+  .review-inspect-photo > .review-portrait.large { height: 215px; }
+}
 @media (max-width: 680px) {
-  .review-profile-inspect { grid-template-columns: 1fr 1fr; }
-  .review-profile-inspect .review-profile-facts { grid-column: 1 / -1; }
   .review-browse-row { gap: 6px; flex-wrap: wrap; }
   .review-browse-name { min-width: 120px; }
 }
