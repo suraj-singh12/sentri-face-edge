@@ -1,0 +1,25 @@
+{
+  "scenario": "Face 1 of 3 in Review photos. In one browser task: click Skip for now twice, click Create new person, press S and N. Skip responses held, then released to the server and returned.",
+  "unfixed": {
+    "application": "cc29518 (before the fix)",
+    "skip_requests_during_burst": 3,
+    "new_person_open_while_skip_pending": true,
+    "skip_response_statuses": [
+      200,
+      400,
+      400
+    ],
+    "new_person_open_after_skip_completed": false,
+    "heading_after": "Face 2 of 3"
+  },
+  "fixed": {
+    "application": "this change",
+    "skip_requests_during_burst": 1,
+    "new_person_open_while_skip_pending": false,
+    "skip_response_statuses": [
+      200
+    ],
+    "new_person_open_after_skip_completed": false,
+    "heading_after": "Face 2 of 3"
+  }
+}

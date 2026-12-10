@@ -28,7 +28,8 @@ export function Portrait({ path, label = "", large = false }) {
   </span>;
 }
 
-export function ReviewFaces({ review, people, selectedId, onSave, editLabel = "Edit face decision" }) {
+// `disabled` (Issue #124): another decision for this batch is still being saved.
+export function ReviewFaces({ review, people, selectedId, onSave, editLabel = "Edit face decision", disabled = false }) {
   const [editing, setEditing] = useState(null);
   if (review?.phase !== "IDENTITIES") return null;
   const faces = review.faces.filter(face => finalDecision(face.decision) && (!selectedId || face.face_id === selectedId));
@@ -36,11 +37,11 @@ export function ReviewFaces({ review, people, selectedId, onSave, editLabel = "E
   const open = face => setEditing({ face, review });
   return <>
     {selectedId ? <Button variant="default" size={editLabel === "Change" ? "compact-sm" : undefined} leftSection={editLabel === "Change" ? <IconArrowBackUp size={14} /> : undefined}
-      aria-label={editLabel === "Change" ? "Change this face decision" : undefined} onClick={() => open(faces[0])}>{editLabel}</Button> :
+      aria-label={editLabel === "Change" ? "Change this face decision" : undefined} disabled={disabled} onClick={() => open(faces[0])}>{editLabel}</Button> :
       <details className="review-decided"><summary>Decided faces ({faces.length})</summary>
         {faces.map(face => <div className="review-person-row" key={face.face_id}>
           <Portrait path={face.crop_path} /><span>Face {review.faces.indexOf(face) + 1} · {faceLabel(face, people)}</span>
-          <Button variant="subtle" size="compact-sm" onClick={() => open(face)}>Edit face decision</Button>
+          <Button variant="subtle" size="compact-sm" disabled={disabled} onClick={() => open(face)}>Edit face decision</Button>
         </div>)}
       </details>}
     {editing && <FaceEditor {...editing} people={people} onSave={onSave} onClose={() => setEditing(null)} />}

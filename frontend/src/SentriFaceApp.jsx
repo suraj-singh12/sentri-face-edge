@@ -420,6 +420,7 @@ function SentriFaceShell({ user, logout, lock, changePassword }) {
             queueAccepted={state.queueAccepted}
             queueFollowup={state.queueFollowup}
             queueFollowupDone={state.queueFollowupDone}
+            queueDecisionPending={state.queueDecisionPending}
             proofOnlyDuplicateCandidates={state.queueProofOnlyDuplicateCandidates}
             queueGallery={state.queueGallery}
             queueGalleryImage={state.queueGalleryImage}

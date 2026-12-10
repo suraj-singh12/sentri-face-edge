@@ -109,6 +109,7 @@ export function QueueView({
   queueAccepted,
   queueFollowup,
   queueFollowupDone,
+  queueDecisionPending = null,
   proofOnlyDuplicateCandidates = [],
   queueGallery,
   queueGalleryImage,
@@ -228,6 +229,9 @@ export function QueueView({
   const showEventForm = !attaching && activeEncounter?.phase === "EVENT" && eventDetails?.reviewId !== activeEncounter.review_id
     && (Boolean(queueSelectedGroup) || eventDraft?.reviewId === activeEncounter.review_id);
   const faceReview = activeEncounter?.phase === "IDENTITIES" && !revisiting && !viewingGrouping;
+  // Issue #124: a decision for this batch (Skip for now) is still being saved and read back. Its
+  // conflicting controls stay disabled; moving between faces and leaving the batch stay available.
+  const decisionPending = Boolean(queueDecisionPending && queueDecisionPending.sessionId === queueSessionId);
   const Stage = faceReview ? ReviewShortcutScope : "div";
   const groupFaces = queueSelectedGroup?.faces || [];
   const selectedId = groupFaces.some(face => face.init_face_id === focusedFaceId)
@@ -250,7 +254,8 @@ export function QueueView({
   useEffect(() => { setViewingFaceId(null); }, [activeEncounter?.review_id, activeEncounter?.phase]);
   const viewingFace = faceReview && viewingFaceId && !pendingFaceIds.has(viewingFaceId)
     ? activeEncounter.faces.find(face => face.face_id === viewingFaceId) || null : null;
-  const nextPendingGroup = faceReview && !queueSelectedGroup && !queueFollowup && !viewingFace
+  // While a decision is settling the face list may be out of date, so the next face opens after it.
+  const nextPendingGroup = faceReview && !queueSelectedGroup && !queueFollowup && !viewingFace && !decisionPending
     ? pendingGroups.find(group => focusedFaceId && group.faces.some(face => face.init_face_id === focusedFaceId))
       || [...pendingGroups].sort((left, right) => groupRank(left) - groupRank(right))[0] || null
     : null;
@@ -314,9 +319,9 @@ export function QueueView({
         {!showLibrary && <div className="batch-nav">
           <Button size="compact-sm" variant="subtle" leftSection={<IconArrowLeft size={15} />}
             disabled={processing || Boolean(queueFollowup) || revisiting} onClick={() => { setGroupingEditor(null); setLibrarySession(queueSessionId); }}>Batches</Button>
-          {!attaching && faceReview && <Button size="compact-sm" variant="default" disabled={Boolean(queueFollowup)}
+          {!attaching && faceReview && <Button size="compact-sm" variant="default" disabled={Boolean(queueFollowup) || decisionPending}
             onClick={() => { setEventEditStarted(false); setEditingEvent(activeEncounter); }}>Event details</Button>}
-          {!attaching && encounterReviews.length > 0 && !viewingGrouping && <Button size="compact-sm" variant="default" loading={loadingGrouping} disabled={Boolean(queueFollowup) || (revisiting && eventEditStarted)}
+          {!attaching && encounterReviews.length > 0 && !viewingGrouping && <Button size="compact-sm" variant="default" loading={loadingGrouping} disabled={Boolean(queueFollowup) || decisionPending || (revisiting && eventEditStarted)}
             title={revisiting && eventEditStarted ? "Confirm or cancel your Event details edit first" : undefined}
             onClick={openGrouping}>
             {groupingEditable ? "Back to grouping" : "View grouping"}</Button>}
@@ -325,7 +330,7 @@ export function QueueView({
           {/* Issue #122 review: r4 review header "More actions". Discard Event and Cancel attachment stay
               reachable during Event details and Faces; both keep their existing confirmations. */}
           {activeEncounter && !viewingGrouping && activeEncounter.phase !== "RELATIONS" && <Menu position="bottom-end" returnFocus>
-            <Menu.Target><ActionIcon variant="subtle" color="gray" size="sm" aria-label="More review actions" title="More" disabled={Boolean(queueFollowup) || processing}><IconDots size={15} /></ActionIcon></Menu.Target>
+            <Menu.Target><ActionIcon variant="subtle" color="gray" size="sm" aria-label="More review actions" title="More" disabled={Boolean(queueFollowup) || processing || decisionPending}><IconDots size={15} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
               <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => afterMenuReturnsFocus(() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true))}>
                 {attaching ? "Cancel attachment…" : "Discard Event…"}
@@ -383,6 +388,8 @@ export function QueueView({
               group={queueSelectedGroup}
               selectedFaces={queueSelectedFaces}
               accepted={queueAccepted}
+              decisionPending={decisionPending}
+              skipping={decisionPending && queueDecisionPending.kind === "skip" && queueDecisionPending.groupId === queueSelectedGroup.group_id}
               followup={queueFollowup}
               followupDone={queueFollowupDone}
               gallery={queueGallery}
@@ -424,12 +431,12 @@ export function QueueView({
           ) : activeEncounter?.phase === "EVENT" ? (
             <QueueState loading title="Opening Event details…" />
           ) : viewingFace ? (
-            <DecidedFace review={activeEncounter} face={viewingFace} people={people} pendingCount={pendingFaceCount}
+            <DecidedFace review={activeEncounter} face={viewingFace} people={people} pendingCount={pendingFaceCount} decisionPending={decisionPending}
               onEditFace={onEditFace} onNext={() => setViewingFaceId(null)} onAll={() => { setViewingFaceId(null); setFocusedFaceId(null); }}
               onDecideNow={async () => { await onResumeSkipped(); setViewingFaceId(null); }} />
           ) : activeEncounter ? (
             <ReviewDecisions review={activeEncounter} people={people} attaching={attaching}
-              pendingCount={pendingFaceCount}
+              pendingCount={pendingFaceCount} decisionPending={decisionPending}
               skippedCount={skippedFaceCount}
               onEditFace={onEditFace} onResumeSkipped={onResumeSkipped} onComplete={onCompleteIdentities}
               onDiscard={() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true)} />
@@ -779,7 +786,7 @@ function QueueState({ loading = false, tone, title, children, action }) {
 // Issue #122 A7: r4 stFaces for a face that already has a decision (or was left for later):
 // the face beside the chosen person, "You chose: …" with Change (the existing face editor),
 // the saved Sighting Note, and Next face. A skipped face can be decided now.
-function DecidedFace({ review, face, people, pendingCount, onEditFace, onNext, onAll, onDecideNow }) {
+function DecidedFace({ review, face, people, pendingCount, decisionPending = false, onEditFace, onNext, onAll, onDecideNow }) {
   const [busy, setBusy] = useState(false);
   const photoIndex = review.media.findIndex(item => item.media_path === face.source_image);
   const photoFaces = facesInPhoto(review, face.source_image);
@@ -806,10 +813,10 @@ function DecidedFace({ review, face, people, pendingCount, onEditFace, onNext, o
           <figcaption>{kind === "exclude" ? "Left out of this Event" : kind === "skip" ? "Left for later" : <><b>{name}</b>{detail && <small>{detail}</small>}</>}</figcaption></figure>
       </div>
       <FaceDecisionSummary kind={kind} name={name} firstPhoto={Boolean(person && !person.representative_image)}
-        action={!skipped && <ReviewFaces review={review} people={people} selectedId={face.face_id} onSave={onEditFace} editLabel="Change" />} />
+        action={!skipped && <ReviewFaces review={review} people={people} selectedId={face.face_id} onSave={onEditFace} editLabel="Change" disabled={decisionPending} />} />
       {!skipped && kind !== "exclude" && face.notes && <dl className="review-decided-note"><dt>Sighting note</dt><dd>“{face.notes}”</dd></dl>}
       <Group gap="xs" className="review-decided-next">
-        {skipped && <Button loading={busy} onClick={async () => { setBusy(true); try { await onDecideNow(); } finally { setBusy(false); } }}>Decide now</Button>}
+        {skipped && <Button loading={busy} disabled={decisionPending} onClick={async () => { setBusy(true); try { await onDecideNow(); } finally { setBusy(false); } }}>Decide now</Button>}
         {pendingCount > 0
           ? <Button variant={skipped ? "default" : "filled"} rightSection={<IconArrowRight size={14} />} onClick={onNext}>Next face</Button>
           : <Button variant="default" onClick={onAll}>All faces</Button>}
@@ -822,7 +829,7 @@ function DecidedFace({ review, face, people, pendingCount, onEditFace, onNext, o
 
 // r4 stFaces when no face is open: the decided faces stay reviewable and the footer action
 // continues once every face has a decision. Skipped faces are offered again here.
-function ReviewDecisions({ review, people, attaching, pendingCount, skippedCount, onEditFace, onResumeSkipped, onComplete, onDiscard }) {
+function ReviewDecisions({ review, people, attaching, pendingCount, skippedCount, decisionPending = false, onEditFace, onResumeSkipped, onComplete, onDiscard }) {
   const ready = review.event_details_complete && review.identity_resolved === review.identity_total;
   const target = review.target_observation_id ? review.event_details : null;
   const title = ready ? "Every face has a decision"
@@ -835,12 +842,12 @@ function ReviewDecisions({ review, people, attaching, pendingCount, skippedCount
       <Text size="sm" c="dimmed">{review.identity_resolved} of {review.identity_total} faces resolved{skippedCount ? ` · ${skippedCount} skipped` : ""}. Event details are saved once for this Event.</Text>
       {skippedCount > 0 && <SfNote tone="warn" className="review-decisions-skipped">
         Faces left for later come back when the others are decided. This Event cannot be saved until every face has a decision.
-        <div><Button size="xs" variant="default" mt={8} leftSection={<IconRefresh size={14} />} onClick={onResumeSkipped}>Review skipped now ({skippedCount})</Button></div>
+        <div><Button size="xs" variant="default" mt={8} leftSection={<IconRefresh size={14} />} disabled={decisionPending} onClick={onResumeSkipped}>Review skipped now ({skippedCount})</Button></div>
       </SfNote>}
-      <ReviewFaces key={review.review_id} review={review} people={people} onSave={onEditFace} />
+      <ReviewFaces key={review.review_id} review={review} people={people} onSave={onEditFace} disabled={decisionPending} />
       <Group justify="space-between" className="review-decisions-actions">
-        <Button variant="subtle" color="red" onClick={onDiscard}>{attaching ? "Cancel attachment" : "Discard Event"}</Button>
-        <Button disabled={!ready} title={ready ? undefined : "Decide every face first"} onClick={onComplete}>Continue to Relations</Button>
+        <Button variant="subtle" color="red" disabled={decisionPending} onClick={onDiscard}>{attaching ? "Cancel attachment" : "Discard Event"}</Button>
+        <Button disabled={!ready || decisionPending} title={ready ? undefined : "Decide every face first"} onClick={onComplete}>Continue to Relations</Button>
       </Group>
     </div>
   );
@@ -1020,7 +1027,9 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
   group,
   groups,
   selectedFaces,
-  accepted,
+  accepted: acceptedDecision,
+  decisionPending = false,
+  skipping = false,
   followup,
   followupDone,
   gallery,
@@ -1046,6 +1055,9 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
   onBack,
 }) {
   const [followupRef, scrollToFollowup] = useIntentionalFormScroll(followup?.identityOperationId);
+  // Issue #124: while a decision for this batch is being saved, its decision controls are locked
+  // exactly as they are while a decision is open; Skip shows that it is in progress.
+  const accepted = acceptedDecision || decisionPending;
   const galleryEndRef = useRef(null);
   const [mode, setMode] = useState("summary");
   const [focused, setFocused] = useState(false);
@@ -1174,7 +1186,7 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
         {best ? <ReviewSuggestion match={best} people={people} candidates={group.matches.filter(item => item.is_known)}
           face={<Portrait path={face?.crop_path} label="Selected face" large />} onOpenProfile={onOpenProfile}
           onSelect={setManualPerson} onGallery={compareAvailable ? openCompare : null}
-          onReject={automaticKnown && !manualPerson && !automaticBest?.draft_created && !accepted ? onRejectSuggestedMatch : null} /> :
+          onReject={automaticKnown && !manualPerson && !automaticBest?.draft_created && !acceptedDecision ? onRejectSuggestedMatch : null} rejectDisabled={decisionPending} /> :
           <div className="review-context"><IconInfoCircle size={17} aria-hidden="true" /><span>{weakMatch ? "The closest person on file is below the suggestion threshold. Compare the face before choosing anyone." : "Nobody on file looks similar to this face. Add them as a new person, or look through People yourself."}</span></div>}
         {lowQuality && <SfNote tone="warn" className="review-lowq">This face is small or blurred, so suggestions are less reliable.</SfNote>}
         {group.faces.length > 1 && <details className="batch-group-selection"><summary>{selectedCount} of {group.faces.length} group faces selected</summary>
@@ -1259,7 +1271,7 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
           <Button aria-keyshortcuts="B" variant="default" leftSection={<IconSearch size={15} />} onClick={openPeoplePicker} disabled={!selectedCount || accepted}>Browse People<Kbd>B</Kbd></Button>
         </div>
         <div className="review-decide-row" data-tone="quiet">
-          <Button aria-keyshortcuts={group.faces.length === 1 ? "S" : undefined} variant="subtle" color="gray" leftSection={<IconClock size={15} />} onClick={onSkip} disabled={accepted}>{group.faces.length > 1 ? "Skip group for now" : "Skip for now"}{group.faces.length === 1 && <Kbd>S</Kbd>}</Button>
+          <Button aria-keyshortcuts={group.faces.length === 1 ? "S" : undefined} variant="subtle" color="gray" leftSection={<IconClock size={15} />} onClick={onSkip} loading={skipping} disabled={accepted}>{group.faces.length > 1 ? "Skip group for now" : "Skip for now"}{group.faces.length === 1 && <Kbd>S</Kbd>}</Button>
           <Button variant="subtle" color="gray" leftSection={<IconX size={15} />} onClick={() => setDiscardFacesOpen(true)} disabled={!selectedCount || accepted} title="Removes only the selected faces from this group. Unselected faces stay.">{selectedCount ? `Discard ${plural(selectedCount, "selected face")}` : "Discard selected faces"}</Button>
         </div>
       </div>}
@@ -1278,7 +1290,7 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
         {best && review && <Button aria-keyshortcuts="B" title="Browse People (B)" variant="default" size="sm" onClick={openPeoplePicker}>Browse People</Button>}
         <Button variant="subtle" color="gray" leftSection={<IconTrash size={16} />} onClick={() => setDiscardFacesOpen(true)} disabled={!selectedCount || accepted} title="Removes only the selected faces from this group. Unselected faces stay.">{selectedCount ? `Discard ${plural(selectedCount, "selected face")}` : "Discard selected faces"}</Button>
         {(!review || automaticKnown) && <Button variant="default" color="orange" leftSection={<IconX size={18} />} onClick={onRejectSuggestedMatch} disabled={!automaticKnown || automaticBest?.draft_created || Boolean(manualPerson) || accepted} title="Stops suggesting this person for this group. No faces or people are deleted.">{automaticKnown && automaticBest?.name ? `Not ${automaticBest.name}` : "Reject suggested match"}</Button>}
-        <Button aria-keyshortcuts={group.faces.length === 1 ? "S" : undefined} variant="subtle" color="gray" rightSection={<IconChevronRight size={17} />} onClick={onSkip} disabled={accepted}>{review && group.faces.length > 1 ? "Skip group for now" : "Skip for now"}</Button>
+        <Button aria-keyshortcuts={group.faces.length === 1 ? "S" : undefined} variant="subtle" color="gray" rightSection={<IconChevronRight size={17} />} onClick={onSkip} loading={skipping} disabled={accepted}>{review && group.faces.length > 1 ? "Skip group for now" : "Skip for now"}</Button>
       </Group>}
       </div>
       {review && <footer className="batch-face-footer">

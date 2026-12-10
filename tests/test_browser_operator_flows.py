@@ -3913,3 +3913,251 @@ def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtim
         server.shutdown()
         server.server_close()
         thread.join(timeout=10)
+
+
+# Issue #124: Skip for now holds the batch's decision context until its request and the read of
+# the batch have settled. Requests are held and released explicitly; nothing relies on timing.
+
+SKIP_FACES = 3
+# Clicks Skip twice, New person once and presses S and N, all in one task, before React renders.
+_SKIP_BURST = """() => {
+  const button = name => [...document.querySelectorAll('.review-decide button')].find(b => b.textContent.trim().startsWith(name));
+  const skip = button('Skip for now'), create = button('Create new person');
+  skip.click(); skip.click(); create.click();
+  for (const key of ['s', 'n']) skip.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  return [skip.disabled, create.disabled];
+}"""
+
+
+def _skip_batch(page, path, occasion):
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(str(path))
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    _event_details(page, page.get_by_role("region", name="Event details"), occasion, "Dock 7")
+
+
+def _skip_review(app, monkeypatch, faces=SKIP_FACES, occasion="Skip check"):
+    """A signed-in Review photos batch whose faces are separate groups with no suggestion."""
+    dim = app.server.config.embedding_dim
+
+    def vector(slot):
+        values = [0.0] * dim
+        values[slot] = 1.0
+        return tuple(values)
+
+    monkeypatch.setattr(app.server.engine.embedder, "encode", lambda _path, face: vector(dim - 1 - face.box.x // STRIP))
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    _skip_batch(page, _wide_image(app.tmp / "skip.png", faces, 124), occasion)
+    expect(page.get_by_role("heading", name=f"Face 1 of {faces}")).to_be_visible()
+    page.wait_for_load_state("networkidle")
+    _clear_toasts(page)
+    return page
+
+
+def _until(page, predicate, message):
+    deadline = time.monotonic() + 10
+    while not predicate():
+        if time.monotonic() > deadline:
+            raise AssertionError(message)
+        page.wait_for_timeout(25)
+
+
+def _hold_skips(page):
+    held = []
+
+    def hold(route):
+        held.append(route)
+
+    page.route("**/api/queue-skip", hold)
+    return held
+
+
+def _decide(page, name):
+    return page.get_by_role("group", name="Decide this face").get_by_role("button", name=name)
+
+
+def _skipped_faces(page):
+    return page.get_by_role("button", name=re.compile(r"· Skipped for now"))
+
+
+def test_issue124_skip_refuses_conflicting_decisions_until_it_settles(app, multi_face, monkeypatch):
+    page = _skip_review(app, monkeypatch)
+    held = _hold_skips(page)
+    skip, create = _decide(page, "Skip for now"), _decide(page, "Create new person")
+
+    # A second Skip, New person and the S and N shortcuts in the same task as the first Skip, so
+    # every button is still enabled in the DOM: only the guard taken in the handler can refuse them.
+    assert page.evaluate(_SKIP_BURST) == [False, False]
+    _until(page, lambda: held, "Skip did not send its request")
+    expect(skip).to_be_disabled()
+    expect(skip).to_have_attribute("data-loading", "true")
+    expect(create).to_be_disabled()
+    expect(_decide(page, "Browse People")).to_be_disabled()
+    # After the render a real keypress finds no enabled decision either.
+    page.locator(".batch-stage").focus()
+    page.keyboard.press("n")
+    page.keyboard.press("s")
+    page.wait_for_timeout(300)  # observation window for a second request; it must not appear
+    assert len(held) == 1
+    expect(page.get_by_role("dialog", name="New person")).to_have_count(0)
+    expect(page.get_by_role("heading", name="Face 1 of 3")).to_be_visible()
+    # Leaving the batch and moving between faces stay available.
+    expect(page.get_by_role("button", name="Batches", exact=True)).to_be_enabled()
+    expect(page.locator(".review-evidence-strip [data-review-face]").first).to_be_enabled()
+
+    with page.expect_response(lambda reply: "/api/queue-groups?" in reply.url):
+        held[0].continue_()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(_skipped_faces(page)).to_have_count(1)
+    assert len(held) == 1
+
+    # The next decision starts normally, and no late completion closes it.
+    _decide(page, "Create new person").click()
+    form = page.get_by_role("dialog", name="New person")
+    expect(form).to_be_visible()
+    expect(_field(form, "Name")).to_have_attribute("placeholder", "Somebody 1")
+    _field(form, "Rank").fill("Driver")
+    page.wait_for_load_state("networkidle")
+    expect(form).to_be_visible()
+    expect(_field(form, "Rank")).to_have_value("Driver")
+    assert len(held) == 1
+
+
+def test_issue124_refused_skip_keeps_the_face_and_can_be_retried(app, multi_face, monkeypatch):
+    page = _skip_review(app, monkeypatch)
+    held = _hold_skips(page)
+    selected = page.locator(".review-evidence-strip [data-review-face][aria-pressed=true]")
+    expect(selected).to_have_count(1)
+    face = selected.get_attribute("aria-label")
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: held, "Skip did not send its request")
+    held[0].fulfill(status=400, content_type="application/json",
+                    body=json.dumps({"error": "This identity group is no longer pending", "code": "invalid_input"}))
+    expect(page.locator(TOAST).filter(has_text="This identity group is no longer pending")).to_be_visible()
+    # A definite refusal: same face, same selection, decisions available again.
+    expect(page.get_by_role("heading", name="Face 1 of 3")).to_be_visible()
+    expect(selected).to_have_attribute("aria-label", face)
+    expect(_decide(page, "Skip for now")).to_be_enabled()
+    expect(_decide(page, "Create new person")).to_be_enabled()
+    expect(_skipped_faces(page)).to_have_count(0)
+
+    page.unroute("**/api/queue-skip")
+    _decide(page, "Skip for now").click()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(_skipped_faces(page)).to_have_count(1)
+
+
+def test_issue124_lost_skip_responses_are_read_back_before_deciding(app, multi_face, monkeypatch):
+    page = _skip_review(app, monkeypatch)
+    held = _hold_skips(page)
+    reads = []
+    page.on("request", lambda request: "/api/queue-groups?" in request.url and reads.append(request.url))
+
+    # The request never reaches SentriFace: the batch is read back, the face still needs a
+    # decision, and nothing is sent again on the operator's behalf.
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: held, "Skip did not send its request")
+    before = len(reads)
+    held[0].abort("connectionreset")
+    expect(page.locator(TOAST).filter(has_text="Skip for now was not confirmed")).to_be_visible()
+    assert len(reads) > before
+    expect(page.get_by_role("heading", name="Face 1 of 3")).to_be_visible()
+    expect(_decide(page, "Skip for now")).to_be_enabled()
+    expect(_skipped_faces(page)).to_have_count(0)
+    assert len(held) == 1
+    _clear_toasts(page)
+
+    # The skip is saved but its response is lost: the read-back finds it and moves on, once.
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: len(held) == 2, "Skip did not send its second request")
+    saved = held[1].fetch()
+    assert saved.ok
+    held[1].abort("connectionreset")
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(_skipped_faces(page)).to_have_count(1)
+    expect(page.locator(TOAST).filter(has_text="Group skipped for now")).to_be_visible()
+    assert len(held) == 2
+
+
+def test_issue124_saved_skip_with_a_failed_read_uses_the_existing_recovery(app, multi_face, monkeypatch):
+    page = _skip_review(app, monkeypatch)
+    held = _hold_skips(page)
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: held, "Skip did not send its request")
+    failed = []
+
+    def fail_reads(route):
+        failed.append(route.request.url)
+        route.fulfill(status=503, content_type="application/json", body=json.dumps({"error": "Temporarily unavailable"}))
+
+    page.route("**/api/queue-groups?*", fail_reads)
+    held[0].continue_()
+    # The skip was saved; the batch could not be read. The existing recovery state takes over and
+    # no decision is offered from the out-of-date face list.
+    recovery = page.get_by_role("alert").filter(has_text="This batch could not be opened")
+    expect(recovery).to_be_visible()
+    assert failed
+    expect(page.get_by_role("group", name="Decide this face")).to_have_count(0)
+    expect(page.get_by_role("heading", name=re.compile(r"^Face \d of 3$"))).to_have_count(0)
+
+    page.unroute("**/api/queue-groups?*")
+    recovery.get_by_role("button", name="Try again").click()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(_decide(page, "Create new person")).to_be_enabled()
+    expect(_skipped_faces(page)).to_have_count(1)
+    assert len(held) == 1
+
+
+def test_issue124_late_skip_completion_leaves_a_newer_face_and_batch_alone(app, multi_face, monkeypatch):
+    page = _skip_review(app, monkeypatch, occasion="First batch")
+    held = _hold_skips(page)
+
+    # Moving to another face of the same batch while Skip is saving: that face stays open.
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: held, "Skip did not send its request")
+    page.locator(".review-evidence-strip [data-review-face]").nth(2).click()
+    expect(page.get_by_role("heading", name="Face 3 of 3")).to_be_visible()
+    expect(_decide(page, "Create new person")).to_be_disabled()
+    held[0].continue_()
+    expect(_skipped_faces(page)).to_have_count(1)
+    expect(_decide(page, "Create new person")).to_be_enabled()
+    expect(page.get_by_role("heading", name="Face 3 of 3")).to_be_visible()
+
+    # A second batch is opened while the first batch's skip is still being saved.
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: len(held) == 2, "Skip did not send its second request")
+    first_session = held[1].request.post_data_json["session_id"]
+    page.get_by_role("button", name="Batches", exact=True).click()
+    _skip_batch(page, _wide_image(app.tmp / "second.png", 2, 125), "Second batch")
+    expect(page.get_by_role("heading", name="Face 1 of 2")).to_be_visible()
+    expect(_decide(page, "Create new person")).to_be_enabled()
+    # Skip in the second batch too, and hold it.
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: len(held) == 3, "Skip did not send its third request")
+    second_session = held[2].request.post_data_json["session_id"]
+    assert second_session != first_session
+    first_reads = []
+    page.on("request", lambda request: f"session_id={first_session}" in request.url and first_reads.append(request.url))
+
+    # The first batch's response arrives last-but-one: it must not reopen the first batch, read it,
+    # or release the second batch's Skip.
+    with page.expect_response(lambda reply: reply.url.endswith("/api/queue-skip") and reply.request.post_data_json["session_id"] == first_session):
+        held[1].continue_()
+    page.wait_for_timeout(300)  # observation window for a stray read of the first batch
+    assert first_reads == []
+    expect(page.get_by_role("heading", name="Face 1 of 2")).to_be_visible()
+    expect(page.get_by_text("Second batch", exact=False).first).to_be_visible()
+    expect(_decide(page, "Skip for now")).to_have_attribute("data-loading", "true")
+    expect(_decide(page, "Create new person")).to_be_disabled()
+
+    held[2].continue_()
+    expect(page.get_by_role("heading", name="Face 2 of 2")).to_be_visible()
+    expect(_decide(page, "Create new person")).to_be_enabled()
+
+    # Returning to the first batch reads it from the server: both of its skips were saved.
+    page.get_by_role("button", name="Batches", exact=True).click()
+    # The open (second) batch's Continue is pressed; the other row is the first batch.
+    page.locator(".batch-library-row").get_by_role("button", name="Continue", pressed=False).click()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(_skipped_faces(page)).to_have_count(2)

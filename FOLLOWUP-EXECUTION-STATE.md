@@ -71,13 +71,14 @@ face. That is not the case: the follow-up draft is persisted, and
 `test_issue122_existing_person_sighting_is_inline_and_survives_reload_and_retry`
 reloads before Next face and finds the note and mention.
 
-## Unrelated finding (not fixed here)
+## Finding outside #123 (fixed under #124)
 
-In Review photos, **Skip for now** leaves the decision buttons enabled during
+In Review photos, **Skip for now** left the decision buttons enabled during
 its round trip (about 0.7 s on the recording host). A New person form opened in
-that window closes when the skip completes, because the skip clears the
-pending decision. `queueSkipGroup` predates this work (#59 and earlier) and is
-unchanged by it. The recorder waits for the next face before deciding.
+that window closed when the skip completed, because the skip cleared the
+pending decision. `queueSkipGroup` predated #123 (#59 and earlier) and was
+not changed by #123; the #123 recorder waited for the next face before
+deciding. The owner opened #124 for it; see "Issue #124" below.
 
 ## Delivery
 
@@ -92,3 +93,33 @@ unchanged by it. The recorder waits for the next face before deciding.
 | Coverage | 87 of the 92 reconstructed register rows have chapters; the 5 without are native-only checks (Ctrl+Space, installer lifecycle, screen reader), Event deletion boundaries verified by tests, and the approved split/merge deferral |
 | Review package | `qa-evidence/FOLLOWUP-123-REVIEW.md`: 79,986,883 bytes, SHA-256 `a220f4d73e7e185aed0f5ca0bedb1c1b3909116ac3c1669c2d2560fb8498fc44`, committed at `d16120c` |
 | Separate gates | Native Windows qualification of this tree, production model and entitlement qualification, and physical removable-media behaviour |
+
+## Issue #124: Skip for now guard
+
+Starting head `cc29518a2e09038d454a91af8946266ee944e98c` (tree `66b89739`). One
+frontend commit on this branch; no backend, schema or design change. Evidence:
+`qa-evidence/issue-124/`.
+
+**Cause.** `queueSkipGroup` awaited `POST /api/queue-skip` and then
+`loadQueueGroups` with no guard, then cleared whatever face was selected.
+Before the next render, a second click, the S key or New person reached their
+handlers. On the unfixed build one burst (two clicks, New person, S and N in one
+task) sent three skip requests (200, 400, 400) and opened New person, which the
+late completion then closed. A late completion could also clear a face the
+operator had moved to, and its `loadQueueGroups(<old batch>)` reopened the old
+batch over a newly opened one.
+
+| Requirement | Implementation | Verification |
+|---|---|---|
+| A. Immediate guard | `frontend/src/queueDecisionGuard.js`: one operation per batch, taken synchronously in `queueSkipGroup` before the request. Every conflicting handler checks it (`queueNewPerson`, `queueAcceptExisting`, `queueDiscard`, `discardQueueGroup`, `queueRejectSuggestedMatch`, `queueResumeSkipped`, `confirmQueueFollowup`, `editQueueFace`, face toggles) | Burst test: two clicks, New person, S and N dispatched in the same task while the buttons are still enabled in the DOM send one request and open nothing |
+| B. Conflicting decisions blocked, navigation kept | Skip shows Mantine `loading`; New person, Browse People, Discard, Not this person, Change, Decide now, Review skipped now, Continue to Relations, Event details, grouping and More are disabled for that batch. Face strip, Batches, other tabs and other batches stay available. The next face does not auto-open from an out-of-date list | Browser tests assert `disabled` and `data-loading`, a real N/S keypress after render, enabled strip and Batches |
+| C. Ownership | Each operation records batch, Event review, group and an ID. Only the current owner releases it or changes the screen; a completion leaves only the face it skipped, in its own batch; a response for a batch that is no longer open changes nothing and reads nothing | Unit tests for per-batch ownership and a stale `finally` after a newer operation; browser test moves to face 3, then opens a second batch and skips there before the first batch's response |
+| D. Success | Review applied, batch read back through `loadQueueGroups`; the first successful read that started after the request settles the operation and opens the next face | Burst and navigation tests |
+| E. Definite refusal | Only answered refusals (`invalid_input`, `data_conflict`, `engine_busy`, 401/403) count. Nothing is changed, the existing error toast shows, Skip is available again | 400 refusal test: same face and selection, retry succeeds |
+| F. Lost answer, failed read | No answer, timeouts and other server errors read the batch back before release; a failed read clears only the skipped face so the existing **This batch could not be opened · Try again** state shows, and the guard holds until a later read succeeds. The request is never repeated automatically | Aborted-before-server test (face kept, caution toast, one request), saved-then-aborted test (advances once), saved-then-read-failure test (recovery state, no decision offered, Try again opens the next face) |
+| G. Preserved behaviour | Skip/defer/resume semantics, notes, mentions, temporary-name reservations, draft restoration, permissions and finalization unchanged. Skip never runs while a face form is open | Burst test opens New person after the skip and keeps its `Somebody 1` placeholder and Rank through network idle; both Chromium files (`test_browser_smoke.py`, `test_browser_operator_flows.py`) 132 passed locally |
+
+Local checks on the final tree: frontend unit tests 262/262 (5 new), lint 0
+errors, build; the five #124 Chromium tests pass, and four of them fail on the
+unfixed application (`qa-evidence/issue-124/README.md`). Hosted CI on the #124
+commit is reported in the #124 and PR #120 comments.

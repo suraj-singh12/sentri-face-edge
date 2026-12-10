@@ -16,7 +16,7 @@ export function SimilarityBand({ match }) {
 // Issue #122 A7: r4 `.suggest` card: band and Suggestion tag, band-specific guidance, the
 // person's tag, last sighting and count, then Open profile and Compare photos, and "Other
 // possibilities" as portrait rows with their own band.
-export function ReviewSuggestion({ match, candidates = [], people, face, onSelect, onOpenProfile, onGallery, onReject }) {
+export function ReviewSuggestion({ match, candidates = [], people, face, onSelect, onOpenProfile, onGallery, onReject, rejectDisabled = false }) {
   const [zoom, setZoom] = useState(null);
   const person = people.find(item => item.person_id === match.person_id);
   const image = match.representative_image || person?.representative_image;
@@ -33,7 +33,7 @@ export function ReviewSuggestion({ match, candidates = [], people, face, onSelec
       {savedProfile && <Button size="compact-sm" variant="default" leftSection={<IconUser size={14} />} onClick={() => onOpenProfile(match.person_id)}>Open profile</Button>}
       {image && <Button size="compact-sm" variant="default" leftSection={<IconPhoto size={14} />} onClick={() => setZoom(1)}>Compare photos</Button>}
       {onGallery && savedProfile && <Button size="compact-sm" variant="subtle" onClick={onGallery}>Reference gallery</Button>}
-      {onReject && <Button size="compact-sm" variant="subtle" color="gray" onClick={onReject} title="Stops suggesting this person for these faces. No faces or people are deleted.">Not this person</Button>}
+      {onReject && <Button size="compact-sm" variant="subtle" color="gray" disabled={rejectDisabled} onClick={onReject} title="Stops suggesting this person for these faces. No faces or people are deleted.">Not this person</Button>}
     </Group>
     {candidates.length > 1 && <div className="review-alternatives"><h3>Other possibilities</h3>
       {candidates.map(item => {
