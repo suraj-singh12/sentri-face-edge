@@ -232,7 +232,13 @@ export function QueueView({
   // Issue #124: a decision for this batch (Skip for now) is still being saved and read back. Its
   // conflicting controls stay disabled; moving between faces and leaving the batch stay available.
   const decisionPending = Boolean(queueDecisionPending && queueDecisionPending.sessionId === queueSessionId);
+  // If the batch could not be read back after that decision, the existing recovery state (Try
+  // again) stays in front: no face opens over it from an out-of-date list.
+  const readBackFailed = decisionPending && Boolean(loadFailed);
   const Stage = faceReview ? ReviewShortcutScope : "div";
+  const loadFailedState = loadFailed && <QueueState tone="crit" title="This batch could not be opened" action={<Button onClick={onRefresh}>Try again</Button>}>
+    {loadFailed.message} Your photos and decisions are kept.
+  </QueueState>;
   const groupFaces = queueSelectedGroup?.faces || [];
   const selectedId = groupFaces.some(face => face.init_face_id === focusedFaceId)
     ? focusedFaceId : groupFaces.find(face => queueSelectedFaces.includes(face.init_face_id))?.init_face_id || groupFaces[0]?.init_face_id || focusedFaceId;
@@ -360,7 +366,7 @@ export function QueueView({
         {!showLibrary && <Stage className={"batch-stage" + (faceReview ? " review-finish-work" : "")}>
           {faceReview && <ReviewPhoto review={activeEncounter} people={people} annotations
             selectedId={selectedId}
-            disabled={Boolean(queueFollowup)} onFace={inspect} />}
+            disabled={Boolean(queueFollowup) || readBackFailed} onFace={inspect} />}
           <div className={faceReview ? "batch-inspector" : "batch-stage-content"}>
           {viewingGrouping ? <EncounterGrouping key={`regroup-${queueSessionId}`} media={groupingEditor.media}
             initialReviews={groupingEditor.reviews} grouping={groupingEditor.grouping} onConfirm={async (...args) => {
@@ -380,6 +386,8 @@ export function QueueView({
                 <EncounterDetailsModal inline heading="" opened values={eventDraft} dateHint={fileDateHint(eventDays)} people={people} onChange={onEventChange} onConfirm={onEventConfirm}
                   onClose={queueSelectedGroup ? onBack : undefined} />}</div>
             </div>
+          ) : readBackFailed ? (
+            loadFailedState
           ) : queueSelectedGroup ? (
             <QueueGroupReview key={faceReview ? JSON.stringify([queueSelectedGroup.group_id, selectedId]) : queueSelectedGroup.group_id}
               active={active}
@@ -421,9 +429,7 @@ export function QueueView({
           ) : opening ? (
             <QueueState loading title="Opening this batch…">Reading its photos and Events on this computer.</QueueState>
           ) : loadFailed ? (
-            <QueueState tone="crit" title="This batch could not be opened" action={<Button onClick={onRefresh}>Try again</Button>}>
-              {loadFailed.message} Your photos and decisions are kept.
-            </QueueState>
+            loadFailedState
           ) : queueProgress?.status === "failed" ? (
             <QueueState tone="crit" title="Processing stopped" action={<Button variant="default" onClick={onCancelProcessing}>Dismiss</Button>}>
               {queueProgress.error || "The folder could not be processed. Select it again to retry."}
@@ -452,6 +458,7 @@ export function QueueView({
               onDiscardGroup={setGroupPendingDiscard}
               onResumeSkipped={onResumeSkipped}
               onViewPeople={onViewPeople}
+              decisionPending={decisionPending}
             />
           )}
           </div>
@@ -853,7 +860,7 @@ function ReviewDecisions({ review, people, attaching, pendingCount, skippedCount
   );
 }
 
-function QueueGroupList({ groups, progress, sessionId, stats, onCancelProcessing, onOpen, onDiscardGroup, eventDetailsIncomplete = false, onResumeSkipped, onViewPeople, encounterReview = false }) {
+function QueueGroupList({ groups, progress, sessionId, stats, onCancelProcessing, onOpen, onDiscardGroup, eventDetailsIncomplete = false, onResumeSkipped, onViewPeople, encounterReview = false, decisionPending = false }) {
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("confidence");
   const pendingGroups = groups.filter((group) => group.status === "pending" && group.faces.length);
@@ -946,7 +953,7 @@ function QueueGroupList({ groups, progress, sessionId, stats, onCancelProcessing
                     {best?.draft_created && <Badge>Drafted</Badge>}
                     {eventDetailsIncomplete
                       ? <Text size="xs" c="dimmed">Complete Event details before discarding</Text>
-                      : <Button color="red" variant="light" leftSection={<IconTrash size={16} />} onClick={(event) => { event.stopPropagation(); onDiscardGroup(group); }}>Discard</Button>}
+                      : <Button color="red" variant="light" leftSection={<IconTrash size={16} />} disabled={decisionPending} onClick={(event) => { event.stopPropagation(); onDiscardGroup(group); }}>Discard</Button>}
                     <Button className="queue-row-action" variant="default" rightSection={<IconChevronRight size={17} />} onClick={(event) => { event.stopPropagation(); onOpen(group); }}>Review</Button>
                   </Group>
                 </Group>
@@ -957,7 +964,7 @@ function QueueGroupList({ groups, progress, sessionId, stats, onCancelProcessing
       </Box>
       <Group justify="space-between" gap="sm">
         <Text size="sm" c="dimmed">Showing {visibleGroups.length} of {pendingGroups.length} pending groups{skippedGroups.length ? ` · ${skippedGroups.length} skipped` : ""}</Text>
-        {encounterReview && skippedGroups.length > 0 && <Button size="xs" variant="default" leftSection={<IconRefresh size={15} />} onClick={onResumeSkipped}>Review skipped now ({skippedGroups.length})</Button>}
+        {encounterReview && skippedGroups.length > 0 && <Button size="xs" variant="default" leftSection={<IconRefresh size={15} />} disabled={decisionPending} onClick={onResumeSkipped}>Review skipped now ({skippedGroups.length})</Button>}
       </Group>
     </Stack>
   );
@@ -1191,8 +1198,8 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
         {lowQuality && <SfNote tone="warn" className="review-lowq">This face is small or blurred, so suggestions are less reliable.</SfNote>}
         {group.faces.length > 1 && <details className="batch-group-selection"><summary>{selectedCount} of {group.faces.length} group faces selected</summary>
           <p>Each selected face receives this decision.</p>
-          <Group gap={8}><Button size="compact-xs" variant="default" onClick={onSelectAllFaces}>Select all</Button>
-            <Button size="compact-xs" variant="default" disabled={!selectedCount} onClick={() => setClearFacesOpen(true)}>Clear</Button></Group>
+          <Group gap={8}><Button size="compact-xs" variant="default" disabled={accepted} onClick={onSelectAllFaces}>Select all</Button>
+            <Button size="compact-xs" variant="default" disabled={accepted || !selectedCount} onClick={() => setClearFacesOpen(true)}>Clear</Button></Group>
           <QueueIncomingGrid faces={group.faces} selectedFaces={selectedFaces} accepted={accepted} onToggleFace={onToggleFace} />
         </details>}</>}
       </> : mode === "summary" ? (

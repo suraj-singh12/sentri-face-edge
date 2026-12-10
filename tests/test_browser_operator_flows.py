@@ -4101,6 +4101,10 @@ def test_issue124_saved_skip_with_a_failed_read_uses_the_existing_recovery(app, 
     expect(page.get_by_role("group", name="Decide this face")).to_have_count(0)
     expect(page.get_by_role("heading", name=re.compile(r"^Face \d of 3$"))).to_have_count(0)
 
+    # Faces cannot be opened over the recovery state from the out-of-date list.
+    expect(page.locator(".review-evidence-strip [data-review-face]").first).to_be_disabled()
+    expect(page.locator(".review-box").first).to_be_disabled()
+
     page.unroute("**/api/queue-groups?*")
     recovery.get_by_role("button", name="Try again").click()
     expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
@@ -4157,7 +4161,62 @@ def test_issue124_late_skip_completion_leaves_a_newer_face_and_batch_alone(app, 
 
     # Returning to the first batch reads it from the server: both of its skips were saved.
     page.get_by_role("button", name="Batches", exact=True).click()
-    # The open (second) batch's Continue is pressed; the other row is the first batch.
+    # The open batch's Continue is pressed; the other row is the batch to switch to.
     page.locator(".batch-library-row").get_by_role("button", name="Continue", pressed=False).click()
     expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
     expect(_skipped_faces(page)).to_have_count(2)
+
+    # Switching batches while a skip is saving, with the switch still loading when the late
+    # response arrives: the response must not read (and so reopen) the first batch.
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: len(held) == 4, "Skip did not send its fourth request")
+    loads = []
+
+    def hold_load(route):
+        loads.append(route)
+
+    page.route(f"**/api/queue-groups?session_id={second_session}*", hold_load)
+    page.get_by_role("button", name="Batches", exact=True).click()
+    page.locator(".batch-library-row").get_by_role("button", name="Continue", pressed=False).click()
+    _until(page, lambda: loads, "the second batch was not requested")
+    first_reads.clear()  # the reads made when the first batch was reopened above
+    with page.expect_response(lambda reply: reply.url.endswith("/api/queue-skip") and reply.request.post_data_json["session_id"] == first_session):
+        held[3].continue_()
+    page.wait_for_timeout(300)  # observation window for a stray read of the first batch
+    assert first_reads == []
+    page.unroute(f"**/api/queue-groups?session_id={second_session}*")
+    loads[0].continue_()
+    expect(page.get_by_role("heading", name="Face 2 of 2")).to_be_visible()
+    expect(page.get_by_text("Second batch", exact=False).first).to_be_visible()
+    expect(_decide(page, "Create new person")).to_be_enabled()
+
+
+def test_issue124_read_back_never_reuses_a_read_started_before_the_skip_finished(app, multi_face, monkeypatch):
+    page = _skip_review(app, monkeypatch)
+    held = _hold_skips(page)
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: held, "Skip did not send its request")
+    # Refresh batches while the skip is saving: its read of this batch starts, and is answered,
+    # before the skip is saved, but reaches the page only afterwards.
+    loads = []
+
+    def hold_load(route):
+        loads.append(route)
+
+    page.route("**/api/queue-groups?*", hold_load)
+    page.get_by_role("button", name="Batches", exact=True).click()
+    page.get_by_role("button", name="Refresh batches", exact=True).click()
+    _until(page, lambda: loads, "Refresh did not read the batch")
+    before_skip = loads[0].fetch()
+    held[0].continue_()
+    # The read-back is its own request, after the skip.
+    _until(page, lambda: len(loads) == 2, "the skip was not read back with a new request")
+    with page.expect_response(lambda reply: "/api/queue-encounters?" in reply.url):
+        loads[1].continue_()
+    # The older answer arrives last; it must not replace the read-back.
+    loads[0].fulfill(response=before_skip)
+    page.unroute("**/api/queue-groups?*")
+    page.locator(".batch-library-row").get_by_role("button", name="Continue").click()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(_skipped_faces(page)).to_have_count(1)
+    expect(_decide(page, "Create new person")).to_be_enabled()

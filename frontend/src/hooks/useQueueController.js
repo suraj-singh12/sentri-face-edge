@@ -6,7 +6,7 @@ import { reconcileQueueSelection } from "../reviewState.js";
 import { eventFromApi, eventToApi } from "../eventDraft.js";
 import {
   acquireDecision, awaitReadBack, createDecisionGuard, decisionBlocked, definitelyRejected,
-  ownsDecision, readBackReleases, releaseDecision,
+  ownsDecision, pendingDecision, readBackReleases, releaseDecision,
 } from "../queueDecisionGuard.js";
 import { usePersistentState } from "./usePersistentState.js";
 
@@ -58,6 +58,10 @@ export function useQueueController({
   const [queueSessionId, setQueueSessionId] = usePersistentState("sentriface.queue.sessionId", "");
   const queueSessionIdRef = useRef(queueSessionId);
   queueSessionIdRef.current = queueSessionId;
+  // Issue #124: the batch the operator is on or is opening. Unlike queueSessionIdRef it is not
+  // reset by a render while another batch is still loading, so a late decision response can tell
+  // that its batch is no longer the one being shown.
+  const openingSessionRef = useRef(queueSessionId);
   const [qualityOnly, setQualityOnly] = usePersistentState("sentriface.queue.qualityOnly", true);
   const [queueEvent, setQueueEvent] = usePersistentState("sentriface.queue.event", null);
   const [queueEventDraft, setQueueEventDraft] = usePersistentState("sentriface.queue.eventDraft", null);
@@ -108,14 +112,14 @@ export function useQueueController({
     ...group, faces: group.faces.filter((face) => activeFaceIds.has(face.init_face_id)),
   })).filter((group) => group.faces.length) : queueGroups;
 
-  const loadQueueEncounters = useCallback(async (sessionId, generation = queueLoadGeneration.current) => {
+  const loadQueueEncounters = useCallback(async (sessionId, generation = queueLoadGeneration.current, options = {}) => {
     if (!sessionId) {
       setQueueEncounterMedia([]);
       setQueueEncounterReviews([]);
       setQueueAttachment(null);
       return;
     }
-    const payload = await apiGet(`/api/queue-encounters?session_id=${encodeURIComponent(sessionId)}`);
+    const payload = await apiGet(`/api/queue-encounters?session_id=${encodeURIComponent(sessionId)}`, options);
     if (generation !== queueLoadGeneration.current || payload.session_id !== sessionId) return payload;
     setQueueEncounterMedia(payload.media || []);
     setQueueEncounterReviews(payload.reviews || []);
@@ -125,17 +129,21 @@ export function useQueueController({
   }, [apiGet]);
 
   const loadQueueGroups = useCallback(async (sessionId = queueSessionId, options = {}) => {
+    openingSessionRef.current = sessionId || "";
     if (!sessionId) {
       setQueueGroups([]);
       return;
     }
     const generation = ++queueLoadGeneration.current;
+    // Issue #124: while a decision waits to be read back, reads of its batch are new requests, never
+    // a GET that was already in flight before the decision's request finished.
+    const read = options.fresh || pendingDecision(decisionGuard.current, sessionId)?.phase === "reconciling" ? { dedupe: false } : {};
     let payload, encounters;
     try {
-      payload = await apiGet(`/api/queue-groups?session_id=${encodeURIComponent(sessionId)}`);
+      payload = await apiGet(`/api/queue-groups?session_id=${encodeURIComponent(sessionId)}`, read);
       if (generation !== queueLoadGeneration.current) return payload;
       setQueueGroups(payload.groups);
-      encounters = await loadQueueEncounters(sessionId, generation);
+      encounters = await loadQueueEncounters(sessionId, generation, read);
     } catch (failure) {
       if (generation === queueLoadGeneration.current) setQueueLoadFailure({ sessionId, message: failure.message || "This batch could not be opened." });
       throw failure;
@@ -185,6 +193,7 @@ export function useQueueController({
     setQueueSessions(sessions);
     const selected = sessions.find((session) => session.session_id === preferredSessionId) || sessions[0] || null;
     if (!selected) {
+      openingSessionRef.current = "";
       setQueueSessionId("");
       setQueueLoadedSessionId("");
       setQueueLoadFailure(null);
@@ -237,6 +246,7 @@ export function useQueueController({
   const removeClosedQueueSession = (sessionId) => {
     setQueueSessions((current) => current.filter((session) => session.session_id !== sessionId));
     if (queueSessionId === sessionId) {
+      openingSessionRef.current = "";
       setQueueSessionId("");
       setQueueGroups([]);
     }
@@ -303,6 +313,7 @@ export function useQueueController({
         setHintsBySession(current => ({ ...current, [payload.session_id]: byPath }));
       }
       queueSessionIdRef.current = payload.session_id;
+      openingSessionRef.current = payload.session_id;
       ++queueLoadGeneration.current;
       setQueueSessionId(payload.session_id);
       setQueueGroups(payload.groups);
@@ -584,6 +595,7 @@ export function useQueueController({
     if (!sessionId || sessionId === queueSessionId) return;
     setQueueCompletion(null);
     queueSessionIdRef.current = sessionId;
+    openingSessionRef.current = sessionId;
     ++queueLoadGeneration.current;
     setQueueSelectedGroup(null);
     selectedGroupIdRef.current = "";
@@ -603,6 +615,7 @@ export function useQueueController({
     }
     ++queueLoadGeneration.current;
     queueSessionIdRef.current = "";
+    openingSessionRef.current = "";
     setQueueProgress(null);
     setQueueSessionId("");
     setQueueGroups([]);
@@ -1139,11 +1152,13 @@ export function useQueueController({
   }
 
   function queueDecisionBlocked() {
-    return decisionBlocked(decisionGuard.current, queueSessionIdRef.current);
+    return decisionBlocked(decisionGuard.current, openingSessionRef.current);
   }
 
+  // The operation still holds its batch's guard, and that batch is still the one on screen (not
+  // merely the last one rendered while another batch loads).
   function queueDecisionCurrent(operation) {
-    return ownsDecision(decisionGuard.current, operation) && queueSessionIdRef.current === operation.sessionId;
+    return ownsDecision(decisionGuard.current, operation) && openingSessionRef.current === operation.sessionId;
   }
 
   function clearPendingDecision(operation) {
@@ -1161,7 +1176,7 @@ export function useQueueController({
 
   // Leaves the face only while it is still the one the decision was about, in the same batch.
   function leaveDecidedFace(operation) {
-    if (queueSessionIdRef.current !== operation.sessionId || selectedGroupIdRef.current !== operation.groupId) return;
+    if (openingSessionRef.current !== operation.sessionId || selectedGroupIdRef.current !== operation.groupId) return;
     setQueueSelectedGroup(null);
     selectedGroupIdRef.current = "";
     setQueueSelectedGroupId("");
@@ -1178,7 +1193,7 @@ export function useQueueController({
     }
     awaitReadBack(decisionGuard.current, operation, outcome, queueLoadGeneration.current);
     try {
-      await loadQueueGroups(operation.sessionId);
+      await loadQueueGroups(operation.sessionId, { fresh: true });
       // A newer read of the batch replaced this one and settles the decision when it arrives. A
       // confirmed skip still leaves its face now, so the face is never shown as undecided.
       if (outcome === "committed" && ownsDecision(decisionGuard.current, operation)) leaveDecidedFace(operation);
