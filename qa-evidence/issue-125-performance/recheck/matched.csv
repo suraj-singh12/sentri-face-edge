@@ -1,0 +1,9 @@
+fixture,reads,read_attempts,read_p50_ms,read_max_ms,first_read_p50_ms,backup_ms,backup_complete,reads_overlapping_backup
+block-1-readers,9,9,5963.933,6426.385,5963.933,,,
+block-1-readers-plus-backup,9,9,5920.473,8505.682,8386.249,2031.85,True,4
+block-2-readers,9,9,5738.631,5819.949,5738.631,,,
+block-2-readers-plus-backup,9,9,5963.867,8550.366,8522.71,2170.455,True,4
+block-3-readers,9,9,6008.562,6235.883,6008.562,,,
+block-3-readers-plus-backup,9,9,6347.03,8232.132,8104.774,2244.02,True,4
+block-4-readers,9,9,6585.067,7172.465,7121.392,,,
+block-4-readers-plus-backup,9,9,6489.127,6982.09,6902.986,288.206,True,3

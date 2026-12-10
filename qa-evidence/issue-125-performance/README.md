@@ -6,6 +6,8 @@ The full People collection was the dominant generic read on this workload. Its A
 
 ## Evidence
 
+The independent recheck used the same immutable candidate after the live M8 head advanced. It includes a separate People and Events scaling run, paired SQL tracing, a matched three-reader comparison with and without a managed backup, and additional draft and shell samples. [Independent recheck](recheck/README.md)
+
 | Artifact | Contents |
 | --- | --- |
 | [Findings and ranked proposals](findings.md) | Attribution, confidence, verification criteria, limitations and the proposed backlog |
@@ -16,7 +18,7 @@ The full People collection was the dominant generic read on this workload. Its A
 | [Resource counters](resources.csv), [syscall summary](io-syscalls.json) and [preset limits](limits.md) | Process CPU, RSS and IO counters, workload caps and stopping conditions |
 | [Audit runner](audit.py), [additional phases](extra.py), [profiling](profiling.py) | Deterministic fixture shape, isolated loopback runs, browser probes and intrusive attribution |
 
-The ledger has 146 route entries, including dispatch fallbacks, and 98 operator entries. It marks 70 route entries as measured, including cases that exercised a refusal only. The raw evidence contains 3,588 rows, including warm-ups, fixture snapshots, trace output and pilot failures.
+The ledger has 146 route entries, including dispatch fallbacks, and 98 operator entries. The original raw evidence contains 3,588 rows, including warm-ups, fixture snapshots, trace output and pilot failures. The ledger also uses separately identified recheck samples. A measured route may have exercised a refusal only.
 
 ## Product map
 
@@ -49,7 +51,7 @@ for phase in smoke api browser startup breadth variants profile safety workflow 
   timeout 1150s /tmp/sf125-venv/bin/python "$audit/audit.py" "$phase" \
     --scratch "$scratch" --out "$results" || break
 done
-/tmp/sf125-venv/bin/python "$audit/coverage.py" "$results" "$results/coverage.csv"
+/tmp/sf125-venv/bin/python "$audit/coverage.py" "$results" "$results/coverage.csv" --additional-raw "$audit/recheck/raw"
 /tmp/sf125-venv/bin/python "$audit/summarize.py" "$results" "$results/summary"
 ```
 

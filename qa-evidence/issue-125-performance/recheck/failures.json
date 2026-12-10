@@ -1,0 +1,22 @@
+[
+  {
+    "kind": "api",
+    "fixture": "stress",
+    "case": "people-list",
+    "method": "GET",
+    "route": "/api/persons",
+    "phase": "warmup",
+    "i": 0,
+    "expected": [
+      200
+    ],
+    "ok": false,
+    "ms": 20019.585,
+    "status": null,
+    "bytes": null,
+    "error": "TimeoutError",
+    "start_ms": 100999.366,
+    "end_ms": 121019.074,
+    "run": "ladder"
+  }
+]

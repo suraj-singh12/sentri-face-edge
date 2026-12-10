@@ -55,7 +55,7 @@ EXCLUDED = set("""
 recognize recognize-batch recognition-person-candidates proof-only-duplicate-check recognition-accept-existing recognition-new
 placeholder-enroll recognition-followup confirm-new confirm-existing enroll reference-prepare reference-confirm reference-lifecycle
 reference-cancel queue-add queue-scan queue-person-candidates queue-confirm-new queue-confirm-existing queue-refresh-suggestions
-queue-reject-match person-intelligence person-relationship-graph person-graph person-sightings person-association-neighbors
+queue-reject-match reject-pending person-intelligence person-relationship-graph person-graph person-sightings person-association-neighbors
 world-graph person-association person-association-remove person-association-placeholder person-photo-move-preview person-photo-move
 person-photo-delete person-photo-restore person-photo-purge observation-correct person-merge-preview person-merge person-merge-undo
 encounter-correct encounter-attach-media photo-review-decision photo-review-complete queue-encounter-decision
@@ -65,7 +65,8 @@ LEGACY_REFUSAL = set("recognition-accept-existing recognition-new placeholder-en
 NATIVE_UI = {"FI06", "NA01", "NA02", "SE11", "SE12"}
 EXCLUDED_UI = set("CH02 CH03 CH05 CH06 CH07 CH09 RV05 PP03 PP04 PP07 PP08 PP09 PP12 EV04 EV05 WO01 WO02 WO03 WO04 WO05 WO06 WO07 WO08 WO09 WO10 WO11".split())
 UI_CASE = {
-    "SH01": "ui-sign-in ui-events ui-people-first-open ui-settings", "SH02": "ui-draft-skip", "SH05": "ui-settings-backups",
+    "SH01": "ui-sign-in ui-events ui-people-first-open ui-settings", "SH02": "ui-draft-skip",
+    "SH03": "ui-dismiss-toast", "SH05": "ui-settings-backups", "SH07": "ui-theme-dark ui-theme-light",
     "FI01": "ui-find-open", "FI02": "ui-find-search", "FI03": "ui-find-search",
     "GA03": "ui-sign-in", "PE01": "ui-people ui-people-search", "PE02": "ui-people ui-people-search",
     "EV01": "ui-events ui-events-search ui-events-next", "RV04": "ui-draft-skip",
@@ -128,6 +129,14 @@ def states(method, route):
         return ("Bounded check or package, or authorized recovery receipt", "Clean/no findings or no eligible operations", "Findings, journal history, collector records", "Stale action token, incomplete collector, unsupported action, permission or postcheck failure")
     if core.startswith(("models", "license")):
         return ("Read readiness or apply admitted licensed action", "Absent activation/approved model bundle", "Configured, active or stored compatible bundle", "Invalid/expired token, unsupported bundle, wrong role or invalid payload")
+    if core == "photo-review-cancel":
+        return ("Cancel staged review and return its final draft state", "No review for supplied ID",
+                "One staged review with retained media", "Unknown review or disallowed state/role")
+    if core == "queue-discard":
+        return ("Discard selected staged items and refresh remaining groups",
+                "Missing session/group or session closes after last group",
+                "One staged group removed while other groups remain",
+                "Unknown session/group or active Event requires a review decision")
     if core.startswith(("queue", "photo-review", "review-face", "review-faces", "pending")):
         return ("Return snapshot/receipt or transition the selected draft", "No live session, selected group or eligible draft", "One or more staged media groups and decisions", "Stale revision, invalid transition, conflicting admission, cancellation or forbidden role")
     if core.startswith(("upload", "input-rejections", "reference")) or route == "/media":
@@ -137,9 +146,9 @@ def states(method, route):
     return ("Return state or result for supported request", "No recorded rows or no qualifying input", "Configured or populated state", "Invalid request, authentication or role refusal")
 
 
-def samples(folder):
+def samples(folders):
     by_route, by_case = collections.defaultdict(list), collections.defaultdict(list)
-    for file in sorted(folder.glob("*.jsonl")):
+    for file in (file for folder in folders for file in sorted(folder.glob("*.jsonl"))):
         for line in file.read_text().splitlines():
             row = json.loads(line)
             if row.get("phase") != "sample" or "case" not in row or "ok" not in row:
@@ -187,9 +196,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("raw", type=Path)
     parser.add_argument("out", type=Path)
+    parser.add_argument("--additional-raw", type=Path, action="append", default=[])
     args = parser.parse_args()
-    by_route, by_case = samples(args.raw)
-    frontend = [(str(path), path.read_text()) for path in Path("frontend/src").rglob("*") if path.suffix in (".jsx", ".js")]
+    by_route, by_case = samples([args.raw, *args.additional_raw])
+    frontend = [(str(path), path.read_text()) for path in sorted(Path("frontend/src").rglob("*"))
+                if path.suffix in (".jsx", ".js")]
     coverage, observed = [], {}
     found = list(discover())
     assert len(found) == len({item[:2] for item in found}), "Duplicate route discovered"
@@ -240,6 +251,14 @@ def main():
             disp, note = "deferred", "Operation identified from current source/test coverage without an audit latency trial."
         core = next(iter(sorted(routes))) if routes else "/"
         _, empty, populated, error = states("GET", core)
+        if code == "SH03":
+            empty = "No visible dismissible notification"
+            populated = "A timed notification with focus on its close button"
+            error = "Focus or timer is lost after dismissing a message"
+        if code == "SH07":
+            empty = "Fresh profile shows the default theme"
+            populated = "Stored appearance preference and narrow or wide viewport"
+            error = "Inaccessible theme control or clipped controls at narrow widths"
         caps = sorted({_required_capability(method, route) or "public page-session route"
                        for (method, route), _ in related})
         coverage.append(dict(kind="operator", id=code, operation=operation, entry=operation,
