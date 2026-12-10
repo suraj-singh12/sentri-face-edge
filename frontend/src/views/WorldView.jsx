@@ -137,7 +137,10 @@ export function WorldView({
   };
   if (retainedHierarchyCurrent && state.cluster?.active && state.cluster.collections) {
     add("cluster", "Cluster", onCloseCluster, <><ClusterDrilldownView cluster={state.cluster} onBack={onCloseCluster}
-      onRefresh={onRefreshCluster} onCollection={onClusterCollection} onNextPage={onNextClusterPage} onOpenPerson={onOpenPerson} onOpenRelationship={value => openExtra("relationship", value)} /></>,
+      onRefresh={onRefreshCluster} onCollection={onClusterCollection} onNextPage={onNextClusterPage} onOpenPerson={onOpenPerson} onOpenRelationship={value => openExtra("relationship", value)}
+      onOpenEvidence={item => onOpenEvidence(item, {
+        binding: state.cluster.binding || binding, origin: { level: "CLUSTER", clusterId: state.cluster.clusterId, collection: "EVIDENCE" },
+      })} onOpenEvent={openSavedEvent} /></>,
       state.cluster.summary && onShowInExplore && <Button size="compact-xs" variant="default" onClick={() => onShowInExplore("cluster", state.cluster.summary)}>Show in Explore</Button>);
   }
   if (retainedHierarchyCurrent && state.person?.active && state.person.collections) {

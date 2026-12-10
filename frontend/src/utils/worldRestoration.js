@@ -109,7 +109,10 @@ export async function restoreWorldTrail({ trail, scope, binding, read }) {
       const found = await page(buildWorldEvidenceQuery, requireWorldEvidenceContract, { evidenceId: id }, collection, pageNumber);
       if (!found) return restored;
       const detail = found.data.evidence[0];
-      if (origin === "RELATIONSHIP") {
+      if (origin === "CLUSTER") {
+        // Issue #122 A14: evidence opened from a cluster's Evidence tab returns to that cluster.
+        if (!restored.cluster) return restored;
+      } else if (origin === "RELATIONSHIP") {
         const edge = restored.extra?.value;
         if (!edge || ![edge.source_person_id, edge.target_person_id].every(pid => detail.effective_endpoints.includes(pid))) return restored;
       } else if (!restored.event || !detail.supporting_references.some(ref =>

@@ -3207,6 +3207,58 @@ def test_world_cluster_pages_return_to_initial_members_with_real_cursor(app):
     expect(next_page).to_be_focused()
 
 
+def test_issue122_cluster_evidence_and_event_contributions_open_records_and_return(app):
+    """Issue #122 A14: r4's Evidence and Event contributions tabs, paged by the backend."""
+    from sentriface.graph_service import GlobalIdentityGraphService
+
+    store = app.server.engine.store
+    ada, ben, cy = (store.create_person(name) for name in ("Ada Cluster", "Ben Cluster", "Cy Cluster"))
+    for number, (occasion, pair, day) in enumerate((("Gate check", (ada, ben), 3), ("Dock check", (ben, cy), 5), ("Yard check", (ada, cy), 4))):
+        event = store.create_observation(f"a14-event-{number}", observed_at=f"2026-09-0{day}T10:00:00+00:00", location="Pune",
+                                         context={"occasion": occasion}, participant_ids=[person.person_id for person in pair])
+        store._finalize_observation_without_graph_evidence(event.observation_id, f"a14-finalize-{number}")
+        GlobalIdentityGraphService(store).record_observation_evidence(event.observation_id, f"a14-evidence-{number}")
+    GlobalIdentityGraphService(store).create_note(ada.person_id, "Spoke with Ben", "a14-note", mentioned_person_ids=[ben.person_id])
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.locator(".world-collection-bar label", has_text="Clusters").click()
+    page.locator(".world-cluster-row").first.click()
+    drawer = page.get_by_role("region", name="World supporting proof")
+    tabs = drawer.get_by_role("tablist", name="Cluster collection")
+    expect(tabs.get_by_role("tab", name="Evidence 4")).to_be_visible()
+    expect(tabs.get_by_role("tab", name="Event contributions 3")).to_be_visible()
+
+    with page.expect_request(lambda request: "level=CLUSTER&" in request.url and "collection=EVIDENCE" in request.url):
+        tabs.get_by_role("tab", name="Evidence 4").click()
+    rows = drawer.locator(".world-cluster-evidence-row")
+    expect(rows).to_have_count(4)
+    expect(drawer.get_by_text("Page 1 · 4 of 4")).to_be_visible()
+    # Newest first: the note saved today, then the Events from 5, 4 and 3 September.
+    assert [row.get_attribute("data-evidence-type") for row in rows.all()] == ["NOTE_REFERENCE", "CO_OBSERVED", "CO_OBSERVED", "CO_OBSERVED"]
+    expect(rows.first).to_contain_text("A note about Ada Cluster mentions Ben Cluster.")
+    pair = re.compile(r"(Ben Cluster and Cy Cluster|Cy Cluster and Ben Cluster) were seen together in this Event\.")
+    expect(rows.nth(1)).to_contain_text(pair)
+    rows.nth(1).click()
+    expect(drawer.get_by_role("navigation", name="Proof breadcrumb")).to_contain_text("Evidence")
+    expect(drawer.get_by_text(pair).last).to_be_visible()
+    drawer.get_by_role("button", name="Back to Cluster").click()
+    expect(tabs.get_by_role("tab", name="Evidence 4")).to_have_attribute("aria-selected", "true")
+
+    tabs.get_by_role("tab", name="Event contributions 3").click()
+    events = drawer.locator(".world-cluster-event-row")
+    expect(events).to_have_count(3)
+    # Newest first: Dock (5 Sep), Yard (4 Sep), Gate (3 Sep).
+    assert [text.split("\n")[0] for text in events.all_inner_texts()] == ["Dock check", "Yard check", "Gate check"]
+    expect(events.first).to_contain_text("2 participants")
+    events.first.click()
+    main = page.get_by_role("main", name="Events")
+    expect(main.get_by_role("heading", name="Dock check")).to_be_visible()
+    page.get_by_role("button", name="Back to World", exact=True).click()
+    expect(tabs.get_by_role("tab", name="Event contributions 3")).to_have_attribute("aria-selected", "true")
+
+
 def test_event_library_sightings_and_correction_history_page_actual_records(app):
     store = app.server.engine.store
     person = store.create_person("Pagination Subject")

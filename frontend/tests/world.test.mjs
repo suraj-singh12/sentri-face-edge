@@ -265,6 +265,8 @@ function clusterPayload(collection = "MEMBERS", values = {}) {
         ? { collection: "MEMBERS", total_count: 2, returned_count: 1, has_more: true, next_cursor: "members-next", truncated: true, truncation_reason: "backend_limit:1" }
         : { ...page("MEMBERS", 2), returned_count: 0, has_more: true, truncated: true, truncation_reason: "collection_not_requested" },
       RELATIONSHIPS: collection === "RELATIONSHIPS" ? page("RELATIONSHIPS", 1) : { ...page("RELATIONSHIPS", 1), returned_count: 0, has_more: true, truncated: true, truncation_reason: "collection_not_requested" },
+      EVIDENCE: { ...page("EVIDENCE", 4), returned_count: 0, has_more: true, truncated: true, truncation_reason: "collection_not_requested" },
+      EVENTS: { ...page("EVENTS", 2), returned_count: 0, has_more: true, truncated: true, truncation_reason: "collection_not_requested" },
     },
     people: members,
     clusters: [clusterSummary({ member_ids: collection === "MEMBERS" ? ["person-a"] : [] })],
@@ -901,6 +903,51 @@ test("Cluster contract validates members and relationships independently", () =>
   });
   assert.equal(relationships.people.length, 0);
   assert.equal(relationships.relationships.length, 1);
+});
+
+test("Issue #122 A14: cluster Evidence and Event contributions are bounded backend collections", async () => {
+  const evidenceItem = {
+    evidence_id: "evidence-a", evidence_type: "CO_OBSERVED", directionality: "UNDIRECTED", active: true,
+    occurred_at: "2026-08-05T10:00:00Z", effective_endpoints: ["person-a", "person-b"], raw_endpoints: ["person-a", "person-b"],
+    supporting_references: [{ source_entity_type: "OBSERVATION", source_entity_id: "event-a", evidence_revision_id: "rev-a" }],
+    provenance: { created_operation_id: "op-a", canonical_endpoints: ["person-a", "person-b"], raw_endpoints: ["person-a", "person-b"] },
+    occurrence_bounds: { first: "2026-08-05T10:00:00Z", last: "2026-08-05T10:00:00Z" },
+    explanation: { summary: "Seen together", method: "m", factual_factors: [], limitations: [] },
+    media_summary: { total_count: 1, availability: "AVAILABLE", retrieval: "EVIDENCE_MEDIA_COLLECTION" },
+    endpoint_display_names: { "person-a": "Ada", "person-b": "Ben" },
+  };
+  const basis = clusterPayload("MEMBERS");
+  const evidence = clusterPayload("EVIDENCE", {
+    evidence: [evidenceItem],
+    pagination: { ...basis.pagination, MEMBERS: { ...basis.pagination.MEMBERS, returned_count: 0, next_cursor: null, truncation_reason: "collection_not_requested" },
+      EVIDENCE: { collection: "EVIDENCE", total_count: 4, returned_count: 1, has_more: true, next_cursor: "evidence-next", truncated: true, truncation_reason: "backend_limit:1" } },
+  });
+  assert.equal(requireWorldClusterContract(evidence, { clusterId: "cluster:scope-a", collection: "EVIDENCE", revision: "opaque-g7" }).evidence.length, 1);
+  // The Evidence tab total is the cluster's own evidence basis; a different total is refused.
+  const mismatch = { ...evidence, pagination: { ...evidence.pagination, EVIDENCE: { ...evidence.pagination.EVIDENCE, total_count: 5 } } };
+  assert.throws(() => requireWorldClusterContract(mismatch, { clusterId: "cluster:scope-a", collection: "EVIDENCE", revision: "opaque-g7" }), /evidence basis/);
+  const events = clusterPayload("EVENTS", {
+    events: [worldEvent()],
+    pagination: { ...basis.pagination, EVENTS: { collection: "EVENTS", total_count: 2, returned_count: 1, has_more: true, next_cursor: "events-next", truncated: true, truncation_reason: "backend_limit:1" } },
+  });
+  assert.equal(requireWorldClusterContract(events, { clusterId: "cluster:scope-a", collection: "EVENTS", revision: "opaque-g7" }).events.length, 1);
+  assert.throws(() => requireWorldClusterContract({ ...events, events: [] }, { clusterId: "cluster:scope-a", collection: "EVENTS", revision: "opaque-g7" }), /Event contributions count/);
+  for (const collection of ["EVIDENCE", "EVENTS"]) {
+    const query = new URL(buildWorldClusterQuery({ clusterId: "cluster:scope-a", collection, revision: "opaque-g7", asOf: "2026-08-11T12:00:00+00:00", cursor: "next" }), "http://localhost");
+    assert.equal(query.searchParams.get("collection"), collection);
+    assert.equal(query.searchParams.get("cursor"), "next");
+  }
+  const view = await read("../src/views/ClusterDrilldownView.jsx");
+  assert.match(view, /label: "Evidence", value: "EVIDENCE"/);
+  assert.match(view, /label: "Event contributions", value: "EVENTS"/);
+  assert.match(view, /EVIDENCE: summary\.evidence_basis\.evidence_count/);
+  assert.match(view, /EVENTS: anyPagination\.EVENTS\?\.total_count/);
+  assert.match(view, /onOpenEvidence\?\.\(item\)/);
+  assert.match(view, /onOpenEvent\?\.\(event\.event_id\)/);
+  assert.doesNotMatch(view, /evidence_id\}<|shortId\(/);
+  const scope = await read("../src/views/WorldView.jsx");
+  assert.match(scope, /origin: \{ level: "CLUSTER", clusterId: state\.cluster\.clusterId, collection: "EVIDENCE" \}/);
+  assert.match(scope, /onOpenEvent=\{openSavedEvent\}/);
 });
 
 test("Cluster contract fails explicitly when required semantics are missing", () => {

@@ -354,6 +354,7 @@ from sentriface.storage.sqlite_world import (
     _world_event_media_page,
     _world_event_from_row,
     _world_evidence_page,
+    _world_cluster_event_page,
     _world_facets,
     _world_location_facets_effective,
     _world_token,
@@ -9662,6 +9663,7 @@ def _world_cluster_read(
     if cluster is None:
         raise KeyError("World cluster is unavailable in this revision and scope")
     projection = _world_cluster_pages(conn, context, cluster, relationships, people_rows, aliases, activity, canonical_map)
+    contributions, evidence, events = _world_cluster_contributions(conn, context, cluster, relationships, canonical_map)
     return _world_result(
         context,
         scope_totals={
@@ -9671,9 +9673,61 @@ def _world_cluster_read(
                 conn, context.filters, set(cluster.member_ids), canonical_map=canonical_map,
             ),
         },
-        pagination=projection.pagination,
+        pagination={**projection.pagination, **contributions},
         people=projection.people, clusters=(projection.cluster,), relationships=projection.relationships,
+        evidence=evidence, events=events,
     )
+
+
+def _world_cluster_contributions(conn, context, cluster, relationships, canonical_map):
+    """Issue #122 A14: bounded Evidence and Event contributions pages for one cluster.
+
+    Both come from the current evidence of the cluster's listed member relationships, the same
+    records whose count is the cluster's evidence basis. Nothing is stored or inferred.
+    """
+    member_set = set(cluster.member_ids)
+    pairs = sorted({
+        "|".join(sorted((item["source_person_id"], item["target_person_id"])))
+        for item in relationships
+        if item["source_person_id"] in member_set and item["target_person_id"] in member_set
+    })
+    evidence: tuple[WorldEvidence, ...] = ()
+    events: tuple[WorldEvent, ...] = ()
+    if context.collection == WorldCollection.EVIDENCE:
+        evidence_total, items = _world_evidence_page(
+            conn, context.filters, "CLUSTER_PAIRS", pairs, context.offset, context.limits.evidence,
+        )
+        if context.request.view.strip().upper() == "EXPLORE":
+            items = _world_evidence_encounter_support(conn, items)
+        evidence = tuple(items)
+    else:
+        evidence_total = sum(
+            int(item["evidence_count"]) for item in relationships
+            if item["source_person_id"] in member_set and item["target_person_id"] in member_set
+        )
+    requested_events = context.collection == WorldCollection.EVENTS
+    event_total, rows = _world_cluster_event_page(
+        conn, context.filters, pairs, context.offset if requested_events else 0,
+        context.limits.events if requested_events else 0, canonical_map,
+    )
+    if rows:
+        batch = _world_event_batch_data(conn, rows, canonical_map)
+        events = tuple(_world_event_from_row(
+            conn, row, participant_offset=0, participant_limit=0,
+            provenance_offset=0, provenance_limit=0, context=context,
+            prepared=batch[str(row["observation_id"])],
+        ) for row in rows)
+    pagination = {
+        WorldCollection.EVIDENCE.value: _world_page_state(
+            context, WorldCollection.EVIDENCE, evidence_total, len(evidence), context.limits.evidence,
+            offset=(context.offset if context.collection == WorldCollection.EVIDENCE else 0),
+        ),
+        WorldCollection.EVENTS.value: _world_page_state(
+            context, WorldCollection.EVENTS, event_total, len(events), context.limits.events,
+            offset=(context.offset if requested_events else 0),
+        ),
+    }
+    return pagination, evidence, events
 
 
 def _world_cluster_pages(conn, context, cluster, relationships, people_rows, aliases, activity, canonical_map):

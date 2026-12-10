@@ -97,7 +97,11 @@ def _normalize_world_collection(
             WorldCollection.MOST_FREQUENTLY_SEEN, WorldCollection.MOST_RECENTLY_SEEN,
             WorldCollection.MULTIPLE_LOCATIONS, WorldCollection.LOCATION_SUGGESTIONS,
         },
-        WorldDetailLevel.CLUSTER: {WorldCollection.MEMBERS, WorldCollection.RELATIONSHIPS},
+        # Issue #122 A14: r4's Evidence and Event contributions views of one cluster.
+        WorldDetailLevel.CLUSTER: {
+            WorldCollection.MEMBERS, WorldCollection.RELATIONSHIPS,
+            WorldCollection.EVIDENCE, WorldCollection.EVENTS,
+        },
         WorldDetailLevel.PERSON: {WorldCollection.RELATIONSHIPS, WorldCollection.EVENTS},
         WorldDetailLevel.EVENT: {
             WorldCollection.PARTICIPANTS, WorldCollection.PROVENANCE,
@@ -2037,6 +2041,61 @@ def _world_event_from_row(
     )
 
 
+def _world_register_pair_key(conn: sqlite3.Connection, canonical_map: dict[str, str], pairs: list[str]) -> str:
+    """Register the canonical pair key used to select a cluster's relationships; return raw aliases."""
+    def pair_key(first: object, second: object) -> str:
+        return "|".join(sorted((canonical_map[str(first)], canonical_map[str(second)])))
+
+    conn.create_function("world_pair_key", 2, pair_key, deterministic=True)
+    members = {pid for pair in pairs for pid in pair.split("|")}
+    return json.dumps(sorted(raw for raw, owner in canonical_map.items() if owner in members))
+
+
+def _world_cluster_event_page(
+    conn: sqlite3.Connection,
+    filters: WorldReadFilter,
+    pair_keys: list[str],
+    offset: int,
+    limit: int,
+    canonical_map: dict[str, str],
+) -> tuple[int, list[sqlite3.Row]]:
+    """Issue #122 A14: finalized Events whose co-presence evidence connects cluster members.
+
+    The same current CO_OBSERVED evidence and finalized-occurrence scope that count toward the
+    cluster's relationships; each Event is listed once, newest first, then by ID.
+    """
+    pairs = sorted(set(pair_keys))
+    if not pairs or (filters.evidence_type and "CO_OBSERVED" not in filters.evidence_type):
+        return 0, []
+    raw_members = _world_register_pair_key(conn, canonical_map, pairs)
+    scope_sql, scope_params = _world_scope_sql(filters, evidence=False)
+    type_sql, type_params = "", []
+    if filters.relationship_type:
+        type_sql = " AND e.relationship_type IN (%s)" % ",".join("?" for _ in filters.relationship_type)
+        type_params = list(filters.relationship_type)
+    body = f"""
+        FROM (
+            SELECT DISTINCT e.source_entity_id AS observation_id
+            FROM relationship_evidence e
+            WHERE e.active = 1 AND e.evidence_type = 'CO_OBSERVED' AND e.source_entity_type = 'OBSERVATION'
+              AND e.source_person_id IN (SELECT value FROM json_each(?))
+              AND e.target_person_id IN (SELECT value FROM json_each(?))
+              AND world_pair_key(e.source_person_id, e.target_person_id) IN (SELECT value FROM json_each(?)){type_sql}
+        ) contributing
+        CROSS JOIN effective_observations o ON o.observation_id = contributing.observation_id
+        WHERE {scope_sql}
+    """
+    params = [raw_members, raw_members, json.dumps(pairs), *type_params, *scope_params]
+    total = int(conn.execute(f"SELECT COUNT(*) {body}", params).fetchone()[0])
+    rows = conn.execute(
+        f"""SELECT o.* {body}
+            ORDER BY world_time(COALESCE(o.observed_at, o.created_at)) DESC, o.observation_id
+            LIMIT ? OFFSET ?""",
+        [*params, limit, offset],
+    ).fetchall() if limit else []
+    return total, rows
+
+
 def _world_evidence_page(
     conn: sqlite3.Connection,
     filters: WorldReadFilter,
@@ -2086,6 +2145,19 @@ def _world_evidence_page(
     elif focus_type == "EVIDENCE":
         clauses.append("e.evidence_id = ?")
         params.append(focus_id)
+    elif focus_type == "CLUSTER_PAIRS":
+        # Issue #122 A14: every current evidence record of the cluster's listed relationships.
+        # focus_id holds their canonical "a|b" pair keys; aliases resolve through the same map.
+        pairs = sorted(set(focus_id or ()))
+        if not pairs:
+            return 0, []
+        raw_members = _world_register_pair_key(conn, canonical_map, pairs)
+        clauses.append(
+            "e.source_person_id IN (SELECT value FROM json_each(?)) "
+            "AND e.target_person_id IN (SELECT value FROM json_each(?)) "
+            "AND world_pair_key(e.source_person_id, e.target_person_id) IN (SELECT value FROM json_each(?))"
+        )
+        params.extend([raw_members, raw_members, json.dumps(pairs)])
     if filters.evidence_type:
         clauses.append("e.evidence_type IN (%s)" % ",".join("?" for _ in filters.evidence_type))
         params.extend(filters.evidence_type)

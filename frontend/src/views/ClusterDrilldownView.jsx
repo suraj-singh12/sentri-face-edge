@@ -1,22 +1,28 @@
 import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
 import { ActionIcon, Loader, Tooltip } from "@mantine/core";
-import { IconChevronRight, IconRefresh } from "@tabler/icons-react";
+import { IconCalendarEvent, IconChevronRight, IconLink, IconMapPin, IconNote, IconRefresh } from "@tabler/icons-react";
 
 import { SfNote, SfTag } from "../components/R4Layout.jsx";
 import { WorldPortrait } from "../components/WorldPortrait.jsx";
-import { formatEventDate } from "../utils.js";
-import { evidenceCounts, relationshipNames, PERSON_STATUS_LABELS } from "../utils/operatorLanguage.js";
+import { formatEventDate, formatOccurrence } from "../utils.js";
+import { evidenceCounts, evidenceFinding, evidenceLabel, relationshipNames, PERSON_STATUS_LABELS } from "../utils/operatorLanguage.js";
 
 // Issue #122 A5: r4 cluster Inspector (world.js drill "cluster"): kind tag and title, three
 // metric cards, a collapsed factual explanation, collection tabs with counts, compact rows that
 // open the next level, and a page line. Every value comes from the World Cluster contract.
 // The product's activity measurement counts each member once per Event they appear at, so it is
-// labelled "Event appearances" rather than r4's distinct "Event contributions".
+// labelled "Event appearances" in the explanation. Issue #122 A14 adds r4's Evidence and Event
+// contributions tabs: every current evidence record of the listed member relationships, and the
+// distinct finalized Events whose co-presence evidence connects members, each from the backend.
 
 const CLUSTER_COLLECTIONS = [
-  { label: "Members", value: "MEMBERS" },
-  { label: "Relationships", value: "RELATIONSHIPS" },
+  { label: "Members", value: "MEMBERS", noun: "members" },
+  { label: "Relationships", value: "RELATIONSHIPS", noun: "relationships" },
+  { label: "Evidence", value: "EVIDENCE", noun: "evidence records" },
+  { label: "Event contributions", value: "EVENTS", noun: "Event contributions" },
 ];
+const NOUNS = Object.fromEntries(CLUSTER_COLLECTIONS.map(({ value, noun }) => [value, noun]));
+const EVIDENCE_ICONS = { CO_OBSERVED: IconCalendarEvent, NOTE_REFERENCE: IconNote, MANUAL_ASSOCIATION: IconLink };
 
 const plural = (count, word, many = `${word}s`) => `${Number(count || 0)} ${Number(count) === 1 ? word : many}`;
 
@@ -26,7 +32,7 @@ export function ClusterDrilldownView({
   onRefresh,
   onCollection,
   onNextPage,
-  onOpenPerson, onOpenRelationship,
+  onOpenPerson, onOpenRelationship, onOpenEvidence, onOpenEvent,
 }) {
   const collectionState = cluster.collections[cluster.collection];
   const data = collectionState?.data;
@@ -49,9 +55,13 @@ export function ClusterDrilldownView({
     );
   }
 
+  // Every cluster page reports each collection's authoritative total, requested or not.
+  const anyPagination = data?.pagination || Object.values(cluster.collections).find((item) => item?.data)?.data?.pagination || {};
   const counts = {
     MEMBERS: summary.member_count,
     RELATIONSHIPS: summary.evidence_basis.relationship_count,
+    EVIDENCE: summary.evidence_basis.evidence_count,
+    EVENTS: anyPagination.EVENTS?.total_count,
   };
   const effectiveFilters = data?.effective_filters || cluster.binding?.filters;
   return (
@@ -73,22 +83,26 @@ export function ClusterDrilldownView({
       <ClusterExplanation summary={summary} effectiveFilters={effectiveFilters} />
 
       {collectionState?.error ? (
-        <SfNote tone="warn" role="alert">The {cluster.collection === "MEMBERS" ? "members" : "relationships"} page could not be loaded. {collectionState.error.message}</SfNote>
+        <SfNote tone="warn" role="alert">The {NOUNS[cluster.collection]} page could not be loaded. {collectionState.error.message}</SfNote>
       ) : null}
 
       <div className="world-drill-tabs" role="tablist" aria-label="Cluster collection">
         {CLUSTER_COLLECTIONS.map(({ label, value }) => (
           <button key={value} type="button" role="tab" aria-selected={cluster.collection === value} disabled={collectionState?.loading}
             onClick={() => cluster.collection !== value && onCollection(value)}>
-            {label}<span className="world-drill-tab-count">{counts[value]}</span>
+            {label}{counts[value] != null ? <span className="world-drill-tab-count">{counts[value]}</span> : null}
           </button>
         ))}
       </div>
       <div className="world-drill-rows world-cluster-collection" role="tabpanel">
         {collectionState?.loading && !data ? (
-          <div className="world-drill-loading" role="status"><Loader size={16} /><span className="sf-cap">Loading {cluster.collection === "MEMBERS" ? "members" : "relationships"}…</span></div>
+          <div className="world-drill-loading" role="status"><Loader size={16} /><span className="sf-cap">Loading {NOUNS[cluster.collection]}…</span></div>
         ) : cluster.collection === "MEMBERS" ? (
           <ClusterMembers people={data?.people || []} page={page} onOpenPerson={onOpenPerson} />
+        ) : cluster.collection === "EVIDENCE" ? (
+          <ClusterEvidence evidence={data?.evidence || []} page={page} onOpenEvidence={onOpenEvidence} />
+        ) : cluster.collection === "EVENTS" ? (
+          <ClusterEvents events={data?.events || []} page={page} onOpenEvent={onOpenEvent} />
         ) : (
           <ClusterRelationships relationships={data?.relationships || []} page={page} onOpenRelationship={onOpenRelationship} />
         )}
@@ -156,6 +170,47 @@ function ClusterRelationships({ relationships, page, onOpenRelationship }) {
       <IconChevronRight size={12} aria-hidden="true" />
     </button>
   ));
+}
+
+// r4 evidRow: the record's kind and date, then who it connects. The record ID stays out of the row.
+function ClusterEvidence({ evidence, page, onOpenEvidence }) {
+  if (!evidence.length) return <ClusterEmpty page={page} noun="evidence records" />;
+  return evidence.map((item) => {
+    const Icon = EVIDENCE_ICONS[item.evidence_type] || IconLink;
+    const dated = item.occurrence_bounds?.first;
+    return (
+      <button key={item.evidence_id} type="button" className="world-row world-cluster-evidence-row" data-evidence-type={item.evidence_type}
+        onClick={() => onOpenEvidence?.(item)} disabled={!onOpenEvidence}>
+        <Icon size={15} aria-hidden="true" className="world-drill-row-icon" />
+        <span className="world-row-main">
+          <span className="world-drill-row-name">{evidenceLabel(item.evidence_type)} · {dated ? formatOccurrence(item) : "Date not recorded"}</span>
+          <span className="sf-cap" title={evidenceFinding(item)}>{evidenceFinding(item)}</span>
+        </span>
+        <IconChevronRight size={12} aria-hidden="true" />
+      </button>
+    );
+  });
+}
+
+// r4 eventRow: title, date and place, then distinct participants and media. Opening it uses the
+// existing Event navigation, which returns to this cluster.
+function ClusterEvents({ events, page, onOpenEvent }) {
+  if (!events.length) return <ClusterEmpty page={page} noun="Event contributions" />;
+  return events.map((event) => {
+    const title = event.context_summary?.occasion || event.context_summary?.event_type || "Event";
+    return (
+      <button key={event.event_id} type="button" className="world-row world-cluster-event-row"
+        onClick={() => onOpenEvent?.(event.event_id)} disabled={!onOpenEvent} aria-label={`${title}, ${formatOccurrence(event)}`}>
+        <IconCalendarEvent size={15} aria-hidden="true" className="world-drill-row-icon" />
+        <span className="world-row-main">
+          <span className="world-drill-row-name">{title}</span>
+          <span className="sf-cap">{formatOccurrence(event)} · <IconMapPin size={11} aria-hidden="true" /> {event.location || "Location not recorded"}</span>
+          <span className="sf-cap">{plural(event.participant_summary.total_count, "participant")} · {plural(event.media_summary.total_count, "media item")}</span>
+        </span>
+        <IconChevronRight size={12} aria-hidden="true" />
+      </button>
+    );
+  });
 }
 
 function ClusterEmpty({ page, noun }) {

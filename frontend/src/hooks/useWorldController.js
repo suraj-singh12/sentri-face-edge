@@ -48,6 +48,8 @@ function emptyWorldCluster(values = {}) {
     collections: {
       MEMBERS: emptyClusterCollection(),
       RELATIONSHIPS: emptyClusterCollection(),
+      EVIDENCE: emptyClusterCollection(),
+      EVENTS: emptyClusterCollection(),
     },
     ...values,
   };
@@ -118,6 +120,8 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
   const clusterRequestsRef = useRef({
     MEMBERS: { generation: 0, abort: null },
     RELATIONSHIPS: { generation: 0, abort: null },
+    EVIDENCE: { generation: 0, abort: null },
+    EVENTS: { generation: 0, abort: null },
   });
   const personRequestsRef = useRef({
     RELATIONSHIPS: { generation: 0, abort: null },
@@ -316,7 +320,8 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
       if (restored.evidence) {
         const detail = restored.evidence.data.evidence[0];
         const origin = event ? { level: "EVENT", eventId: event.event_id }
-          : { level: "RELATIONSHIP", relationshipId: restored.extra.value.relationship_id };
+          : restored.extra?.type === "relationship" ? { level: "RELATIONSHIP", relationshipId: restored.extra.value.relationship_id }
+            : { level: "CLUSTER", clusterId: cluster.cluster_id, collection: "EVIDENCE" };
         restoreWorldEvidence(populate(emptyWorldEvidence, "evidence", { evidenceId: detail.evidence_id, detail, origin }));
       }
       const missing = Object.entries(trail).filter(([key, address]) =>
@@ -443,10 +448,8 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
 
   const recoverStaleCluster = useCallback(async (message = "The selected cluster is no longer valid in the current World snapshot.") => {
     for (const request of Object.values(clusterRequestsRef.current)) request.abort?.abort();
-    clusterRequestsRef.current = {
-      MEMBERS: { generation: clusterRequestsRef.current.MEMBERS.generation + 1, abort: null },
-      RELATIONSHIPS: { generation: clusterRequestsRef.current.RELATIONSHIPS.generation + 1, abort: null },
-    };
+    clusterRequestsRef.current = Object.fromEntries(Object.entries(clusterRequestsRef.current)
+      .map(([collection, request]) => [collection, { generation: request.generation + 1, abort: null }]));
     setWorldCluster(emptyWorldCluster({ notice: message }));
     setWorldPerson(emptyWorldPerson());
     setWorldEvent(emptyWorldEvent());
