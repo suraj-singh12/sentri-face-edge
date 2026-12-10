@@ -129,7 +129,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
         [`${kind}Size`]: uploaded.size,
       }));
     } catch (requestError) {
-      setError(requestError?.message || `The ${kind} model could not be read`);
+      setError(setupErrorText(requestError, `The ${kind} model could not be read`));
     } finally {
       setUploading("");
     }
@@ -154,10 +154,11 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       setCandidateBundle(next.bundle);
     } catch (requestError) {
       // The same two files and licence record were already copied (for example a replacement that
-      // was prepared and then cancelled). Check that copy again instead of asking for a reload.
-      const existing = /identical model bundle already exists:\s*([0-9a-f]{16,64})/i.exec(requestError?.message || "");
-      if (existing) {
-        setCandidateBundle({ bundle_id: existing[1] });
+      // was prepared and then cancelled). Issue #122 A12: the server returns that copy as a
+      // structured candidate, so Check again prepares it without parsing any message text.
+      const existing = requestError?.code === "model_bundle_exists" ? requestError.payload?.candidate_bundle : null;
+      if (existing?.bundle_id) {
+        setCandidateBundle(existing);
         setError("");
         setRetryBoth(false);
         return;
@@ -167,7 +168,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       // chosen again; the usage choice, licence fields and confirmation are kept.
       setForm((current) => ({ ...EMPTY_FORM, organization: current.organization, licensor: current.licensor,
         licenseReference: current.licenseReference, licenseName: current.licenseName, accepted: current.accepted }));
-      setError(requestError?.message || "The model bundle could not be activated");
+      setError(setupErrorText(requestError, "The model bundle could not be activated"));
       setRetryBoth(true);
     } finally {
       setInstalling(false);
@@ -184,7 +185,13 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       }, { silent: true, timeoutMs: 10 * 60 * 1000 });
       setPreparation(next.preparation);
     } catch (requestError) {
-      setError(requestError?.message || "The model bundle could not be prepared again");
+      // A copy that is no longer available cannot be checked again; both files are chosen again.
+      if (requestError?.payload?.retry === "choose_both_files") {
+        setCandidateBundle(null);
+        setForm(EMPTY_FORM);
+        setRetryBoth(true);
+      }
+      setError(setupErrorText(requestError, "The model bundle could not be prepared again"));
     } finally {
       setInstalling(false);
     }
@@ -207,7 +214,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       onActivated?.(next);
     } catch (requestError) {
       setPreparation(null);
-      setError(requestError?.message || "The prepared model activation was refused");
+      setError(setupErrorText(requestError, "The prepared model activation was refused"));
     } finally {
       setInstalling(false);
     }
@@ -226,7 +233,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
     : "Choose the two model files on this computer. SentriFace checks, copies, and configures them for you.";
   const errorNote = error ? (
     <SfNote tone="crit" role="alert"><b>{retryBoth || selected || candidateBundle ? "Setup could not be finished. " : "This file could not be used. "}</b>
-      {friendlySetupError(error)}{retryBoth ? " Choose both files again." : ""}</SfNote>
+      {friendlySetupError(error)}{retryBoth && !/choose both files again/i.test(friendlySetupError(error)) ? " Choose both files again." : ""}</SfNote>
   ) : null;
   const fileStep = usageMode === "commercial" ? 3 : 2;
 
@@ -370,7 +377,17 @@ function ModelFileRow({ title, description, filename, size, loading, disabled, o
 
 // Issue #122 A8: server and runtime messages are turned into plain sentences. Raw ONNX Runtime
 // text, which includes internal file locations, is never shown.
+// Issue #122 A12: model routes return a stable code with a plain message; that message is shown as
+// it is. Text from anything else (a network failure, an older server) still goes through the
+// pattern fallback, which never shows a path.
+export function setupErrorText(error, fallback) {
+  const code = String(error?.code || "");
+  if (code.startsWith("model_") || code === "models_required") return { plain: true, message: error.message || fallback };
+  return error?.message || fallback;
+}
+
 export function friendlySetupError(message) {
+  if (message && typeof message === "object") return message.plain ? message.message : friendlySetupError(message.message);
   const text = String(message || "");
   if (/onnxruntime|protobuf|load model|invalid_graph|model file not found/i.test(text)) return "One of the files is not a usable model file. It may be damaged or incomplete.";
   if (/four-dimensional|input shape|output contract|embedding output|512-dimensional|scrfd/i.test(text)) return "These files are not a supported face finder and face matching pair.";

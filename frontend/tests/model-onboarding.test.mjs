@@ -43,6 +43,21 @@ test("signed-in model onboarding browses local files and automates verification"
 test("Issue #122 review: model files can be chosen again and an identical copy is checked again", async () => {
   const gate = await readFile(new URL("../src/components/ModelGate.jsx", import.meta.url), "utf8");
   assert.match(gate, /<FileButton resetRef=\{resetRef\} onChange=\{\(file\) => \{ resetRef\.current\?\.\(\); onSelect\(file\); \}\}/);
-  assert.match(gate, /identical model bundle already exists:\\s\*\(\[0-9a-f\]\{16,64\}\)/);
-  assert.match(gate, /setCandidateBundle\(\{ bundle_id: existing\[1\] \}\)/);
+  // Issue #122 A12: the duplicate is a structured code with a candidate reference, not message text.
+  assert.doesNotMatch(gate, /existing\[1\]|already exists:\\s/);
+  assert.match(gate, /requestError\?\.code === "model_bundle_exists" \? requestError\.payload\?\.candidate_bundle/);
+  assert.match(gate, /setCandidateBundle\(existing\)/);
+});
+
+test("Issue #122 A12: structured model setup messages are shown as sent, other text is still filtered", async () => {
+  const { createServer } = await import("vite");
+  const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });
+  let friendlySetupError, setupErrorText;
+  try { ({ friendlySetupError, setupErrorText } = await server.ssrLoadModule("/src/components/ModelGate.jsx")); }
+  finally { await server.close(); }
+  const plain = setupErrorText({ code: "model_file_unusable", message: "One of the files is not a usable model file. It may be damaged or incomplete." });
+  assert.equal(friendlySetupError(plain), "One of the files is not a usable model file. It may be damaged or incomplete.");
+  const legacy = setupErrorText({ message: "Load model from /home/me/models/detector.onnx failed: INVALID_PROTOBUF" });
+  assert.equal(friendlySetupError(legacy), "One of the files is not a usable model file. It may be damaged or incomplete.");
+  assert.doesNotMatch(friendlySetupError("Could not open C:\\Users\\me\\x.onnx"), /Users|\\/);
 });

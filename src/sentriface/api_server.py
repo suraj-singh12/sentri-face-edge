@@ -100,6 +100,7 @@ from sentriface.model_activation import (
     resolve_startup_model_bundle,
 )
 from sentriface.model_bundle import ModelBundleAuthority, _limit_for_kind
+from sentriface.model_errors import classify_model_failure, plain_model_message, sanitized_model_detail
 from sentriface.runtime_hardening import (
     InstanceLock,
     RuntimeReadinessError,
@@ -639,10 +640,12 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 for bundle in self.model_bundles.list_bundles(limit=1)
                 if bundle.bundle_id != active_id
             ]
+        error_code, error = ("", "") if ready else plain_model_message(self.model_error)
         return {
             "ready": ready,
             "runtime": self.runtime,
-            "error": "" if ready else self.model_error or "Recognition models are required",
+            "error": error,
+            "error_code": error_code,
             "can_configure": can_configure,
             "combinations": MODEL_COMBINATIONS,
             "requirements": {
@@ -1187,11 +1190,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             return False
         if self.server.models_available():
             return False
+        reason, message = plain_model_message(self.server.model_error)
         self._json(
-            {
-                "error": self.server.model_error or "Recognition models must be configured before SentriFace can continue",
-                "code": "models_required",
-            },
+            {"error": message, "code": "models_required", "reason": reason},
             status=HTTPStatus.PRECONDITION_REQUIRED,
         )
         return True
@@ -3502,6 +3503,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         self.wfile.write(content)
 
     def _error(self, exc: Exception) -> None:
+        if self._model_route_error(exc):
+            return
         message = str(exc).strip("'")
         recovery_refusal = isinstance(exc, (
             GraphProjectionRebuildRefused,
@@ -3591,6 +3594,25 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             payload["outcome"] = exc.outcome
             payload["committed"] = exc.committed
         self._json(payload, status=status)
+
+    def _model_route_error(self, exc: Exception) -> bool:
+        """Issue #122 A12: model setup failures return a stable code, never runtime text or paths."""
+        endpoint = urlparse(self.path).path
+        if not endpoint.startswith("/api/models/") or isinstance(
+            exc, (InputValidationError, KeyError, AuthError, EngineBusyError),
+        ):
+            return False
+        failure = classify_model_failure(exc)
+        self.server.log_event(
+            "model-setup-refused", endpoint=endpoint, code=failure.code,
+            detail=sanitized_model_detail(exc),
+        )
+        payload = failure.payload()
+        if endpoint.endswith("/execute"):
+            payload["committed"] = False
+        status = HTTPStatus.CONFLICT if failure.conflict else HTTPStatus.UNPROCESSABLE_ENTITY
+        self._json(payload, status=status)
+        return True
 
     def _media(self, raw_path: str, expected_sha256: str | None = None) -> None:
         path = Path(raw_path).resolve()
