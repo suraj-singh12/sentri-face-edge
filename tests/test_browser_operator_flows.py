@@ -7,11 +7,13 @@ Run with SENTRIFACE_BROWSER_SMOKE=1 (optionally SENTRIFACE_QA_CHROMIUM=<browser 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import threading
 import time
+import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -3523,6 +3525,151 @@ def test_issue122_check_photo_records_an_existing_sighting_inline(app, multi_fac
     expect(second.get_by_text("This becomes their first photo.", exact=False)).to_be_visible()
     second.get_by_role("button", name="Done").click()
     expect(page.get_by_role("button", name="Review decisions")).to_be_enabled()
+
+
+def _model_rollback_server(tmp_path, bundles=2):
+    """A real model authority whose runtime factory skips ONNX, so hosted CI can run the flow."""
+    import uuid
+    from dataclasses import replace
+    from sentriface.api_server import create_server
+    from sentriface.model_activation import PreparedRecognitionRuntime
+
+    facts = {"runtime": "onnxruntime-cpu", "provider": "CPUExecutionProvider", "detector_input": [1, 3, 640, 640],
+             "detector_outputs": 9, "recognizer_input": [1, 3, 112, 112], "embedding_dimension": 512,
+             "calibration_valid": True, "usage_valid": True, "compatible": True}
+    server = create_server(port=0, data_dir=tmp_path / "data", runtime="onnx")
+    activation = server.model_activation
+
+    def runtime(bundle, base_config):
+        usage = json.loads((bundle.directory / "model-usage.json").read_text(encoding="utf-8"))
+        config = replace(base_config, detector_model=bundle.directory / "detector.onnx", recognizer_model=bundle.directory / "recognizer.onnx")
+        return PreparedRecognitionRuntime(config=config, detector=server.engine.detector, embedder=server.engine.embedder, usage=usage, facts=dict(facts))
+
+    activation.runtime_factory = runtime
+    created = []
+    for index in range(bundles):
+        ids = {}
+        for kind in ("detector", "recognizer"):
+            data = f"{kind} pair {index}".encode() * (200 + index)
+            target = server.model_bundles.begin_upload(kind, f"{kind}-{index}.onnx")
+            target.path.write_bytes(data)
+            ids[kind] = server.model_bundles.complete_upload(target, sha256=hashlib.sha256(data).hexdigest(), size=len(data)).upload_id
+        bundle = server.model_bundles.create_bundle(
+            detector_upload_id=ids["detector"], recognizer_upload_id=ids["recognizer"], calibration_upload_id=None,
+            calibration_profile="buffalo-s-research", usage_basis="noncommercial-research", authorized_by="Owner")
+        plan = activation.prepare_model_activation(bundle.bundle_id)
+        activation.execute(plan["token"], str(uuid.uuid4()), actor={"user_id": "seed", "username": "seed"})
+        created.append(bundle)
+    server.sync_model_runtime_state()
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, thread, created
+
+
+def _owner_page(playwright, server):
+    browser = playwright.chromium.launch(executable_path=os.environ.get("SENTRIFACE_QA_CHROMIUM") or None)
+    page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+    page.set_default_timeout(15000)
+    page.goto(f"http://127.0.0.1:{server.server_port}/")
+    _field(page, "Account name").fill("smoke-owner")
+    _field(page, "Password").fill(PASSWORD)
+    _field(page, "Confirm password").fill(PASSWORD)
+    page.get_by_role("button", name="Create account", exact=True).click()
+    page.get_by_label("I understand that my data may not be recoverable without a safety copy.").check()
+    page.get_by_role("button", name="Skip for now", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").wait_for()
+    _settings(page, "System details")
+    return browser, page
+
+
+def test_issue122_use_previous_model_files_from_system_details(tmp_path):
+    """Issue #122 A13: rollback through the existing prepare/execute, with stale, expired and failed paths."""
+    from datetime import datetime, timedelta, timezone
+    from playwright.sync_api import sync_playwright
+
+    server, thread, (first, second) = _model_rollback_server(tmp_path)
+    activation = server.model_activation
+    try:
+        with sync_playwright() as playwright:
+            browser, page = _owner_page(playwright, server)
+            section = page.get_by_role("region", name="Face recognition")
+            use = section.get_by_role("button", name="Use previous model files…")
+            expect(section.get_by_text("Yes, the previous pair is kept")).to_be_visible()
+            dialog = page.get_by_role("dialog", name="Use the previous model files?")
+
+            # Stale: another activation lands between the check and the confirmation.
+            use.click()
+            expect(dialog.get_by_text(re.compile(r"^Face finder · "))).to_be_visible()
+            def switch_back():
+                plan = activation.prepare_rollback()
+                activation.execute(plan["token"], str(uuid.uuid4()), actor={"user_id": "other", "username": "other"})
+            switch_back()
+            assert activation.active_state().active_bundle_id == first.bundle_id
+            dialog.get_by_role("button", name="Use previous files").click()
+            expect(dialog).to_be_hidden()
+            expect(section.get_by_role("alert")).to_contain_text("The model files changed after they were checked.")
+            assert activation.active_state().active_bundle_id == first.bundle_id
+            switch_back()
+            assert activation.active_state().active_bundle_id == second.bundle_id
+
+            # Expired: the confirmation waited past the server's preparation window.
+            use.click()
+            expect(dialog).to_be_visible()
+            real_now = activation._now
+            activation._now = lambda: datetime.now(timezone.utc) + timedelta(hours=1)
+            dialog.get_by_role("button", name="Use previous files").click()
+            expect(section.get_by_role("alert")).to_contain_text("The check expired before it was confirmed.")
+            activation._now = real_now
+            assert activation.active_state().active_bundle_id == second.bundle_id
+
+            # Failed: the runtime swap fails; the current pair stays active.
+            use.click()
+            expect(dialog).to_be_visible()
+            activation._failure_injector = lambda checkpoint: (_ for _ in ()).throw(RuntimeError(f"injected at {tmp_path}")) if checkpoint == "after_runtime_swap" else None
+            dialog.get_by_role("button", name="Use previous files").click()
+            expect(section.get_by_role("alert")).to_contain_text("The current files are still in use.")
+            expect(section.get_by_role("alert")).not_to_contain_text(str(tmp_path))
+            activation._failure_injector = None
+            assert activation.active_state().active_bundle_id == second.bundle_id
+
+            # Cancel leaves everything unchanged; Escape returns focus to the action.
+            use.click()
+            expect(dialog).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(dialog).to_be_hidden()
+            expect(use).to_be_focused()
+
+            # Success.
+            use.click()
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/rollback/execute")) as executed:
+                dialog.get_by_role("button", name="Use previous files").click()
+            assert executed.value.ok and executed.value.json()["result"]["committed"]
+            expect(dialog).to_be_hidden()
+            assert activation.active_state().active_bundle_id == first.bundle_id
+            assert activation.active_state().previous_bundle_id == second.bundle_id
+            expect(section.get_by_text("Recognition is ready")).to_be_visible()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_issue122_use_previous_model_files_is_unavailable_without_an_earlier_pair(tmp_path):
+    from playwright.sync_api import sync_playwright
+
+    server, thread, _ = _model_rollback_server(tmp_path, bundles=1)
+    try:
+        with sync_playwright() as playwright:
+            browser, page = _owner_page(playwright, server)
+            section = page.get_by_role("region", name="Face recognition")
+            expect(section.get_by_text("No earlier model files are kept on this computer.")).to_be_visible()
+            expect(section.get_by_role("button", name="Use previous model files…")).to_be_disabled()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
 
 
 def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtime_text(tmp_path):

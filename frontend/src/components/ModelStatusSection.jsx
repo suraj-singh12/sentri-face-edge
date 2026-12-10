@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Modal } from "@mantine/core";
 import { IconAlertTriangle, IconCheck } from "@tabler/icons-react";
 
-import { ModelSetup, useModelStatus } from "./ModelGate.jsx";
+import { ModelSetup, componentSummary, useModelStatus } from "./ModelGate.jsx";
+import { ConfirmDialog } from "./ConfirmDialog.jsx";
+import { useApiClient } from "../hooks/useApiClient.js";
 import { SfKeyValues, SfNote, SfRow, SfRows, SfSection, SfStatusLine, SfTag } from "./R4Layout.jsx";
 import { formatSystemDate, formatSystemTime } from "../utils.js";
 
@@ -17,7 +19,55 @@ const USE_LABELS = {
 // setup screen. The current files stay active until the new pair passes every check.
 export function ModelStatusSection({ onChanged }) {
   const { status, refresh, error } = useModelStatus();
+  const { apiPost, showToast } = useApiClient();
   const [replacing, setReplacing] = useState(false);
+  // Issue #122 A13: "Use previous model files…" reuses the server's rollback preparation and
+  // execution. The current pair stays active until execution commits; a stale, expired or failed
+  // preparation is reported here and can simply be prepared again.
+  const [rollback, setRollback] = useState(null);
+  const [preparingRollback, setPreparingRollback] = useState(false);
+  const [rollbackError, setRollbackError] = useState("");
+  // The action shows a loading state while it prepares, so the dialog cannot capture it as the
+  // element to return to; focus is returned to it explicitly.
+  const rollbackButton = useRef(null);
+  const closeRollback = () => {
+    setRollback(null);
+    requestAnimationFrame(() => rollbackButton.current?.focus());
+  };
+  const prepareRollback = async () => {
+    setPreparingRollback(true);
+    setRollbackError("");
+    try {
+      const next = await apiPost("/api/models/rollback/prepare", {}, { silent: true, timeoutMs: 10 * 60 * 1000 });
+      setRollback({ preparation: next.preparation, operationId: crypto.randomUUID() });
+    } catch (failure) {
+      setRollbackError(failure?.message || "The earlier model files could not be checked.");
+      if (failure?.code === "model_rollback_unavailable") await refresh();
+    } finally {
+      setPreparingRollback(false);
+    }
+  };
+  const executeRollback = async () => {
+    try {
+      await apiPost("/api/models/rollback/execute", {
+        token: rollback.preparation.token, operation_id: rollback.operationId,
+        reason: "Administrator returned to the previous model files",
+      }, { silent: true, timeoutMs: 10 * 60 * 1000 });
+    } catch (failure) {
+      // A refused preparation cannot be confirmed again; it is prepared afresh from the row.
+      if (failure?.payload?.retry) {
+        closeRollback();
+        setRollbackError(failure.message);
+        await refresh();
+        return;
+      }
+      throw failure;
+    }
+    setRollback(null);
+    showToast("Recognition is using the previous model files");
+    await refresh();
+    onChanged?.();
+  };
   if (!status) {
     return error ? <SfSection title="Face recognition"><SfNote tone="warn" role="alert"><b>Model status is unavailable. </b>
       <Button variant="subtle" size="compact-xs" onClick={() => refresh()}>Refresh</Button></SfNote></SfSection> : null;
@@ -43,7 +93,29 @@ export function ModelStatusSection({ onChanged }) {
             <Button variant="default" onClick={() => setReplacing(true)}>Show install screen</Button>
           </SfRow>
         ) : null}
+        {real && status.can_configure && active ? (
+          <SfRow title="Use previous model files" description={status.rollback_available
+            ? "Go back to the pair that was active before these files. The current files stay in use until the switch succeeds."
+            : "No earlier model files are kept on this computer."}>
+            <Button ref={rollbackButton} variant="default" loading={preparingRollback} disabled={!status.rollback_available} onClick={prepareRollback}>Use previous model files…</Button>
+          </SfRow>
+        ) : null}
       </SfRows>
+      {rollbackError ? <SfNote tone="crit" role="alert"><b>The earlier model files were not used. </b>{rollbackError}</SfNote> : null}
+      <ConfirmDialog
+        opened={Boolean(rollback)}
+        tone="caution"
+        title="Use the previous model files?"
+        message="Recognition will use the earlier pair from now on. The current files are kept, so you can return to them later with Replace model files."
+        item={rollback ? {
+          name: componentSummary(rollback.preparation.bundle),
+          detail: rollback.preparation.expires_at ? `Checked · Confirm before ${formatSystemTime(rollback.preparation.expires_at)}` : "Checked",
+        } : null}
+        actionLabel="Use previous files"
+        returnFocus={false}
+        onClose={closeRollback}
+        onConfirm={executeRollback}
+      />
       {real && active ? (
         <SfKeyValues label="Installed models" rows={[
           ["Use", USE_LABELS[usage.usage_basis] || "Not recorded"],
