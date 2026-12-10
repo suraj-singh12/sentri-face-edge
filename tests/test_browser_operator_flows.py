@@ -198,7 +198,9 @@ def test_proof_only_duplicate_dialog_takes_focus_over_new_person(app, monkeypatc
     form.get_by_role("button", name="Confirm", exact=True).click()
     if use_existing:
         duplicate.get_by_role("button", name="Use existing Proof Subject").click()
-        page.get_by_role("dialog", name="Record sighting").get_by_role("button", name="Confirm", exact=True).click()
+        # Issue #122 A11: the existing-person sighting is recorded inline, not in a dialog.
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        page.get_by_role("form", name="Sighting of Proof Subject").get_by_role("button", name="Done").click()
     else:
         duplicate.get_by_role("button", name="Create new Person anyway").click()
     expect(duplicate).to_be_hidden()
@@ -3370,8 +3372,8 @@ def test_issue122_faces_step_follows_r4_states(app, multi_face, monkeypatch):
     expect(suggestion.get_by_text("Similarity is a measure of likeness, not a probability.", exact=False)).to_be_visible()
     expect(suggestion).not_to_contain_text(re.compile(r"\d+\.\d+|%|confidence|probability of", re.I))
     page.get_by_role("button", name="Yes, this is Band Subject").click()
-    page.get_by_role("dialog", name="Record sighting").get_by_label("Sighting Notes").fill("At the gate")
-    page.get_by_role("dialog", name="Record sighting").get_by_role("button", name="Confirm").click()
+    page.get_by_label("Sighting note (optional)").fill("At the gate")
+    page.get_by_role("form", name="Sighting of Band Subject").get_by_role("button", name="Next face").click()
 
     # The first undecided face in photo order opens next.
     expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
@@ -3393,6 +3395,134 @@ def test_issue122_faces_step_follows_r4_states(app, multi_face, monkeypatch):
     page.get_by_role("button", name="Decide now").click()
     expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
     expect(page.get_by_role("button", name="Create new person")).to_be_enabled()
+
+
+def _strong_band_review(app, monkeypatch, faces=3, occasion="Inline sighting"):
+    import math
+
+    store = app.server.engine.store
+    dim = app.server.config.embedding_dim
+    known = store.create_person("Band Subject", {"rank": "Courier", "country": "India", "importance": "Regular"})
+    store.add_embedding(known.person_id, (1.0,) + (0.0,) * (dim - 1), .9, source_image=str(_image(app.tmp / "band.png", 7)))
+    mentioned = store.create_person("Henrik Mentioned")
+
+    def vector(slot, cosine):
+        values = [0.0] * dim
+        values[0] = cosine
+        values[slot] = math.sqrt(1 - cosine * cosine)
+        return tuple(values)
+
+    vectors = [vector(dim - 1 - index, .8 if index == 0 else 0.0) for index in range(faces)]
+    monkeypatch.setattr(app.server.engine.embedder, "encode", lambda _path, face: vectors[face.box.x // STRIP])
+    app.server.engine._rebuild_index()
+    return known, mentioned
+
+
+def test_issue122_existing_person_sighting_is_inline_and_survives_reload_and_retry(app, multi_face, monkeypatch):
+    """Issue #122 A11: r4 inline sighting note in Review photos; one staged write, one finalized note."""
+    known, mentioned = _strong_band_review(app, monkeypatch)
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(str(_wide_image(app.tmp / "inline.png", 3, 131)))
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    _event_details(page, page.get_by_role("region", name="Event details"), "Inline sighting", "Dock 7")
+
+    page.get_by_role("button", name="Yes, this is Band Subject").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    panel = page.get_by_role("form", name="Sighting of Band Subject")
+    expect(panel.get_by_role("status").filter(has_text="You chose: Band Subject")).to_be_visible()
+    expect(page.get_by_role("heading", name="Face 1 of 3")).to_be_visible()
+    note = panel.get_by_label("Sighting note (optional)")
+    note.fill("At the gate with @Henr")
+    panel.get_by_role("listbox", name="People to mention").get_by_role("option", name="Mention Henrik Mentioned").click()
+    expect(panel.get_by_label("Mentioned people").get_by_text("Henrik Mentioned")).to_be_visible()
+    note.press("End")
+    note.type("near the barrier")
+    # Nothing is staged yet, and the editor is never skipped automatically.
+    with app.server.engine.store._connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM photo_review_faces WHERE decision IS NOT NULL").fetchone()[0] == 0
+
+    page.reload()
+    panel = page.get_by_role("form", name="Sighting of Band Subject")
+    expect(panel.get_by_label("Sighting note (optional)")).to_have_value("At the gate with @Henrik Mentioned, near the barrier")
+    expect(panel.get_by_label("Mentioned people").get_by_text("Henrik Mentioned")).to_be_visible()
+
+    # An interrupted staging write keeps the draft for an explicit retry.
+    failures = []
+    def fail_once(route):
+        if not failures:
+            failures.append(route.request.url)
+            route.fulfill(status=503, content_type="application/json", body=json.dumps({"error": "Temporarily unavailable"}))
+        else:
+            route.continue_()
+    page.route("**/api/queue-encounter-decision", fail_once)
+    with page.expect_response(lambda reply: reply.url.endswith("/api/queue-encounter-decision")) as failed:
+        panel.get_by_role("button", name="Next face").click()
+    assert failed.value.status == 503 and failures
+    expect(panel.get_by_role("button", name="Next face")).to_be_enabled()
+    expect(panel.get_by_label("Sighting note (optional)")).to_have_value("At the gate with @Henrik Mentioned, near the barrier")
+    with page.expect_response(lambda reply: reply.url.endswith("/api/queue-encounter-decision")) as staged:
+        panel.get_by_role("button", name="Next face").click()
+    assert staged.value.ok
+    sent = staged.value.request.post_data_json
+    assert sent["decision"] == "ACCEPT_EXISTING_PERSON" and sent["person_id"] == known.person_id
+    assert sent["notes"] == "At the gate with @Henrik Mentioned, near the barrier"
+    assert sent["mentioned_person_ids"] == [mentioned.person_id]
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+
+    # The earlier decision stays editable and shows the saved note.
+    page.get_by_role("button", name=re.compile("^Photo 1, face 1 · Band Subject")).click()
+    expect(page.get_by_text("“At the gate with @Henrik Mentioned, near the barrier”")).to_be_visible()
+    page.get_by_role("button", name="Next face").click()
+    for heading in ("Face 2 of 3", "Face 3 of 3"):
+        expect(page.get_by_role("heading", name=heading)).to_be_visible()
+        page.get_by_role("button", name=re.compile(r"^Discard 1 selected face$")).click()
+        page.get_by_role("dialog", name="Discard 1 selected face?").get_by_role("button", name="Discard selected", exact=True).click()
+    # Staging never finalizes: nothing exists until the review is completed.
+    assert app.server.engine.query_encounters()["events"] == []
+    page.get_by_role("button", name="Continue to Relations").click()
+    # One accepted person has no pairs, so the summary opens directly.
+    with page.expect_response(lambda reply: reply.url.endswith("/api/queue-encounter-complete")) as completed:
+        page.get_by_role("button", name="Complete Review", exact=True).click()
+    assert completed.value.ok
+    store = app.server.engine.store
+    event, = app.server.engine.query_encounters()["events"]
+    observation = event.get("observation_id") or event.get("event_id")
+    notes = store.list_person_sighting_notes(known.person_id, [observation])[observation]
+    assert [(note["content"], [item["person_id"] for item in note["mentions"]]) for note in notes] == [
+        ("At the gate with @Henrik Mentioned, near the barrier", [mentioned.person_id])]
+
+
+def test_issue122_check_photo_records_an_existing_sighting_inline(app, multi_face, monkeypatch):
+    """Issue #122 A11: Check a photo uses the same inline sighting; Browse Choose decides; Change undoes."""
+    known, mentioned = _strong_band_review(app, monkeypatch, faces=2)
+    page = app.page()
+    _sign_up(page)
+    _check_photo(page, _wide_image(app.tmp / "check-inline.png", 2, 132), occasion="Inline check")
+    page.get_by_role("button", name="Yes, this is Band Subject").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    panel = page.get_by_role("form", name="Sighting of Band Subject")
+    panel.get_by_role("button", name="Change this face decision").click()
+    expect(panel).to_be_hidden()
+    expect(page.get_by_role("button", name="Yes, this is Band Subject")).to_be_visible()
+    page.get_by_role("button", name="Yes, this is Band Subject").click()
+    panel.get_by_label("Sighting note (optional)").fill("Seen at the counter")
+    with page.expect_response(lambda reply: reply.url.endswith("/api/photo-review-decision")) as staged:
+        panel.get_by_role("button", name="Next face").click()
+    assert staged.value.ok and staged.value.request.post_data_json["notes"] == "Seen at the counter"
+    expect(page.get_by_role("heading", name="Face 2 of 2")).to_be_visible()
+
+    page.get_by_role("button", name="Browse People", exact=False).first.click()
+    picker = page.get_by_role("dialog", name="Browse People")
+    picker.get_by_text("No Biometric Profiles", exact=True).click()
+    picker.get_by_role("button", name="Choose Henrik Mentioned").click()
+    expect(picker).to_be_hidden()
+    second = page.get_by_role("form", name="Sighting of Henrik Mentioned")
+    expect(second.get_by_role("status").filter(has_text="You chose: Henrik Mentioned")).to_be_visible()
+    expect(second.get_by_text("This becomes their first photo.", exact=False)).to_be_visible()
+    second.get_by_role("button", name="Done").click()
+    expect(page.get_by_role("button", name="Review decisions")).to_be_enabled()
 
 
 def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtime_text(tmp_path):

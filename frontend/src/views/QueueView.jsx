@@ -68,6 +68,7 @@ import {
 } from "@tabler/icons-react";
 
 import { RecognitionFollowupForm } from "../components/RecognitionFollowupForm.jsx";
+import { ExistingSightingPanel } from "../components/ExistingSightingPanel.jsx";
 import { DraftEventDetails, EncounterDetailsModal } from "../components/EncounterDetailsModal.jsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx";
 import { useIntentionalFormScroll } from "../hooks/useIntentionalFormScroll.js";
@@ -1104,17 +1105,15 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
 
   const choosePerson = (person) => {
     onSelectExisting();
-    setManualPerson({
-      ...person,
-      classification: "manual",
-      is_known: true,
-      manual_selection: true,
-    });
+    const chosen = { ...person, classification: "manual", is_known: true, manual_selection: true };
+    setManualPerson(chosen);
     setPeoplePickerOpen(false);
     setPeopleQuery("");
     setMode("summary");
     setFocused(false);
     onGalleryBack();
+    // Issue #122 A11: r4 browse() "Choose" is the decision; the sighting note follows inline.
+    if (review && selectedFaces.length && !accepted) onAcceptExisting(chosen);
   };
 
   const face = group.faces.find(item => item.init_face_id === focusedId) || group.faces[0];
@@ -1126,13 +1125,16 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
   const bestFacts = [bestPerson?.metadata?.rank, bestPerson?.metadata?.country].filter(Boolean).join(" · ");
   const lowQuality = face?.quality?.status === "bad";
   const compareAvailable = best && !best.draft && !isNewPersonSuggestion(best);
+  // Issue #122 A11: an existing (or this-review draft) person is recorded inline; New person keeps its form.
+  const inlineSighting = Boolean(review && followup && followup.action !== "new");
+  const otherPending = groups.flatMap(item => item.faces).filter(item => !followup?.faceIds?.includes(item.init_face_id)).length;
 
   return (
     <Stack className="queue-group-review-v2" data-followup-open={Boolean(followup)}>
       <div className={review ? "batch-face-body" : "queue-legacy-body"}>
       {targetDetails && <Text size="sm" fw={700} c="teal">Attaching media to {targetDetails.event_occasion || "the selected Event"}{targetDetails.date ? ` · ${targetDetails.date}` : ""}{targetDetails.place_seen ? ` · ${targetDetails.place_seen}` : ""}</Text>}
       {review ? <div className="batch-face-heading">
-        <h2>{followup ? followup.name || "New Person" : `Face ${faceNumber} of ${photoFaces.length}`}</h2>
+        <h2>{followup && !inlineSighting ? followup.name || "New Person" : `Face ${faceNumber} of ${photoFaces.length}`}</h2>
         <span>{photoIndex >= 0 && `Photo ${photoIndex + 1} of ${review.media.length} · `}{review.event_details?.event_occasion}</span>
       </div> : <><Group justify="space-between" align="center" className="queue-review-header">
         <Group gap="md">
@@ -1234,7 +1236,12 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
       )}
 
       {review && mode !== "summary" && <Button variant="default" onClick={() => { setMode("summary"); setFocused(false); }}>Back to face</Button>}
-      {followup && (
+      {inlineSighting && <div ref={followupRef} className="followup-scroll-target">
+        <ExistingSightingPanel values={followup} people={people} person={people.find(item => item.person_id === followup.personId) || null}
+          face={<Portrait path={face?.crop_path} label="Selected face" />} onChange={onFollowupChange} onSubmit={onFollowupSubmit}
+          onEdit={onSelectExisting} nextLabel={otherPending > 0 ? "Next face" : "Done"} />
+      </div>}
+      {followup && !inlineSighting && (
         <Card withBorder radius="md" ref={followupRef} className="queue-followup-card followup-scroll-target">
           {!review && <Text fw={700}>{followup.name || "New person"}</Text>}
           <Text size="xs" c="dimmed" mb="sm">{followup.faceIds.length} photo{followup.faceIds.length === 1 ? "" : "s"}</Text>

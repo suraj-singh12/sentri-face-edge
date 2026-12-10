@@ -44,6 +44,7 @@ import { ReviewFaces } from "../components/ReviewFaces.jsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx";
 import { SfNote } from "../components/R4Layout.jsx";
 import { RecognitionFollowupForm } from "../components/RecognitionFollowupForm.jsx";
+import { ExistingSightingPanel } from "../components/ExistingSightingPanel.jsx";
 import { DraftEventDetails, EncounterDetailsModal } from "../components/EncounterDetailsModal.jsx";
 import { useIntentionalFormScroll } from "../hooks/useIntentionalFormScroll.js";
 import { GalleryPanel, PersonName } from "../components/Shared.jsx";
@@ -126,6 +127,10 @@ export function RecognizeView({
   const selectedDecided = finalDecision(decision);
   const reviewFaces = recognition?.faces || [];
   const undecidedCount = reviewFaces.filter((face) => !finalDecision(recognitionFaceDecisions[face.index])).length;
+  // Issue #122 A11: an existing person is recorded inline; New person and Add Face keep their forms.
+  const inlineSighting = Boolean(recognitionFollowup && recognitionFollowup.action !== "new" && !targetPerson && recognition?.encounterMetadata);
+  const nextUndecided = [...reviewFaces].sort((left, right) => left.index - right.index)
+    .find(face => face.index !== selectedFace?.index && !recognitionFaceDecisions[face.index]) || null;
   const completeHint = recognitionReviewReady || !reviewFaces.length ? ""
     : undecidedCount ? `${undecidedCount} face${undecidedCount === 1 ? " still needs" : "s still need"} Accept or Discard. Skipped faces stay undecided.`
       : "Every face is discarded, so there is nothing to save. Use Clear to finish with this photo.";
@@ -167,10 +172,11 @@ export function RecognizeView({
     }
     onEnrollTarget(face.index, forceBadQuality);
   };
-  const requestFaceAction = (action, faceIndex) => {
+  const requestFaceAction = (action, faceIndex, chosenPerson = null) => {
     if (!canAdd) return;
     const face = faces.find((item) => item.index === faceIndex);
     if (!face) return;
+    const person = chosenPerson || manualMatches[faceIndex] || null;
     onSelectFace(faceIndex);
     if (targetPerson) {
       if (face.quality?.status === "bad") {
@@ -182,11 +188,11 @@ export function RecognizeView({
       return;
     }
     if (face.quality?.status === "bad") {
-      setQualityOverride({ action, face, selectedPerson: manualMatches[faceIndex] || null });
+      setQualityOverride({ action, face, selectedPerson: person });
       return;
     }
     scrollToFollowup();
-    if (action === "accept") onAccept(faceIndex, false, manualMatches[faceIndex] || null);
+    if (action === "accept") onAccept(faceIndex, false, person);
     else onNew(faceIndex);
   };
 
@@ -215,19 +221,15 @@ export function RecognizeView({
   };
 
   const choosePerson = (person) => {
+    const faceIndex = peoplePickerFace;
+    const chosen = { ...person, classification: "manual", is_known: true, manual_selection: true };
     onSelectExisting();
-    setManualMatches((current) => ({
-      ...current,
-      [peoplePickerFace]: {
-        ...person,
-        classification: "manual",
-        is_known: true,
-        manual_selection: true,
-      },
-    }));
+    setManualMatches((current) => ({ ...current, [faceIndex]: chosen }));
     setPeoplePickerFace(null);
     setPeopleQuery("");
     onGalleryBack();
+    // Issue #122 A11: r4 browse() "Choose" is the decision; the sighting note follows inline.
+    if (recognition?.encounterMetadata) requestFaceAction("accept", faceIndex, chosen);
   };
 
   const chooseNewPerson = () => {
@@ -384,7 +386,7 @@ export function RecognizeView({
         <section className="photo-review-inspector" aria-label="Face decisions">
           <div className="review-body">
           <Text size="sm" c="dimmed"><span>{faceCountLabel(faces.length)}</span> · {recognition.encounterMetadata.eventOccasion}</Text>
-          <h2>{recognitionFollowup ? (recognitionFollowup.action === "new" ? "New Person" : recognitionFollowup.name) : `Face ${selectedFace.index} of ${faces.length}`}</h2>
+          <h2>{recognitionFollowup && !inlineSighting ? (recognitionFollowup.action === "new" ? "New Person" : recognitionFollowup.name) : `Face ${selectedFace.index} of ${faces.length}`}</h2>
           {recognitionGallery ? <GalleryPanel payload={recognitionGallery} selectedImage={recognitionGalleryImage} onImage={onGalleryImage} onBack={onGalleryBack} /> :
             !recognitionFollowup && <>
               {compare}
@@ -417,7 +419,19 @@ export function RecognizeView({
               {qualityOptions}
             </>}
           {completeHint && <Text className="recognize-complete-hint" size="xs" c="dimmed" role="status">{completeHint}</Text>}
-      {recognitionFollowup && <Box ref={followupRef} className="followup-scroll-target recognize-followup-anchor">
+      {inlineSighting && <Box ref={followupRef} className="followup-scroll-target recognize-followup-anchor">
+        <ExistingSightingPanel values={recognitionFollowup} people={people}
+          person={people.find(item => item.person_id === recognitionFollowup.personId) || null}
+          face={<FaceCrop src={imageSrc} face={selectedFace} imageSize={imageSize} />}
+          qualityChoice={selectedFace?.quality?.status === "bad" ? (recognitionFollowup.forceBadQuality ? "POOR_ACCEPTED" : "PROOF_ONLY") : null}
+          onChange={onFollowupChange} onEdit={onSelectExisting} nextLabel={nextUndecided ? "Next face" : "Done"}
+          onSubmit={async event => {
+            const next = nextUndecided;
+            await onFollowupSubmit(event);
+            if (next) onSelectFace(next.index);
+          }} />
+      </Box>}
+      {recognitionFollowup && !inlineSighting && <Box ref={followupRef} className="followup-scroll-target recognize-followup-anchor">
         <RecognitionFollowupForm
           people={people}
           values={recognitionFollowup}
