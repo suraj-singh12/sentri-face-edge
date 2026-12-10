@@ -71,10 +71,24 @@ face. That is not the case: the follow-up draft is persisted, and
 `test_issue122_existing_person_sighting_is_inline_and_survives_reload_and_retry`
 reloads before Next face and finds the note and mention.
 
+## Unrelated finding (not fixed here)
+
+In Review photos, **Skip for now** leaves the decision buttons enabled during
+its round trip (about 0.7 s on the recording host). A New person form opened in
+that window closes when the skip completes, because the skip clears the
+pending decision. `queueSkipGroup` predates this work (#59 and earlier) and is
+unchanged by it. The recorder waits for the next face before deciding.
+
 ## Delivery
 
 | Item | State |
 |---|---|
 | Docs | `FEATURES_BY_TAB.md`, `UI_UX_DESIGN.md`, `DOMAIN_MODEL.md` (v38, A14 contract), `ISSUE_115_EXECUTION.md` (CI findings) and schema mentions updated |
-| Hosted CI on the final head | Recorded in the PR #120 update and the final report |
-| Chaptered r4/product video and review package | Recorded in the PR #120 update and the final report |
+| Last application commit | `e3331e6` (B2 summary wording). The review fixes are in `9e48708` |
+| Hosted CI, `31c5e8b` | [CI run 48469645828](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/48469645828) and [validation run 48469645696](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/48469645696): Windows backend 1 failed / 1,400 passed (the simulated darwin test above), so both Windows installer jobs stopped at their backend stage. All other jobs passed |
+| Hosted CI, `9e48708` | [CI run 48492134374](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/48492134374): frontend, lint and Chromium browser suite, backend on Ubuntu, macOS (runner acquired) and Windows, packaging scope `dual`, and `windows-package` with both variants all passed. [Validation run 48492134253](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/48492134253) (`validate`) passed |
+| Hosted CI, final head | Runs on the head that removes the package; its results are in the PR #120 update. It differs from `9e48708` only by `e3331e6`, the recording tools and evidence |
+| Video | 27:36, 260 chapters, 26 groups, all recorded on `bd84e68` (application code of `e3331e6`); frozen r4 left, product right |
+| Coverage | 87 of the 92 reconstructed register rows have chapters; the 5 without are native-only checks (Ctrl+Space, installer lifecycle, screen reader), Event deletion boundaries verified by tests, and the approved split/merge deferral |
+| Review package | `qa-evidence/FOLLOWUP-123-REVIEW.md`: 79,986,883 bytes, SHA-256 `a220f4d73e7e185aed0f5ca0bedb1c1b3909116ac3c1669c2d2560fb8498fc44`, committed at `d16120c` |
+| Separate gates | Native Windows qualification of this tree, production model and entitlement qualification, and physical removable-media behaviour |
