@@ -175,6 +175,11 @@ class _Deadline:
         return max(0.0, self.end - time.monotonic())
 
 
+def _count(number: int, noun: str) -> str:
+    """A readable count: "1 account", "2 accounts"."""
+    return f"{int(number):,} {noun}{'' if int(number) == 1 else 's'}"
+
+
 def _bounded_records(result: CollectorResult, records: Iterable[dict[str, Any]], budget: Budget, deadline: _Deadline) -> None:
     """Add records until the row, byte or time budget is spent; note any truncation."""
     used = 0
@@ -385,7 +390,7 @@ def collect_storage(server, result: CollectorResult, budget: Budget, deadline: _
                     files += 1
                     size += entry.stat().st_size
             result.facts[f"{label}_folder"] = {"files": files, "bytes": size}
-    result.summary = f"{total:,} Event media files; {checked:,} checked"
+    result.summary = f"{_count(total, 'Event media file')}; {checked:,} checked"
 
 
 def collect_journal(server, result: CollectorResult, budget: Budget, deadline: _Deadline, redactor: Redactor) -> None:
@@ -421,7 +426,7 @@ def collect_journal(server, result: CollectorResult, budget: Budget, deadline: _
 
         _bounded_records(result, rows(), budget, deadline)
     result.coverage = _coverage(result.records)
-    result.summary = f"{sum(status_counts.values()):,} operations; {sum(unfinished.values()):,} not committed"
+    result.summary = f"{_count(sum(status_counts.values()), 'operation')}; {sum(unfinished.values()):,} not committed"
 
 
 def collect_history_world(server, result: CollectorResult, budget: Budget, deadline: _Deadline, redactor: Redactor) -> None:
@@ -532,7 +537,7 @@ def collect_backups_recovery(server, result: CollectorResult, budget: Budget, de
                      f"Proof state: {recovery.get('recoverability')}", kind="reading")
     result.omissions.append("Drive names, folder paths, recovery codes and kits are never included.")
     result.coverage = _coverage(result.records)
-    result.summary = f"{len(backups):,} backups; managed {managed.get('recoverability')}; Safety Copy {recovery.get('recoverability')}"
+    result.summary = f"{_count(len(backups), 'backup')}; managed {managed.get('recoverability')}; Safety Copy {recovery.get('recoverability')}"
 
 
 def collect_security(server, result: CollectorResult, budget: Budget, deadline: _Deadline, redactor: Redactor) -> None:
@@ -574,7 +579,7 @@ def collect_security(server, result: CollectorResult, budget: Budget, deadline: 
     result.facts["recent_authentication_failures"] = len(failures)
     result.omissions.append("Account names, display names, password hashes, sessions and entitlement secrets are never included.")
     result.coverage = _coverage(result.records)
-    result.summary = f"{result.facts.get('accounts', {}).get('total', 0)} accounts; {len(failures):,} failure or lockout records"
+    result.summary = f"{_count(result.facts.get('accounts', {}).get('total', 0), 'account')}; {_count(len(failures), 'failure or lockout record')}"
 
 
 def collect_performance(server, result: CollectorResult, budget: Budget, deadline: _Deadline, redactor: Redactor) -> None:
@@ -597,7 +602,7 @@ def collect_performance(server, result: CollectorResult, budget: Budget, deadlin
     result.facts = facts
     result.check("Vector index is not degraded", FAILED if facts["vector_index"]["degraded"] else PASSED, "Reported by the running engine", kind="reading")
     result.omissions.append("These are single observations at export time, not a benchmark.")
-    result.summary = f"{facts['threads']} threads; database query {facts['database_query_ms']} ms"
+    result.summary = f"{_count(facts['threads'], 'thread')}; database query {facts['database_query_ms']} ms"
 
 
 _LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?) \| (\w+)\s*\| ([\w.<>]+):([\w<>]+):(\d+) - (.*)$", re.DOTALL)
@@ -704,7 +709,7 @@ def collect_logs(server, result: CollectorResult, budget: Budget, deadline: _Dea
     _bounded_records(result, records, budget, deadline)
     result.facts = {"source": source, "files_found": len(files), "fields_omitted": redactor.omitted_fields}
     result.coverage = _coverage(result.records)
-    result.summary = f"{len(result.records):,} log records from the {source}"
+    result.summary = f"{_count(len(result.records), 'log record')} from the {source}"
 
 
 COLLECTORS: tuple[tuple[str, str, Callable], ...] = (
