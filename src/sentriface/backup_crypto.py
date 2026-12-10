@@ -6,7 +6,7 @@ import os
 import struct
 import uuid
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, Callable
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -44,18 +44,50 @@ def validate_passphrase(passphrase: str) -> bytes:
     return encoded
 
 
-def encrypt_file(source: Path, destination: Path, passphrase: str) -> Path:
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.tmp")
+def encrypt_file(
+    source: Path, destination: Path, passphrase: str, *, exclusive: bool = False,
+    register_staging: Callable[[Path], None] | None = None, directory=None,
+) -> Path:
+    """Encrypt to a staged file, then publish it.
+
+    ``exclusive`` publishes without replacing an existing final name (#115).
+    ``directory`` is an admitted, held Safety Copy directory (M8): the staged
+    ciphertext is created and written through that handle, and its identity
+    is rechecked before the no-clobber publication by name.
+    """
+    validate_passphrase(passphrase)
+    if not source.is_file():
+        raise BackupEncryptionError("Portable backup file was not found")
+    name = (f".sentriface-automatic-{uuid.uuid4().hex}.tmp" if exclusive
+            else f".{destination.name}.{uuid.uuid4().hex}.tmp")
+    temporary = destination.with_name(name)
+    if directory is None:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+    written = None
     try:
-        with temporary.open("xb") as writer:
+        with (directory.open(name, "xb") if directory is not None else temporary.open("xb")) as writer:
+            info = os.fstat(writer.fileno())
+            written = (info.st_dev, info.st_ino)
+            if register_staging is not None:
+                register_staging(temporary)
             encrypt_to_stream(source, writer, passphrase)
             writer.flush()
             os.fsync(writer.fileno())
-        os.replace(temporary, destination)
+        if exclusive:
+            from sentriface.backup_proof import identity, publish_new_file, sync_directory
+
+            if directory is not None and identity(temporary) != written:
+                raise BackupEncryptionError("The staged encrypted backup changed before publication")
+            publish_new_file(temporary, destination)
+            sync_directory(destination.parent)
+        else:
+            os.replace(temporary, destination)
         return destination
     except Exception:
-        temporary.unlink(missing_ok=True)
+        if directory is not None:
+            directory.unlink(name)
+        else:
+            temporary.unlink(missing_ok=True)
         raise
 
 

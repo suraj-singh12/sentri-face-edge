@@ -113,7 +113,7 @@ class BackupServiceTest(unittest.TestCase):
 
     def test_incomplete_backup_directory_is_removed_when_verification_fails(self) -> None:
         class FailingVerifyBackupService(BackupService):
-            def verify_backup(self, backup_id: str) -> bool:
+            def _verify_directory(self, target_dir, metadata, database_path=None) -> bool:
                 return False
 
         with tempfile.TemporaryDirectory() as temp:
@@ -193,7 +193,10 @@ class BackupServiceTest(unittest.TestCase):
             self.assertEqual([item.backup_id for item in unapproved.exception.retention_removes], [created[1]])
             self.assertEqual(len(service.list_backups()), 3)
 
-            copy = service.import_backup(archive, allow_duplicate=True, approved_removals={created[1]})
+            copy = service.import_backup(
+                archive, allow_duplicate=True, approved_removals={created[1]},
+                approval_token=unapproved.exception.approval_token,
+            )
             remaining = {item.backup_id for item in service.list_backups()}
             self.assertEqual(remaining, {copy.backup_id, created[0], created[2]})
 

@@ -7,12 +7,31 @@ import { SafetyCopyDriveSelector } from "../components/SafetyCopyDriveSelector.j
 import { ModelStatusSection } from "../components/ModelStatusSection.jsx";
 import { SfKeyValues, SfNote, SfSection, SfTag } from "../components/R4Layout.jsx";
 import { formatSystemDate, formatSystemTime } from "../utils.js";
+import { useApiClient } from "../hooks/useApiClient.js";
+import { recoveryAttentionText } from "../recoveryStatus.js";
 
 // r4 settings.js panes.technical: Safety copy, Profile, Machine and Security enforcement, with
 // r4 panes.models (Face recognition) after the Profile (Issue #122 A8).
 export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, canConfigureRecovery = false }) {
+  const { apiPost } = useApiClient();
   const [recoveryCode, setRecoveryCode] = useState("");
   const [savedSharesDrive, setSavedSharesDrive] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [codeBusy, setCodeBusy] = useState(false);
+  // #115: an unacknowledged code can be shown again; "I saved the code" records the confirmation.
+  const recoveryCodeAction = async (saved) => {
+    if (!canConfigureRecovery || codeBusy) return;
+    setCodeBusy(true);
+    try {
+      const result = await apiPost("/api/recovery/code", { saved });
+      setRecoveryCode(result.recovery_code || "");
+      if (saved) onRefresh?.();
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setCodeBusy(false);
+    }
+  };
   if (!profile) {
     return <SfNote tone="warn" role="alert"><b>System details are unavailable. </b><Button variant="subtle" size="compact-xs" onClick={onRefresh}>Refresh</Button></SfNote>;
   }
@@ -25,16 +44,21 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
     : configured ? { tone: "warn", label: "Check the drive" } : { tone: "warn", label: "Action required" };
   const stored = Number(recovery.external_backup_count || 0);
   const limit = recovery.external_retention_limit;
+  // #115: only a copy proven against the retained recovery code counts as the last usable copy.
   const lastExternal = recovery.last_external_backup
     ? `${formatSystemDate(recovery.last_external_backup)} · ${formatSystemTime(recovery.last_external_backup)}`
     : "None";
-  const recoverable = readiness.ready
-    ? "Yes. The drive, recovery kit and a stored copy are present."
+  const recoverability = recovery.recoverability || readiness.recoverability || "no-proven-copy";
+  const recoverable = recoverability === "usable"
+    ? "Yes. A stored copy was checked with the recovery kit and code."
     : !configured ? "No. No safety-copy drive is set up."
-      : !recovery.destination_available ? "No. The drive is not available."
-        : !recovery.recovery_kit_present ? "No. The recovery kit is missing."
-          : !stored ? "No. No copy has been stored yet."
-            : "No. Check the drive and the recovery kit.";
+      : recoverability === "destination-unavailable" || !recovery.destination_available ? "No. The drive is not available."
+        : recoverability === "verification-failed" ? "No. The latest recovery check failed."
+          : recovery.recovery_code_pending ? "Not yet. Confirm that you saved the recovery code."
+            : !recovery.recovery_kit_present ? "No. The recovery kit is missing."
+              : recoverability === "unconfirmed" ? "Not yet. A copy is stored but has not been proven usable."
+                : "No. No proven copy is stored yet.";
+  const attention = recoveryAttentionText(recovery.automatic_backup_status);
   const security = profile.storage_security || {};
   const offline = profile.offline_enforcement || {};
   return (
@@ -54,17 +78,23 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
             ["Drive available", configured ? (recovery.destination_available ? "Yes" : "No") : "—"],
             ["Separate drive", configured ? (recovery.destination_shares_data_drive ? "No — same drive as SentriFace data" : "Yes") : "—"],
             ["Recovery kit", recovery.recovery_kit_present ? "Present" : "Missing"],
-            ["Last copy", lastExternal],
-            ["Stored copies", limit ? `${stored} of up to ${limit}` : String(stored)],
+            ["Last usable copy", lastExternal],
+            ["Stored copies", configured && limit ? `${stored} · usually up to ${limit}` : String(stored)],
             ["Can be recovered", recoverable],
           ]} />
+          {attention ? <p className="sf-cap sf-gap-bottom" role="status">{attention}</p> : null}
+          {canConfigureRecovery && recovery.recovery_code_pending && !recoveryCode ? (
+            <div className="sf-gap-bottom">
+              <Button size="xs" variant="default" loading={codeBusy} onClick={() => recoveryCodeAction(false)}>Show recovery code</Button>
+            </div>
+          ) : null}
           {recovery.destination_shares_data_drive ? <div className="sf-gap-bottom"><SameDriveWarning /></div> : null}
           {canConfigureRecovery ? (
             <div className="sf-system-actions">
               <SafetyCopyDriveSelector label="Change safety-copy folder" title="Change safety-copy folder"
                 buttonProps={configured ? undefined : { variant: "filled" }}
-                onSave={onConfigureRecovery} onSaved={result => { setSavedSharesDrive(Boolean(result.destination_shares_data_drive)); setRecoveryCode(result.recovery_code || ""); }} />
-              <span className="sf-cap">Saving issues a new recovery code, shown once.</span>
+                onSave={onConfigureRecovery} onSaved={result => { setSavedSharesDrive(Boolean(result.destination_shares_data_drive)); setChecking(result.automatic_backup_status === "verification-pending"); setRecoveryCode(result.recovery_code || ""); }} />
+              <span className="sf-cap">Keep your existing recovery code when changing drives.</span>
             </div>
           ) : <p className="sf-cap sf-system-actions">Changing the safety copy needs an Administrator.</p>}
         </div>
@@ -74,8 +104,10 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
         code={recoveryCode}
         title="Save this recovery code now"
         sharesDataDrive={savedSharesDrive}
+        checking={checking}
+        busy={codeBusy}
         acknowledgeLabel="I saved the code"
-        onAcknowledge={() => setRecoveryCode("")}
+        onAcknowledge={() => recoveryCodeAction(true)}
       />
 
       <SfSection title="Profile" aria-label="Profile">

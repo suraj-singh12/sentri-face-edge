@@ -65,5 +65,5 @@ test("ordinary System details omits technical clutter and gates configuration", 
   assert.doesNotMatch(technical, /Change safety-copy folder|Browse|Runtime limits|Matching policy|Recognition models|private\/data|secret-model/);
   const administrator = render(MachineProfilePanel, { profile, canConfigureRecovery: true });
   assert.match(administrator, /Change safety-copy folder/);
-  assert.match(administrator, /recovery code, shown once/);
+  assert.match(administrator, /Keep your existing recovery code when changing drives/);
 });

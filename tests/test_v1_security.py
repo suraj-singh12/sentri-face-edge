@@ -105,11 +105,17 @@ class V1SecurityTest(unittest.TestCase):
                     recover_master_key(destination / RECOVERY_KIT_NAME, configured["recovery_code"]),
                     master_key,
                 )
-                self.assertTrue(list(destination.glob("*.sfbackup.enc")))
-                for index in range(12):
-                    (destination / f"old-{index}.sfbackup.enc").write_bytes(b"old")
-                recovery._prune_external_backups(destination)
-                self.assertEqual(len(list(destination.glob("*.sfbackup.enc"))), backups.retention_limit)
+                first = next(destination.glob("*.sfbackup.enc"))
+                foreign = {destination / f"old-{index}.sfbackup.enc" for index in range(12)}
+                for path in foreign:
+                    path.write_bytes(b"old")
+                backups.retention_limit = 1
+                with patch("sentriface.recovery.time.time", return_value=4_000_000_000):
+                    self.assertIsNotNone(recovery.automatic_backup_if_due())
+                remaining = set(destination.glob("*.sfbackup.enc"))
+                self.assertNotIn(first, remaining)
+                self.assertEqual(len(remaining - foreign), 1)
+                self.assertTrue(all(path.read_bytes() == b"old" for path in foreign))
 
     def test_recovery_rejects_network_share_before_access(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

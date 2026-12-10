@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { formatBackupDateTime, requirePersonContract } from "../utils.js";
+import { useRecoveryVerification } from "./useRecoveryVerification.js";
 import { SESSION_ENDED_CODES } from "./useApiClient.js";
 
 export function useAppData({ activeView, capabilities = [], libraryAvailable, apiGet, apiPost, apiUpload, apiDownload, apiDelete, showToast }) {
@@ -40,6 +41,13 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
   const loadedViews = useRef(new Set());
 
   const loadProfile = useCallback(async (options = {}) => setProfile(await apiGet("/api/profile", options)), [apiGet]);
+  useRecoveryVerification(
+    activeView === "debug" && profile?.recovery?.automatic_backup_status === "verification-pending",
+    async (active) => {
+      const current = await apiGet("/api/profile", { silent: true });
+      if (active()) setProfile((previous) => ({ ...previous, ...current }));
+    },
+  );
   const loadPeople = useCallback(async (options = {}) => {
     const payload = await apiGet("/api/persons", options);
     const active = (payload.persons || []).map(requirePersonContract);
@@ -108,6 +116,7 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
     const payload = await apiGet("/api/backups", options);
     setBackups(payload.backups || []);
     setBackupsLoaded(true);
+    setProfile((current) => ({ ...current, managed_recovery: payload.recovery }));
     setLastDataChange(payload.last_data_change || "");
     return payload;
   }, [apiGet, canBackups]);
@@ -192,12 +201,17 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
         last_external_backup_path: result.last_external_backup_path,
         external_backup_count: result.external_backup_count,
         external_retention_limit: result.external_retention_limit,
+        recoverability: result.recoverability,
+        recovery_code_pending: result.recovery_code_pending,
+        automatic_backup_status: result.automatic_backup_status,
       },
       recovery_readiness: result.readiness || current?.recovery_readiness,
     }));
     showToast(
-      result.initial_backup_error ? `Safety copy saved, but the first backup failed: ${result.initial_backup_error}` : "Safety copy set up. The first encrypted copy is on the drive.",
-      result.initial_backup_error ? "yellow" : "teal",
+      result.automatic_backup_status === "verification-pending"
+        ? "Safety copy set up. SentriFace is checking the first encrypted copy."
+        : "Safety copy settings saved.",
+      "teal",
     );
     return result;
   };
@@ -216,7 +230,7 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
     try {
       const payload = await apiPost("/api/backups", {});
       const backup = payload.backup;
-      setBackups((current) => [backup, ...current.filter((item) => item.backup_id !== backup.backup_id)].slice(0, 10));
+      await loadBackups({ silent: true, dedupe: false }).catch(() => {});
       setBackupModalOpen(false);
       showToast(
         `${formatBackupDateTime(backup.created_at)} · ${formatBytes(backup.size_bytes)} · ${backup.file_count || 0} referenced file${backup.file_count === 1 ? "" : "s"}`,
@@ -237,7 +251,14 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
 
   const requestDeleteBackup = (backupId) => {
     const backup = backups.find((item) => item.backup_id === backupId);
-    if (backup) setBackupDeleteTarget(backup);
+    if (!backup) return;
+    setBackupDeleteTarget(backup);
+    const query = new URLSearchParams({ excluding: backupId });
+    apiGet(`/api/backups?${query}`, { silent: true }).then(({ recovery }) => {
+      setBackupDeleteTarget((current) => current?.backup_id === backupId
+        ? { ...current, remainingRecovery: recovery?.recoverability }
+        : current);
+    }).catch(() => {});
   };
 
   const deleteBackup = async () => {
@@ -245,12 +266,12 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
     if (!backupId) return;
     const query = new URLSearchParams({ confirm: backupId });
     await apiDelete(`/api/backups/${encodeURIComponent(backupId)}?${query}`);
-    setBackups((current) => current.filter((item) => item.backup_id !== backupId));
+    await loadBackups({ silent: true, dedupe: false }).catch(() => {});
     setBackupDeleteTarget(null);
     showToast("Portable backup deleted", "yellow");
   };
 
-  const importBackup = async (file, passphrase = "", { allowDuplicate = false, approvedRemovals = [] } = {}) => {
+  const importBackup = async (file, passphrase = "", { allowDuplicate = false, approvedRemovals = [], retentionApproval = "" } = {}) => {
     if (!file || backupImporting) return;
     if (!/\.sfbackup\.enc$/i.test(String(file.name || ""))) {
       showToast("Choose a password-encrypted SentriFace .sfbackup.enc file.", "yellow", {
@@ -270,6 +291,7 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
       if (allowDuplicate) {
         query.set("allow_duplicate", "1");
         query.set("approved_removals", approvedRemovals.join(","));
+        query.set("retention_approval", retentionApproval);
       }
       const payload = await apiUpload(
         `/api/backups/import?${query}`,
@@ -282,10 +304,7 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
             : {},
         },
       );
-      setBackups((current) => [
-        payload.backup,
-        ...current.filter((item) => item.backup_id !== payload.backup.backup_id),
-      ].slice(0, 10));
+      await loadBackups({ silent: true, dedupe: false }).catch(() => {});
       showToast(
         `${formatBytes(payload.backup.size_bytes)} · ${payload.backup.file_count || 0} referenced file${payload.backup.file_count === 1 ? "" : "s"}`,
         payload.backup.complete ? "teal" : "yellow",
@@ -305,6 +324,7 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
           existing: error.payload?.existing_backup || null,
           retentionRemoves: error.payload?.retention_removes || [],
           retentionLimit: error.payload?.retention_limit || 0,
+          retentionApproval: error.payload?.retention_approval || "",
         });
         return;
       }
@@ -428,10 +448,11 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
     cancelDuplicateImport: () => setDuplicateImport(null),
     confirmDuplicateImport: () => {
       if (!duplicateImport) return null;
-      const { file, passphrase, retentionRemoves } = duplicateImport;
+      const { file, passphrase, retentionRemoves, retentionApproval } = duplicateImport;
       return importBackup(file, passphrase, {
         allowDuplicate: true,
         approvedRemovals: retentionRemoves.map((backup) => backup.backup_id),
+        retentionApproval,
       });
     },
     loadPeople,

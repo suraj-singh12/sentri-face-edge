@@ -345,7 +345,7 @@ def _required_capability(method: str, path: str) -> str | None:
         return "backup_delete" if path.startswith("/api/backups/") else "add"
     if path in {"/api/backups/restore", "/api/backups/import"}:
         return "database_restore"
-    if path in {"/api/recovery/configure", "/api/recovery/acknowledge"}:
+    if path in {"/api/recovery/configure", "/api/recovery/acknowledge", "/api/recovery/code"}:
         return "recovery"
     if path.startswith("/api/backups/") and path.endswith("/encrypted-download"):
         return "backups"
@@ -543,6 +543,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         )
         self._scavenge_stale_files()
         self.maintenance_stop = threading.Event()
+        self.maintenance_wake = threading.Event()
         self.maintenance_thread = threading.Thread(
             target=self._maintenance_loop,
             name="sentriface-retention",
@@ -659,12 +660,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
     def recovery_readiness(self) -> dict[str, Any]:
         status = self.recovery.status()
         acknowledgement = self.auth.recovery_risk_acknowledgement() or {}
-        ready = bool(
-            status.get("configured")
-            and status.get("destination_available")
-            and status.get("recovery_kit_present")
-            and int(status.get("external_backup_count") or 0) > 0
-        )
+        ready = status.get("recoverability") == "usable"
         acknowledged = acknowledgement.get("version") == RECOVERY_RISK_ACKNOWLEDGEMENT_VERSION
         return {
             "ready": ready,
@@ -672,6 +668,10 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             "destination_available": bool(status.get("destination_available")),
             "recovery_kit_present": bool(status.get("recovery_kit_present")),
             "external_backup_present": int(status.get("external_backup_count") or 0) > 0,
+            "recoverability": status.get("recoverability", "no-proven-copy"),
+            "legacy_configuration": bool(status.get("legacy_configuration")),
+            "recovery_code_pending": bool(status.get("recovery_code_pending")),
+            "automatic_backup_status": status.get("automatic_backup_status", ""),
             "acknowledged": acknowledged,
             "acknowledged_at": acknowledgement.get("acknowledged_at", ""),
             "acknowledged_by": acknowledgement.get("acknowledged_by", ""),
@@ -882,7 +882,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         if operation_type in {"archive-person", "purge-person"}:
             # API exclusive gate covers backup and mutation; store still rechecks.
             self.engine.store.validate_person_lifecycle_operation(person_id, operation_id, operation_type)
-        backup = self.backups.create_backup(reason=reason, operation_id=operation_id)
+        backup = self.backups.create_backup(reason=reason, operation_id=operation_id, rotate=False)
         result = action()
         return {**result, "backup": _backup(backup)}
 
@@ -910,16 +910,24 @@ class SentriFaceApiServer(ThreadingHTTPServer):
 
     def _maintenance_loop(self) -> None:
         while not self.maintenance_stop.is_set():
+            self.maintenance_wake.clear()
             try:
                 with self.operation_gate.exclusive():
                     self.purge_expired_deleted_faces()
-                    automatic = self.recovery.automatic_backup_if_due(self.config.automatic_backup_interval_hours)
-                    if automatic is not None:
-                        self.log_event("automatic-recovery-backup", backup_id=automatic.backup_id)
-            except Exception as exc:  # noqa: BLE001 - maintenance must not terminate the UI server.
+            except Exception as exc:  # noqa: BLE001
                 self.log_event("deleted-face-retention-failed", error=str(exc).strip("'"))
-            if self.maintenance_stop.wait(3600):
-                break
+            try:
+                self.backups.clean_interrupted_backup_staging()
+                self.backups.reassess_recovery_anchor()
+                automatic = self.recovery.automatic_backup_if_due(
+                    self.config.automatic_backup_interval_hours, capture_gate=self.operation_gate.exclusive,
+                )
+                if automatic is not None:
+                    self.log_event("automatic-recovery-backup", backup_id=automatic.backup_id)
+            except Exception:  # noqa: BLE001
+                self.log_event("automatic-recovery-backup-failed", outcome=self.recovery.last_attempt)
+            if not self.maintenance_stop.is_set():
+                self.maintenance_wake.wait(3600)
 
     def _network_policy_loop(self) -> None:
         while not self.network_policy_stop.wait(30):
@@ -961,8 +969,11 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                     cancellation.set()
         maintenance_stop = getattr(self, "maintenance_stop", None)
         maintenance_thread = getattr(self, "maintenance_thread", None)
+        maintenance_wake = getattr(self, "maintenance_wake", None)
         if maintenance_stop is not None:
             maintenance_stop.set()
+        if maintenance_wake is not None:
+            maintenance_wake.set()
         if maintenance_thread is not None and maintenance_thread.is_alive():
             maintenance_thread.join(timeout=2)
         network_policy_stop = getattr(self, "network_policy_stop", None)
@@ -995,6 +1006,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             for cancellation in self.queue_cancellations.values():
                 cancellation.set()
         self.maintenance_stop.set()
+        self.maintenance_wake.set()
         self.network_policy_stop.set()
         drained = self.operation_gate.wait_for_idle(drain_timeout)
         self.shutdown()
@@ -1265,6 +1277,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             self.server.operation_gate.exclusive()
             if parsed.path in {
                 *exclusive_backup_paths,
+                "/api/recovery/configure",
                 "/api/models/install",
                 "/api/models/activation/prepare",
                 "/api/models/activation/execute",
@@ -1635,6 +1648,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/backups":
                 self._json({
                     "backups": [_backup(record) for record in self.server.backups.list_backups()],
+                    "recovery": self.server.backups.managed_recovery_status(excluding=(parse_qs(parsed.query).get("excluding") or [""])[0]),
                     "last_data_change": self.server.engine.store.latest_committed_operation_at(),
                 })
                 return
@@ -1855,6 +1869,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         }
                         if allow_duplicate
                         else None,
+                        approval_token=(import_query.get("retention_approval") or [None])[0] if allow_duplicate else None,
                     )
                 finally:
                     import_path.unlink(missing_ok=True)
@@ -2417,21 +2432,25 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json({"logged": True})
                 return
             if parsed.path == "/api/recovery/configure":
+                # M8 restricted selector; #115 verifies the first copy in the background
+                # after the recovery code has been returned.
                 try:
                     result = self.server.recovery.configure_selection(_required(payload, "selection_id"))
                 except (RecoveryError, OSError) as exc:
                     raise InputValidationError(str(exc), "safety_copy_destination_unavailable") from exc
-                try:
-                    initial_backup = self.server.recovery.automatic_backup_if_due(self.server.config.automatic_backup_interval_hours)
-                    if initial_backup is not None:
-                        result["initial_backup_id"] = initial_backup.backup_id
-                        result.update(self.server.recovery.status())
-                except Exception as exc:  # Keep the one-time recovery code visible even if the first export fails.
-                    result["initial_backup_error"] = str(exc)
-                    self.server.log_event("automatic-recovery-backup-failed", error=str(exc))
+                if result.get("recoverability") != "usable":
+                    self.server.recovery.last_attempt = "verification-pending"
+                    result["automatic_backup_status"] = "verification-pending"
                 result["readiness"] = self.server.recovery_readiness()
                 self.server.log_event("disaster-recovery-configured", destination=result["destination"])
                 self._json(result)
+                self.server.maintenance_wake.set()
+                return
+            if parsed.path == "/api/recovery/code":
+                if set(payload) != {"saved"} or type(payload["saved"]) is not bool:
+                    raise InputValidationError("Confirm whether the recovery code was saved")
+                result = self.server.recovery.confirm_recovery_code(saved=payload["saved"])
+                self._json({**result, "readiness": self.server.recovery_readiness()})
                 return
             if parsed.path == "/api/recovery/acknowledge":
                 if payload.get("acknowledge_risk") is not True:
@@ -3539,6 +3558,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             payload["existing_backup"] = _backup(exc.existing)
             payload["retention_removes"] = [_backup(record) for record in exc.retention_removes]
             payload["retention_limit"] = exc.retention_limit
+            payload["retention_approval"] = exc.approval_token
         if isinstance(exc, EngineBusyError):
             payload["code"] = "engine_busy"
         if isinstance(exc, AuthError):
@@ -3669,7 +3689,7 @@ def create_server(
             if linux_source_onnx and runtime == "onnx"
             else load_or_create_master_key(data_dir)
         ))
-        protect_existing_managed_data(data_dir, config.storage_key)
+        protect_existing_managed_data(data_dir, config.storage_key, backup_dir=config.backup_dir)
         authority = ModelBundleAuthority(data_dir / "models")
         authority.cleanup_stale_uploads()
         startup_bundle = resolve_startup_model_bundle(authority) if runtime == "onnx" else None

@@ -1,3 +1,4 @@
+import { recoveryAttentionText, recoveryStatusText } from "../recoveryStatus.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActionIcon,
@@ -236,6 +237,7 @@ export function DebugView({
             <DatabaseBackupsPanel
               backups={backups}
               loaded={backupsLoaded}
+              managedRecovery={profile?.managed_recovery}
               creating={backupCreating}
               importing={backupImporting}
               onCreate={onCreateBackup}
@@ -436,6 +438,7 @@ function ActivityDetail({ entry, onClose }) {
 function DatabaseBackupsPanel({
   backups,
   loaded = true,
+  managedRecovery,
   creating,
   importing,
   onCreate,
@@ -496,6 +499,12 @@ function DatabaseBackupsPanel({
       ) : (
         <SfStatusLine tone="warn" icon={IconDatabase} title="No backup yet">Create your first backup.</SfStatusLine>
       )}
+      {loaded && managedRecovery ? (
+        <p className="sf-cap sf-backups-lead" role="status">
+          Recoverability: {recoveryStatusText(managedRecovery.recoverability)}
+          {recoveryAttentionText(managedRecovery.automatic_cleanup_status) ? <><br />{recoveryAttentionText(managedRecovery.automatic_cleanup_status)}</> : null}
+        </p>
+      ) : null}
       {onSafetyCopy ? (
         <p className="sf-cap sf-backups-lead">
           Automatic copies to a separate drive are a different feature:{" "}

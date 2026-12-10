@@ -23,7 +23,7 @@ test("backup deletion uses the shared dialog instead of a browser prompt", async
   assert.doesNotMatch(appData, /window\.prompt/);
   assert.match(appData, /new URLSearchParams\(\{ confirm: backupId \}\)/);
   assert.match(app, /opened=\{Boolean\(state\.backupDeleteTarget\)\}[\s\S]*typed="DELETE"/);
-  assert.match(app, /This is your only verified backup\. Without it, you can't restore\./);
+  assert.match(app, /Deleting this backup may leave no proven usable managed copy\./);
   assert.match(app, /onDeleteBackup=\{actions\.requestDeleteBackup\}/);
 });
 

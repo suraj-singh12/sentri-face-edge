@@ -11,6 +11,7 @@ import json
 import os
 import re
 import threading
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -1096,8 +1097,15 @@ def test_safety_copy_selector_refreshes_saves_and_cancels_in_both_surfaces(app, 
     dialog.get_by_role("radio", name=drive.name).check()
     dialog.get_by_role("button", name="Save safety copy").click()
     expect(page.get_by_role("heading", name="Save your recovery code")).to_be_visible()
+    # #115: the code is returned before the first copy is proven in the background.
+    expect(page.get_by_role("dialog", name="Save your recovery code").get_by_text("Checking your new safety copy.", exact=False)).to_be_visible()
     assert service.status()["destination_shares_data_drive"]
+    deadline = time.monotonic() + 60
+    while service.status()["external_backup_count"] != 1 and time.monotonic() < deadline:
+        time.sleep(0.2)
     assert service.status()["external_backup_count"] == 1
+    assert service.status()["recovery_code_pending"] is True
+    assert service.status()["recoverability"] == "unconfirmed"
     previous_code = custody["code"]
     encrypted, = (drive / recovery.BACKUP_FOLDER).glob("*.sfbackup.enc")
     portable = decrypt_file(encrypted, root / "verify.sfbackup", previous_code)
@@ -1106,7 +1114,11 @@ def test_safety_copy_selector_refreshes_saves_and_cancels_in_both_surfaces(app, 
         assert archive.testzip() is None
     assert not list((drive / recovery.BACKUP_FOLDER).glob("*.tmp"))
     page.get_by_role("button", name="I saved the recovery code").click()
+    expect(page.get_by_role("heading", name="Save your recovery code")).to_be_hidden()
+    assert service.status()["recovery_code_pending"] is False
+    assert service.status()["recoverability"] == "usable"
     _settings(page, "System details")
+    expect(page.get_by_text("Yes. A stored copy was checked with the recovery kit and code.", exact=True)).to_be_visible()
     change = page.get_by_role("button", name="Change safety-copy folder")
     change.click()
     settings_dialog = page.get_by_role("dialog", name="Change safety-copy folder")

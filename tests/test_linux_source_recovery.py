@@ -1,7 +1,6 @@
 import secrets
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 import pytest
 from sentriface.recovery import RecoveryService, RecoveryError, LINUX_SOURCE_RECOVERY_NAME, RECOVERY_KIT_NAME, recover_master_key
 from sentriface.secure_storage import load_linux_source_master_key, StorageSecurityError, LINUX_SOURCE_KEY_NAME
@@ -46,7 +45,8 @@ def test_source_recovery_persists_isolates_and_authenticates(tmp_path, capfd):
     assert (recovered_root/LINUX_SOURCE_KEY_NAME).read_bytes() == before
     output = capfd.readouterr(); assert code not in output.out+output.err
     path.write_bytes((other.data_dir/LINUX_SOURCE_RECOVERY_NAME).read_bytes())
-    with pytest.raises(RecoveryError): reopened.status()
+    with pytest.raises(RecoveryError): reopened._load_code()
+    assert reopened.status()["recoverability"] == "verification-failed"
 
 
 @pytest.mark.parametrize('failure', ['missing', 'corrupt', 'unsafe', 'settings-corrupt', 'settings-invalid'])
@@ -76,8 +76,11 @@ def test_source_recovery_requires_explicit_source_eligibility(tmp_path, monkeypa
 
 def test_default_recovery_retains_os_vault(tmp_path, test_keyring):
     # Vault selection follows the source-mode flag. Keep the real platform
-    # while this configuration also exercises native mount admission.
-    recovery=RecoveryService(tmp_path, secrets.token_bytes(32), SimpleNamespace(retention_limit=10))
+    # while this configuration also exercises native mount admission (M8) and
+    # the managed backup lock that #115 takes before the destination.
+    key = secrets.token_bytes(32)
+    backups = BackupService(tmp_path / "sentriface.db", tmp_path / "backups", database_key=key)
+    recovery = RecoveryService(tmp_path, key, backups)
     code=recovery.configure(tmp_path.with_name(tmp_path.name+'-export'))['recovery_code']
     assert recovery._load_code()==code
     assert test_keyring.calls

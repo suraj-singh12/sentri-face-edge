@@ -213,3 +213,12 @@ The approved [#101](https://github.com/suraj-singh12/sentri-face-edge/issues/101
 - **QA red team:** Challenge “minimal” proposals that strand recovery, history, permission states or advanced graph controls; check long data and failure transitions.
 
 **Original proposal brief:** current laptop screenshots and a *complete expanded UX-00…UX-15 control/state ledger*, priority-by-impact UX findings, an architecture/component reuse map, a Figcraft-first coherent proposal, red-team results and operator decision points. The original brief required stopping before implementation and a separate domain correction policy and UI interaction approval for #4. See above for the approved #6 design and #4 deferral.
+
+### #115 safety status
+
+The existing Backups & restore and Safety Copy surfaces consume backend
+recoverability and maintenance outcomes. The existing typed deletion dialog
+uses a current proof lookup to describe remaining managed recovery availability.
+Duplicate import remains explicit and repeats consent if the planned removal
+identities change. #115 adds no navigation or destination picker. Reconcile
+these status messages with the restricted local-drive selector after M8.

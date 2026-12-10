@@ -662,7 +662,7 @@ function SentriFaceShell({ user, logout, lock, changePassword }) {
         opened={Boolean(state.backupDeleteTarget)}
         title="Delete this backup?"
         message={`The ${backupDeleteSummary(state.backupDeleteTarget)} is deleted from this computer. This can't be undone.`}
-        note={backupDeleteNote(state.backups, state.backupDeleteTarget)}
+        note={backupDeleteNote(state.backupDeleteTarget)}
         typed="DELETE"
         actionLabel="Delete backup"
         failureNote="Nothing was deleted."
@@ -704,13 +704,10 @@ function retentionWarning(duplicate) {
   return `${full}, so ${names} ${duplicate.retentionRemoves.length === 1 ? "is" : "are"} deleted.`;
 }
 
-function backupDeleteNote(backups = [], target) {
+function backupDeleteNote(target) {
   if (!target) return null;
-  const usable = (backup) => backup.verified && backup.complete && backup.portable && backup.restorable;
-  if (backups.some((backup) => backup.backup_id !== target.backup_id && usable(backup))) {
-    return { tone: "safe", text: "You still have another verified backup." };
+  if (target.remainingRecovery === "usable") {
+    return { tone: "safe", text: "Another managed backup has passed recovery verification." };
   }
-  return usable(target)
-    ? { tone: "danger", text: "This is your only verified backup. Without it, you can't restore." }
-    : { tone: "danger", text: "You have no other verified backup to restore from." };
+  return { tone: "danger", text: "Deleting this backup may leave no proven usable managed copy." };
 }

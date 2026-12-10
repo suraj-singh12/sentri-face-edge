@@ -3,6 +3,8 @@ import { Button, Center, Loader } from "@mantine/core";
 import { IconArchive } from "@tabler/icons-react";
 
 import { useApiClient } from "../hooks/useApiClient.js";
+import { useRecoveryVerification } from "../hooks/useRecoveryVerification.js";
+import { recoveryAttentionText } from "../recoveryStatus.js";
 import { SafetyCopyDriveSelector } from "./SafetyCopyDriveSelector.jsx";
 import { AdmissionGate, GateActions, GateNotice, SetupSteps } from "./AdmissionGate.jsx";
 import { RecoveryCodeDialog } from "./RecoveryCodeDialog.jsx";
@@ -35,6 +37,18 @@ export function RecoveryGate({ user, logout, children }) {
     };
   }, [attempt]);
 
+  // #115: the first copy is verified in the background after the code is returned.
+  const verification = (configuredReadiness || status)?.automatic_backup_status;
+  const checkingCopy = verification === "verification-pending";
+  const refreshReadiness = async (active = () => true) => {
+    const readiness = await apiGet("/api/recovery/readiness", { silent: true });
+    if (active()) {
+      setStatus(readiness);
+      setConfiguredReadiness(readiness);
+    }
+  };
+  useRecoveryVerification(checkingCopy, refreshReadiness);
+
   if (!status && !error) {
     return <Center mih="100vh"><Loader /></Center>;
   }
@@ -49,13 +63,30 @@ export function RecoveryGate({ user, logout, children }) {
       </AdmissionGate>
     );
   }
-  if ((status.ready || status.acknowledged) && !recoveryCode) return children;
+  if ((status.ready || status.acknowledged || status.legacy_configuration) && !recoveryCode) return children;
 
   const onSaved = (result) => {
     setError("");
     setRecoveryCode(result.recovery_code || "");
     setSharesDataDrive(Boolean(result.destination_shares_data_drive));
     setConfiguredReadiness(result.readiness || null);
+    if (!result.recovery_code && result.readiness) setStatus(result.readiness);
+  };
+
+  // #115: the code stays retrievable by the owner until saving it is confirmed.
+  const recoveryCodeAction = async (saved) => {
+    setWorking(true);
+    setError("");
+    try {
+      const result = await apiPost("/api/recovery/code", { saved });
+      setRecoveryCode(result.recovery_code || "");
+      setConfiguredReadiness(result.readiness);
+      setStatus(result.readiness);
+    } catch (caught) {
+      setError(caught.message);
+    } finally {
+      setWorking(false);
+    }
   };
 
   const continueWithoutRecovery = async () => {
@@ -74,10 +105,7 @@ export function RecoveryGate({ user, logout, children }) {
     }
   };
 
-  const acknowledgeCode = () => {
-    setRecoveryCode("");
-    setStatus(configuredReadiness || { ...status, ready: true });
-  };
+  const acknowledgeCode = () => recoveryCodeAction(true);
 
   if (!canConfigure) {
     return (
@@ -96,13 +124,25 @@ export function RecoveryGate({ user, logout, children }) {
       steps={<SetupSteps current={2} />}
     >
       {error ? <GateNotice tone="crit" title="Backup setup failed" role="alert">{error}</GateNotice> : null}
+      {recoveryAttentionText(verification) ? (
+        <GateNotice tone={checkingCopy ? "info" : "warn"} role="status">
+          {recoveryAttentionText(verification)}{" "}
+          {checkingCopy ? <Button size="compact-xs" variant="subtle" onClick={() => refreshReadiness().catch(() => {})}>Check status</Button> : null}
+        </GateNotice>
+      ) : null}
+      {status.recovery_code_pending && !recoveryCode ? (
+        <GateNotice tone="warn" role="status">
+          You have not confirmed saving the recovery code.{" "}
+          <Button size="compact-xs" variant="subtle" loading={working} onClick={() => recoveryCodeAction(false)}>Show recovery code</Button>
+        </GateNotice>
+      ) : null}
       <div className="sf-gate-label">Choose a connected drive</div>
       <p className="sf-cap sf-gate-cap">SentriFace keeps encrypted automatic backups in a SentriFace Backup folder on the drive you choose. A separate or removable drive is safest.</p>
       <GateActions align="between">
         <SafetyCopyDriveSelector
           onSave={(selection_id) => apiPost("/api/recovery/configure", { selection_id }, { silent: true })}
           onSaved={onSaved}
-          disabled={working}
+          disabled={working || checkingCopy}
         />
       </GateActions>
       <hr className="sf-gate-rule" />
@@ -125,7 +165,9 @@ export function RecoveryGate({ user, logout, children }) {
       <RecoveryCodeDialog
         code={recoveryCode}
         sharesDataDrive={sharesDataDrive}
-        notReady={Boolean(configuredReadiness && !configuredReadiness.ready)}
+        notReady={Boolean(configuredReadiness && !configuredReadiness.ready && !checkingCopy)}
+        checking={checkingCopy}
+        busy={working}
         onAcknowledge={acknowledgeCode}
       />
     </AdmissionGate>

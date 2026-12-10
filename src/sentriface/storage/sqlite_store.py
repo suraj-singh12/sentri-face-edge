@@ -483,7 +483,7 @@ class SQLiteIdentityStore:
                     f"Existing pre-migration backup failed verification: {existing.backup_id}"
                 )
             return
-        backup = service.create_backup(reason=reason, operation_id=operation_id)
+        backup = service.create_backup(reason=reason, operation_id=operation_id, rotate=False)
         if not backup.verified or not service.verify_backup(backup.backup_id):
             raise BackupError(f"Pre-migration backup failed verification: {backup.backup_id}")
 

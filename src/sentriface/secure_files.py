@@ -44,21 +44,38 @@ def write_protected_bytes(path: Path, data: bytes, key: bytes | None, *, mode: i
     return path
 
 
-def read_protected_bytes(path: Path, key: bytes | None) -> bytes:
-    if not is_protected_file(path):
-        return path.read_bytes()
-    if key is None:
-        raise ProtectedFileError("This managed file requires the SentriFace storage key")
+def read_protected_bytes(
+    path: Path,
+    key: bytes | None,
+    *,
+    require_protected: bool = False,
+    maximum_bytes: int | None = None,
+) -> bytes:
+    """Read one file descriptor, optionally rejecting cleartext and bounding length."""
     with path.open("rb") as source:
+        size = os.fstat(source.fileno()).st_size
+        if maximum_bytes is not None and size > maximum_bytes:
+            raise ProtectedFileError("Managed file exceeds its size limit")
+        protected = source.read(len(MAGIC)) == MAGIC
+        source.seek(0)
+        if not protected:
+            if require_protected:
+                raise ProtectedFileError("An authenticated managed file is required")
+            data = source.read() if maximum_bytes is None else source.read(maximum_bytes + 1)
+            if maximum_bytes is not None and len(data) > maximum_bytes:
+                raise ProtectedFileError("Managed file exceeds its size limit")
+            return data
+        if key is None:
+            raise ProtectedFileError("This managed file requires the SentriFace storage key")
         prefix, header = _read_header(source)
         plaintext_size = int(header["plaintext_size"])
-        ciphertext_size = path.stat().st_size - len(prefix) - TAG_LENGTH
+        ciphertext_size = size - len(prefix) - TAG_LENGTH
         if plaintext_size < 0 or ciphertext_size != plaintext_size:
             raise ProtectedFileError("Managed encrypted file has an invalid size")
-        source.seek(-TAG_LENGTH, os.SEEK_END)
-        tag = source.read(TAG_LENGTH)
-        source.seek(len(prefix))
         ciphertext = source.read(ciphertext_size)
+        tag = source.read(TAG_LENGTH)
+        if len(ciphertext) != ciphertext_size or len(tag) != TAG_LENGTH or source.read(1):
+            raise ProtectedFileError("Managed encrypted file changed during reading")
     try:
         decryptor = Cipher(
             algorithms.AES(_validate_key(key)),

@@ -48,7 +48,9 @@ def test_drive_selection_rechecks_mounts_and_preserves_existing_configuration(tm
     mount_table = [*system_mounts, drive_mount]
     monkeypatch.setattr(recovery, "volumes", lambda: mount_table)
 
-    backups = Mock(retention_limit=5)
+    # #115 takes the managed backup lock before the destination and scopes proofs to it.
+    from sentriface.backup_service import BackupService
+    backups = BackupService(data / "sentriface.db", data / "backups", database_key=b"K" * 32, retention_limit=5)
     service = recovery.RecoveryService(data, b"K" * 32, backups)
     custody = {}
     monkeypatch.setattr(service, "_load_code", lambda: custody.get("code"))
@@ -66,7 +68,8 @@ def test_drive_selection_rechecks_mounts_and_preserves_existing_configuration(tm
             service.configure_selection(selected["selection_id"])
     assert not custody
     assert not service.settings_path.exists()
-    assert not any(destination.iterdir())
+    # Only the destination's lock file may remain; no kit was published.
+    assert {path.name for path in destination.iterdir()} <= {".sentriface-backup.lock"}
 
     service.configure_selection(selected["selection_id"])
     kit = destination / recovery.RECOVERY_KIT_NAME
@@ -121,15 +124,12 @@ def test_drive_selection_rechecks_mounts_and_preserves_existing_configuration(tm
 
     destination.unlink()
     original.rename(destination)
-    unlink = recovery_volumes.LocalDirectory.unlink
-
-    def disconnect_during_cleanup(directory, name):
-        if name.endswith(".previous"):
-            raise OSError("drive disconnected during cleanup")
-        unlink(directory, name)
-
-    monkeypatch.setattr(recovery_volumes.LocalDirectory, "unlink", disconnect_during_cleanup)
+    # #115: choosing the same drive again keeps its kit and the retained code.
+    # The code is shown again only while the owner has not confirmed saving it.
     committed = service.configure_selection(selected["selection_id"])
-    assert committed["recovery_code"] != old_code
-    assert custody["code"] == committed["recovery_code"]
-    assert recovery.recover_master_key(kit, committed["recovery_code"]) == b"K" * 32
+    assert committed["recovery_code"] == old_code
+    assert custody["code"] == old_code
+    assert kit.read_bytes() == old_kit
+    service.confirm_recovery_code(saved=True)
+    assert "recovery_code" not in service.configure_selection(selected["selection_id"])
+    assert recovery.recover_master_key(kit, old_code) == b"K" * 32

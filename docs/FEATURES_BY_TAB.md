@@ -228,3 +228,11 @@ scroll within the panel. The relationship Inspector previews up to five in-scope
 Source Events for people seen together. Opening one checks the World revision,
 and returning reopens the originating context. Proof retains separate meanings
 for Event co-presence, a mention in a note, and an operator link.
+
+**Backup recoverability (#115).** Backups & restore reports whether a managed
+copy has passed recovery verification. System details shows the Safety Copy
+result separately from archive count, and reports an unavailable drive, failed
+verification, storage pressure or paused cleanup. An over-limit collection can
+include protected or unconfirmed copies. Keep the existing recovery code when
+moving Safety Copy to a different drive. The previous kit and archive stay
+available with their original code.
