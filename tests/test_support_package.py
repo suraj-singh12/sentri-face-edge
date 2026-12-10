@@ -60,9 +60,11 @@ class SupportPackageTests(unittest.TestCase):
 
             payload = _support_package_bytes(server)
             with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-                self.assertEqual(set(archive.namelist()), {"README.txt", "diagnostic-report.json"})
+                # Issue #122 B2: the earlier summary stays beside the organized diagnostic files.
+                self.assertLessEqual({"README.txt", "diagnostic-report.json", "START-HERE.html", "index.json",
+                                      "manifest.json", "SHA256SUMS.txt"}, set(archive.namelist()))
                 report = json.loads(archive.read("diagnostic-report.json"))
-                serialized = json.dumps(report)
+                serialized = "\n".join(archive.read(name).decode("utf-8", "replace") for name in archive.namelist())
 
             self.assertEqual(report["events"]["history"][0]["event"], "person-update")
             self.assertEqual(report["models"]["detector"], "detector.onnx")

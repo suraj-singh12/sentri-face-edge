@@ -4836,19 +4836,13 @@ def _support_diagnostic_report(server: SentriFaceApiServer) -> dict[str, Any]:
 
 
 def _support_package_bytes(server: SentriFaceApiServer) -> bytes:
-    report = _support_diagnostic_report(server)
-    readme = (
-        "SentriFace Edge support package\n\n"
-        "This package contains application, system, runtime, configuration, model filename, "
-        "database schema, protection, recovery-readiness, and event-type/timestamp information.\n\n"
-        "It does not contain face images, source images, embeddings, names, identity records, "
-        "database contents, arbitrary event details, secrets, or local file paths.\n"
-    )
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("diagnostic-report.json", json.dumps(report, indent=2, sort_keys=True))
-        archive.writestr("README.txt", readme)
-    return output.getvalue()
+    """Issue #122 B2: the bounded diagnostic package, plus the earlier summary report."""
+    from sentriface.diagnostics import build_diagnostic_package
+
+    package, _ = build_diagnostic_package(server, extra_files={
+        "diagnostic-report.json": json.dumps(_support_diagnostic_report(server), indent=2, sort_keys=True).encode(),
+    })
+    return package
 
 
 if __name__ == "__main__":

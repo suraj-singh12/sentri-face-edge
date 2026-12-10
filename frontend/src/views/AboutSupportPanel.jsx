@@ -58,7 +58,7 @@ export function AboutSupportPanel({ profile, events = [], onExportSupportPackage
             </div>
           </div>
           {canSupport ? (
-            <SfRow title="Diagnostic report" description="Version, settings and recent activity. Face images, source images, embeddings, names, database contents, secrets, local paths and Event details are excluded.">
+            <SfRow title="Diagnostic report" description="Checks, settings and recent activity, newest first, with a readable START-HERE page. The saved file stays under 100 MB. Photos, faces, embeddings, names, notes, database contents, secrets, recovery codes and local paths are excluded.">
               <Button size="xs" variant="default" leftSection={copied ? <IconCheck size={13} /> : <IconClipboard size={13} />} onClick={copyReport}>{copied ? "Report copied" : "Copy report"}</Button>
               <Button size="xs" variant="default" leftSection={<IconDownload size={13} />} loading={exporting} onClick={exportPackage}>Save support file…</Button>
             </SfRow>
