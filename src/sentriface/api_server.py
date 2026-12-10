@@ -101,6 +101,7 @@ from sentriface.model_activation import (
 )
 from sentriface.model_bundle import ModelBundleAuthority, _limit_for_kind
 from sentriface.model_errors import classify_model_failure, plain_model_message, sanitized_model_detail
+from sentriface.storage.sqlite_temporary_names import TemporaryNameChanged
 from sentriface.runtime_hardening import (
     InstanceLock,
     RuntimeReadinessError,
@@ -339,7 +340,7 @@ def _required_capability(method: str, path: str) -> str | None:
             return "backups"
         if path in {"/api/deleted-faces"}:
             return "destroy"
-        if path in {"/api/photo-review", "/api/pending", "/api/queue-progress", "/api/queue-sessions", "/api/queue-groups", "/api/queue-person-candidates", "/api/queue-encounters"}:
+        if path in {"/api/photo-review", "/api/pending", "/api/queue-progress", "/api/queue-sessions", "/api/queue-groups", "/api/queue-person-candidates", "/api/queue-encounters", "/api/temporary-names/next"}:
             return "add"
         return "view"
     if method == "DELETE":
@@ -368,6 +369,7 @@ def _required_capability(method: str, path: str) -> str | None:
         return "recognize"
     if path in {
         "/api/person-create", "/api/person-update", "/api/person-notes", "/api/person-preferences",
+        "/api/temporary-names/reserve",
         "/api/person-association", "/api/person-association-placeholder",
         "/api/person-association-remove", "/api/encounter-attach-media",
         "/api/recognition-person-candidates",
@@ -1327,6 +1329,10 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 return
             if parsed.path == "/api/license/status":
                 self._json(self.server.license.status().as_dict(enforced=self.server.license.enforced))
+                return
+            if parsed.path == "/api/temporary-names/next":
+                # Issue #122 B1: a preview for the Name placeholder; nothing is allocated.
+                self._json(self.server.engine.store.preview_temporary_name())
                 return
             if parsed.path == "/api/models/status":
                 self._json(self.server.model_status(self.auth_user))
@@ -2662,6 +2668,25 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         for item in associations
                     ],
                 })
+                return
+            if parsed.path == "/api/temporary-names/reserve":
+                # Issue #122 B1: allocate exactly the name the operator confirmed, or say which now applies.
+                if set(payload) - {"request_id", "expected_name"}:
+                    raise InputValidationError("Temporary names accept only a request ID and the confirmed name")
+                try:
+                    allocation = self.server.engine.store.reserve_temporary_name(
+                        _required(payload, "request_id"),
+                        expected_name=str(payload.get("expected_name") or "") or None,
+                        created_by=_attribution_name(self._operation_actor()),
+                    )
+                except TemporaryNameChanged as changed:
+                    self._json({"error": f"This person would now be saved as {changed.proposed['name']}.",
+                                "code": "temporary_name_changed", "proposed": changed.proposed},
+                               status=HTTPStatus.CONFLICT)
+                    return
+                if not allocation["repeated"]:
+                    self.server.log_event("temporary-name-reserved", number=allocation["number"])
+                self._json(allocation)
                 return
             if parsed.path == "/api/person-create":
                 tags = payload.get("tags", [])

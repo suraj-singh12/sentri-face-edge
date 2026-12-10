@@ -7,11 +7,14 @@ import {
 
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
 import { CountrySelect } from "./CountrySelect.jsx";
+import { TemporaryNameDialog } from "./TemporaryNameDialog.jsx";
+import { useTemporaryName } from "../hooks/useTemporaryName.js";
 import { eventContextLabel, mediaUrl, requiredFieldErrors } from "../utils.js";
 
 export function followupErrors(values) {
   return requiredFieldErrors(values, [
-    ...(values?.action === "new" ? [["rank", "Rank"], ["name", "Name"], ["country", "Country"], ["importance", "Tag"]] : []),
+    // Issue #122 B1: a blank Name is allowed; submitting asks to use a temporary name.
+    ...(values?.action === "new" ? [["rank", "Rank"], ["country", "Country"], ["importance", "Tag"]] : []),
   ]);
 }
 
@@ -19,8 +22,14 @@ export function RecognitionFollowupForm({ values, people = [], confirmed, onChan
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
+  const nameRef = useRef(null);
   const onChange = (field, value) => { setErrors((current) => ({ ...current, [field]: undefined })); change(field, value); };
-  const submit = async (event, ...rest) => {
+  const temporary = useTemporaryName({
+    enabled: values?.action === "new" && !addFaceOnly,
+    requestId: values?.temporaryNameRequestId || "",
+    onRequestId: (id) => change("temporaryNameRequestId", id),
+  });
+  const submit = async (event) => {
     event.preventDefault();
     if (saving.current) return;
     const missing = followupErrors(values);
@@ -28,7 +37,15 @@ export function RecognitionFollowupForm({ values, people = [], confirmed, onChan
     if (Object.keys(missing).length) { event.preventDefault(); return; }
     saving.current = true;
     setBusy(true);
-    try { await onSubmit(event, ...rest); } finally { saving.current = false; setBusy(false); }
+    try {
+      let overrides = null;
+      if (values.action === "new") {
+        const name = await temporary.resolveName(values.name);
+        if (name === null) { nameRef.current?.focus(); return; }
+        if (name !== values.name) { change("name", name); overrides = { name }; }
+      }
+      await onSubmit(event, false, overrides);
+    } finally { saving.current = false; setBusy(false); }
   };
   if (addFaceOnly) return <Card withBorder radius="md" mt="md" p="sm"><form onSubmit={onSubmit}><Stack gap="sm"><Text fw={800}>Add Face to {values.name}</Text><Text size="sm" c="dimmed">This adds a reference face to the existing Person. It creates no Event or sighting.</Text><Button type="submit" disabled={confirmed}>Confirm Add Face</Button></Stack></form></Card>;
   const isNew = values.action === "new";
@@ -47,9 +64,9 @@ export function RecognitionFollowupForm({ values, people = [], confirmed, onChan
         <div className={face ? "review-person-fields" : ""}>
           {face && <figure>{face}<figcaption>This face</figcaption></figure>}
           {isNew ? <Stack gap="xs">
-            <TextInput autoFocus required label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)}
-              placeholder="Full name, or a description if unknown" inputWrapperOrder={["label", "input", "description", "error"]}
-              description="If you don’t know the name, describe them: “Man in grey hood, Car Park East”." />
+            <TextInput ref={nameRef} autoFocus label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)}
+              placeholder={temporary.placeholder} inputWrapperOrder={["label", "input", "description", "error"]}
+              description="Leave blank to use a temporary name." />
             <TextInput required label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} placeholder="For example: Courier" />
           </Stack> : <Text fw={650}>{values.name}</Text>}
         </div>
@@ -114,12 +131,13 @@ export function RecognitionFollowupForm({ values, people = [], confirmed, onChan
       </Stack>
     </form>
   );
-  if (onCancel) return <Modal opened stackId="recognition-followup" classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }} onClose={busy ? () => {} : onCancel} closeOnClickOutside={false} closeOnEscape={!busy}
+  const temporaryDialog = isNew ? <TemporaryNameDialog {...temporary.dialogProps} /> : null;
+  if (onCancel) return <><Modal opened stackId="recognition-followup" classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }} onClose={busy ? () => {} : onCancel} closeOnClickOutside={false} closeOnEscape={!busy}
     closeButtonProps={{ disabled: busy }} title={isNew ? "New person" : "Record sighting"} centered size={560}>
     <Text size="sm" c="dimmed" mb="md">{isNew ? "Creates a profile from this face when you finish the review." : "Review this Person’s sighting before continuing."}</Text>
     {form}
-  </Modal>;
-  return embedded ? form : <Card withBorder radius="md" mt="md" p="sm" className="followup-card">{form}</Card>;
+  </Modal>{temporaryDialog}</>;
+  return <>{embedded ? form : <Card withBorder radius="md" mt="md" p="sm" className="followup-card">{form}</Card>}{temporaryDialog}</>;
 }
 
 export function activeMentionQuery(notes) {

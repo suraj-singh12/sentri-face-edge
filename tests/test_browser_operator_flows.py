@@ -3259,6 +3259,119 @@ def test_issue122_cluster_evidence_and_event_contributions_open_records_and_retu
     expect(tabs.get_by_role("tab", name="Event contributions 3")).to_have_attribute("aria-selected", "true")
 
 
+def _no_photo_form(page):
+    _tab(page, "People")
+    page.get_by_role("button", name="Add person", exact=True).click()
+    page.get_by_role("menuitem", name="Add without photo", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Add a person without a photo")
+    expect(dialog).to_be_visible()
+    return dialog
+
+
+def _fill_no_photo_context(page, dialog, rank="Courier"):
+    _field(dialog, "Rank").fill(rank)
+    country = _field(dialog, "Country")
+    country.click()
+    country.press_sequentially("India")
+    page.get_by_role("option", name="India", exact=True).click()
+    _field(dialog, "Event or occasion").fill("Gate visit")
+    _field(dialog, "Place seen").fill("Pune Gate")
+
+
+def test_issue122_temporary_names_in_the_no_photo_form(app):
+    """Issue #122 B1: Somebody N placeholder, the approved confirmation, and no silent renumbering."""
+    store = app.server.engine.store
+    page = app.page()
+    _sign_up(page)
+    dialog = _no_photo_form(page)
+    name = _field(dialog, "Name")
+    # r4 hierarchy: Who (Name before Rank) then Where they were seen.
+    labels = dialog.locator(".sf-label").all_inner_texts()
+    assert [label.strip().upper() for label in labels] == ["WHO", "WHERE THEY WERE SEEN"]
+    order = dialog.locator("label").all_inner_texts()
+    assert order.index(next(text for text in order if text.startswith("Name"))) < order.index(next(text for text in order if text.startswith("Rank")))
+    expect(name).to_have_attribute("placeholder", "Somebody 1")
+    expect(dialog.get_by_text("Leave blank to use a temporary name.", exact=True)).to_be_visible()
+    _fill_no_photo_context(page, dialog)
+
+    dialog.get_by_role("button", name="Add person", exact=True).click()
+    confirm = page.get_by_role("dialog", name="Save with a temporary name?")
+    expect(confirm.get_by_text("This person will be saved as Somebody 1. You can update their name when it becomes known.", exact=True)).to_be_visible()
+    expect(confirm).not_to_contain_text("invalid")
+    confirm.get_by_role("button", name="Edit name", exact=True).click()
+    expect(confirm).to_be_hidden()
+    expect(name).to_be_focused()
+    # Opening, cancelling and editing allocate nothing.
+    assert store.preview_temporary_name()["name"] == "Somebody 1"
+
+    # Another operator confirms Somebody 1 while this dialog is open: the name shown changes first.
+    dialog.get_by_role("button", name="Add person", exact=True).click()
+    expect(confirm.get_by_text("This person will be saved as Somebody 1.", exact=False)).to_be_visible()
+    store.reserve_temporary_name("another-operator")
+    confirm.get_by_role("button", name="Use temporary name", exact=True).click()
+    expect(confirm.get_by_text("This person will be saved as Somebody 2. You can update their name when it becomes known.", exact=True)).to_be_visible()
+    assert [item.person.name for item in store.list_persons()] == []
+    with page.expect_response(lambda reply: reply.url.endswith("/api/person-create")) as created:
+        confirm.get_by_role("button", name="Use temporary name", exact=True).click()
+    assert created.value.ok and created.value.request.post_data_json["name"] == "Somebody 2"
+    expect(dialog).to_be_hidden()
+    assert [item.person.name for item in store.list_persons()] == ["Somebody 2"]
+
+    # A typed "Somebody N" is a request for the next temporary name, confirmed the same way.
+    dialog = _no_photo_form(page)
+    expect(_field(dialog, "Name")).to_have_attribute("placeholder", "Somebody 3")
+    _field(dialog, "Name").fill("somebody 99")
+    _fill_no_photo_context(page, dialog, rank="Driver")
+    dialog.get_by_role("button", name="Add person", exact=True).click()
+    expect(confirm.get_by_text("This person will be saved as Somebody 3.", exact=False)).to_be_visible()
+    confirm.get_by_role("button", name="Use temporary name", exact=True).click()
+    expect(dialog).to_be_hidden()
+    assert sorted(item.person.name for item in store.list_persons()) == ["Somebody 2", "Somebody 3"]
+    # An ordinary name saves normally without the confirmation.
+    dialog = _no_photo_form(page)
+    _field(dialog, "Name").fill("Known Visitor")
+    _fill_no_photo_context(page, dialog, rank="Visitor")
+    dialog.get_by_role("button", name="Add person", exact=True).click()
+    expect(dialog).to_be_hidden()
+    expect(confirm).to_be_hidden()
+    assert "Known Visitor" in {item.person.name for item in store.list_persons()}
+
+
+def test_issue122_temporary_name_for_a_new_person_in_review_survives_reload_and_finalizes(app):
+    """Issue #122 B1: a confirmed temporary name stays stable in the review draft until Complete."""
+    store = app.server.engine.store
+    page = app.page()
+    _sign_up(page)
+    _check_photo(page, _image(app.tmp / "temporary-new.png", 61), occasion="Temporary name check")
+    page.get_by_role("button", name="Create new person").click()
+    form = page.get_by_role("dialog", name="New person")
+    expect(_field(form, "Name")).to_have_attribute("placeholder", "Somebody 1")
+    _field(form, "Rank").fill("Rgr")
+    country = _field(form, "Country")
+    country.click()
+    country.press_sequentially("India")
+    page.get_by_role("option", name="India", exact=True).click()
+    _field(form, "Tag").click()
+    page.get_by_role("option").first.click()
+    form.get_by_role("button", name="Confirm", exact=True).click()
+    confirm = page.get_by_role("dialog", name="Save with a temporary name?")
+    with page.expect_response(lambda reply: reply.url.endswith("/api/photo-review-decision")) as staged:
+        confirm.get_by_role("button", name="Use temporary name", exact=True).click()
+    assert staged.value.ok and staged.value.request.post_data_json["new_person_name"] == "Somebody 1"
+    # Staged only: no Person exists until the review is completed, and a reload keeps the name.
+    assert store.list_persons() == []
+    page.reload()
+    expect(page.get_by_text("You chose: new person, Somebody 1")).to_be_visible()
+    page.get_by_role("button", name="Review decisions").click()
+    page.get_by_role("button", name="Complete Review").click()
+    expect(page.get_by_text("Review completed")).to_be_visible()
+    person, = (item.person for item in store.list_persons())
+    assert person.name == "Somebody 1"
+    with store._connect() as conn:
+        assert conn.execute("SELECT person_id FROM temporary_name_allocations WHERE number = 1").fetchone()[0] == person.person_id
+    assert store.preview_temporary_name()["name"] == "Somebody 2"
+
+
 def test_event_library_sightings_and_correction_history_page_actual_records(app):
     store = app.server.engine.store
     person = store.create_person("Pagination Subject")

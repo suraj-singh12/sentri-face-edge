@@ -66,6 +66,7 @@ export function ConfirmDialog({
   classNames,
   icon,
   subtitle,
+  zIndex,
 }) {
   const [typedValue, setTypedValue] = useState("");
   const [running, setRunning] = useState(false);
@@ -119,6 +120,7 @@ export function ConfirmDialog({
       closeOnEscape={!locked}
       closeButtonProps={{ disabled: locked, "aria-label": "Close" }}
       returnFocus={returnFocus}
+      zIndex={zIndex}
       onExitTransitionEnd={onExitTransitionEnd}
       data-confirm-tone={tone}
       className="sf-confirm"

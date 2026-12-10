@@ -265,14 +265,16 @@ export function useRecognizeController({
     setRecognitionFollowupDone(false);
   };
 
-  const confirmRecognitionFollowup = async (event, createAnyway = false) => {
+  // Issue #122 B1: `overrides` carries a just-confirmed temporary name before state settles.
+  const confirmRecognitionFollowup = async (event, createAnyway = false, overrides = null) => {
     event.preventDefault();
     if (!recognitionFollowup || !recognition?.reviewId) return;
+    const followup = overrides ? { ...recognitionFollowup, ...overrides } : recognitionFollowup;
     const addFaceOnly = Boolean(recognitionTargetPerson);
-    if (recognitionFollowup.action === "new" && !addFaceOnly && !createAnyway) {
+    if (followup.action === "new" && !addFaceOnly && !createAnyway) {
       const duplicateCheck = await apiPost("/api/proof-only-duplicate-check", {
         review_id: recognition.reviewId,
-        face_id: `face-${recognitionFollowup.faceIndex}`,
+        face_id: `face-${followup.faceIndex}`,
       });
       if (duplicateCheck.candidates?.length) {
         setProofOnlyDuplicateCandidates(duplicateCheck.candidates);
@@ -282,44 +284,44 @@ export function useRecognizeController({
     const review = await apiPost("/api/photo-review-decision", {
       view: addFaceOnly ? undefined : "event",
       review_id: recognition.reviewId,
-      face_id: `face-${recognitionFollowup.faceIndex}`,
-      decision: recognitionFollowup.action === "new"
+      face_id: `face-${followup.faceIndex}`,
+      decision: followup.action === "new"
         ? "ACCEPT_NEW_PERSON"
         : "ACCEPT_EXISTING_PERSON",
-      person_id: recognitionFollowup.action === "new" ? undefined : recognitionFollowup.personId,
-      new_person_name: recognitionFollowup.action === "new" ? recognitionFollowup.name : undefined,
-      new_person_metadata: recognitionFollowup.action === "new" ? {
-        rank: recognitionFollowup.rank || "",
-        country: recognitionFollowup.country || "",
-        importance: recognitionFollowup.importance || "",
-        added_by: recognitionFollowup.addedBy || "",
+      person_id: followup.action === "new" ? undefined : followup.personId,
+      new_person_name: followup.action === "new" ? followup.name : undefined,
+      new_person_metadata: followup.action === "new" ? {
+        rank: followup.rank || "",
+        country: followup.country || "",
+        importance: followup.importance || "",
+        added_by: followup.addedBy || "",
       } : undefined,
-      notes: addFaceOnly ? "" : recognitionFollowup.notes,
-      mentioned_person_ids: addFaceOnly ? [] : recognitionFollowup.mentionedPersonIds || [],
+      notes: addFaceOnly ? "" : followup.notes,
+      mentioned_person_ids: addFaceOnly ? [] : followup.mentionedPersonIds || [],
       recognition_detail: addFaceOnly ? {
-        embedding_state: recognition?.faces?.find((face) => face.index === recognitionFollowup.faceIndex)?.quality?.status === "bad"
-          ? (recognitionFollowup.forceBadQuality ? "POOR_ACCEPTED" : "PROOF_ONLY")
+        embedding_state: recognition?.faces?.find((face) => face.index === followup.faceIndex)?.quality?.status === "bad"
+          ? (followup.forceBadQuality ? "POOR_ACCEPTED" : "PROOF_ONLY")
           : "GOOD",
       } : {
-        image_id: recognitionFollowup.imageId,
+        image_id: followup.imageId,
         image_path: recognition.inputPath,
-        name: recognitionFollowup.name,
-        decision: recognitionFollowup.decision,
-        date: recognitionFollowup.date,
-        time: recognitionFollowup.time,
-        time_precision: recognitionFollowup.timePrecision,
-        end_time: recognitionFollowup.endTime,
-        event_context: recognitionFollowup.eventContext,
-        event_notes: recognitionFollowup.eventNotes,
-        event_mentioned_person_ids: recognitionFollowup.eventMentionedPersonIds || [],
-        rank: recognitionFollowup.rank,
-        country: recognitionFollowup.country,
-        importance: recognitionFollowup.importance,
-        place_seen: recognitionFollowup.placeSeen,
-        event_occasion: recognitionFollowup.eventOccasion,
-        added_by: recognitionFollowup.addedBy,
-        embedding_state: recognition?.faces?.find((face) => face.index === recognitionFollowup.faceIndex)?.quality?.status === "bad"
-          ? (recognitionFollowup.forceBadQuality ? "POOR_ACCEPTED" : "PROOF_ONLY")
+        name: followup.name,
+        decision: followup.decision,
+        date: followup.date,
+        time: followup.time,
+        time_precision: followup.timePrecision,
+        end_time: followup.endTime,
+        event_context: followup.eventContext,
+        event_notes: followup.eventNotes,
+        event_mentioned_person_ids: followup.eventMentionedPersonIds || [],
+        rank: followup.rank,
+        country: followup.country,
+        importance: followup.importance,
+        place_seen: followup.placeSeen,
+        event_occasion: followup.eventOccasion,
+        added_by: followup.addedBy,
+        embedding_state: recognition?.faces?.find((face) => face.index === followup.faceIndex)?.quality?.status === "bad"
+          ? (followup.forceBadQuality ? "POOR_ACCEPTED" : "PROOF_ONLY")
           : "GOOD",
         proof_only_duplicate_override: createAnyway,
       },
@@ -327,15 +329,15 @@ export function useRecognizeController({
     if (!addFaceOnly && !recognition?.encounterMetadata) setRecognition((current) => current ? ({
       ...current,
       encounterMetadata: {
-        date: recognitionFollowup.date,
-        time: recognitionFollowup.time,
-        timePrecision: recognitionFollowup.timePrecision,
-        endTime: recognitionFollowup.endTime,
-        placeSeen: recognitionFollowup.placeSeen,
-        eventOccasion: recognitionFollowup.eventOccasion,
-        eventContext: recognitionFollowup.eventContext,
-        eventNotes: recognitionFollowup.eventNotes,
-        eventMentionedPersonIds: recognitionFollowup.eventMentionedPersonIds || [],
+        date: followup.date,
+        time: followup.time,
+        timePrecision: followup.timePrecision,
+        endTime: followup.endTime,
+        placeSeen: followup.placeSeen,
+        eventOccasion: followup.eventOccasion,
+        eventContext: followup.eventContext,
+        eventNotes: followup.eventNotes,
+        eventMentionedPersonIds: followup.eventMentionedPersonIds || [],
       },
     }) : current);
     setRecognitionFollowupDone(true);
@@ -347,7 +349,7 @@ export function useRecognizeController({
       // are not sightings or enrollment targets. Finalize through the existing
       // enrollment command, with durable negative decisions for those faces.
       for (const other of review.faces || []) {
-        if (other.face_id !== `face-${recognitionFollowup.faceIndex}`) {
+        if (other.face_id !== `face-${followup.faceIndex}`) {
           applyReview(await apiPost("/api/photo-review-decision", { review_id: review.review_id, face_id: other.face_id, decision: "EXCLUDE" }));
         }
       }

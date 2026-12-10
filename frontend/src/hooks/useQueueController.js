@@ -766,9 +766,10 @@ export function useQueueController({
     setQueueFollowupDone(false);
   };
 
-  const confirmQueueFollowup = async (event, createAnyway = false) => {
+  // Issue #122 B1: `overrides` carries a just-confirmed temporary name before state settles.
+  const confirmQueueFollowup = async (event, createAnyway = false, overrides = null) => {
     event.preventDefault();
-    const queueFollowup = followupRef.current && { ...followupRef.current };
+    const queueFollowup = followupRef.current && { ...followupRef.current, ...(overrides || {}) };
     if (!queueFollowup?.faceIds?.length || !queueSelectedGroup) return;
     for (const field of ["name", "rank", "country", "importance"]) queueFollowup[field] = String(queueFollowup[field] || "").trim();
     const required = queueFollowup.action === "new" ? [["name", "Name"], ["rank", "Rank"], ["country", "Country"], ["importance", "Tag"]] : [];

@@ -233,7 +233,8 @@ def _review_photos(page, tmp):
     # Draft group 1 as a new person, defer group 2, then bring it back (issue #36 dead-end).
     page.get_by_role("button", name="Create new person").click()
     page.get_by_role("button", name="Confirm", exact=True).click()
-    expect(page.get_by_text("Name is required")).to_be_visible()
+    # Issue #122 B1: a blank Name is a temporary-name request, so Rank is the first missing field.
+    expect(page.get_by_text("Rank is required")).to_be_visible()
     _field(page, "Rank").fill("Smoke")
     _field(page, "Name").fill("Smoke Person")
     _field(page, "Country").fill("India")
@@ -288,8 +289,8 @@ def _saved_location_suggestions(page):
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).click()
     page.get_by_role("button", name="Add person", exact=True).click()
     page.get_by_role("menuitem", name="Add without photo", exact=True).click()
-    dialog = page.get_by_role("dialog", name="Add person without a photograph")
-    place = _field(dialog, "Place Seen")
+    dialog = page.get_by_role("dialog", name="Add a person without a photo")
+    place = _field(dialog, "Place seen")
     place.fill("mum")
     expect(page.get_by_role("option", name="Mumbai", exact=True)).to_be_visible()
     place.fill("Zzq Town")
@@ -948,7 +949,7 @@ def test_nested_placeholder_returns_to_the_note_draft(app, dismissal):
     notes = drawer.get_by_role("textbox", name="Notes")
     notes.fill("@Unknownname")
     drawer.get_by_role("button", name="Create profile").click()
-    nested = page.get_by_role("dialog", name=re.compile("without a photograph"))
+    nested = page.get_by_role("dialog", name="Add a person without a photo")
     expect(nested).to_be_visible()
     if dismissal == "escape":
         page.keyboard.press("Escape")
@@ -958,10 +959,10 @@ def test_nested_placeholder_returns_to_the_note_draft(app, dismissal):
         _field(nested, "Rank").fill("Inspector")
         _field(nested, "Country").fill("India")
         page.get_by_role("option", name="India", exact=True).click()
-        _field(nested, "Place Seen").fill("Office")
-        _field(nested, "Event/Occasion").fill("Staff meeting")
+        _field(nested, "Place seen").fill("Office")
+        _field(nested, "Event or occasion").fill("Staff meeting")
         with page.expect_response(lambda response: response.url.endswith("/api/person-create")) as created:
-            nested.get_by_role("button", name="Create profile without photo").click()
+            nested.get_by_role("button", name="Add person", exact=True).click()
         assert created.value.status == 200, created.value.text()
         expect(drawer.get_by_role("button", name="Remove mention Unknownname")).to_be_visible()
     expect(nested).to_be_hidden()

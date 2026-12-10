@@ -181,7 +181,7 @@ test("review decisions reconcile refreshed groups and persist selection and pref
 test("new-person submission validates the current form and never emits the old fill-details notification", () => {
   const controller = read("../src/hooks/useQueueController.js");
   assert.match(controller, /followupRef\.current = \{ \.\.\.followupRef\.current, \[field\]: value \}/);
-  assert.match(controller, /const queueFollowup = followupRef\.current && \{ \.\.\.followupRef\.current \}/);
+  assert.match(controller, /const queueFollowup = followupRef\.current && \{ \.\.\.followupRef\.current, \.\.\.\(overrides \|\| \{\}\) \}/);
   assert.match(controller, /Required: \$\{missing\.join/);
   assert.doesNotMatch(controller, /individual/i);
   assert.doesNotMatch(controller, /Fill new person details/);

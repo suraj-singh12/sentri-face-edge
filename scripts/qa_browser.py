@@ -56,13 +56,13 @@ def create_person(page, truth):
     if back.count():
         back.click()
     page.get_by_role('button', name='Add without photo', exact=True).click()
-    dialog = page.get_by_role('dialog', name='Add person without a photograph')
+    dialog = page.get_by_role('dialog', name='Add a person without a photo')
     for label, value in [('Rank', 'QA fixture'), ('Name', truth['actor']), ('Date', truth['date']),
-                         ('Time', '12:00'), ('Place Seen', truth['location']),
-                         ('Event/Occasion', 'QA identity record'), ('Added by', 'QA operator')]:
+                         ('Time', '12:00'), ('Place seen', truth['location']),
+                         ('Event or occasion', 'QA identity record'), ('Added by', 'QA operator')]:
         field(dialog, label).fill(value)
     select(page, 'Country', 'United States')
-    result = action(page, '/api/person-create', lambda: dialog.get_by_role('button', name='Create person', exact=True).click())
+    result = action(page, '/api/person-create', lambda: dialog.get_by_role('button', name='Add person', exact=True).click())
     # The POST commits before the form finishes its normal People/profile reads.
     # Wait for that supported UI transition before opening a card behind it.
     dialog.wait_for(state='hidden')

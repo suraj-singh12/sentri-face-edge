@@ -23,7 +23,7 @@ test('location suggestions start at three letters and offer create only when not
   assert.deepEqual(locationOptions('Pune Office', [], {}), []);
   assert.equal(normalizeLocation('  Pune   HQ '), 'Pune HQ');
   assert.match(source('components/SavedLocationInput.jsx'), /Create “\{option\.value\}”/);
-  assert.match(source('views/PeopleView.jsx'), /<SavedLocationInput[\s\S]*label="Place Seen"/);
+  assert.match(source('views/PeopleView.jsx'), /<SavedLocationInput[\s\S]*label="Place seen"/);
   assert.match(source('views/PeopleView.jsx'), /import \{ SavedLocationInput \} from "\.\.\/components\/SavedLocationInput\.jsx";/);
 });
 
@@ -43,7 +43,8 @@ test('required forms report missing fields inline instead of browser bubbles', (
   assert.deepEqual(Object.keys(encounterDetailsErrors({ timePrecision: 'exact' })), ['eventOccasion', 'date', 'time', 'endTime', 'placeSeen']);
   assert.deepEqual(Object.keys(encounterDetailsErrors({ timePrecision: 'unknown' })), ['eventOccasion', 'date', 'placeSeen']);
   assert.deepEqual(encounterDetailsErrors({}, true), {});
-  assert.deepEqual(Object.keys(followupErrors({ action: 'new' })), ['rank', 'name', 'country', 'importance']);
+  // Issue #122 B1: a blank Name asks to use a temporary name rather than reporting an error.
+  assert.deepEqual(Object.keys(followupErrors({ action: 'new' })), ['rank', 'country', 'importance']);
   assert.deepEqual(Object.keys(followupErrors({ action: 'existing' })), []);
   for (const file of ['components/AuthGate.jsx', 'components/EncounterDetailsModal.jsx', 'components/RecognitionFollowupForm.jsx']) {
     assert.match(source(file), /noValidate/, file);

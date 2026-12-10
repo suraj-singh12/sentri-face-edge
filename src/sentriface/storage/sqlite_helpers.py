@@ -16,6 +16,7 @@ from datetime import (
 )
 from typing import Callable
 from sentriface.errors import EncounterRelationConflict
+from sentriface.storage.sqlite_temporary_names import bind_temporary_name
 from sentriface.models import (
     DetectedFace,
     Embedding,
@@ -170,6 +171,7 @@ def _insert_identified_person_record(
             person.created_at,
         ),
     )
+    bind_temporary_name(conn, person.person_id, person.name)
     return person
 
 
@@ -225,6 +227,7 @@ def _create_placeholder_record(
         if "placeholder" in str(exc).lower() or "persons.name" in str(exc).lower():
             raise _placeholder_name_conflict(exc, name) from exc
         raise
+    bind_temporary_name(conn, person.person_id, person.name)
     _insert_person_change(
         conn,
         PersonChange(

@@ -79,6 +79,9 @@ import { ConfirmDialog, confirmButtonProps } from "../components/ConfirmDialog.j
 import { PersonChip, PersonFace } from "../components/PersonChip.jsx";
 import { afterMenuReturnsFocus } from "../utils/menuFocus.js";
 import { SfNote, SfSheetSub, SfTag } from "../components/R4Layout.jsx";
+import { SightingNoteField } from "../components/SightingNoteField.jsx";
+import { TemporaryNameDialog } from "../components/TemporaryNameDialog.jsx";
+import { useTemporaryName } from "../hooks/useTemporaryName.js";
 import { CountrySelect } from "../components/CountrySelect.jsx";
 import { SavedLocationInput } from "../components/SavedLocationInput.jsx";
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
@@ -178,6 +181,8 @@ export function PeopleView({
     if (active) (trigger?.isConnected ? trigger : browseCountRef.current)?.focus({ preventScroll: true });
   };
   const [placeholderOpen, setPlaceholderOpen] = useState(false);
+  const placeholderName = useRef(null);
+  const placeholderTemporary = useTemporaryName({ enabled: active && placeholderOpen });
   const [placeholderBusy, setPlaceholderBusy] = useState(false);
   const [placeholderValues, setPlaceholderValues] = useState(() => newPlaceholderValues());
   const [placeholderErrorsState, setPlaceholderErrors] = useState({});
@@ -484,9 +489,10 @@ export function PeopleView({
       <Modal
         opened={active && placeholderOpen}
         onClose={() => !placeholderBusy && setPlaceholderOpen(false)}
-        title="Add person without a photograph"
-        size="xl"
+        title="Add a person without a photo"
+        size={560}
         centered
+        classNames={{ content: "review-sheet" }}
       >
         <form noValidate onSubmit={async (event) => {
           event.preventDefault();
@@ -495,7 +501,12 @@ export function PeopleView({
           if (placeholderBusy || Object.keys(missing).length) return;
           setPlaceholderBusy(true);
           try {
-            await onCreateIdentifiedPerson(placeholderValues);
+            // Issue #122 B1: a blank Name (or a typed Somebody N) asks before using a temporary name.
+            const name = await placeholderTemporary.resolveName(placeholderValues.name);
+            if (name === null) { placeholderName.current?.focus(); return; }
+            setPlaceholderValues((current) => ({ ...current, name }));
+            await onCreateIdentifiedPerson({ ...placeholderValues, name });
+            placeholderTemporary.reset();
             setPlaceholderValues(newPlaceholderValues());
             setPlaceholderOpen(false);
           } finally {
@@ -503,17 +514,18 @@ export function PeopleView({
           }
         }}>
           <Stack>
-            <Alert color="orange" title="This creates an identity without a face" icon={<IconUserPlus size={18} />}>
-              No photograph or biometric data will be stored. Add only observation details you actually know; a face can be enrolled later.
-            </Alert>
-            <PlaceholderPersonFields values={placeholderValues} onChange={setPlaceholderValues} people={people} errors={placeholderErrorsState} onFieldChange={(field) => setPlaceholderErrors((current) => ({ ...current, [field]: undefined }))} />
+            <SfSheetSub>For someone you know about but have no picture of. No face data is stored, so recognition cannot suggest them until a face is added.</SfSheetSub>
+            <PlaceholderPersonFields values={placeholderValues} onChange={setPlaceholderValues} people={people} errors={placeholderErrorsState}
+              namePlaceholder={placeholderTemporary.placeholder} nameRef={placeholderName}
+              onFieldChange={(field) => setPlaceholderErrors((current) => ({ ...current, [field]: undefined }))} />
             <Group justify="flex-end">
               <Button type="button" variant="default" disabled={placeholderBusy} onClick={() => setPlaceholderOpen(false)}>Cancel</Button>
-              <Button type="submit" loading={placeholderBusy}>Create person</Button>
+              <Button type="submit" loading={placeholderBusy}>Add person</Button>
             </Group>
           </Stack>
         </form>
       </Modal>
+      <TemporaryNameDialog {...placeholderTemporary.dialogProps} />
       <ConfirmDialog
         opened={Boolean(deleteTarget)}
         title={`Delete ${deleteTarget?.name || "this person"}?`}
@@ -1152,6 +1164,8 @@ function PeopleGalleryView({
   const [notesBusy, setNotesBusy] = useState(false);
   const [selectedNoteMentionIds, setSelectedNoteMentionIds] = useState(profileNote.mentioned_person_ids || []);
   const [notePlaceholderOpen, setNotePlaceholderOpen] = useState(false);
+  const notePlaceholderName = useRef(null);
+  const noteTemporary = useTemporaryName({ enabled: active && notePlaceholderOpen });
   const [notePlaceholderBusy, setNotePlaceholderBusy] = useState(false);
   const [notePlaceholderValues, setNotePlaceholderValues] = useState(() => newPlaceholderValues());
   const [notePlaceholderErrors, setNotePlaceholderErrors] = useState({});
@@ -1803,9 +1817,10 @@ function PeopleGalleryView({
         opened={active && notePlaceholderOpen}
         onClose={() => !notePlaceholderBusy && setNotePlaceholderOpen(false)}
         returnFocus={false}
-        title={`Create “${notePlaceholderValues.name || activeMentionQuery}” without a photograph?`}
-        size="xl"
+        title="Add a person without a photo"
+        size={560}
         centered
+        classNames={{ content: "review-sheet" }}
       >
         <form noValidate onSubmit={async (event) => {
           event.preventDefault();
@@ -1814,7 +1829,11 @@ function PeopleGalleryView({
           if (notePlaceholderBusy || Object.keys(missing).length) return;
           setNotePlaceholderBusy(true);
           try {
-            const createdPerson = await onCreateIdentifiedPerson(notePlaceholderValues);
+            const name = await noteTemporary.resolveName(notePlaceholderValues.name);
+            if (name === null) { notePlaceholderName.current?.focus(); return; }
+            setNotePlaceholderValues((current) => ({ ...current, name }));
+            const createdPerson = await onCreateIdentifiedPerson({ ...notePlaceholderValues, name });
+            noteTemporary.reset();
             setNotesDraft((current) => replaceNoteMentionQuery(current, createdPerson.name));
             setSelectedNoteMentionIds((current) => current.includes(createdPerson.person_id)
               ? current
@@ -1825,19 +1844,18 @@ function PeopleGalleryView({
           }
         }}>
           <Stack>
-            <Alert color="orange" title="This creates an unknown identity" icon={<IconUserPlus size={18} />}>
-              This person will have no photograph or biometric data. Create the profile only when tracking their known details, habits, patterns, or relationships is useful. A face can be added later.
-            </Alert>
-            <PlaceholderPersonFields values={notePlaceholderValues} onChange={setNotePlaceholderValues} people={people} errors={notePlaceholderErrors} onFieldChange={(field) => setNotePlaceholderErrors((current) => ({ ...current, [field]: undefined }))} />
+            <SfSheetSub>For someone you know about but have no picture of. No face data is stored, so recognition cannot suggest them until a face is added. They are mentioned in your note once added.</SfSheetSub>
+            <PlaceholderPersonFields values={notePlaceholderValues} onChange={setNotePlaceholderValues} people={people} errors={notePlaceholderErrors}
+              namePlaceholder={noteTemporary.placeholder} nameRef={notePlaceholderName}
+              onFieldChange={(field) => setNotePlaceholderErrors((current) => ({ ...current, [field]: undefined }))} />
             <Group justify="flex-end">
               <Button type="button" variant="default" disabled={notePlaceholderBusy} onClick={() => setNotePlaceholderOpen(false)}>Cancel</Button>
-              <Button type="submit" loading={notePlaceholderBusy}>
-                Create profile without photo
-              </Button>
+              <Button type="submit" loading={notePlaceholderBusy}>Add person</Button>
             </Group>
           </Stack>
         </form>
       </Modal>
+      <TemporaryNameDialog {...noteTemporary.dialogProps} />
 
       <ConfirmDialog
         opened={active && managementDialog === "archive"}
@@ -2569,9 +2587,10 @@ function newPlaceholderValues(name = "") {
   };
 }
 
+// Issue #122 B1: Name may be blank; the form then asks to use a temporary name.
 const PLACEHOLDER_REQUIRED = [
-  ["rank", "Rank"], ["name", "Name"], ["country", "Country"], ["importance", "Tag"], ["date", "Date"], ["time", "Time"],
-  ["placeSeen", "Place seen"], ["eventOccasion", "Event/occasion"],
+  ["rank", "Rank"], ["country", "Country"], ["importance", "Tag"], ["date", "Date"], ["time", "Time"],
+  ["placeSeen", "Place seen"], ["eventOccasion", "Event or occasion"],
 ];
 const PROFILE_REQUIRED = [["rank", "Rank"], ["name", "Name"], ["country", "Country"], ["importance", "Tag"]];
 
@@ -2579,63 +2598,43 @@ export function placeholderErrors(values) {
   return requiredFieldErrors(values, PLACEHOLDER_REQUIRED);
 }
 
-function PlaceholderPersonFields({ values, onChange, people, errors = {}, onFieldChange }) {
-  const mentionQuery = noteMentionQuery(values.notes);
-  const suggestions = useMemo(() => {
-    if (mentionQuery.length < 3) return [];
-    const normalized = mentionQuery.toLocaleLowerCase();
-    return people.filter((candidate) => (
-      personAllows(candidate, "OPEN")
-      && [candidate.name, candidate.person_id, candidate.metadata?.rank, candidate.metadata?.country]
-        .filter(Boolean)
-        .some((value) => String(value).toLocaleLowerCase().includes(normalized))
-    )).slice(0, 6);
-  }, [mentionQuery, people]);
+// Issue #122 B1: r4 library.js addNoPhoto. WHO (Name, Rank, Country, Tag), then WHERE THEY WERE
+// SEEN (occasion, date, time, place), then optional notes. A blank Name uses a temporary name.
+function PlaceholderPersonFields({ values, onChange, people, errors = {}, onFieldChange, namePlaceholder = "", nameRef }) {
   const update = (field, value) => { onFieldChange?.(field); onChange((current) => ({ ...current, [field]: value })); };
-
+  const wrapper = ["label", "input", "description", "error"];
   return (
-    <Stack gap="md">
-      <Text fw={800}>Add New Person Details</Text>
-      <SimpleGrid cols={{ base: 1, sm: 2 }}>
-        <TextInput required autoFocus label="Rank" error={errors.rank} value={values.rank} onChange={(event) => update("rank", event.currentTarget.value)} />
-        <TextInput required label="Name" error={errors.name} value={values.name} onChange={(event) => update("name", event.currentTarget.value)} />
-        <CountrySelect error={errors.country} value={values.country} onChange={(value) => update("country", value)} />
-        <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance} onChange={(value) => update("importance", value)} />
-        <TextInput required label="Date" error={errors.date} type="date" value={values.date} onChange={(event) => update("date", event.currentTarget.value)} />
-        <TextInput required label="Time" error={errors.time} type="time" value={values.time} onChange={(event) => update("time", event.currentTarget.value)} />
-        <SavedLocationInput required error={errors.placeSeen} label="Place Seen" placeholder="e.g., Office, Gate A, Reception, Building C" value={values.placeSeen || ""} onChange={(value) => update("placeSeen", value)} />
-        <TextInput required label="Event/Occasion" error={errors.eventOccasion} placeholder="e.g., Meeting, Visit, Delivery" value={values.eventOccasion} onChange={(event) => update("eventOccasion", event.currentTarget.value)} />
-      </SimpleGrid>
-      <Textarea
-        autosize
-        minRows={3}
-        label="Person notes"
-        description="Saved on the new person’s profile. Type @ and at least three characters to mention an existing person."
-        value={values.notes || ""}
-        onChange={(event) => update("notes", event.currentTarget.value)}
-      />
-      {suggestions.length > 0 && (
-        <Stack gap={4} className="people-note-mention-suggestions">
-          {suggestions.map((candidate) => (
-            <Paper
-              key={candidate.person_id}
-              withBorder
-              radius="md"
-              p="xs"
-              component="button"
-              type="button"
-              className="mantine-click-card"
-              onClick={() => onChange((current) => ({
-                ...current,
-                notes: replaceNoteMentionQuery(current.notes, candidate.name),
-                mentionedPersonIds: [...new Set([...(current.mentionedPersonIds || []), candidate.person_id])],
-              }))}
-            >
-              <AssociationIdentity person={candidate} />
-            </Paper>
-          ))}
+    <Stack gap="md" className="people-no-photo-fields">
+      <div>
+        <div className="sf-label">Who</div>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <TextInput ref={nameRef} data-autofocus label="Name" error={errors.name} value={values.name} placeholder={namePlaceholder}
+            description="Leave blank to use a temporary name." inputWrapperOrder={wrapper}
+            onChange={(event) => update("name", event.currentTarget.value)} />
+          <TextInput required label="Rank" error={errors.rank} value={values.rank} placeholder="For example: Courier"
+            inputWrapperOrder={wrapper} onChange={(event) => update("rank", event.currentTarget.value)} />
+          <CountrySelect error={errors.country} value={values.country} onChange={(value) => update("country", value)} />
+          <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance}
+            inputWrapperOrder={wrapper} onChange={(value) => update("importance", value)} />
+        </SimpleGrid>
+      </div>
+      <div>
+        <div className="sf-label">Where they were seen</div>
+        <Stack gap="md">
+          <TextInput required label="Event or occasion" error={errors.eventOccasion} placeholder="For example: Morning shift arrival"
+            value={values.eventOccasion} onChange={(event) => update("eventOccasion", event.currentTarget.value)} />
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <TextInput required label="Date" error={errors.date} type="date" value={values.date} onChange={(event) => update("date", event.currentTarget.value)} />
+            <TextInput required label="Time" error={errors.time} type="time" value={values.time} onChange={(event) => update("time", event.currentTarget.value)} />
+          </SimpleGrid>
+          <SavedLocationInput required error={errors.placeSeen} label="Place seen" placeholder="Choose a place or type a new one"
+            value={values.placeSeen || ""} onChange={(value) => update("placeSeen", value)} />
         </Stack>
-      )}
+      </div>
+      <SightingNoteField label="Notes (optional)" ownerName="this person" people={people.filter((candidate) => personAllows(candidate, "OPEN"))}
+        placeholder="What is known about them? Type @ to mention someone on file."
+        value={values.notes || ""} mentionIds={values.mentionedPersonIds || []}
+        onChange={(text, ids) => onChange((current) => ({ ...current, notes: text, mentionedPersonIds: ids }))} />
     </Stack>
   );
 }

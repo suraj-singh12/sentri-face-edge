@@ -225,8 +225,15 @@ def tables(store_or_path, key=KEY) -> dict[str, set[str]]:
         }
 
 
+# Tables a later schema migration creates when an older artifact is restored (v38: Issue #122 B1).
+MIGRATION_ADDED_TABLES = {"temporary_name_allocations"}
+
+
 def assert_only_restore_journal_added(before: dict, after: dict) -> None:
-    changed = {name for name in set(before) | set(after) if before.get(name) != after.get(name)}
+    added_tables = set(after) - set(before)
+    assert added_tables <= MIGRATION_ADDED_TABLES, added_tables
+    changed = {name for name in set(before) | set(after)
+               if name not in added_tables and before.get(name) != after.get(name)}
     assert changed <= {"operation_journal", "operation_journal_status_history"}, changed
     for name in changed:
         assert before[name] <= after[name], f"{name} lost or rewrote rows"
@@ -785,7 +792,9 @@ def test_original_baseline_blocked_artifact_restores_unchanged(tmp_path, artifac
     service = backups(store)
     imported = service.import_encrypted_backup(ARTIFACTS / artifact, PASSPHRASE)
     assert (imported.recorded_restorable, imported.recorded_integrity_status) == (False, "BLOCKED")
-    assert (imported.restorable, imported.integrity_status) == (True, "PASS")
+    # The artifacts were made at schema v37; a later schema checks them as pending migration.
+    current = "PASS" if imported.database_version == SCHEMA_VERSION else "PENDING_MIGRATION"
+    assert (imported.restorable, imported.integrity_status) == (True, current)
     manifest = service._backup_path(imported.backup_id) / "backup.json"
     manifest_bytes = manifest.read_bytes()
     before = tables(service._database_path(imported.backup_id))

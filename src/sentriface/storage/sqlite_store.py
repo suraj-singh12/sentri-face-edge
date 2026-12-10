@@ -291,6 +291,12 @@ from sentriface.storage.sqlite_migrations import (
     _migrate_32_to_33,
     _require_supported_schema_version,
 )
+from sentriface.storage.sqlite_temporary_names import (
+    TEMPORARY_NAME_SCHEMA,
+    next_temporary_name,
+    reserve_temporary_name,
+    seed_temporary_name_baseline,
+)
 from sentriface.storage.sqlite_world import (
     _world_event_time,
     _WORLD_FILTERS_VERSION,
@@ -536,6 +542,19 @@ class SQLiteIdentityStore:
                 conn, person.person_id, person.notes, person.created_at,
             )
         return person
+
+    def preview_temporary_name(self) -> dict[str, object]:
+        """Issue #122 B1: the next "Somebody N" a confirmation would receive. Allocates nothing."""
+        with self._connect() as conn:
+            return next_temporary_name(conn)
+
+    def reserve_temporary_name(
+        self, request_id: str, *, expected_name: str | None = None, created_by: str | None = None,
+    ) -> dict[str, object]:
+        """Issue #122 B1: atomically allocate the confirmed name; a repeated request returns it again."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            return reserve_temporary_name(conn, request_id, expected_name, created_by)
 
     def create_identified_person(
         self,
@@ -8510,6 +8529,13 @@ def _migrate_36_to_37(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA user_version = 37")
 
 
+def _migrate_37_to_38(conn: sqlite3.Connection) -> None:
+    """Issue #122 B1: permanent "Somebody N" allocations, started after existing names."""
+    _execute_migration_script(conn, TEMPORARY_NAME_SCHEMA)
+    seed_temporary_name_baseline(conn)
+    conn.execute("PRAGMA user_version = 38")
+
+
 def _migrate_34_to_35(conn: sqlite3.Connection) -> None:
     """Erased faces become retained stubs so Event and correction history stay valid."""
     columns = {row[1] for row in conn.execute("PRAGMA table_info(embeddings)").fetchall()}
@@ -8617,6 +8643,7 @@ def _schema_migrations() -> tuple[SchemaMigration, ...]:
         SchemaMigration(34, 35, _migrate_34_to_35),
         SchemaMigration(35, 36, _migrate_35_to_36),
         SchemaMigration(36, 37, _migrate_36_to_37),
+        SchemaMigration(37, 38, _migrate_37_to_38),
     )
 
 

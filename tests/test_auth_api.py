@@ -114,7 +114,7 @@ class AuthenticationApiTest(unittest.TestCase):
                 with self.subTest(profile_role=role):
                     status, profile, _ = self._request(server, "GET", "/api/profile", cookie=login(role))
                     self.assertEqual(status, 200)
-                    self.assertEqual(profile["application"]["database_schema_version"], 37)
+                    self.assertEqual(profile["application"]["database_schema_version"], 38)
                     if role == "technician":
                         self.assertIn("hardware", profile)
                         self.assertIn("storage_security", profile)
