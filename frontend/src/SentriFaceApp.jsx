@@ -16,7 +16,7 @@ import { RestoreBackupDialog } from "./components/RestoreBackupDialog.jsx";
 import { VIEWS } from "./constants.js";
 import { sentriFaceTheme } from "./theme.js";
 import { useSentriFaceController } from "./hooks/useSentriFaceController.js";
-import { ProductProfileContext } from "./hooks/useProductProfile.js";
+import { FormDraftContext, ProductProfileContext } from "./hooks/useProductProfile.js";
 import { useLicenseController } from "./hooks/useLicenseController.js";
 import { backupLabel, backupReminderDue, formatBackupDateTime, tabLabel } from "./utils.js";
 import { DebugView } from "./views/DebugView.jsx";
@@ -71,7 +71,9 @@ function SentriFaceShell(props) {
   const policy = !license.status || (license.status.enforced && !license.status.licensed)
     ? "restricted" : rankCountry ? "defence" : "civilian";
   return <ProductProfileContext.Provider value={rankCountry}>
-    <LicensedWorkspace key={policy} {...props} license={license} />
+    <FormDraftContext.Provider value={props.draftPublicKey}>
+      <LicensedWorkspace key={[policy, props.user.user_id, props.user.capabilities.includes("add")].join("/")} {...props} license={license} />
+    </FormDraftContext.Provider>
   </ProductProfileContext.Provider>;
 }
 

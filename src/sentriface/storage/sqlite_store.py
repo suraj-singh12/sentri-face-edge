@@ -2589,6 +2589,7 @@ class SQLiteIdentityStore:
                 raise ValueError("Review the new identity and its sighting information first")
             values = {}
             metadata = {}
+            shared_fields = None
             if choice == "exclude":
                 decision = "EXCLUDE"
             elif choice.startswith("person:"):
@@ -2606,6 +2607,10 @@ class SQLiteIdentityStore:
                 if any(f["face_id"] != face_id for f in linked):
                     other = next(f for f in linked if f["face_id"] != face_id)
                     name, metadata = other["new_person_name"], other["new_person_metadata"]
+                    if old_ref == choice and rank_country is not False and RANK_COUNTRY_FIELDS.intersection(edit):
+                        require_defence_fields(edit)
+                        shared_fields = {field: edit[field].strip() for field in RANK_COUNTRY_FIELDS}
+                        metadata = {**metadata, **shared_fields}
                 else:
                     name = str(edit.get("name") or "").strip()
                     metadata = dict(face["new_person_metadata"]) if old_ref == choice else {}
@@ -2652,6 +2657,17 @@ class SQLiteIdentityStore:
                 )
             self.set_photo_review_face_decision(review_id, face_id, decision, **values,
                 proof_only_duplicate_threshold=duplicate_threshold, rank_country=rank_country, _conn=conn)
+            if shared_fields:
+                # Each linked face carries its own snapshot. Change just these identity
+                # fields after duplicate checks, in the same revision-checked transaction.
+                patch = json.dumps(shared_fields)
+                conn.execute(
+                    """UPDATE photo_review_faces
+                       SET new_person_metadata=json_patch(new_person_metadata, ?),
+                           recognition_detail=json_patch(recognition_detail, ?), updated_at=?
+                       WHERE review_id=? AND decision='ACCEPT_NEW_PERSON' AND new_person_key=? AND face_id<>?""",
+                    (patch, patch, utc_now(), review_id, key, face_id),
+                )
             if old_ref != choice:
                 conn.execute("UPDATE encounter_relation_decisions SET active=0 WHERE review_id=? "
                              "AND observation_id IS NULL AND (first_ref IN (?,?) OR second_ref IN (?,?))",

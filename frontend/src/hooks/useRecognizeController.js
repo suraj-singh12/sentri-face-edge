@@ -7,6 +7,7 @@ import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
 import { clearFile, currentDateTimeParts, imageIdFromPath, isNewPersonSuggestion, requirePersonContract } from "../utils.js";
 import { acceptedDecision, recognitionReviewReady, recognitionReviewState } from "../reviewState.js";
 import { usePersistentState } from "./usePersistentState.js";
+import { useFollowupDraft } from "./useFollowupDraft.js";
 
 export function useRecognizeController({
   canReview = true,
@@ -28,7 +29,7 @@ export function useRecognizeController({
   const [recognitionGalleryImage, setRecognitionGalleryImage] = usePersistentState("sentriface.recognize.galleryImage", null);
   const decisions = recognition?.faceDecisions || {};
   const recognitionAcceptedFaces = (recognition?.faces || []).filter((face) => acceptedDecision(decisions[face.index])).map((face) => face.index);
-  const [recognitionFollowup, setRecognitionFollowup] = usePersistentState("sentriface.recognize.followup", null, cacheProjection);
+  const [recognitionFollowup, setRecognitionFollowup] = useFollowupDraft("recognize", canReview, apiPost);
   const [recognitionFollowupDone, setRecognitionFollowupDone] = usePersistentState("sentriface.recognize.followupDone", false);
   const [recognitionTargetPerson, setRecognitionTargetPerson] = usePersistentState("sentriface.recognize.targetPerson", null, cacheProjection);
   const [qualityOnly, setQualityOnly] = usePersistentState("sentriface.recognize.qualityOnly", true);
@@ -364,6 +365,7 @@ export function useRecognizeController({
     setRecognitionFollowup((current) => current ? {
       ...current, action: "existing", decision: "existing",
       personId: candidate.person_id, name: candidate.name,
+      rank: candidate.metadata?.rank || "", country: candidate.metadata?.country || "",
     } : current);
   };
 

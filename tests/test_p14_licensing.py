@@ -257,6 +257,50 @@ def _request(server, method, path, payload=None, *, cookie=""):
         connection.close()
 
 
+def test_saved_form_fields_require_the_current_profile_and_edit_capability(signing_key, tmp_path):
+    from nacl.public import Box, PrivateKey, PublicKey
+
+    server = create_server(port=0, data_dir=tmp_path / "data", runtime="dev")
+    server.license = _authority(signing_key)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        status, signup, headers = _request(server, "POST", "/api/auth/signup", {
+            "username": "owner", "password": "synthetic owner password",
+        })
+        assert status == 201
+        cookie = headers["set-cookie"].split(";", 1)[0]
+        sender = PrivateKey.generate()
+        box = Box(sender, PublicKey(base64.b64decode(signup["draft_public_key"])))
+        message = json.dumps(["queue", "decision", "rank", "Draft analyst"]).encode()
+        packed = base64.b64encode(bytes(sender.public_key) + box.encrypt(message)).decode()
+        data = {"form": "queue", "operation": "decision", "boxes": {"rank": packed}}
+        path = "/api/form-draft/open"
+
+        def open_fields(**changes):
+            return _request(server, "POST", path, {**data, **changes}, cookie=cookie)[:2]
+
+        assert open_fields()[0] == 402
+        server.license.activate(_token(signing_key))
+        assert open_fields() == (200, {"rank": "Draft analyst"})
+        for changed in ({"form": "recognize"}, {"operation": "other"}, {"boxes": {"country": packed}}):
+            assert open_fields(**changed)[0] == 422
+        server.license.activate(_token(signing_key, _claims(profile="civilian")))
+        status, denied = open_fields()
+        assert status == 403 and "Draft analyst" not in json.dumps(denied)
+        server.license.activate(_token(signing_key))
+        admin = server.auth.authenticate(cookie.split("=", 1)[1])
+        viewer = server.auth.create_user(admin, "viewer", "Viewer", "synthetic viewer password", ["viewer"])
+        clear_required_password(server, viewer["user_id"])
+        cookie = f"{AUTH_COOKIE_NAME}={server.auth.login('viewer', 'synthetic viewer password')[1]}"
+        assert open_fields()[0] == 403
+        assert _request(server, "POST", path, data)[0] == 401
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def test_sfe3_conformance_fixture_and_legacy_refusal(signing_key):
     fixture = json.loads((Path(__file__).parent / "fixtures" / "sfe3-conformance.json").read_text())
     authority = LicenseAuthority(

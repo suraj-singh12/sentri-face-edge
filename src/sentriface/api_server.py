@@ -83,6 +83,7 @@ from sentriface.logging_config import redact_log_text, sanitize_log_details
 from sentriface.licensing import LicenseAuthority
 from sentriface.licensing.authority import packaged_windows_license_enforced
 from sentriface.licensing.profile import civilian_projection, reject_civilian_input, require_defence_fields
+from sentriface.form_drafts import open_draft_fields
 from sentriface.paths import default_data_dir, default_log_dir
 from sentriface.recovery import RecoveryError, RecoveryService, available_recovery_destinations, recover_master_key
 from sentriface.secure_storage import INTEGRITY_ERRORS, StorageSecurityError, database_is_encrypted, load_or_create_master_key, protect_existing_managed_data, store_master_key, validate_recovered_master_key
@@ -371,6 +372,7 @@ def _required_capability(method: str, path: str) -> str | None:
     if path in {
         "/api/person-create", "/api/person-update", "/api/person-notes", "/api/person-preferences",
         "/api/temporary-names/reserve",
+        "/api/form-draft/open",
         "/api/person-association", "/api/person-association-placeholder",
         "/api/person-association-remove", "/api/encounter-attach-media",
         "/api/recognition-person-candidates",
@@ -1931,6 +1933,13 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 })
                 return
             payload = _with_authenticated_attribution(self._read_json(), self._operation_actor())
+            if parsed.path == "/api/form-draft/open":
+                if self._profile_rank_country is False:
+                    self._json({"error": "Saved profile fields are unavailable.", "code": "rank_country_unavailable"},
+                               status=HTTPStatus.FORBIDDEN)
+                else:
+                    self._json(open_draft_fields(self.server.config.storage_key, payload))
+                return
             if self._profile_rank_country is False:
                 reject_civilian_input(payload)
             if parsed.path == "/api/license/activate":

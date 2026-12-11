@@ -1,4 +1,4 @@
-import { discardRestrictedCache, useRankCountry } from "./useProductProfile.js";
+import { useRankCountry } from "./useProductProfile.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
@@ -10,9 +10,11 @@ import {
   ownsDecision, pendingDecision, readBackReleases, releaseDecision,
 } from "../queueDecisionGuard.js";
 import { usePersistentState } from "./usePersistentState.js";
+import { useFollowupDraft } from "./useFollowupDraft.js";
 
 export function useQueueController({
   enabled = true,
+  canEdit = true,
   countEnabled = false,
   apiDelete,
   apiGet,
@@ -27,7 +29,6 @@ export function useQueueController({
   onEncounterCompleted,
 }) {
   const rankCountry = useRankCountry();
-  const cacheProjection = rankCountry ? null : discardRestrictedCache;
   const [queueSessions, setQueueSessions] = useState([]);
   const [recentReviews, setRecentReviews] = useState([]);
   const [queueCounts, setQueueCounts] = useState(null);
@@ -88,7 +89,7 @@ export function useQueueController({
   const [queueDecisionsPending, setQueueDecisionsPending] = useState({});
   const [queueSelectedFaces, setQueueSelectedFaces] = usePersistentState("sentriface.queue.selectedFaces", []);
   const [queueAccepted, setQueueAccepted] = usePersistentState("sentriface.queue.accepted", false);
-  const [queueFollowup, setQueueFollowup] = usePersistentState("sentriface.queue.followup", null, cacheProjection);
+  const [queueFollowup, setQueueFollowup] = useFollowupDraft("queue", canEdit, apiPost);
   const followupRef = useRef(queueFollowup);
   followupRef.current = queueFollowup;
   const [queueFollowupDone, setQueueFollowupDone] = usePersistentState("sentriface.queue.followupDone", false);
@@ -951,7 +952,7 @@ export function useQueueController({
       ...current, action: candidate.draft_created ? "draft" : "existing", decision: candidate.draft_created ? "new" : "existing",
       personId: candidate.draft_created ? "" : candidate.person_id, name: candidate.name,
       draftPersonKey: candidate.draft_person_key,
-      rank: candidate.metadata?.rank || current.rank, country: candidate.metadata?.country || current.country,
+      rank: candidate.metadata?.rank || "", country: candidate.metadata?.country || "",
       importance: candidate.metadata?.importance || current.importance, addedBy: candidate.metadata?.added_by || current.addedBy,
     } : current);
   };

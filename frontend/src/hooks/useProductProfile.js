@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 
 export const ProductProfileContext = createContext(true);
+export const FormDraftContext = createContext(null);
 export const useRankCountry = () => useContext(ProductProfileContext);
 
 const historyFields = new Set(["previous_rank", "new_rank", "previous_country", "new_country"]);
