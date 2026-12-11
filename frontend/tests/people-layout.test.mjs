@@ -49,7 +49,8 @@ test("lifecycle and graph interactions consume explicit backend permissions", as
     read("../src/hooks/usePeopleController.js"),
   ]);
   assert.match(view, /requirePersonContract\(payload\.person\)/);
-  assert.match(graphView, /node\.allowed_actions/);
+  assert.match(graphView, /const navigation = graphNodeNavigation\(node\)/);
+  assert.match(graphView, /graphNodeNavigation\(node\)\.allowed\) onOpenProfile/);
   assert.match(graphView, /data-lifecycle=\{node\.lifecycle_status\}/);
   assert.match(controller, /\/api\/person-graph/);
   assert.match(controller, /\/api\/graph-revision/);

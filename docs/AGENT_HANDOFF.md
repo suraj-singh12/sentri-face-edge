@@ -1,5 +1,9 @@
 # SentriFace Edge agent handoff
 
+## M8 implementation and acceptance continuation
+
+PR #120 contains the recovered implementation, generated assets and World refinements on `feature/issue-6-m8-integrated-acceptance`. Start with the [execution checkpoint](../M8-EXECUTION-STATE.md) and [acceptance report](../qa-evidence/m8/acceptance.md). The operation register and authorization matrix point to exact application evidence, and the native checklist identifies the remaining Windows work. Reconcile the original Devin operation IDs if those artifacts become accessible. Issue #6 governs acceptance and the approved r4 scope.
+
 ## World M6 verification
 
 Exercise the default Explore projection before opening Connections. Check first-page disclosure, empty selection, both graph cursors, proof breadcrumbs, keyboard return and World → Event → World. The nullable Sighting Note Event link requires a finalized recognition-detail source. Role and media checks continue through the existing endpoints. Measure sparse million-Event, P10 dense-heavy and M6 high-evidence fixtures separately.
@@ -12,7 +16,7 @@ On macOS, the P10 dense-heavy million-Event fixture had four million participant
 
 ## Current handoff — Product Studio #6 and release gates
 
-**Integrated baseline:** `release-v2.0.0-hardening` at `0c5d451424f56ca236f921c08e3e4d6e09236458` incorporates World #31 / merged PR #32 and accepted source QA Foundation #17, Normal #19, Moderate #20 and Advanced #21. **Explore** is the opening World UI, with **Connections** preserving the original Current view. Backend `view=CURRENT` default is unchanged. The current integration branch is `v2-hardening-followups`, with schema v37 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`).
+**Integrated baseline:** `release-v2.0.0-hardening` at `0c5d451424f56ca236f921c08e3e4d6e09236458` incorporates World #31 / merged PR #32 and accepted source QA Foundation #17, Normal #19, Moderate #20 and Advanced #21. **Explore** is the opening World UI, with **Connections** preserving the original Current view. Backend `view=CURRENT` default is unchanged. The current integration branch is `v2-hardening-followups`, with schema v38 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`, v38 `temporary_name_allocations`).
 
 **Next v2.0.0 requirement:** [#6 operator UI/UX refinement](https://github.com/suraj-singh12/sentri-face-edge/issues/6) precedes #5 release acceptance. Follow the approved r4 design and milestone authorization on #6, with [UI_UX_DESIGN.md](UI_UX_DESIGN.md) and [FEATURES_BY_TAB.md](FEATURES_BY_TAB.md) as the charter and implemented feature map. [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0. #9 `main` CI remains explicitly deferred.
 
@@ -53,6 +57,19 @@ regression coverage aligned when extracting or adding bootstrap helpers.
 | PR, push or merge group targeting `main` or `release-*` | A real `windows-package` job. At least Commercial, with the same escalation for contract changes. |
 | Final ordinary M4–M7 milestone | Apply `packaging-acceptance` to build the exact PR head as Commercial. Reuse automatic evidence if it meets the identity and scope checks below. |
 | M8, release qualification, or installer lifecycle changes | Apply `release-validation` for the exact PR head when equivalent dual-scope evidence is unavailable. Both installers must contain the same application binary and pass installed inspection and lifecycle rehearsal. |
+
+Issue #6 M8 includes the shared Ctrl+Space Find palette and the operator's final World presentation changes. An exact candidate must include the generated frontend assets. The comparison uses executable frozen r4 alongside the tested build and records where prototype simulations and approved production interactions differ.
+
+On macOS, the desktop can intercept Ctrl+Space for input-source switching. SentriFace keeps the approved shortcut and the toolbar Find button. Include both access paths when checking the installed build.
+
+Issue #6 M8 requires installed operator qualification in addition to the
+automated package and lifecycle evidence. Prefer this installed candidate for
+the production side of the single indexed r4 comparison. Use a disposable
+authorized Windows environment with synthetic data. Verify the shared Safety Copy drive
+selector with actual local and removable volumes and offline containment,
+then exercise the restored Event, World proof and media, Settings and
+application gates, keyboard navigation, and a screen reader. Seek the
+operator's explicit authorization before provisioning or launching that host.
 
 Use one explicit label when needed. Labels follow new PR heads and superseded
 label-triggered builds are cancelled. A manually dispatched `release-candidates`

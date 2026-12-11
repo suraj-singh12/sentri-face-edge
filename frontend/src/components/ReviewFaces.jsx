@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, Button, Checkbox, Group, Modal, MultiSelect, Select, SimpleGrid, Stack, Text, Textarea, TextInput } from "@mantine/core";
-import { IconUser } from "@tabler/icons-react";
+import { IconArrowBackUp, IconUser } from "@tabler/icons-react";
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
 import { mediaUrl } from "../utils.js";
 import { CountrySelect } from "./CountrySelect.jsx";
 import { finalDecision } from "../reviewState.js";
+import { TemporaryNameDialog } from "./TemporaryNameDialog.jsx";
+import { useTemporaryName } from "../hooks/useTemporaryName.js";
 
 export function faceRef(face) {
   if (face.decision === "ACCEPT_EXISTING_PERSON") return "person:" + face.person_id;
@@ -26,18 +28,20 @@ export function Portrait({ path, label = "", large = false }) {
   </span>;
 }
 
-export function ReviewFaces({ review, people, selectedId, onSave }) {
+// `disabled` (Issue #124): another decision for this batch is still being saved.
+export function ReviewFaces({ review, people, selectedId, onSave, editLabel = "Edit face decision", disabled = false }) {
   const [editing, setEditing] = useState(null);
   if (review?.phase !== "IDENTITIES") return null;
   const faces = review.faces.filter(face => finalDecision(face.decision) && (!selectedId || face.face_id === selectedId));
   if (!faces.length) return null;
   const open = face => setEditing({ face, review });
   return <>
-    {selectedId ? <Button variant="default" onClick={() => open(faces[0])}>Edit face decision</Button> :
+    {selectedId ? <Button variant="default" size={editLabel === "Change" ? "compact-sm" : undefined} leftSection={editLabel === "Change" ? <IconArrowBackUp size={14} /> : undefined}
+      aria-label={editLabel === "Change" ? "Change this face decision" : undefined} disabled={disabled} onClick={() => open(faces[0])}>{editLabel}</Button> :
       <details className="review-decided"><summary>Decided faces ({faces.length})</summary>
         {faces.map(face => <div className="review-person-row" key={face.face_id}>
           <Portrait path={face.crop_path} /><span>Face {review.faces.indexOf(face) + 1} · {faceLabel(face, people)}</span>
-          <Button variant="subtle" size="compact-sm" onClick={() => open(face)}>Edit face decision</Button>
+          <Button variant="subtle" size="compact-sm" disabled={disabled} onClick={() => open(face)}>Edit face decision</Button>
         </div>)}
       </details>}
     {editing && <FaceEditor {...editing} people={people} onSave={onSave} onClose={() => setEditing(null)} />}
@@ -66,6 +70,9 @@ function FaceEditor({ face, review, people, onSave, onClose }) {
     ...Array.from(drafts, ([value, f]) => ({ value, label: f.new_person_name + " (draft)" })),
     ...active.map(p => ({ value: "person:" + p.person_id, label: p.name }))];
   const editableDraft = choice === "new" || (choice.startsWith("draft:") && !review.faces.some(f => f.face_id !== face.face_id && faceRef(f) === choice));
+  const nameRef = useRef(null);
+  // An existing draft's temporary name was confirmed when it was staged; keep it on edit.
+  const temporary = useTemporaryName({ enabled: editableDraft, confirmedName: choice.startsWith("draft:") ? drafts.get(choice)?.new_person_name || "" : "" });
   const select = value => {
     setChoice(value); setConfirmed(false); setDuplicates([]); setError(""); setFields(fieldsFor(value));
     setNotes(value === original ? face.notes : "");
@@ -76,7 +83,11 @@ function FaceEditor({ face, review, people, onSave, onClose }) {
   const save = async (createAnyway = false) => {
     setError(""); setBusy(true);
     try {
-      const result = await onSave(review, face.face_id, { ...fields, choice, notes, mentions, quality,
+      // Issue #122 B1: a new Person with a blank Name asks before using a temporary name.
+      const name = editableDraft ? await temporary.resolveName(fields.name) : fields.name;
+      if (name === null) { nameRef.current?.focus(); return; }
+      if (name !== fields.name) changeField("name", name);
+      const result = await onSave(review, face.face_id, { ...fields, name, choice, notes, mentions, quality,
         identity_confirmed: confirmed, create_anyway: createAnyway });
       if (result.duplicate_candidates?.length) setDuplicates(result.duplicate_candidates);
       else onClose();
@@ -88,7 +99,8 @@ function FaceEditor({ face, review, people, onSave, onClose }) {
       <div className="review-person-row"><Portrait path={face.crop_path} large /><div><Text fw={650}>Face {review.faces.indexOf(face) + 1}</Text><Text size="sm">Current decision · {faceLabel(face, people)}</Text></div></div>
       <Select label="Face decision" searchable allowDeselect={false} value={choice} data={options} onChange={select} />
       {editableDraft && <SimpleGrid cols={{ base: 1, sm: 2 }}>
-        <TextInput required label="Name" value={fields.name} onChange={e => changeField("name", e.target.value)} />
+        <TextInput ref={nameRef} label="Name" value={fields.name} placeholder={temporary.placeholder} description="Leave blank to use a temporary name."
+          inputWrapperOrder={["label", "input", "description", "error"]} onChange={e => changeField("name", e.target.value)} />
         <TextInput required label="Rank" value={fields.rank} onChange={e => changeField("rank", e.target.value)} />
         <CountrySelect value={fields.country} onChange={v => changeField("country", v)} />
         <Select required label="Tag" data={NEW_PERSON_IMPORTANCE_OPTIONS} value={fields.importance} onChange={v => changeField("importance", v)} />
@@ -108,5 +120,6 @@ function FaceEditor({ face, review, people, onSave, onClose }) {
       <Group justify="flex-end"><Button disabled={busy} variant="default" onClick={onClose}>Cancel</Button>
         <Button type="submit" disabled={busy || (choice !== original && !confirmed)}>Save face decision</Button></Group>
     </Stack></form>
+    <TemporaryNameDialog {...temporary.dialogProps} />
   </Modal>;
 }

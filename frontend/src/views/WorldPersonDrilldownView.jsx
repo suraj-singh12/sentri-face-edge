@@ -1,3 +1,4 @@
+import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
 import { useEffect, useState } from "react";
 import {
   ActionIcon,
@@ -24,12 +25,11 @@ import {
   IconCalendarEvent,
   IconMapPin,
   IconRefresh,
-  IconRoute,
-  IconUser,
 } from "@tabler/icons-react";
 
-import { SafeImage } from "../components/Shared.jsx";
-import { formatEventDate, formatOccurrence, mediaUrl } from "../utils.js";
+import { WorldPortrait } from "../components/WorldPortrait.jsx";
+import { formatEventDate, formatOccurrence } from "../utils.js";
+import { evidenceCounts, relationshipNames, IDENTITY_LABELS, PERSON_STATUS_LABELS, RECOGNITION_LABELS } from "../utils/operatorLanguage.js";
 
 const PERSON_COLLECTIONS = [
   { label: "Relationships", value: "RELATIONSHIPS" },
@@ -90,7 +90,7 @@ export function WorldPersonDrilldownView({
             <SegmentedControl size="xs" value={person.collection} data={PERSON_COLLECTIONS} onChange={onCollection} disabled={collectionState?.loading} aria-label="World person collection" />
             <Box ta="right">
               <Text size="xs" c="dimmed">{page ? `Page ${collectionState.pageNumber} · ${page.returned_count} of ${page.total_count}` : "Bounded collection"}</Text>
-              {page?.truncated ? <Text size="10px" c="yellow.7">{humanize(page.truncation_reason || "More results available")}</Text> : null}
+              {page?.has_more ? <Text size="xs" c="dimmed">More results available</Text> : null}
             </Box>
           </Group>
           <Paper withBorder radius="md" className="world-person-collection">
@@ -103,11 +103,9 @@ export function WorldPersonDrilldownView({
               <PersonEvents events={data?.events || []} page={page} selected={selected} onSelect={(event) => setSelected({ type: "event", value: event })} />
             )}
           </Paper>
-          {page?.has_more ? (
-            <Group justify="center" mt="xs">
-              <Button variant="default" size="xs" rightSection={<IconArrowRight size={14} />} onClick={onNextPage} disabled={collectionState?.loading || !page.next_cursor}>Next authoritative page</Button>
-            </Group>
-          ) : null}
+          <WorldPagerControls hideWhenEmpty justify="center"
+            hasPrevious={collectionState?.pageNumber > 1} hasNext={Boolean(page?.next_cursor)}
+            loading={collectionState?.loading} onPage={onNextPage} />
         </Box>
 
         <Stack gap="sm" className="world-person-context">
@@ -120,25 +118,19 @@ export function WorldPersonDrilldownView({
 }
 
 function PersonHeader({ person, binding, origin, state, page, onBack, onRefresh }) {
-  const portrait = person.display?.portrait;
-  const mediaReference = portrait?.availability === "AVAILABLE" ? portrait.media_reference
-    : person.display?.representative_media_reference || person.display?.representative_media || null;
   const loaded = person.analytics_state === "LOADED";
   return (
     <Stack gap="xs">
       <Group justify="space-between" align="flex-start" wrap="nowrap" className="world-person-header">
         <Group gap="sm" wrap="nowrap" miw={0}>
           <ActionIcon variant="subtle" size={36} onClick={onBack} aria-label={backLabel(origin)}><IconArrowLeft size={18} /></ActionIcon>
-          <SafeImage src={mediaReference ? mediaUrl(mediaReference) : ""} alt="" className="world-person-header-photo" fallback={<ThemeIcon size={44} radius="xl" variant="light" color="gray"><IconUser size={22} /></ThemeIcon>} />
+          <WorldPortrait person={person} size={44} />
           <Box miw={0}>
             <Group gap="xs" wrap="wrap">
               <Title order={2} size="h3" lineClamp={1}>{person.display_name}</Title>
-              <Badge size="xs" variant="light" color={lifecycleColor(person.lifecycle_state)}>{person.lifecycle_state}</Badge>
-              <Badge size="xs" variant="outline" color="gray">{humanize(person.identity_state)}</Badge>
-              <Badge size="xs" variant="outline" color="gray">{humanize(person.biometric_state)}</Badge>
+              {person.lifecycle_state !== "ACTIVE" && <Badge size="xs" variant="light" color={lifecycleColor(person.lifecycle_state)}>{PERSON_STATUS_LABELS[person.lifecycle_state]}</Badge>}
             </Group>
-            <Text size="xs" c="dimmed" lineClamp={1}>{[person.display.rank, person.display.country].filter(Boolean).join(" · ") || "No profile facets returned"} · {effectiveScopeLabel(binding?.filters)}</Text>
-            <Text size="10px" c="dimmed" lineClamp={1}>{person.ranking.ranking_reason}</Text>
+            <Text size="xs" c="dimmed">{[person.display.rank, person.display.country, IDENTITY_LABELS[person.identity_state], RECOGNITION_LABELS[person.biometric_state]].filter(Boolean).join(" · ")}</Text>
           </Box>
         </Group>
         <Group gap="xs" wrap="nowrap">
@@ -153,24 +145,22 @@ function PersonHeader({ person, binding, origin, state, page, onBack, onRefresh 
             <HeaderFact label="Evidence" value={person.intelligence_summary.relationship_evidence_count} />
             <HeaderFact label="Activity" value={humanize(person.activity_summary.activity_bucket)} />
           </>
-        ) : <Badge size="xs" color="gray" variant="light">Scoped analytics not loaded</Badge>}
+        ) : <Text size="xs" c="dimmed">Activity unavailable</Text>}
       </Group>
       <details className="world-proof-facts">
-        <summary><Text span size="sm" fw={650}>Scoped person summary</Text> <Text span size="xs" c="dimmed">Identity and allowed actions</Text></summary>
+        <summary>Person details</summary>
         <Stack gap={5} mt={8}>
-          <InspectorRow label="Canonical identity" value={person.canonical_person_id} />
-          <InspectorRow label="Effective scope" value={effectiveScopeLabel(binding?.filters)} />
+          <InspectorRow label="Scope" value={effectiveScopeLabel(binding?.filters)} />
           {loaded && <InspectorRow label="Relationships" value={person.intelligence_summary.relationship_count} />}
           <InspectorRow label="Allowed actions" value={person.allowed_actions.map(humanize).join(", ") || "None"} />
         </Stack>
       </details>
-      {page?.truncated ? <Badge size="xs" color="yellow" variant="light">Current collection is bounded</Badge> : null}
     </Stack>
   );
 }
 
 function HeaderFact({ label, value }) {
-  return <Paper withBorder radius="sm" px="xs" py={5} className="world-person-header-fact"><Text span size="sm" fw={800}>{value}</Text><Text span size="10px" c="dimmed"> {label}</Text></Paper>;
+  return <Paper withBorder radius="sm" px="xs" py={5} className="world-person-header-fact"><Text span size="sm" fw={600}>{value}</Text><Text span size="xs" c="dimmed"> {label}</Text></Paper>;
 }
 
 function ClusterMemberships({ memberships }) {
@@ -198,14 +188,13 @@ function PersonRelationships({ root, people, relationships, page, selected, onSe
       const neighbor = peopleById.get(neighborId);
       return (
         <button key={relationship.relationship_id} type="button" className="world-row world-person-relationship-row" data-selected={selected?.type === "relationship" && selected.value.relationship_id === relationship.relationship_id} onClick={() => onSelect(relationship)}>
-          <ThemeIcon size={32} variant="light" color="blue"><IconRoute size={16} /></ThemeIcon>
+          <WorldPortrait person={neighbor} />
           <span className="world-row-main">
-            <Text component="span" size="xs" fw={800}>{neighbor.display_name}</Text>
-            <Text component="span" size="10px" c="dimmed">{relationship.relationship_types.map(humanize).join(", ")} · {humanize(relationship.directionality)}</Text>
-            <Text component="span" size="10px">{Object.entries(relationship.evidence_type_counts).map(([type, count]) => `${humanize(type)} ${count}`).join(" · ")}</Text>
+            <Text component="span" size="sm" fw={600}>{neighbor.display_name}</Text>
+            <Text component="span" size="xs" c="dimmed">{evidenceCounts(relationship)}</Text>
+            <Text component="span" size="xs" c="dimmed" className="world-person-neighbor-state">Last recorded {formatEventDate(relationship.last_occurrence_at)}</Text>
           </span>
           <Metric value={relationship.evidence_count} label="evidence" />
-          <Box ta="right" className="world-person-neighbor-state"><Text size="10px" c="dimmed">Last {formatEventDate(relationship.last_occurrence_at)}</Text><Text size="10px" c="dimmed">{humanize(relationship.strength_basis)}</Text><Text size="10px" c="dimmed">Neighbor analytics {humanize(neighbor.analytics_state)}</Text></Box>
         </button>
       );
     })}</Stack></ScrollArea.Autosize>
@@ -217,14 +206,14 @@ function PersonEvents({ events, page, selected, onSelect }) {
   return (
     <ScrollArea.Autosize mah={545}><Stack gap={0}>{events.map((event) => (
       <button key={event.event_id} type="button" className="world-row world-person-event-row" data-selected={selected?.type === "event" && selected.value.event_id === event.event_id} onClick={() => onSelect(event)}>
-        <ThemeIcon size={32} variant="light" color="teal"><IconCalendarEvent size={16} /></ThemeIcon>
+        <ThemeIcon size={32} variant="light" color="gray"><IconCalendarEvent size={16} /></ThemeIcon>
         <span className="world-row-main">
-          <Text component="span" size="xs" fw={800}>{formatOccurrence(event)}</Text>
-          <Text component="span" size="10px" c={event.location ? "dimmed" : "yellow.7"}><IconMapPin size={11} /> {event.location || "Location not recorded"}</Text>
-          <Text component="span" size="10px">{eventContext(event.context_summary, event.source)}</Text>
+          <Text component="span" size="sm" fw={600}>{formatOccurrence(event)}</Text>
+          <Text component="span" size="xs" c="dimmed"><IconMapPin size={11} /> {event.location || "Location not recorded"}</Text>
+          <Text component="span" size="xs" c="dimmed">{eventContext(event.context_summary, event.source)}</Text>
+          <span className="world-event-metrics"><Metric value={event.participant_summary.total_count} label="participants" /><Metric value={event.evidence_summary.total_count} label="evidence" /><Metric value={event.media_summary.total_count} label="media" /></span>
         </span>
-        <span className="world-event-metrics"><Metric value={event.participant_summary.total_count} label="participants" /><Metric value={event.evidence_summary.total_count} label="evidence" /><Metric value={event.media_summary.total_count} label="media" /></span>
-        <Text size="10px" c="dimmed">{shortId(event.event_id)}</Text>
+        <Text size="xs" c="dimmed">{shortId(event.event_id)}</Text>
       </button>
     ))}</Stack></ScrollArea.Autosize>
   );
@@ -241,17 +230,17 @@ function PersonSelectionInspector({ item, binding, onOpenEvent, onOpenRelationsh
     const event = item.value;
     return (
       <Stack gap="sm" p="sm">
-        <Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Event navigation intent</Text><Text fw={800}>{formatOccurrence(event)}</Text></Box>
-        <InspectorRow label="Event ID" value={event.event_id} />
+        <Text fw={600}>{formatOccurrence(event)}</Text>
         <InspectorRow label="Location" value={event.location || "Not recorded"} />
         <InspectorRow label="Source" value={event.source || "Not supplied"} />
         <InspectorRow label="Participants" value={event.participant_summary.total_count} />
         <InspectorRow label="Evidence" value={event.evidence_summary.total_count} />
         <InspectorRow label="Media" value={event.media_summary.total_count} />
-        <InspectorRow label="Revision binding" value={shortId(binding?.revision)} />
-        <Text size="xs">{event.explanation.summary}</Text>
-        <Button size="xs" variant="light" rightSection={<IconArrowRight size={14} />} onClick={() => onOpenEvent(event)}>Open finalized event</Button>
-        <Text size="10px" c="dimmed">This issues a fresh World EVENT request. The PERSON event summary is not reused as event detail.</Text>
+        <details className="world-proof-facts"><summary>Record references</summary>
+          <InspectorRow label="Event record" value={event.event_id} />
+          <InspectorRow label="World revision" value={binding?.revision} />
+        </details>
+        <Button size="xs" variant="default" rightSection={<IconArrowRight size={14} />} onClick={() => onOpenEvent(event)}>Open Event</Button>
       </Stack>
     );
   }
@@ -259,17 +248,14 @@ function PersonSelectionInspector({ item, binding, onOpenEvent, onOpenRelationsh
   const explanation = relationship.explanation;
   return (
     <Stack gap="sm" p="sm">
-      <Box><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Relationship</Text><Text fw={800}>{relationship.source_display_name || shortId(relationship.source_person_id)} {relationship.directionality === "UNDIRECTED" ? "↔" : "→"} {relationship.target_display_name || shortId(relationship.target_person_id)}</Text></Box>
+      <Text fw={600}>{relationshipNames(relationship)}</Text>
       <Text size="sm">{explanation.summary}</Text>
       <Divider />
-      <InspectorRow label="Types" value={relationship.relationship_types.map(humanize).join(", ")} />
-      <InspectorRow label="Directionality" value={humanize(relationship.directionality)} />
       <InspectorRow label="Evidence count" value={relationship.evidence_count} />
-      <InspectorRow label="Evidence types" value={Object.entries(relationship.evidence_type_counts).map(([type, count]) => `${humanize(type)} ${count}`).join(", ")} />
-      <InspectorRow label="Strength basis" value={humanize(relationship.strength_basis)} />
+      <InspectorRow label="Evidence types" value={evidenceCounts(relationship)} />
       <InspectorRow label="First occurrence" value={formatEventDate(relationship.first_occurrence_at)} />
       <InspectorRow label="Last occurrence" value={formatEventDate(relationship.last_occurrence_at)} />
-      <FactorRows factors={explanation.factual_factors} />
+      <details className="world-proof-facts"><summary>How this was calculated</summary><FactorRows factors={explanation.factual_factors} /></details>
       <Box className="world-limitations"><Text size="xs" fw={700}>Limitations</Text>{explanation.limitations.map((limitation) => <Text key={limitation} size="xs" c="dimmed">{limitation}</Text>)}</Box>
       {onOpenRelationship && <Button size="xs" onClick={() => onOpenRelationship(relationship)}>Inspect supporting proof</Button>}
     </Stack>
@@ -286,7 +272,7 @@ function InspectorRow({ label, value }) {
 }
 
 function Metric({ value, label }) {
-  return <span className="world-metric"><Text component="span" size="xs" fw={800}>{value}</Text><Text component="span" size="9px" c="dimmed">{label}</Text></span>;
+  return <Text component="span" className="world-metric" size="xs" c="dimmed"><b className="world-metric-value">{value ?? "—"}</b> {label}</Text>;
 }
 
 function backLabel(origin) {
@@ -317,7 +303,7 @@ function formatFactorValue(value) {
 }
 
 function humanize(value) {
-  return String(value ?? "").replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return String(value ?? "").replace(/[_-]+/g, " ").toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
 function lifecycleColor(value) {

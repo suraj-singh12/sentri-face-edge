@@ -1,0 +1,241 @@
+{
+ "note": "Measured in Chromium against frozen r4 on the final build. switch = [offset from row left, width, height] in px; title/cap = computed font-size, line-height(, weight).",
+ "layouts": {
+  "light-1440": {
+   "support_captions_app": [
+    "Email is the only part of support that leaves this computer, and only when you send it.",
+    "Version, settings and recent errors. No photos, faces, names or database contents."
+   ],
+   "support_captions_r4": [
+    "Email is the only part of support that leaves this computer, and only when you send it.",
+    "Version, settings and recent errors. No photos, faces, names or database contents."
+   ],
+   "options_text_matches_r4": true,
+   "options_app": {
+    "switchOnRight": true,
+    "textLeft": 14,
+    "switch": [
+     830,
+     34,
+     20
+    ],
+    "thumb": [
+     16,
+     16
+    ],
+    "title": [
+     "14px",
+     "20px",
+     "400"
+    ],
+    "cap": [
+     "12px",
+     "16px"
+    ],
+    "padding": "10px 14px",
+    "gap": "12px",
+    "overflow": false,
+    "docOverflow": false,
+    "role": "switch",
+    "checked": true,
+    "name": "Prefer good-quality photos for recognition"
+   },
+   "options_r4": {
+    "textLeft": 14,
+    "switch": [
+     819,
+     34,
+     20
+    ],
+    "title": [
+     "14px",
+     "20px",
+     "400"
+    ],
+    "cap": [
+     "12px",
+     "16px"
+    ],
+    "padding": "10px 14px",
+    "gap": "12px"
+   }
+  },
+  "dark-1440": {
+   "support_captions_app": [
+    "Email is the only part of support that leaves this computer, and only when you send it.",
+    "Version, settings and recent errors. No photos, faces, names or database contents."
+   ],
+   "support_captions_r4": [
+    "Email is the only part of support that leaves this computer, and only when you send it.",
+    "Version, settings and recent errors. No photos, faces, names or database contents."
+   ],
+   "options_text_matches_r4": true,
+   "options_app": {
+    "switchOnRight": true,
+    "textLeft": 14,
+    "switch": [
+     830,
+     34,
+     20
+    ],
+    "thumb": [
+     16,
+     16
+    ],
+    "title": [
+     "14px",
+     "20px",
+     "400"
+    ],
+    "cap": [
+     "12px",
+     "16px"
+    ],
+    "padding": "10px 14px",
+    "gap": "12px",
+    "overflow": false,
+    "docOverflow": false,
+    "role": "switch",
+    "checked": true,
+    "name": "Prefer good-quality photos for recognition"
+   },
+   "options_r4": {
+    "textLeft": 14,
+    "switch": [
+     819,
+     34,
+     20
+    ],
+    "title": [
+     "14px",
+     "20px",
+     "400"
+    ],
+    "cap": [
+     "12px",
+     "16px"
+    ],
+    "padding": "10px 14px",
+    "gap": "12px"
+   }
+  },
+  "light-390": {
+   "support_captions_app": [
+    "Email is the only part of support that leaves this computer, and only when you send it.",
+    "Version, settings and recent errors. No photos, faces, names or database contents."
+   ],
+   "support_captions_r4": [
+    "Email is the only part of support that leaves this computer, and only when you send it.",
+    "Version, settings and recent errors. No photos, faces, names or database contents."
+   ],
+   "options_text_matches_r4": true,
+   "options_app": {
+    "switchOnRight": true,
+    "textLeft": 14,
+    "switch": [
+     256,
+     34,
+     20
+    ],
+    "thumb": [
+     16,
+     16
+    ],
+    "title": [
+     "14px",
+     "20px",
+     "400"
+    ],
+    "cap": [
+     "12px",
+     "16px"
+    ],
+    "padding": "10px 14px",
+    "gap": "12px",
+    "overflow": false,
+    "docOverflow": false,
+    "role": "switch",
+    "checked": true,
+    "name": "Prefer good-quality photos for recognition"
+   },
+   "options_r4": {
+    "textLeft": 14,
+    "switch": [
+     241,
+     34,
+     20
+    ],
+    "title": [
+     "14px",
+     "20px",
+     "400"
+    ],
+    "cap": [
+     "12px",
+     "16px"
+    ],
+    "padding": "10px 14px",
+    "gap": "12px"
+   }
+  },
+  "dark-390": {
+   "support_captions_app": [
+    "Email is the only part of support that leaves this computer, and only when you send it.",
+    "Version, settings and recent errors. No photos, faces, names or database contents."
+   ],
+   "support_captions_r4": [
+    "Email is the only part of support that leaves this computer, and only when you send it.",
+    "Version, settings and recent errors. No photos, faces, names or database contents."
+   ],
+   "options_text_matches_r4": true,
+   "options_app": {
+    "switchOnRight": true,
+    "textLeft": 14,
+    "switch": [
+     256,
+     34,
+     20
+    ],
+    "thumb": [
+     16,
+     16
+    ],
+    "title": [
+     "14px",
+     "20px",
+     "400"
+    ],
+    "cap": [
+     "12px",
+     "16px"
+    ],
+    "padding": "10px 14px",
+    "gap": "12px",
+    "overflow": false,
+    "docOverflow": false,
+    "role": "switch",
+    "checked": true,
+    "name": "Prefer good-quality photos for recognition"
+   },
+   "options_r4": {
+    "textLeft": 14,
+    "switch": [
+     241,
+     34,
+     20
+    ],
+    "title": [
+     "14px",
+     "20px",
+     "400"
+    ],
+    "cap": [
+     "12px",
+     "16px"
+    ],
+    "padding": "10px 14px",
+    "gap": "12px"
+   }
+  }
+ }
+}

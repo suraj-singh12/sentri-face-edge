@@ -8,6 +8,7 @@ export function useLicenseController() {
   const [loading, setLoading] = useState(true);
   const [activating, setActivating] = useState(false);
   const [error, setError] = useState("");
+  const [justActivated, setJustActivated] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -28,6 +29,7 @@ export function useLicenseController() {
     try {
       const next = await apiPost("/api/license/activate", { token }, { silent: true });
       setStatus(next);
+      setJustActivated(Boolean(next?.licensed));
       showToast("SentriFace Edge is activated", "teal");
       return next;
     } catch (caught) {
@@ -38,5 +40,5 @@ export function useLicenseController() {
     }
   }, [apiPost, showToast]);
 
-  return { status, loading, activating, error, refresh, activate };
+  return { status, loading, activating, error, justActivated, refresh, activate };
 }

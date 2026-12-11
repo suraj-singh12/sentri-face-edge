@@ -6,6 +6,7 @@ import os
 import struct
 import uuid
 from pathlib import Path
+from typing import BinaryIO, Callable
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -43,7 +44,55 @@ def validate_passphrase(passphrase: str) -> bytes:
     return encoded
 
 
-def encrypt_file(source: Path, destination: Path, passphrase: str) -> Path:
+def encrypt_file(
+    source: Path, destination: Path, passphrase: str, *, exclusive: bool = False,
+    register_staging: Callable[[Path], None] | None = None, directory=None,
+) -> Path:
+    """Encrypt to a staged file, then publish it.
+
+    ``exclusive`` publishes without replacing an existing final name (#115).
+    ``directory`` is an admitted, held Safety Copy directory (M8): the staged
+    ciphertext is created and written through that handle, and its identity
+    is rechecked before the no-clobber publication by name.
+    """
+    validate_passphrase(passphrase)
+    if not source.is_file():
+        raise BackupEncryptionError("Portable backup file was not found")
+    name = (f".sentriface-automatic-{uuid.uuid4().hex}.tmp" if exclusive
+            else f".{destination.name}.{uuid.uuid4().hex}.tmp")
+    temporary = destination.with_name(name)
+    if directory is None:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+    written = None
+    try:
+        with (directory.open(name, "xb") if directory is not None else temporary.open("xb")) as writer:
+            info = os.fstat(writer.fileno())
+            written = (info.st_dev, info.st_ino)
+            if register_staging is not None:
+                register_staging(temporary)
+            encrypt_to_stream(source, writer, passphrase)
+            writer.flush()
+            os.fsync(writer.fileno())
+        if exclusive:
+            from sentriface.backup_proof import identity, publish_new_file, sync_directory
+
+            if directory is not None and identity(temporary) != written:
+                raise BackupEncryptionError("The staged encrypted backup changed before publication")
+            publish_new_file(temporary, destination)
+            sync_directory(destination.parent)
+        else:
+            os.replace(temporary, destination)
+        return destination
+    except Exception:
+        if directory is not None:
+            directory.unlink(name)
+        else:
+            temporary.unlink(missing_ok=True)
+        raise
+
+
+def encrypt_to_stream(source: Path, writer: BinaryIO, passphrase: str) -> None:
+    """Write the authenticated backup format to an already-open stream."""
     password = validate_passphrase(passphrase)
     if not source.is_file():
         raise BackupEncryptionError("Portable backup file was not found")
@@ -71,22 +120,12 @@ def encrypt_file(source: Path, destination: Path, passphrase: str) -> Path:
     key = _derive_key(password, salt)
     encryptor = Cipher(algorithms.AES(key), modes.GCM(nonce)).encryptor()
     encryptor.authenticate_additional_data(prefix)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        with source.open("rb") as reader, temporary.open("xb") as writer:
-            writer.write(prefix)
-            for chunk in iter(lambda: reader.read(CHUNK_SIZE), b""):
-                writer.write(encryptor.update(chunk))
-            writer.write(encryptor.finalize())
-            writer.write(encryptor.tag)
-            writer.flush()
-            os.fsync(writer.fileno())
-        os.replace(temporary, destination)
-        return destination
-    except Exception:
-        temporary.unlink(missing_ok=True)
-        raise
+    with source.open("rb") as reader:
+        writer.write(prefix)
+        for chunk in iter(lambda: reader.read(CHUNK_SIZE), b""):
+            writer.write(encryptor.update(chunk))
+        writer.write(encryptor.finalize())
+        writer.write(encryptor.tag)
 
 
 def decrypt_file(source: Path, destination: Path, passphrase: str) -> Path:

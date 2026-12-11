@@ -291,6 +291,13 @@ from sentriface.storage.sqlite_migrations import (
     _migrate_32_to_33,
     _require_supported_schema_version,
 )
+from sentriface.storage.sqlite_temporary_names import (
+    TEMPORARY_NAME_SCHEMA,
+    next_temporary_name,
+    reserve_temporary_name,
+    reserved_temporary_name,
+    seed_temporary_name_baseline,
+)
 from sentriface.storage.sqlite_world import (
     _world_event_time,
     _WORLD_FILTERS_VERSION,
@@ -329,6 +336,8 @@ from sentriface.storage.sqlite_world import (
     _world_rank_people,
     _world_person,
     _world_representative_portraits,
+    _representative_portrait,
+    _world_preview_display,
     _world_apply_portraits,
     _world_clusters,
     _world_relationship_models,
@@ -352,6 +361,7 @@ from sentriface.storage.sqlite_world import (
     _world_event_media_page,
     _world_event_from_row,
     _world_evidence_page,
+    _world_cluster_event_page,
     _world_facets,
     _world_location_facets_effective,
     _world_token,
@@ -481,7 +491,7 @@ class SQLiteIdentityStore:
                     f"Existing pre-migration backup failed verification: {existing.backup_id}"
                 )
             return
-        backup = service.create_backup(reason=reason, operation_id=operation_id)
+        backup = service.create_backup(reason=reason, operation_id=operation_id, rotate=False)
         if not backup.verified or not service.verify_backup(backup.backup_id):
             raise BackupError(f"Pre-migration backup failed verification: {backup.backup_id}")
 
@@ -533,6 +543,23 @@ class SQLiteIdentityStore:
                 conn, person.person_id, person.notes, person.created_at,
             )
         return person
+
+    def preview_temporary_name(self, request_id: str | None = None) -> dict[str, object]:
+        """Issue #122 B1: the next "Somebody N" a confirmation would receive. Allocates nothing.
+
+        A request that already holds a reservation previews that name, so a draft reopened after a
+        reload shows the number the operator confirmed rather than the next one.
+        """
+        with self._connect() as conn:
+            return (reserved_temporary_name(conn, request_id) if request_id else None) or next_temporary_name(conn)
+
+    def reserve_temporary_name(
+        self, request_id: str, *, expected_name: str | None = None, created_by: str | None = None,
+    ) -> dict[str, object]:
+        """Issue #122 B1: atomically allocate the confirmed name; a repeated request returns it again."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            return reserve_temporary_name(conn, request_id, expected_name, created_by)
 
     def create_identified_person(
         self,
@@ -4294,6 +4321,70 @@ class SQLiteIdentityStore:
                     item["observation_ids"].append(oid)
             return list(items.values())
 
+    def find(self, query: str, *, cancelled=None) -> dict:
+        needle = query.strip().casefold()
+        if len(needle) > 160:
+            raise ValueError("Search is too long.")
+        if not needle:
+            return {"people": [], "events": [], "places": []}
+        with self._connect() as conn:
+            if cancelled:
+                conn.set_progress_handler(cancelled, 1000)
+            conn.create_function("find_text", 1, lambda value: str(value or "").casefold(), deterministic=True)
+            try:
+                conn.execute("BEGIN")
+                people_rows = conn.execute("""
+                    SELECT person_id, name, metadata FROM persons
+                    WHERE lifecycle_status = 'ACTIVE' AND deleted_at IS NULL
+                      AND (INSTR(find_text(name), ?) > 0
+                        OR INSTR(find_text(json_extract(metadata, '$.rank')), ?) > 0
+                        OR INSTR(find_text(json_extract(metadata, '$.country')), ?) > 0)
+                    ORDER BY INSTR(find_text(name), ?) != 1, name COLLATE NOCASE, person_id
+                    LIMIT 7
+                """, (needle,) * 4).fetchall()
+                portraits = _world_representative_portraits(
+                    conn, [row["person_id"] for row in people_rows], _world_canonical_map(conn),
+                ) if people_rows else {}
+                people = []
+                for row in people_rows:
+                    metadata = json.loads(row["metadata"] or "{}")
+                    portrait = _representative_portrait(
+                        portraits.get(row["person_id"], {}), metadata.get("representative_embedding_id"), "ACTIVE",
+                    )
+                    people.append({
+                        "person_id": row["person_id"], "name": row["name"], "rank": metadata.get("rank"),
+                        "country": metadata.get("country"), "portrait": portrait["media_reference"],
+                    })
+                events = conn.execute("""
+                    SELECT o.observation_id, o.observed_at, o.context, o.location,
+                           (SELECT m.media_path FROM observation_media m WHERE m.observation_id = o.observation_id
+                            ORDER BY m.media_id LIMIT 1) AS cover
+                    FROM effective_observations o
+                    WHERE o.status = 'FINALIZED' AND (
+                        INSTR(find_text(json_extract(o.context, '$.occasion')), ?) > 0
+                        OR INSTR(find_text(o.location), ?) > 0)
+                    ORDER BY COALESCE(o.observed_at, o.created_at) DESC, o.observation_id DESC
+                    LIMIT 6
+                """, (needle, needle)).fetchall()
+                places = conn.execute("""
+                    SELECT DISTINCT location FROM effective_observations
+                    WHERE status = 'FINALIZED' AND INSTR(find_text(location), ?) > 0
+                    ORDER BY location COLLATE NOCASE, location LIMIT 3
+                """, (needle,)).fetchall()
+            except sqlite3.OperationalError as error:
+                if cancelled and cancelled():
+                    raise InterruptedError("Find was cancelled") from error
+                raise
+        return {
+            "people": people,
+            "events": [{
+                "observation_id": row["observation_id"], "location": row["location"], "cover": row["cover"],
+                "occasion": json.loads(row["context"] or "{}").get("occasion"),
+                "event_time": _world_event_time(row["observed_at"], row["context"]),
+            } for row in events],
+            "places": [row["location"] for row in places],
+        }
+
     def query_encounters(
         self, *, limit: int = 25, cursor: str = "", search: str = "",
         date_from: str = "", date_to: str = "", location: str = "",
@@ -4413,12 +4504,14 @@ class SQLiteIdentityStore:
             )
             return {"events": items, "next_cursor": next_cursor}
 
-    def get_encounter_read(self, observation_id: str) -> dict:
+    def get_encounter_read(self, observation_id: str, *, history_cursor: str = "") -> dict:
         with self._connect() as conn:
             conn.execute("BEGIN")
             row = _require_observation(conn, observation_id)
             if row["status"] != "FINALIZED":
                 raise KeyError(f"Unknown finalized Event: {observation_id}")
+            if history_cursor:
+                return _encounter_history_page(conn, observation_id, history_cursor)
             record = _encounter_read_record(conn, row)
             record["revision"] = _encounter_revision(conn, observation_id)
             record["event_details"] = _encounter_event_details(row)
@@ -4438,18 +4531,7 @@ class SQLiteIdentityStore:
             record["relations"] = [{"first_person_id": pair[0], "second_person_id": pair[1],
                 "disposition": relation["disposition"], "support": relation["support"]}
                 for pair, relation in sorted(_effective_encounter_relations(conn, observation_id).items())]
-            record["history"] = []
-            operations = conn.execute(
-                "SELECT j.operation_id FROM operation_journal j WHERE j.status = 'COMMITTED' AND "
-                "(EXISTS(SELECT 1 FROM json_each(j.affected_entities) e WHERE json_extract(e.value, '$.entity_type') = 'observation' "
-                "AND json_extract(e.value, '$.entity_id') = ?) OR EXISTS(SELECT 1 FROM operation_journal_status_history h "
-                "WHERE h.operation_id = j.operation_id AND h.to_status = 'COMMITTED' AND json_extract(h.details, '$.observation_id') = ?)) "
-                "ORDER BY j.created_at DESC, j.rowid DESC LIMIT 101", (observation_id, observation_id)).fetchall()
-            record["history_has_more"] = len(operations) > 100
-            for operation in operations[:100]:
-                entry = _get_journal_operation(conn, str(operation[0]))
-                record["history"].append({**{key: entry.get(key) for key in ("operation_id", "operation_type", "actor", "created_at", "details")},
-                    "result": entry["status_history"][-1]["details"] if entry["status_history"] else {}})
+            record.update(_encounter_history_page(conn, observation_id))
             record["media"] = [
                 {"media_id": item.media_id, "media_path": item.media_path}
                 for item in _list_observation_media(conn, observation_id)
@@ -4554,6 +4636,24 @@ class SQLiteIdentityStore:
         with self._connect() as conn:
             canonical_person_id = _resolve_canonical_person_id(conn, person_id)
             return _list_person_sightings(conn, canonical_person_id)
+
+    # The profile's Recent sightings show at most this many Events, so the read stays bounded.
+    RECENT_SIGHTING_NOTE_LIMIT = 3
+
+    def list_person_sighting_notes(self, person_id: str, observation_ids) -> dict[str, list[dict]]:
+        """Read-only: the Person's own active Sighting Notes for a few Events.
+
+        Ownership uses the same effective face assignment and canonical resolution as the Event
+        page, so a corrected or merged identity sees exactly the notes the Event shows for it.
+        Event notes and profile notes are different subjects and are never returned here.
+        """
+        selected = list(dict.fromkeys(str(item) for item in observation_ids if item))[:self.RECENT_SIGHTING_NOTE_LIMIT]
+        with self._connect() as conn:
+            canonical_person_id = _resolve_canonical_person_id(conn, person_id)
+            return {
+                observation_id: _encounter_sighting_notes(conn, observation_id, person_id=canonical_person_id)
+                for observation_id in selected
+            }
 
     def get_person_intelligence(self, person_id: str) -> PersonIntelligence:
         with self._connect() as conn:
@@ -8434,6 +8534,13 @@ def _migrate_36_to_37(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA user_version = 37")
 
 
+def _migrate_37_to_38(conn: sqlite3.Connection) -> None:
+    """Issue #122 B1: permanent "Somebody N" allocations, started after existing names."""
+    _execute_migration_script(conn, TEMPORARY_NAME_SCHEMA)
+    seed_temporary_name_baseline(conn)
+    conn.execute("PRAGMA user_version = 38")
+
+
 def _migrate_34_to_35(conn: sqlite3.Connection) -> None:
     """Erased faces become retained stubs so Event and correction history stay valid."""
     columns = {row[1] for row in conn.execute("PRAGMA table_info(embeddings)").fetchall()}
@@ -8541,6 +8648,7 @@ def _schema_migrations() -> tuple[SchemaMigration, ...]:
         SchemaMigration(34, 35, _migrate_34_to_35),
         SchemaMigration(35, 36, _migrate_35_to_36),
         SchemaMigration(36, 37, _migrate_36_to_37),
+        SchemaMigration(37, 38, _migrate_37_to_38),
     )
 
 
@@ -9239,8 +9347,13 @@ def _world_scope_read(
     relationship_models: tuple[WorldRelationship, ...] = ()
     people_offset = context.offset if context.collection == WorldCollection.PEOPLE else 0
     cluster_offset = context.offset if context.collection == WorldCollection.CLUSTERS else 0
+    page_ids = ordered_ids[people_offset:people_offset + context.limits.people] if context.collection == WorldCollection.PEOPLE else []
+    page_clusters = clusters_all[cluster_offset:cluster_offset + context.limits.clusters] if (
+        context.collection == WorldCollection.CLUSTERS or (context.collection == WorldCollection.PEOPLE and not context.offset)
+    ) else ()
+    preview_ids = {member["canonical_person_id"] for cluster in page_clusters for member in cluster.member_preview}
+    portraits = _world_representative_portraits(conn, sorted(preview_ids.union(page_ids)), canonical_map)
     if context.collection == WorldCollection.PEOPLE:
-        page_ids = ordered_ids[people_offset:people_offset + context.limits.people]
         rank_positions = {person_id: index + 1 for index, person_id in enumerate(ordered_ids)}
         people = _world_apply_portraits(tuple(
             _world_person(
@@ -9248,13 +9361,12 @@ def _world_scope_read(
                 activity.get(person_id, 0), degree.get(person_id, {}),
                 context, rank_position=rank_positions[person_id],
             ) for person_id in page_ids
-        ), _world_representative_portraits(conn, page_ids, canonical_map))
-    if context.collection == WorldCollection.CLUSTERS or (
-        context.collection == WorldCollection.PEOPLE and context.offset == 0
-    ):
-        clusters = tuple(replace(item, member_ids=()) for item in clusters_all[
-            cluster_offset:cluster_offset + context.limits.clusters
-        ])
+        ), portraits)
+    clusters = tuple(replace(item, member_ids=(), member_preview=tuple({
+        **member, "display": _world_preview_display(
+            people_rows[member["canonical_person_id"]], portraits.get(member["canonical_person_id"], {}),
+        ),
+    } for member in item.member_preview)) for item in page_clusters)
     relationship_offset = context.offset if context.collection == WorldCollection.RELATIONSHIPS else 0
     if context.collection == WorldCollection.RELATIONSHIPS:
         relationship_models = _world_relationship_models(
@@ -9429,6 +9541,7 @@ def _world_discoveries_read(
                 pid = str(row["person_id"])
                 locations[pid].append(str(row["location"]))
                 location_totals[pid] = int(row["total"])
+    portraits = _world_representative_portraits(conn, ids, canonical_map)
     discoveries = tuple(WorldDiscovery(
         canonical_person_id=str(row["person_id"]), display_name=str(people[str(row["person_id"])]["name"]),
         discovery_type=context.collection.value, count=int(row["value"]),
@@ -9442,6 +9555,7 @@ def _world_discoveries_read(
             "PERSON_EVENTS_COLLECTION",
         ),
         missing_location_count=int(row["missing"]),
+        display=_world_preview_display(people[str(row["person_id"])], portraits.get(str(row["person_id"]), {})),
     ) for row in rows)
     return _world_result(
         context, scope_totals={"discoveries": total}, discoveries=discoveries,
@@ -9581,6 +9695,7 @@ def _world_cluster_read(
     if cluster is None:
         raise KeyError("World cluster is unavailable in this revision and scope")
     projection = _world_cluster_pages(conn, context, cluster, relationships, people_rows, aliases, activity, canonical_map)
+    contributions, evidence, events = _world_cluster_contributions(conn, context, cluster, relationships, canonical_map)
     return _world_result(
         context,
         scope_totals={
@@ -9590,9 +9705,61 @@ def _world_cluster_read(
                 conn, context.filters, set(cluster.member_ids), canonical_map=canonical_map,
             ),
         },
-        pagination=projection.pagination,
+        pagination={**projection.pagination, **contributions},
         people=projection.people, clusters=(projection.cluster,), relationships=projection.relationships,
+        evidence=evidence, events=events,
     )
+
+
+def _world_cluster_contributions(conn, context, cluster, relationships, canonical_map):
+    """Issue #122 A14: bounded Evidence and Event contributions pages for one cluster.
+
+    Both come from the current evidence of the cluster-forming member relationships, the same
+    records whose count is the cluster's evidence basis. Below-threshold pairs that a request
+    asks to list are not cluster evidence, so they are excluded here as in `_world_clusters`.
+    Nothing is stored or inferred.
+    """
+    member_set = set(cluster.member_ids)
+    forming = [
+        item for item in relationships
+        if item["source_person_id"] in member_set and item["target_person_id"] in member_set
+        and item.get("qualifies_for_cluster", True)
+    ]
+    pairs = sorted({"|".join(sorted((item["source_person_id"], item["target_person_id"]))) for item in forming})
+    evidence: tuple[WorldEvidence, ...] = ()
+    events: tuple[WorldEvent, ...] = ()
+    if context.collection == WorldCollection.EVIDENCE:
+        evidence_total, items = _world_evidence_page(
+            conn, context.filters, "CLUSTER_PAIRS", pairs, context.offset, context.limits.evidence,
+        )
+        if context.request.view.strip().upper() == "EXPLORE":
+            items = _world_evidence_encounter_support(conn, items)
+        evidence = tuple(items)
+    else:
+        evidence_total = sum(int(item["evidence_count"]) for item in forming)
+    requested_events = context.collection == WorldCollection.EVENTS
+    event_total, rows = _world_cluster_event_page(
+        conn, context.filters, pairs, context.offset if requested_events else 0,
+        context.limits.events if requested_events else 0, canonical_map,
+    )
+    if rows:
+        batch = _world_event_batch_data(conn, rows, canonical_map)
+        events = tuple(_world_event_from_row(
+            conn, row, participant_offset=0, participant_limit=0,
+            provenance_offset=0, provenance_limit=0, context=context,
+            prepared=batch[str(row["observation_id"])],
+        ) for row in rows)
+    pagination = {
+        WorldCollection.EVIDENCE.value: _world_page_state(
+            context, WorldCollection.EVIDENCE, evidence_total, len(evidence), context.limits.evidence,
+            offset=(context.offset if context.collection == WorldCollection.EVIDENCE else 0),
+        ),
+        WorldCollection.EVENTS.value: _world_page_state(
+            context, WorldCollection.EVENTS, event_total, len(events), context.limits.events,
+            offset=(context.offset if requested_events else 0),
+        ),
+    }
+    return pagination, evidence, events
 
 
 def _world_cluster_pages(conn, context, cluster, relationships, people_rows, aliases, activity, canonical_map):
@@ -9618,9 +9785,10 @@ def _world_cluster_pages(conn, context, cluster, relationships, people_rows, ali
         cluster_out = replace(
             cluster, member_ids=ids,
             member_preview=tuple({
-                "canonical_person_id": person_id,
-                "display_name": str(people_rows[person_id]["name"]),
-            } for person_id in ids),
+                "canonical_person_id": person.canonical_person_id,
+                "display_name": person.display_name,
+                "display": person.display,
+            } for person in people),
         )
     else:
         cluster_out = replace(cluster, member_ids=())
@@ -10052,6 +10220,42 @@ def _effective_encounter_relations(conn, observation_id):
         # Row ordering chooses a provenance predecessor, never current support.
         result[pair] = {**dict(row), "support": _encounter_pair_support(conn, observation_id, *pair, media_by_person=media_by_person)}
     return result
+
+
+def _encounter_history_page(conn, observation_id: str, cursor: str = "") -> dict:
+    conditions = [
+        "j.status = 'COMMITTED'",
+        "(EXISTS(SELECT 1 FROM json_each(j.affected_entities) e "
+        "WHERE json_extract(e.value, '$.entity_type') = 'observation' "
+        "AND json_extract(e.value, '$.entity_id') = ?) "
+        "OR EXISTS(SELECT 1 FROM operation_journal_status_history h "
+        "WHERE h.operation_id = j.operation_id AND h.to_status = 'COMMITTED' "
+        "AND json_extract(h.details, '$.observation_id') = ?))",
+    ]
+    parameters = [observation_id, observation_id]
+    if cursor:
+        conditions.append("(j.created_at, j.rowid) < (SELECT created_at, rowid FROM operation_journal WHERE operation_id = ?)")
+        parameters.append(cursor)
+    where = " AND ".join(conditions)
+    page_size = 100
+    rows = conn.execute(
+        f"SELECT j.operation_id FROM operation_journal j WHERE {where} "
+        "ORDER BY j.created_at DESC, j.rowid DESC LIMIT ?",
+        (*parameters, page_size + 1),
+    ).fetchall()
+    has_more = len(rows) > page_size
+    history = []
+    for row in rows[:page_size]:
+        entry = _get_journal_operation(conn, str(row[0]))
+        history.append({
+            **{key: entry.get(key) for key in ("operation_id", "operation_type", "actor", "created_at", "details")},
+            "result": entry["status_history"][-1]["details"] if entry["status_history"] else {},
+        })
+    return {
+        "history": history,
+        "history_has_more": has_more,
+        "history_next_cursor": history[-1]["operation_id"] if has_more else None,
+    }
 
 
 def _write_encounter_relation_revisions(conn, observation_id, desired, operation_id):

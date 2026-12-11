@@ -23,8 +23,19 @@ test('location suggestions start at three letters and offer create only when not
   assert.deepEqual(locationOptions('Pune Office', [], {}), []);
   assert.equal(normalizeLocation('  Pune   HQ '), 'Pune HQ');
   assert.match(source('components/SavedLocationInput.jsx'), /Create “\{option\.value\}”/);
-  assert.match(source('views/PeopleView.jsx'), /<SavedLocationInput[\s\S]*label="Place Seen"/);
+  assert.match(source('views/PeopleView.jsx'), /<SavedLocationInput[\s\S]*label="Place seen"/);
   assert.match(source('views/PeopleView.jsx'), /import \{ SavedLocationInput \} from "\.\.\/components\/SavedLocationInput\.jsx";/);
+});
+
+test('Issue #122 A4: field hints sit under their inputs so paired fields line up', () => {
+  // Mantine places a description between the label and the input by default, which pushed
+  // Place Seen below Event/Occasion and Tag below Country when "Suspicious" was chosen.
+  assert.match(source('components/SavedLocationInput.jsx'), /inputWrapperOrder=\{\["label", "input", "description", "error"\]\}/);
+  const people = source('views/PeopleView.jsx');
+  assert.match(people, /label="Tag"[^\n]*\n\s*inputWrapperOrder=\{\["label", "input", "description", "error"\]\}/);
+  const fields = people.slice(people.indexOf('function PlaceholderPersonFields'), people.indexOf('function SightingImage'));
+  assert.doesNotMatch(fields, /leftSection=/);
+  assert.match(fields, /<SimpleGrid cols=\{\{ base: 1, sm: 2 \}\}>/);
 });
 
 test('required forms report missing fields inline instead of browser bubbles', () => {
@@ -32,7 +43,8 @@ test('required forms report missing fields inline instead of browser bubbles', (
   assert.deepEqual(Object.keys(encounterDetailsErrors({ timePrecision: 'exact' })), ['eventOccasion', 'date', 'time', 'endTime', 'placeSeen']);
   assert.deepEqual(Object.keys(encounterDetailsErrors({ timePrecision: 'unknown' })), ['eventOccasion', 'date', 'placeSeen']);
   assert.deepEqual(encounterDetailsErrors({}, true), {});
-  assert.deepEqual(Object.keys(followupErrors({ action: 'new' })), ['rank', 'name', 'country', 'importance']);
+  // Issue #122 B1: a blank Name asks to use a temporary name rather than reporting an error.
+  assert.deepEqual(Object.keys(followupErrors({ action: 'new' })), ['rank', 'country', 'importance']);
   assert.deepEqual(Object.keys(followupErrors({ action: 'existing' })), []);
   for (const file of ['components/AuthGate.jsx', 'components/EncounterDetailsModal.jsx', 'components/RecognitionFollowupForm.jsx']) {
     assert.match(source(file), /noValidate/, file);
@@ -75,7 +87,9 @@ test('backup reminder appears only when data changed after the latest backup', (
   assert.match(source('SentriFaceApp.jsx'), /You have changes since your last backup/);
 });
 
-test("Activity Last Activity uses the formatted change date, not the raw timestamp", () => {
+test("Profile History is one filtered list of formatted records without a card view (SS17)", () => {
   const source = readFileSync(new URL("../src/views/PeopleView.jsx", import.meta.url), "utf8");
-  assert.match(source, /label="Last Activity" value=\{compactChangeDate\(activeHistory\?\.createdAt\)\}/);
+  assert.match(source, /compactChangeDate\(change\.createdAt, \{ dateOnly: true \}\)/);
+  assert.match(source, /aria-label="Filter profile history"/);
+  assert.doesNotMatch(source, /Card view|historyView/);
 });

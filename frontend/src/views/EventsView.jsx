@@ -1,12 +1,16 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Avatar, Badge, Box, Button, Group, Image, Menu, Select, SimpleGrid, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
-import { IconCalendar, IconChevronRight, IconFilter, IconMapPin, IconPencil, IconPhoto, IconSearch } from "@tabler/icons-react";
+import { Avatar, Badge, Box, Button, Group, Image, Loader, Menu, Select, SimpleGrid, Stack, Text, TextInput, Title, UnstyledButton } from "@mantine/core";
+import { IconArrowLeft, IconCalendar, IconChevronRight, IconFilter, IconMapPin, IconPencil, IconPhoto, IconLink, IconSearch, IconUsers } from "@tabler/icons-react";
+import { useApiClient } from "../hooks/useApiClient.js";
+import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
 import { formatEventWhen, mediaUrl } from "../utils.js";
 
 import { AttachMediaButton } from "../components/AttachMediaButton.jsx";
 import { EncounterDetailsModal } from "../components/EncounterDetailsModal.jsx";
 import { EncounterManagementModal } from "../components/EncounterManagementModal.jsx";
 import { EventFacePortrait, EventPhotograph, EventPhotoViewer, eventFaceState } from "../components/EventPhotograph.jsx";
+import { PersonChip, PersonFace, lifecycleLabel } from "../components/PersonChip.jsx";
+import { SfTag } from "../components/R4Layout.jsx";
 
 const CONTEXT_OPTIONS = [
   { value: "ordinary", label: "Ordinary / small" },
@@ -16,7 +20,7 @@ const CONTEXT_OPTIONS = [
 const EMPTY_FILTERS = { search: "", date_from: "", date_to: "", location: "", context: "", participant_id: "", mentioned_person_id: "" };
 const FILTER_LABELS = { date_from: "From", date_to: "To", context: "Context", participant_id: "Participant", mentioned_person_id: "Mentioned Person" };
 
-export function EventsView({ active = true, onOpenProfile, page, detail, people = [], onQuery, onOpen, onClose, onAddPhotos, onCheckPhoto, canAttach = false, canCorrect = false, onCorrect, onNoChanges, attachMedia }) {
+export function EventsView({ active = true, onOpenProfile, page, detail, people = [], archivedPeople = [], onQuery, onOpen, onClose, onAddPhotos, onCheckPhoto, canAttach = false, canCorrect = false, onCorrect, onNoChanges, attachMedia, navigationContext, restoreContext }) {
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [applied, setApplied] = useState(EMPTY_FILTERS);
   const [pageCursors, setPageCursors] = useState([""]);
@@ -27,6 +31,18 @@ export function EventsView({ active = true, onOpenProfile, page, detail, people 
   const origin = useRef(null);
   const listRef = useRef(null);
   const wasDetail = useRef(false);
+  useLayoutEffect(() => {
+    if (navigationContext && active) navigationContext.current = { filters, applied, pageCursors };
+  }, [active, filters, applied, pageCursors, navigationContext]);
+  useLayoutEffect(() => {
+    if (!restoreContext) return;
+    queryRequest.current++;
+    setBusy(false);
+    setError("");
+    setFilters({ ...EMPTY_FILTERS, ...restoreContext.filters });
+    setApplied({ ...EMPTY_FILTERS, ...restoreContext.applied });
+    setPageCursors(restoreContext.pageCursors);
+  }, [restoreContext]);
   useLayoutEffect(() => {
     if (!active) return;
     if (!detail && wasDetail.current && origin.current) {
@@ -42,7 +58,8 @@ export function EventsView({ active = true, onOpenProfile, page, detail, people 
     wasDetail.current = Boolean(detail);
   }, [active, detail]);
   const personOptions = people.map((person) => ({ value: person.person_id, label: person.name }));
-  const peopleById = new Map(people.map(person => [person.person_id, person]));
+  // Historical people keep their portrait in Event rows; filters still offer active people only.
+  const peopleById = new Map([...archivedPeople, ...people].map(person => [person.person_id, person]));
   const activeFilters = Object.keys(FILTER_LABELS).filter(key => applied[key]);
   const query = async values => {
     const request = ++queryRequest.current;
@@ -62,6 +79,12 @@ export function EventsView({ active = true, onOpenProfile, page, detail, people 
     }
   };
   const update = (field, value) => setFilters((current) => ({ ...current, [field]: value || "" }));
+  // r4 applies a chosen filter at once; typed search applies on Enter (or when cleared).
+  const choose = (field, value) => {
+    const nextFilters = { ...filters, [field]: value || "" };
+    setFilters(nextFilters);
+    apply(nextFilters);
+  };
   const next = async () => {
     const cursor = page?.next_cursor;
     if (!cursor) return;
@@ -87,19 +110,21 @@ export function EventsView({ active = true, onOpenProfile, page, detail, people 
       <Group justify="space-between"><Box><Title order={2} tabIndex={-1}>Events</Title><Text size="sm" c="dimmed">Every recorded occasion, newest first. An Event ties people, photos and a place to a date.</Text></Box>{canAttach && <Button variant="default" onClick={onAddPhotos}>Add photos</Button>}</Group>
       <form onSubmit={event => { event.preventDefault(); apply(filters); }}>
         <Group className="events-search" gap="sm" align="end">
-          <TextInput className="events-search-input" aria-label="Search Events" placeholder="Search Events, places or people" leftSection={<IconSearch size={16} />} value={filters.search} onChange={(event) => update("search", event.currentTarget.value)} />
-          <Select searchable clearable aria-label="Location" placeholder="All locations" data={page?.locations || []} value={filters.location || null} onChange={value => update("location", value)} />
-          <Button variant="default" leftSection={<IconFilter size={15} />} aria-expanded={advanced} onClick={() => setAdvanced(value => !value)}>Filters{activeFilters.length ? ` · ${activeFilters.length}` : ""}</Button>
-          <Button type="submit" loading={busy}>Search Events</Button>
-          {Object.values(filters).some(Boolean) && <Button variant="subtle" disabled={busy} onClick={() => { setFilters(EMPTY_FILTERS); apply(EMPTY_FILTERS); }}>Clear</Button>}
+          <TextInput className="events-search-input" aria-label="Search Events" placeholder="Search Events, places or people" leftSection={<IconSearch size={14} />} value={filters.search}
+            onChange={(event) => { const value = event.currentTarget.value; update("search", value); if (!value && applied.search) apply({ ...filters, search: "" }); }}
+            onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); apply(filters); } }}
+            rightSection={busy ? <Loader size={12} /> : null} />
+          <Select searchable clearable aria-label="Location" placeholder="All locations" className="events-location" data={page?.locations || []} value={filters.location || null} onChange={value => choose("location", value)} />
+          <Button variant="default" leftSection={<IconFilter size={14} />} aria-expanded={advanced} onClick={() => setAdvanced(value => !value)}>Filters{activeFilters.length ? ` · ${activeFilters.length}` : ""}</Button>
+          {Object.values(filters).some(Boolean) && <Button variant="subtle" color="gray" className="sf-btn-ghost" disabled={busy} onClick={() => { setFilters(EMPTY_FILTERS); apply(EMPTY_FILTERS); }}>Clear</Button>}
           <Text size="xs" c="dimmed" className="events-result-count" aria-live="polite">{page?.matching_total ?? page?.events?.length ?? 0}{page?.matching_total !== page?.collection_total && page?.collection_total != null ? ` of ${page.collection_total}` : ""} Events</Text>
         </Group>
         {advanced && <SimpleGrid className="events-filter-panel" cols={{ base: 1, sm: 2, lg: 5 }}>
-          <TextInput label="From date" type="date" value={filters.date_from} onChange={(event) => update("date_from", event.currentTarget.value)} />
-          <TextInput label="To date" type="date" value={filters.date_to} onChange={(event) => update("date_to", event.currentTarget.value)} />
-          <Select clearable label="Context" data={CONTEXT_OPTIONS} value={filters.context || null} onChange={(value) => update("context", value)} />
-          <Select clearable searchable label="Participant" data={personOptions} value={filters.participant_id || null} onChange={(value) => update("participant_id", value)} />
-          <Select clearable searchable label="Mentioned Person" data={personOptions} value={filters.mentioned_person_id || null} onChange={(value) => update("mentioned_person_id", value)} />
+          <TextInput label="From date" type="date" value={filters.date_from} onChange={(event) => choose("date_from", event.currentTarget.value)} />
+          <TextInput label="To date" type="date" value={filters.date_to} onChange={(event) => choose("date_to", event.currentTarget.value)} />
+          <Select clearable label="Context" data={CONTEXT_OPTIONS} value={filters.context || null} onChange={(value) => choose("context", value)} />
+          <Select clearable searchable label="Participant" data={personOptions} value={filters.participant_id || null} onChange={(value) => choose("participant_id", value)} />
+          <Select clearable searchable label="Mentioned Person" data={personOptions} value={filters.mentioned_person_id || null} onChange={(value) => choose("mentioned_person_id", value)} />
         </SimpleGrid>}
         {!!activeFilters.length && <Group gap="xs" mt="xs" aria-label="Applied filters">{activeFilters.map(key => {
           const value = peopleById.get(applied[key])?.name || (key === "context" ? contextLabel(applied[key]) : applied[key]);
@@ -119,7 +144,7 @@ export function EventsView({ active = true, onOpenProfile, page, detail, people 
             setError("");
             try { await onOpen(event.observation_id); } catch (failure) { setError(failure.message); }
           }}>
-            <div className="events-row-cover">{event.cover?.media_path ? <Image src={mediaUrl(event.cover.media_path)} alt="" fallbackSrc={undefined} /> : <IconPhoto size={22} />}</div>
+            <EventCover path={event.cover?.media_path} />
             <div className="events-row-copy"><Group gap="xs"><Text fw={600} truncate>{event.occasion || "Unnamed Event"}</Text>{event.corrected && <Badge variant="light" color="gray" tt="none">Corrected</Badge>}{event.context === "public" && <Badge variant="light" color="gray" tt="none">Public / group</Badge>}</Group>
               <Text size="xs" c="dimmed">{eventDateTime(event)} · {event.location || "Location unknown"}</Text>
             </div>
@@ -134,6 +159,21 @@ export function EventsView({ active = true, onOpenProfile, page, detail, people 
       <Group justify="space-between" className="events-pagination"><Text size="xs" c="dimmed">{page?.page_count ?? page?.events?.length ?? 0} on this page</Text><Group><Button variant="default" disabled={busy || pageCursors.length < 2} onClick={previous}>Previous</Button><Button variant="default" disabled={busy || !page?.next_cursor} onClick={next}>Next</Button></Group></Group>
     </Stack>
   );
+}
+
+function EventCover({ path }) {
+  const [failed, setFailed] = useState(null);
+  const src = path ? mediaUrl(path) : null;
+  return <div className="events-row-cover" data-empty={!src || failed === src || undefined}>
+    {src && failed !== src ? <img src={src} alt="" loading="lazy" onError={() => setFailed(src)} /> : <IconPhoto size={22} aria-hidden="true" />}
+  </div>;
+}
+
+export function importanceTag(importance) {
+  const value = String(importance || "").toLowerCase();
+  if (value === "important") return <SfTag tone="info">Important</SfTag>;
+  if (value === "suspicious" || value === "watch") return <SfTag tone="warn">Suspicious</SfTag>;
+  return null;
 }
 
 function monthLabel(month) {
@@ -232,49 +272,74 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
   const faces = detail.faces || [];
   const attributed = faces.filter(face => face.media_id);
   const participants = new Map(detail.participants.map(person => [person.person_id, person]));
+  const peopleById = new Map(people.map(person => [person.person_id, person]));
   return <Stack gap="lg" className="encounter-detail events-detail">
-    <Group justify="space-between" className="events-detail-toolbar"><Button variant="subtle" onClick={onClose}>Back to Events</Button><Group gap="xs">
+    <Group justify="space-between" className="events-detail-toolbar"><Button size="compact-sm" variant="subtle" leftSection={<IconArrowLeft size={16} />} onClick={onClose}>Back to Events</Button><Group gap="xs">
       {canAttach && <AttachMediaButton opened={attachmentOpen} onOpen={openAttachment} onClose={() => setAttachmentOpen(false)} origin={attachTrigger} active={active} detail={detail} disabled={busy} onError={setError} {...attachMedia} />}
       {canCorrect && <Menu position="bottom-end" returnFocus><Menu.Target><Button ref={correctTrigger} variant="default" leftSection={<IconPencil size={15} />}>Correct</Button></Menu.Target><Menu.Dropdown>
-        <Menu.Item onClick={() => open("metadata")}>Correct Event</Menu.Item><Menu.Item onClick={() => open("participants")}>Correct Participants</Menu.Item><Menu.Item onClick={() => open("relations")} disabled={detail.participant_ids.length < 2}>Correct Relations</Menu.Item>
+        <Menu.Item leftSection={<IconCalendar size={14} />} onClick={() => open("metadata")}>Event details…</Menu.Item><Menu.Item leftSection={<IconUsers size={14} />} onClick={() => open("participants")}>Who is in it…</Menu.Item><Menu.Item leftSection={<IconLink size={14} />} onClick={() => open("relations")} disabled={detail.participant_ids.length < 2}>Relationships…</Menu.Item>
       </Menu.Dropdown></Menu>}
     </Group></Group>
     {(error || queryError) && !mode && <Text c="red" role="alert">{error || queryError}</Text>}
     {!canAttach && !canCorrect && <Text size="xs" c="dimmed">Read-only access. Adding photos and correcting Events requires the corresponding permission.</Text>}
     <div className="events-detail-columns">
       <div className="events-photographs">
-        {media[photoIndex] ? <div className="event-hero"><EventPhotograph key={media[photoIndex].media_id} item={media[photoIndex]} faces={faces} onPerson={onOpenProfile} onOpen={event => openViewer(photoIndex, event.currentTarget)} /></div> : <div className="event-photo-unavailable">No photograph retained</div>}
+        {media[photoIndex] ? <div className="event-hero"><EventPhotograph key={media[photoIndex].media_id} item={media[photoIndex]} faces={faces} onPerson={onOpenProfile} onOpen={event => openViewer(photoIndex, event.currentTarget)} /></div> : <div className="event-photo-unavailable"><IconPhoto size={26} aria-hidden="true" />No photograph retained</div>}
         <section className="events-section"><Title order={3}>Photos ({media.length})</Title><div className="events-photo-strip">{media.map((item, index) => <button key={item.media_id} type="button" aria-label={`Open photo ${index + 1}`} data-selected={photoIndex === index} onClick={event => { setPhotoIndex(index); openViewer(index, event.currentTarget); }}>
           <Image src={mediaUrl(item.media_path)} alt="" fit="cover" /></button>)}{canAttach && <button type="button" className="event-attach-tile" disabled={busy} onClick={openAttachment}>+ Add photos</button>}</div></section>
         {attributed.some(face => face.media_id === media[photoIndex]?.media_id) && <details className="events-photo-attribution"><summary>People recorded in photo {photoIndex + 1}</summary>
           {attributed.filter(face => face.media_id === media[photoIndex]?.media_id).map(face => <Text key={face.assignment_id} size="sm">{face.name} · {eventFaceState[face.state]}</Text>)}
         </details>}
         <section className="events-section"><Group justify="space-between"><Title order={3}>Seen together</Title><Text size="xs" c="dimmed">{detail.relations?.filter(relation => relation.disposition === "INCLUDE").length || 0} included · {detail.relations?.filter(relation => relation.disposition === "EXCLUDE").length || 0} excluded</Text></Group>
-          <div className="events-relations">{(detail.relations || []).map(relation => <div key={`${relation.first_person_id}:${relation.second_person_id}`} className="events-relation" data-included={relation.disposition === "INCLUDE"}>
-            <Group gap="xs">{[relation.first_person_id, relation.second_person_id].map(id => {
-              const person = participants.get(id);
-              if (!person) return <Text key={id} size="sm">{names[id] || "Historical Person"}</Text>;
-              return <Group key={id} gap={4} className="events-pair-person" wrap="nowrap">
-                <span className="events-pair-portrait" aria-hidden="true"><Avatar name={person.name} size={28} color="initials" /><EventFacePortrait person={person} faces={faces} media={media} size={28} /></span>
-                <EventPersonLink person={person} onOpen={onOpenProfile} />
-              </Group>;
-            })}</Group><Group gap="xs"><Badge variant="light" color={relation.disposition === "INCLUDE" ? "teal" : "gray"} tt="none">{relation.disposition === "INCLUDE" ? "Included" : "Excluded"}</Badge><Text size="xs" c="dimmed">{relation.support === "SHARED_FRAME" ? "Shared frame" : "Same Event only"}</Text></Group></div>)}</div>
-          {!detail.relations?.length && <Text size="sm" c="dimmed">No pair decisions recorded.</Text>}
+          {detail.relations?.length ? <div className="events-relations sf-rows">{[...detail.relations].sort((left, right) => (left.disposition === "INCLUDE" ? 0 : 1) - (right.disposition === "INCLUDE" ? 0 : 1)).map(relation => {
+            const included = relation.disposition === "INCLUDE";
+            const support = relation.support === "SHARED_FRAME" ? "shared the frame" : "same Event only";
+            return <div key={`${relation.first_person_id}:${relation.second_person_id}`} className="events-relation sf-pair" data-included={included}>
+              {[relation.first_person_id, relation.second_person_id].map((id, index) => {
+                const person = participants.get(id) || { person_id: id, name: names[id] || "Historical Person", lifecycle_status: "HISTORICAL" };
+                return [index ? <span key="link" className="sf-pair-link" aria-hidden="true" /> : null,
+                  <PersonChip key={id} person={person} onOpen={onOpenProfile} portrait={participants.get(id) ? <EventFacePortrait person={person} faces={faces} media={media} size={22} /> : null} />];
+              })}
+              <span className="sf-grow" />
+              <SfTag tone={included ? "accent" : undefined} title={included ? `Included · ${support}` : undefined}>{included ? "Included" : `Excluded — ${support}`}</SfTag>
+            </div>;
+          })}</div> : <Text size="sm" c="dimmed">No pair decisions recorded.</Text>}
         </section>
       </div>
       <div className="events-facts">
-        <Title ref={headerRef} tabIndex={-1} order={2}>{detail.occasion || "Unnamed Event"}</Title>
-        <Stack gap={6} className="events-metadata"><Group gap="xs"><IconCalendar size={16} /><Text size="sm">{eventDateTime(detail)}</Text></Group><Group gap="xs"><IconMapPin size={16} />{detail.location ? <Button variant="subtle" size="compact-sm" aria-label={`Browse Events at ${detail.location}`} onClick={() => onLocation(detail.location)}>{detail.location}</Button> : <Text size="sm">Location unknown</Text>}</Group><Text size="sm" c="dimmed">{contextLabel(detail.context)}</Text></Stack>
-        {(detail.event_notes || detail.mentioned_people?.length > 0) && <section className="events-section"><Title order={3}>Event Note</Title><div className="events-note"><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{detail.event_notes || "No Event Note text"}</Text><Group gap="xs" mt="xs">{detail.mentioned_people?.map(person => <EventPersonLink key={person.person_id} person={person} onOpen={onOpenProfile} />)}</Group>{detail.mentioned_people?.length > 0 && <Text size="xs" c="dimmed" mt="xs">Selected mentions record a reference to a Person. Attendance is listed below.</Text>}</div></section>}
-        <section className="events-section"><Title order={3}>People ({detail.participants?.length || 0})</Title><div className="events-participants">{(detail.participants || []).map(person => {
+        <section className="events-detail-header">
+          <Title ref={headerRef} tabIndex={-1} order={2}>{detail.occasion || "Unnamed Event"}</Title>
+          <Stack gap={6} className="events-metadata"><Group gap="xs"><IconCalendar size={16} /><Text size="sm">{eventDateTime(detail)}</Text></Group><Group gap="xs"><IconMapPin size={16} />{detail.location ? <Button variant="subtle" size="compact-sm" aria-label={`Browse Events at ${detail.location}`} onClick={() => onLocation(detail.location)}>{detail.location}</Button> : <Text size="sm">Location unknown</Text>}</Group><Group gap="xs"><IconUsers size={16} aria-hidden="true" /><Text size="sm" c="dimmed">{contextLabel(detail.context)}</Text></Group></Stack>
+        </section>
+        {(detail.event_notes || detail.mentioned_people?.length > 0) && <section className="events-section"><Title order={3}>Event Note</Title><div className="events-note"><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{detail.event_notes || "No Event Note text"}</Text>{detail.mentioned_people?.length > 0 && <div className="sf-mentions"><span className="sf-cap">Mentions:</span>{detail.mentioned_people.map(person => <PersonChip key={person.person_id} small size={18} person={person} onOpen={onOpenProfile} portrait={peopleById.get(person.person_id)?.representative_image} />)}</div>}{detail.mentioned_people?.length > 0 && <Text size="xs" c="dimmed" mt="xs">Selected mentions record a reference to a Person. Attendance is listed below.</Text>}</div></section>}
+        <section className="events-section"><Title order={3}>People ({detail.participants?.length || 0})</Title><div className="events-participants sf-rows">{(detail.participants || []).map(person => {
           const notes = detail.sighting_notes?.filter(note => note.person_id === person.person_id) || [];
-          return <div key={person.person_id} className="events-person"><div className="events-person-portrait"><Avatar name={person.name} color="initials" size={44} /><EventFacePortrait person={person} faces={faces} media={media} /></div><div><EventPersonLink person={person} onOpen={onOpenProfile} />{notes.map((note, index) => <div key={note.note_id || index}><Text size="sm">{note.content}</Text><SightingMentionLinks notes={[note]} onOpen={onOpenProfile} /></div>)}
-            {!faces.some(face => face.person_id === person.person_id && face.media_id) && <Text size="xs" c="dimmed">Photographic attribution unavailable</Text>}</div></div>;
+          const record = peopleById.get(person.person_id);
+          const mayOpen = person.lifecycle_status === "ACTIVE" && onOpenProfile;
+          const state = person.lifecycle_status !== "ACTIVE" ? lifecycleLabel(person.lifecycle_status) : "";
+          const tag = importanceTag(record?.metadata?.importance);
+          const photographed = faces.some(face => face.person_id === person.person_id && face.media_id);
+          const body = <>
+            <span className="events-person-portrait"><PersonFace name={person.name} size={44} square><EventFacePortrait person={person} faces={faces} media={media} /></PersonFace></span>
+            <span className="events-person-copy" id={`event-person-${person.person_id}`}>
+              <span className="events-person-heading"><span className="events-person-name">{person.name}</span>{tag}{state ? <SfTag>{state}</SfTag> : null}</span>
+              {record?.metadata?.rank ? <span className="sf-cap">{record.metadata.rank}</span> : null}
+              {notes.map((note, index) => <span key={note.note_id || index} className="events-person-note">“{note.content}”</span>)}
+              {!photographed ? <span className="sf-cap">Photographic attribution unavailable</span> : null}
+            </span>
+            {mayOpen ? <IconChevronRight size={12} className="events-person-chevron" aria-hidden="true" /> : null}
+          </>;
+          return <div key={person.person_id} className="events-person-row">
+            {mayOpen
+              ? <button type="button" className="events-person" aria-label={person.name} aria-describedby={`event-person-${person.person_id}`} onClick={() => onOpenProfile(person.canonical_person_id || person.person_id)}>{body}</button>
+              : <div className="events-person" data-inactive>{body}</div>}
+            {notes.some(note => note.mentions?.length) ? <div className="events-person-mentions"><SightingMentionLinks notes={notes} onOpen={onOpenProfile} /></div> : null}
+          </div>;
         })}</div></section>
         {attributed.some(face => face.state !== "present") && <section className="events-section"><Title order={3}>Historical faces</Title>{attributed.filter(face => face.state !== "present").map(face => <div key={face.assignment_id} className="events-historical-face"><Text size="sm">{face.name}</Text><Text size="xs" c="dimmed">{eventFaceState[face.state]} · photo {media.findIndex(item => item.media_id === face.media_id) + 1}</Text></div>)}</section>}
         {faces.some(face => !face.geometry) && <Text size="xs" c="dimmed">Face labels are available only for verified, retained geometry. The original photographs and recorded history remain available.</Text>}
         {detail.sighting_notes?.some(note => !detail.participant_ids?.includes(note.person_id)) && <section className="events-section"><Title order={3}>Historical Sighting Notes</Title>{detail.sighting_notes.filter(note => !detail.participant_ids?.includes(note.person_id)).map((note, index) => <div key={note.note_id || index}><Text size="sm">{names[note.person_id] || "Historical Person"} · {note.content}</Text><SightingMentionLinks notes={[note]} onOpen={onOpenProfile} /></div>)}</section>}
-        <details className="events-history"><summary>Correction and provenance history</summary><Stack gap="sm" mt="md">{faces.filter(face => !face.media_id).map(face => <Text size="sm" key={face.assignment_id}>{face.name} · {eventFaceState[face.state]} · Source photograph unverified</Text>)}{(detail.history || []).map(entry => <div key={entry.operation_id} className="events-history-entry"><Text size="xs" c="dimmed">{entry.created_at?.slice(0, 10)} · {entry.actor?.display_name || entry.actor?.username || "Operator"}</Text><Text size="sm">{historyDescription(entry, names)}</Text></div>)}{detail.history_has_more && <Text size="xs">Showing the latest 100 operations.</Text>}</Stack></details>
+        <EventHistory key={`${detail.observation_id}:${detail.revision}`} detail={detail} faces={faces} names={names} />
       </div>
     </div>
     <EventPhotoViewer active={active} detail={detail} selected={viewerIndex} onSelect={setViewerIndex} onClose={() => setViewerIndex(null)} onPerson={onOpenProfile} trigger={viewerTrigger} />
@@ -283,27 +348,58 @@ function EncounterDetail({ active, onOpenProfile, detail, people, onClose, onLoc
   </Stack>;
 }
 
+function EventHistory({ detail, faces, names }) {
+  const { apiGet } = useApiClient();
+  const [cursors, setCursors] = useState([""]);
+  const [page, setPage] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const current = page || detail;
+  const changePage = async previous => {
+    const next = previous ? cursors.slice(0, -1) : [...cursors, current.history_next_cursor];
+    setLoading(true);
+    setError("");
+    try {
+      const cursor = next.at(-1);
+      const result = cursor ? await apiGet(`/api/encounter?observation_id=${encodeURIComponent(detail.observation_id)}&history_cursor=${encodeURIComponent(cursor)}`, { silent: true }) : null;
+      setPage(result);
+      setCursors(next);
+    } catch {
+      setError("Could not load that history page. Try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+  return <details className="events-history">
+    <summary>Correction and provenance history</summary>
+    <Stack gap="sm" mt="md" aria-busy={loading}>
+      {cursors.length === 1 && faces.filter(face => !face.media_id).map(face => <Text size="sm" key={face.assignment_id}>{face.name} · {eventFaceState[face.state]} · Source photograph unverified</Text>)}
+      {(current.history || []).map(entry => <div key={entry.operation_id} className="events-history-entry">
+        <Text size="xs" c="dimmed">{entry.created_at?.slice(0, 10)} · {entry.actor?.display_name || entry.actor?.username || "Operator"}</Text>
+        <Text size="sm">{historyDescription(entry, names)}</Text>
+      </div>)}
+      {error && <Text role="alert" size="sm" c="red">{error}</Text>}
+      {(cursors.length > 1 || current.history_next_cursor) && <Group justify="space-between">
+        <Text size="xs" c="dimmed" aria-live="polite">History page {cursors.length}</Text>
+        <WorldPagerControls name="history" hasPrevious={cursors.length > 1} hasNext={Boolean(current.history_next_cursor)} loading={loading} onPage={changePage} />
+      </Group>}
+    </Stack>
+  </details>;
+}
+
 function EventPersonLink({ person, onOpen, sightingMention = false }) {
-  const mayOpen = person.lifecycle_status === "ACTIVE";
-  return mayOpen && onOpen ? (
-    <Button
-      size="compact-xs"
-      variant="subtle"
-      data-sighting-mention-id={sightingMention ? person.person_id : undefined}
-      onClick={() => onOpen(person.canonical_person_id || person.person_id)}
-    >
-      {person.name}
-    </Button>
-  ) : <Text size="sm">{person.name}{person.lifecycle_status !== "ACTIVE" ? ` (${person.lifecycle_status?.toLowerCase() || "historical"})` : ""}</Text>;
+  return <PersonChip small size={18} person={person} onOpen={onOpen}
+    buttonProps={sightingMention ? { "data-sighting-mention-id": person.person_id } : undefined} />;
 }
 
 export function SightingMentionLinks({ notes, onOpen }) {
   const mentions = new Map(notes.flatMap(note => (note.mentions || []).map(person => [person.person_id, person])));
   if (!mentions.size) return null;
   return (
-    <Group gap={4} role="group" aria-label="Selected Sighting Note mentions">
+    <div className="sf-mentions" role="group" aria-label="Selected Sighting Note mentions">
+      <span className="sf-cap">Mentions:</span>
       {[...mentions.values()].map(person => <EventPersonLink key={person.person_id} person={person} onOpen={onOpen} sightingMention />)}
-    </Group>
+    </div>
   );
 }
 

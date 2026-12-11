@@ -18,20 +18,20 @@ test('shared reference bootstrap requires cropped-image instruction and explicit
  assert.match(html,/No reliable Event context is available/);
  assert.match(html,/cropped image containing only this person/);
  assert.match(html,/Do not upload group or scene photographs/);
- assert.match(html,/no Event, sighting, recurrence or relationship history/);
- assert.match(html,/Select cropped Reference image/);
+ assert.match(html,/do not create sightings, Events, or connections/);
+ assert.match(html,/Choose cropped image…/);
  assert.match(html,/disabled=""/);
 });
 test('reference management exposes source counts, retirement and derived ownership warning',()=>{
  const html=render({data:{active_count:1,references:[{reference_id:'r1',active:true,recognition_state:'GOOD',recognition_conflict:true},{reference_id:'r2',active:false,recognition_state:'PROOF_ONLY'}]}});
- assert.match(html,/1 \/ 4 active sources/);assert.match(html,/Retired References/);
- assert.match(html,/>Retire</);assert.match(html,/>Restore Reference</);
- assert.match(html,/shares a biometric sample/);assert.match(html,/excluded from recognition/);
+ assert.match(html,/In use \(1 of 4\)/);assert.match(html,/Retired \(1\)/);
+ assert.match(html,/>Retire</);assert.match(html,/>Use again</);
+ assert.match(html,/shares this face sample/);assert.match(html,/excluded from recognition/);
 });
 test('read-only and cap constrain the same reference controls',()=>{
  for(const props of [{canMutate:false},{data:{active_count:4}}]) {
   const html=render(props);
-  const button=html.match(/<button[^]*?Add Reference Only<\/span>[^]*?<\/button>/)?.[0];
+  const button=html.match(/<button[^]*?Add reference photo…<\/span>[^]*?<\/button>/)?.[0];
   assert.ok(button);assert.match(button,/disabled=""/);
  }
 });

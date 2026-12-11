@@ -62,8 +62,9 @@ export function WorldProofDrawer({ levels, origin, active, onClose }) {
       {level.footer && <Group className="world-proof-footer" justify="flex-end" gap={6}>{level.footer}</Group>}
     </div>)}
   </Box>;
-  if (narrow) return <Modal opened={visible} onClose={close} title="World supporting proof" keepMounted fullScreen
-    withCloseButton={false} returnFocus={false} className="world-proof-dialog">{body}</Modal>;
+  if (narrow) return <Modal opened={visible} onClose={close} title="World supporting proof" keepMounted
+    withCloseButton={false} returnFocus={false}
+    classNames={{ inner: "world-compact-drawer-inner", content: "world-compact-drawer world-proof-dialog", body: "world-proof-dialog-body" }}>{body}</Modal>;
   return <section aria-label="World supporting proof" className="world-proof-region" hidden={!active}
     onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); close(); } }}>{body}</section>;
 }

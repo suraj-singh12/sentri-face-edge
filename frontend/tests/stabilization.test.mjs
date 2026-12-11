@@ -154,7 +154,9 @@ test("Skip defers Encounter groups while Relations and proof-only review keep ex
   const controller = read("../src/hooks/useQueueController.js");
   assert.match(controller, /const queueSkipGroup = async \(\) => \{[\s\S]*apiPost\("\/api\/queue-skip"/);
   assert.match(controller, /await loadQueueGroups\(queueSelectedGroup\.session_id\)/);
-  assert.match(queue, /encounterReview=\{Boolean\(activeEncounter\)\}/);
+  assert.match(queue, /skippedFaceCount = visibleQueueGroups\.filter\(group => group\.status === "skipped"/);
+  assert.match(queue, /skippedCount=\{skippedFaceCount\}/);
+  assert.match(queue, /onResumeSkipped=\{onResumeSkipped\} onComplete=\{onCompleteIdentities\}/);
   assert.match(queue, /!encounterReview && sessionId/);
   const finish = read("../src/components/ReviewFinish.jsx");
   assert.match(finish, /\["INCLUDE", "EXCLUDE"\]\.map/);
@@ -179,7 +181,7 @@ test("review decisions reconcile refreshed groups and persist selection and pref
 test("new-person submission validates the current form and never emits the old fill-details notification", () => {
   const controller = read("../src/hooks/useQueueController.js");
   assert.match(controller, /followupRef\.current = \{ \.\.\.followupRef\.current, \[field\]: value \}/);
-  assert.match(controller, /const queueFollowup = followupRef\.current && \{ \.\.\.followupRef\.current \}/);
+  assert.match(controller, /const queueFollowup = followupRef\.current && \{ \.\.\.followupRef\.current, \.\.\.\(overrides \|\| \{\}\) \}/);
   assert.match(controller, /Required: \$\{missing\.join/);
   assert.doesNotMatch(controller, /individual/i);
   assert.doesNotMatch(controller, /Fill new person details/);
@@ -196,13 +198,13 @@ test("Peek In uses an existing crop or stored coordinates and keeps explicit dec
   assert.match(queue, /face\.crop_path \|\| !scale/);
   assert.match(queue, /transformOrigin: "top left"/);
   assert.match(queue, /best\?\.draft_created && <Badge>Drafted/);
-  assert.match(queue, /Modal opened=\{active && proofOnlyDuplicateCandidates\.length > 0\} onClose=\{\(\) => \{\}\}/);
+  assert.match(queue, /Modal opened=\{active && proofOnlyDuplicateCandidates\.length > 0\} stackId="proof-only-check" onClose=\{onDismissProofOnlyCheck\}/);
   assert.doesNotMatch(queue, /const \[removed, setRemoved\]/);
 });
 
-test("Person Graph hover explains canonical Encounter counts and note direction", () => {
+test("Person Graph Inspector explains canonical Encounter counts and note direction", () => {
   const graph = read("../src/views/PersonGraphView.jsx");
-  assert.match(graph, /setHovered\(connection \? \{ type: "edge", value: connection \}/);
+  assert.match(graph, /onPick=\{\(edge\) => setSelectedId\(otherEnd\(edge, rootId\)\)\}/);
   assert.match(graph, /provenance\.distinct_encounter_count/);
   assert.match(graph, /provenance\.latest_shared_encounter_at/);
   assert.match(graph, /provenance\.note_reference_direction_counts/);

@@ -58,6 +58,8 @@ Legacy format v2 may still be imported/exported only when its complete declared 
 
 ## Coherent backup creation
 
+Operators create authorized backups from **Settings → Backups & restore** or the contextual **Back up** notification. Administrators select a Safety Copy destination from the detected removable drives. Refresh rediscovers the available drives and Save explicitly commits the selection.
+
 The API operation gate gives backup creation exclusive application access against graph/media-changing requests and the existing maintenance cleanup. The service completes an encrypted SQLite backup first, then enumerates all durable bindings from that immutable snapshot. Each distinct source path is resolved server-side, copied into managed protected storage, content-addressed, authenticated, and compared with its pre-copy device, inode, size, and modification time. Deduplicated media retains every stable row binding.
 
 Missing media is recorded factually, never fabricated. A missing or concurrently replaced/truncated file makes `media_closure_status = INCOMPLETE`, `complete = false`, and `restorable = false`. The directory can remain a verified diagnostic backup, but restore has no override. Final metadata is written and re-verified only after database, journal, P11-A, assets, bindings, and closure agree.
@@ -126,3 +128,99 @@ Handled failures after database replacement restore the verified safety database
 `POST /api/backups/restore` explicitly requires administrator-only `database_restore`, works without recognition models, and accepts only `backup_id`, `operation_id`, and optional bounded `reason`. Actor comes only from the authenticated session. Paths, actors, incomplete overrides, SQL/table/column selectors, and arbitrary options are rejected. Typed results distinguish `REFUSED`, `ROLLED_BACK`, `COMMITTED`, operation conflict, and the exceptional indeterminate committed-postcheck state.
 
 No backup/restore command exists under `/api/recovery/*`; that namespace remains recovery-kit/disaster-readiness configuration. P12 adds no automatic restore, polling, worker, scheduler, or new UI workflow.
+
+The Administrator's Safety Copy selector lists eligible volumes from the OS mount table. `GET /api/recovery/destinations` supplies a server-issued selection ID for each managed `SentriFace Backup` destination. `POST /api/recovery/configure` requires that ID and admits the volume again. Both routes require the `recovery` capability. Existing destinations retain their stored path and recovery code. A drive with an existing kit is writable by configuration only if this installation's current code authenticates the kit to its storage key. Status and automatic writes check the current mount and use an opened local directory. New configurations also retain the selected filesystem's identity to detect a replacement drive. The automatic export stages the portable archive in the local data authority, then encrypts directly to a temporary file on the admitted drive before publishing it there. With #115, staging, exclusive no-clobber publication, read-back proof and owned-only deletion run inside that held directory: each path-based step first checks that the destination's identity still equals the held handle, and a moved, replaced or no-longer-admitted drive records `destination-unavailable` instead of writing. Locks are acquired in operation gate → managed backup root → Safety Copy destination → recovery custody order; the former separate destination mutex is removed.
+
+## Proof-gated retention and Safety Copy (#115)
+
+Managed and external automatic rotation each require their own retained recovery
+anchor. Automatic rotation counts proven, owned, unpinned copies. A nonpositive
+count disables trimming. Safety, pre-operation and pre-migration copies and
+active restore sources retain their protection. Unproven, blocked, incomplete,
+inaccessible and unrelated artifacts can sit above the configured count. A
+failed or unproven replacement never permits rotation. Explicit backup deletion
+keeps its existing capability and confirmation. A duplicate import approval
+binds the proposed victims and their current artifact identities.
+
+Create and import prepare and verify an unpublished managed directory before
+publication. The managed root lock serializes creators, restore, imports,
+verification for rotation, explicit delete and automatic rotation across
+services. POSIX uses advisory filesystem locking and Windows uses a byte-range
+lock. Locks are acquired in application gate → managed backup root → external
+destination order. Periodic Safety Copy releases the application admission gate
+after its authoritative snapshot, keeping the backup and destination locks
+through export, proof and retention. The restore snapshot and receipt remain in
+their existing restore transaction and reconciliation boundaries.
+
+The P12 archive reader and staged restore validator also produce non-installing
+proof. The validator checks source key identity, SQLite and authenticated media
+closure, staged schema migration, relocation, graph rebuild and P11 integrity
+inside disposable scratch storage. The live restore still checks and commits
+its safety snapshot, intent, journal, reload, rollback and receipt in the
+existing order. Verification or clean listing metadata alone cannot authorize
+eviction. The authenticated proof book is bounded and scoped to the installation
+key, root identity, compatibility contract and, for Safety Copy, destination
+identity and authenticated recovery kit/code context. Installation and data
+format versions are unchanged. Proof loss or mismatch falls back to unknown.
+The managed maintenance pass can reassess one existing candidate without
+deleting anything. Rotation rereads the retained anchor and selected victims
+and caps the number of deletions per pass.
+
+Safety Copy schedules from proved application-owned publications. Unknown and
+manual archives neither set the due date nor enter automatic cleanup. The
+published ciphertext is opened with the existing bounded encrypted reader and
+P12 staged validator, and the destination, kit and content must still agree
+before committing proof. Automatic final names are collision-safe and existing
+files survive export failure. Restart can reconcile positively identified
+interrupted encryption staging. A final file with no committed proof remains
+unowned for rotation. A moved, inaccessible or replaced destination pauses
+rotation. Changing destinations uses the existing recovery code and leaves
+previous kits and ciphertext intact. A conflicting existing kit requires a
+different authorized destination. Keep all old codes needed by artifacts created
+under earlier app versions that allowed code rotation.
+
+Settings distinguishes a usable copy from an archive whose recovery has not
+been confirmed, a failed attempt, paused cleanup, an unavailable destination and
+storage pressure. File presence alone cannot report recovery readiness. Legacy
+configured users retain advisory access while the first proved copy is
+established. Receipt state carries no plaintext secrets or backup domain data.
+
+The startup encryption scan excludes the backup service's unpublished scratch
+names while holding the managed backup lock. An already encrypted detached
+backup that fails verification remains available for explicit investigation
+without preventing startup of the live authority. Live encryption and legacy
+plaintext migration still fail closed on errors.
+
+Saving a destination returns its setup result and any first-time recovery code
+before running the expensive first-copy proof. The existing maintenance worker
+is woken after that response. The active Safety Copy screens refresh status
+only while proof is in progress. This keeps the recovery code available to the
+operator within the configuration request and leaves readiness false until
+verification completes.
+
+The first-time recovery code stays in existing OS custody. Only the existing
+recovery capability can resume its display while confirmation is pending.
+The app persists the owner's confirmation separately from destination setup
+and displays a usable Safety Copy only after both proof and that confirmation.
+Changing an acknowledged destination preserves the existing kit and code.
+
+Proof histories and interrupted staging records are scoped to their destination
+and custody, with a bounded number of scopes. Stale or damaged victim receipts
+lose their place in the protected copy count, and the underlying archives remain
+available. A failed external transfer retries a single registered, unchanged
+managed capture. Destination free space is checked before taking that capture
+and again before writing the archive. Read-back budgets local decrypted storage
+first, then checks the actual extracted and staged sizes. Browser upload
+admission retains its existing limits and headroom.
+
+External publication order stays independent of capture time. A retried
+capture retains its original time for status and scheduling, so transferring
+an old capture cannot postpone the next fresh snapshot by another full
+interval. The early destination check rejects a drive below its minimum
+headroom. The later check uses the deduplicated snapshot rather than a
+live-path size estimate.
+
+If a pending capture no longer fits the destination, the worker may stage
+and measure a fresh capture. It publishes the new managed copy only if its
+deduplicated size fits with the required reserve. An unsuccessful attempt
+preserves the prior managed capture and external recovery anchor.

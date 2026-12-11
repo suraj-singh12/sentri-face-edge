@@ -27,6 +27,6 @@ test('postponed reviews and backup restore use the approved labels', () => {
   const queue = readFileSync(join(root, 'views/QueueView.jsx'), 'utf8');
   assert.match(queue, /Review skipped now \(/);
   const debug = readFileSync(join(root, 'views/DebugView.jsx'), 'utf8');
-  assert.match(debug, /label=\{backup\.restorable \? "Restore from Backup…"/);
+  assert.match(debug, /Restore from this backup…/);
   assert.match(debug, /aria-label=\{`Restore from Backup… \$\{formatDateTime\(backup\.created_at\)\}`\}/);
 });

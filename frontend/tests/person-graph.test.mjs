@@ -154,13 +154,23 @@ test("view renders backend edges and lifecycle without constructing topology", a
     read("../src/views/PersonGraphView.jsx"),
     read("../src/utils/personGraphLayout.js"),
   ]);
-  assert.match(view, /graph\.edges\.map/);
+  // Edges are only selected from the backend list (the root's own, then those between others).
+  assert.match(view, /\(graph\?\.edges \|\| \[\]\)\.filter\(\(edge\) =>/);
+  assert.match(view, /shownEdges\.map\(\(edge\) =>/);
   assert.match(view, /edge\.source_person_id/);
   assert.match(view, /edge\.target_person_id/);
   assert.match(view, /edge\.relationship_strength/);
   assert.match(view, /edge\.provenance_summary/);
   assert.match(view, /data-lifecycle=\{node\.lifecycle_status\}/);
-  assert.match(view, /No stored relationships/);
+  assert.match(view, /No connections recorded/);
   assert.doesNotMatch(layout, /\.edges|adjacency|relationship_strength|evidence_count|source_person_id|target_person_id/);
   assert.doesNotMatch(view, /createEdge|inferRelationship|calculateRelationship|person_associations/);
+});
+
+test("Issue #122 review: graph note evidence is attributed by its effective source after merges", async () => {
+  const { readFileSync } = await import("node:fs");
+  const view = readFileSync(new URL("../src/views/PersonGraphView.jsx", import.meta.url), "utf8");
+  assert.match(view, /effective_source_person_id: item\.directionality === "DIRECTED" \? item\.source_person_id : null/);
+  assert.match(view, /const fromRoot = isFromRoot\(item\);/);
+  assert.match(view, /const ownNote = item\.raw_source_person_id === evidence\.personId/);
 });

@@ -1,8 +1,12 @@
 # SentriFace Edge architecture state
 
+## Issue #6 M8 read paths
+
+The shared Find palette reads `GET /api/find` through the signed-in `view` gate. It returns at most seven active People, six saved Events and three places using current SQLite records. Clients may cancel the read when they disconnect. Record selection uses the existing navigation controllers. World uses the existing set-based representative photograph resolver for bounded relationship and cluster previews. Supporting Events come from in-scope Seen together evidence and retain World revision validation before navigation.
+
 ## Current World UI and QA qualification (2026-11-04)
 
-The two implemented World interfaces are **Explore** and **Connections** (the former user-facing Current view). Following merged [PR #32](https://github.com/suraj-singh12/sentri-face-edge/pull/32), World opens in Explore and the selector reads **Explore | Connections**; both views retain their existing distinct controls. API `view=CURRENT` and omitted-view request defaults remain unchanged; this is a presentation/navigation change only. World Explore #13 merged in PR #26 and corrected-participation #22 was fixed in PR #24. Foundation #17 and Normal #19 / Moderate #20 / Advanced #21 were accepted and merged through PRs #28–#30 on hardening. Their documented photographic, platform and release limitations still apply. Issue #31 / PR #32 is merged/closed on hardening; `main` is unchanged. All authority boundaries remain unchanged; the current schema is v37 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`).
+The two implemented World interfaces are **Explore** and **Connections** (the former user-facing Current view). Following merged [PR #32](https://github.com/suraj-singh12/sentri-face-edge/pull/32), World opens in Explore and the selector reads **Explore | Connections**; both views retain their existing distinct controls. API `view=CURRENT` and omitted-view request defaults remain unchanged; this is a presentation/navigation change only. World Explore #13 merged in PR #26 and corrected-participation #22 was fixed in PR #24. Foundation #17 and Normal #19 / Moderate #20 / Advanced #21 were accepted and merged through PRs #28–#30 on hardening. Their documented photographic, platform and release limitations still apply. Issue #31 / PR #32 is merged/closed on hardening; `main` is unchanged. All authority boundaries remain unchanged; the current schema is v38 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`, v38 `temporary_name_allocations`).
 
 ## Historical Issue #3 implementation checkpoint
 
@@ -103,6 +107,8 @@ P12 replaces portable format v2 as the current writer with an authority-aware fo
 Restore is re-enabled only through administrator capability `database_restore` at `POST /api/backups/restore`. The request accepts backup ID, operation UUID, and bounded reason; actor identity comes from the authenticated session. One exclusive coordinator verifies the archive/manifest/key/database/media/journal/P11-A state, records live intent, creates and verifies a complete safety backup, stages database and media away from live paths, migrates only the staged database through the registered chain, rewrites media through stable registry bindings, authenticates protected media, rebuilds the untrusted graph with P11-B, and requires full P11-A before installation and after reload. The source journal is preserved; the restored timeline appends `graph.projection.rebuild` and `backup.restore`, while the safety backup preserves the displaced live timeline. Sidecar intent and durable receipts coordinate interruption only; they are not domain authority. Failure before confirmed success leaves the old state or restores the verified safety backup, records FAILED in the surviving timeline, and removes newly installed media. No authoritative repair is invoked automatically.
 
 P12 changes no schema or dependency and adds no worker or polling loop. The existing backup/restore UI has only the compatibility changes required to consume server-owned `restorable` eligibility and stop sending `allow_incomplete`.
+
+Safety Copy uses the recovery service's shared drive selector. Only the `recovery` capability can discover candidate drives or save a selection. The service admits destinations through OS mount metadata, derives the managed folder, and binds the selection to a volume identity. It revalidates the destination at Save and before status and automatic exports. Existing destination settings remain in place when a drive becomes unavailable. The [backup and recovery design](p12/P12_BACKUP_RESTORE_DESIGN.md) describes the filesystem boundaries.
 
 ## P13 runtime hardening complete
 
@@ -282,3 +288,12 @@ The final mandatory matrix completed on 2026-08-11 in `docs/p10/benchmarks/P10_W
 - Destructive Windows test/support cleanup utilities are documented in
   `tools/dangerous_scripts.md`. They are outside normal uninstall, which remains
   data-preserving; the full wipe removes local authority and is irreversible.
+
+### #115 Backup rotation
+
+Backup publication, staged recovery proof, and automatic rotation use separate
+commit points. `BackupService` owns managed snapshots and the existing staged
+restore authority. `RecoveryService` owns custody, destination admission and
+Safety Copy rotation. Authenticated proof is disposable local evidence. Its loss
+preserves artifacts and requires reassessment. See the
+[P12 backup and restore design](p12/P12_BACKUP_RESTORE_DESIGN.md).

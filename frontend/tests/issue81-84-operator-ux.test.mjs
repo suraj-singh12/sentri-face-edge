@@ -6,9 +6,9 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 test("Attach Media review keeps target Event context visible", async () => {
   const queue = await read("../src/views/QueueView.jsx");
-  assert.match(queue, /Attaching media to \{activeEncounter\.event_details\?\.event_occasion/);
-  assert.match(queue, /activeEncounter\.event_details\?\.date/);
-  assert.match(queue, /activeEncounter\.event_details\?\.place_seen/);
+  assert.match(queue, /<ReviewDecisions review=\{activeEncounter\}/);
+  assert.match(queue, /const target = review\.target_observation_id \? review\.event_details : null/);
+  assert.match(queue, /Attaching media to \{target\.event_occasion[^\n]*target\.date[^\n]*target\.place_seen/);
   assert.match(queue, /<ReviewFinish[^>]*review=\{activeEncounter\}/);
   assert.match(await read("../src/components/ReviewFinish.jsx"), /Attaching media to [^\n]*event\.event_occasion[^\n]*event\.date[^\n]*event\.place_seen/);
 });
@@ -24,9 +24,10 @@ test("long Person Notes have an explicit read-only expansion path", async () => 
 
 test("Person Graph edges are keyboard selectable", async () => {
   const graph = await read("../src/views/PersonGraphView.jsx");
-  assert.match(graph, /role="button" tabIndex=\{0\} aria-label=\{`Inspect relationship evidence/);
+  assert.match(graph, /<g key=\{edge\.edge_id\} role="button" tabIndex=\{0\} aria-label=\{label\}/);
+  assert.match(graph, /const label = `Connection between \$\{rootName\} and/);
   assert.match(graph, /event\.key.*Enter.* /s);
-  assert.match(graph, /onClick=\{choose\}/);
+  assert.match(graph, /onClick=\{\(event\) => \{ event\.stopPropagation\(\); choose\(\); \}\}/);
 });
 
 test("read-only roles see the permission boundary instead of a dead end", async () => {

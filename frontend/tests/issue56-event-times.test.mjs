@@ -12,23 +12,23 @@ before(async () => {
 after(async () => { await server?.close(); });
 
 test('date-only Event shows Time unknown, never a clock time', () => {
-  assert.equal(utils.formatEventWhen({ date: '2026-11-22', time_precision: 'unknown', start_time: null }), '2026-11-22 · Time unknown');
-  assert.equal(utils.formatEventWhen({ date: '2026-11-22' }), '2026-11-22 · Time unknown');
-  assert.equal(eventDateTime({ observed_at: '2026-11-22', time_precision: 'unknown' }), '2026-11-22 · Time unknown');
-  assert.equal(utils.formatSeenDateTime({ date: '2026-11-22', time: '' }), '2026-11-22 · Time unknown');
+  assert.equal(utils.formatEventWhen({ date: '2026-11-22', time_precision: 'unknown', start_time: null }), '22 Nov 2026 · Time unknown');
+  assert.equal(utils.formatEventWhen({ date: '2026-11-22' }), '22 Nov 2026 · Time unknown');
+  assert.equal(eventDateTime({ observed_at: '2026-11-22', time_precision: 'unknown' }), '22 Nov 2026 · Time unknown');
+  assert.equal(utils.formatSeenDateTime({ date: '2026-11-22', time: '' }), '22 Nov 2026 · Time unknown');
 });
 
 test('date plus recorded time shows that time and range only', () => {
   const time = { date: '2026-11-22', time_precision: 'exact', start_time: '10:00', end_time: '11:00' };
-  assert.equal(utils.formatEventWhen(time), '2026-11-22 · 10:00–11:00');
-  assert.equal(utils.formatEventWhen({ ...time, end_time: null }), '2026-11-22 · 10:00');
-  assert.equal(eventDateTime({ observed_at: '2026-11-22T10:00:00', time_precision: 'exact', start_time: '10:00', end_time: '11:00' }), '2026-11-22 · 10:00–11:00');
-  assert.equal(utils.formatSeenDateTime({ date: '2026-11-22', time: '10:00', end_time: '11:00', time_precision: 'exact' }), '2026-11-22 · 10:00–11:00');
+  assert.equal(utils.formatEventWhen(time), '22 Nov 2026 · 10:00–11:00');
+  assert.equal(utils.formatEventWhen({ ...time, end_time: null }), '22 Nov 2026 · 10:00');
+  assert.equal(eventDateTime({ observed_at: '2026-11-22T10:00:00', time_precision: 'exact', start_time: '10:00', end_time: '11:00' }), '22 Nov 2026 · 10:00–11:00');
+  assert.equal(utils.formatSeenDateTime({ date: '2026-11-22', time: '10:00', end_time: '11:00', time_precision: 'exact' }), '22 Nov 2026 · 10:00–11:00');
 });
 
 test('approximate time stays visibly approximate', () => {
-  assert.equal(utils.formatEventWhen({ date: '2026-11-22', time_precision: 'approximate', start_time: '10:00' }), '2026-11-22 · About 10:00');
-  assert.equal(utils.formatSeenDateTime({ date: '2026-11-22', time: '10:00', time_precision: 'approximate' }), '2026-11-22 · About 10:00');
+  assert.equal(utils.formatEventWhen({ date: '2026-11-22', time_precision: 'approximate', start_time: '10:00' }), '22 Nov 2026 · About 10:00');
+  assert.equal(utils.formatSeenDateTime({ date: '2026-11-22', time: '10:00', time_precision: 'approximate' }), '22 Nov 2026 · About 10:00');
 });
 
 test('missing Event date shows Date unknown and no time', () => {
@@ -41,14 +41,14 @@ test('missing Event date shows Date unknown and no time', () => {
 });
 
 test('summary dates are date only and never shift a stored date', () => {
-  assert.equal(utils.formatEventDate('2026-11-22'), '2026-11-22');
-  assert.equal(utils.formatEventDate('2026-11-22T10:00:00'), '2026-11-22');
-  assert.match(utils.formatEventDate('2026-11-22T04:30:00+00:00'), /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(utils.formatEventDate('2026-11-22'), '22 Nov 2026');
+  assert.equal(utils.formatEventDate('2026-11-22T10:00:00'), '22 Nov 2026');
+  assert.match(utils.formatEventDate('2026-11-22T04:30:00+00:00'), /^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
 });
 
 test('World Event rows use the Event time, not a midnight clock', () => {
   const item = { occurred_at: '2026-11-22', event_time: { date: '2026-11-22', time_precision: 'unknown', start_time: null, end_time: null } };
-  assert.equal(utils.formatOccurrence(item), '2026-11-22 · Time unknown');
+  assert.equal(utils.formatOccurrence(item), '22 Nov 2026 · Time unknown');
 });
 
 test('no World or Person Graph surface formats an Event time with a generic clock', () => {

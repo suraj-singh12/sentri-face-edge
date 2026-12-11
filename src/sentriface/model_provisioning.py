@@ -14,6 +14,7 @@ import uuid
 from pathlib import Path
 
 from sentriface.errors import ModelSetupError
+from sentriface.model_errors import ModelBundleAlreadyPresent
 
 RESEARCH_MODELS = {
     "detector": {
@@ -135,12 +136,8 @@ def provision_bundled_research_models(server) -> bool:
                     "not grant broader model rights."
                 ),
             )
-        except ModelSetupError as exc:
-            if "identical model bundle already exists" not in str(exc):
-                raise
-            bundle = _existing_research_bundle(authority)
-            if bundle is None:
-                raise
+        except ModelBundleAlreadyPresent as exc:
+            bundle = _existing_research_bundle(authority) or exc.bundle
     preparation = server.model_activation.prepare_model_activation(bundle.bundle_id)
     server.model_activation.execute(
         preparation["token"],

@@ -1,5 +1,6 @@
 const WORLD_COLLECTIONS = new Set(["PEOPLE", "CLUSTERS", "RELATIONSHIPS", "PATTERNS", "MOST_FREQUENTLY_SEEN", "MOST_RECENTLY_SEEN", "MULTIPLE_LOCATIONS", "LOCATION_SUGGESTIONS"]);
-const WORLD_CLUSTER_COLLECTIONS = new Set(["MEMBERS", "RELATIONSHIPS"]);
+// Issue #122 A14 adds r4's Evidence and Event contributions collections to the cluster level.
+const WORLD_CLUSTER_COLLECTIONS = new Set(["MEMBERS", "RELATIONSHIPS", "EVIDENCE", "EVENTS"]);
 const WORLD_PERSON_COLLECTIONS = new Set(["RELATIONSHIPS", "EVENTS"]);
 const WORLD_EVENT_COLLECTIONS = new Set(["PARTICIPANTS", "PROVENANCE", "EVIDENCE", "MEDIA"]);
 const WORLD_EVIDENCE_COLLECTIONS = new Set(["EVIDENCE", "MEDIA"]);
@@ -153,7 +154,7 @@ export function requireWorldClusterContract(payload, expected = {}) {
       throw new Error(`Incomplete World Cluster ${field} contract`);
     }
   }
-  for (const field of ["people", "clusters", "relationships"]) {
+  for (const field of ["people", "clusters", "relationships", "evidence", "events"]) {
     if (!Array.isArray(payload[field])) throw new Error(`Incomplete World Cluster ${field} collection`);
   }
   if (payload.clusters.length !== 1) throw new Error("World Cluster response must contain exactly one cluster summary");
@@ -188,6 +189,8 @@ export function requireWorldClusterContract(payload, expected = {}) {
   ) throw new Error("Invalid World Cluster summary contract");
   payload.people.forEach(requireWorldPerson);
   payload.relationships.forEach(requireWorldRelationship);
+  payload.evidence.forEach((item) => requireWorldEvidence(item, "Cluster"));
+  payload.events.forEach(requireWorldEvent);
   const requestedCollection = expected.collection || null;
   if (requestedCollection === "MEMBERS") {
     if (payload.people.length !== payload.pagination.MEMBERS.returned_count) {
@@ -203,6 +206,13 @@ export function requireWorldClusterContract(payload, expected = {}) {
   }
   if (requestedCollection === "RELATIONSHIPS" && payload.relationships.length !== payload.pagination.RELATIONSHIPS.returned_count) {
     throw new Error("World Cluster relationship count does not match its page state");
+  }
+  if (requestedCollection === "EVIDENCE" && (payload.evidence.length !== payload.pagination.EVIDENCE.returned_count
+    || payload.pagination.EVIDENCE.total_count !== Number(cluster.evidence_basis.evidence_count))) {
+    throw new Error("World Cluster evidence page does not match the cluster's evidence basis");
+  }
+  if (requestedCollection === "EVENTS" && payload.events.length !== payload.pagination.EVENTS.returned_count) {
+    throw new Error("World Cluster Event contributions count does not match its page state");
   }
   return payload;
 }

@@ -1,5 +1,9 @@
 import { useState } from "react";
 import { Button, Group, Modal, Select, Stack, Text } from "@mantine/core";
+import { PersonFace } from "./PersonChip.jsx";
+import { EventFacePortrait } from "./EventPhotograph.jsx";
+import { SfTag } from "./R4Layout.jsx";
+import { mediaUrl } from "../utils.js";
 
 export function EncounterManagementModal({ detail, people, mode, onClose, onSave, onNoChanges, onReload, reloadBusy = false }) {
   const [action, setAction] = useState("REASSIGN");
@@ -12,6 +16,13 @@ export function EncounterManagementModal({ detail, people, mode, onClose, onSave
   // This is an unsaved correction form. The server validates effective identities and pair completeness.
   const names = Object.fromEntries([...people, ...(detail.participants || [])].map((p) => [p.person_id, p.name]));
   const current = detail.participant_ids || [];
+  const portraits = Object.fromEntries(people.filter((p) => p.representative_image).map((p) => [p.person_id, mediaUrl(p.representative_image)]));
+  const portrait = (id) => portraits[id] || null;
+  // Prefer the face recorded in this Event (also shown for archived participants), then the profile portrait.
+  const face = (id) => {
+    const crop = portraits[id] ? null : <EventFacePortrait person={{ person_id: id, name: names[id] }} faces={detail.faces || []} media={detail.media || []} size={28} />;
+    return crop ? <PersonFace name={names[id]} size={28}>{crop}</PersonFace> : <PersonFace name={names[id]} size={28} src={portrait(id)} />;
+  };
   const proposed = mode !== "participants" || !personId ? current : [...new Set(
     action === "ADD" ? [...current, personId] : action === "REMOVE" ? current.filter((id) => id !== personId)
       : current.map((id) => id === personId ? targetId || id : id),
@@ -41,20 +52,35 @@ export function EncounterManagementModal({ detail, people, mode, onClose, onSave
     finally { setBusy(false); }
   };
   const activeOptions = people.filter((p) => p.lifecycle_status === "ACTIVE" && !current.includes(p.person_id)).map((p) => ({ value: p.person_id, label: p.name }));
-  return <Modal opened onClose={() => !busy && onClose()} closeButtonProps={{ "aria-label": "Close correction" }} title={mode === "participants" ? "Correct Participants" : "Correct Relations"} size="lg" centered>
+  return <Modal opened onClose={() => !busy && onClose()} closeButtonProps={{ "aria-label": "Close correction" }} title={mode === "participants" ? "Correct who is in this Event" : "Correct relationships in this Event"} size="lg" centered>
     <Stack gap="sm" className="event-operation-sheet">
-      <Text size="sm" c="dimmed">Current interpretation changes after Save. Original assignments and previous decisions remain in history.</Text>
+      <Text size="sm" c="dimmed">{mode === "participants" ? "Change a face to a different person, remove someone who was not there, or add someone who was left out. Connections from this Event are worked out again." : "Only the “seen together” evidence from this Event changes. Other evidence between the same people is not affected."} The original assignments stay in the Event’s history.</Text>
       {mode === "participants" && <>
         <Select label="Correction" data={[{ value: "REASSIGN", label: "Wrong Person → correct Person" }, { value: "REMOVE", label: "Remove incorrect participant" }, { value: "ADD", label: "Add omitted participant" }]} value={action} onChange={(value) => { clearError(); setAction(value); setPersonId(null); setTargetId(null); setDecisions({}); }} />
         <Select searchable label={action === "ADD" ? "Omitted Person" : "Current participant"} value={personId} onChange={(value) => { clearError(); setPersonId(value); setDecisions({}); }} data={action === "ADD" ? activeOptions : current.map((id) => ({ value: id, label: names[id] || "Historical Person" }))} />
         {action === "REASSIGN" && <Select searchable label="Correct Person" value={targetId} onChange={(value) => { clearError(); setTargetId(value); setDecisions({}); }} data={people.filter((p) => p.lifecycle_status === "ACTIVE" && p.person_id !== personId).map((p) => ({ value: p.person_id, label: p.name }))} />}
       </>}
-      <Text fw={700}>Relations ({pairs.length})</Text>
-      <Text size="xs" c="dimmed">Retained decisions are preselected. Every new pair needs an explicit choice.</Text>
-      {pairs.map((pair) => <Group key={pair.key} justify="space-between" wrap="wrap">
-        <Text size="sm">{names[pair.a]} · {names[pair.b]}</Text>
-        <Select aria-label={`Relation ${names[pair.a]} and ${names[pair.b]}`} w={150} value={valueFor(pair)} placeholder="Choose" data={["INCLUDE", "EXCLUDE"]} onChange={(value) => { clearError(); setDecisions((old) => ({ ...old, [pair.key]: value })); }} />
-      </Group>)}
+      <div className="sf-label">{mode === "participants" ? "Relations after this correction" : "Seen together"} ({pairs.length})</div>
+      {pairs.length ? <div className="sf-rows">{pairs.map((pair) => {
+        const value = valueFor(pair);
+        const label = `Relation ${names[pair.a] || "Historical Person"} and ${names[pair.b] || "Historical Person"}`;
+        return <div key={pair.key} className="sf-pair" data-included={value === "INCLUDE" ? "true" : value === "EXCLUDE" ? "false" : undefined}>
+          {face(pair.a)}
+          <span className="sf-pair-name">{names[pair.a] || "Historical Person"}</span>
+          <span className="sf-pair-link" aria-hidden="true" />
+          {face(pair.b)}
+          <span className="sf-pair-name sf-grow">{names[pair.b] || "Historical Person"}</span>
+          {existing[pair.key] && value !== existing[pair.key] ? <SfTag tone="accent">Changed</SfTag> : null}
+          {!value ? <SfTag tone="warn">Choose</SfTag> : null}
+          <div className="sf-seg" role="group" aria-label={label}>
+            {[["INCLUDE", "Include"], ["EXCLUDE", "Exclude"]].map(([option, text]) => (
+              <button key={option} type="button" aria-pressed={value === option} disabled={busy}
+                onClick={() => { clearError(); setDecisions((old) => ({ ...old, [pair.key]: option })); }}>{text}</button>
+            ))}
+          </div>
+        </div>;
+      })}</div> : <Text size="sm" c="dimmed">No pairs to decide.</Text>}
+      <Text size="xs" c="dimmed">Include records that the two were seen together at this Event. Retained decisions are preselected. Every new pair needs an explicit choice.</Text>
       {error && (
         <Group justify="space-between" align="center" wrap="nowrap">
           <Text c="red" role="alert">{error}{/stale|changed|reload/i.test(error) ? " Reloading discards this unsaved correction." : ""}</Text>

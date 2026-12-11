@@ -136,7 +136,7 @@ export function useApiClient() {
   }, [readResponse]);
 
   const apiGet = useCallback((path, options = {}) => {
-    if (options.signal && path.startsWith("/api/world-graph?")) {
+    if (options.signal && (path.startsWith("/api/world-graph?") || path.startsWith("/api/find?"))) {
       return request(path, { headers: { ...options.headers, "X-SentriFace-Cancel-On-Disconnect": "1" } }, options);
     }
     if (options.signal || options.dedupe === false) return request(path, { headers: options.headers }, options);

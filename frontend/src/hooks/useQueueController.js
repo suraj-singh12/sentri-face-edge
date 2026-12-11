@@ -4,6 +4,10 @@ import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
 import { currentDateTimeParts, droppedImageFiles, isNewPersonSuggestion, requirePersonContract } from "../utils.js";
 import { reconcileQueueSelection } from "../reviewState.js";
 import { eventFromApi, eventToApi } from "../eventDraft.js";
+import {
+  acquireDecision, awaitReadBack, createDecisionGuard, decisionBlocked, definitelyRejected,
+  ownsDecision, pendingDecision, readBackReleases, releaseDecision,
+} from "../queueDecisionGuard.js";
 import { usePersistentState } from "./usePersistentState.js";
 
 export function useQueueController({
@@ -42,6 +46,10 @@ export function useQueueController({
   const [queueAttachment, setQueueAttachment] = useState(null);
   const [queueEncounterReviews, setQueueEncounterReviews] = useState([]);
   const [queueGrouping, setQueueGrouping] = useState(null);
+  // A3: the batch whose groups and Events have both loaded. Until then the screen shows a loading
+  // state instead of drawing conclusions from empty, not-yet-loaded collections.
+  const [queueLoadedSessionId, setQueueLoadedSessionId] = useState("");
+  const [queueLoadFailure, setQueueLoadFailure] = useState(null);
   useEffect(() => {
     void refreshQueueCount();
     return () => { ++countGeneration.current; };
@@ -50,6 +58,10 @@ export function useQueueController({
   const [queueSessionId, setQueueSessionId] = usePersistentState("sentriface.queue.sessionId", "");
   const queueSessionIdRef = useRef(queueSessionId);
   queueSessionIdRef.current = queueSessionId;
+  // Issue #124: the batch the operator is on or is opening. Unlike queueSessionIdRef it is not
+  // reset by a render while another batch is still loading, so a late decision response can tell
+  // that its batch is no longer the one being shown.
+  const openingSessionRef = useRef(queueSessionId);
   const [qualityOnly, setQualityOnly] = usePersistentState("sentriface.queue.qualityOnly", true);
   const [queueEvent, setQueueEvent] = usePersistentState("sentriface.queue.event", null);
   const [queueEventDraft, setQueueEventDraft] = usePersistentState("sentriface.queue.eventDraft", null);
@@ -65,6 +77,12 @@ export function useQueueController({
   const selectedGroupIdRef = useRef(queueSelectedGroupId);
   selectedGroupIdRef.current = queueSelectedGroupId;
   const queueLoadGeneration = useRef(0);
+  // Issue #124: the in-flight decision of each batch (Skip for now). The ref is the guard handlers
+  // check before any request or render; the state, keyed by batch, only drives the busy and
+  // disabled controls.
+  const decisionGuard = useRef(null);
+  if (!decisionGuard.current) decisionGuard.current = createDecisionGuard();
+  const [queueDecisionsPending, setQueueDecisionsPending] = useState({});
   const [queueSelectedFaces, setQueueSelectedFaces] = usePersistentState("sentriface.queue.selectedFaces", []);
   const [queueAccepted, setQueueAccepted] = usePersistentState("sentriface.queue.accepted", false);
   const [queueFollowup, setQueueFollowup] = usePersistentState("sentriface.queue.followup", null);
@@ -79,19 +97,29 @@ export function useQueueController({
   const queueAbortControllers = useRef(new Map());
   const restoredQueueRef = useRef(false);
   const activeEncounter = queueEncounterReviews.find((review) => review.status === "IN_PROGRESS" && review.phase !== "WAITING") || null;
+  // r4 flow: confirmed grouping goes straight to Event details. Prepare the same draft the
+  // face-group route would, so the Event step shows its form instead of the face queue.
+  useEffect(() => {
+    if (!activeEncounter || activeEncounter.phase !== "EVENT" || activeEncounter.event_details_complete || activeEncounter.target_observation_id) return;
+    if (queueEventDraft?.reviewId === activeEncounter.review_id) return;
+    const { date } = currentDateTimeParts();
+    setQueueEvent(null);
+    setQueueEventDraft(regroupedDrafts[queueSessionId]?.[activeEncounter.review_id]
+      || { ...eventFromApi({ date, ...activeEncounter.event_details }), reviewId: activeEncounter.review_id });
+  }, [activeEncounter?.review_id, activeEncounter?.phase, activeEncounter?.event_details_complete]);
   const activeFaceIds = activeEncounter ? new Set(activeEncounter.faces.map((face) => face.face_id)) : null;
   const visibleQueueGroups = queueAttachment && !activeEncounter ? [] : activeFaceIds ? queueGroups.map((group) => ({
     ...group, faces: group.faces.filter((face) => activeFaceIds.has(face.init_face_id)),
   })).filter((group) => group.faces.length) : queueGroups;
 
-  const loadQueueEncounters = useCallback(async (sessionId, generation = queueLoadGeneration.current) => {
+  const loadQueueEncounters = useCallback(async (sessionId, generation = queueLoadGeneration.current, options = {}) => {
     if (!sessionId) {
       setQueueEncounterMedia([]);
       setQueueEncounterReviews([]);
       setQueueAttachment(null);
       return;
     }
-    const payload = await apiGet(`/api/queue-encounters?session_id=${encodeURIComponent(sessionId)}`);
+    const payload = await apiGet(`/api/queue-encounters?session_id=${encodeURIComponent(sessionId)}`, options);
     if (generation !== queueLoadGeneration.current || payload.session_id !== sessionId) return payload;
     setQueueEncounterMedia(payload.media || []);
     setQueueEncounterReviews(payload.reviews || []);
@@ -101,16 +129,28 @@ export function useQueueController({
   }, [apiGet]);
 
   const loadQueueGroups = useCallback(async (sessionId = queueSessionId, options = {}) => {
+    openingSessionRef.current = sessionId || "";
     if (!sessionId) {
       setQueueGroups([]);
       return;
     }
     const generation = ++queueLoadGeneration.current;
-    const payload = await apiGet(`/api/queue-groups?session_id=${encodeURIComponent(sessionId)}`);
+    // Issue #124: while a decision waits to be read back, reads of its batch are new requests, never
+    // a GET that was already in flight before the decision's request finished.
+    const read = options.fresh || pendingDecision(decisionGuard.current, sessionId)?.phase === "reconciling" ? { dedupe: false } : {};
+    let payload, encounters;
+    try {
+      payload = await apiGet(`/api/queue-groups?session_id=${encodeURIComponent(sessionId)}`, read);
+      if (generation !== queueLoadGeneration.current) return payload;
+      setQueueGroups(payload.groups);
+      encounters = await loadQueueEncounters(sessionId, generation, read);
+    } catch (failure) {
+      if (generation === queueLoadGeneration.current) setQueueLoadFailure({ sessionId, message: failure.message || "This batch could not be opened." });
+      throw failure;
+    }
     if (generation !== queueLoadGeneration.current) return payload;
-    setQueueGroups(payload.groups);
-    const encounters = await loadQueueEncounters(sessionId, generation);
-    if (generation !== queueLoadGeneration.current) return payload;
+    setQueueLoadFailure(null);
+    setQueueLoadedSessionId(sessionId);
     const selectedId = selectedGroupIdRef.current;
     if (typeof payload.quality_only === "boolean") setQualityOnly(payload.quality_only);
     queueSessionIdRef.current = sessionId;
@@ -128,12 +168,24 @@ export function useQueueController({
       selectedGroupIdRef.current = "";
       setQueueSelectedGroupId("");
     }
+    // Issue #124: a decision waiting for this batch to be read back settles on the first read that
+    // started after its request finished, whichever path issued it (the decision itself or Try again).
+    const settled = readBackReleases(decisionGuard.current, sessionId, generation);
+    if (settled) settleQueueDecision(settled, payload.groups);
     return { ...payload, encounters };
   }, [apiGet, loadQueueEncounters, queueSelectedGroupId, queueSessionId, setQueueSessionId]);
 
   const loadQueueSessions = useCallback(async (preferredSessionId = queueSessionId) => {
     const generation = queueLoadGeneration.current;
-    const payload = await apiGet("/api/queue-sessions", { dedupe: false });
+    let payload;
+    try {
+      payload = await apiGet("/api/queue-sessions", { dedupe: false });
+    } catch (failure) {
+      if (generation === queueLoadGeneration.current && preferredSessionId) {
+        setQueueLoadFailure({ sessionId: preferredSessionId, message: failure.message || "Review photos could not be loaded." });
+      }
+      throw failure;
+    }
     if (generation !== queueLoadGeneration.current) return payload;
     const sessions = payload.sessions || [];
     setRegroupedDrafts(current => Object.fromEntries(Object.entries(current).filter(([id]) => sessions.some(session => session.session_id === id))));
@@ -141,7 +193,10 @@ export function useQueueController({
     setQueueSessions(sessions);
     const selected = sessions.find((session) => session.session_id === preferredSessionId) || sessions[0] || null;
     if (!selected) {
+      openingSessionRef.current = "";
       setQueueSessionId("");
+      setQueueLoadedSessionId("");
+      setQueueLoadFailure(null);
       setQueueGroups([]);
       setQueueEncounterMedia([]);
       setQueueEncounterReviews([]);
@@ -191,6 +246,7 @@ export function useQueueController({
   const removeClosedQueueSession = (sessionId) => {
     setQueueSessions((current) => current.filter((session) => session.session_id !== sessionId));
     if (queueSessionId === sessionId) {
+      openingSessionRef.current = "";
       setQueueSessionId("");
       setQueueGroups([]);
     }
@@ -257,11 +313,15 @@ export function useQueueController({
         setHintsBySession(current => ({ ...current, [payload.session_id]: byPath }));
       }
       queueSessionIdRef.current = payload.session_id;
+      openingSessionRef.current = payload.session_id;
       ++queueLoadGeneration.current;
       setQueueSessionId(payload.session_id);
       setQueueGroups(payload.groups);
       setQueueEncounterMedia(payload.media || []);
       setQueueEncounterReviews([]);
+      // The scan response carries the new batch's groups and photos, so it is fully loaded.
+      setQueueLoadFailure(null);
+      setQueueLoadedSessionId(payload.session_id);
       setQueueAttachment(options.targetObservationId ? {
         session_id: payload.session_id,
         observation_id: options.targetObservationId, recovery_state: "scanning",
@@ -535,6 +595,7 @@ export function useQueueController({
     if (!sessionId || sessionId === queueSessionId) return;
     setQueueCompletion(null);
     queueSessionIdRef.current = sessionId;
+    openingSessionRef.current = sessionId;
     ++queueLoadGeneration.current;
     setQueueSelectedGroup(null);
     selectedGroupIdRef.current = "";
@@ -554,6 +615,7 @@ export function useQueueController({
     }
     ++queueLoadGeneration.current;
     queueSessionIdRef.current = "";
+    openingSessionRef.current = "";
     setQueueProgress(null);
     setQueueSessionId("");
     setQueueGroups([]);
@@ -571,23 +633,24 @@ export function useQueueController({
   };
 
   const toggleQueueFace = (faceId) => {
-    if (queueAccepted) return;
+    if (queueAccepted || queueDecisionBlocked()) return;
     setQueueSelectedFaces((current) => (
       current.includes(faceId) ? current.filter((item) => item !== faceId) : [...current, faceId]
     ));
   };
 
   const selectAllQueueFaces = () => {
-    if (queueAccepted) return;
+    if (queueAccepted || queueDecisionBlocked()) return;
     setQueueSelectedFaces((queueSelectedGroup?.faces || []).map((face) => face.init_face_id));
   };
 
   const clearQueueFaces = () => {
-    if (queueAccepted) return;
+    if (queueAccepted || queueDecisionBlocked()) return;
     setQueueSelectedFaces([]);
   };
 
   const queueAcceptExisting = async (selectedPerson = null) => {
+    if (queueDecisionBlocked()) return;
     const best = selectedPerson || queueSelectedGroup?.matches?.[0];
     if (!queueSelectedGroup || !best || isNewPersonSuggestion(best)) return;
     const faceIds = selectedOrGroupFaceIds();
@@ -600,7 +663,7 @@ export function useQueueController({
   };
 
   const queueNewPerson = async () => {
-    if (!queueSelectedGroup) return;
+    if (!queueSelectedGroup || queueDecisionBlocked()) return;
     const faceIds = selectedOrGroupFaceIds();
     setQueueAccepted(true);
     openQueueFollowup({ name: "", personId: "", decision: "new", action: "new", faceIds });
@@ -616,7 +679,7 @@ export function useQueueController({
   };
 
   const queueDiscard = async () => {
-    if (!queueSelectedGroup) return;
+    if (!queueSelectedGroup || queueDecisionBlocked()) return;
     const faceIds = selectedQueueFaceIds();
     if (activeEncounter) {
       const payload = await apiPost("/api/queue-encounter-decision", {
@@ -650,7 +713,7 @@ export function useQueueController({
   };
 
   const discardQueueGroup = async (group) => {
-    if (!group?.faces?.length) return;
+    if (!group?.faces?.length || queueDecisionBlocked()) return;
     if (activeEncounter) {
       const payload = await apiPost("/api/queue-encounter-decision", {
         review_id: activeEncounter.review_id,
@@ -731,9 +794,11 @@ export function useQueueController({
     setQueueFollowupDone(false);
   };
 
-  const confirmQueueFollowup = async (event, createAnyway = false) => {
+  // Issue #122 B1: `overrides` carries a just-confirmed temporary name before state settles.
+  const confirmQueueFollowup = async (event, createAnyway = false, overrides = null) => {
     event.preventDefault();
-    const queueFollowup = followupRef.current && { ...followupRef.current };
+    if (queueDecisionBlocked()) return;
+    const queueFollowup = followupRef.current && { ...followupRef.current, ...(overrides || {}) };
     if (!queueFollowup?.faceIds?.length || !queueSelectedGroup) return;
     for (const field of ["name", "rank", "country", "importance"]) queueFollowup[field] = String(queueFollowup[field] || "").trim();
     const required = queueFollowup.action === "new" ? [["name", "Name"], ["rank", "Rank"], ["country", "Country"], ["importance", "Tag"]] : [];
@@ -894,43 +959,61 @@ export function useQueueController({
     return confirmQueueFollowup({ preventDefault() {} }, true);
   };
 
+  // Issue #124: the guard is taken before the request, so another Skip, New person or any other
+  // decision for this batch is refused until the skip and the read of the batch have settled.
   const queueSkipGroup = async () => {
-    if (!queueSelectedGroup) return;
-    if (activeEncounter) {
-      const payload = await apiPost("/api/queue-skip", {
-        session_id: queueSelectedGroup.session_id,
-        group_id: queueSelectedGroup.group_id,
-      });
-      setQueueEncounterReviews((current) => current.map((review) => review.review_id === payload.review.review_id ? payload.review : review));
-      await loadQueueGroups(queueSelectedGroup.session_id);
-      setQueueSelectedGroup(null);
-      resetQueueDecision();
-      showToast(payload.resumed ? "Skipped groups are back for review" : "Group skipped for now. It comes back after the other groups.", "yellow");
+    const group = queueSelectedGroup;
+    // Skip is offered only while no face form is open; it never discards an open decision draft.
+    if (!group || followupRef.current) return;
+    const operation = beginQueueDecision("skip", group);
+    if (!operation) return;
+    const encounter = activeEncounter;
+    let payload;
+    try {
+      payload = await apiPost("/api/queue-skip", { session_id: group.session_id, group_id: group.group_id });
+    } catch (error) {
+      if (definitelyRejected(error)) {
+        // Refused before anything was written: the face and its selection stay as they were, the
+        // error is shown, and Skip can be chosen again.
+        endQueueDecision(operation);
+        throw error;
+      }
+      // No answer, or one that does not say whether the skip was saved. Read the batch back before
+      // anything else can decide this face; the request is never repeated on the operator's behalf.
+      await readBackQueueDecision(operation, "uncertain");
       return;
     }
-    const payload = await apiPost("/api/queue-skip", {
-      session_id: queueSelectedGroup.session_id,
-      group_id: queueSelectedGroup.group_id,
-    });
+    // A response for a batch that is no longer open changes nothing on screen.
+    if (!queueDecisionCurrent(operation)) {
+      endQueueDecision(operation);
+      return;
+    }
+    if (encounter) {
+      setQueueEncounterReviews((current) => current.map((review) => review.review_id === payload.review.review_id ? payload.review : review));
+      showToast(payload.resumed ? "Skipped groups are back for review" : "Group skipped for now. It comes back after the other groups.", "yellow");
+      await readBackQueueDecision(operation, "committed");
+      return;
+    }
     setQueueGroups(payload.groups);
-    setQueueSessions((current) => current.map((session) => session.session_id === queueSessionId
+    setQueueSessions((current) => current.map((session) => session.session_id === group.session_id
       ? queueSessionSummary(session.session_id, payload.groups, session.source_path, session.created_at)
       : session));
     setQueueReviewStats((current) => ({
       ...current,
       skippedGroups: current.skippedGroups + 1,
       activities: [...current.activities, {
-        label: queueSelectedGroup.group_id,
-        detail: `${queueSelectedGroup.faces.length} photo${queueSelectedGroup.faces.length === 1 ? "" : "s"} skipped`,
+        label: group.group_id,
+        detail: `${group.faces.length} photo${group.faces.length === 1 ? "" : "s"} skipped`,
       }],
     }));
     showToast("Group skipped for now", "yellow");
-    setQueueSelectedGroup(null);
-    resetQueueDecision();
+    // Batches saved before Event review: the response carries the batch's groups, so it is the read.
+    operation.outcome = "committed";
+    if (releaseDecision(decisionGuard.current, operation)) settleQueueDecision(operation, payload.groups);
   };
 
   const queueResumeSkipped = async () => {
-    if (!queueSessionId) return;
+    if (!queueSessionId || queueDecisionBlocked()) return;
     const payload = await apiPost("/api/queue-resume-skipped", { session_id: queueSessionId });
     // The resume response lists every session group; with an active Encounter only its undecided faces belong in the queue.
     if (activeEncounter) {
@@ -949,7 +1032,7 @@ export function useQueueController({
 
   const queueRejectSuggestedMatch = async () => {
     const best = queueSelectedGroup?.matches?.[0];
-    if (!queueSelectedGroup || !best || best.draft_created) return;
+    if (!queueSelectedGroup || !best || best.draft_created || queueDecisionBlocked()) return;
     const payload = await apiPost("/api/queue-reject-match", {
       session_id: queueSelectedGroup.session_id,
       group_id: queueSelectedGroup.group_id,
@@ -1056,6 +1139,85 @@ export function useQueueController({
     resetQueueDecision();
   }
 
+  // Issue #124: the decision guard for the open batch (see queueDecisionGuard.js).
+  function beginQueueDecision(kind, group) {
+    const operation = acquireDecision(decisionGuard.current, {
+      kind, sessionId: group.session_id, groupId: group.group_id, reviewId: activeEncounter?.review_id || null,
+    });
+    if (operation) {
+      setQueueDecisionsPending((current) => ({ ...current,
+        [operation.sessionId]: { id: operation.id, kind, sessionId: operation.sessionId, groupId: operation.groupId } }));
+    }
+    return operation;
+  }
+
+  function queueDecisionBlocked() {
+    return decisionBlocked(decisionGuard.current, openingSessionRef.current);
+  }
+
+  // The operation still holds its batch's guard, and that batch is still the one on screen (not
+  // merely the last one rendered while another batch loads).
+  function queueDecisionCurrent(operation) {
+    return ownsDecision(decisionGuard.current, operation) && openingSessionRef.current === operation.sessionId;
+  }
+
+  function clearPendingDecision(operation) {
+    setQueueDecisionsPending((current) => {
+      if (current[operation.sessionId]?.id !== operation.id) return current;
+      const others = { ...current };
+      delete others[operation.sessionId];
+      return others;
+    });
+  }
+
+  function endQueueDecision(operation) {
+    if (releaseDecision(decisionGuard.current, operation)) clearPendingDecision(operation);
+  }
+
+  // Leaves the face only while it is still the one the decision was about, in the same batch.
+  function leaveDecidedFace(operation) {
+    if (openingSessionRef.current !== operation.sessionId || selectedGroupIdRef.current !== operation.groupId) return;
+    setQueueSelectedGroup(null);
+    selectedGroupIdRef.current = "";
+    setQueueSelectedGroupId("");
+    resetQueueDecision();
+  }
+
+  // Reads the batch back through the existing load. If that read fails, the existing recovery
+  // state (This batch could not be opened · Try again) takes over and the decision stays locked
+  // until a later read of the batch succeeds (see loadQueueGroups).
+  async function readBackQueueDecision(operation, outcome) {
+    if (!queueDecisionCurrent(operation)) {
+      endQueueDecision(operation);
+      return;
+    }
+    awaitReadBack(decisionGuard.current, operation, outcome, queueLoadGeneration.current);
+    try {
+      await loadQueueGroups(operation.sessionId, { fresh: true });
+      // A newer read of the batch replaced this one and settles the decision when it arrives. A
+      // confirmed skip still leaves its face now, so the face is never shown as undecided.
+      if (outcome === "committed" && ownsDecision(decisionGuard.current, operation)) leaveDecidedFace(operation);
+    } catch {
+      if (!ownsDecision(decisionGuard.current, operation)) return;
+      leaveDecidedFace(operation);
+      if (outcome === "uncertain") {
+        showToast("Choose Try again to read this batch before deciding this face.", "orange", { title: "Skip for now was not confirmed" });
+      }
+    }
+  }
+
+  // Applies the outcome once the batch has been read back (or, for older batches, returned by the
+  // request itself), then lets the next decision start.
+  function settleQueueDecision(operation, groups = []) {
+    const stillPending = groups.some((group) => group.group_id === operation.groupId && group.status === "pending");
+    if (operation.outcome === "committed" || !stillPending) leaveDecidedFace(operation);
+    if (operation.outcome === "uncertain") {
+      if (stillPending) showToast("SentriFace read this batch again. This face still needs a decision.", "orange", { title: "Skip for now was not confirmed" });
+      else showToast("Group skipped for now. It comes back after the other groups.", "yellow");
+    }
+    clearPendingDecision(operation);
+  }
+
   const reviewFaces = queueEncounterReviews.filter(review => review.status !== "CANCELLED").flatMap(review => review.faces);
   const eligibleMedia = queueEncounterMedia.filter(item => !item.excluded && !item.finalized_encounter);
   return {
@@ -1086,6 +1248,8 @@ export function useQueueController({
       queueActiveEncounter: activeEncounter,
       queueVisibleGroups: visibleQueueGroups,
       queueSessionId,
+      queueLoadedSessionId,
+      queueLoadFailure,
       queueProgress,
       queueSelectedGroup,
       queueSelectedFaces,
@@ -1099,6 +1263,7 @@ export function useQueueController({
       queueQualityOnly: qualityOnly,
       queueEvent,
       queueEventDraft,
+      queueDecisionPending: queueDecisionsPending[queueSessionId] || null,
     },
     actions: {
       refreshQueueCount,
@@ -1181,6 +1346,7 @@ export function useQueueController({
         setQueueEncounterReviews(current => current.map(item => item.review_id === review.review_id ? review : item));
       },
       editQueueFace: async (snapshot, faceId, edit) => {
+        if (queueDecisionBlocked()) throw new Error("Skip for now is still finishing. Save this change again when it is done.");
         const result = await apiPost("/api/review-face-edit", { ...edit, review_id: snapshot.review_id,
           session_id: snapshot.session_id, expected_review_revision: snapshot.revision, face_id: faceId });
         if (result.review) setQueueEncounterReviews(current => current.map(item => item.review_id === snapshot.review_id ? result.review : item));
@@ -1256,6 +1422,7 @@ export function useQueueController({
       confirmQueueFollowup,
       useQueueProofOnlyDuplicatePerson: useProofOnlyDuplicatePerson,
       createQueueAfterProofOnlyDuplicateCheck: createAfterProofOnlyDuplicateCheck,
+      dismissQueueProofOnlyCheck: () => setProofOnlyDuplicateCandidates([]),
       clearQueueFollowupForm,
       openQueueGallery,
       setQueueGalleryImage: selectQueueGalleryImage,

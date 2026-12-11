@@ -1,15 +1,6 @@
 .events-library { width: min(100%, 1100px); margin: 0 auto; }
 .events-detail { width: min(100%, 1200px); margin: 0 auto; }
 .events-library, .events-detail { --mantine-color-dimmed: var(--sf-muted); overflow-wrap: anywhere; }
-:is(.events-library, .events-detail, .event-operation-sheet, .event-correction-form)
-  .mantine-Button-root:is(:not([data-variant]), [data-variant="filled"]):enabled {
-  color: var(--sf-surface);
-  background-color: var(--sf-accent);
-}
-:is(.events-library, .events-detail, .event-operation-sheet, .event-correction-form)
-  .mantine-Button-root:is(:not([data-variant]), [data-variant="filled"]):enabled:hover {
-  background-color: color-mix(in srgb, var(--sf-accent) 85%, var(--sf-text));
-}
 .events-relation[data-included="true"] .mantine-Badge-root {
   color: var(--sf-accent);
   background-color: var(--sf-accent-soft);
@@ -67,9 +58,6 @@
 .events-person-portrait { width: 44px; height: 55px; position: relative; flex: none; }
 .event-face-portrait { position: absolute; inset: 0; overflow: hidden; border-radius: 7px; }
 .event-face-portrait img { position: absolute; max-width: none; image-orientation: from-image; }
-.events-person .mantine-Button-root { padding-left: 0; height: auto; min-height: 24px; }
-.events-relation { border-bottom: 1px solid var(--mantine-color-default-border); padding: 12px 10px; display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
-.events-relation[data-included="true"] { border-left: 3px solid var(--mantine-color-teal-7); }
 .events-pair-portrait { width: 28px; height: 28px; position: relative; flex: none; border-radius: 50%; overflow: hidden; }
 .events-pair-person { max-width: 100%; }
 .events-pair-person .mantine-Button-root { min-width: 0; }
@@ -142,3 +130,38 @@
   .events-result-count { margin-left: 0; }
   .events-detail-toolbar { align-items: start; }
 }
+
+.events-detail-header { display: grid; gap: 7px; margin-bottom: 18px; }
+.events-detail .events-detail-header .events-metadata { gap: 5px; }
+.events-detail .event-hero { border: 1px solid var(--sf-line); }
+.events-detail .event-photo-unavailable { display: flex; align-items: center; justify-content: center; gap: 8px; }
+@media (max-width: 799px) {
+  .events-detail-columns { display: flex; flex-direction: column; }
+  .events-facts { display: contents; }
+  .events-facts > .events-detail-header { order: -1; margin-bottom: 0; }
+  .events-photographs { width: 100%; }
+  .events-facts > .events-section { width: 100%; margin-top: 0; }
+}
+
+/* r4 Event People rows (.rows > .r.click) and Seen together pairs (.pair). */
+.events-person-row { border-top: 1px solid var(--sf-line); }
+.events-person-row:first-child { border-top: 0; }
+.events-person { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 14px; border: 0; background: none; text-align: left; font: inherit; color: var(--sf-text); }
+button.events-person { cursor: pointer; }
+button.events-person:hover { background: var(--sf-surface-2); }
+button.events-person:focus-visible { outline: 2px solid var(--sf-focus); outline-offset: -2px; }
+.events-person[data-inactive] { color: var(--sf-muted); }
+.events-person-portrait { flex: none; }
+.events-person-copy { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.events-person-heading { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.events-person-name { font-weight: 600; font-size: 14px; line-height: 20px; }
+.events-person-note { font-size: 13px; line-height: 18px; margin-top: 3px; overflow-wrap: anywhere; }
+.events-person-chevron { flex: none; margin-top: 4px; color: var(--sf-text-3); }
+.events-person-mentions { padding: 0 14px 10px 70px; margin-top: -4px; }
+.sf-pair { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--sf-line); flex-wrap: wrap; }
+.sf-pair:first-child { border-top: 0; }
+.sf-pair-link { flex: none; width: 28px; height: 2px; background: var(--sf-line-strong); border-radius: 2px; }
+.sf-pair[data-included="true"] .sf-pair-link { background: var(--sf-accent-strong); height: 3px; }
+.sf-pair[data-included="false"] { opacity: 0.75; }
+.sf-pair[data-included="false"] .sf-pair-link { background: none; border-top: 2px dashed var(--sf-line-strong); height: 0; }
+@media (max-width: 520px) { .events-person-mentions { padding-left: 14px; } }

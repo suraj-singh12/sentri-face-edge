@@ -9,7 +9,7 @@ from typing import Callable
 from sentriface.models import Embedding
 
 
-SCHEMA_VERSION = 37
+SCHEMA_VERSION = 38
 DELETED_PERSON_RECOVERY_DAYS = 30
 EMBEDDING_RECOGNITION_STATES = frozenset({"GOOD", "POOR_ACCEPTED", "PROOF_ONLY"})
 DELETED_FACE_RETENTION_DAYS = 30

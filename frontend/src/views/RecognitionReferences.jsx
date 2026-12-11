@@ -1,25 +1,45 @@
-import { useEffect, useState } from "react";
-import { Alert, Badge, Button, Checkbox, Group, Image, Modal, Select, Stack, Text, Title } from "@mantine/core";
+import { useEffect, useRef, useState } from "react";
+import { Button, Group, Image, Modal, Select, Stack, Text } from "@mantine/core";
+import { IconArrowLeft, IconPhoto, IconPlus } from "@tabler/icons-react";
 import { mediaUrl } from "../utils.js";
 import { usePersistentState } from "../hooks/usePersistentState.js";
+import { SfNote, SfSheetSub } from "../components/R4Layout.jsx";
 
+const REFERENCE_LIMIT = 4;
+const STATE_CAPTIONS = {
+  GOOD: "Reference Only · used for recognition",
+  POOR_ACCEPTED: "Reference Only · low quality, used for recognition",
+  PROOF_ONLY: "Reference Only · Proof Only",
+};
+
+// r4 library.js refsSheet() and addRef(): a management sheet and a dedicated add sheet.
+// The server owns eligibility, quality, ownership, the active-source cap and lifecycle.
 export function RecognitionReferences({ opened, onClose, person, data = {}, actions, canMutate, startAdding = false }) {
   const [adding, setAdding] = useState(startAdding);
   const [acknowledged, setAcknowledged] = useState(false);
   const [draft, setDraft] = useState(null);
+  const [resumed, setResumed] = useState(false);
   const [quality, setQuality] = useState("PROOF_ONLY");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [commands, setCommands] = usePersistentState("sentriface.reference.commands", {});
+  const focusTarget = useRef(null);
   useEffect(() => {
     if (opened) {
-      setAdding(startAdding || Boolean(data.drafts?.length));
-      setDraft(data.drafts?.[0] || null);
+      const staged = data.drafts?.[0] || null;
+      setAdding(startAdding || Boolean(staged));
+      setDraft(staged);
+      setResumed(Boolean(staged));
       setQuality("PROOF_ONLY");
       setAcknowledged(false);
       setError("");
+      setNotice("");
     }
   }, [opened, person.person_id]);
+  useEffect(() => {
+    if (opened) requestAnimationFrame(() => focusTarget.current?.focus());
+  }, [adding, opened]);
   const run = async (action) => {
     setBusy(true); setError("");
     try { await action(); }
@@ -27,60 +47,120 @@ export function RecognitionReferences({ opened, onClose, person, data = {}, acti
     finally { setBusy(false); }
   };
   const references = data.references || [];
-  return <Modal opened={opened} onClose={() => { if (!busy) onClose(); }} title="Recognition References" size="lg" closeButtonProps={{"aria-label":"Close Recognition References"}}>
-    <Stack>
-      <Text>Reference Only · {data.active_count || 0} / 4 active sources</Text>
-      <Text size="sm">Ordinary photographs with known date, place or occurrence belong in an Event. Reference Only is for a known Person when no reliable Event context is available. It creates no Event, sighting, recurrence or relationship history.</Text>
-      {data.has_encounter_coverage && <Text size="sm" c="dimmed">This Person already has usable recognition coverage from Event photos. Add a Reference Only image only when no reliable Event context is available and it adds useful biometric value.</Text>}
-      {error && <Alert color="red">{error}</Alert>}
-      {references.filter(r => r.active).length > data.active_count && <Text size="sm" c="dimmed">Legacy history contains multiple assignments for an exact image. It counts as one active source; retire each active historical assignment to free that source's slot.</Text>}
-      {!adding && <Button variant="light" disabled={!canMutate || busy || data.active_count >= 4} onClick={() => { setAdding(true); setAcknowledged(false); }}>Add Reference Only</Button>}
-      {adding && <Stack>
-        <Text>Upload a cropped image containing only this person's face. Do not upload group or scene photographs. If this photograph represents a known occurrence, use an Event instead.</Text>
-        <Checkbox label="No reliable Event context is available" checked={acknowledged} onChange={e => setAcknowledged(e.currentTarget.checked)} disabled={busy} />
-        {!draft && <Button component="label" disabled={!canMutate || !acknowledged || busy || data.active_count >= 4}>
-          Select cropped Reference image
-          <input type="file" accept="image/*" hidden disabled={!acknowledged || busy || data.active_count >= 4}
-            onChange={e => { const file=e.target.files?.[0]; e.target.value=""; if (file) run(async () => {
-              const result=await actions.prepare(person.person_id,file); setDraft(result); setQuality("PROOF_ONLY");
-              setCommands(c => ({...c, [result.review_id]: crypto.randomUUID()}));
+  const activeCount = data.active_count || 0;
+  const full = activeCount >= REFERENCE_LIMIT;
+  const poor = draft && String(draft.quality).toLowerCase() === "bad";
+  const active = references.filter(reference => reference.active);
+  const retired = references.filter(reference => !reference.active);
+  const close = () => { if (!busy) onClose(); };
+  const showList = () => { setAdding(false); setError(""); };
+
+  const confirm = () => run(async () => {
+    const id = commands[draft.review_id] || crypto.randomUUID();
+    setCommands(c => ({ ...c, [draft.review_id]: id }));
+    let result;
+    try {
+      result = await actions.confirm(person.person_id, draft, poor ? quality : "GOOD", acknowledged, id);
+    } catch (e) {
+      // A definitive rejected command needs a new ID after correction.
+      // Keep the ID for a lost/network response so retry is exact.
+      if (e.status >= 400 && e.status < 500) setCommands(c => ({ ...c, [draft.review_id]: crypto.randomUUID() }));
+      throw e;
+    }
+    setDraft(null); setResumed(false); setAdding(false);
+    setNotice(result.created_reference_ids?.length
+      ? "Reference photo added."
+      : "Already present, or no new biometric value. No additional Reference slot was used.");
+  });
+  const cancelUpload = () => run(async () => {
+    await actions.cancel(person.person_id, draft.review_id);
+    setDraft(null); setResumed(false);
+    setNotice("Upload cancelled. The staged image was removed.");
+    setAdding(false);
+  });
+
+  const tile = (reference) => (
+    <div key={reference.reference_id} className="sf-ref-tile reference-photo-card" data-active={reference.active || undefined}>
+      <Image src={mediaUrl(reference.crop_path || reference.source_image)} fit="cover" alt="Reference Only photograph" className="sf-ref-image" />
+      <div className="sf-cap sf-ref-caption">{STATE_CAPTIONS[reference.recognition_state] || "Reference Only · quality unavailable"}</div>
+      {reference.recognition_conflict && <SfNote tone="warn" className="sf-ref-conflict">Another person shares this face sample. It stays assigned here and is excluded from recognition until the conflict is resolved.</SfNote>}
+      <Button size="xs" variant="default" fullWidth mt={6} disabled={!canMutate || busy || (!reference.active && full)}
+        title={!reference.active && full ? "Four references are already in use. Retire one first." : undefined}
+        onClick={() => run(async () => {
+          await actions.lifecycle(person.person_id, reference.reference_id, !reference.active, crypto.randomUUID());
+          setNotice(reference.active ? "Reference photo retired. Its history is kept." : "Reference photo in use again.");
+        })}>
+        {reference.active ? "Retire" : "Use again"}
+      </Button>
+    </div>
+  );
+
+  return <Modal opened={opened} onClose={close} centered size={adding ? 600 : 860}
+    title={adding ? "Add a reference photo" : "Reference photos"}
+    closeButtonProps={{ "aria-label": adding ? "Close Add a reference photo" : "Close Reference Photos", disabled: busy }}
+    closeOnClickOutside={!busy} classNames={{ body: "sf-ref-body" }}>
+    {adding ? <Stack gap={12}>
+      <SfSheetSub>Reference Only · {person.name}</SfSheetSub>
+      {resumed && draft ? <SfNote tone="warn">You chose this image earlier and have not added it yet. Confirm it, or cancel the upload.</SfNote> : null}
+      <SfNote tone="info">A reference photo is for a known person when you cannot say where or when the picture was taken. Reference photos do not create sightings, Events, or connections.</SfNote>
+      <Text size="sm">Use a cropped image containing only this person’s face. Do not upload group or scene photographs. A photo with no face, or with more than one, is refused.</Text>
+      <label className="sf-check">
+        <input ref={focusTarget} type="checkbox" checked={acknowledged} disabled={busy} onChange={e => setAcknowledged(e.currentTarget.checked)} />
+        <span><b>No reliable Event context is available for this photo.</b><br /><span className="sf-muted">If you do know where and when it was taken, add it through Check a photo so the sighting is recorded.</span></span>
+      </label>
+      <Group gap={8}>
+        <Button component="label" variant="default" leftSection={<IconPhoto size={14} />} disabled={!canMutate || !acknowledged || busy || (full && !draft)}>
+          {draft ? "Choose a different image…" : "Choose cropped image…"}
+          <input type="file" accept="image/*" hidden disabled={!canMutate || !acknowledged || busy || (full && !draft)}
+            onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) run(async () => {
+              if (draft) { await actions.cancel(person.person_id, draft.review_id); setDraft(null); }
+              const result = await actions.prepare(person.person_id, file); setDraft(result); setResumed(false); setQuality("PROOF_ONLY");
+              setCommands(c => ({ ...c, [result.review_id]: crypto.randomUUID() }));
             }); }} />
-        </Button>}
-        {draft && <>
-          <Image src={mediaUrl(draft.image_path)} h={160} fit="contain" alt="Staged Reference Only image" />
-          <Text>Detected one face · quality {draft.quality}</Text>
-          {String(draft.quality).toLowerCase()==="bad" && <Select allowDeselect={false} label="Poor-quality Reference decision" value={quality} onChange={setQuality}
-            data={[{value:"POOR_ACCEPTED",label:"Accept poor quality for recognition"},{value:"PROOF_ONLY",label:"Proof Only — excluded from recognition"}]} />}
-          <Group><Button disabled={!canMutate || !acknowledged || busy || (String(draft.quality).toLowerCase() === "bad" && !quality)} onClick={() => run(async () => {
-            const id=commands[draft.review_id] || crypto.randomUUID();
-            setCommands(c => ({...c, [draft.review_id]: id}));
-            let result;
-            try {
-              result=await actions.confirm(person.person_id,draft,String(draft.quality).toLowerCase()==="bad" ? quality : "GOOD",acknowledged,id);
-            } catch (e) {
-              // A definitive rejected command needs a new ID after correction.
-              // Keep the ID for a lost/network response so retry is exact.
-              if (e.status >= 400 && e.status < 500) setCommands(c => ({...c, [draft.review_id]: crypto.randomUUID()}));
-              throw e;
-            }
-            setDraft(null); setAdding(false);
-            if (!result.created_reference_ids?.length) setError("Already present, or no new biometric value. No additional Reference slot was used.");
-          })}>Confirm Reference Only</Button>
-          <Button variant="default" disabled={busy} onClick={() => run(async () => {await actions.cancel(person.person_id,draft.review_id);setDraft(null);setAdding(false);})}>Cancel Reference upload</Button></Group>
-        </>}
-        {!draft && <Button variant="subtle" disabled={busy} onClick={() => setAdding(false)}>Back to References</Button>}
-      </Stack>}
-      {data.active_count >= 4 && <Alert color="yellow">Retire an existing Reference before activating another. Four active sources keep Reference Only an exceptional biometric aid, rather than a contextless photo library.</Alert>}
-      {['Active References','Retired References'].map((heading,index)=><Stack key={heading}>
-        <Title order={4}>{heading}</Title>
-        {references.filter(r=>r.active===(index===0)).map(r=><Stack key={r.reference_id} gap="xs">
-          <Group><Image src={mediaUrl(r.crop_path || r.source_image)} w={72} h={72} fit="contain" alt="Reference Only" />
-            <Badge>Reference Only</Badge><Text size="sm">{{ GOOD: "Good", POOR_ACCEPTED: "Low quality · accepted", PROOF_ONLY: "Proof Only" }[r.recognition_state] || "Quality unavailable"}</Text>
-            <Button size="xs" variant="default" disabled={!canMutate || busy || (!r.active && data.active_count>=4)}
-              onClick={()=>run(()=>actions.lifecycle(person.person_id,r.reference_id,!r.active,crypto.randomUUID()))}>{r.active ? 'Retire' : 'Restore Reference'}</Button></Group>
-          {r.recognition_conflict && <Alert color="yellow">This Reference shares a biometric sample with another source assigned to a different Person. It remains assigned to {person.name} and occupies its slot, but the shared sample is excluded from recognition until the conflict is resolved.</Alert>}
-        </Stack>)}
-      </Stack>)}
-    </Stack>
+        </Button>
+        {busy ? <Text size="xs" c="dimmed" role="status">Checking the image…</Text> : null}
+      </Group>
+      {!draft ? null : <div className="sf-ref-selected">
+        <Image src={mediaUrl(draft.image_path)} fit="cover" alt="Staged Reference Only image" className="sf-ref-staged" />
+        <Stack gap={8} className="sf-grow">
+          {poor
+            ? <SfNote tone="warn">One face detected · low quality. Decide how it may be used.</SfNote>
+            : <SfNote tone="pos">One face detected · good quality.</SfNote>}
+          {poor && <Select allowDeselect={false} label="Poor-quality reference decision" value={quality} onChange={setQuality} disabled={busy}
+            data={[{ value: "PROOF_ONLY", label: "Proof Only — kept, excluded from recognition" }, { value: "POOR_ACCEPTED", label: "Accept poor quality for recognition" }]} />}
+        </Stack>
+      </div>}
+      {error && <SfNote tone="crit" role="alert">{error}</SfNote>}
+      {full && !draft ? <SfNote tone="warn">Four references are already in use. Retire one before adding another.</SfNote> : null}
+      <Group justify="space-between" gap={8} mt={4} wrap="wrap">
+        <Button variant="subtle" color="gray" leftSection={<IconArrowLeft size={14} />} disabled={busy} onClick={showList}>Back to reference photos</Button>
+        <Group gap={8}>
+          <Button variant="default" disabled={busy || !draft} onClick={cancelUpload}>Cancel upload</Button>
+          <Button disabled={!canMutate || !acknowledged || busy || !draft || (poor && !quality)} loading={busy && Boolean(draft)} onClick={confirm}>Confirm Reference Only</Button>
+        </Group>
+      </Group>
+    </Stack> : <Stack gap={12}>
+      <SfSheetSub>{person.name}</SfSheetSub>
+      <SfNote tone="info">Reference photos only help recognize {person.name}. They are not sightings and do not create sightings, Events, or connections.</SfNote>
+      {data.has_encounter_coverage && <Text size="sm" c="dimmed">Event photos already help recognize this person. Add a reference only if it contributes a useful face image and has no known Event.</Text>}
+      {notice && <SfNote tone="pos" role="status">{notice}</SfNote>}
+      {error && <SfNote tone="crit" role="alert">{error}</SfNote>}
+      <Group justify="space-between" gap={8}>
+        <h3 className="sf-ref-heading">In use ({activeCount} of {REFERENCE_LIMIT})</h3>
+        <Button ref={focusTarget} variant="default" size="xs" leftSection={<IconPlus size={13} />} disabled={!canMutate || busy || full}
+          title={full ? "Four is the most a person can have. Retire one first." : undefined}
+          onClick={() => { setAdding(true); setAcknowledged(false); setNotice(""); setError(""); }}>
+          {data.drafts?.length || draft ? "Resume staged photo…" : "Add reference photo…"}
+        </Button>
+      </Group>
+      {active.length > activeCount && <Text size="sm" c="dimmed">Legacy history contains multiple assignments for an exact image. It counts as one active source; retire each active historical assignment to free that source's slot.</Text>}
+      {active.length ? <div className="sf-ref-grid">{active.map(tile)}</div>
+        : <Text size="sm" c="dimmed">No reference photos. Recognition uses the faces from this person’s Events.</Text>}
+      {retired.length ? <>
+        <h3 className="sf-ref-heading">Retired ({retired.length})</h3>
+        <div className="sf-ref-grid" data-retired>{retired.map(tile)}</div>
+      </> : null}
+      <Group justify="flex-end" mt={4}><Button onClick={onClose} disabled={busy}>Done</Button></Group>
+    </Stack>}
   </Modal>;
 }

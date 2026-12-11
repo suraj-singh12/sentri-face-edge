@@ -7,16 +7,19 @@ Run with SENTRIFACE_BROWSER_SMOKE=1 (optionally SENTRIFACE_QA_CHROMIUM=<browser 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import threading
+import time
+import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
-from test_browser_smoke import PASSWORD, TOAST, TOAST_KEY, _clear_toasts, _edit_staged_face, _field, _image, _location, _revisit_event, _shot, _sign_up, _watch_for_window_block, expect, served_app
+from test_browser_smoke import PASSWORD, PASSWORD_NOTICE, TOAST, TOAST_KEY, _clear_toasts, _edit_staged_face, _field, _image, _location, _password_notice, _revisit_event, _shot, _sign_up, _watch_for_window_block, expect, served_app
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("SENTRIFACE_BROWSER_SMOKE"),
@@ -109,7 +112,8 @@ def _tab(page, name):
 def _sign_in(page, username, password):
     page.get_by_role("textbox", name="Account name").fill(username)
     page.get_by_role("textbox", name="Password").fill(password)
-    page.get_by_role("button", name="Sign in", exact=True).click()
+    # A locked session reopens with Unlock (r4 locked gate); a new sign-in uses Sign in.
+    page.get_by_role("button", name=re.compile("^(Sign in|Unlock)$")).click()
 
 
 def _choose_own_password(page, password=PASSWORD + "-own"):
@@ -149,7 +153,9 @@ def _new_person_form(page, name):
 def _confirm_new_person(page, name):
     _field(page, "Rank").fill("Rgr")
     _field(page, "Name").fill(name)
-    _field(page, "Country").fill("India")
+    country = _field(page, "Country")
+    country.click()
+    country.press_sequentially("India")
     page.get_by_role("option", name="India", exact=True).click()
     _field(page, "Tag").click()
     page.get_by_role("option").first.click()
@@ -161,20 +167,67 @@ def _settings(page, section):
     page.get_by_role("button", name=section).first.click()
 
 
-def _add_account(page, username, role):
+@pytest.mark.parametrize("use_existing", [True, False])
+def test_proof_only_duplicate_dialog_takes_focus_over_new_person(app, monkeypatch, use_existing):
+    import cv2
+    import numpy as np
+
+    page = app.page()
+    _sign_up(page)
+    vector = (1.0,) + (0.0,) * (app.server.config.embedding_dim - 1)
+    monkeypatch.setattr(app.server.engine.embedder, "encode", lambda *_: vector)
+    proof = app.tmp / "proof.png"
+    assert cv2.imwrite(str(proof), np.full((240, 240, 3), 10, dtype=np.uint8))
+    _check_photo(page, proof, occasion="Proof seed")
+    page.get_by_role("button", name="Create new person").click()
+    page.get_by_role("dialog", name="Use this low-quality face?").get_by_role("button", name="Keep as proof only").click()
+    _confirm_new_person(page, "Proof Subject")
+    page.get_by_role("button", name="Review decisions").click()
+    page.get_by_role("button", name="Complete Review").click()
+    receipt = page.get_by_role("heading", name="Review finished and saved")
+    expect(receipt).to_be_visible()
+    page.get_by_role("button", name="Check another photo").click()
+
+    _check_photo(page, _image(app.tmp / "possible-duplicate.png", 50), occasion="Proof resolution", location="Qualification site")
+    _new_person_form(page, "New Subject")
+    duplicate = page.get_by_role("dialog", name="Possible existing profile")
+    expect(duplicate).to_be_visible()
+    expect(page.get_by_role("dialog")).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(duplicate).to_be_hidden()
+    form = page.get_by_role("dialog", name="New person")
+    expect(form.get_by_role("textbox", name="Name")).to_have_value("New Subject")
+    form.get_by_role("button", name="Confirm", exact=True).click()
+    if use_existing:
+        duplicate.get_by_role("button", name="Use existing Proof Subject").click()
+        # Issue #122 A11: the existing-person sighting is recorded inline, not in a dialog.
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        page.get_by_role("form", name="Sighting of Proof Subject").get_by_role("button", name="Done").click()
+    else:
+        duplicate.get_by_role("button", name="Create new Person anyway").click()
+    expect(duplicate).to_be_hidden()
+    page.get_by_role("button", name="Review decisions").click()
+    page.get_by_role("button", name="Complete Review").click()
+    expect(receipt).to_be_visible()
+    names = {person["name"] for person in _persons(page)}
+    assert names == ({"Proof Subject"} if use_existing else {"Proof Subject", "New Subject"})
+
+
+def _add_account(page, username, *roles):
     _settings(page, "User accounts")
-    page.get_by_role("button", name="Add account").click()
-    dialog = page.get_by_role("dialog")
-    _field(dialog, "Username").fill(username)
-    _field(dialog, "Display name").fill(username.title())
+    page.get_by_role("button", name="New account").click()
+    dialog = page.get_by_role("dialog", name="New account")
+    _field(dialog, "Sign-in name").fill(username)
+    _field(dialog, "Full name").fill(username.title())
     dialog.get_by_label(re.compile("password", re.I)).and_(dialog.locator("input")).first.fill(PASSWORD)
-    if role != "Viewer":
-        dialog.get_by_label("Roles").click()
-        page.get_by_role("option", name=role, exact=True).click()
-        page.keyboard.press("Escape")
-    dialog.get_by_role("button", name=re.compile("^Create")).click()
-    expect(page.get_by_text("Machine account created").last).to_be_visible()
-    page.get_by_role("dialog").wait_for(state="hidden")
+    choices = dialog.get_by_role("group", name="Roles")
+    for role in ("Viewer", "Operator", "Custodian", "Technician", "Administrator"):
+        checkbox = choices.get_by_role("checkbox", name=role, exact=True)
+        if (role in roles) != checkbox.is_checked():
+            checkbox.click()
+    dialog.get_by_role("button", name="Create account").click()
+    expect(page.get_by_text(re.compile("^Account created for"))).to_be_visible()
+    dialog.wait_for(state="hidden")
 
 
 def test_batch_file_dates_are_hints_and_expire_after_reload(app):
@@ -194,7 +247,6 @@ def test_batch_file_dates_are_hints_and_expire_after_reload(app):
     page.reload()
     expect(page.get_by_text("File modification date unavailable.", exact=True).first).to_be_visible()
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     dialog = page.get_by_role("region", name="Event details")
     expect(_field(dialog, "Date")).to_have_value(date.today().isoformat())
     expect(dialog.get_by_text("File modification date unavailable.")).to_be_visible()
@@ -211,7 +263,6 @@ def test_clicking_a_face_in_a_shared_queue_group_stages_only_that_face(app, mult
     path = _wide_image(app.tmp / "same-group.png", 2, 704)
     page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(str(path))
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).click()
     _event_details(page, page.get_by_role("region", name="Event details"), "Group selection", "Reception")
     page.get_by_text("1 of 2 group faces selected").click()
     page.get_by_role("button", name="Select all", exact=True).click()
@@ -233,6 +284,46 @@ def test_clicking_a_face_in_a_shared_queue_group_stages_only_that_face(app, mult
     assert right["new_person_name"] == "Second face"
     assert saved.value.request.post_data_json["face_ids"] == [right["face_id"]]
     expect(page.get_by_role("button", name="Photo 1, face 2 · Second face", exact=True)).to_be_visible()
+
+
+def test_profile_inspect_sheet_keeps_r4_proportions_and_keyboard_return(app):
+    """Issue #122 A10: r4 .insp-grid proportions on desktop, short and compact windows."""
+    page = app.page()
+    _sign_up(page)
+    _enroll_from_photo(page, app.tmp, "Inspect Alpha", "Inspect occasion", 41)
+    _tab(page, "Check a photo")
+    page.locator("input[type=file]").first.set_input_files(str(_image(app.tmp / "inspect-probe.png", 42)))
+    expect(page.get_by_role("region", name="Recognition results")).to_be_visible()
+    measure = """grid => {
+        const box = element => element.getBoundingClientRect();
+        const face = box(grid.querySelector('.review-inspect-face > :first-child'));
+        const stage = grid.querySelector('.review-inspect-photo > :first-child');
+        const content = grid.closest('.mantine-Modal-content');
+        return {columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+                face: [Math.round(face.width), Math.round(face.height)],
+                stage: stage ? Math.round(box(stage).height) : 0,
+                scrolls: content.scrollHeight > content.clientHeight + 1};
+    }"""
+    for width, height, columns, face_width, stage in [(1440, 900, 3, 150, 340), (1280, 640, 3, 130, 250), (390, 844, 2, 110, 215)]:
+        page.set_viewport_size({"width": width, "height": height})
+        opener = page.get_by_role("button", name="Browse People…")
+        opener.click()
+        picker = page.get_by_role("dialog", name="Browse People")
+        inspect = picker.get_by_role("button", name="Inspect Inspect Alpha")
+        inspect.click()
+        sheet = page.get_by_role("dialog", name="Inspect Alpha")
+        expect(sheet.get_by_role("button", name="Back to People")).to_be_focused()
+        expect(sheet.get_by_text("Face being decided", exact=True)).to_be_visible()
+        expect(sheet.get_by_text(re.compile(r"^Photo 1 of 1"))).to_be_visible()
+        geometry = sheet.locator(".review-profile-inspect").evaluate(measure)
+        assert geometry["columns"] == columns, geometry
+        assert geometry["face"][0] == face_width and abs(geometry["face"][1] - face_width * 1.25) <= 2, geometry
+        assert geometry["stage"] == stage and not geometry["scrolls"], geometry
+        page.keyboard.press("Escape")
+        expect(inspect).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(picker).to_be_hidden()
+        expect(opener).to_be_focused()
 
 
 def test_multi_face_review_persists_only_after_every_face_is_decided(app, multi_face):
@@ -273,6 +364,28 @@ def test_multi_face_review_persists_only_after_every_face_is_decided(app, multi_
     expect(page.get_by_role("main", name="Events").get_by_role("button", name=re.compile("^Multi-face check"))).to_be_visible()
 
 
+def test_check_photo_can_sort_faces_by_quality(app, multi_face, monkeypatch):
+    from dataclasses import replace
+    from sentriface.components.quality import FaceQualityEvaluator
+
+    evaluate = FaceQualityEvaluator.evaluate
+
+    def with_distinct_scores(self, image, face):
+        return replace(evaluate(self, image, face), score=(0.8, 1.0, 0.9)[face.box.x // STRIP])
+
+    monkeypatch.setattr(FaceQualityEvaluator, "evaluate", with_distinct_scores)
+    page = app.page()
+    _sign_up(page)
+    page.locator("input[type=file]").first.set_input_files(_wide_image(app.tmp / "quality.png", 3, 18))
+    faces = page.locator("[data-review-face]")
+    expect(faces).to_have_text(["1", "2", "3"])
+    page.get_by_text("Face quality and detection", exact=True).click()
+    page.get_by_role("combobox", name="Sort detected faces").click()
+    page.get_by_role("option", name="Quality", exact=True).click()
+    expect(faces).to_have_text(["2", "3", "1"])
+    expect(faces.nth(2)).to_have_attribute("aria-pressed", "true")
+
+
 def test_cancel_check_drops_late_result_and_releases_its_staging(app, multi_face):
     page = app.page()
     _sign_up(page)
@@ -295,7 +408,7 @@ def test_cancel_check_drops_late_result_and_releases_its_staging(app, multi_face
     assert _persons(page) == []
 
 
-@pytest.mark.parametrize(("choice", "state"), [("Keep as proof only", "PROOF_ONLY"), ("Use face", "POOR_ACCEPTED")])
+@pytest.mark.parametrize(("choice", "state"), [("Keep as proof only", "PROOF_ONLY"), ("Also use for recognition", "POOR_ACCEPTED")])
 def test_check_low_quality_photo_retains_operator_choice(app, choice, state):
     import cv2
     import numpy as np
@@ -354,7 +467,7 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     _add_account(admin, "reg-viewer", "Viewer")
     _add_account(admin, "reg-technician", "Technician")
 
-    expect(admin.get_by_role("row").filter(has_text="reg-viewer").get_by_text("Must change password")).to_be_visible()
+    expect(admin.get_by_role("row").filter(has_text="reg-viewer").get_by_text("Must choose a password")).to_be_visible()
     expect(admin.get_by_role("row").filter(has_text="reg-viewer").get_by_role("cell", name="Never")).to_be_visible()
     expect(admin.get_by_role("heading", name="What each role can do")).to_be_visible()
 
@@ -423,17 +536,42 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     _sign_in(admin, "smoke-owner", PASSWORD)
     _settings(admin, "User accounts")
     expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_role("cell", name="Never")).to_have_count(0)
-    expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_text("Must change password")).to_have_count(0)
-    admin.get_by_role("row").filter(has_text="reg-technician").get_by_role("button", name="Manage reg-technician").click()
-    dialog = admin.get_by_role("dialog", name=re.compile("Manage"))
-    dialog.get_by_label("Disable this account").check()
-    dialog.get_by_role("button", name="Save roles").click()
-    expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_text("Disabled", exact=True)).to_be_visible()
+    expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_text("Must choose a password")).to_have_count(0)
+    admin.get_by_role("row").filter(has_text="reg-technician").get_by_role("button", name=re.compile("^Actions for")).click()
+    admin.get_by_role("menuitem", name="Turn off account…").click()
+    dialog = admin.get_by_role("dialog", name=re.compile("Turn off"))
+    dialog.get_by_role("button", name="Turn off").click()
+    expect(admin.get_by_role("row").filter(has_text="reg-technician").get_by_text("Turned off", exact=True)).to_be_visible()
     assert _api(technician, "/api/persons")["status"] == 401
     signin = app.page()
     _sign_in(signin, "reg-technician", PASSWORD + "-own")
     expect(signin.get_by_text("This account is disabled")).to_be_visible()
 
+
+
+def test_combined_operator_technician_can_review_and_back_up_without_owner_controls(app):
+    owner = app.page()
+    _sign_up(owner)
+    _settings(owner, "User accounts")
+    _add_account(owner, "combined-ui", "Operator", "Technician")
+    expect(owner.get_by_role("row").filter(has_text="combined-ui").get_by_role("cell", name="Operator and Technician")).to_be_visible()
+
+    combined = app.page()
+    _sign_in(combined, "combined-ui", PASSWORD)
+    _choose_own_password(combined)
+    nav = combined.get_by_role("navigation", name="Main navigation")
+    expect(nav.get_by_role("button", name="Review photos")).to_be_visible()
+    _settings(combined, "Backups & restore")
+    expect(combined.get_by_role("button", name="Create Backup")).to_be_enabled()
+    expect(combined.get_by_role("button", name="Import backup…", exact=True)).to_be_disabled()
+    _settings(combined, "System details")
+    expect(combined.get_by_role("button", name="Change safety-copy folder")).to_have_count(0)
+    settings = combined.get_by_role("navigation", name="Settings sections")
+    expect(settings.get_by_role("button", name="User accounts")).to_have_count(0)
+    assert _api(combined, "/api/backups")["status"] == 200
+    assert _api(combined, "/api/queue-sessions?view=count")["status"] == 200
+    assert _api(combined, "/api/recovery/destinations")["status"] == 403
+    assert _api(combined, "/api/users")["status"] == 403
 
 def _enroll_from_photo(page, tmp, name, occasion, seed, *, location=None):
     _check_photo(page, _image(tmp / f"{seed}.png", seed), occasion=occasion, location=location or f"Site {seed}")
@@ -461,15 +599,16 @@ def test_events_search_ignores_superseded_failure_and_preserves_loading(app):
     _enroll_from_photo(page, app.tmp, "Search Bravo", "Bravo occasion", 38)
     _tab(page, "Events")
     library = page.locator(".events-library")
-    search = library.get_by_role("button", name="Search Events", exact=True)
+    search = library.get_by_role("textbox", name="Search Events")
+    expect(library.get_by_role("button", name="Search Events")).to_have_count(0)
     alpha = library.get_by_role("button", name=re.compile("^Alpha occasion"))
     bravo = library.get_by_role("button", name=re.compile("^Bravo occasion"))
     expect(alpha).to_be_visible()
     expect(bravo).to_be_visible()
     library.get_by_role("button", name="Filters").click()
     library.get_by_label("Participant", exact=True).fill("Search Alpha")
+    # Choosing a filter applies it at once, as in r4.
     page.get_by_role("option", name="Search Alpha", exact=True).click()
-    search.click()
     remove = library.get_by_role("button", name="Remove Participant filter")
     expect(remove).to_be_visible()
     expect(bravo).to_have_count(0)
@@ -478,9 +617,9 @@ def test_events_search_ignores_superseded_failure_and_preserves_loading(app):
     pending = []
     request = re.compile(r"/api/encounters\?.*events_mode=1")
     page.route(request, lambda route: pending.append(route))
-    library.get_by_role("textbox", name="Search Events").fill("No such occasion")
+    search.fill("No such occasion")
     with page.expect_request(request):
-        search.click()
+        search.press("Enter")
     expect(library).to_have_attribute("aria-busy", "true")
     with page.expect_request(request):
         remove.click()
@@ -714,10 +853,12 @@ def test_legacy_event_with_implicit_relation_can_be_corrected(app):
     _tab(page, "Events")
     page.locator(f'[data-event-id="{oid}"]').click()
     page.get_by_role("button", name="Correct", exact=True).click()
-    page.get_by_role("menuitem", name="Correct Relations").click()
-    dialog = page.get_by_role("dialog", name="Correct Relations")
-    dialog.get_by_role("combobox", name=re.compile("Relation Legacy")).click()
-    page.get_by_role("option", name="EXCLUDE").click()
+    page.get_by_role("menuitem", name="Relationships…").click()
+    dialog = page.get_by_role("dialog", name="Correct relationships in this Event")
+    choice = dialog.get_by_role("group", name=re.compile("Relation Legacy"))
+    expect(choice.get_by_role("button", name="Include")).to_have_attribute("aria-pressed", "true")
+    choice.get_by_role("button", name="Exclude").click()
+    expect(choice.get_by_role("button", name="Exclude")).to_have_attribute("aria-pressed", "true")
     dialog.get_by_role("button", name="Save correction").click()
     expect(dialog).to_be_hidden()
     assert [pair["disposition"] for pair in store.get_encounter_read(oid)["relations"]] == ["EXCLUDE"]
@@ -739,7 +880,7 @@ def test_compact_event_facts_wrap_long_person_and_location(app):
         assert button.evaluate("""button => {
             const area = button.closest('.events-facts').getBoundingClientRect();
             const rect = button.getBoundingClientRect();
-            const label = button.querySelector('.mantine-Button-label');
+            const label = button.querySelector('.mantine-Button-label, .events-person-name');
             return rect.left >= area.left - 1 && rect.right <= area.right + 1
                 && label.scrollWidth <= label.clientWidth + 1 && label.scrollHeight <= label.clientHeight + 1;
         }""")
@@ -748,7 +889,7 @@ def test_compact_event_facts_wrap_long_person_and_location(app):
 
 def _correct_occasion(page, value):
     page.get_by_role("button", name="Correct", exact=True).click()
-    page.get_by_role("menuitem", name="Correct Event", exact=True).click()
+    page.get_by_role("menuitem", name="Event details…", exact=True).click()
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Event / occasion"))
     _field(dialog, "Event / occasion").fill(value)
     return dialog
@@ -818,9 +959,9 @@ def test_newly_merged_card_opens_the_survivor_and_explains_the_alias(app, theme)
     _open_profile(page, alias.name)
     page.get_by_role("button", name="More", exact=True).click()
     page.get_by_role("menuitem", name="Merge into another person").click()
-    dialog = page.get_by_role("dialog", name="Merge duplicate person")
-    dialog.get_by_label("Keep this person").click()
-    page.get_by_role("option", name=survivor.name, exact=False).click()
+    dialog = page.get_by_role("dialog", name="Merge with another person")
+    dialog.get_by_role("textbox", name="Search for the person to keep").fill(survivor.name)
+    dialog.get_by_role("option", name=re.compile("^" + survivor.name)).click()
     identities = dialog.get_by_role("group", name="Merge identities")
     expect(identities.get_by_text(alias.name, exact=True)).to_be_visible()
     expect(identities.get_by_text(survivor.name, exact=True)).to_be_visible()
@@ -946,8 +1087,119 @@ def test_archive_restore_and_delete_keep_history(app):
     expect(page.get_by_role("main", name="People").get_by_text("Life Alpha")).to_be_visible()
     _open_event(page, "Lifecycle event")
     detail = page.get_by_role("main", name="Events")
-    expect(detail.locator(".events-participants").get_by_text("Life Alpha (deleted)", exact=True)).to_be_visible()
+    participant = detail.locator(".events-participants .events-person-row").filter(has_text="Life Alpha")
+    expect(participant.get_by_text("In the Bin", exact=True)).to_be_visible()
+    expect(participant.get_by_role("button")).to_have_count(0)
     expect(detail.get_by_role("button", name=re.compile(r"^Life Alpha \(deleted\) ·"))).to_be_disabled()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Uses a simulated POSIX mount over a real local directory")
+def test_safety_copy_selector_refreshes_saves_and_cancels_in_both_surfaces(app, monkeypatch):
+    from dataclasses import replace
+    from zipfile import ZipFile
+    from sentriface import recovery
+    from sentriface.backup_crypto import decrypt_file
+    from sentriface.recovery_volumes import legacy_path, volume_for, volumes
+
+    root = legacy_path(app.tmp)
+    drive = root / "Synthetic backup drive"
+    drive.mkdir()
+    mounts = [replace(volume, selectable=False) for volume in volumes()]
+    drive_mount = replace(volume_for(drive, mounts), root=drive, selectable=True)
+    monkeypatch.setattr(recovery, "volumes", lambda: mounts)
+    custody = {}
+    service = app.server.recovery
+    monkeypatch.setattr(service, "_load_code", lambda: custody.get("code"))
+    monkeypatch.setattr(service, "_store_code", lambda code: custody.update(code=code))
+
+    page = app.page()
+    page.set_viewport_size({"width": 390, "height": 844})
+    _field(page, "Account name").fill("safety-copy-owner")
+    _field(page, "Password").fill(PASSWORD)
+    _field(page, "Confirm password").fill(PASSWORD)
+    page.get_by_role("button", name="Create account", exact=True).click()
+    browse = page.get_by_role("button", name="Browse drives", exact=True)
+    browse.focus()
+    page.keyboard.press("Enter")
+    dialog = page.get_by_role("dialog", name="Select a safety-copy drive")
+    expect(dialog.get_by_text("No eligible drives found.", exact=False)).to_be_visible()
+    expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
+    expect(dialog.get_by_role("button", name="Save safety copy")).to_be_disabled()
+    mounts.append(drive_mount)
+    dialog.get_by_role("button", name="Refresh drives").click()
+    radio = dialog.get_by_role("radio", name=drive.name)
+    expect(radio).to_be_visible()
+    radio.focus()
+    page.keyboard.press("Space")
+    expect(dialog.get_by_text(str(drive / recovery.BACKUP_FOLDER), exact=True)).to_be_visible()
+    expect(dialog.get_by_role("textbox")).to_have_count(0)
+    assert not custody and not (drive / recovery.BACKUP_FOLDER).exists()
+    page.keyboard.press("Escape")
+    expect(browse).to_be_focused()
+
+    browse.click()
+    dialog.get_by_role("radio", name=drive.name).check()
+    dialog.get_by_role("button", name="Save safety copy").click()
+    expect(page.get_by_role("heading", name="Save your recovery code")).to_be_visible()
+    # #115: the code is returned before the first copy is proven in the background.
+    expect(page.get_by_role("dialog", name="Save your recovery code").get_by_text("Checking your new safety copy.", exact=False)).to_be_visible()
+    assert service.status()["destination_shares_data_drive"]
+    deadline = time.monotonic() + 60
+    while service.status()["external_backup_count"] != 1 and time.monotonic() < deadline:
+        time.sleep(0.2)
+    assert service.status()["external_backup_count"] == 1
+    assert service.status()["recovery_code_pending"] is True
+    assert service.status()["recoverability"] == "unconfirmed"
+    previous_code = custody["code"]
+    encrypted, = (drive / recovery.BACKUP_FOLDER).glob("*.sfbackup.enc")
+    portable = decrypt_file(encrypted, root / "verify.sfbackup", previous_code)
+    with ZipFile(portable) as archive:
+        assert "backup.json" in archive.namelist()
+        assert archive.testzip() is None
+    assert not list((drive / recovery.BACKUP_FOLDER).glob("*.tmp"))
+    page.get_by_role("button", name="I saved the recovery code").click()
+    expect(page.get_by_role("heading", name="Save your recovery code")).to_be_hidden()
+    assert service.status()["recovery_code_pending"] is False
+    assert service.status()["recoverability"] == "usable"
+    _settings(page, "System details")
+    expect(page.get_by_text("Yes. A stored copy was checked with the recovery kit and code.", exact=True)).to_be_visible()
+    change = page.get_by_role("button", name="Change safety-copy folder")
+    change.click()
+    settings_dialog = page.get_by_role("dialog", name="Change safety-copy folder")
+    settings_dialog.get_by_role("radio", name=drive.name).check()
+    settings_dialog.get_by_role("button", name="Cancel").click()
+    expect(change).to_be_focused()
+    assert custody["code"] == previous_code
+    assert service.status()["external_backup_count"] == 1
+
+
+def test_encrypted_backup_import_retries_wrong_passphrase_in_the_same_dialog(app):
+    page = app.page()
+    _sign_up(page)
+    backup = app.server.backups.create_backup(reason="import-qualification")
+    passphrase = "disposable qualification passphrase"
+    file = app.server.backups.export_encrypted_backup(
+        backup.backup_id, app.tmp / "qualification.sfbackup.enc", passphrase,
+    )
+    app.server.backups.delete_backup(backup.backup_id)
+
+    _settings(page, "Backups & restore")
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Import backup…", exact=True).click()
+    chooser.value.set_files(file)
+    dialog = page.get_by_role("dialog", name="Unlock encrypted backup")
+    field = dialog.get_by_label("Passphrase")
+    submit = dialog.get_by_role("button", name="Unlock and import")
+    field.fill("incorrect qualification passphrase")
+    submit.click()
+    expect(page.get_by_text("Incorrect passphrase or encrypted backup is damaged", exact=True)).to_be_visible()
+    expect(submit).to_be_enabled()
+    assert _backups(page) == []
+    field.fill(passphrase)
+    submit.click()
+    expect(dialog).to_be_hidden()
+    expect(page.get_by_text("Imported", exact=True)).to_be_visible()
+    assert len(_backups(page)) == 1
 
 
 def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
@@ -956,31 +1208,70 @@ def test_backup_restore_replaces_data_after_cancel_and_keeps_safety_copy(app):
     _enroll_from_photo(page, app.tmp, "Kept Alpha", "Before backup", 41)
     _settings(page, "Backups & restore")
     page.get_by_role("button", name="Create Backup").first.click()
-    page.get_by_role("dialog", name="Create a backup?").get_by_role("button", name="Create backup").click()
-    rows = page.get_by_role("button", name=re.compile("^Restore from Backup"))
-    expect(rows.first).to_be_enabled()
+    actions = page.get_by_role("button", name=re.compile("^Actions for the backup made"))
+    expect(actions.first).to_be_visible()
+
+    def open_restore():
+        actions.first.click()
+        item = page.get_by_role("menuitem", name=re.compile("^Restore from Backup"))
+        expect(item).to_be_enabled()
+        item.click()
+
     backups_before = len(_backups(page))
 
     _enroll_from_photo(page, app.tmp, "Later Bravo", "After backup", 42)
     assert any("Later Bravo" in str(p) for p in _persons(page))
     _settings(page, "Backups & restore")
-    rows.first.click()
-    dialog = page.get_by_role("dialog", name="Restore this backup?")
+    open_restore()
+    dialog = page.get_by_role("dialog", name="Restore from a backup")
+    expect(dialog.get_by_role("button", name="Continue…")).to_be_disabled()
     dialog.get_by_role("button", name="Cancel").click()
     dialog.wait_for(state="hidden")
     assert any("Later Bravo" in str(p) for p in _persons(page))
 
-    rows.first.click()
-    dialog.get_by_role("button", name=re.compile("^Restore")).click()
+    def open_final_confirmation():
+        open_restore()
+        acknowledge = dialog.get_by_role("checkbox", name="I understand that newer records will be replaced.")
+        expect(acknowledge).not_to_be_checked()
+        acknowledge.check()
+        dialog.get_by_role("button", name="Continue…").click()
+        final = page.get_by_role("dialog", name="Restore now?")
+        expect(final.get_by_role("textbox", name="Type RESTORE to confirm")).to_be_focused()
+        return final
+
+    final = open_final_confirmation()
+    confirmation = final.get_by_role("textbox", name="Type RESTORE to confirm")
+    submit = final.get_by_role("button", name="Restore", exact=True)
+    expect(submit).to_be_disabled()
+    confirmation.fill("restore")
+    expect(submit).to_be_disabled()
+    final.get_by_role("button", name="Cancel").click()
+    expect(final).to_be_hidden()
+    assert any("Later Bravo" in str(p) for p in _persons(page))
+
+    final = open_final_confirmation()
+    confirmation = final.get_by_role("textbox", name="Type RESTORE to confirm")
+    expect(confirmation).to_have_value("")
+    confirmation.fill("RESTORE")
+    final.get_by_role("button", name="Restore", exact=True).click()
     expect(page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True)).to_have_attribute("aria-current", "page")
     page.wait_for_load_state("load")
     names = str(_persons(page))
     assert "Kept Alpha" in names and "Later Bravo" not in names
     assert len(_backups(page)) > backups_before
+    _open_event(page, "Before backup")
+    events = page.get_by_role("main", name="Events")
+    expect(events.get_by_role("heading", name="Before backup", exact=True)).to_be_visible()
+    expect(events.get_by_role("button", name="Kept Alpha", exact=True)).to_be_visible()
+    thumbnail = events.get_by_role("button", name="Open photo 1", exact=True)
+    expect(thumbnail).to_be_visible()
+    assert thumbnail.locator("img").evaluate("image => image.complete && image.naturalWidth > 0")
+    events.get_by_role("button", name="Back to Events", exact=True).click()
+    expect(events.get_by_role("button", name=re.compile("^After backup"))).to_have_count(0)
 
 
 CLOCK = re.compile(r"\b\d{1,2}:\d{2}\b")
-NO_TIME = re.compile(r"^\d{4}-\d{2}-\d{2} · Time unknown$")
+NO_TIME = re.compile(r"^\d{1,2} [A-Z][a-z]{2} \d{4} · Time unknown$")
 
 
 def _row_value(page, label):
@@ -1045,7 +1336,7 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
     expect(page.get_by_text("Review completed")).to_be_visible()
 
     _tab(page, "Events")
-    expect(page.get_by_text(re.compile(r"\d{4}-\d{2}-\d{2} · Time unknown")).first).to_be_visible()
+    expect(page.get_by_text(re.compile(r"\d{1,2} [A-Z][a-z]{2} \d{4} · Time unknown")).first).to_be_visible()
 
     _tab(page, "World")
     page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
@@ -1059,14 +1350,15 @@ def test_event_without_time_shows_no_clock_in_world_and_person_graph(app, multi_
 
     _open_profile(page, "Time Alpha")
     page.get_by_role("button", name="Open Person Graph", exact=True).click()
-    page.locator("[aria-label='Open graph for Time Alpha']").first.click()
-    inspector = page.locator(".person-graph-inspector")
-    last_seen = _row_value(inspector, "Last seen")
-    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", last_seen), last_seen
-    page.locator(".person-graph-edge-hit").first.click(force=True)
-    for label in ("First occurrence", "Last occurrence", "Latest shared Event"):
-        value = _row_value(inspector, label)
-        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", value), (label, value)
+    inspector = page.get_by_role("complementary", name="Connection details")
+    date = r"\d{1,2} [A-Z][a-z]{2} \d{4}"
+    expect(inspector.get_by_text(re.compile(rf"^Last seen {date}$"))).to_be_visible()
+    # The edge is keyboard selectable; the Inspector list is the r4 pointer path.
+    page.get_by_role("button", name=re.compile(r"^Connection between Time Alpha and ")).first.focus()
+    page.keyboard.press("Enter")
+    expect(inspector.get_by_text(re.compile(rf"^Seen together · {date}$")).first).to_be_visible()
+    expect(inspector.get_by_text(re.compile(rf"^First recorded {date} · Last recorded {date}$"))).to_be_visible()
+    assert not CLOCK.search(inspector.inner_text())
 
 
 def test_return_from_world_reloads_profile_before_editing(app):
@@ -1093,7 +1385,7 @@ def test_return_from_world_reloads_profile_before_editing(app):
 
     def edit_profile(field, value):
         page.get_by_role("button", name="Edit", exact=True).click()
-        dialog = page.get_by_role("dialog", name="Edit Person")
+        dialog = page.get_by_role("dialog", name="Edit details")
         dialog.get_by_role("textbox", name=field).fill(value)
         dialog.get_by_role("button", name="Save Changes").click()
         expect(dialog).to_be_hidden()
@@ -1148,7 +1440,7 @@ def test_people_filters_and_photo_browse_keep_the_current_collection(app):
     people.get_by_role("tab", name=re.compile(r"^Photos \(")).click()
     people.get_by_role("button", name="Browse photos", exact=True).click()
     page.get_by_role("textbox", name="Search photos").fill("unmatched")
-    expect(people.get_by_text("No matching photos.")).to_be_visible()
+    expect(people.get_by_text("No matching photos", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(people.get_by_role("button", name="Browse photos (filtered)", exact=True)).to_be_focused()
     page.get_by_role("button", name="Back to People", exact=True).click()
@@ -1360,7 +1652,8 @@ def test_sighting_note_links_only_the_selected_person_and_retains_the_event(app,
     page.get_by_role("button", name="Back to People").click()
     sighting = page.get_by_role("button", name=re.compile("Selected Sighting.*Sighting note"))
     if target_archived_during_visit:
-        expect(mentions.get_by_text(f"{selected.name} (archived)", exact=True)).to_be_visible()
+        expect(mentions.get_by_text(selected.name, exact=True)).to_be_visible()
+        expect(mentions.get_by_text("Archived", exact=True)).to_be_visible()
         expect(links).to_have_count(0)
         expect(sighting).to_be_focused()
         return
@@ -1397,8 +1690,8 @@ def test_event_return_skips_unavailable_profiles_in_the_people_trail(app):
     page = app.page()
     _sign_up(page)
     _open_profile(page, "Trail First")
-    page.get_by_role("button", name="@Trail Middle", exact=True).click()
-    page.get_by_role("button", name="@Trail Origin", exact=True).click()
+    page.get_by_role("group", name="Note mentions").get_by_role("button", name="Trail Middle", exact=True).click()
+    page.get_by_role("group", name="Note mentions").get_by_role("button", name="Trail Origin", exact=True).click()
     page.get_by_role("tab", name=re.compile(r"^Sightings \(")).click()
     page.get_by_role("button", name=re.compile("Trail Event")).click()
     store.archive_person(origin.person_id, "archive-trail-origin")
@@ -1523,7 +1816,14 @@ def _prepare_attachment_for_completion(page):
     page.get_by_role("dialog", name="Cancel attaching 1 photo?").get_by_role("button", name="Keep going").click()
     preview.get_by_role("button", name="Review faces").click()
     page.get_by_text(re.compile("^Attaching media to Attachment regression")).wait_for()
-    page.get_by_role("button", name="Review", exact=True).click()
+    # Issue #122 review: Cancel attachment stays reachable while faces are reviewed (r4 More actions).
+    more = page.get_by_role("button", name="More review actions")
+    more.click()
+    page.get_by_role("menuitem", name="Cancel attachment…").click()
+    keep = page.get_by_role("dialog", name=re.compile("^Cancel attaching"))
+    keep.get_by_role("button", name="Keep draft").click()
+    expect(keep).to_be_hidden()
+    expect(more).to_be_focused()
     _new_person_form(page, "Attachment Beta")
     expect(page.get_by_text(re.compile("^1 of 1 faces resolved"))).to_be_visible()
     page.get_by_role("button", name="Continue to Relations").click()
@@ -1766,7 +2066,6 @@ def test_regroup_cancel_retry_reload_and_read_only_after_decision(app, multi_fac
     page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(paths)
     page.get_by_role("button", name="Multiple Events", exact=True).click()
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     form = page.get_by_role("region", name="Event details")
     expect(form).to_be_visible()
     session = _api(page, "/api/queue-sessions")["body"]["sessions"][0]["session_id"]
@@ -1810,7 +2109,6 @@ def test_regroup_cancel_retry_reload_and_read_only_after_decision(app, multi_fac
     assert not current["reviews"][0]["event_details_complete"]
     page.reload()
     _tab(page, "Review photos")
-    page.get_by_role("button", name="Review", exact=True).first.click()
     expect(_field(form, "Event / occasion")).to_have_value("Morning briefing")
     form.get_by_role("button", name="Confirm Event", exact=True).click()
     expect(form).to_be_hidden()
@@ -1854,7 +2152,6 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
     page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(paths)
     page.get_by_role("button", name="Multiple Events", exact=True).click()
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     form = page.get_by_role("region", name="Event details")
     _event_details(page, form, "Morning briefing", "Studio")
     page.get_by_role("button", name="Back to grouping", exact=True).click()
@@ -1862,7 +2159,7 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
 
     stack = page.locator(".sentriface-toast-stack[data-position='top-right']")
     notices = page.locator(TOAST)
-    refresh = notices.filter(has_text="App data refreshed")
+    notice = notices.filter(has_text=PASSWORD_NOTICE)
     reset = page.get_by_role("button", name="Move messages back to the top right")
     steps = page.locator(".review-steps")
     stage = page.locator(".batch-stage-content")
@@ -1896,8 +2193,8 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
             return rect.height > 0 && Math.abs(edge - 16) < 2 && Math.abs(y - saved.y * innerHeight) < 3;
         }""", arg=preferred)
 
-    page.get_by_role("button", name="Refresh", exact=True).click()
-    expect(refresh).to_be_visible()
+    _password_notice(page)
+    expect(notice).to_be_visible()
     assert_docked()
     _assert_notification_clear(heading)
     _assert_notification_clear(page.get_by_role("button", name="Multiple Events", exact=True))
@@ -1908,7 +2205,7 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
     stage.evaluate("element => element.scrollTop = 0")
 
     # Attempts to drag in the protected workspace leave its position and preference intact.
-    refresh.hover(position={"x": 52, "y": 24})
+    notice.hover(position={"x": 52, "y": 24})
     page.mouse.down()
     page.mouse.move(740, height - 20, steps=6)
     page.mouse.up()
@@ -1917,11 +2214,10 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
     if position == "heading":
         _shot(page, f"compact-regrouping-800x{height}-{theme}")
 
-    # A distinct backup notice plus Refresh exercises the shared scrollable stack.
-    page.get_by_role("button", name="Create backup now").click()
-    page.get_by_role("dialog", name="Create a backup?").get_by_role("button", name="Create backup").click()
-    expect(notices.filter(has_text=re.compile("backup created|Backup created"))).to_be_visible()
-    page.get_by_role("button", name="Refresh", exact=True).click()
+    # Two concurrent request notices exercise the shared scrollable stack.
+    _clear_toasts(page)
+    _password_notice(page)
+    _password_notice(page, "Could not update the password")
     expect(notices).to_have_count(2)
     page.mouse.move(26, height - 30)
     assert_docked()
@@ -1935,20 +2231,20 @@ def test_compact_grouping_docks_saved_notifications(app, multi_face, height, the
     assert_docked()
     if position == "footer":
         _shot(page, f"compact-reconfirmation-800x{height}-{theme}")
-    for notice in notices.all():
-        close = notice.locator(".mantine-Notification-closeButton")
+    for visible_notice in notices.all():
+        close = visible_notice.locator(".mantine-Notification-closeButton")
         close.focus()
         expect(close).to_be_focused()
         _assert_notification_clear(close, scroll=True)
 
     # Keep the stack in use across repeated resizes and cancel a drag on entering compact mode.
     _clear_toasts(page)
-    page.get_by_role("button", name="Refresh", exact=True).click()
-    expect(refresh).to_be_visible()
+    _password_notice(page)
+    expect(notice).to_be_visible()
     for _ in range(2):
         page.set_viewport_size({"width": 1200, "height": 900})
         expect(stack).not_to_have_attribute("data-drag-locked", "true")
-        refresh.hover(position={"x": 52, "y": 24})
+        notice.hover(position={"x": 52, "y": 24})
         page.mouse.down()
         page.mouse.move(600, 400, steps=6)
         expect(stack).to_have_attribute("data-dragging", "true")
@@ -1987,11 +2283,9 @@ def test_saved_notification_position_never_covers_review_controls(app, multi_fac
 
     def assert_clear(*names, stacked=False):
         _clear_toasts(page)
-        page.get_by_role("button", name="Refresh", exact=True).click()
-        expect(notices.filter(has_text="App data refreshed")).to_be_visible()
+        _password_notice(page)
         if stacked:
-            page.get_by_role("button", name="Create backup now").click()
-            page.get_by_role("dialog", name="Create a backup?").get_by_role("button", name="Create backup").click()
+            _password_notice(page, "Could not update the password")
             expect(notices).to_have_count(2)
             page.mouse.move(width / 2, 4)
         page.wait_for_timeout(300)
@@ -2032,7 +2326,6 @@ def test_saved_notification_position_never_covers_review_controls(app, multi_fac
     page.get_by_role("button", name="Multiple Events", exact=True).click()
     assert_clear("Confirm Event grouping", "One Event")
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     form = page.get_by_role("region", name="Event details")
     assert_clear("Back to grouping", "Confirm Event")
     if position == "heading":
@@ -2054,7 +2347,7 @@ def test_saved_notification_position_never_covers_review_controls(app, multi_fac
 
     # The active notification returns to its saved position when the review closes.
     _tab(page, "People")
-    expect(notices.filter(has_text="App data refreshed")).to_be_visible()
+    expect(notices.filter(has_text=PASSWORD_NOTICE)).to_be_visible()
     expect(stack).not_to_have_attribute("data-review-dock", "true")
     if preferred:
         page.wait_for_function("""saved => {
@@ -2068,7 +2361,6 @@ def test_saved_notification_position_never_covers_review_controls(app, multi_fac
     _open_event(page, "Placement check")
     _attach_file(page, _wide_image(app.tmp / "placement-attach.png", 1, 320))
     page.get_by_role("button", name="Review faces").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     assert_clear("Create new person")
     _new_person_form(page, "Placement Gamma")
     page.get_by_role("button", name="Continue to Relations").click()
@@ -2082,11 +2374,11 @@ def test_saved_notification_position_never_covers_review_controls(app, multi_fac
     # Dragging slides along the protected footer instead of covering it.
     complete = page.get_by_role("button", name="Complete Review", exact=True)
     _clear_toasts(page)
-    page.get_by_role("button", name="Refresh", exact=True).click()
-    refresh = notices.filter(has_text="App data refreshed")
-    expect(refresh).to_be_visible()
+    _password_notice(page)
+    notice = notices.filter(has_text=PASSWORD_NOTICE)
+    expect(notice).to_be_visible()
     target = complete.bounding_box()
-    refresh.hover(position={"x": 52, "y": 24})
+    notice.hover(position={"x": 52, "y": 24})
     page.mouse.down()
     page.mouse.move(target["x"] + target["width"] / 2, target["y"] + target["height"] / 2, steps=12)
     expect(stack).to_have_attribute("data-dragging", "true")
@@ -2105,7 +2397,6 @@ def test_stale_grouping_keeps_editor_and_supports_reload(app, multi_face):
         str(_wide_image(app.tmp / f"stale-{index}.png", 1, 50 + index)) for index in range(2)
     ])
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     page.get_by_role("button", name="Back to grouping", exact=True).click()
     session = _api(page, "/api/queue-sessions")["body"]["sessions"][0]["session_id"]
     review = _api(page, f"/api/queue-encounters?session_id={session}")["body"]["reviews"][0]
@@ -2128,7 +2419,6 @@ def test_unconfirmed_details_follow_only_the_chosen_waiting_event_across_reload(
         str(_wide_image(app.tmp / f"partial-{index}.png", 1, 80 + index)) for index in range(2)
     ])
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     form = page.get_by_role("region", name="Event details")
     _field(form, "Event / occasion").fill("Partial briefing")
     page.get_by_role("button", name="Back to grouping", exact=True).click()
@@ -2139,7 +2429,6 @@ def test_unconfirmed_details_follow_only_the_chosen_waiting_event_across_reload(
     page.get_by_role("option", name="Enter new Event details", exact=True).click()
     expect(page.get_by_role("combobox", name="Event 2 details")).to_have_value("From Event 1 · Partial briefing")
     page.get_by_role("button", name="Confirm Event grouping").click()
-    page.get_by_role("button", name="Review", exact=True).first.click()
     expect(_field(form, "Event / occasion")).to_have_value("")
     session = _api(page, "/api/queue-sessions")["body"]["sessions"][0]["session_id"]
     first, second = app.server.engine.store.list_init_session_encounter_reviews(session)
@@ -2147,7 +2436,6 @@ def test_unconfirmed_details_follow_only_the_chosen_waiting_event_across_reload(
     app.server.engine.store.cancel_photo_review(first["review_id"])
     page.reload()
     _tab(page, "Review photos")
-    page.get_by_role("button", name="Review", exact=True).first.click()
     expect(_field(form, "Event / occasion")).to_have_value("Partial briefing")
 
 
@@ -2159,24 +2447,20 @@ def test_second_regroup_keeps_confirmed_details_over_superseded_partial_form(app
         str(_wide_image(app.tmp / f"revision-{index}.png", 1, 210 + index)) for index in range(2)
     ])
     confirm = page.get_by_role("button", name="Confirm Event grouping")
-    open_review = page.get_by_role("button", name="Review", exact=True).first
     regroup = page.get_by_role("button", name="Back to grouping", exact=True)
     form = page.get_by_role("region", name="Event details")
     confirm.click()
-    open_review.click()
     _field(form, "Event / occasion").fill("Early draft")
     regroup.click()
     page.get_by_role("button", name="Multiple Events").click()
     page.locator(".batch-allocation .mantine-Select-input").last.click()
     page.get_by_role("option", name="Event 2", exact=True).click()
     confirm.click()
-    open_review.click()
     expect(_field(form, "Event / occasion")).to_have_value("Early draft")
     _event_details(page, form, "Confirmed title", "Reception")
     regroup.click()
     page.get_by_role("button", name="One Event", exact=True).click()
     confirm.click()
-    open_review.click()
     expect(_field(form, "Event / occasion")).to_have_value("Confirmed title")
 
 
@@ -2212,8 +2496,8 @@ def test_check_receipt_recovers_committed_pair_after_lost_completion_response(ap
     expect(page.get_by_role("button", name="Choose a photo…")).to_be_visible()
 
 
-@pytest.mark.parametrize("narrow", [False, True], ids=["desktop", "narrow"])
-def test_world_bounded_overview_evidence_event_return(app, narrow):
+@pytest.mark.parametrize("width", [1440, 620, 390])
+def test_world_bounded_overview_evidence_event_return(app, width):
     from tests.test_face_move_relations import finalize_move_event
 
     store = app.server.engine.store
@@ -2223,8 +2507,9 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
                             ["AB"], {"AB": "INCLUDE"}, name=title)
     page = app.page()
     _sign_up(page)
+    narrow = width < 800
     if narrow:
-        page.set_viewport_size({"width": 620, "height": 850})
+        page.set_viewport_size({"width": width, "height": 850})
     reads = []
     page.on("request", lambda request: reads.append(request.url) if "/api/world-graph?" in request.url else None)
     revision = store.get_graph_revision()
@@ -2246,12 +2531,20 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
             switch = page.get_by_role("switch", name="Weaker links in view")
             expect(switch).to_be_checked()
             assert _rendered_contrast(page.locator(".explore-weaker-control .mantine-Switch-label"))["ratio"] >= 4.5
-            summary = page.get_by_text("Applied · Co-observed · Minimum 2", exact=True)
+            summary = page.get_by_text("Applied · Seen together · Minimum 2", exact=True)
             expect(summary).to_be_visible()
             assert _rendered_contrast(summary)["ratio"] >= 4.5
             stroke = graph.locator(".explore-edge[data-weak=false] line:not(.explore-edge-hit)").first
             expect(stroke.locator("..")).to_be_visible()
             assert _rendered_contrast(stroke, "stroke")["ratio"] >= 3
+    if narrow:
+        # ResizeObserver updates the camera after the compact canvas is laid out.
+        page.wait_for_function("""() => {
+          const canvas = document.querySelector('svg[aria-label="World relationship canvas"]');
+          const bounds = canvas.parentElement.getBoundingClientRect();
+          const camera = canvas.viewBox.baseVal;
+          return Math.abs(camera.width / camera.height - bounds.width / bounds.height) < 0.01;
+        }""")
     original = graph.get_attribute("viewBox")
     page.get_by_role("button", name="Zoom in", exact=True).click()
     expect(graph).not_to_have_attribute("viewBox", original)
@@ -2260,15 +2553,29 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
     edge.focus()
     page.keyboard.press("Enter")
     inspector = page.locator(".explore-inspector")
+    if narrow:
+        page.get_by_role("button", name="Fit to view", exact=True).click()
+        expect(graph).to_have_attribute("viewBox", original)
+        page.get_by_role("button", name="Zoom in", exact=True).click()
     inspector.get_by_role("button", name="Close inspector").click()
     expect(graph).to_have_attribute("viewBox", zoomed)
     edge.focus()
     page.keyboard.press("Enter")
+    source = inspector.get_by_role("button", name=re.compile("First rehearsal"))
+    expect(inspector.get_by_text("Source Events", exact=True)).to_be_visible()
+    expect(inspector.get_by_role("button", name=re.compile("Second rehearsal"))).to_be_visible()
+    source.click()
+    expect(page.get_by_role("heading", name="First rehearsal")).to_be_visible()
+    page.get_by_role("button", name="Back to World", exact=True).click()
+    expect(source).to_be_focused()
     inspector.get_by_role("button", name="Inspect supporting proof").click()
     proof = page.get_by_role("dialog" if narrow else "region", name="World supporting proof")
     expect(proof).to_be_visible()
-    proof.get_by_role("button", name=re.compile(r"CO[- ]OBSERVED", re.I)).first.click()
+    proof.get_by_role("button", name=re.compile(r"Seen together", re.I)).first.click()
     expect(proof.locator('[data-world-level=EVIDENCE]')).to_be_visible()
+    expect(proof.get_by_text("Originally recorded people", exact=True)).to_be_visible()
+    expect(proof.get_by_text("People after corrections", exact=True)).to_be_visible()
+    assert not re.search(r"CO_OBSERVED|NOTE_REFERENCE|MANUAL_ASSOCIATION|Raw endpoints", proof.inner_text())
     proof.get_by_role("button", name="Open Event", exact=True).click()
     page.get_by_role("button", name="Back to World", exact=True).click()
     expect(proof.locator('[data-world-level=EVIDENCE]')).to_be_visible()
@@ -2282,7 +2589,7 @@ def test_world_bounded_overview_evidence_event_return(app, narrow):
 
     if not narrow:
         inspector.get_by_role("button", name="Inspect supporting proof").click()
-        proof.get_by_role("button", name=re.compile(r"CO[- ]OBSERVED", re.I)).first.click()
+        proof.get_by_role("button", name=re.compile(r"Seen together", re.I)).first.click()
         proof.get_by_role("button", name="Open Event", exact=True).click()
         store.create_person("New identity outside this relationship")
         assert store.get_graph_revision() != revision
@@ -2331,6 +2638,39 @@ def test_world_explore_paging_keeps_keyboard_focus(app):
             expect(expected).to_be_focused()
 
 
+@pytest.mark.parametrize(("width", "height"), [(500, 352), (390, 320)])
+def test_short_compact_explore_keeps_camera_controls_clickable(app, width, height):
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    people = [store.create_person(name) for name in ("First", "Second")]
+    observe(store, "first-meeting", people)
+    observe(store, "second-meeting", people)
+    page = app.page()
+    _sign_up(page)
+    page.set_viewport_size({"width": width, "height": height})
+    _tab(page, "World")
+    canvas = page.locator("svg[aria-label='World relationship canvas']")
+    expect(canvas.locator(".explore-node")).to_have_count(2)
+    # The graph can render before ResizeObserver fits the compact canvas.
+    page.wait_for_function("""() => {
+        const canvas = document.querySelector('svg[aria-label="World relationship canvas"]');
+        if (!canvas?.clientHeight) return false;
+        const { width, height } = canvas.viewBox.baseVal;
+        return Math.abs(width / height - canvas.clientWidth / canvas.clientHeight) < 0.04;
+    }""")
+    initial = canvas.get_attribute("viewBox")
+    assert initial
+    zoom = page.get_by_role("button", name="Zoom in", exact=True)
+    expect(zoom).to_be_in_viewport(ratio=1)
+    zoom.click()
+    expect(canvas).not_to_have_attribute("viewBox", initial)
+    fit = page.get_by_role("button", name="Fit to view", exact=True)
+    expect(fit).to_be_in_viewport(ratio=1)
+    fit.click()
+    expect(canvas).to_have_attribute("viewBox", initial)
+
+
 def test_world_criteria_remain_available_after_cancelled_discovery(app):
     from tests.test_world_intelligence import observe
 
@@ -2356,7 +2696,7 @@ def test_world_criteria_remain_available_after_cancelled_discovery(app):
     expect(apply).to_be_enabled()
     expect(page.get_by_role("button", name="Reset", exact=True)).to_be_enabled()
     apply.click()
-    expect(page.get_by_text("Applied · Co-observed · Minimum 3", exact=True)).to_be_visible()
+    expect(page.get_by_text("Applied · Seen together · Minimum 3", exact=True)).to_be_visible()
 
 
 def test_world_portraits_and_later_page_ancillary_navigation(app):
@@ -2413,7 +2753,7 @@ def test_connections_paging_keeps_keyboard_focus(app):
     page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
     forward = page.get_by_role("button", name="Next authoritative page", exact=True)
     back = page.get_by_role("button", name="Previous authoritative page", exact=True)
-    expect(forward).to_be_visible()
+    expect(forward).to_be_enabled()
     forward.focus()
     for expected in (forward, back):
         with page.expect_response(lambda response: "level=WORLD_SCOPE&" in response.url):
@@ -2456,6 +2796,101 @@ def test_relationship_proof_paging_keeps_keyboard_focus(app):
         expect(expected).to_be_enabled()
 
 
+def test_connections_relationship_source_event_returns_to_proof(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    people = {label: store.create_person(f"Connection {label}").person_id for label in "AB"}
+    finalize_move_event(store, app.tmp, app.server.config.embedding_dim, people,
+                        ["AB"], {"AB": "INCLUDE"}, name="Connections source")
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.locator(".mantine-SegmentedControl-label", has_text="Relationships").click()
+    page.locator(".world-relationship-row").first.click()
+    proof = page.get_by_role("region", name="World supporting proof")
+    source = proof.get_by_role("button", name=re.compile("^Connections source"))
+    expect(proof.get_by_role("heading", name="Source Events")).to_be_visible()
+    source.click()
+    expect(page.get_by_role("heading", name="Connections source", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Back to World", exact=True).click()
+    expect(source).to_be_focused()
+
+
+@pytest.mark.parametrize("width", [320, 390])
+def test_compact_world_keeps_collections_and_toolbar_in_view(app, width):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    people = {
+        label: store.create_person(f"Long synthetic relationship name {label}").person_id
+        for label in "AB"
+    }
+    finalize_move_event(store, app.tmp, app.server.config.embedding_dim, people,
+                        ["AB"], {"AB": "INCLUDE"}, name="Compact relationship")
+    page = app.page()
+    page.set_viewport_size({"width": width, "height": 844})
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    toolbar = page.locator(".shell-toolbar")
+    for name in ("Find", "Switch to dark mode", re.compile(r"^Notifications(?:, \d+ unread)?$")):
+        expect(toolbar.get_by_role("button", name=name)).to_be_in_viewport(ratio=1)
+    expect(toolbar.get_by_text("Ctrl+Space", exact=True)).to_be_in_viewport(ratio=1)
+    for name in ("Explore", "Connections"):
+        expect(toolbar.locator("label", has_text=name)).to_be_in_viewport(ratio=1)
+    collections = page.locator(".world-collection-bar")
+    for name in ("Overview", "Clusters", "Relationships", "Patterns"):
+        expect(collections.locator("label", has_text=name)).to_be_in_viewport(ratio=1)
+    collections.get_by_role("radio", name="Overview").focus()
+    page.keyboard.press("ArrowLeft")
+    expect(collections.get_by_role("radio", name="Patterns")).to_be_checked()
+    collections.get_by_role("radio", name="Patterns").press("ArrowLeft")
+    expect(collections.get_by_role("radio", name="Relationships")).to_be_checked()
+    row = page.locator(".world-relationship-row").first
+    names = row.locator(".world-row-main").bounding_box()
+    metadata = row.locator(".world-relationship-metadata").bounding_box()
+    bounds = row.bounding_box()
+    assert names is not None and metadata is not None and bounds is not None
+    assert metadata["y"] >= names["y"] + names["height"]
+    assert metadata["x"] + metadata["width"] <= bounds["x"] + bounds["width"]
+
+
+def test_evidence_media_shortcut_keeps_keyboard_focus_in_the_proof(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    people = {label: store.create_person(f"Photograph {label}").person_id for label in "AB"}
+    finalize_move_event(store, app.tmp, app.server.config.embedding_dim, people,
+                        ["AB"], {"AB": "INCLUDE"}, name="Shared photograph")
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.locator(".mantine-SegmentedControl-label", has_text="Relationships").click()
+    page.locator(".world-relationship-row").first.click()
+    proof = page.get_by_role("region", name="World supporting proof")
+    proof.get_by_role("button", name=re.compile("^Seen together")).first.click()
+    proof.get_by_role("button", name="View supporting media").press("Enter")
+    panel = proof.get_by_role("region", name="Supporting photographs")
+    expect(panel).to_be_focused()
+    photograph = panel.get_by_role("button", name=re.compile("^Photograph 1"))
+    expect(photograph).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(photograph).to_be_focused()
+    page.keyboard.press("Enter")
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_be_visible()
+    # Issue #122 A6: the photograph, its date and readable context; no identifier box.
+    expect(dialog.get_by_role("heading", name="Supporting photograph")).to_be_visible()
+    expect(dialog.get_by_text("Recorded", exact=True)).to_be_visible()
+    expect(dialog.get_by_text(re.compile("were seen together in this Event"))).to_be_visible()
+    expect(dialog.get_by_text(re.compile("Record references|Media ID|Evidence ID|Event ID"))).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(photograph).to_be_focused()
+
+
 def test_connections_saved_location_search_can_page_with_keyboard(app):
     from tests.test_world_intelligence import observe
 
@@ -2483,6 +2918,140 @@ def test_connections_saved_location_search_can_page_with_keyboard(app):
     with page.expect_response(lambda response: "/api/world-graph?" in response.url and "location=South" in response.url) as applied:
         page.get_by_role("button", name="Apply scope").click()
     assert applied.value.json()["scope_totals"]["finalized_events"] == 1
+
+
+def test_global_find_keyboard_mouse_navigation_and_failure(app):
+    store = app.server.engine.store
+    person = store.create_person("Find Ágata").person_id
+    store.create_person("Graph Bruno")
+    event = store.create_observation("find-event", location="Find Hall", context={"occasion": "Find Briefing"}, participant_ids=[person])
+    store._finalize_observation_without_graph_evidence(event.observation_id, "find-finalized")
+    store.create_observation("find-draft", location="Find Draft")
+    page = app.page()
+    assert _api(page, "/api/find?q=find")["status"] == 428
+    _sign_up(page)
+    assert _api(app.page(), "/api/find?q=find")["status"] == 401
+    result = _api(page, "/api/find?q=find")
+    assert result["status"] == 200, result
+    assert [item["person_id"] for item in result["body"]["people"]] == [person]
+    assert [item["observation_id"] for item in result["body"]["events"]] == [event.observation_id]
+    assert result["body"]["places"] == ["Find Hall"]
+
+    toolbar = page.get_by_role("button", name="Find", exact=True)
+    expect(toolbar).to_contain_text("Ctrl+Space")
+    expect(page.get_by_role("button", name="Create backup now")).to_have_count(0)
+    expect(page.get_by_role("button", name="Refresh", exact=True)).to_have_count(0)
+    toolbar.focus()
+    page.keyboard.press("Control+Space")
+    palette = page.get_by_role("dialog", name="Find")
+    search = palette.get_by_role("combobox")
+    expect(search).to_be_focused()
+    search.fill("ÁGATA")
+    expect(palette.get_by_role("option", name=re.compile("Find Ágata"))).to_be_visible()
+    search.fill("ÁGATA ")
+    expect(palette.get_by_role("option", name=re.compile("Find Ágata"))).to_be_visible()
+    page.keyboard.press("Enter")
+    profile = page.get_by_role("main", name="People").get_by_role("heading", name="Find Ágata")
+    expect(profile).to_be_visible()
+    page.get_by_role("button", name="Back", exact=True).click()
+    page.get_by_role("button", name="Forward", exact=True).click()
+    expect(profile).to_be_visible()
+    page.get_by_role("button", name="Open Person Graph", exact=True).click()
+    toolbar.click()
+    search.fill("Graph Bruno")
+    palette.get_by_role("option", name=re.compile("Graph Bruno")).click()
+    expect(page.get_by_role("main", name="People").get_by_role("heading", name="Graph Bruno")).to_be_visible()
+
+    toolbar.click()
+    search.fill("Find Hall")
+    expect(palette.get_by_role("option")).to_have_count(2)
+    search.press("ArrowDown")
+    place = palette.get_by_role("option", name=re.compile("Events at this place"))
+    expect(place).to_have_attribute("aria-selected", "true")
+    place.click()
+    expect(page.get_by_role("button", name=re.compile("^Find Briefing"))).to_be_visible()
+    toolbar.click()
+    search.fill("Find Briefing")
+    palette.get_by_role("option", name=re.compile("Find Briefing")).click()
+    expect(page.get_by_role("heading", name="Find Briefing")).to_be_visible()
+
+    page.route("**/api/find?q=slow", lambda route: None)
+    page.route("**/api/find?q=none", lambda route: route.fulfill(status=503, json={"error": "Unavailable"}), times=1)
+    toolbar.click()
+    with page.expect_request("**/api/find?q=slow"):
+        search.fill("slow")
+    search.fill("none")
+    expect(palette.get_by_role("alert")).to_have_text("Could not load results.")
+    palette.get_by_role("button", name="Retry").click()
+    expect(search).to_be_focused()
+    expect(palette.get_by_role("status")).to_have_text("No results for “none”.")
+    search.press("Escape")
+    expect(toolbar).to_be_focused()
+
+    page.get_by_role("button", name="Open account menu").click()
+    page.get_by_role("menuitem", name="Change password").click()
+    password = page.get_by_role("dialog", name="Change password")
+    expect(password.get_by_role("textbox", name="Current password")).to_be_focused()
+    page.keyboard.press("Control+Space")
+    expect(palette).to_have_count(0)
+    expect(password).to_be_visible()
+
+
+def test_find_contextual_review_shortcut_retains_origin(app):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "People")
+    _tab(page, "Review photos")
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").first.set_input_files(
+        str(_image(app.tmp / "pending.png", 111))
+    )
+    page.get_by_role("button", name="Confirm Event grouping").wait_for()
+    _tab(page, "Check a photo")
+    page.get_by_role("button", name="Continue in Review photos").click()
+    page.get_by_role("button", name="Back", exact=True).click()
+    expect(page.get_by_role("main", name="Check a photo")).to_be_visible()
+    page.get_by_role("button", name="Forward", exact=True).click()
+    expect(page.get_by_role("main", name="Review photos")).to_be_visible()
+
+
+def test_world_rejected_scope_keeps_applied_chips(app):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.get_by_label("From", exact=True).fill("2020-01-01")
+    page.get_by_role("button", name="Apply scope", exact=True).click()
+    chips = page.get_by_label("Applied scope", exact=True)
+    expect(chips.get_by_role("button", name=re.compile("Remove filter From"))).to_be_visible()
+    previous = chips.text_content()
+    page.get_by_label("From", exact=True).fill("2026-12-07")
+    page.get_by_label("To", exact=True).fill("2020-01-01")
+    page.get_by_role("button", name="Apply scope", exact=True).click()
+    expect(page.get_by_text("The last World request failed")).to_be_visible()
+    expect(chips).to_have_text(previous)
+    chips.get_by_role("button", name=re.compile("Remove filter From")).click()
+    expect(page.get_by_label("To", exact=True)).to_have_value("")
+
+
+def test_world_short_inspector_reaches_source_events(app):
+    from tests.test_face_move_relations import finalize_move_event
+
+    store = app.server.engine.store
+    people = {label: store.create_person(f"Short {label}").person_id for label in "AB"}
+    for title in ["First short", "Second short"]:
+        finalize_move_event(store, app.tmp, app.server.config.embedding_dim, people, ["AB"], {"AB": "INCLUDE"}, name=title)
+    page = app.page()
+    _sign_up(page)
+    page.set_viewport_size({"width": 390, "height": 560})
+    _tab(page, "World")
+    edge = page.locator("svg[aria-label='World relationship canvas'] .explore-edge").first
+    edge.focus()
+    page.keyboard.press("Enter")
+    source = page.locator(".explore-inspector").get_by_role("button", name=re.compile("Second short"))
+    source.scroll_into_view_if_needed()
+    expect(source).to_be_in_viewport()
+    source.click()
+    expect(page.get_by_role("heading", name="Second short")).to_be_visible()
 
 
 def test_world_five_roles_read_the_same_finalized_sighting_proof(app):
@@ -2519,14 +3088,20 @@ def test_world_five_roles_read_the_same_finalized_sighting_proof(app):
         page = admin if role == "Administrator" else app.page()
         if role != "Administrator":
             _sign_in(page, f"world-{role.lower()}", PASSWORD)
+            expect(page.get_by_role("heading", name="Choose a new password")).to_be_visible()
+            assert _api(page, "/api/find?q=Witness")["status"] == 403
             _choose_own_password(page)
+            expect(page.get_by_role("button", name="Find", exact=True)).to_be_visible()
+        found = _api(page, "/api/find?q=Witness")
+        assert found["status"] == 200, (role, found)
+        assert {item["person_id"] for item in found["body"]["people"]} == set(people.values())
         _tab(page, "World")
         page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
         page.locator(".world-person-row", has_text="Witness A").click()
         drawer = page.get_by_role("region", name="World supporting proof")
         drawer.locator(".world-person-relationship-row", has_text="Witness C").click()
         drawer.get_by_role("button", name="Inspect supporting proof").click()
-        drawer.get_by_role("button", name=re.compile("NOTE REFERENCE", re.I)).click()
+        drawer.get_by_role("button", name=re.compile("Mentioned in a note", re.I)).click()
         drawer.get_by_role("button", name="Open Event", exact=True).click()
         page.get_by_role("button", name="Back to World", exact=True).click()
         expect(drawer.locator("[data-world-level=EVIDENCE]")).to_be_visible()
@@ -2540,3 +3115,1135 @@ def test_world_five_roles_read_the_same_finalized_sighting_proof(app):
         assert _api(page, foreign)["status"] == 403
         assert domain_counts() == before, role
     assert _api(admin, proof_path)["status"] == 401
+
+
+def test_settings_lock_requires_successful_revocation_and_reauthentication(app):
+    from urllib.error import HTTPError
+    from urllib.request import Request, urlopen
+
+    page = app.page()
+    _sign_up(page)
+    _settings(page, "General")
+    lock = page.get_by_role("button", name="Lock SentriFace")
+    page.route("**/api/auth/logout", lambda route: route.fulfill(status=503, json={"error": "Unavailable"}), times=1)
+    lock.click()
+    expect(page.get_by_role("alert").get_by_text("Could not lock SentriFace. Try again.")).to_be_visible()
+    assert _api(page, "/api/persons")["status"] == 200
+
+    old_cookies = {cookie["name"]: cookie["value"] for cookie in page.context.cookies()}
+    token = page.locator('meta[name="sentriface-session-token"]').get_attribute("content")
+    with page.expect_request("**/api/auth/logout") as request:
+        lock.click()
+    window = request.value.headers["x-sentriface-window"]
+    expect(page.get_by_role("heading", name="SentriFace is locked")).to_be_visible()
+    expect(page.get_by_role("textbox", name="Account name")).to_be_focused()
+    assert _api(page, "/api/persons")["status"] == 401
+
+    stale_request = Request(page.url.rstrip("/") + "/api/persons", headers={
+        "Cookie": "; ".join(f"{key}={value}" for key, value in old_cookies.items()),
+        "X-SentriFace-Session": token,
+        "X-SentriFace-Window": window,
+    })
+    with pytest.raises(HTTPError) as stale:
+        urlopen(stale_request, timeout=5)
+    assert stale.value.code == 401
+    _sign_in(page, "smoke-owner", PASSWORD)
+    expect(page.get_by_role("navigation", name="Main navigation")).to_be_visible()
+    assert _api(page, "/api/persons")["status"] == 200
+
+
+def test_shell_notification_read_dismiss_and_action_in_compact_window(app):
+    page = app.page()
+    page.set_viewport_size({"width": 390, "height": 710})
+    _sign_up(page)
+    bell = page.get_by_role("button", name=re.compile(r"^Notifications, [2-9] unread$"))
+    bell.click()
+    panel = page.locator(".shell-notification-popover")
+    dismiss = panel.get_by_role("button", name="Dismiss Demo mode")
+    expect(dismiss).to_be_visible()
+    dismiss.click()
+    expect(dismiss).to_have_count(0)
+    page.keyboard.press("Escape")
+    bell = page.get_by_role("button", name="Notifications", exact=True)
+    expect(bell).to_be_focused()
+    bell.press("Enter")
+    expect(panel.get_by_text("Demo mode")).to_have_count(0)
+    panel.get_by_role("button", name="Settings").click()
+    expect(page.get_by_role("navigation", name="Settings sections")).to_be_visible()
+
+
+def test_world_cluster_pages_return_to_initial_members_with_real_cursor(app):
+    from urllib.parse import parse_qs, urlsplit
+
+    from tests.test_world_intelligence import observe
+
+    store = app.server.engine.store
+    people = [store.create_person(f"Cluster member {number:02}") for number in range(26)]
+    for prev, current in zip(people, people[1:]):
+        observe(store, f"Meeting {current.person_id}", [prev, current])
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.locator(".world-collection-bar label", has_text="Clusters").click()
+    page.locator(".world-cluster-row").first.click()
+    members = page.locator(".world-cluster-member-row")
+    expect(members).to_have_count(25)
+    first_names = set(members.all_text_contents())
+    drawer = page.get_by_role("region", name="World supporting proof")
+    next_page = drawer.get_by_role("button", name="Next", exact=True)
+    previous_page = drawer.get_by_role("button", name="Previous", exact=True)
+    with page.expect_request(lambda request: "level=CLUSTER&" in request.url) as requested:
+        next_page.press("Enter")
+    assert parse_qs(urlsplit(requested.value.url).query).get("cursor")
+    expect(members).to_have_count(1)
+    assert set(members.all_text_contents()).isdisjoint(first_names)
+    expect(previous_page).to_be_focused()
+    with page.expect_request(lambda request: "level=CLUSTER&" in request.url) as requested:
+        previous_page.press("Enter")
+    assert "cursor" not in parse_qs(urlsplit(requested.value.url).query)
+    expect(members).to_have_count(25)
+    assert set(members.all_text_contents()) == first_names
+    expect(next_page).to_be_focused()
+
+
+def test_issue122_cluster_evidence_and_event_contributions_open_records_and_return(app):
+    """Issue #122 A14: r4's Evidence and Event contributions tabs, paged by the backend."""
+    from sentriface.graph_service import GlobalIdentityGraphService
+
+    store = app.server.engine.store
+    ada, ben, cy = (store.create_person(name) for name in ("Ada Cluster", "Ben Cluster", "Cy Cluster"))
+    for number, (occasion, pair, day) in enumerate((("Gate check", (ada, ben), 3), ("Dock check", (ben, cy), 5), ("Yard check", (ada, cy), 4))):
+        event = store.create_observation(f"a14-event-{number}", observed_at=f"2026-09-0{day}T10:00:00+00:00", location="Pune",
+                                         context={"occasion": occasion}, participant_ids=[person.person_id for person in pair])
+        store._finalize_observation_without_graph_evidence(event.observation_id, f"a14-finalize-{number}")
+        GlobalIdentityGraphService(store).record_observation_evidence(event.observation_id, f"a14-evidence-{number}")
+    GlobalIdentityGraphService(store).create_note(ada.person_id, "Spoke with Ben", "a14-note", mentioned_person_ids=[ben.person_id])
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.locator(".world-collection-bar label", has_text="Clusters").click()
+    page.locator(".world-cluster-row").first.click()
+    drawer = page.get_by_role("region", name="World supporting proof")
+    tabs = drawer.get_by_role("tablist", name="Cluster collection")
+    expect(tabs.get_by_role("tab", name="Evidence 4")).to_be_visible()
+    expect(tabs.get_by_role("tab", name="Event contributions 3")).to_be_visible()
+
+    with page.expect_request(lambda request: "level=CLUSTER&" in request.url and "collection=EVIDENCE" in request.url):
+        tabs.get_by_role("tab", name="Evidence 4").click()
+    rows = drawer.locator(".world-cluster-evidence-row")
+    expect(rows).to_have_count(4)
+    expect(drawer.get_by_text("Page 1 · 4 of 4")).to_be_visible()
+    # Newest first: the note saved today, then the Events from 5, 4 and 3 September.
+    assert [row.get_attribute("data-evidence-type") for row in rows.all()] == ["NOTE_REFERENCE", "CO_OBSERVED", "CO_OBSERVED", "CO_OBSERVED"]
+    expect(rows.first).to_contain_text("A note about Ada Cluster mentions Ben Cluster.")
+    pair = re.compile(r"(Ben Cluster and Cy Cluster|Cy Cluster and Ben Cluster) were seen together in this Event\.")
+    expect(rows.nth(1)).to_contain_text(pair)
+    rows.nth(1).click()
+    expect(drawer.get_by_role("navigation", name="Proof breadcrumb")).to_contain_text("Evidence")
+    expect(drawer.get_by_text(pair).last).to_be_visible()
+    drawer.get_by_role("button", name="Back to Cluster").click()
+    expect(tabs.get_by_role("tab", name="Evidence 4")).to_have_attribute("aria-selected", "true")
+
+    tabs.get_by_role("tab", name="Event contributions 3").click()
+    events = drawer.locator(".world-cluster-event-row")
+    expect(events).to_have_count(3)
+    # Newest first: Dock (5 Sep), Yard (4 Sep), Gate (3 Sep).
+    assert [text.split("\n")[0] for text in events.all_inner_texts()] == ["Dock check", "Yard check", "Gate check"]
+    expect(events.first).to_contain_text("2 participants")
+    events.first.click()
+    main = page.get_by_role("main", name="Events")
+    expect(main.get_by_role("heading", name="Dock check")).to_be_visible()
+    page.get_by_role("button", name="Back to World", exact=True).click()
+    expect(tabs.get_by_role("tab", name="Event contributions 3")).to_have_attribute("aria-selected", "true")
+
+
+def _no_photo_form(page):
+    _tab(page, "People")
+    page.get_by_role("button", name="Add person", exact=True).click()
+    page.get_by_role("menuitem", name="Add without photo", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Add a person without a photo")
+    expect(dialog).to_be_visible()
+    return dialog
+
+
+def _fill_no_photo_context(page, dialog, rank="Courier"):
+    _field(dialog, "Rank").fill(rank)
+    country = _field(dialog, "Country")
+    country.click()
+    country.press_sequentially("India")
+    page.get_by_role("option", name="India", exact=True).click()
+    _field(dialog, "Event or occasion").fill("Gate visit")
+    _field(dialog, "Place seen").fill("Pune Gate")
+
+
+def test_issue122_temporary_names_in_the_no_photo_form(app):
+    """Issue #122 B1: Somebody N placeholder, the approved confirmation, and no silent renumbering."""
+    store = app.server.engine.store
+    page = app.page()
+    _sign_up(page)
+    dialog = _no_photo_form(page)
+    name = _field(dialog, "Name")
+    # r4 hierarchy: Who (Name before Rank) then Where they were seen.
+    labels = dialog.locator(".sf-label").all_inner_texts()
+    assert [label.strip().upper() for label in labels] == ["WHO", "WHERE THEY WERE SEEN"]
+    order = dialog.locator("label").all_inner_texts()
+    assert order.index(next(text for text in order if text.startswith("Name"))) < order.index(next(text for text in order if text.startswith("Rank")))
+    expect(name).to_have_attribute("placeholder", "Somebody 1")
+    expect(dialog.get_by_text("Leave blank to use a temporary name.", exact=True)).to_be_visible()
+    _fill_no_photo_context(page, dialog)
+
+    dialog.get_by_role("button", name="Add person", exact=True).click()
+    confirm = page.get_by_role("dialog", name="Save with a temporary name?")
+    expect(confirm.get_by_text("This person will be saved as Somebody 1. You can update their name when it becomes known.", exact=True)).to_be_visible()
+    expect(confirm).not_to_contain_text("invalid")
+    confirm.get_by_role("button", name="Edit name", exact=True).click()
+    expect(confirm).to_be_hidden()
+    expect(name).to_be_focused()
+    # Opening, cancelling and editing allocate nothing.
+    assert store.preview_temporary_name()["name"] == "Somebody 1"
+
+    # Another operator confirms Somebody 1 while this dialog is open: the name shown changes first.
+    dialog.get_by_role("button", name="Add person", exact=True).click()
+    expect(confirm.get_by_text("This person will be saved as Somebody 1.", exact=False)).to_be_visible()
+    store.reserve_temporary_name("another-operator")
+    confirm.get_by_role("button", name="Use temporary name", exact=True).click()
+    expect(confirm.get_by_text("This person will be saved as Somebody 2. You can update their name when it becomes known.", exact=True)).to_be_visible()
+    assert [item.person.name for item in store.list_persons()] == []
+    with page.expect_response(lambda reply: reply.url.endswith("/api/person-create")) as created:
+        confirm.get_by_role("button", name="Use temporary name", exact=True).click()
+    assert created.value.ok and created.value.request.post_data_json["name"] == "Somebody 2"
+    expect(dialog).to_be_hidden()
+    assert [item.person.name for item in store.list_persons()] == ["Somebody 2"]
+
+    # A typed "Somebody N" is a request for the next temporary name, confirmed the same way.
+    dialog = _no_photo_form(page)
+    expect(_field(dialog, "Name")).to_have_attribute("placeholder", "Somebody 3")
+    _field(dialog, "Name").fill("somebody 99")
+    _fill_no_photo_context(page, dialog, rank="Driver")
+    dialog.get_by_role("button", name="Add person", exact=True).click()
+    expect(confirm.get_by_text("This person will be saved as Somebody 3.", exact=False)).to_be_visible()
+    confirm.get_by_role("button", name="Use temporary name", exact=True).click()
+    expect(dialog).to_be_hidden()
+    assert sorted(item.person.name for item in store.list_persons()) == ["Somebody 2", "Somebody 3"]
+    # An ordinary name saves normally without the confirmation.
+    dialog = _no_photo_form(page)
+    _field(dialog, "Name").fill("Known Visitor")
+    _fill_no_photo_context(page, dialog, rank="Visitor")
+    dialog.get_by_role("button", name="Add person", exact=True).click()
+    expect(dialog).to_be_hidden()
+    expect(confirm).to_be_hidden()
+    assert "Known Visitor" in {item.person.name for item in store.list_persons()}
+
+
+def test_issue122_temporary_name_for_a_new_person_in_review_survives_reload_and_finalizes(app):
+    """Issue #122 B1: a confirmed temporary name stays stable in the review draft until Complete."""
+    store = app.server.engine.store
+    page = app.page()
+    _sign_up(page)
+    _check_photo(page, _image(app.tmp / "temporary-new.png", 61), occasion="Temporary name check")
+    page.get_by_role("button", name="Create new person").click()
+    form = page.get_by_role("dialog", name="New person")
+    expect(_field(form, "Name")).to_have_attribute("placeholder", "Somebody 1")
+    _field(form, "Rank").fill("Rgr")
+    country = _field(form, "Country")
+    country.click()
+    country.press_sequentially("India")
+    page.get_by_role("option", name="India", exact=True).click()
+    _field(form, "Tag").click()
+    page.get_by_role("option").first.click()
+    form.get_by_role("button", name="Confirm", exact=True).click()
+    confirm = page.get_by_role("dialog", name="Save with a temporary name?")
+    with page.expect_response(lambda reply: reply.url.endswith("/api/photo-review-decision")) as staged:
+        confirm.get_by_role("button", name="Use temporary name", exact=True).click()
+    assert staged.value.ok and staged.value.request.post_data_json["new_person_name"] == "Somebody 1"
+    # Staged only: no Person exists until the review is completed, and a reload keeps the name.
+    assert store.list_persons() == []
+    page.reload()
+    decided = page.get_by_role("status").filter(has_text="You chose: new person, Somebody 1")
+    expect(decided).to_be_visible()
+    # Editing the staged draft keeps its confirmed name: no second number, no confirmation.
+    decided.get_by_role("button", name="Change this face decision").click()
+    editor = page.get_by_role("dialog", name="Edit face decision")
+    expect(_field(editor, "Name")).to_have_value("Somebody 1")
+    _field(editor, "Rank").fill("Ranger")
+    with page.expect_response(lambda reply: reply.url.endswith("/api/review-face-edit")) as edited:
+        editor.get_by_role("button", name="Save face decision").click()
+    assert edited.value.ok and edited.value.request.post_data_json["name"] == "Somebody 1"
+    expect(page.get_by_role("dialog", name="Save with a temporary name?")).to_have_count(0)
+    expect(editor).to_be_hidden()
+    with store._connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM temporary_name_allocations").fetchone()[0] == 1
+    page.get_by_role("button", name="Review decisions").click()
+    page.get_by_role("button", name="Complete Review").click()
+    expect(page.get_by_text("Review completed")).to_be_visible()
+    person, = (item.person for item in store.list_persons())
+    assert person.name == "Somebody 1"
+    with store._connect() as conn:
+        assert conn.execute("SELECT person_id FROM temporary_name_allocations WHERE number = 1").fetchone()[0] == person.person_id
+    assert store.preview_temporary_name()["name"] == "Somebody 2"
+
+
+def test_event_library_sightings_and_correction_history_page_actual_records(app):
+    store = app.server.engine.store
+    person = store.create_person("Pagination Subject")
+    for number in range(27):
+        event = store.create_observation(
+            f"pagination-event-{number:02}", observed_at=f"2026-09-{number + 1:02}T10:00:00+00:00",
+            location="Pagination Hall", context={"occasion": f"Pagination Event {number:02}"},
+            participant_ids=[person.person_id],
+        )
+        store._finalize_observation_without_graph_evidence(event.observation_id, f"finalize-pagination-{number:02}")
+    for number in range(101):
+        operation_id = f"pagination-history-{number:03}"
+        store.begin_operation(
+            "encounter.correct", operation_id=operation_id, actor={"display_name": f"Editor {number:03}"},
+            affected_entities=[{"entity_type": "observation", "entity_id": event.observation_id}],
+        )
+        store.mark_operation_committed(operation_id)
+
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Events")
+    main = page.get_by_role("main", name="Events")
+    first_event = main.get_by_role("button", name=re.compile("^Pagination Event 26"))
+    later_event = main.get_by_role("button", name=re.compile("^Pagination Event 00"))
+    expect(first_event).to_be_visible()
+    expect(later_event).to_have_count(0)
+    with page.expect_request(lambda request: "/api/encounters?" in request.url and "cursor=" in request.url):
+        main.get_by_role("button", name="Next", exact=True).click()
+    expect(later_event).to_be_visible()
+    expect(first_event).to_have_count(0)
+    expect(main.get_by_role("button", name="Next", exact=True)).to_be_disabled()
+    later_event.click()
+    main.get_by_role("button", name="Back to Events").click()
+    expect(later_event).to_be_visible()
+    main.get_by_role("button", name="Previous", exact=True).click()
+    first_event.click()
+    history = main.locator(".events-history")
+    history.locator("summary").click()
+    expect(history.get_by_text("Editor 100", exact=False)).to_be_visible()
+    expect(history.get_by_text("Editor 000", exact=False)).to_have_count(0)
+    history.get_by_role("button", name="Next history page").click()
+    expect(history.get_by_text("Editor 000", exact=False)).to_be_visible()
+    expect(history.get_by_text("Editor 100", exact=False)).to_have_count(0)
+    history.get_by_role("button", name="Previous history page").click()
+    expect(history.get_by_text("Editor 100", exact=False)).to_be_visible()
+
+    _tab(page, "People")
+    page.get_by_role("button", name="Open Pagination Subject").click()
+    page.get_by_role("tab", name=re.compile("^Sightings")).click()
+    panel = page.get_by_role("tabpanel", name=re.compile("^Sightings"))
+    expect(panel.get_by_role("button", name=re.compile("^Pagination Event 26"))).to_be_visible()
+    panel.get_by_role("button", name="Next", exact=True).click()
+    expect(panel.get_by_role("button", name=re.compile("^Pagination Event 00"))).to_be_visible()
+    expect(panel.get_by_role("button", name="Next", exact=True)).to_be_disabled()
+    panel.get_by_role("textbox", name="Event or location").fill("Pagination Event 26")
+    expect(panel.get_by_role("button", name=re.compile("^Pagination Event 26"))).to_be_visible()
+    expect(panel.get_by_role("button", name=re.compile("^Pagination Event 00"))).to_have_count(0)
+
+
+def test_world_person_event_and_media_continuations_keep_distinct_records(app):
+    from sentriface.graph_service import GlobalIdentityGraphService
+
+    store = app.server.engine.store
+    root = store.create_person("World page owner")
+    witnesses = [store.create_person(f"Scoped witness {number:02}") for number in range(26)]
+    for number in range(26):
+        event = store.create_observation(
+            f"world-paged-solo-{number:02}", observed_at=f"2026-10-{number + 1:02}T09:00:00+00:00",
+            location=f"World page location {number:02}", participant_ids=[root.person_id],
+        )
+        store._finalize_observation_without_graph_evidence(event.observation_id, f"world-solo-finalize-{number:02}")
+    main_event = store.create_observation(
+        "world-paged-group", observed_at="2026-11-01T09:00:00+00:00",
+        location="World page group", participant_ids=[root.person_id, *(item.person_id for item in witnesses)],
+    )
+    for number in range(26):
+        path = _image(app.tmp / f"world-paged-media-{number:02}.png", 400 + number)
+        store.add_embedding(root.person_id, (1.0,) + (0.0,) * (app.server.config.embedding_dim - 1), 0.9,
+                            source_image=str(path))
+        store.attach_observation_media(
+            main_event.observation_id, f"world-paged-media-{number:02}", f"world-paged-attach-{number:02}",
+            media_path=str(path), source="TEST_FIXTURE",
+        )
+    store._finalize_observation_without_graph_evidence(main_event.observation_id, "world-group-finalize")
+    GlobalIdentityGraphService(store).record_observation_evidence(main_event.observation_id, "world-group-evidence")
+
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.locator(".world-person-row", has_text=root.name).click()
+    person = page.locator('[data-world-level="PERSON"]')
+    person.locator("label", has_text="Events").click()
+    events = person.locator(".world-person-event-row")
+    expect(events).to_have_count(25)
+    person.get_by_role("button", name="Next", exact=True).press("Enter")
+    expect(events).to_have_count(2)
+    expect(events.first).to_contain_text("World page location 01")
+    person.get_by_role("button", name="Previous", exact=True).press("Enter")
+    expect(events).to_have_count(25)
+    person.locator(".world-person-event-row", has_text="World page group").first.click()
+    person.get_by_role("button", name="Open Event", exact=True).click()
+
+    detail = page.locator('[data-world-level="EVENT"]')
+    participants = detail.locator(".world-event-participant-row")
+    expect(participants).to_have_count(25)
+    first_participants = set(participants.all_text_contents())
+    detail.get_by_role("button", name="Next", exact=True).press("Enter")
+    expect(participants).to_have_count(2)
+    assert first_participants.isdisjoint(participants.all_text_contents())
+    detail.locator("label", has_text="Media").click()
+    media = detail.locator(".world-event-media-card")
+    expect(media).to_have_count(25)
+    with page.expect_response(lambda response: "level=EVENT&" in response.url and "collection=MEDIA&" in response.url) as next_media:
+        detail.get_by_role("button", name="Next", exact=True).press("Enter")
+    expect(media).to_have_count(1)
+    assert [item["media_id"] for item in next_media.value.json()["media"]] == ["world-paged-media-25"]
+    detail.get_by_role("button", name="Previous", exact=True).press("Enter")
+    expect(media).to_have_count(25)
+    detail.locator("label", has_text="Participants").click()
+    expect(participants).to_have_count(2)
+    page.get_by_role("region", name="World supporting proof").get_by_role("button", name="Back to Person", exact=True).click()
+    expect(person.locator(".world-person-event-row", has_text="World page group")).to_be_visible()
+
+
+def test_issue122_faces_step_follows_r4_states(app, multi_face, monkeypatch):
+    """Issue #122 A7: similarity bands, photo-order progression, decided and deferred faces."""
+    import math
+
+    store = app.server.engine.store
+    dim = app.server.config.embedding_dim
+    known = store.create_person("Band Subject", {"rank": "Courier", "country": "India", "importance": "Regular"})
+    store.add_embedding(known.person_id, (1.0,) + (0.0,) * (dim - 1), .9, source_image=str(_image(app.tmp / "band.png", 7)))
+
+    def vector(slot, cosine):
+        values = [0.0] * dim
+        values[0] = cosine
+        values[slot] = math.sqrt(1 - cosine * cosine)
+        return tuple(values)
+
+    # Face 1 is a strong suggestion; faces 2 and 3 have nobody similar on file.
+    vectors = [vector(dim - 1, .8), vector(dim - 2, 0.0), vector(dim - 3, 0.0)]
+    monkeypatch.setattr(app.server.engine.embedder, "encode", lambda _path, face: vectors[face.box.x // STRIP])
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(str(_wide_image(app.tmp / "bands.png", 3, 122)))
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    _event_details(page, page.get_by_role("region", name="Event details"), "Band review", "Dock 7")
+
+    suggestion = page.get_by_role("region", name="Identity suggestion")
+    expect(suggestion.get_by_text("Strong similarity")).to_be_visible()
+    # Discard Event stays reachable from the review bar while faces are pending; chosen with the
+    # keyboard, cancelling the confirmation returns focus to the menu button.
+    more = page.get_by_role("button", name="More review actions")
+    more.focus()
+    page.keyboard.press("Enter")
+    page.get_by_role("menuitem", name="Discard Event…").focus()
+    page.keyboard.press("Enter")
+    discard = page.get_by_role("dialog", name="Discard this Event draft?")
+    expect(discard).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(discard).to_be_hidden()
+    expect(more).to_be_focused()
+    expect(suggestion.get_by_text("Similarity is a measure of likeness, not a probability.", exact=False)).to_be_visible()
+    expect(suggestion).not_to_contain_text(re.compile(r"\d+\.\d+|%|confidence|probability of", re.I))
+    page.get_by_role("button", name="Yes, this is Band Subject").click()
+    page.get_by_label("Sighting note (optional)").fill("At the gate")
+    page.get_by_role("form", name="Sighting of Band Subject").get_by_role("button", name="Next face").click()
+
+    # The first undecided face in photo order opens next.
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(page.get_by_text("Nobody on file looks similar to this face.", exact=False)).to_be_visible()
+    page.get_by_role("button", name=re.compile("^Photo 1, face 1 · Band Subject")).click()
+    decided = page.get_by_role("status").filter(has_text="You chose: Band Subject")
+    expect(decided).to_be_visible()
+    expect(page.get_by_text("“At the gate”")).to_be_visible()
+    decided.get_by_role("button", name="Change this face decision").click()
+    expect(page.get_by_role("dialog", name="Edit face decision")).to_be_visible()
+    page.get_by_role("dialog", name="Edit face decision").get_by_role("button", name="Cancel").click()
+    page.get_by_role("button", name="Next face").click()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+
+    page.get_by_role("button", name="Skip for now").click()
+    expect(page.get_by_role("heading", name="Face 3 of 3")).to_be_visible()
+    page.get_by_role("button", name=re.compile("^Photo 1, face 2 · Skipped for now")).click()
+    expect(page.get_by_role("status").filter(has_text="Left for later")).to_be_visible()
+    page.get_by_role("button", name="Decide now").click()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(page.get_by_role("button", name="Create new person")).to_be_enabled()
+
+
+def _strong_band_review(app, monkeypatch, faces=3, occasion="Inline sighting"):
+    import math
+
+    store = app.server.engine.store
+    dim = app.server.config.embedding_dim
+    known = store.create_person("Band Subject", {"rank": "Courier", "country": "India", "importance": "Regular"})
+    store.add_embedding(known.person_id, (1.0,) + (0.0,) * (dim - 1), .9, source_image=str(_image(app.tmp / "band.png", 7)))
+    mentioned = store.create_person("Henrik Mentioned")
+
+    def vector(slot, cosine):
+        values = [0.0] * dim
+        values[0] = cosine
+        values[slot] = math.sqrt(1 - cosine * cosine)
+        return tuple(values)
+
+    vectors = [vector(dim - 1 - index, .8 if index == 0 else 0.0) for index in range(faces)]
+    monkeypatch.setattr(app.server.engine.embedder, "encode", lambda _path, face: vectors[face.box.x // STRIP])
+    app.server.engine._rebuild_index()
+    return known, mentioned
+
+
+def test_issue122_existing_person_sighting_is_inline_and_survives_reload_and_retry(app, multi_face, monkeypatch):
+    """Issue #122 A11: r4 inline sighting note in Review photos; one staged write, one finalized note."""
+    known, mentioned = _strong_band_review(app, monkeypatch)
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(str(_wide_image(app.tmp / "inline.png", 3, 131)))
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    _event_details(page, page.get_by_role("region", name="Event details"), "Inline sighting", "Dock 7")
+
+    page.get_by_role("button", name="Yes, this is Band Subject").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    panel = page.get_by_role("form", name="Sighting of Band Subject")
+    expect(panel.get_by_role("status").filter(has_text="You chose: Band Subject")).to_be_visible()
+    expect(page.get_by_role("heading", name="Face 1 of 3")).to_be_visible()
+    note = panel.get_by_label("Sighting note (optional)")
+    note.fill("At the gate with @Henr")
+    panel.get_by_role("listbox", name="People to mention").get_by_role("option", name="Mention Henrik Mentioned").click()
+    expect(panel.get_by_label("Mentioned people").get_by_text("Henrik Mentioned")).to_be_visible()
+    note.press("End")
+    note.type("near the barrier")
+    # Nothing is staged yet, and the editor is never skipped automatically.
+    with app.server.engine.store._connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM photo_review_faces WHERE decision IS NOT NULL").fetchone()[0] == 0
+
+    page.reload()
+    panel = page.get_by_role("form", name="Sighting of Band Subject")
+    expect(panel.get_by_label("Sighting note (optional)")).to_have_value("At the gate with @Henrik Mentioned, near the barrier")
+    expect(panel.get_by_label("Mentioned people").get_by_text("Henrik Mentioned")).to_be_visible()
+
+    # An interrupted staging write keeps the draft for an explicit retry.
+    failures = []
+    def fail_once(route):
+        if not failures:
+            failures.append(route.request.url)
+            route.fulfill(status=503, content_type="application/json", body=json.dumps({"error": "Temporarily unavailable"}))
+        else:
+            route.continue_()
+    page.route("**/api/queue-encounter-decision", fail_once)
+    with page.expect_response(lambda reply: reply.url.endswith("/api/queue-encounter-decision")) as failed:
+        panel.get_by_role("button", name="Next face").click()
+    assert failed.value.status == 503 and failures
+    expect(panel.get_by_role("button", name="Next face")).to_be_enabled()
+    expect(panel.get_by_label("Sighting note (optional)")).to_have_value("At the gate with @Henrik Mentioned, near the barrier")
+    with page.expect_response(lambda reply: reply.url.endswith("/api/queue-encounter-decision")) as staged:
+        panel.get_by_role("button", name="Next face").click()
+    assert staged.value.ok
+    sent = staged.value.request.post_data_json
+    assert sent["decision"] == "ACCEPT_EXISTING_PERSON" and sent["person_id"] == known.person_id
+    assert sent["notes"] == "At the gate with @Henrik Mentioned, near the barrier"
+    assert sent["mentioned_person_ids"] == [mentioned.person_id]
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+
+    # The earlier decision stays editable and shows the saved note.
+    page.get_by_role("button", name=re.compile("^Photo 1, face 1 · Band Subject")).click()
+    expect(page.get_by_text("“At the gate with @Henrik Mentioned, near the barrier”")).to_be_visible()
+    page.get_by_role("button", name="Next face").click()
+    for heading in ("Face 2 of 3", "Face 3 of 3"):
+        expect(page.get_by_role("heading", name=heading)).to_be_visible()
+        page.get_by_role("button", name=re.compile(r"^Discard 1 selected face$")).click()
+        page.get_by_role("dialog", name="Discard 1 selected face?").get_by_role("button", name="Discard selected", exact=True).click()
+    # Staging never finalizes: nothing exists until the review is completed.
+    assert app.server.engine.query_encounters()["events"] == []
+    page.get_by_role("button", name="Continue to Relations").click()
+    # One accepted person has no pairs, so the summary opens directly.
+    with page.expect_response(lambda reply: reply.url.endswith("/api/queue-encounter-complete")) as completed:
+        page.get_by_role("button", name="Complete Review", exact=True).click()
+    assert completed.value.ok
+    store = app.server.engine.store
+    event, = app.server.engine.query_encounters()["events"]
+    observation = event.get("observation_id") or event.get("event_id")
+    notes = store.list_person_sighting_notes(known.person_id, [observation])[observation]
+    assert [(note["content"], [item["person_id"] for item in note["mentions"]]) for note in notes] == [
+        ("At the gate with @Henrik Mentioned, near the barrier", [mentioned.person_id])]
+
+
+def test_issue122_check_photo_records_an_existing_sighting_inline(app, multi_face, monkeypatch):
+    """Issue #122 A11: Check a photo uses the same inline sighting; Browse Choose decides; Change undoes."""
+    known, mentioned = _strong_band_review(app, monkeypatch, faces=2)
+    page = app.page()
+    _sign_up(page)
+    _check_photo(page, _wide_image(app.tmp / "check-inline.png", 2, 132), occasion="Inline check")
+    page.get_by_role("button", name="Yes, this is Band Subject").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    panel = page.get_by_role("form", name="Sighting of Band Subject")
+    panel.get_by_role("button", name="Change this face decision").click()
+    expect(panel).to_be_hidden()
+    expect(page.get_by_role("button", name="Yes, this is Band Subject")).to_be_visible()
+    page.get_by_role("button", name="Yes, this is Band Subject").click()
+    panel.get_by_label("Sighting note (optional)").fill("Seen at the counter")
+    with page.expect_response(lambda reply: reply.url.endswith("/api/photo-review-decision")) as staged:
+        panel.get_by_role("button", name="Next face").click()
+    assert staged.value.ok and staged.value.request.post_data_json["notes"] == "Seen at the counter"
+    expect(page.get_by_role("heading", name="Face 2 of 2")).to_be_visible()
+
+    page.get_by_role("button", name="Browse People", exact=False).first.click()
+    picker = page.get_by_role("dialog", name="Browse People")
+    picker.get_by_text("No Biometric Profiles", exact=True).click()
+    picker.get_by_role("button", name="Choose Henrik Mentioned").click()
+    expect(picker).to_be_hidden()
+    second = page.get_by_role("form", name="Sighting of Henrik Mentioned")
+    expect(second.get_by_role("status").filter(has_text="You chose: Henrik Mentioned")).to_be_visible()
+    expect(second.get_by_text("This becomes their first photo.", exact=False)).to_be_visible()
+    second.get_by_role("button", name="Done").click()
+    expect(page.get_by_role("button", name="Review decisions")).to_be_enabled()
+
+
+def _model_rollback_server(tmp_path, bundles=2):
+    """A real model authority whose runtime factory skips ONNX, so hosted CI can run the flow."""
+    import uuid
+    from dataclasses import replace
+    from sentriface.api_server import create_server
+    from sentriface.model_activation import PreparedRecognitionRuntime
+
+    facts = {"runtime": "onnxruntime-cpu", "provider": "CPUExecutionProvider", "detector_input": [1, 3, 640, 640],
+             "detector_outputs": 9, "recognizer_input": [1, 3, 112, 112], "embedding_dimension": 512,
+             "calibration_valid": True, "usage_valid": True, "compatible": True}
+    server = create_server(port=0, data_dir=tmp_path / "data", runtime="onnx")
+    activation = server.model_activation
+
+    def runtime(bundle, base_config):
+        usage = json.loads((bundle.directory / "model-usage.json").read_text(encoding="utf-8"))
+        config = replace(base_config, detector_model=bundle.directory / "detector.onnx", recognizer_model=bundle.directory / "recognizer.onnx")
+        return PreparedRecognitionRuntime(config=config, detector=server.engine.detector, embedder=server.engine.embedder, usage=usage, facts=dict(facts))
+
+    activation.runtime_factory = runtime
+    created = []
+    for index in range(bundles):
+        ids = {}
+        for kind in ("detector", "recognizer"):
+            data = f"{kind} pair {index}".encode() * (200 + index)
+            target = server.model_bundles.begin_upload(kind, f"{kind}-{index}.onnx")
+            target.path.write_bytes(data)
+            ids[kind] = server.model_bundles.complete_upload(target, sha256=hashlib.sha256(data).hexdigest(), size=len(data)).upload_id
+        bundle = server.model_bundles.create_bundle(
+            detector_upload_id=ids["detector"], recognizer_upload_id=ids["recognizer"], calibration_upload_id=None,
+            calibration_profile="buffalo-s-research", usage_basis="noncommercial-research", authorized_by="Owner")
+        plan = activation.prepare_model_activation(bundle.bundle_id)
+        activation.execute(plan["token"], str(uuid.uuid4()), actor={"user_id": "seed", "username": "seed"})
+        created.append(bundle)
+    server.sync_model_runtime_state()
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, thread, created
+
+
+def _owner_page(playwright, server):
+    browser = playwright.chromium.launch(executable_path=os.environ.get("SENTRIFACE_QA_CHROMIUM") or None)
+    page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+    page.set_default_timeout(15000)
+    page.goto(f"http://127.0.0.1:{server.server_port}/")
+    _field(page, "Account name").fill("smoke-owner")
+    _field(page, "Password").fill(PASSWORD)
+    _field(page, "Confirm password").fill(PASSWORD)
+    page.get_by_role("button", name="Create account", exact=True).click()
+    page.get_by_label("I understand that my data may not be recoverable without a safety copy.").check()
+    page.get_by_role("button", name="Skip for now", exact=True).click()
+    page.get_by_role("navigation", name="Main navigation").wait_for()
+    _settings(page, "System details")
+    return browser, page
+
+
+def test_issue122_use_previous_model_files_from_system_details(tmp_path):
+    """Issue #122 A13: rollback through the existing prepare/execute, with stale, expired and failed paths."""
+    from datetime import datetime, timedelta, timezone
+    from playwright.sync_api import sync_playwright
+
+    server, thread, (first, second) = _model_rollback_server(tmp_path)
+    activation = server.model_activation
+    try:
+        with sync_playwright() as playwright:
+            browser, page = _owner_page(playwright, server)
+            section = page.get_by_role("region", name="Face recognition")
+            use = section.get_by_role("button", name="Use previous model files…")
+            expect(section.get_by_text("Yes, the previous pair is kept")).to_be_visible()
+            dialog = page.get_by_role("dialog", name="Use the previous model files?")
+
+            # Stale: another activation lands between the check and the confirmation.
+            use.click()
+            expect(dialog.get_by_text(re.compile(r"^Face finder · "))).to_be_visible()
+            def switch_back():
+                plan = activation.prepare_rollback()
+                activation.execute(plan["token"], str(uuid.uuid4()), actor={"user_id": "other", "username": "other"})
+            switch_back()
+            assert activation.active_state().active_bundle_id == first.bundle_id
+            dialog.get_by_role("button", name="Use previous files").click()
+            expect(dialog).to_be_hidden()
+            expect(section.get_by_role("alert")).to_contain_text("The model files changed after they were checked.")
+            assert activation.active_state().active_bundle_id == first.bundle_id
+            switch_back()
+            assert activation.active_state().active_bundle_id == second.bundle_id
+
+            # Expired: the confirmation waited past the server's preparation window.
+            use.click()
+            expect(dialog).to_be_visible()
+            real_now = activation._now
+            activation._now = lambda: datetime.now(timezone.utc) + timedelta(hours=1)
+            dialog.get_by_role("button", name="Use previous files").click()
+            expect(section.get_by_role("alert")).to_contain_text("The check expired before it was confirmed.")
+            activation._now = real_now
+            assert activation.active_state().active_bundle_id == second.bundle_id
+
+            # Failed: the runtime swap fails; the current pair stays active.
+            use.click()
+            expect(dialog).to_be_visible()
+            activation._failure_injector = lambda checkpoint: (_ for _ in ()).throw(RuntimeError(f"injected at {tmp_path}")) if checkpoint == "after_runtime_swap" else None
+            dialog.get_by_role("button", name="Use previous files").click()
+            expect(section.get_by_role("alert")).to_contain_text("The current files are still in use.")
+            expect(section.get_by_role("alert")).not_to_contain_text(str(tmp_path))
+            activation._failure_injector = None
+            assert activation.active_state().active_bundle_id == second.bundle_id
+
+            # Cancel leaves everything unchanged; Escape returns focus to the action.
+            use.click()
+            expect(dialog).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(dialog).to_be_hidden()
+            expect(use).to_be_focused()
+
+            # Success.
+            use.click()
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/rollback/execute")) as executed:
+                dialog.get_by_role("button", name="Use previous files").click()
+            assert executed.value.ok and executed.value.json()["result"]["committed"]
+            expect(dialog).to_be_hidden()
+            assert activation.active_state().active_bundle_id == first.bundle_id
+            assert activation.active_state().previous_bundle_id == second.bundle_id
+            expect(section.get_by_text("Recognition is ready")).to_be_visible()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_issue122_use_previous_model_files_is_unavailable_without_an_earlier_pair(tmp_path):
+    from playwright.sync_api import sync_playwright
+
+    server, thread, _ = _model_rollback_server(tmp_path, bundles=1)
+    try:
+        with sync_playwright() as playwright:
+            browser, page = _owner_page(playwright, server)
+            section = page.get_by_role("region", name="Face recognition")
+            expect(section.get_by_text("No earlier model files are kept on this computer.")).to_be_visible()
+            expect(section.get_by_role("button", name="Use previous model files…")).to_be_disabled()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtime_text(tmp_path):
+    """Issue #122 A8: a damaged model file fails the real ONNX check; the retry starts cleanly."""
+    from playwright.sync_api import sync_playwright
+    from sentriface.api_server import create_server
+
+    server = create_server(port=0, data_dir=tmp_path / "data", runtime="onnx")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    damaged = tmp_path / "det_500m.onnx"
+    damaged.write_bytes(b"not an onnx graph" * 64)
+    recognizer = tmp_path / "w600k_r50.onnx"
+    recognizer.write_bytes(b"also not an onnx graph" * 64)
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=os.environ.get("SENTRIFACE_QA_CHROMIUM") or None)
+            page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+            page.set_default_timeout(15000)
+            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            _field(page, "Account name").fill("smoke-owner")
+            _field(page, "Password").fill(PASSWORD)
+            _field(page, "Confirm password").fill(PASSWORD)
+            page.get_by_role("button", name="Create account", exact=True).click()
+            gate = page.get_by_role("region", name="Set up face recognition")
+            expect(gate).to_be_visible()
+            expect(gate.get_by_role("list", name="Setup progress")).to_contain_text("2 · Face recognition")
+            gate.get_by_role("button", name=re.compile("^Personal or research")).click()
+            for title, path in (("Face finder file", damaged), ("Face matching file", recognizer)):
+                with page.expect_file_chooser() as chooser:
+                    gate.get_by_role("button", name=f"Choose file… for {title}").click()
+                with page.expect_response(lambda reply: "/api/models/upload" in reply.url):
+                    chooser.value.set_files(str(path))
+            expect(gate.get_by_text("Files recognized.", exact=False)).to_be_visible()
+            gate.get_by_label(re.compile("^I confirm that I am allowed")).check()
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")) as installed:
+                gate.get_by_role("button", name="Prepare setup").click()
+            assert installed.value.status >= 400
+            alert = gate.get_by_role("alert")
+            expect(alert).to_contain_text("One of the files is not a usable model file. It may be damaged or incomplete. Choose both files again.")
+            expect(alert).not_to_contain_text(re.compile("ONNXRuntime|protobuf|/data/|\\.model-authority", re.I))
+            expect(gate.get_by_role("button", name="Choose file… for Face finder file")).to_be_visible()
+            expect(gate.get_by_role("button", name="Choose file… for Face matching file")).to_be_visible()
+            # Choosing the very same files again still uploads them (the native inputs are reset).
+            for title, path in (("Face finder file", damaged), ("Face matching file", recognizer)):
+                with page.expect_file_chooser() as chooser:
+                    gate.get_by_role("button", name=f"Choose file… for {title}").click()
+                with page.expect_response(lambda reply: "/api/models/upload" in reply.url) as uploaded:
+                    chooser.value.set_files(str(path))
+                assert uploaded.value.status == 201
+            # The identical pair was already copied, so setup offers to check that copy again.
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")):
+                gate.get_by_role("button", name="Prepare setup").click()
+            expect(gate.get_by_text("These files were copied earlier.", exact=False)).to_be_visible()
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/activation/prepare")) as prepared:
+                gate.get_by_role("button", name="Check again").click()
+            assert prepared.value.status >= 400
+            expect(gate.get_by_role("alert")).to_contain_text("One of the files is not a usable model file.")
+            expect(gate.get_by_role("alert")).not_to_contain_text(re.compile("ONNXRuntime|protobuf|/data/", re.I))
+            assert not server.model_ready
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=10)
+
+
+# Issue #124: Skip for now holds the batch's decision context until its request and the read of
+# the batch have settled. Requests are held and released explicitly; nothing relies on timing.
+
+SKIP_FACES = 3
+# Clicks Skip twice, New person once and presses S and N, all in one task, before React renders.
+_SKIP_BURST = """() => {
+  const button = name => [...document.querySelectorAll('.review-decide button')].find(b => b.textContent.trim().startsWith(name));
+  const skip = button('Skip for now'), create = button('Create new person');
+  skip.click(); skip.click(); create.click();
+  for (const key of ['s', 'n']) skip.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  return [skip.disabled, create.disabled];
+}"""
+
+
+def _skip_batch(page, path, occasion):
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(str(path))
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    _event_details(page, page.get_by_role("region", name="Event details"), occasion, "Dock 7")
+
+
+def _skip_review(app, monkeypatch, faces=SKIP_FACES, occasion="Skip check"):
+    """A signed-in Review photos batch whose faces are separate groups with no suggestion."""
+    dim = app.server.config.embedding_dim
+
+    def vector(slot):
+        values = [0.0] * dim
+        values[slot] = 1.0
+        return tuple(values)
+
+    monkeypatch.setattr(app.server.engine.embedder, "encode", lambda _path, face: vector(dim - 1 - face.box.x // STRIP))
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    _skip_batch(page, _wide_image(app.tmp / "skip.png", faces, 124), occasion)
+    expect(page.get_by_role("heading", name=f"Face 1 of {faces}")).to_be_visible()
+    page.wait_for_load_state("networkidle")
+    _clear_toasts(page)
+    return page
+
+
+def _until(page, predicate, message):
+    deadline = time.monotonic() + 10
+    while not predicate():
+        if time.monotonic() > deadline:
+            raise AssertionError(message)
+        page.wait_for_timeout(25)
+
+
+def _hold_skips(page):
+    held = []
+
+    def hold(route):
+        held.append(route)
+
+    page.route("**/api/queue-skip", hold)
+    return held
+
+
+def _decide(page, name):
+    return page.get_by_role("group", name="Decide this face").get_by_role("button", name=name)
+
+
+def _skipped_faces(page):
+    return page.get_by_role("button", name=re.compile(r"· Skipped for now"))
+
+
+def test_issue124_skip_refuses_conflicting_decisions_until_it_settles(app, multi_face, monkeypatch):
+    page = _skip_review(app, monkeypatch)
+    held = _hold_skips(page)
+    skip, create = _decide(page, "Skip for now"), _decide(page, "Create new person")
+
+    # A second Skip, New person and the S and N shortcuts in the same task as the first Skip, so
+    # every button is still enabled in the DOM: only the guard taken in the handler can refuse them.
+    assert page.evaluate(_SKIP_BURST) == [False, False]
+    _until(page, lambda: held, "Skip did not send its request")
+    expect(skip).to_be_disabled()
+    expect(skip).to_have_attribute("data-loading", "true")
+    expect(create).to_be_disabled()
+    expect(_decide(page, "Browse People")).to_be_disabled()
+    # After the render a real keypress finds no enabled decision either.
+    page.locator(".batch-stage").focus()
+    page.keyboard.press("n")
+    page.keyboard.press("s")
+    page.wait_for_timeout(300)  # observation window for a second request; it must not appear
+    assert len(held) == 1
+    expect(page.get_by_role("dialog", name="New person")).to_have_count(0)
+    expect(page.get_by_role("heading", name="Face 1 of 3")).to_be_visible()
+    # Leaving the batch and moving between faces stay available.
+    expect(page.get_by_role("button", name="Batches", exact=True)).to_be_enabled()
+    expect(page.locator(".review-evidence-strip [data-review-face]").first).to_be_enabled()
+
+    with page.expect_response(lambda reply: "/api/queue-groups?" in reply.url):
+        held[0].continue_()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(_skipped_faces(page)).to_have_count(1)
+    assert len(held) == 1
+
+    # The next decision starts normally, and no late completion closes it.
+    _decide(page, "Create new person").click()
+    form = page.get_by_role("dialog", name="New person")
+    expect(form).to_be_visible()
+    expect(_field(form, "Name")).to_have_attribute("placeholder", "Somebody 1")
+    _field(form, "Rank").fill("Driver")
+    page.wait_for_load_state("networkidle")
+    expect(form).to_be_visible()
+    expect(_field(form, "Rank")).to_have_value("Driver")
+    assert len(held) == 1
+
+
+def test_issue124_refused_skip_keeps_the_face_and_can_be_retried(app, multi_face, monkeypatch):
+    page = _skip_review(app, monkeypatch)
+    held = _hold_skips(page)
+    selected = page.locator(".review-evidence-strip [data-review-face][aria-pressed=true]")
+    expect(selected).to_have_count(1)
+    face = selected.get_attribute("aria-label")
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: held, "Skip did not send its request")
+    held[0].fulfill(status=400, content_type="application/json",
+                    body=json.dumps({"error": "This identity group is no longer pending", "code": "invalid_input"}))
+    expect(page.locator(TOAST).filter(has_text="This identity group is no longer pending")).to_be_visible()
+    # A definite refusal: same face, same selection, decisions available again.
+    expect(page.get_by_role("heading", name="Face 1 of 3")).to_be_visible()
+    expect(selected).to_have_attribute("aria-label", face)
+    expect(_decide(page, "Skip for now")).to_be_enabled()
+    expect(_decide(page, "Create new person")).to_be_enabled()
+    expect(_skipped_faces(page)).to_have_count(0)
+
+    page.unroute("**/api/queue-skip")
+    _decide(page, "Skip for now").click()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(_skipped_faces(page)).to_have_count(1)
+
+
+def test_issue124_lost_skip_responses_are_read_back_before_deciding(app, multi_face, monkeypatch):
+    page = _skip_review(app, monkeypatch)
+    held = _hold_skips(page)
+    reads = []
+    page.on("request", lambda request: "/api/queue-groups?" in request.url and reads.append(request.url))
+
+    # The request never reaches SentriFace: the batch is read back, the face still needs a
+    # decision, and nothing is sent again on the operator's behalf.
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: held, "Skip did not send its request")
+    before = len(reads)
+    held[0].abort("connectionreset")
+    expect(page.locator(TOAST).filter(has_text="Skip for now was not confirmed")).to_be_visible()
+    assert len(reads) > before
+    expect(page.get_by_role("heading", name="Face 1 of 3")).to_be_visible()
+    expect(_decide(page, "Skip for now")).to_be_enabled()
+    expect(_skipped_faces(page)).to_have_count(0)
+    assert len(held) == 1
+    _clear_toasts(page)
+
+    # The skip is saved but its response is lost: the read-back finds it and moves on, once.
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: len(held) == 2, "Skip did not send its second request")
+    saved = held[1].fetch()
+    assert saved.ok
+    held[1].abort("connectionreset")
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(_skipped_faces(page)).to_have_count(1)
+    expect(page.locator(TOAST).filter(has_text="Group skipped for now")).to_be_visible()
+    assert len(held) == 2
+
+
+def test_issue124_saved_skip_with_a_failed_read_uses_the_existing_recovery(app, multi_face, monkeypatch):
+    page = _skip_review(app, monkeypatch)
+    held = _hold_skips(page)
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: held, "Skip did not send its request")
+    failed = []
+
+    def fail_reads(route):
+        failed.append(route.request.url)
+        route.fulfill(status=503, content_type="application/json", body=json.dumps({"error": "Temporarily unavailable"}))
+
+    page.route("**/api/queue-groups?*", fail_reads)
+    held[0].continue_()
+    # The skip was saved; the batch could not be read. The existing recovery state takes over and
+    # no decision is offered from the out-of-date face list.
+    recovery = page.get_by_role("alert").filter(has_text="This batch could not be opened")
+    expect(recovery).to_be_visible()
+    assert failed
+    expect(page.get_by_role("group", name="Decide this face")).to_have_count(0)
+    expect(page.get_by_role("heading", name=re.compile(r"^Face \d of 3$"))).to_have_count(0)
+
+    # Faces cannot be opened over the recovery state from the out-of-date list.
+    expect(page.locator(".review-evidence-strip [data-review-face]").first).to_be_disabled()
+    expect(page.locator(".review-box").first).to_be_disabled()
+
+    page.unroute("**/api/queue-groups?*")
+    recovery.get_by_role("button", name="Try again").click()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(_decide(page, "Create new person")).to_be_enabled()
+    expect(_skipped_faces(page)).to_have_count(1)
+    assert len(held) == 1
+
+
+def test_issue124_late_skip_completion_leaves_a_newer_face_and_batch_alone(app, multi_face, monkeypatch):
+    page = _skip_review(app, monkeypatch, occasion="First batch")
+    held = _hold_skips(page)
+
+    # Moving to another face of the same batch while Skip is saving: that face stays open.
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: held, "Skip did not send its request")
+    page.locator(".review-evidence-strip [data-review-face]").nth(2).click()
+    expect(page.get_by_role("heading", name="Face 3 of 3")).to_be_visible()
+    expect(_decide(page, "Create new person")).to_be_disabled()
+    held[0].continue_()
+    expect(_skipped_faces(page)).to_have_count(1)
+    expect(_decide(page, "Create new person")).to_be_enabled()
+    expect(page.get_by_role("heading", name="Face 3 of 3")).to_be_visible()
+
+    # A second batch is opened while the first batch's skip is still being saved.
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: len(held) == 2, "Skip did not send its second request")
+    first_session = held[1].request.post_data_json["session_id"]
+    page.get_by_role("button", name="Batches", exact=True).click()
+    _skip_batch(page, _wide_image(app.tmp / "second.png", 2, 125), "Second batch")
+    expect(page.get_by_role("heading", name="Face 1 of 2")).to_be_visible()
+    expect(_decide(page, "Create new person")).to_be_enabled()
+    # Skip in the second batch too, and hold it.
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: len(held) == 3, "Skip did not send its third request")
+    second_session = held[2].request.post_data_json["session_id"]
+    assert second_session != first_session
+    first_reads = []
+    page.on("request", lambda request: f"session_id={first_session}" in request.url and first_reads.append(request.url))
+
+    # The first batch's response arrives last-but-one: it must not reopen the first batch, read it,
+    # or release the second batch's Skip.
+    with page.expect_response(lambda reply: reply.url.endswith("/api/queue-skip") and reply.request.post_data_json["session_id"] == first_session):
+        held[1].continue_()
+    page.wait_for_timeout(300)  # observation window for a stray read of the first batch
+    assert first_reads == []
+    expect(page.get_by_role("heading", name="Face 1 of 2")).to_be_visible()
+    expect(page.get_by_text("Second batch", exact=False).first).to_be_visible()
+    expect(_decide(page, "Skip for now")).to_have_attribute("data-loading", "true")
+    expect(_decide(page, "Create new person")).to_be_disabled()
+
+    held[2].continue_()
+    expect(page.get_by_role("heading", name="Face 2 of 2")).to_be_visible()
+    expect(_decide(page, "Create new person")).to_be_enabled()
+
+    # Returning to the first batch reads it from the server: both of its skips were saved.
+    page.get_by_role("button", name="Batches", exact=True).click()
+    # The open batch's Continue is pressed; the other row is the batch to switch to.
+    page.locator(".batch-library-row").get_by_role("button", name="Continue", pressed=False).click()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(_skipped_faces(page)).to_have_count(2)
+
+    # Switching batches while a skip is saving, with the switch still loading when the late
+    # response arrives: the response must not read (and so reopen) the first batch.
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: len(held) == 4, "Skip did not send its fourth request")
+    loads = []
+
+    def hold_load(route):
+        loads.append(route)
+
+    page.route(f"**/api/queue-groups?session_id={second_session}*", hold_load)
+    page.get_by_role("button", name="Batches", exact=True).click()
+    page.locator(".batch-library-row").get_by_role("button", name="Continue", pressed=False).click()
+    _until(page, lambda: loads, "the second batch was not requested")
+    first_reads.clear()  # the reads made when the first batch was reopened above
+    with page.expect_response(lambda reply: reply.url.endswith("/api/queue-skip") and reply.request.post_data_json["session_id"] == first_session):
+        held[3].continue_()
+    page.wait_for_timeout(300)  # observation window for a stray read of the first batch
+    assert first_reads == []
+    page.unroute(f"**/api/queue-groups?session_id={second_session}*")
+    loads[0].continue_()
+    expect(page.get_by_role("heading", name="Face 2 of 2")).to_be_visible()
+    expect(page.get_by_text("Second batch", exact=False).first).to_be_visible()
+    expect(_decide(page, "Create new person")).to_be_enabled()
+
+
+def test_issue124_read_back_never_reuses_a_read_started_before_the_skip_finished(app, multi_face, monkeypatch):
+    page = _skip_review(app, monkeypatch)
+    held = _hold_skips(page)
+    _decide(page, "Skip for now").click()
+    _until(page, lambda: held, "Skip did not send its request")
+    # Refresh batches while the skip is saving: its read of this batch starts, and is answered,
+    # before the skip is saved, but reaches the page only afterwards.
+    loads = []
+
+    def hold_load(route):
+        loads.append(route)
+
+    page.route("**/api/queue-groups?*", hold_load)
+    page.get_by_role("button", name="Batches", exact=True).click()
+    page.get_by_role("button", name="Refresh batches", exact=True).click()
+    _until(page, lambda: loads, "Refresh did not read the batch")
+    before_skip = loads[0].fetch()
+    held[0].continue_()
+    # The read-back is its own request, after the skip.
+    _until(page, lambda: len(loads) == 2, "the skip was not read back with a new request")
+    with page.expect_response(lambda reply: "/api/queue-encounters?" in reply.url):
+        loads[1].continue_()
+    # The older answer arrives last; it must not replace the read-back.
+    loads[0].fulfill(response=before_skip)
+    page.unroute("**/api/queue-groups?*")
+    page.locator(".batch-library-row").get_by_role("button", name="Continue").click()
+    expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
+    expect(_skipped_faces(page)).to_have_count(1)
+    expect(_decide(page, "Create new person")).to_be_enabled()
+
+
+def test_a16_review_photos_quality_switch_sits_right_of_its_text_and_still_works(app):
+    """A16 (#123 follow-up): r4 Options row; keyboard, persistence and the off warning are unchanged."""
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    switch = page.get_by_role("switch", name="Prefer good-quality photos for recognition")
+    expect(switch).to_be_checked()
+    expect(switch).to_have_accessible_description(re.compile(r"^When a person appears in several photos of a batch"))
+    row = page.locator(".batch-options .sf-r")
+    title = row.get_by_text("Prefer good-quality photos for recognition", exact=True)
+    track = row.locator(".mantine-Switch-track")
+    title_box, track_box, row_box = title.bounding_box(), track.bounding_box(), row.bounding_box()
+    assert title_box["x"] + title_box["width"] <= track_box["x"]
+    assert abs((row_box["x"] + row_box["width"]) - (track_box["x"] + track_box["width"]) - 14) <= 1
+    assert (track_box["width"], track_box["height"]) == (34, 20)
+    switch.focus()
+    page.keyboard.press("Space")
+    expect(switch).not_to_be_checked()
+    expect(page.get_by_text("Low-quality samples can produce less reliable matches.")).to_be_visible()
+    page.reload()
+    switch = page.get_by_role("switch", name="Prefer good-quality photos for recognition")
+    expect(switch).not_to_be_checked()
+    page.locator(".batch-options .mantine-Switch-track").click()
+    expect(switch).to_be_checked()
+    expect(page.get_by_text("Low-quality samples can produce less reliable matches.")).to_have_count(0)

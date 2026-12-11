@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApiClient } from "./useApiClient.js";
 import { useAppData } from "./useAppData.js";
 import { useFileUploads } from "./useFileUploads.js";
@@ -13,9 +13,13 @@ import { useWorldController } from "./useWorldController.js";
 export function useSentriFaceController({ capabilities = [], queueLicensed = false } = {}) {
   const [activeView, setActiveView] = usePersistentState("sentriface.activeView", "recognize");
   const api = useApiClient();
+  const { apiGet } = api;
+  const find = useCallback((query, signal) => apiGet(`/api/find?q=${encodeURIComponent(query)}`, {
+    signal, silent: true, timeoutMs: 8000,
+  }), [apiGet]);
   const canAdd = capabilities.includes("add");
   const uploads = useFileUploads(api);
-  const appData = useAppData({ activeView, capabilities, ...api });
+  const appData = useAppData({ activeView, capabilities, libraryAvailable: queueLicensed, ...api });
   const [worldMode, setWorldMode] = useState("explore");
   const worldApiGet = useMemo(() => createWorldReader(api.apiGet), [api.apiGet]);
   const world = useWorldController({ activeView: worldMode === "current" ? activeView : null, apiGet: worldApiGet });
@@ -78,6 +82,7 @@ export function useSentriFaceController({ capabilities = [], queueLicensed = fal
       backups: appData.backups,
       lastDataChange: appData.lastDataChange,
       backupModalOpen: appData.backupModalOpen,
+      backupsLoaded: appData.backupsLoaded,
       backupCreating: appData.backupCreating,
       backupImporting: appData.backupImporting,
       backupRestoring: appData.backupRestoring,
@@ -94,6 +99,7 @@ export function useSentriFaceController({ capabilities = [], queueLicensed = fal
     actions: {
       setActiveView,
       setWorldMode,
+      find,
       worldApiGet,
       refreshAll: appData.refreshAll,
       reloadAppData: () => Promise.all([appData.reloadAppData(), queue.actions.refreshQueueCount()]),

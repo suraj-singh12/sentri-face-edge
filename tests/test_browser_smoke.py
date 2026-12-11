@@ -174,8 +174,9 @@ def _revisit_event(page, occasion):
 def _edit_staged_face(page, *, queue=False, new_name):
     if queue:
         page.get_by_text(re.compile("^Decided faces ")).click()
+    # Issue #122 A7: a decided face in Check a photo shows r4's "You chose" box with Change.
     edit = (page.locator(".review-person-row").filter(has_text=new_name).get_by_role("button", name="Edit face decision")
-            if queue and new_name else page.get_by_role("button", name="Edit face decision").first)
+            if queue and new_name else page.get_by_role("button", name=re.compile("^(Edit face decision|Change this face decision)$")).first)
     edit.click()
     dialog = page.get_by_role("dialog", name="Edit face decision")
     before = dialog.get_by_label("Sighting Notes").input_value()
@@ -220,8 +221,8 @@ def _review_photos(page, tmp):
     page.get_by_role("button", name="Confirm Event grouping").click()
     expect(page.get_by_text("Event 1 of 1")).to_be_visible()
     page.wait_for_load_state("networkidle")
-    page.wait_for_timeout(4000)
-    page.get_by_role("button", name="Review", exact=True).first.click()
+    # r4: confirmed grouping goes straight to Event details, matching the step indicator.
+    expect(page.get_by_role("listitem").filter(has_text="Event details").first).to_have_attribute("aria-current", "step")
     dialog = page.get_by_role("region", name="Event details")
     dialog.wait_for()
     _field(dialog, "Event / occasion").fill("Smoke review")
@@ -232,7 +233,8 @@ def _review_photos(page, tmp):
     # Draft group 1 as a new person, defer group 2, then bring it back (issue #36 dead-end).
     page.get_by_role("button", name="Create new person").click()
     page.get_by_role("button", name="Confirm", exact=True).click()
-    expect(page.get_by_text("Name is required")).to_be_visible()
+    # Issue #122 B1: a blank Name is a temporary-name request, so Rank is the first missing field.
+    expect(page.get_by_text("Rank is required")).to_be_visible()
     _field(page, "Rank").fill("Smoke")
     _field(page, "Name").fill("Smoke Person")
     _field(page, "Country").fill("India")
@@ -240,30 +242,26 @@ def _review_photos(page, tmp):
     _field(page, "Tag").click()
     page.get_by_role("option").first.click()
     page.get_by_role("button", name="Confirm", exact=True).click()
-    expect(page.get_by_text("1 of 3 faces resolved")).to_be_visible()
+    # The next face that needs a decision opens beside its photograph (r4 Faces step).
+    expect(page.get_by_text("2 faces still need a decision")).to_be_visible()
     page.wait_for_load_state("networkidle")
 
-    page.get_by_role("button", name="Review", exact=True).first.click()
     page.get_by_role("button", name="Skip for now").click()
-    resume = page.get_by_role("button", name="Review skipped now (1)")
-    expect(resume).to_be_visible()
+    expect(page.get_by_text("2 faces still need a decision")).to_be_visible()
     expect(count).to_have_text("1")
     page.get_by_role("button", name="Batches", exact=True).click()
     expect(page.get_by_text("1 of 3 faces decided · 1 skipped for now")).to_be_visible()
     page.get_by_role("button", name="Continue", exact=True).click()
-    expect(page.get_by_role("button", name="Continue to Relations")).to_be_disabled()
+    page.get_by_role("button", name="Discard 1 selected face").click()
+    page.get_by_role("dialog", name="Discard 1 selected face?").get_by_role("button", name=re.compile("^Discard")).click()
+    # Only the skipped face remains, so it comes back for its decision; Relations is not offered yet.
+    expect(page.locator(".review-strip-count")).to_have_text("2 of 3 decided")
+    expect(page.get_by_text("1 face still needs a decision")).to_be_visible()
+    expect(page.get_by_role("button", name="Continue to Relations")).to_have_count(0)
     _shot(page, "04-queue-deferred")
-    resume.click()
-    expect(count).to_have_text("2")
-    expect(page.locator(".review-strip-count")).to_have_text("1 of 3 decided")
-    expect(page.get_by_text("Showing 2 of 2 pending groups")).to_be_visible()
-
-    for resolved in (2, 3):
-        page.get_by_role("button", name="Discard", exact=True).first.click()
-        confirm = page.get_by_role("dialog", name="Discard this group?")
-        confirm.get_by_role("button", name=re.compile("^Discard")).click()
-        confirm.wait_for(state="hidden")
-        expect(page.get_by_text(f"{resolved} of 3 faces resolved")).to_be_visible()
+    page.get_by_role("button", name="Discard 1 selected face").click()
+    page.get_by_role("dialog", name="Discard 1 selected face?").get_by_role("button", name=re.compile("^Discard")).click()
+    expect(page.get_by_text("3 of 3 faces resolved")).to_be_visible()
     page.get_by_role("button", name="Continue to Relations").click()
     expect(count).to_have_count(0)
     page.get_by_role("button", name="Back to faces").click()
@@ -291,8 +289,8 @@ def _saved_location_suggestions(page):
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).click()
     page.get_by_role("button", name="Add person", exact=True).click()
     page.get_by_role("menuitem", name="Add without photo", exact=True).click()
-    dialog = page.get_by_role("dialog", name="Add person without a photograph")
-    place = _field(dialog, "Place Seen")
+    dialog = page.get_by_role("dialog", name="Add a person without a photo")
+    place = _field(dialog, "Place seen")
     place.fill("mum")
     expect(page.get_by_role("option", name="Mumbai", exact=True)).to_be_visible()
     place.fill("Zzq Town")
@@ -306,14 +304,14 @@ def _correction_feedback(page):
     page.locator("[data-event-id]").first.click()
     correct = page.get_by_role("button", name="Correct", exact=True)
     correct.click()
-    page.get_by_role("menuitem", name="Correct Event", exact=True).click()
+    page.get_by_role("menuitem", name="Event details…", exact=True).click()
     dialog = page.get_by_role("dialog").filter(has=page.get_by_label("Event / occasion"))
     dialog.get_by_role("button", name="Save correction").click()
     dialog.wait_for(state="hidden")
     expect(page.get_by_text("No changes to save")).to_be_visible()
 
     correct.click()
-    page.get_by_role("menuitem", name="Correct Event", exact=True).click()
+    page.get_by_role("menuitem", name="Event details…", exact=True).click()
     _field(dialog, "Event / occasion").fill("Corrected smoke occasion")
     dialog.get_by_role("button", name="Save correction").click()
     dialog.wait_for(state="hidden")
@@ -637,12 +635,13 @@ def test_nested_folder_upload_suggests_one_encounter_per_subfolder(app):
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Review photos", exact=True).click()
     page.locator("input[type=file][webkitdirectory]").set_input_files(str(tmp / "folder" / "Trip"))
     page.get_by_role("button", name="Confirm Event grouping").wait_for()
-    suggest = page.get_by_role("button", name="Suggest grouping")
+    suggest = page.get_by_role("button", name="Suggest from 2 subfolders")
     expect(suggest).to_be_enabled()
     expect(page.get_by_text("Suggestions need distinct uploaded subfolders")).to_have_count(0)
     suggest.click()
-    expect(page.get_by_text("Event 1: 2 photos")).to_be_visible()
-    expect(page.get_by_text("Event 2: 1 photo", exact=True)).to_be_visible()
+    totals = page.locator(".grouping-totals > span")
+    expect(totals.filter(has_text="Event 1").get_by_text("2 photos", exact=True)).to_be_visible()
+    expect(totals.filter(has_text="Event 2").get_by_text("1 photo", exact=True)).to_be_visible()
     _shot(page, "53-nested-suggested")
     assert errors == []
 
@@ -656,9 +655,16 @@ def _clear_toasts(page):
     expect(page.locator(TOAST)).to_have_count(0)
 
 
-def _refresh_toast(page):
-    page.get_by_role("button", name="Refresh", exact=True).click()
-    toast = page.locator(TOAST).filter(has_text="App data refreshed")
+PASSWORD_NOTICE = "Current password is incorrect"
+
+
+def _password_notice(page, message=PASSWORD_NOTICE):
+    # Each placement check needs a fresh, timed notification without changing the account.
+    page.route("**/api/auth/change-password", lambda route: route.fulfill(status=400, json={"error": message}), times=1)
+    dialog = _fail_password_change(page, 1)
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    toast = page.locator(TOAST).filter(has_text=message)
     expect(toast).to_have_count(1)
     page.wait_for_timeout(400)
     return toast.bounding_box()
@@ -711,7 +717,7 @@ def test_toasts_move_are_remembered_reset_and_never_cover_dialog_buttons(app):
     width = page.viewport_size["width"]
     reset = page.get_by_role("button", name="Move messages back to the top right")
 
-    home = _refresh_toast(page)
+    home = _password_notice(page)
     assert abs(home["x"] + home["width"] - (width - 16)) <= 2 and home["y"] < 140, home
     expect(reset).to_have_count(0)
 
@@ -728,7 +734,7 @@ def test_toasts_move_are_remembered_reset_and_never_cover_dialog_buttons(app):
     page.reload()
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
     _clear_toasts(page)
-    again = _refresh_toast(page)
+    again = _password_notice(page)
     assert abs(again["x"] - moved["x"]) <= 4 and abs(again["y"] - moved["y"]) <= 60, (again, moved)
     expect(reset).to_have_count(1)
     _clear_toasts(page)
@@ -742,7 +748,7 @@ def test_toasts_move_are_remembered_reset_and_never_cover_dialog_buttons(app):
     expect(dialog).to_have_count(0)
     _clear_toasts(page)
 
-    _refresh_toast(page)
+    _password_notice(page)
     reset.first.click()
     expect(reset).to_have_count(0)
     assert page.evaluate(f"() => localStorage.getItem('{TOAST_KEY}')") is None
@@ -873,14 +879,24 @@ def test_people_bin_refreshes_expiry_while_open(served_app):
     assert not errors
 
 
-def test_sidebar_discards_an_older_count_after_refresh(app):
-    page, _, _, _ = app
+def test_sidebar_discards_an_older_count_after_refreshing_batches(app):
+    page, _, tmp, _ = app
     _sign_up(page)
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Review photos", exact=True).click()
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").first.set_input_files(
+        [str(_image(tmp / f"count-{seed}.png", seed)) for seed in (61, 62)]
+    )
+    page.get_by_role("button", name="Confirm Event grouping").wait_for()
+    page.get_by_role("button", name="Batches", exact=True).click()
     responses = []
     page.route("**/api/queue-sessions?view=count", lambda route: responses.append(route))
-    refresh = page.get_by_role("button", name="Refresh", exact=True)
+    refresh = page.get_by_role("button", name="Refresh batches", exact=True)
     refresh.click()
-    expect(refresh).to_be_enabled()
+    for _ in range(100):
+        if responses:
+            break
+        page.wait_for_timeout(20)
+    assert responses
     refresh.click()
     for _ in range(100):
         if len(responses) >= 2:
@@ -929,11 +945,11 @@ def test_nested_placeholder_returns_to_the_note_draft(app, dismissal):
     page.get_by_role("button", name="Open Note example", exact=True).click()
     page.get_by_role("button", name="More", exact=True).click()
     page.get_by_role("menuitem", name="Edit notes").click()
-    drawer = page.get_by_role("dialog", name="Edit Notes")
+    drawer = page.get_by_role("dialog", name="Edit notes")
     notes = drawer.get_by_role("textbox", name="Notes")
     notes.fill("@Unknownname")
     drawer.get_by_role("button", name="Create profile").click()
-    nested = page.get_by_role("dialog", name=re.compile("without a photograph"))
+    nested = page.get_by_role("dialog", name="Add a person without a photo")
     expect(nested).to_be_visible()
     if dismissal == "escape":
         page.keyboard.press("Escape")
@@ -943,10 +959,10 @@ def test_nested_placeholder_returns_to_the_note_draft(app, dismissal):
         _field(nested, "Rank").fill("Inspector")
         _field(nested, "Country").fill("India")
         page.get_by_role("option", name="India", exact=True).click()
-        _field(nested, "Place Seen").fill("Office")
-        _field(nested, "Event/Occasion").fill("Staff meeting")
+        _field(nested, "Place seen").fill("Office")
+        _field(nested, "Event or occasion").fill("Staff meeting")
         with page.expect_response(lambda response: response.url.endswith("/api/person-create")) as created:
-            nested.get_by_role("button", name="Create profile without photo").click()
+            nested.get_by_role("button", name="Add person", exact=True).click()
         assert created.value.status == 200, created.value.text()
         expect(drawer.get_by_role("button", name="Remove mention Unknownname")).to_be_visible()
     expect(nested).to_be_hidden()
@@ -988,11 +1004,11 @@ def test_dialog_preserves_timed_toast_and_restores_toolbar_focus(app):
     page, errors, _, _ = app
     _sign_up(page)
     _clear_toasts(page)
-    _refresh_toast(page)
-    toast = page.locator(TOAST).filter(has_text="App data refreshed")
-    trigger = page.get_by_role("button", name="Create backup now")
+    _password_notice(page)
+    toast = page.locator(TOAST).filter(has_text=PASSWORD_NOTICE)
+    trigger = page.get_by_role("button", name="Find", exact=True)
     trigger.click()
-    dialog = page.get_by_role("dialog", name="Create a backup?")
+    dialog = page.get_by_role("dialog", name="Find")
     expect(dialog).to_be_visible()
     # Keep the confirmation open beyond the ordinary 4.5-second notification lifetime.
     page.wait_for_timeout(4800)
@@ -1009,10 +1025,10 @@ def test_dismissing_focused_toast_does_not_pause_the_next_message(app):
     page, errors, _, _ = app
     _sign_up(page)
     _clear_toasts(page)
-    _refresh_toast(page)
+    _password_notice(page)
     toast = page.locator(TOAST)
     toast.locator(".mantine-Notification-closeButton").press("Enter")
     expect(toast).to_have_count(0)
-    _refresh_toast(page)
+    _password_notice(page)
     expect(toast).to_have_count(0, timeout=7000)
     assert errors == []

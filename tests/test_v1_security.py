@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import secrets
 import socket
 import sqlite3
@@ -105,18 +106,37 @@ class V1SecurityTest(unittest.TestCase):
                     recover_master_key(destination / RECOVERY_KIT_NAME, configured["recovery_code"]),
                     master_key,
                 )
-                self.assertTrue(list(destination.glob("*.sfbackup.enc")))
-                for index in range(12):
-                    (destination / f"old-{index}.sfbackup.enc").write_bytes(b"old")
-                recovery._prune_external_backups(destination)
-                self.assertEqual(len(list(destination.glob("*.sfbackup.enc"))), backups.retention_limit)
+                first = next(destination.glob("*.sfbackup.enc"))
+                foreign = {destination / f"old-{index}.sfbackup.enc" for index in range(12)}
+                for path in foreign:
+                    path.write_bytes(b"old")
+                backups.retention_limit = 1
+                with patch("sentriface.recovery.time.time", return_value=4_000_000_000):
+                    self.assertIsNotNone(recovery.automatic_backup_if_due())
+                remaining = set(destination.glob("*.sfbackup.enc"))
+                self.assertNotIn(first, remaining)
+                self.assertEqual(len(remaining - foreign), 1)
+                self.assertTrue(all(path.read_bytes() == b"old" for path in foreign))
 
     def test_recovery_rejects_network_share_before_access(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            service = RecoveryService(root / "data", secrets.token_bytes(32), Mock())
-            with self.assertRaises(RecoveryError):
-                service.configure(Path(r"\\server\share"))
+            backups = Mock()
+            service = RecoveryService(root / "data", secrets.token_bytes(32), backups)
+            # Run from an ordinary directory: on POSIX a UNC string is otherwise a cwd-relative
+            # name, and the refusal must not depend on where the process happens to run.
+            previous = Path.cwd()
+            os.chdir(root)
+            try:
+                for share in (r"\\server\share", "//server/share", "relative-share", "drive/../share"):
+                    with self.assertRaises(RecoveryError, msg=share):
+                        service.configure(Path(share))
+            finally:
+                os.chdir(previous)
+            # Refused before any lock, kit, settings or destination access.
+            self.assertEqual(backups.method_calls, [])
+            self.assertEqual(sorted(path.name for path in root.iterdir()), [])
+            self.assertFalse(service.settings_path.exists())
 
     def test_offline_guard_rejects_non_loopback_destinations(self) -> None:
         install_offline_guard()

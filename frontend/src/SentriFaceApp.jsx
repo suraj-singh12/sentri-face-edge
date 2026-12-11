@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { ActionIcon, Box, Button, Group, Loader, MantineProvider, Modal, PasswordInput, Popover, Stack, Text, Title, Tooltip, rem, useComputedColorScheme, useMantineColorScheme } from "@mantine/core";
-import { IconAlertTriangle, IconBell, IconDatabaseExport, IconMoon, IconRefresh, IconSun } from "@tabler/icons-react";
+import { ActionIcon, Box, Button, Group, MantineProvider, Modal, PasswordInput, Stack, Text, Title, Tooltip, useComputedColorScheme, useMantineColorScheme } from "@mantine/core";
+import { IconAlertTriangle, IconChevronLeft, IconChevronRight, IconMoon, IconSearch, IconSun } from "@tabler/icons-react";
 
 import { useMediaQuery } from "@mantine/hooks";
+import { ShellNotifications } from "./components/ShellNotifications.jsx";
 import { ShellSidebar } from "./components/ShellSidebar.jsx";
 import { usePersistentState } from "./hooks/usePersistentState.js";
 import { AuthGate } from "./components/AuthGate.jsx";
 import { ConfirmDialog } from "./components/ConfirmDialog.jsx";
+import { FindPalette } from "./components/FindPalette.jsx";
 import { ToastStack } from "./components/ToastStack.jsx";
 import { ModelGate } from "./components/ModelGate.jsx";
 import { RecoveryGate } from "./components/RecoveryGate.jsx";
+import { RestoreBackupDialog } from "./components/RestoreBackupDialog.jsx";
 import { VIEWS } from "./constants.js";
+import { sentriFaceTheme } from "./theme.js";
 import { useSentriFaceController } from "./hooks/useSentriFaceController.js";
 import { useLicenseController } from "./hooks/useLicenseController.js";
-import { backupLabel, backupReminderDue, formatBackupDateTime, profileLine, tabLabel } from "./utils.js";
+import { backupLabel, backupReminderDue, formatBackupDateTime, tabLabel } from "./utils.js";
 import { DebugView } from "./views/DebugView.jsx";
 import { EventsView } from "./views/EventsView.jsx";
 import { PeopleView } from "./views/PeopleView.jsx";
@@ -38,15 +42,7 @@ export default function SentriFaceApp() {
   return (
     <MantineProvider
       defaultColorScheme="light"
-      theme={{
-        primaryColor: "teal",
-        fontFamily: "var(--sf-font)",
-        headings: { fontFamily: "var(--sf-font)" },
-        radius: { md: rem(8), lg: rem(8) },
-        components: {
-          PasswordInput: { defaultProps: { visibilityToggleButtonProps: { tabIndex: 0, "aria-label": "Show or hide password" } } },
-        },
-      }}
+      theme={sentriFaceTheme}
     >
       <ToastStack />
       <AuthGate>{(auth) => (
@@ -67,7 +63,7 @@ function RetainedWorkspace({ name, active, children }) {
   return <div className="shell-retained-workspace" data-workspace={name} hidden={!active}>{children}</div>;
 }
 
-function SentriFaceShell({ user, logout, changePassword }) {
+function SentriFaceShell({ user, logout, lock, changePassword }) {
   const license = useLicenseController();
   const { state, refs, actions } = useSentriFaceController({
     capabilities: user?.capabilities || [],
@@ -93,19 +89,50 @@ function SentriFaceShell({ user, logout, changePassword }) {
   const [peopleToolbar, setPeopleToolbar] = useState(null);
   const [peopleCollection, setPeopleCollection] = useState("all");
   const [returnTrail, setReturnTrail] = useState([]);
+  const [forwardTrail, setForwardTrail] = useState([]);
+  const [eventsRestore, setEventsRestore] = useState(null);
+  const eventsNavigation = useRef(null);
+  const findButton = useRef(null);
+  const [findOpen, setFindOpen] = useState(false);
   const [worldFocusRequest, setWorldFocusRequest] = useState(null);
   const navigationGeneration = useRef(0);
-  const returnToOrigin = guarded(async () => {
+  const captureOrigin = (entryProfileId = null, verifyWorld = null, contextualReturn = false) => ({
+    peopleContext: selectedView === "people" ? { person: state.peopleGallery?.person, history: state.peopleProfileHistory, image: state.peopleGalleryImage } : null,
+    peopleCollection,
+    view: selectedView, scroll: mainRef.current?.scrollTop || 0,
+    observationId: selectedView === "encounters" ? state.encounterDetail?.observation_id : null,
+    eventFilters: selectedView === "encounters" ? eventsNavigation.current : null,
+    focus: document.activeElement?.closest(".find-palette") ? findButton.current : document.activeElement,
+    entryProfileId,
+    verifyWorld,
+    contextualReturn,
+  });
+  const traverseHistory = guarded(async (forward = false) => {
     const generation = ++navigationGeneration.current;
-    const previous = returnTrail.at(-1);
-    if (!previous) return;
+    const previous = (forward ? forwardTrail : returnTrail).at(-1);
+    if (!previous || !visibleViews.includes(previous.view)) return;
+    const origin = forward ? captureOrigin(previous.backEntryProfileId, previous.backVerifyWorld, previous.backContextualReturn) : {
+      ...captureOrigin(), backEntryProfileId: previous.entryProfileId, backVerifyWorld: previous.verifyWorld,
+      backContextualReturn: previous.contextualReturn,
+    };
     if (previous.verifyWorld) await previous.verifyWorld(() => generation === navigationGeneration.current);
     if (previous.observationId && !await actions.loadEncounterDetail(previous.observationId)) return;
+    if (previous.eventFilters && previous.eventFilters !== eventsNavigation.current) {
+      const { applied, pageCursors } = previous.eventFilters;
+      if (!await actions.loadEncounters({ ...applied, cursor: pageCursors.at(-1) })) return;
+    }
     if (previous.peopleContext && !await actions.restorePeopleContext(
       previous.peopleContext, () => generation === navigationGeneration.current,
     )) return;
     if (generation !== navigationGeneration.current) return;
-    setReturnTrail(current => current.slice(0, -1));
+    if (previous.view === "encounters") {
+      if (!previous.observationId) actions.closeEncounterDetail();
+      if (previous.eventFilters) setEventsRestore({ ...previous.eventFilters });
+    }
+    if (previous.view === "people") setPeopleCollection(previous.peopleCollection);
+    const [remove, append] = forward ? [setForwardTrail, setReturnTrail] : [setReturnTrail, setForwardTrail];
+    remove(current => current.slice(0, -1));
+    append(current => [...current, origin]);
     actions.setActiveView(previous.view);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (generation !== navigationGeneration.current) return;
@@ -119,27 +146,25 @@ function SentriFaceShell({ user, logout, changePassword }) {
       }
     }));
   });
-  const retainOrigin = (entryProfileId = null, verifyWorld = null) => {
-    const origin = {
-      peopleContext: selectedView === "people" ? { person: state.peopleGallery?.person, history: state.peopleProfileHistory, image: state.peopleGalleryImage } : null,
-      view: selectedView, scroll: mainRef.current?.scrollTop || 0,
-      observationId: selectedView === "encounters" ? state.encounterDetail?.observation_id : null,
-      focus: document.activeElement,
-      entryProfileId,
-      verifyWorld,
-    };
-    setReturnTrail(current => [...current, origin]);
+  const returnToOrigin = () => traverseHistory();
+  const retainOrigin = (entryProfileId = null, verifyWorld = null, contextualReturn = false) => {
+    const origin = captureOrigin(entryProfileId, verifyWorld, contextualReturn);
+    setReturnTrail(current => [...current.slice(-29), origin]);
+    setForwardTrail([]);
   };
   const profileReturnsToOrigin = returnTrail.at(-1)?.entryProfileId === state.peopleGallery?.person?.person_id && Boolean(state.peopleGallery);
+  const historyBackLabel = returnTrail.at(-1)?.contextualReturn && !profileReturnsToOrigin
+    ? `Back to ${tabLabel(returnTrail.at(-1).view)}` : "Back";
   const selectView = view => {
     actions.setActiveView(view);
     if (mainRef.current) mainRef.current.scrollTop = 0;
   };
   const navigate = view => {
     ++navigationGeneration.current;
-    setReturnTrail([]);
+    if (view !== selectedView || (view === "people" && state.peopleGallery)) retainOrigin();
     setWorldFocusRequest(null);
-    if (view === "people") { actions.peopleBack({ clear: true }); setPeopleCollection("all"); }
+    // Issue #122 A9: People in the sidebar returns to the list (as in r4), also from the Connections graph.
+    if (view === "people") { actions.closePersonGraph(); actions.peopleBack({ clear: true }); setPeopleCollection("all"); }
     selectView(view);
   };
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -148,48 +173,83 @@ function SentriFaceShell({ user, logout, changePassword }) {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const canFind = Boolean(license.status && !licenseRestricted && can("view"));
+  const openFind = () => {
+    if (!canFind || passwordOpen || state.backupModalOpen) return false;
+    const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+    if (Array.from(dialogs).some(dialog => dialog.getClientRects().length && getComputedStyle(dialog).visibility === "visible")) return false;
+    setNotificationsOpen(false);
+    setFindOpen(true);
+    return true;
+  };
+  useEffect(() => {
+    if (!canFind || findOpen) return undefined;
+    const shortcut = event => {
+      if (!event.defaultPrevented && !event.repeat && !event.isComposing && event.code === "Space"
+        && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && openFind()) event.preventDefault();
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [canFind, findOpen, passwordOpen, state.backupModalOpen]);
   const canBackups = can("backups");
   const showBackupReminder = canBackups && !licenseRestricted && backupReminderDue(state.lastDataChange, state.backups);
   const canOpenSettings = visibleViews.includes("debug");
   const showRecoveryWarning = canBackups && state.profile?.recovery_readiness && !state.profile.recovery_readiness?.ready;
   const shellNotifications = [
-    showRecoveryWarning ? { color: "red", title: "Your safety copy needs attention", body: "Your latest external backup is not available. The owner can check it under Settings.", action: canOpenSettings ? <Button variant="subtle" color="red" size="compact-xs" onClick={() => { setNotificationsOpen(false); actions.setActiveView("debug"); }}>Settings</Button> : null } : null,
-    showBackupReminder ? { color: "blue", title: "Backup recommended", body: "You have changes since your last backup.", action: <Button variant="subtle" size="compact-xs" loading={state.backupCreating} onClick={() => { setNotificationsOpen(false); actions.requestBackup(); }}>Back up</Button> } : null,
-    state.profile?.runtime === "dev" ? { color: "yellow", title: "Demo mode", body: "Results are simulated for testing and are not real face matches." } : null,
-    state.profile?.model_usage?.research_only ? { color: "orange", title: "Personal or research use only", body: "The selected model files are not approved here for business or paid use." } : null,
-    state.profile?.index?.degraded_reason ? { color: "yellow", title: "Compatibility mode", body: "Face search is still available, but may be slower than usual." } : null,
+    showRecoveryWarning ? { id: "safety-copy", color: "red", title: "Your safety copy needs attention", body: "Your latest external backup is unavailable. The owner can check it in Settings.", actionLabel: "Settings", action: canOpenSettings ? () => navigate("debug") : null } : null,
+    showBackupReminder ? { id: "backup", color: "blue", title: "Backup recommended", body: "You have changes since your last backup.", actionLabel: "Back up", action: actions.requestBackup } : null,
+    state.profile?.runtime === "dev" ? { id: "demo", color: "yellow", title: "Demo mode", body: "Results are simulated for testing and are not real face matches." } : null,
+    state.profile?.model_usage?.research_only ? { id: "model", color: "orange", title: "Personal or research use only", body: "The selected model files are not approved here for business or paid use." } : null,
+    state.profile?.index?.degraded_reason ? { id: "compatibility", color: "yellow", title: "Compatibility mode", body: "Face search is still available, but may be slower than usual." } : null,
   ].filter(Boolean);
+  const { loadBackups } = actions;
   useEffect(() => {
     if (!canBackups) return undefined;
-    const refreshBackups = () => actions.loadBackups({ silent: true, dedupe: false }).catch(() => {});
+    const refreshBackups = () => loadBackups({ silent: true }).catch(() => {});
     refreshBackups();
     const timer = window.setInterval(refreshBackups, 120000);
     return () => window.clearInterval(timer);
-  }, [canBackups, selectedView]);
+  }, [canBackups, loadBackups]);
+  useEffect(() => {
+    if (notificationsOpen && canBackups) loadBackups({ silent: true }).catch(() => {});
+  }, [notificationsOpen, canBackups, loadBackups]);
   useEffect(() => {
     if (licenseRestricted && state.activeView !== "debug") actions.setActiveView("debug");
   }, [actions, licenseRestricted, state.activeView]);
-  const openReviewPerson = guarded(async (id, verifyWorld) => {
+  const openReviewPerson = guarded(async (id, verifyWorld, remember = false) => {
     const generation = ++navigationGeneration.current;
     const opened = await actions.peopleOpen(id, {
       keepHistory: selectedView === "people" || returnTrail.some(entry => entry.view === "people"),
       isCurrent: () => generation === navigationGeneration.current,
     });
     if (!opened || generation !== navigationGeneration.current) return;
-    if (selectedView !== "people") retainOrigin(opened.person.person_id, selectedView === "world" ? verifyWorld : null);
+    actions.closePersonGraph();
+    if (selectedView !== "people" || remember) retainOrigin(opened.person.person_id, selectedView === "world" ? verifyWorld : null, !remember);
     selectView("people");
   });
-  const openSavedEvent = guarded(async (id, verifyWorld) => {
+  const openSavedEvent = guarded(async (id, verifyWorld, remember = false) => {
     const generation = ++navigationGeneration.current;
     const detail = await actions.loadEncounterDetail(id);
     if (!detail?.observation_id) return;
     if (generation !== navigationGeneration.current) return;
-    if (selectedView !== "encounters") retainOrigin(null, selectedView === "world" ? verifyWorld : null);
+    if (selectedView !== "encounters" || remember) retainOrigin(null, selectedView === "world" ? verifyWorld : null, !remember);
     selectView("encounters");
     return detail;
   });
-  const showInWorld = person => {
+  const chooseFindResult = guarded(async item => {
+    if (item.kind === "destination") return navigate(item.id);
+    if (item.kind === "person") return openReviewPerson(item.id, null, true);
+    if (item.kind === "event") return openSavedEvent(item.id, null, true);
+    const generation = ++navigationGeneration.current;
+    const filters = { location: item.id };
+    if (!await actions.loadEncounters(filters) || generation !== navigationGeneration.current) return;
     retainOrigin();
+    actions.closeEncounterDetail();
+    setEventsRestore({ filters, applied: filters, pageCursors: [""] });
+    selectView("encounters");
+  });
+  const showInWorld = person => {
+    retainOrigin(null, null, true);
     setWorldFocusRequest({ mode: state.worldMode, personId: person.canonical_person_id || person.person_id, id: crypto.randomUUID() });
     selectView("world");
   };
@@ -230,83 +290,49 @@ function SentriFaceShell({ user, logout, changePassword }) {
         onLogout={logout}
       />
       <header className="shell-toolbar">
+        {!licenseRestricted && <Group gap={0} wrap="nowrap" className="shell-history">
+          <ActionIcon variant="subtle" onClick={returnToOrigin} disabled={!returnTrail.length}
+            aria-label={historyBackLabel}
+            title={historyBackLabel}><IconChevronLeft size={17} /></ActionIcon>
+          <ActionIcon variant="subtle" onClick={() => traverseHistory(true)} disabled={!forwardTrail.length} aria-label="Forward" title="Forward"><IconChevronRight size={17} /></ActionIcon>
+        </Group>}
         {selectedView === "people" && state.peopleGallery && !state.personGraph?.active
           ? <div ref={setProfileToolbar} className="shell-profile-toolbar" />
           : <>
-            {returnTrail.length > 0 && <Button size="compact-xs" variant="subtle" onClick={returnToOrigin}>Back to {tabLabel(returnTrail.at(-1).view)}</Button>}
             <Title order={1}>{tabLabel(selectedView)}</Title>
             {selectedView === "people" && !state.personGraph?.active && <div ref={setPeopleToolbar} className="shell-people-toolbar" />}
           </>}
         {selectedView === "world" && <WorldModeControl mode={state.worldMode} onMode={actions.setWorldMode} />}
-        <Text className="shell-runtime" size="xs" c="dimmed">{profileLine(state.profile)}</Text>
-        <Tooltip floatingStrategy="fixed" label={`Switch to ${nextColorScheme} mode`}>
-          <ActionIcon
-            variant="subtle"
-            size={36}
-            onClick={() => setColorScheme(nextColorScheme)}
-            aria-label={`Switch to ${nextColorScheme} mode`}
-          >
-            {computedColorScheme === "dark" ? <IconSun size={18} /> : <IconMoon size={18} />}
-          </ActionIcon>
-        </Tooltip>
-        {shellNotifications.length ? (
-          <Popover opened={notificationsOpen} onChange={setNotificationsOpen} trapFocus returnFocus width={340} position="bottom-end" offset={8} shadow="md">
-            <Popover.Target>
-              <ActionIcon variant="subtle" size={36} onClick={() => setNotificationsOpen((open) => !open)} aria-label={`${shellNotifications.length} notifications`} aria-expanded={notificationsOpen} className="shell-notification-button">
-                <IconBell size={18} />
-                <span className="shell-notification-count">{shellNotifications.length}</span>
-              </ActionIcon>
-            </Popover.Target>
-            <Popover.Dropdown className="shell-notification-popover" aria-label="Notifications">
-              <Text size="xs" fw={600} tabIndex={-1} data-autofocus className="shell-notification-title">Notifications</Text>
-              {shellNotifications.map((notice) => (
-                <Box key={notice.title} className="shell-notification-row" data-color={notice.color}>
-                  <Group align="flex-start" wrap="nowrap" gap="sm">
-                    <IconAlertTriangle size={16} className="shell-notification-icon" aria-hidden="true" />
-                    <Box style={{ flex: 1 }}>
-                      <Text size="xs" fw={600}>{notice.title}</Text>
-                      <Text size="xs" c="dimmed">{notice.body}</Text>
-                      {notice.action}
-                    </Box>
-                  </Group>
-                </Box>
-              ))}
-            </Popover.Dropdown>
-          </Popover>
-        ) : null}
-        <Tooltip floatingStrategy="fixed" label="Refresh">
-          <ActionIcon variant="subtle" size={36} onClick={guarded(actions.reloadAppData)} disabled={state.refreshing} aria-label={state.refreshing ? "Refreshing" : "Refresh"}>
-            {state.refreshing ? <Loader size={18} /> : <IconRefresh size={18} />}
-          </ActionIcon>
-        </Tooltip>
-        {can("backups") ? (
-          <Tooltip floatingStrategy="fixed" label={state.backupCreating ? "Creating backup..." : "Create backup now"}>
+        <div className="shell-actions">
+          {canFind && <Button ref={findButton} size="compact-sm" variant="default" className="shell-find"
+            aria-label="Find" aria-haspopup="dialog" aria-keyshortcuts="Control+Space" title="Find (Ctrl+Space)" onClick={openFind}>
+            <IconSearch size={15} aria-hidden="true" /><span>Find</span><kbd>Ctrl+Space</kbd>
+          </Button>}
+          <Tooltip floatingStrategy="fixed" label={`Switch to ${nextColorScheme} mode`}>
             <ActionIcon
               variant="subtle"
-              color="blue"
               size={36}
-              onClick={actions.requestBackup}
-              disabled={state.backupCreating}
-              aria-label={state.backupCreating ? "Creating backup..." : "Create backup now"}
+              onClick={() => setColorScheme(nextColorScheme)}
+              aria-label={`Switch to ${nextColorScheme} mode`}
             >
-              {state.backupCreating ? <Loader size={18} /> : <IconDatabaseExport size={18} />}
+              {computedColorScheme === "dark" ? <IconSun size={18} /> : <IconMoon size={18} />}
             </ActionIcon>
           </Tooltip>
-        ) : null}
+          <ShellNotifications notices={shellNotifications} opened={notificationsOpen} onChange={setNotificationsOpen} />
+        </div>
       </header>
-      <main ref={mainRef} className="shell-main" data-world-active={selectedView === "world" || undefined} data-settings-active={selectedView === "debug" || undefined} aria-label={tabLabel(selectedView)}>
-        <Stack gap={6} mb={10} className="shell-notices">
-          {state.connectionError ? (
-            <ShellNotice color="red" title="SentriFace is not responding">
-              Make sure SentriFace is still running, then click Refresh.
+      {canFind && <FindPalette opened={findOpen} onClose={() => setFindOpen(false)} onChoose={chooseFindResult}
+        search={actions.find} views={visibleViews} />}
+      <main ref={mainRef} className="shell-main" data-world-active={selectedView === "world" || undefined} data-settings-active={selectedView === "debug" || undefined} data-graph-active={(selectedView === "people" && state.personGraph?.active) || undefined} aria-label={tabLabel(selectedView)}>
+        {state.connectionError && (
+          <div className="shell-notices">
+            <ShellNotice color="red" title="SentriFace is not responding"
+              action={<Button variant="subtle" color="red" size="compact-xs" loading={state.refreshing}
+                onClick={guarded(actions.reloadAppData)}>Retry</Button>}>
+              Make sure SentriFace is still running, then try again.
             </ShellNotice>
-          ) : null}
-          {licenseRestricted ? (
-            <ShellNotice color="orange" title="Activation required">
-              Product operations are disabled. License activation, backups, restore, integrity recovery, model prerequisites, and support remain available.
-            </ShellNotice>
-          ) : null}
-        </Stack>
+          </div>
+        )}
         <RetainedWorkspace name="recognize" active={selectedView === "recognize"}>
           <RecognizeView
             active={selectedView === "recognize"}
@@ -314,7 +340,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             canAdd={can("add")}
             recognizeFileRef={refs.recognizeFileRef}
             unresolvedFaceCount={state.unresolvedFaceCount}
-            onOpenQueue={() => actions.setActiveView("queue")}
+            onOpenQueue={() => navigate("queue")}
             onOpenProfile={openReviewPerson}
             recognition={state.recognition}
             checkingPhoto={state.checkingPhoto}
@@ -362,6 +388,7 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onFollowupSubmit={guarded(actions.confirmRecognitionFollowup)}
             onUseProofOnlyDuplicate={actions.useProofOnlyDuplicatePerson}
             onCreateAfterProofOnlyCheck={guarded(actions.createAfterProofOnlyDuplicateCheck)}
+            onDismissProofOnlyCheck={actions.dismissRecognitionProofOnlyCheck}
             onFollowupClear={actions.clearRecognitionFollowupForm}
             onCancelTarget={guarded(actions.cancelExistingPersonEnrollment)}
           />
@@ -385,12 +412,15 @@ function SentriFaceShell({ user, logout, changePassword }) {
             activeEncounter={state.queueActiveEncounter}
             visibleQueueGroups={state.queueVisibleGroups}
             queueSessionId={state.queueSessionId}
+            queueLoadedSessionId={state.queueLoadedSessionId}
+            queueLoadFailure={state.queueLoadFailure}
             queueProgress={state.queueProgress}
             queueSelectedGroup={state.queueSelectedGroup}
             queueSelectedFaces={state.queueSelectedFaces}
             queueAccepted={state.queueAccepted}
             queueFollowup={state.queueFollowup}
             queueFollowupDone={state.queueFollowupDone}
+            queueDecisionPending={state.queueDecisionPending}
             proofOnlyDuplicateCandidates={state.queueProofOnlyDuplicateCandidates}
             queueGallery={state.queueGallery}
             queueGalleryImage={state.queueGalleryImage}
@@ -434,12 +464,13 @@ function SentriFaceShell({ user, logout, changePassword }) {
             onSkip={guarded(actions.queueSkipGroup)}
             onResumeSkipped={guarded(actions.queueResumeSkipped)}
             onRejectSuggestedMatch={guarded(actions.queueRejectSuggestedMatch)}
-            onViewPeople={() => actions.setActiveView("people")}
+            onViewPeople={() => navigate("people")}
             onLoadPeopleCandidates={guarded(actions.loadQueuePeopleCandidates)}
             onFollowupChange={actions.updateQueueFollowup}
             onFollowupSubmit={guarded(actions.confirmQueueFollowup)}
             onUseProofOnlyDuplicate={actions.useQueueProofOnlyDuplicatePerson}
             onCreateAfterProofOnlyCheck={guarded(actions.createQueueAfterProofOnlyDuplicateCheck)}
+            onDismissProofOnlyCheck={actions.dismissQueueProofOnlyCheck}
             onFollowupClear={actions.clearQueueFollowupForm}
             onGallery={guarded(actions.openQueueGallery)}
             onGalleryImage={actions.setQueueGalleryImage}
@@ -556,9 +587,12 @@ function SentriFaceShell({ user, logout, changePassword }) {
               onCancelDraft: actions.cancelQueueAttachment,
             }}
             people={state.people}
+            archivedPeople={state.archivedPeople}
             onQuery={actions.loadEncounters}
             onOpen={actions.loadEncounterDetail}
             onClose={actions.closeEncounterDetail}
+            navigationContext={eventsNavigation}
+            restoreContext={eventsRestore}
           />
         </RetainedWorkspace>
 
@@ -571,19 +605,20 @@ function SentriFaceShell({ user, logout, changePassword }) {
               setPasswordError("");
               setPasswordOpen(true);
             }}
-            onSignOut={logout}
+            onLock={lock}
             licenseRestricted={licenseRestricted}
             profile={state.profile}
             onRefreshProfile={guarded(() => actions.refreshAll({ includeProfile: true }))}
-            onConfigureRecovery={can("recovery") ? guarded(actions.configureRecovery) : undefined}
+            onConfigureRecovery={can("recovery") ? actions.configureRecovery : undefined}
             events={state.events}
             backups={state.backups}
+            backupsLoaded={state.backupsLoaded}
             backupCreating={state.backupCreating}
             backupImporting={state.backupImporting}
             onRefresh={guarded(actions.loadEvents)}
             onCreateBackup={guarded(actions.createBackup)}
             onDeleteBackup={actions.requestDeleteBackup}
-            onImportBackup={guarded(actions.importBackup)}
+            onImportBackup={actions.importBackup}
             onDownloadBackup={actions.downloadBackup}
             onRestoreBackup={actions.requestRestoreBackup}
             onExportSupportPackage={guarded(actions.downloadSupportPackage)}
@@ -617,14 +652,9 @@ function SentriFaceShell({ user, logout, changePassword }) {
         onClose={actions.cancelDuplicateImport}
         onConfirm={actions.confirmDuplicateImport}
       />
-      <ConfirmDialog
+      <RestoreBackupDialog
         opened={Boolean(state.restoreBackupSelection)}
-        tone="caution"
-        title="Restore this backup?"
-        message="Current data is replaced. A safety copy is made first, so you can go back."
         item={backupItem(state.restoreBackupSelection)}
-        actionLabel="Restore backup"
-        failureNote="Your current data was kept."
         busy={state.backupRestoring}
         onClose={actions.cancelRestoreBackup}
         onConfirm={actions.restoreBackup}
@@ -632,9 +662,8 @@ function SentriFaceShell({ user, logout, changePassword }) {
       <ConfirmDialog
         opened={Boolean(state.backupDeleteTarget)}
         title="Delete this backup?"
-        message="The backup file is deleted from this computer. This can't be undone."
-        item={backupItem(state.backupDeleteTarget)}
-        note={backupDeleteNote(state.backups, state.backupDeleteTarget)}
+        message={`The ${backupDeleteSummary(state.backupDeleteTarget)} is deleted from this computer. This can't be undone.`}
+        note={backupDeleteNote(state.backupDeleteTarget)}
         typed="DELETE"
         actionLabel="Delete backup"
         failureNote="Nothing was deleted."
@@ -658,6 +687,11 @@ function SentriFaceShell({ user, logout, changePassword }) {
   );
 }
 
+function backupDeleteSummary(backup) {
+  if (!backup) return "backup";
+  return backup.created_at ? `backup made ${formatBackupDateTime(backup.created_at)}` : "backup";
+}
+
 function backupItem(backup) {
   if (!backup) return null;
   return { name: backupLabel(backup), detail: backup.created_at ? formatBackupDateTime(backup.created_at) : "" };
@@ -671,13 +705,10 @@ function retentionWarning(duplicate) {
   return `${full}, so ${names} ${duplicate.retentionRemoves.length === 1 ? "is" : "are"} deleted.`;
 }
 
-function backupDeleteNote(backups = [], target) {
+function backupDeleteNote(target) {
   if (!target) return null;
-  const usable = (backup) => backup.verified && backup.complete && backup.portable && backup.restorable;
-  if (backups.some((backup) => backup.backup_id !== target.backup_id && usable(backup))) {
-    return { tone: "safe", text: "You still have another verified backup." };
+  if (target.remainingRecovery === "usable") {
+    return { tone: "safe", text: "Another managed backup has passed recovery verification." };
   }
-  return usable(target)
-    ? { tone: "danger", text: "This is your only verified backup. Without it, you can't restore." }
-    : { tone: "danger", text: "You have no other verified backup to restore from." };
+  return { tone: "danger", text: "Deleting this backup may leave no proven usable managed copy." };
 }

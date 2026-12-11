@@ -1,33 +1,33 @@
-import { Badge, Box, Divider, Group, Modal, Stack, Text, ThemeIcon, Title } from "@mantine/core";
-import { useMediaQuery } from "@mantine/hooks";
+import { Box, Modal, Stack, Text, ThemeIcon, Title } from "@mantine/core";
 import { IconPhoto } from "@tabler/icons-react";
 
 import { formatOccurrence, mediaUrl } from "../utils.js";
+import { SfTag } from "./R4Layout.jsx";
 import { SafeImage } from "./Shared.jsx";
 
-export function WorldMediaPreview({ item, origin, opened, onClose }) {
-  const narrow = useMediaQuery("(max-width: 800px)");
+// Issue #122 A6: the photograph, its date and readable context only. Media, source, Event and
+// Evidence identifiers are not shown to operators here; the Evidence and Event pages keep their
+// own collapsed source references.
+export function WorldMediaPreview({ item, origin, context, opened, onClose }) {
+  const evidence = origin?.type === "EVIDENCE";
   return (
-    <Modal opened={opened} onClose={onClose} title={`${origin?.type === "EVIDENCE" ? "Evidence" : "Event"} › Media`} fullScreen={narrow}
+    <Modal opened={opened} onClose={onClose} title={`${evidence ? "Evidence" : "Event"} › Media`}
       closeButtonProps={{ "aria-label": "Close media inspection" }}
-      classNames={{ inner: "world-media-modal-inner", content: "world-media-modal", body: "world-media-modal-body", overlay: "world-media-modal-overlay" }}>
+      classNames={{ inner: "world-media-modal-inner world-compact-drawer-inner", content: "world-media-modal world-compact-drawer", body: "world-media-modal-body", overlay: "world-media-modal-overlay" }}>
       {item ? (
         <Stack gap="sm">
-          <Group gap="xs"><Badge size="xs" variant="default">Media</Badge><Badge size="xs" variant="default">Inspection only</Badge></Group>
-          <Title order={2} size="h4">{originLabel(origin)}</Title>
+          <SfTag className="world-media-preview-tag">Inspection only</SfTag>
+          <Title order={2} size="h4">{evidence ? "Supporting photograph" : "Event photograph"}</Title>
           <Box className="world-media-preview-frame">
-            <SafeImage src={item.media_reference ? mediaUrl(item.media_reference) : ""} alt={`Media ${item.media_id}`} fit="contain" className="world-media-preview-image" fallback={<Stack align="center" gap="xs"><ThemeIcon size={54} variant="light" color="gray"><IconPhoto size={28} /></ThemeIcon><Text size="sm" fw={700}>Media preview unavailable</Text><Text size="xs" c="dimmed">The authoritative reference exists, but no displayable asset was returned.</Text></Stack>} />
+            <SafeImage src={item.media_reference ? mediaUrl(item.media_reference) : ""} alt={evidence ? "Supporting photograph" : "Event photograph"} fit="contain" className="world-media-preview-image" fallback={<Stack align="center" gap="xs"><ThemeIcon size={54} variant="light" color="gray"><IconPhoto size={28} /></ThemeIcon><Text size="sm" fw={700}>Media preview unavailable</Text><Text size="xs" c="dimmed">This photograph is recorded, but a preview is unavailable.</Text></Stack>} />
           </Box>
-          <Divider />
-          <Stack gap={4} className="world-media-preview-facts">
-            <PreviewRow label="Media ID" value={item.media_id} />
-            <PreviewRow label="Occurred" value={formatOccurrence(item)} />
-            <PreviewRow label="Source" value={item.source || "Not supplied"} />
-            <PreviewRow label="Supporting event" value={item.supporting_event_id || "Not supplied"} />
-            <PreviewRow label="Supporting evidence" value={item.supporting_evidence_id || "Not supplied"} />
-            <PreviewRow label="Origin" value={originDescription(origin)} />
-          </Stack>
-          <Text size="10px" c="dimmed">This preview uses the existing authorized media-serving path. It does not run recognition or create World identity, evidence, participant, or relationship state.</Text>
+          <dl className="world-media-preview-facts">
+            <PreviewRow label="Recorded" value={formatOccurrence(item)} />
+            {context?.event ? <PreviewRow label="Event" value={context.event} /> : null}
+            <PreviewRow label="Place" value={context?.place || "Not recorded"} />
+            {context?.shows ? <PreviewRow label="Supports" value={context.shows} /> : null}
+          </dl>
+          <Text size="xs" c="dimmed">Viewing a photograph does not run recognition or change any record.</Text>
         </Stack>
       ) : null}
     </Modal>
@@ -35,14 +35,5 @@ export function WorldMediaPreview({ item, origin, opened, onClose }) {
 }
 
 function PreviewRow({ label, value }) {
-  return <Group justify="space-between" align="flex-start" gap="md" wrap="nowrap"><Text size="xs" c="dimmed">{label}</Text><Text size="xs" fw={700} ta="right">{value}</Text></Group>;
-}
-
-function originLabel(origin) {
-  return origin?.type === "EVIDENCE" ? "Supporting Evidence media" : "Event media";
-}
-
-function originDescription(origin) {
-  if (origin?.type === "EVIDENCE") return `Opened as supporting media for Evidence ${origin.evidenceId || "—"}`;
-  return `Opened from Event ${origin?.eventId || "—"}`;
+  return <><dt>{label}</dt><dd>{value}</dd></>;
 }

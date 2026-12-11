@@ -157,6 +157,8 @@ Recognition output is non-authoritative proposal data. Only explicit operator fi
 
 `Person` is a stable historical identity node with one explicit lifecycle state: `ACTIVE`, `ARCHIVED`, `DELETED`, or `MERGED`. Archived and deleted nodes remain in graph history; graph projections render them inactive/non-clickable. The Archived People collection separately permits authorized historical profile navigation and Restore. A merged source also remains historically addressable. Independently deleted Persons can be restored for 30 days from the Delete transition. Schema v37 stores that UTC deadline separately from historical `deleted_at` and gives pre-existing tombstones a fresh 30 days on migration. Expiry is read-time eligibility and leaves all records intact. An older database backup can restore an earlier timeline. Recovery expiry uses the normal system clock, so clock rollback can reopen a clock-derived window; no cross-backup or anti-clock-tampering permanence is provided.
 
+**Temporary names (schema v38, Issue #122 B1).** A Person saved without a known name receives `Somebody N`. `temporary_name_allocations` in `storage/sqlite_temporary_names.py` is the only number authority: append-only (delete and renumber triggers refuse), allocated inside one write transaction only when the operator confirms the exact name, and idempotent per request ID. Allocation skips numbers used by any current or historical name (persons, person change history, staged review names). The v38 migration seeds a baseline after the highest existing number. Rename, archive, merge, delete and purge never free a number. The table is part of the encrypted database, so a restored backup carries exactly the allocations it recorded. A name is only a label; renaming keeps identity and history.
+
 Raw identity is the person ID stored on the authoritative historical record. Effective identity is that raw ID resolved through the explicit, transitive canonical mapping. A merged source resolves to one active canonical survivor. Current-view reads may group by effective identity, but they do not rewrite the raw owner or participant ID.
 
 Canonical resolution is explicit and transitive. Merge records preserve source, target, actor, time, reason, and affected-record provenance. Merges never delete source history or rewrite away the identity under which evidence was originally recorded.
@@ -333,6 +335,10 @@ The backend owns World object existence and identity, canonical resolution, life
 
 The frontend owns visual layout, coordinates, rendering, line/node styling, animation, zoom and pan, selection/hover/focus state, navigation gestures, local control state, and issuing scope/detail/expansion intent. It may format backend facts for display, but it cannot infer missing objects or edges, recompute intelligence, reinterpret explanations, merge pages across revisions, or turn visual proximity into domain meaning.
 
+### Cluster Evidence and Event contributions (Issue #122 A14)
+
+The CLUSTER level also accepts `EVIDENCE` and `EVENTS` collections. Both are derived at read time from the current evidence of the cluster-forming member relationships under the request's scope (below-threshold pairs a request lists are not cluster evidence): `EVIDENCE` pages those records newest first then by evidence ID, and its total equals the cluster's `evidence_basis.evidence_count`; `EVENTS` pages the distinct finalized Events whose `CO_OBSERVED` evidence connects members, newest first then by Event ID. Cursors stay bound to revision, scope and collection. No second graph authority is introduced.
+
 ### P10-E World API v2 read contract
 
 `GET /api/world-graph?version=2` implements the bounded World contract without replacing the version-1 compatibility projection. A typed `WorldGraphRequest` carries one semantic detail level (`WORLD_SCOPE`, `CLUSTER`, `PERSON`, `EVENT`, or `EVIDENCE`), typed focus, one collection/expansion intent, filter and ranking intent, per-object limits, optional `as_of`, an opaque graph revision, and an opaque revision-bound cursor. The response echoes requested and normalized effective filters, the resolved `as_of`, scope totals and facets, returned counts, hard effective limits, and independent per-collection pagination/truncation state.
@@ -363,13 +369,13 @@ The active contract now supports bounded overview relationships, cluster ranking
 
 P10-E and P10-F are complete and frozen. The final consolidated sparse/dense cold/warm performance artifact records latency, SQL count, payload, and returned-item measurements; dense-B Python peak-allocation tracing remains explicitly not practical because it distorts runtime. Completion of that gate transfers no authority to the frontend.
 
-## Current repository map (schema version 37)
+## Current repository map (schema version 38)
 
 | Concern | Current implementation |
 | --- | --- |
 | Domain types | `src/sentriface/models.py`: `Person`, `Note`, `NoteRevision`, `Observation`, `ObservationMedia`, `ObservationParticipant`, `RelationshipEvidence`, `GraphNode`, `GraphConnection`, `GlobalGraphProjection`, plus existing biometric, queue, profile, and legacy-association types |
 | Storage boundary | `src/sentriface/contracts.py::IdentityStore` |
-| Database and migrations | `src/sentriface/storage/sqlite_store.py`: `SCHEMA_VERSION`, `SQLiteIdentityStore.initialize()`, and the validated `_schema_migrations()` registry through `_migrate_36_to_37` (most `_migrate_*` steps live in `sqlite_migrations.py` and are re-exported); `_connect()` enables foreign keys and commits/rolls back a connection-scoped transaction |
+| Database and migrations | `src/sentriface/storage/sqlite_store.py`: `SCHEMA_VERSION`, `SQLiteIdentityStore.initialize()`, and the validated `_schema_migrations()` registry through `_migrate_37_to_38` (most `_migrate_*` steps live in `sqlite_migrations.py` and are re-exported); `_connect()` enables foreign keys and commits/rolls back a connection-scoped transaction |
 | Current tables | `persons`, `notes`, `note_revisions`, `note_revision_mentions`, `note_mentions`, `observations`, `observation_media`, historical `observation_participants`, immutable `observation_face_assignments`, append-only `encounter_metadata_revisions` and `encounter_participant_revisions`, the `effective_observations` read view, durable `encounter_relation_decisions`, `identity_corrections`, `biometric_enrollment_history`, normalized `merge_operations`, `merge_affected_items`, and `merge_conflict_resolutions`, revisioned `relationship_evidence`, derived `graph_connections`, plus existing biometric, queue, sighting, journal, auth, settings, and legacy `person_associations` tables |
 | Application service | `src/sentriface/graph_service.py::GlobalIdentityGraphService` is the single normalized evidence/projection boundary; `src/sentriface/engine.py::FaceEngine` owns it as `graph` alongside existing recognition and identity services |
 | Correction service | `src/sentriface/correction_service.py::IdentityCorrectionService` centralizes P7 observation correction, Move Face, and Add Face commands and routes graph-affecting work through `GlobalIdentityGraphService` |

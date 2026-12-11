@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Alert, Button, FileButton, Group, Modal, Stack, Text } from "@mantine/core";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconPhotoPlus } from "@tabler/icons-react";
 import { mediaUrl, plural } from "../utils.js";
 import { PhotoPreparation } from "./PhotoPreparation.jsx";
 import { ConfirmDialog } from "./ConfirmDialog.jsx";
@@ -60,7 +60,7 @@ export function AttachMediaButton({ opened, onOpen, onClose, origin, active = tr
   if (jobId) title = "Preparing photos";
   else if (preview) title = usable.length ? plural(preview.media.length, "photo") + " chosen" : "No new photos to add";
   return <>
-    <Button disabled={disabled} onClick={onOpen}>Attach Media</Button>
+    <Button variant="default" leftSection={<IconPhotoPlus size={15} />} disabled={disabled} onClick={onOpen}>Attach Media</Button>
     <Modal opened={active && opened && !confirmCancel} centered size={560} title={title} onClose={dismiss}
       classNames={{ overlay: "review-sheet-overlay", content: "review-sheet" }} closeOnClickOutside={false} closeOnEscape={!jobId && !working}
       returnFocus={false}

@@ -48,6 +48,8 @@ function emptyWorldCluster(values = {}) {
     collections: {
       MEMBERS: emptyClusterCollection(),
       RELATIONSHIPS: emptyClusterCollection(),
+      EVIDENCE: emptyClusterCollection(),
+      EVENTS: emptyClusterCollection(),
     },
     ...values,
   };
@@ -118,6 +120,8 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
   const clusterRequestsRef = useRef({
     MEMBERS: { generation: 0, abort: null },
     RELATIONSHIPS: { generation: 0, abort: null },
+    EVIDENCE: { generation: 0, abort: null },
+    EVENTS: { generation: 0, abort: null },
   });
   const personRequestsRef = useRef({
     RELATIONSHIPS: { generation: 0, abort: null },
@@ -299,9 +303,9 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
       if (abort.signal.aborted || retainedRevisionRequestRef.current.generation !== generation) return fresh;
       const populate = (empty, level, fields) => {
         const collection = trail[level].collection;
-        const { data, pageNumber } = restored[level];
+        const { data, pageNumber, cursors } = restored[level];
         const state = empty({ active: true, binding, collection, ...fields });
-        state.collections[collection] = { data, pageNumber, error: null, loading: false };
+        state.collections[collection] = { data, pageNumber, cursors, error: null, loading: false };
         return state;
       };
       const cluster = restored.cluster?.data.clusters[0];
@@ -316,7 +320,8 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
       if (restored.evidence) {
         const detail = restored.evidence.data.evidence[0];
         const origin = event ? { level: "EVENT", eventId: event.event_id }
-          : { level: "RELATIONSHIP", relationshipId: restored.extra.value.relationship_id };
+          : restored.extra?.type === "relationship" ? { level: "RELATIONSHIP", relationshipId: restored.extra.value.relationship_id }
+            : { level: "CLUSTER", clusterId: cluster.cluster_id, collection: "EVIDENCE" };
         restoreWorldEvidence(populate(emptyWorldEvidence, "evidence", { evidenceId: detail.evidence_id, detail, origin }));
       }
       const missing = Object.entries(trail).filter(([key, address]) =>
@@ -443,10 +448,8 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
 
   const recoverStaleCluster = useCallback(async (message = "The selected cluster is no longer valid in the current World snapshot.") => {
     for (const request of Object.values(clusterRequestsRef.current)) request.abort?.abort();
-    clusterRequestsRef.current = {
-      MEMBERS: { generation: clusterRequestsRef.current.MEMBERS.generation + 1, abort: null },
-      RELATIONSHIPS: { generation: clusterRequestsRef.current.RELATIONSHIPS.generation + 1, abort: null },
-    };
+    clusterRequestsRef.current = Object.fromEntries(Object.entries(clusterRequestsRef.current)
+      .map(([collection, request]) => [collection, { generation: request.generation + 1, abort: null }]));
     setWorldCluster(emptyWorldCluster({ notice: message }));
     setWorldPerson(emptyWorldPerson());
     setWorldEvent(emptyWorldEvent());
@@ -463,7 +466,7 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
   const loadWorldClusterCollection = useCallback(async ({
     collection,
     cursor = null,
-    pageNumber = 1,
+    cursors = [cursor],
     preserve = false,
   } = {}) => {
     const cluster = worldClusterRef.current;
@@ -484,7 +487,6 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
           data: preserve ? current.collections[nextCollection].data : null,
           loading: true,
           error: null,
-          pageNumber,
         },
       },
     }));
@@ -508,7 +510,7 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
           summary: current.summary || payload.clusters[0],
           collections: {
             ...current.collections,
-            [nextCollection]: { data: payload, loading: false, error: null, pageNumber },
+            [nextCollection]: { data: payload, loading: false, error: null, pageNumber: cursors.length, cursors },
           },
         }));
       }
@@ -581,25 +583,22 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
     if (!cluster.active || !cluster.collections[collection]) return null;
     setWorldCluster((current) => ({ ...current, collection }));
     if (cluster.collections[collection].data) return cluster.collections[collection].data;
-    return loadWorldClusterCollection({ collection, pageNumber: 1, preserve: false });
+    return loadWorldClusterCollection({ collection });
   }, [loadWorldClusterCollection]);
 
-  const nextWorldClusterPage = useCallback(() => {
+  const nextWorldClusterPage = useCallback((previous) => {
     const cluster = worldClusterRef.current;
-    const state = cluster.collections[cluster.collection];
-    const page = state?.data?.pagination?.[cluster.collection];
-    if (!page?.has_more || !page.next_cursor) return null;
-    return loadWorldClusterCollection({
-      collection: cluster.collection,
-      cursor: page.next_cursor,
-      pageNumber: state.pageNumber + 1,
-      preserve: false,
-    });
+    const collection = cluster.collection;
+    const state = cluster.collections[collection];
+    const page = state?.data?.pagination?.[collection];
+    const history = state?.cursors || [null];
+    if (state?.loading || (previous ? history.length < 2 : !page?.has_more || !page.next_cursor)) return null;
+    const cursors = previous ? history.slice(0, -1) : [...history, page.next_cursor];
+    return loadWorldClusterCollection({ collection, cursor: cursors.at(-1), cursors, preserve: true });
   }, [loadWorldClusterCollection]);
 
   const refreshWorldCluster = useCallback(() => loadWorldClusterCollection({
     collection: worldClusterRef.current.collection,
-    pageNumber: 1,
     preserve: true,
   }), [loadWorldClusterCollection]);
 
@@ -626,7 +625,7 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
   const loadWorldPersonCollection = useCallback(async ({
     collection,
     cursor = null,
-    pageNumber = 1,
+    cursors = [cursor],
     preserve = false,
   } = {}) => {
     const person = worldPersonRef.current;
@@ -647,7 +646,6 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
           data: preserve ? current.collections[nextCollection].data : null,
           loading: true,
           error: null,
-          pageNumber,
         },
       },
     }));
@@ -671,7 +669,7 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
           root: payload.people[0],
           collections: {
             ...current.collections,
-            [nextCollection]: { data: payload, loading: false, error: null, pageNumber },
+            [nextCollection]: { data: payload, loading: false, error: null, pageNumber: cursors.length, cursors },
           },
         }));
       }
@@ -761,25 +759,22 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
     if (!person.active || !person.collections[collection]) return null;
     setWorldPerson((current) => ({ ...current, collection }));
     if (person.collections[collection].data) return person.collections[collection].data;
-    return loadWorldPersonCollection({ collection, pageNumber: 1, preserve: false });
+    return loadWorldPersonCollection({ collection });
   }, [loadWorldPersonCollection]);
 
-  const nextWorldPersonPage = useCallback(() => {
+  const nextWorldPersonPage = useCallback((previous) => {
     const person = worldPersonRef.current;
-    const state = person.collections[person.collection];
-    const page = state?.data?.pagination?.[person.collection];
-    if (!page?.has_more || !page.next_cursor) return null;
-    return loadWorldPersonCollection({
-      collection: person.collection,
-      cursor: page.next_cursor,
-      pageNumber: state.pageNumber + 1,
-      preserve: false,
-    });
+    const collection = person.collection;
+    const state = person.collections[collection];
+    const page = state?.data?.pagination?.[collection];
+    const history = state?.cursors || [null];
+    if (state?.loading || (previous ? history.length < 2 : !page?.has_more || !page.next_cursor)) return null;
+    const cursors = previous ? history.slice(0, -1) : [...history, page.next_cursor];
+    return loadWorldPersonCollection({ collection, cursor: cursors.at(-1), cursors, preserve: true });
   }, [loadWorldPersonCollection]);
 
   const refreshWorldPerson = useCallback(() => loadWorldPersonCollection({
     collection: worldPersonRef.current.collection,
-    pageNumber: 1,
     preserve: true,
   }), [loadWorldPersonCollection]);
 
@@ -809,7 +804,7 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
   const loadWorldEventCollection = useCallback(async ({
     collection,
     cursor = null,
-    pageNumber = 1,
+    cursors = [cursor],
     preserve = false,
   } = {}) => {
     const event = worldEventRef.current;
@@ -830,7 +825,6 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
           data: preserve ? current.collections[nextCollection].data : null,
           loading: true,
           error: null,
-          pageNumber,
         },
       },
     }));
@@ -853,7 +847,7 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
           summary: payload.events[0],
           collections: {
             ...current.collections,
-            [nextCollection]: { data: payload, loading: false, error: null, pageNumber },
+            [nextCollection]: { data: payload, loading: false, error: null, pageNumber: cursors.length, cursors },
           },
         }));
       }
@@ -919,25 +913,22 @@ export function useWorldController({ activeView, apiGet, initialFilters = EMPTY_
     if (!event.active || !event.collections[collection]) return null;
     setWorldEvent((current) => ({ ...current, collection }));
     if (event.collections[collection].data) return event.collections[collection].data;
-    return loadWorldEventCollection({ collection, pageNumber: 1, preserve: false });
+    return loadWorldEventCollection({ collection });
   }, [loadWorldEventCollection]);
 
-  const nextWorldEventPage = useCallback(() => {
+  const nextWorldEventPage = useCallback((previous) => {
     const event = worldEventRef.current;
-    const state = event.collections[event.collection];
-    const page = state?.data?.pagination?.[event.collection];
-    if (!page?.has_more || !page.next_cursor) return null;
-    return loadWorldEventCollection({
-      collection: event.collection,
-      cursor: page.next_cursor,
-      pageNumber: state.pageNumber + 1,
-      preserve: false,
-    });
+    const collection = event.collection;
+    const state = event.collections[collection];
+    const page = state?.data?.pagination?.[collection];
+    const history = state?.cursors || [null];
+    if (state?.loading || (previous ? history.length < 2 : !page?.has_more || !page.next_cursor)) return null;
+    const cursors = previous ? history.slice(0, -1) : [...history, page.next_cursor];
+    return loadWorldEventCollection({ collection, cursor: cursors.at(-1), cursors, preserve: true });
   }, [loadWorldEventCollection]);
 
   const refreshWorldEvent = useCallback(() => loadWorldEventCollection({
     collection: worldEventRef.current.collection,
-    pageNumber: 1,
     preserve: true,
   }), [loadWorldEventCollection]);
 

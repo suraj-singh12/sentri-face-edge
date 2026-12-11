@@ -9,7 +9,7 @@ from uuid import uuid4
 from pathlib import Path
 
 from sentriface.api_server import create_server
-from sentriface.auth import AUTH_COOKIE_NAME, AuthError
+from sentriface.auth import AuthError
 
 from api_auth_helpers import SignInEachTime, clear_required_password
 
@@ -114,7 +114,7 @@ class AuthenticationApiTest(unittest.TestCase):
                 with self.subTest(profile_role=role):
                     status, profile, _ = self._request(server, "GET", "/api/profile", cookie=login(role))
                     self.assertEqual(status, 200)
-                    self.assertEqual(profile["application"]["database_schema_version"], 37)
+                    self.assertEqual(profile["application"]["database_schema_version"], 38)
                     if role == "technician":
                         self.assertIn("hardware", profile)
                         self.assertIn("storage_security", profile)
@@ -173,6 +173,25 @@ class AuthenticationApiTest(unittest.TestCase):
             backup_id = created["backup"]["backup_id"]
             self.assertEqual(self._request(server, "DELETE", f"/api/backups/{backup_id}?confirm={backup_id}", cookie=login("technician"))[0], 403)
             self.assertEqual(self._request(server, "POST", "/api/backups/restore", {"backup_id": backup_id}, cookie=login("technician"))[0], 403)
+
+    def test_combined_operator_technician_has_both_capabilities_without_recovery(self) -> None:
+        with self._running_server() as server:
+            owner, _ = server.auth.signup_initial("owner", "Owner", PASSWORD)
+            combined = server.auth.create_user(
+                owner, "combined", "Combined Test", PASSWORD, ["operator", "technician"],
+            )
+            clear_required_password(server, combined["user_id"])
+            cookie = self._login_cookie(server, "combined", PASSWORD)
+            for path in ("/api/queue-sessions?view=count", "/api/events", "/api/backups"):
+                with self.subTest(path=path):
+                    self.assertEqual(self._request(server, "GET", path, cookie=cookie)[0], 200)
+            for method, path in (
+                ("GET", "/api/recovery/destinations"), ("POST", "/api/recovery/configure"),
+                ("POST", "/api/person-archive"), ("POST", "/api/backups/restore"),
+                ("POST", "/api/license/activate"), ("GET", "/api/users"),
+            ):
+                with self.subTest(path=path):
+                    self.assertEqual(self._request(server, method, path, cookie=cookie)[0], 403)
 
     def test_expired_person_refuses_an_authenticated_direct_restore(self) -> None:
         with self._running_server() as server:
@@ -274,6 +293,15 @@ class AuthenticationApiTest(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertIsInstance(destinations["destinations"], list)
             self.assertEqual(self._request(server, "GET", "/api/recovery/destinations", cookie=cookies["viewer"])[0], 403)
+            forged = {"selection_id": "0" * 64}
+            for role, expected in (("viewer", 403), ("admin", 422)):
+                status, rejection, _ = self._request(
+                    server, "POST", "/api/recovery/configure", forged, cookie=cookies[role],
+                )
+                self.assertEqual(status, expected)
+                if role == "admin":
+                    self.assertEqual(rejection["reason"], "safety_copy_destination_unavailable")
+            self.assertFalse(server.recovery.status()["configured"])
 
             status, _, _ = self._request(
                 server,

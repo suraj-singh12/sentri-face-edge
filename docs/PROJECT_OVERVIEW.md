@@ -8,7 +8,7 @@ For the latest implementation and QA qualification state, start with the [docume
 
 Ordinary photographs belong in Encounters: their date/place, participants, relationships and recurrence form historical authority. A known Person lacking reliable occurrence context can instead receive a cropped, single-face **Reference Only** image after explicit acknowledgment. NO_FACE Add Face is the prominent bootstrap entry; once enrolled, the same capability moves into secondary Recognition References management. This avoids turning generic Add Face into a contextless photo library. Four active sources allow limited biometric diversity; replace weaker material by retiring then adding. Retired history is preserved. PROOF_ONLY counts toward the cap but remains excluded from ordinary recognition.
 
-Reference identity/lifecycle are independent of Encounter assignments and Person lifecycle. Reference changes produce no Events, evidence, graph edges or World activity. Existing targeted Attach Retry/Cancel and compact backup-button fixes are preserved. Current representation is schema v37 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`). The schema-v32 qualification sections below are historical checkpoints.
+Reference identity/lifecycle are independent of Encounter assignments and Person lifecycle. Reference changes produce no Events, evidence, graph edges or World activity. Existing targeted Attach Retry/Cancel and compact backup-button fixes are preserved. Current representation is schema v38 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`, v38 `temporary_name_allocations`). The schema-v32 qualification sections below are historical checkpoints.
 
 ## Historical Batch 3.6 qualification
 
@@ -224,6 +224,8 @@ provenance, and journal rules.
 ---
 
 ## User-facing capabilities
+
+The shared **Find** control searches People, saved Events and places. Press **Ctrl+Space** to open it from an eligible screen. Results open a profile, a saved Event or Events filtered by place. World Explore links selected relationships to the saved Events that support them.
 
 The application currently has five primary workspaces, plus account, model,
 recovery, and licensing gates around them.
@@ -779,6 +781,15 @@ Restore is administrator-only and staged away from live paths. It:
 6. installs the restored database and files atomically as far as the platform
    boundaries allow;
 7. rolls back to the safety backup if reload or validation fails.
+
+### Safety Copy
+
+The Administrator can configure a Safety Copy during first-run setup or under
+Settings → System details. The drive picker lists eligible connected local
+drives, shows the managed `SentriFace Backup` folder and requires an explicit
+Save. Cancel leaves the settings and recovery code intact. SentriFace refuses
+unavailable or redirected storage before exporting the encrypted copy. Keep
+the one-time recovery code separately from the backup drive.
 
 ### Integrity and repair
 

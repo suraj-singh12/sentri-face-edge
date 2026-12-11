@@ -225,8 +225,15 @@ def tables(store_or_path, key=KEY) -> dict[str, set[str]]:
         }
 
 
+# Tables a later schema migration creates when an older artifact is restored (v38: Issue #122 B1).
+MIGRATION_ADDED_TABLES = {"temporary_name_allocations"}
+
+
 def assert_only_restore_journal_added(before: dict, after: dict) -> None:
-    changed = {name for name in set(before) | set(after) if before.get(name) != after.get(name)}
+    added_tables = set(after) - set(before)
+    assert added_tables <= MIGRATION_ADDED_TABLES, added_tables
+    changed = {name for name in set(before) | set(after)
+               if name not in added_tables and before.get(name) != after.get(name)}
     assert changed <= {"operation_journal", "operation_journal_status_history"}, changed
     for name in changed:
         assert before[name] <= after[name], f"{name} lost or rewrote rows"
@@ -785,7 +792,9 @@ def test_original_baseline_blocked_artifact_restores_unchanged(tmp_path, artifac
     service = backups(store)
     imported = service.import_encrypted_backup(ARTIFACTS / artifact, PASSPHRASE)
     assert (imported.recorded_restorable, imported.recorded_integrity_status) == (False, "BLOCKED")
-    assert (imported.restorable, imported.integrity_status) == (True, "PASS")
+    # The artifacts were made at schema v37; a later schema checks them as pending migration.
+    current = "PASS" if imported.database_version == SCHEMA_VERSION else "PENDING_MIGRATION"
+    assert (imported.restorable, imported.integrity_status) == (True, current)
     manifest = service._backup_path(imported.backup_id) / "backup.json"
     manifest_bytes = manifest.read_bytes()
     before = tables(service._database_path(imported.backup_id))
@@ -1174,7 +1183,8 @@ def test_automatic_recovery_refuses_before_rotation_and_recovers_end_to_end(tmp_
         before_external = _directory_state(external)
 
         with patch.object(backup_module, "MAX_MANIFEST_BYTES", limit):
-            for _attempt in range(2):  # repeated maintenance passes change nothing
+            for _attempt in range(2):  # repeated due maintenance passes change nothing
+                recovery.retry_after = 0
                 with pytest.raises(BackupError, match="remain importable"):
                     recovery.automatic_backup_if_due()
                 assert _directory_state(store.backup_dir) == before_local
@@ -1184,7 +1194,8 @@ def test_automatic_recovery_refuses_before_rotation_and_recovers_end_to_end(tmp_
             local = service.create_backup(reason="local")
             assert service.verify_backup(local.backup_id)
 
-        # Under the real limit the automatic job exports an importable archive.
+        # Under the real limit the next due attempt exports an importable archive.
+        recovery.retry_after = 0
         made = recovery.automatic_backup_if_due()
         archives = list(external.glob("*.sfbackup.enc"))
         assert made is not None and len(archives) == 1

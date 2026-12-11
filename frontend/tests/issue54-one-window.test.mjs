@@ -33,6 +33,6 @@ test('an administrator-set password is replaced before the app opens, without re
 
 test('accounts show who must change their password', () => {
   const panel = source('views/AccountsPanel.jsx');
-  assert.match(panel, /Must change password/);
+  assert.match(panel, /Must choose a password/);
   assert.match(panel, /They must choose a new password when they first sign in\./);
 });

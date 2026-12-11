@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { profileImageRecords, selectedPhotoRecord } from "../peopleMedia.js";
+import { MERGE_STRATEGY_LABELS, REFERENCE_QUALITY_LABELS } from "../utils/operatorLanguage.js";
 import {
   ActionIcon,
   Alert,
@@ -10,7 +11,6 @@ import {
   Card,
   Collapse,
   Divider,
-  Drawer,
   Grid,
   Group,
   Image,
@@ -50,15 +50,16 @@ import {
   IconFilter,
   IconEye,
   IconFlag,
+  IconHistory,
   IconGlobe,
   IconGridDots,
   IconImageInPicture,
   IconLayoutList,
-  IconMapPin,
   IconNotes,
   IconPhoto,
   IconPhotoStar,
   IconRefresh,
+  IconArrowRight,
   IconSearch,
   IconSortDescending,
   IconStar,
@@ -74,7 +75,13 @@ import {
 } from "@tabler/icons-react";
 
 import { EmptyCard, ImageFrame, NAME_TOOLTIP_PROPS, PersonName, SafeImage } from "../components/Shared.jsx";
-import { ConfirmDialog } from "../components/ConfirmDialog.jsx";
+import { ConfirmDialog, confirmButtonProps } from "../components/ConfirmDialog.jsx";
+import { PersonChip, PersonFace } from "../components/PersonChip.jsx";
+import { afterMenuReturnsFocus } from "../utils/menuFocus.js";
+import { SfNote, SfSheetSub, SfTag } from "../components/R4Layout.jsx";
+import { SightingNoteField } from "../components/SightingNoteField.jsx";
+import { TemporaryNameDialog } from "../components/TemporaryNameDialog.jsx";
+import { useTemporaryName } from "../hooks/useTemporaryName.js";
 import { CountrySelect } from "../components/CountrySelect.jsx";
 import { SavedLocationInput } from "../components/SavedLocationInput.jsx";
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
@@ -86,6 +93,8 @@ import {
   currentDateTimeParts,
   detailsForEmbedding,
   formatSeenDateTime,
+  formatSystemDate,
+  formatSystemTime,
   mediaUrl,
   personProfile,
   personAllows,
@@ -172,6 +181,8 @@ export function PeopleView({
     if (active) (trigger?.isConnected ? trigger : browseCountRef.current)?.focus({ preventScroll: true });
   };
   const [placeholderOpen, setPlaceholderOpen] = useState(false);
+  const placeholderName = useRef(null);
+  const placeholderTemporary = useTemporaryName({ enabled: active && placeholderOpen });
   const [placeholderBusy, setPlaceholderBusy] = useState(false);
   const [placeholderValues, setPlaceholderValues] = useState(() => newPlaceholderValues());
   const [placeholderErrorsState, setPlaceholderErrors] = useState({});
@@ -289,13 +300,28 @@ export function PeopleView({
   const toggleFavorite = (person) => { if (canEdit) onFavorite(person.person_id, !person.favorite); };
 
   return (
-    <Paper withBorder radius="md" p="md" className="people-workspace" data-density={density}>
+    <Paper withBorder radius="md" p={personGraph?.active ? 0 : "md"} className="people-workspace" data-density={density}>
       {personGraph?.active && personGraph.personId && (
         <PersonGraphView
           state={personGraph}
+          people={[...(people || []), ...(archivedPeople || [])]}
           onBack={onCloseGraph}
           onRefresh={onRefreshGraph}
           onOpenNode={onOpenGraphNode}
+          onOpenProfile={async (node) => {
+            const personId = node.canonical_person_id || node.person_id;
+            // The profile under the graph is already open for its own root; otherwise open the Person.
+            if (peopleGallery?.person.person_id !== personId) await onOpen(personId);
+            onCloseGraph();
+          }}
+          onShowInWorld={onShowInWorld}
+          onOpenEncounter={onOpenEncounter}
+          profileEvidence={peopleGallery ? {
+            personId: peopleGallery.person.person_id,
+            relationships: peopleGallery.intelligence?.relationships || [],
+            sightings: peopleGallery.sightings || [],
+            note: peopleGallery.profile_note || null,
+          } : null}
         />
       )}
       {peopleGallery && <div className="people-profile-page" hidden={personGraph?.active}>
@@ -415,6 +441,7 @@ export function PeopleView({
               {filter === "deleted" ? (
                 <DeletedFacesPanel
                   faces={visibleDeletedFaces}
+                  hiddenBySearch={deletedFaces.length > 0 && !visibleDeletedFaces.length}
                   onOpenPerson={onOpen}
                   onRestore={onRestoreDeletedFace}
                   onPurge={onPermanentlyDeleteFace}
@@ -462,9 +489,10 @@ export function PeopleView({
       <Modal
         opened={active && placeholderOpen}
         onClose={() => !placeholderBusy && setPlaceholderOpen(false)}
-        title="Add person without a photograph"
-        size="xl"
+        title="Add a person without a photo"
+        size={560}
         centered
+        classNames={{ content: "review-sheet" }}
       >
         <form noValidate onSubmit={async (event) => {
           event.preventDefault();
@@ -473,7 +501,12 @@ export function PeopleView({
           if (placeholderBusy || Object.keys(missing).length) return;
           setPlaceholderBusy(true);
           try {
-            await onCreateIdentifiedPerson(placeholderValues);
+            // Issue #122 B1: a blank Name (or a typed Somebody N) asks before using a temporary name.
+            const name = await placeholderTemporary.resolveName(placeholderValues.name);
+            if (name === null) { placeholderName.current?.focus(); return; }
+            setPlaceholderValues((current) => ({ ...current, name }));
+            await onCreateIdentifiedPerson({ ...placeholderValues, name });
+            placeholderTemporary.reset();
             setPlaceholderValues(newPlaceholderValues());
             setPlaceholderOpen(false);
           } finally {
@@ -481,17 +514,18 @@ export function PeopleView({
           }
         }}>
           <Stack>
-            <Alert color="orange" title="This creates an identity without a face" icon={<IconUserPlus size={18} />}>
-              No photograph or biometric data will be stored. Add only observation details you actually know; a face can be enrolled later.
-            </Alert>
-            <PlaceholderPersonFields values={placeholderValues} onChange={setPlaceholderValues} people={people} errors={placeholderErrorsState} onFieldChange={(field) => setPlaceholderErrors((current) => ({ ...current, [field]: undefined }))} />
+            <SfSheetSub>For someone you know about but have no picture of. No face data is stored, so recognition cannot suggest them until a face is added.</SfSheetSub>
+            <PlaceholderPersonFields values={placeholderValues} onChange={setPlaceholderValues} people={people} errors={placeholderErrorsState}
+              namePlaceholder={placeholderTemporary.placeholder} nameRef={placeholderName}
+              onFieldChange={(field) => setPlaceholderErrors((current) => ({ ...current, [field]: undefined }))} />
             <Group justify="flex-end">
               <Button type="button" variant="default" disabled={placeholderBusy} onClick={() => setPlaceholderOpen(false)}>Cancel</Button>
-              <Button type="submit" loading={placeholderBusy}>Create person</Button>
+              <Button type="submit" loading={placeholderBusy}>Add person</Button>
             </Group>
           </Stack>
         </form>
       </Modal>
+      <TemporaryNameDialog {...placeholderTemporary.dialogProps} />
       <ConfirmDialog
         opened={Boolean(deleteTarget)}
         title={`Delete ${deleteTarget?.name || "this person"}?`}
@@ -650,7 +684,7 @@ function PeopleToolbar({ query, count, country, countries, onCountry, priority, 
   );
 }
 
-function DeletedFacesPanel({ faces, onOpenPerson, onRestore, onPurge }) {
+function DeletedFacesPanel({ faces, hiddenBySearch = false, onOpenPerson, onRestore, onPurge }) {
   const [pendingPurge, setPendingPurge] = useState(null);
   const [busyId, setBusyId] = useState("");
   const run = async (face, action, rethrow = false) => {
@@ -753,7 +787,8 @@ function DeletedFacesPanel({ faces, onOpenPerson, onRestore, onPurge }) {
             })}
           </SimpleGrid>
         ) : (
-          <EmptyCard text="No deleted faces. Removed faces will remain recoverable here for 30 days." />
+          // Issue #122 A9: the search box is shared with People, so say when the search hides faces.
+          <EmptyCard text={hiddenBySearch ? "No removed faces match the current search." : "No deleted faces. Removed faces will remain recoverable here for 30 days."} />
         )}
       </Box>
       <ConfirmDialog
@@ -774,19 +809,19 @@ function PeopleStatsStrip({ statistics, collection }) {
   const historical = collection === "archived" || collection === "bin";
   const stats = collection === "bin" ? [
     { label: "Profiles in this view", value: statistics.people_count || 0, icon: IconTrash, color: "gray" },
-    { label: "Retained Photos", value: Number(statistics.embedding_count || 0).toLocaleString(), icon: IconImageInPicture, color: "violet" },
+    { label: "Retained photos", value: Number(statistics.embedding_count || 0).toLocaleString(), icon: IconImageInPicture, color: "violet" },
   ] : historical ? [
-    { label: "Archived Records", value: statistics.people_count || 0, icon: IconArchive, color: "gray" },
-    { label: "Retained Photos", value: Number(statistics.embedding_count || 0).toLocaleString(), icon: IconImageInPicture, color: "violet" },
-    { label: "Merged Records", value: statistics.merged_count || 0, icon: IconSwitchHorizontal, color: "blue" },
-    { label: "Archived Today", value: statistics.archived_today_count || 0, icon: IconRefresh, color: "green" },
+    { label: "Archived records", value: statistics.people_count || 0, icon: IconArchive, color: "gray" },
+    { label: "Retained photos", value: Number(statistics.embedding_count || 0).toLocaleString(), icon: IconImageInPicture, color: "violet" },
+    { label: "Merged records", value: statistics.merged_count || 0, icon: IconSwitchHorizontal, color: "blue" },
+    { label: "Archived today", value: statistics.archived_today_count || 0, icon: IconRefresh, color: "green" },
   ] : [
-    { label: "Total People", value: statistics.people_count || 0, icon: IconUser, color: "teal" },
-    { label: "With Photos", value: statistics.with_photos_count || 0, icon: IconImageInPicture, color: "violet" },
-    { label: "No Photos", value: statistics.without_photos_count || 0, icon: IconUser, color: "indigo" },
+    { label: "Total people", value: statistics.people_count || 0, icon: IconUser, color: "teal" },
+    { label: "With photos", value: statistics.with_photos_count || 0, icon: IconImageInPicture, color: "violet" },
+    { label: "No photos", value: statistics.without_photos_count || 0, icon: IconUser, color: "indigo" },
     { label: "Favorites", value: statistics.favorite_count || 0, icon: IconStar, color: "yellow" },
     { label: "Seen in last 7 days", value: statistics.seen_last_7_days_count || 0, icon: IconEye, color: "blue" },
-    { label: "Added Today", value: statistics.added_today_count || 0, icon: IconRefresh, color: "blue" },
+    { label: "Added today", value: statistics.added_today_count || 0, icon: IconRefresh, color: "blue" },
   ];
   return (
     <SimpleGrid cols={{ base: 2, sm: 3, lg: historical ? stats.length : 6 }} spacing="sm" className="people-stats-strip">
@@ -893,9 +928,11 @@ function PersonCard({ person, favorite, viewMode, canEdit, canDestroy, now, onOp
     onFavorite();
   };
   const sightings = sightingCount(person);
-  const rank = profileValue(person, "rank") || "—";
+  const rank = profileValue(person, "rank");
   const priority = priorityDetails(person);
-  const photoFallback = <ThemeIcon size={54} radius="xl" variant="light" color="gray"><IconUser size={32} /></ThemeIcon>;
+  const photoFallback = <span className="people-card-initials" aria-label="No photo on file">
+    {person.name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join("").toLocaleUpperCase()}
+  </span>;
   return (
     <Card withBorder radius="md" p="xs" className={cardClass}>
       <Stack gap="xs" align="stretch" className="people-person-card-inner">
@@ -914,13 +951,13 @@ function PersonCard({ person, favorite, viewMode, canEdit, canDestroy, now, onOp
             </ImageFrame>
           </Box>
           <Box miw={0} className="people-card-copy">
-            <PersonName name={person.name} fw={800} focusable={!canOpen} />
+            <PersonName name={person.name} fw={600} focusable={!canOpen} />
             {historical && <Badge color="gray" variant="light" mt={4} style={{ flexShrink: 0 }}>{lifecycleStatusLabel(lifecycleStatus)}</Badge>}
             <Group gap="xs" mt={4} wrap="wrap">
               <Text size="xs" c="dimmed">{[rank, profileValue(person, "country")].filter(Boolean).join(" · ")}</Text>
             </Group>
-            <Text size="xs" c="dimmed">{plural(sightings, "sighting")} · {lastSeenLabelForCard(person.last_seen_at, person.sighting_count)}</Text>
-            {person.biometric_status !== "ENROLLED" && <Text size="xs" c="dimmed">No recognition-eligible photo</Text>}
+            <Text size="xs" c="dimmed">{sightings ? `${plural(sightings, "sighting")} · ${lastSeenLabelForCard(person.last_seen_at, person.sighting_count)}` : "No sightings yet"}</Text>
+            {person.representative_image && person.biometric_status !== "ENROLLED" && <Text size="xs" c="dimmed">No recognition-eligible photo</Text>}
             {recoverable && (
               <Text size="xs" c="dimmed" mt={5}>
                 {remainingHours >= 24 ? `${plural(Math.ceil(remainingHours / 24), "day")} left`
@@ -1022,11 +1059,19 @@ function sightingCount(person) {
   return Number(person?.sighting_count || 0);
 }
 
+// Summaries carry the server's priority label; a profile record carries the stored importance.
+// The fallback mirrors api_payloads._priority_rank.
+function priorityKey(person) {
+  if (person.presentation?.priority_label) return person.presentation.priority_label;
+  const importance = String(person.metadata?.importance || "").trim().toLowerCase();
+  return ["important", "high"].includes(importance) ? "HIGH" : ["suspicious", "watch"].includes(importance) ? "WATCH" : null;
+}
+
 function priorityDetails(person) {
   return {
-    HIGH: { label: "Important", color: "blue" },
-    WATCH: { label: "Suspicious", color: "yellow" },
-  }[person.presentation?.priority_label];
+    HIGH: { label: "Important", color: "blue", tone: "info" },
+    WATCH: { label: "Suspicious", color: "yellow", tone: "warn" },
+  }[priorityKey(person)];
 }
 
 function lastSeenLabelForCard(value, sightingCount = 0) {
@@ -1099,9 +1144,15 @@ function PeopleGalleryView({
   const [mergeError, setMergeError] = useState("");
   const moreActionsRef = useRef(null);
   const restoreMoreFocus = () => { if (active) moreActionsRef.current?.focus({ preventScroll: true }); };
+  const mergeDisclosureRef = useRef(null);
+  // After Review merge, keep the consequences in view right above the final action.
+  useEffect(() => {
+    if (mergePreview) mergeDisclosureRef.current?.scrollIntoView({ block: "nearest" });
+  }, [mergePreview]);
   const [managementSample, setManagementSample] = useState(null);
   const [managementConflict, setManagementConflict] = useState(null);
   const [targetPersonId, setTargetPersonId] = useState("");
+  const [mergeQuery, setMergeQuery] = useState("");
   const [movePreview, setMovePreview] = useState(null);
   const [moveChoices, setMoveChoices] = useState({});
   const [moveError, setMoveError] = useState("");
@@ -1113,6 +1164,8 @@ function PeopleGalleryView({
   const [notesBusy, setNotesBusy] = useState(false);
   const [selectedNoteMentionIds, setSelectedNoteMentionIds] = useState(profileNote.mentioned_person_ids || []);
   const [notePlaceholderOpen, setNotePlaceholderOpen] = useState(false);
+  const notePlaceholderName = useRef(null);
+  const noteTemporary = useTemporaryName({ enabled: active && notePlaceholderOpen });
   const [notePlaceholderBusy, setNotePlaceholderBusy] = useState(false);
   const [notePlaceholderValues, setNotePlaceholderValues] = useState(() => newPlaceholderValues());
   const [notePlaceholderErrors, setNotePlaceholderErrors] = useState({});
@@ -1141,6 +1194,9 @@ function PeopleGalleryView({
   const recordedSightings = payload.person.sighting_count ?? latestSightings.length;
   const activity = payload.activity || [];
   const relationships = payload.relationships || [];
+  // One row per connected person, as in World: separate evidence relationships (for example a
+  // co-observation and a one-way note mention) are shown together with their combined evidence.
+  const connections = personConnections(relationships);
   const activeMentionQuery = noteMentionQuery(notesDraft);
   const noteMentionSuggestions = useMemo(() => {
     if (!notesEditOpen || activeMentionQuery.length < 3) return [];
@@ -1362,6 +1418,10 @@ function PeopleGalleryView({
       label: `${person.name} · ${person.embedding_count || 0} photos`,
     }));
   const mergeTarget = people.find((person) => person.person_id === targetPersonId);
+  const mergeCandidates = people
+    .filter((person) => person.person_id !== payload.person.person_id && personAllows(person, "OPEN")
+      && (!mergeQuery.trim() || `${person.name} ${person.metadata?.rank || ""} ${person.metadata?.country || ""}`.toLowerCase().includes(mergeQuery.trim().toLowerCase())))
+    .slice(0, 30);
   const runManagement = async (action, rethrow = false) => {
     if (actionBusy) return;
     setManagementConflict(null);
@@ -1440,20 +1500,20 @@ function PeopleGalleryView({
           <Title order={1} className="people-profile-breadcrumb">{payload.person.name}</Title>
         </Group>
           <Group gap="xs">
-            {!archived && (canEdit || favorite) && <ActionIcon variant="subtle" color={favorite ? "yellow" : "gray"} size="sm"
+            {!archived && (canEdit || favorite) && <ActionIcon className="people-profile-favorite" variant="subtle" color={favorite ? "yellow" : "gray"} size="sm"
               onClick={() => onFavorite(payload.person.person_id, !favorite)} disabled={!canEdit}
               aria-label={favorite ? "Remove favorite" : "Add favorite"}>
               <IconStar size={16} fill={favorite ? "currentColor" : "none"} />
             </ActionIcon>}
           {canEdit && personAllows(payload.person, "EDIT") && <Button size="xs" variant="default" leftSection={<IconEdit size={14} />} onClick={openProfileEdit}>Edit</Button>}
           {canRestore && canDestroy && <Button size="xs" onClick={() => setManagementDialog("restore")}>Restore</Button>}
-          <Menu withinPortal position="bottom-end">
+          <Menu withinPortal position="bottom-end" returnFocus>
             <Menu.Target><ActionIcon ref={moreActionsRef} variant="subtle" aria-label="More"><IconDots size={18} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
               <Menu.Item leftSection={<IconChartDots size={14} />} onClick={() => onOpenGraph(payload.person.person_id)}>Open Person Graph</Menu.Item>
               <Menu.Item leftSection={<IconGlobe size={14} />} disabled={archived} onClick={() => onShowInWorld?.(payload.person)}>Show in World</Menu.Item>
               <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => onCopyId(payload.person.person_id)}>Copy ID</Menu.Item>
-              <Menu.Item leftSection={<IconPhoto size={14} />} onClick={() => { setReferenceAdding(false); setReferenceOpen(true); }}>Manage Recognition References</Menu.Item>
+              <Menu.Item leftSection={<IconPhoto size={14} />} onClick={() => afterMenuReturnsFocus(() => { setReferenceAdding(false); setReferenceOpen(true); })}>Reference photos…</Menu.Item>
               {canEdit && personAllows(payload.person, "EDIT") && <>
                 <Menu.Divider />
                 <Menu.Item leftSection={<IconNotes size={14} />} onClick={openNotesEdit}>Edit notes</Menu.Item>
@@ -1474,17 +1534,18 @@ function PeopleGalleryView({
           ? (event) => openViewer(representativeRecord.key, event.currentTarget, {
             original: representativePath === representativeRecord.path,
           })
-          : undefined} />
+          : undefined}
+          onAdd={!representativePath && canEdit && !archived ? () => { setReferenceAdding(true); setReferenceOpen(true); } : undefined} />
         <Box miw={0} className="people-profile-heading">
           <Group gap="xs" align="center">
             <Title order={2} size="h3" style={{ overflowWrap: "anywhere" }}>{payload.person.name}</Title>
+            {priorityDetails(payload.person) && <SfTag tone={priorityDetails(payload.person).tone}>{priorityDetails(payload.person).label}</SfTag>}
+            {archived && <SfTag>{lifecycleStatusLabel(lifecycleStatus)}</SfTag>}
           </Group>
           <Group gap="xs" mt={4}>
             <Text size="sm">{summaryProfile.rank || "Unknown role"}</Text>
-            <Text size="sm" c="dimmed">•</Text>
+            <Text size="sm" c="dimmed">·</Text>
             <Text size="sm">{summaryProfile.country || "Unknown country"}</Text>
-            {priorityDetails(payload.person) && <Badge color={priorityDetails(payload.person).color} variant="light">{priorityDetails(payload.person).label}</Badge>}
-            {archived && <Badge color="gray">{lifecycleStatusLabel(lifecycleStatus)}</Badge>}
           </Group>
           {(payload.person.tags || payload.person.metadata?.tags || []).length > 0 && (
             <Group gap={5} mt={7}>
@@ -1497,13 +1558,13 @@ function PeopleGalleryView({
             <div><dt>Last seen</dt><dd>{[latestSightingLabel, latestSightings[0]?.place_seen].filter(Boolean).join(" · ")}</dd></div>
             <div><dt>Sightings</dt><dd>{recordedSightings}</dd></div>
             <div><dt>Photos</dt><dd>{imageRecords.length}</dd></div>
-            <div><dt>Connections</dt><dd>{relationships.length}</dd></div>
+            <div><dt>Connections</dt><dd>{connections.length}</dd></div>
             <div><dt>First recorded</dt><dd>{compactChangeDate(earliestSighting ? earliestSighting.date + "T00:00:00" : payload.person.created_at, { dateOnly: true })}</dd></div>
           </dl>
-          {payload.person.biometric_status !== "ENROLLED" && <Text size="sm" c="dimmed" mt="sm">
-            {payload.person.representative_image ? "This portrait is kept as evidence. Proof Only, retired or conflicted samples cannot make this person eligible for recognition." : "Without an eligible face, recognition cannot suggest this person."}
-          </Text>}
-          {canEdit && !archived && payload.person.biometric_status !== "ENROLLED" && <Button size="xs" mt="sm" variant="default" onClick={() => { setReferenceAdding(true); setReferenceOpen(true); }}>Add Face</Button>}
+          {payload.person.biometric_status !== "ENROLLED" && <Group className="profile-recognition-note" gap="xs" justify="space-between">
+            <Text size="sm">{payload.person.representative_image ? "This portrait is kept as evidence. Recognition needs an eligible photo." : "Without an eligible face, recognition cannot suggest this person."}</Text>
+            {representativePath && canEdit && !archived && <Button size="xs" variant="default" onClick={() => { setReferenceAdding(true); setReferenceOpen(true); }}>Add Face</Button>}
+          </Group>}
         </Box>
       </Group>
 
@@ -1513,7 +1574,7 @@ function PeopleGalleryView({
           <Tabs.Tab value="overview">Overview</Tabs.Tab>
           <Tabs.Tab value="photos" aria-label={`Photos (${imageRecords.length})`}>Photos<span aria-hidden="true" className="people-tab-count">{imageRecords.length}</span></Tabs.Tab>
           <Tabs.Tab ref={sightingsTabRef} value="sightings" aria-label={`Sightings (${recordedSightings})`}>Sightings<span aria-hidden="true" className="people-tab-count">{recordedSightings}</span></Tabs.Tab>
-          <Tabs.Tab value="associations" aria-label={`Connections (${relationships.length})`}>Connections<span aria-hidden="true" className="people-tab-count">{relationships.length}</span></Tabs.Tab>
+          <Tabs.Tab value="associations" aria-label={`Connections (${connections.length})`}>Connections<span aria-hidden="true" className="people-tab-count">{connections.length}</span></Tabs.Tab>
           <Tabs.Tab value="changes">History</Tabs.Tab>
         </Tabs.List>
         <Box className="people-profile-tab-content">
@@ -1526,7 +1587,7 @@ function PeopleGalleryView({
             onEditNotes={openNotesEdit}
             onOpen={onOpen}
             people={people}
-            relationships={relationships}
+            relationships={connections}
             onOpenGraph={onOpenGraph}
             onOpenConnection={openConnection}
             onPhoto={openViewer}
@@ -1535,6 +1596,8 @@ function PeopleGalleryView({
             imageRecords={imageRecords}
             latestSightings={latestSightings}
             recentSightings={recentSightings}
+            recentSightingNotes={payload.recent_sighting_notes}
+            sightingCount={recordedSightings}
             onSighting={selectSightingPhoto}
             onSightings={() => changeTab("sightings")}
           />
@@ -1609,7 +1672,7 @@ function PeopleGalleryView({
               );
             })}
             </Paper>}
-            {!eventsError && !eventsLoading && !personEvents.events?.length && <Text c="dimmed">No matching Events.</Text>}
+            {!eventsError && !eventsLoading && !personEvents.events?.length && <ProfileEmpty icon={IconCalendar} title={recordedSightings ? "No matching Events" : "No sightings to show"}>Present lists Events where this person was recorded. Mentioned lists Events whose notes name them.</ProfileEmpty>}
             {(personEventPageCursors.length > 1 || personEvents.next_cursor) && <Group>
               <Button size="xs" variant="default" disabled={eventsLoading || personEventPageCursors.length < 2} onClick={() => setPersonEventPageCursors((current) => current.slice(0, -1))}>Previous</Button>
               <Button size="xs" variant="default" disabled={eventsLoading || Boolean(eventsError) || !personEvents.next_cursor} onClick={() => setPersonEventPageCursors((current) => [...current, personEvents.next_cursor])}>Next</Button>
@@ -1627,7 +1690,7 @@ function PeopleGalleryView({
             canEdit={canEdit && !archived}
             onCreate={onCreateAssociation}
             onRetire={onRetireAssociation}
-            associations={relationships}
+            associations={connections}
             evidenceRelationships={payload.intelligence?.relationships}
             sightings={latestSightings}
             profileNote={profileNote}
@@ -1637,7 +1700,7 @@ function PeopleGalleryView({
           />
         </Tabs.Panel>
         <Tabs.Panel value="changes">
-          <PeopleProfileChanges activity={activity} currentProfile={summaryProfile} createdAt={payload.person.created_at} sightings={latestSightings} onOpenEncounter={onOpenEncounter} />
+          <PeopleProfileChanges activity={activity} createdAt={payload.person.created_at} sightings={latestSightings} onOpenEncounter={onOpenEncounter} />
         </Tabs.Panel>
         </Box>
       </Tabs>
@@ -1654,7 +1717,7 @@ function PeopleGalleryView({
         onExitTransitionEnd={restoreViewerFocus}
       />
 
-      <Drawer opened={active && editOpen} onClose={() => setEditOpen(false)} position="right" size={380} title="Edit Person" className="people-edit-drawer">
+      <Modal opened={active && editOpen} onClose={() => setEditOpen(false)} centered size={520} title="Edit details" className="people-edit-sheet">
         <form onSubmit={saveEdit} noValidate>
           <Stack>
             <PeopleEditableFields values={editValues} errors={editErrors} onChange={updateEditValue} />
@@ -1664,9 +1727,9 @@ function PeopleGalleryView({
             </Group>
           </Stack>
         </form>
-      </Drawer>
+      </Modal>
 
-      <Drawer opened={active && notesEditOpen} closeOnEscape={!notePlaceholderOpen} trapFocus={!notePlaceholderOpen} onClose={() => !notesBusy && cancelNotesEdit()} position="right" size={420} title="Edit Notes" className="people-edit-drawer">
+      <Modal opened={active && notesEditOpen} closeOnEscape={!notePlaceholderOpen} trapFocus={!notePlaceholderOpen} onClose={() => !notesBusy && cancelNotesEdit()} centered size={560} title="Edit notes" className="people-edit-sheet">
         <Stack>
           <Textarea
             data-autofocus
@@ -1732,8 +1795,7 @@ function PeopleGalleryView({
                     <Button
                       type="button"
                       size="xs"
-                      variant="light"
-                      color="orange"
+                      variant="default"
                       leftSection={<IconUserPlus size={14} />}
                       onClick={openNotePlaceholder}
                     >
@@ -1749,15 +1811,16 @@ function PeopleGalleryView({
             <Button loading={notesBusy} onClick={saveNotes}>Save notes</Button>
           </Group>
         </Stack>
-      </Drawer>
+      </Modal>
 
       <Modal
         opened={active && notePlaceholderOpen}
         onClose={() => !notePlaceholderBusy && setNotePlaceholderOpen(false)}
         returnFocus={false}
-        title={`Create “${notePlaceholderValues.name || activeMentionQuery}” without a photograph?`}
-        size="xl"
+        title="Add a person without a photo"
+        size={560}
         centered
+        classNames={{ content: "review-sheet" }}
       >
         <form noValidate onSubmit={async (event) => {
           event.preventDefault();
@@ -1766,7 +1829,11 @@ function PeopleGalleryView({
           if (notePlaceholderBusy || Object.keys(missing).length) return;
           setNotePlaceholderBusy(true);
           try {
-            const createdPerson = await onCreateIdentifiedPerson(notePlaceholderValues);
+            const name = await noteTemporary.resolveName(notePlaceholderValues.name);
+            if (name === null) { notePlaceholderName.current?.focus(); return; }
+            setNotePlaceholderValues((current) => ({ ...current, name }));
+            const createdPerson = await onCreateIdentifiedPerson({ ...notePlaceholderValues, name });
+            noteTemporary.reset();
             setNotesDraft((current) => replaceNoteMentionQuery(current, createdPerson.name));
             setSelectedNoteMentionIds((current) => current.includes(createdPerson.person_id)
               ? current
@@ -1777,25 +1844,25 @@ function PeopleGalleryView({
           }
         }}>
           <Stack>
-            <Alert color="orange" title="This creates an unknown identity" icon={<IconUserPlus size={18} />}>
-              This person will have no photograph or biometric data. Create the profile only when tracking their known details, habits, patterns, or relationships is useful. A face can be added later.
-            </Alert>
-            <PlaceholderPersonFields values={notePlaceholderValues} onChange={setNotePlaceholderValues} people={people} errors={notePlaceholderErrors} onFieldChange={(field) => setNotePlaceholderErrors((current) => ({ ...current, [field]: undefined }))} />
+            <SfSheetSub>For someone you know about but have no picture of. No face data is stored, so recognition cannot suggest them until a face is added. They are mentioned in your note once added.</SfSheetSub>
+            <PlaceholderPersonFields values={notePlaceholderValues} onChange={setNotePlaceholderValues} people={people} errors={notePlaceholderErrors}
+              namePlaceholder={noteTemporary.placeholder} nameRef={notePlaceholderName}
+              onFieldChange={(field) => setNotePlaceholderErrors((current) => ({ ...current, [field]: undefined }))} />
             <Group justify="flex-end">
               <Button type="button" variant="default" disabled={notePlaceholderBusy} onClick={() => setNotePlaceholderOpen(false)}>Cancel</Button>
-              <Button type="submit" color="orange" loading={notePlaceholderBusy}>
-                Create profile without photo
-              </Button>
+              <Button type="submit" loading={notePlaceholderBusy}>Add person</Button>
             </Group>
           </Stack>
         </form>
       </Modal>
+      <TemporaryNameDialog {...noteTemporary.dialogProps} />
 
       <ConfirmDialog
         opened={active && managementDialog === "archive"}
         tone="caution"
+        icon={IconArchive}
         title={`Archive ${payload.person.name}?`}
-        message={`${payload.person.name} is hidden from recognition. Everything is kept; restore anytime.`}
+        message="They will no longer be suggested by recognition and will be shown as inactive in World. All photos, sightings and connections are kept. An authorized user can restore them at any time."
         actionLabel="Archive person"
         onClose={() => setManagementDialog(null)}
         onExitTransitionEnd={restoreMoreFocus}
@@ -1827,64 +1894,68 @@ function PeopleGalleryView({
         opened={active && managementDialog === "merge"}
         onClose={() => !actionBusy && setManagementDialog(null)}
         onExitTransitionEnd={restoreMoreFocus}
-        title="Merge duplicate person"
+        title="Merge with another person"
         size={560}
         closeOnClickOutside={false}
         closeButtonProps={{ disabled: actionBusy }}
         classNames={{ content: "people-merge-dialog", body: "people-merge-dialog-body" }}
         centered
       >
-        <Stack className="people-merge-layout">
-          <Stack className="people-merge-review">
-          {managementConflict && <Box>
-            <Text size="sm" c="red" role="alert">This merge would combine contradictory Event Relations. Correct the affected Event before retrying.</Text>
-            <Button mt="xs" variant="light" onClick={() => { setManagementDialog(null); onOpenEncounter?.(managementConflict); }}>Open conflicting Event</Button>
-          </Box>}
-          <Text size="sm">
-            <strong>{payload.person.name}</strong> will resolve to the selected person. Photos, sightings, notes, and other history keep their original provenance.
-          </Text>
-          <Select
-            label="Keep this person"
-            placeholder="Search for the correct identity"
-            searchable
-            data={targetOptions}
-            value={targetPersonId}
+        <Stack className="people-merge-layout" gap={10}>
+          <SfSheetSub>Use this when {payload.person.name} and someone else are the same person. Choose the record to keep.</SfSheetSub>
+          {managementConflict && <SfNote tone="crit" role="alert">
+            This merge would combine contradictory Event Relations. Correct the affected Event before retrying.
+            <Button mt={6} size="xs" variant="default" onClick={() => { setManagementDialog(null); onOpenEncounter?.(managementConflict); }}>Open conflicting Event</Button>
+          </SfNote>}
+          <TextInput
+            aria-label="Search for the person to keep"
+            placeholder="Search for the person to keep"
+            leftSection={<IconSearch size={14} />}
+            value={mergeQuery}
             disabled={actionBusy}
-            onChange={(value) => { setTargetPersonId(value || ""); setMergePreview(null); setMergeError(""); setManagementConflict(null); }}
-            nothingFoundMessage="No other active people"
+            data-autofocus
+            onChange={(event) => setMergeQuery(event.currentTarget.value)}
           />
-          {mergeTarget && <>
-            <Group justify="center" align="flex-start" gap="xl" wrap="nowrap" role="group" aria-label="Merge identities" className="people-merge-identities">
-              {[{ person: payload.person, disposition: "Will be folded in" }, { person: mergeTarget, disposition: "Will be kept" }].map(({ person, disposition }) => (
-                <Stack key={person.person_id} gap={5} align="center" className="people-merge-identity">
-                  <Box className="people-merge-portrait">
-                    <SafeImage src={person.representative_image ? mediaUrl(person.representative_image) : ""} alt={person.name}
-                      h="100%" w="100%" fit="cover" radius="sm" fallback={<IconUser size={48} aria-hidden="true" />} />
-                  </Box>
-                  <Text size="sm" fw={600} ta="center">{person.name}</Text>
-                  <Text size="xs" c="dimmed" ta="center">{disposition}</Text>
-                </Stack>
-              ))}
-            </Group>
-          </>}
-          {mergeError && <Alert color="red" role="alert">{mergeError}</Alert>}
-          {mergePreview && <Stack gap="xs">
-            <Text size="sm" fw={600}>{plural(mergePreview.affected_item_count, "record")} affected</Text>
-            {mergePreview.conflicts.map(conflict => <Text size="sm" key={conflict.conflict_id}>
-              {(conflict.field_name === "tags" ? "Labels" : conflict.field_name.replaceAll("_", " "))} · {conflict.strategy.replaceAll("_", " ").toLowerCase()}
-            </Text>)}
-          </Stack>}
-          </Stack>
-          {mergeTarget && <Alert className="people-merge-disclosure" color="blue" icon={<IconSwitchHorizontal size={16} />}>
-            {payload.person.name}’s photos, sightings, notes and connections will appear under {mergeTarget.name}. Both records and the full history are kept.
-          </Alert>}
-          <Group justify="flex-end">
+          <div className="people-merge-candidates" role="listbox" aria-label="Person to keep">
+            {mergeCandidates.map((person) => (
+              <button key={person.person_id} type="button" role="option" className="sf-cand" aria-selected={person.person_id === targetPersonId}
+                disabled={actionBusy}
+                onClick={() => { setTargetPersonId(person.person_id); setMergePreview(null); setMergeError(""); setManagementConflict(null); }}>
+                <PersonFace name={person.name} size={28} src={person.representative_image ? mediaUrl(person.representative_image) : null} />
+                <span className="sf-cand-copy"><b>{person.name}</b><span className="sf-cap">{[person.metadata?.rank, plural(person.embedding_count || 0, "photo")].filter(Boolean).join(" · ")}</span></span>
+              </button>
+            ))}
+            {!mergeCandidates.length && <Text size="sm" c="dimmed" p={8}>{mergeQuery ? `Nobody active matches “${mergeQuery}”.` : "No other active people"}</Text>}
+          </div>
+          {mergeTarget && <div role="group" aria-label="Merge identities" className="sf-compare people-merge-identities">
+            {[{ person: payload.person, disposition: "Will be folded in" }, { person: mergeTarget, disposition: "Will be kept" }].map(({ person, disposition }, index) => [
+              index ? <span key="vs" className="sf-compare-vs" aria-hidden="true"><IconArrowRight size={16} /></span> : null,
+              <figure key={person.person_id} className="people-merge-identity">
+                <SafeImage src={person.representative_image ? mediaUrl(person.representative_image) : ""} alt={person.name}
+                  fit="cover" className="sf-compare-photo" fallback={<span className="sf-compare-blank">No photo on file</span>} />
+                <figcaption><b>{person.name}</b><span>{disposition}</span></figcaption>
+              </figure>,
+            ])}
+          </div>}
+          {mergeError && <SfNote tone="crit" role="alert">{mergeError}</SfNote>}
+          {mergePreview && <div className="sf-rows compact" aria-label="Merge review">
+            <div className="sf-r"><b>{plural(mergePreview.affected_item_count, "record")} affected</b></div>
+            {mergePreview.conflicts.map(conflict => <div className="sf-r" key={conflict.conflict_id}>
+              <span className="sf-r-key">{conflict.field_name === "tags" ? "Labels" : conflict.field_name.replaceAll("_", " ")}</span>
+              <span>{MERGE_STRATEGY_LABELS[conflict.strategy]}</span>
+            </div>)}
+          </div>}
+          {mergeTarget && <SfNote tone="info" className="people-merge-disclosure" ref={mergeDisclosureRef}>
+            {payload.person.name}’s photos, sightings, notes and connections will appear under {mergeTarget.name}. Both records and the full history are kept, and the merge is listed in Settings › Integrity &amp; recovery.
+          </SfNote>}
+        </Stack>
+        {/* The actions stay outside the scrolling content so short windows never clip them. */}
+        <Group justify="flex-end" gap={8} className="people-merge-actions">
             <Button variant="default" onClick={() => setManagementDialog(null)} disabled={actionBusy}>Cancel</Button>
             <Button
-              color="orange"
+              {...confirmButtonProps("caution")}
               loading={actionBusy}
               disabled={!targetPersonId}
-              leftSection={<IconSwitchHorizontal size={16} />}
               onClick={async () => {
                 setActionBusy(true);
                 setMergeError("");
@@ -1909,8 +1980,7 @@ function PeopleGalleryView({
             >
               {mergePreview ? "Merge people" : "Review merge"}
             </Button>
-          </Group>
-        </Stack>
+        </Group>
       </Modal>
 
       <Modal
@@ -2016,6 +2086,24 @@ function ConnectionWeight({ count }) {
   </span>;
 }
 
+function personConnections(relationships) {
+  const byPerson = new Map();
+  for (const relationship of relationships) {
+    const key = relationship.person?.person_id || relationship.person_id || relationship.relationship_id;
+    const current = byPerson.get(key);
+    if (!current) {
+      byPerson.set(key, { ...relationship, members: [relationship], evidence_type_counts: { ...(relationship.evidence_type_counts || {}) } });
+      continue;
+    }
+    current.members.push(relationship);
+    current.evidence_count = Number(current.evidence_count || 0) + Number(relationship.evidence_count || 0);
+    for (const [type, count] of Object.entries(relationship.evidence_type_counts || {})) {
+      current.evidence_type_counts[type] = Number(current.evidence_type_counts[type] || 0) + Number(count || 0);
+    }
+  }
+  return [...byPerson.values()].sort((first, second) => Number(second.evidence_count || 0) - Number(first.evidence_count || 0));
+}
+
 function connectionEvidenceLabel({ evidence_type_counts: counts = {}, presentation_label }) {
   const types = [];
   if (counts.CO_OBSERVED) types.push(counts.CO_OBSERVED === 1 ? "Seen together" : `Seen together ${counts.CO_OBSERVED} times`);
@@ -2024,7 +2112,14 @@ function connectionEvidenceLabel({ evidence_type_counts: counts = {}, presentati
   return types.join(" · ") || presentation_label;
 }
 
-function PeopleProfileOverview({ person, people, note, canEditNotes, onEditNotes, relationships, onOpenGraph, onOpenConnection, onOpen, imageRecords, recentSightings, onSighting, onSightings, onPhoto, onAllPhotos, onOpenEncounter }) {
+// Issue #122 A2 (r4 Recent sightings): the Person's own Sighting Note for that Event, quoted under
+// the row. Only notes owned by this Person's effective identity arrive here; long notes clamp.
+function RecentSightingNote({ notes }) {
+  const text = (notes || []).map(item => String(item.content || "").trim()).filter(Boolean).join(" · ");
+  return text ? <Text component="span" size="xs" className="people-sighting-note" title={text}>“{text}”</Text> : null;
+}
+
+function PeopleProfileOverview({ person, people, note, canEditNotes, onEditNotes, recentSightingNotes, sightingCount, relationships, onOpenGraph, onOpenConnection, onOpen, imageRecords, recentSightings, onSighting, onSightings, onPhoto, onAllPhotos, onOpenEncounter }) {
   return <div className="people-overview-columns">
     <Stack gap="lg">
       <section>
@@ -2032,11 +2127,11 @@ function PeopleProfileOverview({ person, people, note, canEditNotes, onEditNotes
         <Paper withBorder p="sm" radius="md" className={note.content.trim() ? undefined : "people-profile-notes-empty"}><ProfileNoteSummary note={note} onOpen={onOpen} /></Paper>
       </section>
       <section>
-        <Group justify="space-between" mb="xs"><Text fw={600} size="sm">Recent sightings</Text><Button size="compact-xs" variant="subtle" onClick={onSightings}>See all</Button></Group>
+        <Group justify="space-between" mb="xs"><Text fw={600} size="sm">Recent sightings</Text>{recentSightings.length > 0 && <Button size="compact-xs" variant="subtle" onClick={onSightings}>See all {sightingCount}</Button>}</Group>
         <Paper withBorder radius="md" className="people-overview-rows">
           {recentSightings.length ? recentSightings.map(detail => <button type="button" key={detail.detail_id} className="people-overview-row" onClick={() => detail.observation_id ? onOpenEncounter?.(detail.observation_id) : onSighting(detail)}>
             <SightingImage detail={detail} imageRecords={imageRecords} size={44} />
-            <span className="people-sighting-copy"><Text component="span" display="block" size="sm" fw={600}>{detail.event_occasion || detail.place_seen || "Sighting"}</Text><Text component="span" display="block" size="xs" c="dimmed">{formatSeenDateTime(detail)} · {detail.place_seen || "Location unknown"}</Text>{detail.notes && <Text component="span" display="block" size="xs">{detail.notes}</Text>}</span>
+            <span className="people-sighting-copy"><Text component="span" display="block" size="sm" fw={600}>{detail.event_occasion || detail.place_seen || "Sighting"}</Text><Text component="span" display="block" size="xs" c="dimmed">{formatSeenDateTime(detail)} · {detail.place_seen || "Location unknown"}</Text><RecentSightingNote notes={recentSightingNotes?.[detail.observation_id]} /></span>
             <SightingParticipants ids={detail.effective_participant_person_ids} currentPersonId={person.person_id} people={people} />
             <IconChevronRight size={14} aria-hidden="true" />
           </button>) : <Text size="sm" c="dimmed" p="sm">Not seen in any Event yet.</Text>}
@@ -2150,7 +2245,7 @@ function PeopleProfilePhotos({
             {record.date ? ` · ${compactChangeDate(record.date.length === 10 ? record.date + "T00:00:00" : record.date, { dateOnly: true })}` : ""}
           </span>
         </button>)}
-        {!visibleRecords.length && <EmptyCard text={records.length ? "No matching photos." : "No photographs on file."} />}
+        {!visibleRecords.length && <ProfileEmpty icon={IconPhoto} title={records.length ? "No matching photos" : "No photos on file"}>{records.length ? "Choose another photo filter." : "Event photographs and reference photos will appear here."}</ProfileEmpty>}
       </div>
       {selectedIndex >= 0 && <Paper component="aside" aria-label="Photo details" tabIndex={-1} ref={photoDetailsRef} withBorder radius="md" p="sm" className="people-photo-inspector">
         <button type="button" className="people-photo-preview" onClick={(event) => openFullSize(selectedRecord.key, event.currentTarget)} aria-label="Open selected photo full size">
@@ -2163,7 +2258,7 @@ function PeopleProfilePhotos({
           ["Source", event?.event_occasion || detail.event_occasion || (standalone ? "Reference Only" : sourceEvents.length ? "Event media" : "Stored face source")],
           ["Place", event?.place_seen || detail.place_seen || "Unknown"],
           ["Origin", [...new Set(origins.map(origin => ({ ENCOUNTER: "Added from an Event", STANDALONE_ENROLLMENT: "Reference Only", UNKNOWN_LEGACY: "Legacy origin unknown" })[origin.face_origin]))].join(", ")],
-          ["Quality", reference?.recognition_state?.replaceAll("_", " ") || (selectedRecord.qualityScore == null ? "Unknown" : `${Math.round(selectedRecord.qualityScore * 100)}%`)],
+          ["Quality", REFERENCE_QUALITY_LABELS[reference?.recognition_state] || (selectedRecord.qualityScore == null ? "Unknown" : `${Math.round(selectedRecord.qualityScore * 100)}%`)],
           ["Recognition", recognition],
           ["Role at the time", detail.rank || "Unknown"],
         ]} />
@@ -2245,9 +2340,9 @@ function PeopleProfileAssociations({ active, selectedId, onSelect, onClose, pers
   const [error, setError] = useState("");
   const operationRef = useRef({});
   const selected = associations.find(item => item.relationship_id === selectedId);
-  const evidence = evidenceRelationships.find(item => item.person_id === selected?.person_id
-    && item.source_person_id === selected?.source_person_id && item.target_person_id === selected?.target_person_id
-    && item.directionality === selected?.directionality && item.relationship_type === selected?.relationship_type)?.evidence || [];
+  const evidence = (selected?.members || (selected ? [selected] : [])).flatMap(member => evidenceRelationships.find(item => item.person_id === member.person_id
+    && item.source_person_id === member.source_person_id && item.target_person_id === member.target_person_id
+    && item.directionality === member.directionality && item.relationship_type === member.relationship_type)?.evidence || []);
   const create = async () => {
     setBusy(true); setError("");
     const key = `create:${target}`;
@@ -2290,7 +2385,7 @@ function PeopleProfileAssociations({ active, selectedId, onSelect, onClose, pers
             <ConnectionWeight count={association.evidence_count} />
             <IconChevronRight size={14} aria-hidden="true" />
           </Box>)}
-        </Paper> : <EmptyCard text="No person associations recorded yet." />}
+        </Paper> : <ProfileEmpty icon={IconChartDots} title="No connections recorded">Shared Events, notes and manual links will appear here when they support a connection.</ProfileEmpty>}
       </Box>
       <Modal opened={active && Boolean(selected)} returnFocus={false} closeButtonProps={{ "aria-label": "Close", "data-autofocus": true }} onClose={() => {
         setError("");
@@ -2346,11 +2441,11 @@ function AssociationIdentity({ person, relationship }) {
         <ThemeIcon size={36} radius="xl" variant="light" color="gray"><IconUser size={19} /></ThemeIcon>
       )}
       <Box miw={0}>
-        <PersonName name={person.name} fw={800} />
-        <Group gap="xs" wrap="wrap">
-          {person.is_placeholder && <Badge size="xs" color="gray" variant="light">No photo</Badge>}
+        <Group gap={6} wrap="nowrap" miw={0}>
+          <PersonName name={person.name} fw={600} size="sm" />
+          {person.is_placeholder && <SfTag>No photo</SfTag>}
           {requirePersonContract(person).lifecycle_status !== "ACTIVE" && (
-            <Badge size="xs" color="gray">{lifecycleStatusLabel(person.lifecycle_status)}</Badge>
+            <SfTag>{lifecycleStatusLabel(person.lifecycle_status)}</SfTag>
           )}
         </Group>
         <Text size="xs" c="dimmed" truncate>{relationship}</Text>
@@ -2359,7 +2454,7 @@ function AssociationIdentity({ person, relationship }) {
   );
 }
 
-function PeopleProfileChanges({ activity, currentProfile, createdAt, sightings, onOpenEncounter }) {
+function PeopleProfileChanges({ activity, createdAt, sightings, onOpenEncounter }) {
   const eventsById = new Map(sightings.filter(sighting => sighting.observation_id).map(sighting => [sighting.observation_id, sighting]));
   const historyCards = [
     ...activity.map(normalizeManagementChange),
@@ -2377,17 +2472,13 @@ function PeopleProfileChanges({ activity, currentProfile, createdAt, sightings, 
     }] : []),
   ].sort((first, second) => (second.createdAt || "").localeCompare(first.createdAt || ""));
   const [historyFilter, setHistoryFilter] = useState("all");
-  const [historyView, setHistoryView] = useState("list");
-  const [activeIndex, setActiveIndex] = useState(0);
   const filteredHistoryCards = historyCards.filter((change) => historyChangeMatchesFilter(change, historyFilter));
-  const activeHistory = filteredHistoryCards[activeIndex] || null;
-  useEffect(() => setActiveIndex(0), [historyFilter]);
-  if (historyView === "list") return (
+  return (
     <Stack mt="md" gap="sm">
       <Group justify="space-between" gap="xs">
         <Select size="xs" aria-label="Filter profile history" allowDeselect={false} value={historyFilter} onChange={setHistoryFilter}
           data={["all", "identity", "metadata", "photos", "management"].map(value => ({ value, label: historyFilterLabel(value) }))} />
-        <Button size="xs" variant="default" onClick={() => setHistoryView("cards")}>Card view</Button>
+        <Text size="xs" c="dimmed">{filteredHistoryCards.length === historyCards.length ? plural(historyCards.length, "entry") : `${filteredHistoryCards.length} of ${plural(historyCards.length, "entry")}`} · newest first</Text>
       </Group>
       {filteredHistoryCards.length ? <ol className="people-history-list">
         {filteredHistoryCards.map(change => <li key={change.id}>
@@ -2396,118 +2487,32 @@ function PeopleProfileChanges({ activity, currentProfile, createdAt, sightings, 
             <Text size="sm">{change.title}</Text>
             {change.observationId && <Button size="compact-xs" variant="subtle" onClick={() => onOpenEncounter(change.observationId)}>Open Event</Button>}
           </Group>
+          {change.detail && change.detail !== change.title ? <Text size="xs" c="dimmed">{change.detail}</Text> : null}
         </li>)}
-      </ol> : <EmptyCard text="No activity matches this filter." />}
+      </ol> : <ProfileEmpty icon={IconHistory} title="No activity matches this filter">Choose another filter to see earlier profile changes and recorded Events.</ProfileEmpty>}
     </Stack>
-  );
-  return (
-    <Box mt="md" className="people-change-history-shell">
-      <Card withBorder radius="md" className="people-profile-panel people-current-diff-card">
-        <Group justify="space-between" mb="md">
-          <Box>
-            <Text fw={900} c="teal.3">Current Information</Text>
-            <Text size="xs" c="dimmed">Authoritative profile values</Text>
-          </Box>
-        </Group>
-        <Stack gap="xs">
-          <CurrentInfoRow icon={IconUser} label="Name" value={currentProfile.name || "-"} />
-          <CurrentInfoRow icon={IconShield} label="Rank" value={currentProfile.rank || "-"} />
-          <CurrentInfoRow icon={IconGlobe} label="Country" value={currentProfile.country || "-"} />
-          <CurrentInfoRow icon={IconFlag} label="Tag" value={currentProfile.importance || "-"} pill={importanceColor(currentProfile.importance)} />
-          <Divider />
-          <CurrentInfoRow icon={IconRefresh} label="Last Activity" value={compactChangeDate(activeHistory?.createdAt)} subvalue={`By ${activeHistory?.editor || "System"}`} />
-        </Stack>
-      </Card>
-      <Card withBorder radius="md" className="people-profile-panel people-change-history-panel">
-        <Group justify="space-between" mb="sm" wrap="nowrap">
-          <Group gap="sm" align="baseline">
-            <Text fw={900}>Profile History</Text>
-            <Text size="xs" c="dimmed">(Newest → Oldest)</Text>
-          </Group>
-          <Group gap="xs" wrap="nowrap">
-            <Group gap={0} className="people-change-view-toggle">
-              <ActionIcon
-                variant={historyView === "cards" ? "light" : "default"}
-                aria-label="Card view"
-                aria-pressed={historyView === "cards"}
-                onClick={() => setHistoryView("cards")}
-              >
-                <IconGridDots size={16} />
-              </ActionIcon>
-              <ActionIcon
-                variant={historyView === "list" ? "light" : "default"}
-                aria-label="List view"
-                aria-pressed={historyView === "list"}
-                onClick={() => setHistoryView("list")}
-              >
-                <IconLayoutList size={16} />
-              </ActionIcon>
-            </Group>
-            <Menu withinPortal position="bottom-end">
-              <Menu.Target>
-                <Button size="xs" variant="default" rightSection={<IconChevronDown size={14} />}>
-                  {historyFilterLabel(historyFilter)}
-                </Button>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Item onClick={() => setHistoryFilter("all")}>All Changes</Menu.Item>
-                <Menu.Item onClick={() => setHistoryFilter("identity")}>Identity Changes</Menu.Item>
-                <Menu.Item onClick={() => setHistoryFilter("metadata")}>Metadata Changes</Menu.Item>
-                <Menu.Item onClick={() => setHistoryFilter("photos")}>Photo &amp; Favorite Changes</Menu.Item>
-                <Menu.Item onClick={() => setHistoryFilter("management")}>Record Management</Menu.Item>
-              </Menu.Dropdown>
-            </Menu>
-          </Group>
-        </Group>
-        <Box className="people-change-timeline" data-view={historyView}>
-          {filteredHistoryCards.length ? filteredHistoryCards.map((change, index) => (
-            <Card
-              key={change.id}
-              withBorder
-              radius="md"
-              component="button"
-              className="mantine-click-card people-change-card"
-              data-active={index === activeIndex}
-              onClick={() => setActiveIndex(index)}
-              onFocus={() => setActiveIndex(index)}
-            >
-              <Group justify="space-between" align="flex-start" mb="sm" wrap="nowrap">
-                <Box>
-                  <Group gap="xs" wrap="nowrap">
-                    <IconCalendarMini />
-                    <Text size="xs">{compactChangeDate(change.createdAt)}</Text>
-                  </Group>
-                  <Text size="xs" c="dimmed" mt={2}>By {change.editor || "System"}</Text>
-                </Box>
-                {index === activeIndex && <Badge size="sm" variant="light">Active</Badge>}
-              </Group>
-              <Stack gap="sm" className="people-change-management-summary">
-                <ThemeIcon size={42} radius="xl" variant="light"><IconRefresh size={21} /></ThemeIcon>
-                <Text fw={800}>{change.title}</Text>
-                <Text size="sm" c="dimmed">{change.detail}</Text>
-              </Stack>
-            </Card>
-          )) : <EmptyCard text="No activity matches this filter." />}
-        </Box>
-        {historyView === "cards" && filteredHistoryCards.length > 1 && (
-          <Group gap="xs" mt="sm" wrap="nowrap" className="people-change-scroll-hint">
-            <Text c="dimmed">‹</Text>
-            <Box className="people-change-scroll-track"><Box className="people-change-scroll-fill" style={{ width: `${Math.max(18, ((activeIndex + 1) / filteredHistoryCards.length) * 100)}%` }} /></Box>
-            <Text c="dimmed">›</Text>
-          </Group>
-        )}
-      </Card>
-    </Box>
   );
 }
 
-function ProfilePhoto({ path, name, onOpen }) {
+function ProfileEmpty({ icon: Icon, title, children }) {
+  return <Paper withBorder radius="md" className="people-profile-empty">
+    <Icon size={23} stroke={1.5} aria-hidden="true" />
+    <Text fw={650} size="sm">{title}</Text>
+    <Text size="xs" c="dimmed">{children}</Text>
+  </Paper>;
+}
+
+function ProfilePhoto({ path, name, onOpen, onAdd }) {
   return (
-    <Paper component={onOpen ? "button" : "div"} type={onOpen ? "button" : undefined} onClick={onOpen} aria-label={onOpen ? "Open profile photo" : undefined} withBorder radius="md" className="people-profile-avatar">
+    <Paper component={onOpen ? "button" : "div"} type={onOpen ? "button" : undefined} onClick={onOpen} aria-label={onOpen ? "Open profile photo" : undefined} withBorder radius="md" className="people-profile-avatar" data-missing={!path || undefined}>
       {path ? (
         <img src={mediaUrl(path)} alt={name} className="people-profile-avatar-image" />
       ) : (
-        <ThemeIcon size={72} radius="xl" variant="light" color="gray"><IconUser size={44} /></ThemeIcon>
+        <Stack align="center" gap={5} className="people-profile-no-photo">
+          <IconUser size={29} aria-hidden="true" />
+          <Text size="xs">No photo on file</Text>
+          {onAdd && <Button variant="default" size="compact-xs" onClick={onAdd}>Add Face</Button>}
+        </Stack>
       )}
     </Paper>
   );
@@ -2515,30 +2520,38 @@ function ProfilePhoto({ path, name, onOpen }) {
 
 function ProfileNoteSummary({ note, onOpen }) {
   const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const textRef = useRef(null);
+  // The clamp depends on the available width, so measure it instead of guessing from the length.
+  useEffect(() => {
+    const element = textRef.current;
+    if (!element || expanded) return undefined;
+    const measure = () => setOverflowing(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [note.content, expanded]);
   if (!note.content.trim()) return <Text size="sm" c="dimmed">No notes added.</Text>;
-  const clipped = note.content.length > 180 || note.content.split("\n").length > 2;
+  const clipped = expanded || overflowing || note.content.split("\n").length > 2;
   return (
     <Stack gap="xs" className={expanded ? "people-profile-note-summary people-profile-note-expanded" : "people-profile-note-summary"}>
-      <Text size="sm" className="people-profile-note-text">{note.content}</Text>
+      <Text ref={textRef} size="sm" className="people-profile-note-text">{note.content}</Text>
       {clipped && <Button size="compact-xs" variant="subtle" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded}>{expanded ? "Show less" : "Read full note"}</Button>}
-      <Group gap="xs">
+      {!!(note.mentions || []).length && <div className="sf-mentions" role="group" aria-label="Note mentions">
+        <span className="sf-cap">Mentions:</span>
         {(note.mentions || []).map((mention) => (
-          <Badge
+          <PersonChip
             key={mention.occurrence_id}
-            component="button"
-            type="button"
-            variant="light"
-            color="violet"
-            className="people-note-person-chip"
-            disabled={!personAllows(mention.person, "OPEN")}
-            onClick={() => {
-              if (personAllows(mention.person, "OPEN")) {
-                onOpen(mention.effective_person_id, { archived: false });
-              }
-            }}
-          >@{mention.display_name}</Badge>
+            small
+            size={18}
+            person={{ ...mention.person, name: mention.display_name, person_id: mention.effective_person_id, canonical_person_id: mention.effective_person_id }}
+            portrait={mention.person?.representative_image || null}
+            onOpen={personAllows(mention.person, "OPEN") ? (personId) => onOpen(personId, { archived: false }) : undefined}
+          />
         ))}
-      </Group>
+      </div>}
     </Stack>
   );
 }
@@ -2574,9 +2587,10 @@ function newPlaceholderValues(name = "") {
   };
 }
 
+// Issue #122 B1: Name may be blank; the form then asks to use a temporary name.
 const PLACEHOLDER_REQUIRED = [
-  ["rank", "Rank"], ["name", "Name"], ["country", "Country"], ["importance", "Tag"], ["date", "Date"], ["time", "Time"],
-  ["placeSeen", "Place seen"], ["eventOccasion", "Event/occasion"],
+  ["rank", "Rank"], ["country", "Country"], ["importance", "Tag"], ["date", "Date"], ["time", "Time"],
+  ["placeSeen", "Place seen"], ["eventOccasion", "Event or occasion"],
 ];
 const PROFILE_REQUIRED = [["rank", "Rank"], ["name", "Name"], ["country", "Country"], ["importance", "Tag"]];
 
@@ -2584,63 +2598,43 @@ export function placeholderErrors(values) {
   return requiredFieldErrors(values, PLACEHOLDER_REQUIRED);
 }
 
-function PlaceholderPersonFields({ values, onChange, people, errors = {}, onFieldChange }) {
-  const mentionQuery = noteMentionQuery(values.notes);
-  const suggestions = useMemo(() => {
-    if (mentionQuery.length < 3) return [];
-    const normalized = mentionQuery.toLocaleLowerCase();
-    return people.filter((candidate) => (
-      personAllows(candidate, "OPEN")
-      && [candidate.name, candidate.person_id, candidate.metadata?.rank, candidate.metadata?.country]
-        .filter(Boolean)
-        .some((value) => String(value).toLocaleLowerCase().includes(normalized))
-    )).slice(0, 6);
-  }, [mentionQuery, people]);
+// Issue #122 B1: r4 library.js addNoPhoto. WHO (Name, Rank, Country, Tag), then WHERE THEY WERE
+// SEEN (occasion, date, time, place), then optional notes. A blank Name uses a temporary name.
+function PlaceholderPersonFields({ values, onChange, people, errors = {}, onFieldChange, namePlaceholder = "", nameRef }) {
   const update = (field, value) => { onFieldChange?.(field); onChange((current) => ({ ...current, [field]: value })); };
-
+  const wrapper = ["label", "input", "description", "error"];
   return (
-    <Stack gap="md">
-      <Text fw={800}>Add New Person Details</Text>
-      <SimpleGrid cols={{ base: 1, sm: 2 }}>
-        <TextInput required autoFocus label="Rank" error={errors.rank} value={values.rank} onChange={(event) => update("rank", event.currentTarget.value)} />
-        <TextInput required label="Name" error={errors.name} value={values.name} onChange={(event) => update("name", event.currentTarget.value)} />
-        <CountrySelect error={errors.country} value={values.country} onChange={(value) => update("country", value)} />
-        <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance} onChange={(value) => update("importance", value)} />
-        <TextInput required label="Date" error={errors.date} type="date" leftSection={<IconCalendar size={18} />} value={values.date} onChange={(event) => update("date", event.currentTarget.value)} />
-        <TextInput required label="Time" error={errors.time} type="time" leftSection={<IconCalendar size={18} />} value={values.time} onChange={(event) => update("time", event.currentTarget.value)} />
-        <SavedLocationInput required error={errors.placeSeen} label="Place Seen" leftSection={<IconMapPin size={18} />} placeholder="e.g., Office, Gate A, Reception, Building C" value={values.placeSeen || ""} onChange={(value) => update("placeSeen", value)} />
-        <TextInput required label="Event/Occasion" error={errors.eventOccasion} leftSection={<IconCalendar size={18} />} placeholder="e.g., Meeting, Visit, Delivery, Staff Interaction, Security Check" value={values.eventOccasion} onChange={(event) => update("eventOccasion", event.currentTarget.value)} />
-      </SimpleGrid>
-      <Textarea
-        autosize
-        minRows={3}
-        label="Person notes"
-        description="Saved on the new person’s profile. Type @ and at least three characters to mention an existing person."
-        value={values.notes || ""}
-        onChange={(event) => update("notes", event.currentTarget.value)}
-      />
-      {suggestions.length > 0 && (
-        <Stack gap={4} className="people-note-mention-suggestions">
-          {suggestions.map((candidate) => (
-            <Paper
-              key={candidate.person_id}
-              withBorder
-              radius="md"
-              p="xs"
-              component="button"
-              type="button"
-              className="mantine-click-card"
-              onClick={() => onChange((current) => ({
-                ...current,
-                notes: replaceNoteMentionQuery(current.notes, candidate.name),
-                mentionedPersonIds: [...new Set([...(current.mentionedPersonIds || []), candidate.person_id])],
-              }))}
-            >
-              <AssociationIdentity person={candidate} />
-            </Paper>
-          ))}
+    <Stack gap="md" className="people-no-photo-fields">
+      <div>
+        <div className="sf-label">Who</div>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <TextInput ref={nameRef} data-autofocus label="Name" error={errors.name} value={values.name} placeholder={namePlaceholder}
+            description="Leave blank to use a temporary name." inputWrapperOrder={wrapper}
+            onChange={(event) => update("name", event.currentTarget.value)} />
+          <TextInput required label="Rank" error={errors.rank} value={values.rank} placeholder="For example: Courier"
+            inputWrapperOrder={wrapper} onChange={(event) => update("rank", event.currentTarget.value)} />
+          <CountrySelect error={errors.country} value={values.country} onChange={(value) => update("country", value)} />
+          <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance}
+            inputWrapperOrder={wrapper} onChange={(value) => update("importance", value)} />
+        </SimpleGrid>
+      </div>
+      <div>
+        <div className="sf-label">Where they were seen</div>
+        <Stack gap="md">
+          <TextInput required label="Event or occasion" error={errors.eventOccasion} placeholder="For example: Morning shift arrival"
+            value={values.eventOccasion} onChange={(event) => update("eventOccasion", event.currentTarget.value)} />
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <TextInput required label="Date" error={errors.date} type="date" value={values.date} onChange={(event) => update("date", event.currentTarget.value)} />
+            <TextInput required label="Time" error={errors.time} type="time" value={values.time} onChange={(event) => update("time", event.currentTarget.value)} />
+          </SimpleGrid>
+          <SavedLocationInput required error={errors.placeSeen} label="Place seen" placeholder="Choose a place or type a new one"
+            value={values.placeSeen || ""} onChange={(value) => update("placeSeen", value)} />
         </Stack>
-      )}
+      </div>
+      <SightingNoteField label="Notes (optional)" ownerName="this person" people={people.filter((candidate) => personAllows(candidate, "OPEN"))}
+        placeholder="What is known about them? Type @ to mention someone on file."
+        value={values.notes || ""} mentionIds={values.mentionedPersonIds || []}
+        onChange={(text, ids) => onChange((current) => ({ ...current, notes: text, mentionedPersonIds: ids }))} />
     </Stack>
   );
 }
@@ -2650,32 +2644,6 @@ function SightingImage({ detail, imageRecords, fallbackPath, size = 56 }) {
   const path = detail.image_path || (!detail.observation_id ? record?.thumbPath || record?.path || fallbackPath : "");
   if (!path) return null;
   return <Image src={mediaUrl(path)} alt={detail.place_seen || "sighting"} h={size} w={size} fit="cover" radius="sm" className="sighting-thumb" />;
-}
-
-function CurrentInfoRow({ icon: Icon, label, value, subvalue, active, pill, tags, multiline }) {
-  return (
-    <Paper withBorder radius="md" p="xs" className={active ? "current-info-row current-info-row--active" : "current-info-row"}>
-      <Group gap="sm" align={multiline ? "flex-start" : "center"} wrap="nowrap">
-        <ThemeIcon variant="subtle" color="gray" size="sm"><Icon size={16} /></ThemeIcon>
-        <Text size="xs" fw={700} className="current-info-label">{label}</Text>
-        <Box className="current-info-accent" />
-        <Box miw={0} className="current-info-value">
-          {Array.isArray(value) && tags ? (
-            <Group gap="xs">{value.map((item) => <Badge key={item} variant="outline">{item}</Badge>)}</Group>
-          ) : pill ? (
-            <Badge color={pill} variant="light">{value}</Badge>
-          ) : (
-            <Text size="sm" fw={700} className={multiline ? "current-info-text-multiline" : ""}>{value}</Text>
-          )}
-          {subvalue && <Text size="xs" c="dimmed">{subvalue}</Text>}
-        </Box>
-      </Group>
-    </Paper>
-  );
-}
-
-function IconCalendarMini() {
-  return <Text component="span" size="xs" c="dimmed">▣</Text>;
 }
 
 function ProfileInfoRows({ rows, compact = false }) {
@@ -2728,16 +2696,11 @@ function lastSeenLabel(detail) {
   const dayDifference = Math.round((startOfToday - startOfSeen) / 86_400_000);
   if (dayDifference === 0) return "Today";
   if (dayDifference === 1) return "Yesterday";
-  return seen.toLocaleDateString([], { day: "2-digit", month: "short", year: seen.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  // r4 ago(): days, then weeks, then the date.
+  if (dayDifference > 1 && dayDifference < 14) return `${dayDifference} days ago`;
+  if (dayDifference >= 14 && dayDifference < 60) return `${Math.round(dayDifference / 7)} weeks ago`;
+  return formatSystemDate(seen.toISOString());
 }
-
-function importanceColor(value) {
-  const normalized = String(value || "").toLowerCase();
-  if (normalized.includes("suspicious") || normalized.includes("watch")) return "red";
-  if (normalized.includes("vip") || normalized.includes("high")) return "yellow";
-  return "teal";
-}
-
 
 function managementEventLabel(event) {
   if (event.operation_type === "person-preferences" || event.operation_type === "identity.preferences.update") {
@@ -2840,26 +2803,23 @@ function compactChangeDate(value, { dateOnly = false } = {}) {
   if (!value) return "-";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return String(value).split("T").join(", ").slice(0, 22);
-  return parsed.toLocaleString([], {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    ...(!dateOnly && { hour: "2-digit", minute: "2-digit" }),
-  });
+  return dateOnly ? formatSystemDate(value) : `${formatSystemDate(value)} · ${formatSystemTime(value)}`;
 }
 
 function PeopleEditableFields({ values, onChange, errors = {} }) {
   return (
     <SimpleGrid cols={{ base: 1, sm: 2 }}>
+      <TextInput required label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)} data-autofocus />
       <TextInput required label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} />
-      <TextInput required label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)} />
       <CountrySelect error={errors.country} value={values.country} onChange={(value) => onChange("country", value)} />
-      <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance} onChange={(value) => onChange("importance", value)} />
+      <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance} onChange={(value) => onChange("importance", value)}
+        inputWrapperOrder={["label", "input", "description", "error"]}
+        description={values.importance === "Suspicious" ? "“Suspicious” marks someone to look out for. It does not change recognition." : undefined} />
       <Box style={{ gridColumn: "1 / -1" }}>
         <TagsInput
-          label="Tags"
-          description="Use tags for roles, teams, access groups, or other searchable labels"
-          placeholder="Type a tag and press Enter"
+          label="Labels (optional)"
+          description="Searchable labels for roles, teams or access groups. Up to 20."
+          placeholder="Role, team, access group… press Enter to add"
           value={values.tags || []}
           onChange={(value) => onChange("tags", value)}
           maxTags={20}

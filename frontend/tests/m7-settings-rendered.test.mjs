@@ -35,9 +35,8 @@ for (const [role, capabilities] of Object.entries(roles)) {
     assert.equal(nav.includes("Activity log"), capabilities.includes("technical"));
     assert.equal(nav.includes("License &amp; activation"), capabilities.includes("backups") || capabilities.includes("technical"));
     assert.match(html, /Change password/);
-    const limited = role === "viewer" || role === "operator";
-    assert.equal(html.includes("Lock SentriFace"), !limited);
-    assert.equal(html.includes('aria-label="Privacy"'), !limited);
+    assert.match(html, /Lock SentriFace/);
+    assert.match(html, /aria-label="Privacy"/);
     assert.match(html, /Theme/);
   });
 }
@@ -52,10 +51,12 @@ test("personal About exposes version and contact without privileged diagnostics"
   const html = render(AboutSupportPanel, { profile });
   assert.match(html, /2\.0\.0/);
   assert.match(html, /sentriface-support@gmail.com/);
-  assert.doesNotMatch(html, /Copy diagnostic report|Export support package|secret-model|private\/data/);
+  assert.doesNotMatch(html, /Diagnostic report|Copy report|Save support file|secret-model|private\/data/);
+  assert.match(html, /Ctrl\+Space/);
   const technical = render(AboutSupportPanel, { profile, canSupport: true });
-  assert.match(technical, /Copy diagnostic report/);
-  assert.match(technical, /Export support package/);
+  assert.match(technical, /Diagnostic report/);
+  assert.match(technical, /Copy report/);
+  assert.match(technical, /Save support file/);
   assert.doesNotMatch(technical, /Support diagnostics|Models in use|secret-model/);
 });
 test("ordinary System details omits technical clutter and gates configuration", () => {
@@ -64,5 +65,5 @@ test("ordinary System details omits technical clutter and gates configuration", 
   assert.doesNotMatch(technical, /Change safety-copy folder|Browse|Runtime limits|Matching policy|Recognition models|private\/data|secret-model/);
   const administrator = render(MachineProfilePanel, { profile, canConfigureRecovery: true });
   assert.match(administrator, /Change safety-copy folder/);
-  assert.match(administrator, /recovery code, shown once/);
+  assert.match(administrator, /Keep your existing recovery code when changing drives/);
 });
