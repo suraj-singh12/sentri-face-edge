@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import http.client
 import json
+from pathlib import Path
 import tempfile
 import threading
 import types
@@ -38,7 +39,8 @@ def signing_key():
 
 def _claims(**changes):
     payload = {
-        "version": 2,
+        "version": 3,
+        "profile": "defence",
         "product": "SentriFaceEdge",
         "license_id": str(uuid4()),
         "key_id": "test-only",
@@ -58,7 +60,7 @@ def _segment(value: bytes) -> str:
 
 def _token(key, claims=None, *, payload_bytes=None):
     raw = payload_bytes if payload_bytes is not None else canonical_payload(claims or _claims())
-    return f"SFE2.{_segment(raw)}.{_segment(key.sign(raw))}"
+    return f"SFE3.{_segment(raw)}.{_segment(key.sign(raw))}"
 
 
 def _authority(key, *, store=None, machine=MACHINE):
@@ -88,8 +90,8 @@ def test_valid_license_activates_and_status_never_returns_token(signing_key):
     [
         (_claims(key_id="unknown"), "license_key_unknown"),
         (_claims(product="Other"), "license_product_mismatch"),
-        (_claims(version=3), "license_version_unsupported"),
-        (_claims(version=2.0), "license_version_unsupported"),
+        (_claims(version=4), "license_version_unsupported"),
+        (_claims(version=3.0), "license_version_unsupported"),
         (_claims(machine="SFE-MC-WRONG"), "license_machine_mismatch"),
         (_claims(extra="value"), "license_claims_invalid"),
         ({key: value for key, value in _claims().items() if key != "edition"}, "license_claims_invalid"),
@@ -253,3 +255,132 @@ def _request(server, method, path, payload=None, *, cookie=""):
         return response.status, json.loads(response.read()), {key.casefold(): value for key, value in response.getheaders()}
     finally:
         connection.close()
+
+
+def test_sfe3_conformance_fixture_and_legacy_refusal(signing_key):
+    fixture = json.loads((Path(__file__).parent / "fixtures" / "sfe3-conformance.json").read_text())
+    authority = LicenseAuthority(
+        public_keys={fixture["key_id"]: base64.b64decode(fixture["public_key"])},
+        store=MemoryLicenseStore(), machine_id_provider=lambda: fixture["cases"][0]["claims"]["machine"],
+        clock=lambda: datetime.fromisoformat(fixture["clock"]),
+    )
+    for vector in fixture["cases"]:
+        claims = vector["claims"]
+        assert canonical_payload(claims) == vector["canonical"].encode("ascii")
+        result = authority.verify(vector["token"])
+        assert result.licensed
+        assert result.profile == claims["profile"]
+        assert result.rank_country == (claims["profile"] == "defence")
+        assert result.expires_at == claims["expires_at"]
+    legacy = _claims(version=2)
+    del legacy["profile"]
+    legacy_token = "SFE2" + _token(signing_key, legacy)[4:]
+    assert _authority(signing_key).verify(legacy_token).code == "license_version_unsupported"
+
+
+@pytest.mark.parametrize("changes", [
+    {"profile": "unknown"},
+    {"profile": []},
+    {"license_type": "subscription", "expires_at": None},
+    {"license_type": "evaluation", "expires_at": "2026-08-16T11:00:00Z"},
+    {"license_type": "evaluation", "expires_at": "2026-08-40T11:00:00Z"},
+    {"issued_at": "2026-08-16T11:00:00.001Z"},
+])
+def test_sfe3_requires_supported_profile_and_exact_terms(signing_key, changes):
+    assert _authority(signing_key).verify(_token(signing_key, _claims(**changes))).code == "license_claims_invalid"
+
+
+def test_civilian_api_preserves_defence_metadata_and_removes_structured_search(signing_key, tmp_path):
+    server = create_server(port=0, data_dir=tmp_path / "data", runtime="dev")
+    server.license = _authority(signing_key)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        status, _, headers = _request(server, "POST", "/api/auth/signup", {
+            "username": "owner", "display_name": "Owner", "password": "owner password long enough",
+        })
+        assert status == 201
+        cookie = headers["set-cookie"].split(";", 1)[0]
+
+        def call(method, path, payload=None):
+            return _request(server, method, path, payload, cookie=cookie)[:2]
+
+        common = {
+            "importance": "Regular", "seen_date": "2026-08-16", "seen_time": "10:00",
+            "place_seen": "Hall", "event_occasion": "Test Event",
+        }
+        assert call("POST", "/api/license/activate", {"token": _token(signing_key)})[0] == 200
+        assert call("POST", "/api/person-create", {**common, "name": "Incomplete", "operation_id": str(uuid4())})[0] == 422
+        original = {**common, "name": "Test Person", "rank": "UniqueRank", "country": "UniqueCountry", "operation_id": str(uuid4())}
+        status, result = call("POST", "/api/person-create", original)
+        assert status == 200
+        identifier = result["person"]["person_id"]
+        status, source = call("POST", "/api/person-create", {
+            **original, "name": "Merge candidate", "rank": "MergeRank", "operation_id": str(uuid4()),
+        })
+        assert status == 200
+        source_id = source["person"]["person_id"]
+        assert call("GET", "/api/find?q=UniqueRank")[1]["people"][0]["person_id"] == identifier
+        assert call("POST", "/api/license/activate", {"token": _token(signing_key, _claims(profile="civilian"))})[0] == 200
+        status, response = call("GET", "/api/persons")
+        assert status == 200
+        assert "UniqueRank" not in json.dumps(response)
+        assert "UniqueCountry" not in json.dumps(response)
+        assert "country" not in response["sort_orders"]["active"]
+        assert call("GET", "/api/find?q=UniqueRank")[1]["people"] == []
+        assert call("GET", "/api/find?q=Test")[1]["people"][0]["person_id"] == identifier
+        assert call("GET", "/api/world-graph?version=2&rank=UniqueRank")[0] == 422
+        assert call("GET", "/api/world-graph?version=2")[0] == 200
+
+        for field, value in [("rank", None), ("country", "")]:
+            status, response = call("POST", "/api/person-update", {
+                "person_id": identifier, "name": "Renamed", field: value, "operation_id": str(uuid4()),
+            })
+            assert status == 422
+            assert response["reason"] == "rank_country_unavailable"
+
+        status, response = call("POST", "/api/person-update", {
+            "person_id": identifier, "name": "Renamed", "importance": "Regular", "operation_id": str(uuid4()),
+        })
+        assert status == 200
+        assert "previous_rank" not in response["change"]
+        assert server.engine.get_person(identifier).metadata["country"] == "UniqueCountry"
+        status, result = call("POST", "/api/person-create", {**common, "name": "Civilian Person", "operation_id": str(uuid4())})
+        assert status == 200
+        civilian_id = result["person"]["person_id"]
+        assert "rank" not in server.engine.get_person(civilian_id).metadata
+        merge = {"source_person_id": source_id, "target_person_id": civilian_id}
+        status, preview = call("POST", "/api/person-merge-preview", merge)
+        assert status == 200
+        assert "MergeRank" not in json.dumps(preview)
+        assert all(conflict["field_name"] not in ("rank", "country") for conflict in preview["conflicts"])
+        assert call("POST", "/api/person-merge", {
+            **merge, "operation_id": str(uuid4()), "conflict_resolutions": {"rank": "KEEP_SOURCE"},
+        })[0] == 422
+        assert call("POST", "/api/person-merge", {**merge, "operation_id": str(uuid4())})[0] == 200
+        assert "rank" not in server.engine.get_person(civilian_id).metadata
+        assert server.engine.store.get_person(source_id, include_archived=True).metadata["rank"] == "MergeRank"
+
+        status, backup = call("POST", "/api/backups", {})
+        assert status == 200
+        backup_id = backup["backup"]["backup_id"]
+        server.license.store.token = None
+        assert call("GET", "/api/persons")[0] == 402
+        status, restore = call("POST", "/api/backups/restore", {
+            "backup_id": backup_id, "operation_id": str(uuid4()), "reason": "Synthetic profile preservation",
+        })
+        assert status == 200
+        assert restore["restore"]["outcome"] == "COMMITTED"
+        assert server.license.store.token is None
+        assert server.engine.get_person(identifier).metadata["rank"] == "UniqueRank"
+        assert server.engine.store.get_person(source_id, include_archived=True).metadata["rank"] == "MergeRank"
+        assert call("POST", "/api/license/activate", {"token": _token(signing_key)})[0] == 200
+        assert call("GET", f"/api/person?person_id={identifier}")[1]["person"]["metadata"]["rank"] == "UniqueRank"
+        assert call("POST", "/api/person-update", {
+            "person_id": civilian_id, "name": "Civilian renamed", "importance": "Regular", "operation_id": str(uuid4()),
+        })[0] == 200
+        assert "rank" not in server.engine.get_person(civilian_id).metadata
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

@@ -1,3 +1,4 @@
+import { useRankCountry } from "../hooks/useProductProfile.js";
 import { useEffect, useRef, useState } from "react";
 import { Button, Group, Modal, SegmentedControl, Text, TextInput } from "@mantine/core";
 import { IconSearch } from "@tabler/icons-react";
@@ -9,6 +10,7 @@ import { SimilarityBand } from "./ReviewSuggestion.jsx";
 
 export function ReviewPeoplePicker({ active = true, inspection = false, suggestions = [], face, people, allPeople, mode, onMode,
   loading, query, onQuery, onClose, onNewPerson, onSelect, loadProfile, onOpenProfile }) {
+  const rankCountry = useRankCountry();
   const [detail, setDetail] = useState(null);
   const [photo, setPhoto] = useState(0);
   const request = useRef(null);
@@ -75,8 +77,8 @@ export function ReviewPeoplePicker({ active = true, inspection = false, suggesti
         <div className="review-profile-facts">
           <div className="review-profile-tags">{detail.person.metadata?.importance && <span className="sf-tag">{detail.person.metadata.importance}</span>}
             <span className="sf-tag">{detail.person.representative_image ? "Biometric available" : "No biometric"}</span></div>
-          <dl><dt>ID</dt><dd title={detail.person.person_id}>{String(detail.person.person_id).slice(0, 8).toUpperCase()}</dd><dt>Rank</dt><dd>{detail.person.metadata?.rank || "Not recorded"}</dd>
-            <dt>Country</dt><dd>{detail.person.metadata?.country || "Not recorded"}</dd>
+          <dl><dt>ID</dt><dd title={detail.person.person_id}>{String(detail.person.person_id).slice(0, 8).toUpperCase()}</dd>{rankCountry && <><dt>Rank</dt><dd>{detail.person.metadata?.rank || "Not recorded"}</dd>
+            <dt>Country</dt><dd>{detail.person.metadata?.country || "Not recorded"}</dd></>}
             {detail.person.sighting_count != null && <><dt>Sightings</dt><dd>{detail.person.sighting_count}</dd></>}
             <dt>Last seen</dt><dd>{detail.person.last_seen_at ? formatSystemDate(detail.person.last_seen_at) : "No sightings yet"}</dd>
             <dt>Similarity</dt><dd>{detail.person.match ? <SimilarityBand match={detail.person.match} /> : detail.person.representative_image ? "Not suggested for this face" : "None — chosen by hand, no score"}</dd>
@@ -94,7 +96,7 @@ export function ReviewPeoplePicker({ active = true, inspection = false, suggesti
       <SegmentedControl aria-label="Profile type" value={mode} onChange={onMode} data={PROFILE_BROWSE_MODES} />
       <div className="review-browse-list" aria-busy={loading} ref={listRef}>
         {matches.map(person => <div key={person.person_id} className="review-browse-row"><Portrait path={person.representative_image} />
-          <div className="review-browse-name"><PersonName name={person.name} fw={650} size="sm" /><small>{[person.metadata?.rank || "Rank not recorded", person.metadata?.country || "Country not recorded"].join(" · ")}</small></div>
+          <div className="review-browse-name"><PersonName name={person.name} fw={650} size="sm" />{rankCountry && <small>{[person.metadata?.rank || "Rank not recorded", person.metadata?.country || "Country not recorded"].join(" · ")}</small>}</div>
           {/* A below-threshold ("unknown") candidate shows r4's lowest band, Very weak similarity. */}
           {person.match ? <SimilarityBand match={person.match} /> : <small>{mode === "no_face" ? "No score — manual choice" : "Not suggested"}</small>}
           {!person.draft && !person.draft_created && <Button variant="default" size="compact-sm" aria-label={`Inspect ${person.name}`} data-inspect-person={person.person_id}

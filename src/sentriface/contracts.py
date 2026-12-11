@@ -132,6 +132,7 @@ class IdentityStore(Protocol):
         tags: list[str] | None = None,
         *,
         operation_id: str,
+        preserve_profile_fields: frozenset[str] = frozenset(),
         actor: dict | None = None,
         source: str | None = None,
     ) -> PersonChange:
@@ -419,7 +420,7 @@ class IdentityStore(Protocol):
     def query_encounters(self, **filters) -> dict:
         """Page finalized Encounter history without changing graph authority."""
 
-    def find(self, query: str, *, cancelled=None) -> dict:
+    def find(self, query: str, *, cancelled=None, rank_country: bool = True) -> dict:
         """Find a bounded set of active People, finalized Events and their places."""
 
     def get_encounter_read(self, observation_id: str, *, history_cursor: str = "") -> dict:
@@ -542,6 +543,7 @@ class IdentityStore(Protocol):
         target_person_id: str,
         operation_id: str,
         *,
+        preserve_rank_country: bool = False,
         conflict_resolutions: list[dict] | dict[str, dict | str] | None = None,
         actor: dict | None = None,
         source: str | None = None,
