@@ -4220,3 +4220,30 @@ def test_issue124_read_back_never_reuses_a_read_started_before_the_skip_finished
     expect(page.get_by_role("heading", name="Face 2 of 3")).to_be_visible()
     expect(_skipped_faces(page)).to_have_count(1)
     expect(_decide(page, "Create new person")).to_be_enabled()
+
+
+def test_a16_review_photos_quality_switch_sits_right_of_its_text_and_still_works(app):
+    """A16 (#123 follow-up): r4 Options row; keyboard, persistence and the off warning are unchanged."""
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    switch = page.get_by_role("switch", name="Prefer good-quality photos for recognition")
+    expect(switch).to_be_checked()
+    expect(switch).to_have_accessible_description(re.compile(r"^When a person appears in several photos of a batch"))
+    row = page.locator(".batch-options .sf-r")
+    title = row.get_by_text("Prefer good-quality photos for recognition", exact=True)
+    track = row.locator(".mantine-Switch-track")
+    title_box, track_box, row_box = title.bounding_box(), track.bounding_box(), row.bounding_box()
+    assert title_box["x"] + title_box["width"] <= track_box["x"]
+    assert abs((row_box["x"] + row_box["width"]) - (track_box["x"] + track_box["width"]) - 14) <= 1
+    assert (track_box["width"], track_box["height"]) == (34, 20)
+    switch.focus()
+    page.keyboard.press("Space")
+    expect(switch).not_to_be_checked()
+    expect(page.get_by_text("Low-quality samples can produce less reliable matches.")).to_be_visible()
+    page.reload()
+    switch = page.get_by_role("switch", name="Prefer good-quality photos for recognition")
+    expect(switch).not_to_be_checked()
+    page.locator(".batch-options .mantine-Switch-track").click()
+    expect(switch).to_be_checked()
+    expect(page.get_by_text("Low-quality samples can produce less reliable matches.")).to_have_count(0)

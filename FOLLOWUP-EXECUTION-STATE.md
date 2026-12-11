@@ -143,3 +143,24 @@ Local checks on the final tree: frontend unit tests 262/262 (5 new), lint 0
 errors, build reproducible; the six #124 Chromium tests pass, five of them fail
 on the unfixed application (`qa-evidence/issue-124/README.md`). Hosted CI on the
 #124 head is reported in the #124 and PR #120 comments.
+
+## A15 and A16: final operator corrections
+
+Recorded under #123 after the owner's whole-application video review. Starting
+head `7b30210c1c92e56fb7225b1a59a55f9cc1258ba4` (tree `c013ea16`). One frontend
+commit; no backend, schema, security, licensing, storage, backup, recovery or
+performance change. Evidence: `qa-evidence/issue-122-followup/a15-a16/`.
+
+| Item | Change | Verification | Evidence |
+|---|---|---|---|
+| A15 About & support captions | `AboutSupportPanel.jsx`: the email caption is r4's "Email is the only part of support that leaves this computer, and only when you send it." and the Diagnostic report caption is r4's "Version, settings and recent errors. No photos, faces, names or database contents." The email address, Copy email, Copy report, Save support file…, the Technician/Administrator permission and the B2 package are unchanged | `frontend/tests/a15-a16-r4-rows.test.mjs`; Chromium captions equal r4's text at 1440 and 390, light and dark | `A15-about-support-pair-1440.png`, `measurements.json` |
+| A16 Review photos Options row | `QueueView.jsx` and `identify.css`: r4's row anatomy. Title "Prefer good-quality photos for recognition" and r4's caption on the left; a 34 × 20 switch with a 16 px thumb on the right. Name and description reach the switch through `aria-labelledby`/`aria-describedby`. The checked state, change handler, persistence and the off warning are unchanged | Rendered test (text before the switch, labelling, warning); `test_a16_review_photos_quality_switch_sits_right_of_its_text_and_still_works` (position, size, Space and a click toggle it, reload keeps the choice); both fail on `7b30210`. Chromium measurements match r4 at 1440 and 390, light and dark: 10 × 14 px padding, 12 px gap, 14/20 title, 12/16 caption, text 14 px from the left, switch 14 px from the right, no clipping or page overflow | `A16-review-photos-options-pair-1440.png`, `measurements.json` |
+
+The Safety Copy selector keeps its approved difference from r4's folder browser
+([#6 decision](https://github.com/suraj-singh12/sentri-face-edge/issues/6#issuecomment-7474994966)).
+PR #128 (`fix/issue-127-performance`) was not modified.
+
+Local checks: frontend unit tests 264/264, lint 0 errors, build reproducible;
+Chromium: the browser smoke file and the A16, Settings and Review photos
+landing tests (26) passed. Hosted CI on the resulting head is reported in the
+PR #120 and #123 comments.

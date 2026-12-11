@@ -13,7 +13,7 @@ import { ReviewFinish } from "../components/ReviewFinish.jsx";
 import { ReviewFaces, faceLabel, Portrait } from "../components/ReviewFaces.jsx";
 import { fileDateHint } from "../fileDates.js";
 import { groupingDetailPlan } from "../groupingDraft.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import {
   ActionIcon,
@@ -659,6 +659,7 @@ function EncounterGrouping({ media, onConfirm, onExclude, initialReviews = [], g
 
 function QueueInputPanel({ sessions, sessionId, recoveryPanel, qualityOnly, onQualityOnlyChange, recentReviews, onPreview, people, onOpenEvent, onFiles, onFolder, onDrop, onRefresh, onSelectSession, onDiscardSession }) {
   const [preview, setPreview] = useState(null);
+  const qualityId = useId();
   const previewFaces = preview?.preview_faces ?? preview?.reviews?.flatMap(review => review.faces.map(face => ({
     ...face, source_image: face.source_image || (review.media.length === 1 ? review.media[0].media_path : null),
   }))) ?? [];
@@ -752,11 +753,16 @@ function QueueInputPanel({ sessions, sessionId, recoveryPanel, qualityOnly, onQu
 
         {!sessions?.some(session => session.session_id === sessionId) && recoveryPanel}
       </section>
+      {/* A16: r4 identify.js Options row: title and caption on the left, the switch on the right. */}
       <section className="batch-options sf-section"><div className="sf-section-h"><h3>Options</h3></div>
-        <div className="sf-rows">
+        <div className="sf-rows compact">
           <div className="sf-r">
-            <Switch checked={qualityOnly} onChange={event => onQualityOnlyChange?.(event.currentTarget.checked)} labelPosition="left" className="batch-quality-switch"
-              label="Prefer quality photos for recognition" description="When a person appears in several photos of a batch, the clearest face is used to recognize them later. The others are kept as proof." />
+            <div className="sf-r-main">
+              <div id={`${qualityId}-title`} className="batch-quality-title">Prefer good-quality photos for recognition</div>
+              <div id={`${qualityId}-description`} className="sf-cap">When a person appears in several photos of a batch, the clearest face is the one used to recognise them later. The others are kept as proof.</div>
+            </div>
+            <Switch checked={qualityOnly} onChange={event => onQualityOnlyChange?.(event.currentTarget.checked)} className="batch-quality-switch"
+              withThumbIndicator={false} aria-labelledby={`${qualityId}-title`} aria-describedby={`${qualityId}-description`} />
           </div>
         </div>
         {!qualityOnly && <Text size="xs" c="dimmed" mt={6}>Low-quality samples can produce less reliable matches.</Text>}
