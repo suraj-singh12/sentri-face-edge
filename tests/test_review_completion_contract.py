@@ -64,3 +64,34 @@ class ReviewCompletionContractTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_civilian_review_preserves_same_draft_fields_and_requires_defence_fields_on_new_finalization(tmp_path):
+    import pytest
+    from sentriface.errors import InputValidationError
+    from sentriface.licensing.profile import civilian_projection
+
+    store = SQLiteIdentityStore(tmp_path / "sentriface.db", embedding_dim=2)
+    store.initialize()
+    ReviewCompletionContractTest()._review(store, 2)
+    old_metadata = {"rank": "Test rank", "country": "Test country", "importance": "Regular"}
+    store.set_photo_review_face_decision("review", "face-0", "ACCEPT_NEW_PERSON", new_person_key="same",
+                                         new_person_name="Retained draft", new_person_metadata=old_metadata)
+    draft = store.set_photo_review_face_decision("review", "face-0", "ACCEPT_NEW_PERSON", new_person_key="same",
+                                                 new_person_name="Retained draft", rank_country=False,
+                                                 new_person_metadata={"importance": "Regular"}, notes="Saved rank and country are free text.")
+    assert draft.faces[0].new_person_metadata == old_metadata
+    assert civilian_projection(draft.faces[0].new_person_metadata) == {"importance": "Regular"}
+    assert "free text" in draft.faces[0].notes
+    store.set_photo_review_face_decision("review", "face-1", "ACCEPT_NEW_PERSON", new_person_key="different",
+                                         new_person_name="Civilian draft", rank_country=False,
+                                         new_person_metadata={"importance": "Regular"})
+    with pytest.raises(InputValidationError):
+        store.complete_photo_review("review", "finish", rank_country=True)
+    assert store.get_operation("finish") is None
+    result = store.complete_photo_review("review", "finish", rank_country=False)
+    people = [store.get_person(pid).metadata for pid in result["created_person_ids"]]
+    assert people[0]["rank"] == "Test rank"
+    assert people[0]["country"] == "Test country"
+    assert "rank" not in people[1] and "country" not in people[1]
+    assert store.complete_photo_review("review", "finish", rank_country=True) == result

@@ -1,3 +1,4 @@
+import { useRankCountry } from "../hooks/useProductProfile.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { profileImageRecords, selectedPhotoRecord } from "../peopleMedia.js";
@@ -160,6 +161,7 @@ export function PeopleView({
   onRestoreDeletedFace,
   onPermanentlyDeleteFace,
 }) {
+  const rankCountry = useRankCountry();
   const [query, setQuery] = useState("");
   const [country, setCountry] = useState("");
   const [priority, setPriority] = useState("");
@@ -169,7 +171,8 @@ export function PeopleView({
   const setFilter = onCollection;
   const [binFilter, setBinFilter] = useState("RECOVERABLE");
   const [groupBy, setGroupBy] = useState("none");
-  const [sort, setSort] = usePersistentState("sentriface.peopleSort", "seen");
+  const [savedSort, setSort] = usePersistentState("sentriface.peopleSort", "seen");
+  const sort = !rankCountry && ["rank", "country"].includes(savedSort) ? "seen" : savedSort;
   const [viewMode, setViewMode] = useState("grid");
   const [visibleLimit, setVisibleLimit] = useState(PEOPLE_BROWSE_BATCH_SIZE);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -496,7 +499,7 @@ export function PeopleView({
       >
         <form noValidate onSubmit={async (event) => {
           event.preventDefault();
-          const missing = placeholderErrors(placeholderValues);
+          const missing = placeholderErrors(placeholderValues, rankCountry);
           setPlaceholderErrors(missing);
           if (placeholderBusy || Object.keys(missing).length) return;
           setPlaceholderBusy(true);
@@ -574,6 +577,7 @@ function isBinned(person) {
 }
 
 function PeopleToolbar({ query, count, country, countries, onCountry, priority, onPriority, lastSeen, onLastSeen, density, onDensity, filter, groupBy, sort, viewMode, onQuery, onFilter, onGroupBy, onSort, onViewMode }) {
+  const rankCountry = useRankCountry();
   const activeFilters = [country, priority, lastSeen].filter(Boolean).length;
   const filterLabel = {
     all: "Filter",
@@ -607,7 +611,7 @@ function PeopleToolbar({ query, count, country, countries, onCountry, priority, 
       <TextInput
         value={query}
         onChange={(event) => onQuery(event.currentTarget.value)}
-        placeholder="Search name, ID, role, country or Labels"
+        placeholder={rankCountry ? "Search name, ID, role, country or Labels" : "Search name, ID or labels"}
         leftSection={<IconSearch size={18} />}
         className="people-search"
       />
@@ -634,11 +638,13 @@ function PeopleToolbar({ query, count, country, countries, onCountry, priority, 
             <Menu.RadioItem value="7">In the last 7 days</Menu.RadioItem>
             <Menu.RadioItem value="30">In the last 30 days</Menu.RadioItem>
           </Menu.RadioGroup>
-          <Menu.Label>Country</Menu.Label>
-          <Menu.RadioGroup value={country} onChange={onCountry}>
-            <Menu.RadioItem value="">Any country</Menu.RadioItem>
-            {countries.map(value => <Menu.RadioItem key={value} value={value}>{value}</Menu.RadioItem>)}
-          </Menu.RadioGroup>
+          {rankCountry && <>
+            <Menu.Label>Country</Menu.Label>
+            <Menu.RadioGroup value={country} onChange={onCountry}>
+              <Menu.RadioItem value="">Any country</Menu.RadioItem>
+              {countries.map(value => <Menu.RadioItem key={value} value={value}>{value}</Menu.RadioItem>)}
+            </Menu.RadioGroup>
+          </>}
         </Menu.Dropdown>
       </Menu>
       <Text className="people-results-count" size="xs" c="dimmed" aria-live="polite">{count} {count === 1 ? "person" : "people"}</Text>
@@ -648,8 +654,8 @@ function PeopleToolbar({ query, count, country, countries, onCountry, priority, 
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Item onClick={() => onGroupBy("none")}>None</Menu.Item>
-          <Menu.Item onClick={() => onGroupBy("country")}>Country</Menu.Item>
-          <Menu.Item onClick={() => onGroupBy("rank")}>Rank</Menu.Item>
+          {rankCountry && <Menu.Item onClick={() => onGroupBy("country")}>Country</Menu.Item>}
+          {rankCountry && <Menu.Item onClick={() => onGroupBy("rank")}>Rank</Menu.Item>}
           <Menu.Item onClick={() => onGroupBy("priority")}>Priority</Menu.Item>
           <Menu.Item onClick={() => onGroupBy("frequency")}>Sightings Frequency</Menu.Item>
           <Menu.Item onClick={() => onGroupBy("frequent")}>Frequently Seen</Menu.Item>
@@ -662,8 +668,8 @@ function PeopleToolbar({ query, count, country, countries, onCountry, priority, 
         <Menu.Dropdown>
           <Menu.Item onClick={() => onSort("recent")}>Newest Added</Menu.Item>
           <Menu.Item onClick={() => onSort("name")}>Name</Menu.Item>
-          <Menu.Item onClick={() => onSort("country")}>Country</Menu.Item>
-          <Menu.Item onClick={() => onSort("rank")}>Rank</Menu.Item>
+          {rankCountry && <Menu.Item onClick={() => onSort("country")}>Country</Menu.Item>}
+          {rankCountry && <Menu.Item onClick={() => onSort("rank")}>Rank</Menu.Item>}
           <Menu.Item onClick={() => onSort("priority")}>Priority</Menu.Item>
           <Menu.Item onClick={() => onSort("sightings")}>Most Sightings</Menu.Item>
           <Menu.Item onClick={() => onSort("frequency")}>Sightings Frequency</Menu.Item>
@@ -1118,6 +1124,7 @@ function PeopleGalleryView({
   onMovePhoto,
   onDeletePhoto,
 }) {
+  const rankCountry = useRankCountry();
   const imageRecords = profileImageRecords(payload);
   const [imageSelection, setImageSelection] = useState(selectedImage);
   const [viewer, setViewer] = useState(null);
@@ -1331,7 +1338,12 @@ function PeopleGalleryView({
   };
   const saveEdit = async (event) => {
     event.preventDefault();
-    const missing = requiredFieldErrors(editValues, PROFILE_REQUIRED);
+    const required = rankCountry ? [
+      ...PROFILE_REQUIRED,
+      ...(payload.person.metadata?.rank ? [["rank", "Rank"]] : []),
+      ...(payload.person.metadata?.country ? [["country", "Country"]] : []),
+    ] : PROFILE_REQUIRED;
+    const missing = requiredFieldErrors(editValues, required);
     setEditErrors(missing);
     if (Object.keys(missing).length) return;
     try {
@@ -1542,11 +1554,11 @@ function PeopleGalleryView({
             {priorityDetails(payload.person) && <SfTag tone={priorityDetails(payload.person).tone}>{priorityDetails(payload.person).label}</SfTag>}
             {archived && <SfTag>{lifecycleStatusLabel(lifecycleStatus)}</SfTag>}
           </Group>
-          <Group gap="xs" mt={4}>
+          {rankCountry && <Group gap="xs" mt={4}>
             <Text size="sm">{summaryProfile.rank || "Unknown role"}</Text>
             <Text size="sm" c="dimmed">·</Text>
             <Text size="sm">{summaryProfile.country || "Unknown country"}</Text>
-          </Group>
+          </Group>}
           {(payload.person.tags || payload.person.metadata?.tags || []).length > 0 && (
             <Group gap={5} mt={7}>
               {(payload.person.tags || payload.person.metadata?.tags || []).map((tag) => (
@@ -1824,7 +1836,7 @@ function PeopleGalleryView({
       >
         <form noValidate onSubmit={async (event) => {
           event.preventDefault();
-          const missing = placeholderErrors(notePlaceholderValues);
+          const missing = placeholderErrors(notePlaceholderValues, rankCountry);
           setNotePlaceholderErrors(missing);
           if (notePlaceholderBusy || Object.keys(missing).length) return;
           setNotePlaceholderBusy(true);
@@ -2160,6 +2172,7 @@ function PeopleProfilePhotos({
   onImage, onOpenEncounter, onReferences, archived, representativeEmbeddingId,
   onSetRepresentative, onMove, onDelete,
 }) {
+  const rankCountry = useRankCountry();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("newest");
@@ -2260,7 +2273,7 @@ function PeopleProfilePhotos({
           ["Origin", [...new Set(origins.map(origin => ({ ENCOUNTER: "Added from an Event", STANDALONE_ENROLLMENT: "Reference Only", UNKNOWN_LEGACY: "Legacy origin unknown" })[origin.face_origin]))].join(", ")],
           ["Quality", REFERENCE_QUALITY_LABELS[reference?.recognition_state] || (selectedRecord.qualityScore == null ? "Unknown" : `${Math.round(selectedRecord.qualityScore * 100)}%`)],
           ["Recognition", recognition],
-          ["Role at the time", detail.rank || "Unknown"],
+          ...(rankCountry ? [["Role at the time", detail.rank || "Unknown"]] : []),
         ]} />
         {detail.notes && <Text size="sm" mt="xs">{detail.notes}</Text>}
         {!selectedRecord.embeddingId && <Text size="xs" c="dimmed" mt="xs">This retained source has no unambiguous face sample to manage here.</Text>}
@@ -2592,15 +2605,16 @@ const PLACEHOLDER_REQUIRED = [
   ["rank", "Rank"], ["country", "Country"], ["importance", "Tag"], ["date", "Date"], ["time", "Time"],
   ["placeSeen", "Place seen"], ["eventOccasion", "Event or occasion"],
 ];
-const PROFILE_REQUIRED = [["rank", "Rank"], ["name", "Name"], ["country", "Country"], ["importance", "Tag"]];
+const PROFILE_REQUIRED = [["name", "Name"], ["importance", "Tag"]];
 
-export function placeholderErrors(values) {
-  return requiredFieldErrors(values, PLACEHOLDER_REQUIRED);
+export function placeholderErrors(values, rankCountry = true) {
+  return requiredFieldErrors(values, rankCountry ? PLACEHOLDER_REQUIRED : PLACEHOLDER_REQUIRED.filter(([key]) => key !== "rank" && key !== "country"));
 }
 
 // Issue #122 B1: r4 library.js addNoPhoto. WHO (Name, Rank, Country, Tag), then WHERE THEY WERE
 // SEEN (occasion, date, time, place), then optional notes. A blank Name uses a temporary name.
 function PlaceholderPersonFields({ values, onChange, people, errors = {}, onFieldChange, namePlaceholder = "", nameRef }) {
+  const rankCountry = useRankCountry();
   const update = (field, value) => { onFieldChange?.(field); onChange((current) => ({ ...current, [field]: value })); };
   const wrapper = ["label", "input", "description", "error"];
   return (
@@ -2611,9 +2625,9 @@ function PlaceholderPersonFields({ values, onChange, people, errors = {}, onFiel
           <TextInput ref={nameRef} data-autofocus label="Name" error={errors.name} value={values.name} placeholder={namePlaceholder}
             description="Leave blank to use a temporary name." inputWrapperOrder={wrapper}
             onChange={(event) => update("name", event.currentTarget.value)} />
-          <TextInput required label="Rank" error={errors.rank} value={values.rank} placeholder="For example: Courier"
-            inputWrapperOrder={wrapper} onChange={(event) => update("rank", event.currentTarget.value)} />
-          <CountrySelect error={errors.country} value={values.country} onChange={(value) => update("country", value)} />
+          {rankCountry && <TextInput required label="Rank" error={errors.rank} value={values.rank} placeholder="For example: Courier"
+            inputWrapperOrder={wrapper} onChange={(event) => update("rank", event.currentTarget.value)} />}
+          {rankCountry && <CountrySelect error={errors.country} value={values.country} onChange={(value) => update("country", value)} />}
           <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance}
             inputWrapperOrder={wrapper} onChange={(value) => update("importance", value)} />
         </SimpleGrid>
@@ -2807,11 +2821,12 @@ function compactChangeDate(value, { dateOnly = false } = {}) {
 }
 
 function PeopleEditableFields({ values, onChange, errors = {} }) {
+  const rankCountry = useRankCountry();
   return (
     <SimpleGrid cols={{ base: 1, sm: 2 }}>
       <TextInput required label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)} data-autofocus />
-      <TextInput required label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} />
-      <CountrySelect error={errors.country} value={values.country} onChange={(value) => onChange("country", value)} />
+      {rankCountry && <TextInput label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} />}
+      {rankCountry && <CountrySelect required={false} error={errors.country} value={values.country} onChange={(value) => onChange("country", value)} />}
       <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance} onChange={(value) => onChange("importance", value)}
         inputWrapperOrder={["label", "input", "description", "error"]}
         description={values.importance === "Suspicious" ? "“Suspicious” marks someone to look out for. It does not change recognition." : undefined} />

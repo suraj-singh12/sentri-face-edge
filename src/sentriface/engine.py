@@ -561,6 +561,7 @@ class FaceEngine:
         tags: list[str] | None = None,
         *,
         operation_id: str,
+        preserve_profile_fields: frozenset[str] = frozenset(),
         actor: dict | None = None,
         source: str | None = None,
     ) -> PersonChange:
@@ -570,6 +571,7 @@ class FaceEngine:
                 person_id=person_id,
                 name=name,
                 rank=rank,
+                preserve_profile_fields=preserve_profile_fields,
                 country=country,
                 importance=importance,
                 editor_name=editor_name,
@@ -745,8 +747,8 @@ class FaceEngine:
     def query_encounters(self, **filters) -> dict:
         return self.store.query_encounters(**filters)
 
-    def find(self, query: str, *, cancelled=None) -> dict:
-        return self.store.find(query, cancelled=cancelled)
+    def find(self, query: str, *, cancelled=None, rank_country: bool = True) -> dict:
+        return self.store.find(query, cancelled=cancelled, rank_country=rank_country)
 
     def get_encounter_read(self, observation_id: str, *, history_cursor: str = "") -> dict:
         return self.store.get_encounter_read(observation_id, history_cursor=history_cursor)
@@ -1287,6 +1289,7 @@ class FaceEngine:
         target_person_id: str,
         operation_id: str | None = None,
         *,
+        preserve_rank_country: bool = False,
         conflict_resolutions: list[dict] | dict[str, dict | str] | None = None,
         actor: dict | None = None,
         source: str | None = None,
@@ -1305,6 +1308,7 @@ class FaceEngine:
             target_person_id,
             operation_id or str(uuid.uuid4()),
             conflict_resolutions=conflict_resolutions,
+            preserve_rank_country=preserve_rank_country,
             actor=actor,
             source=source,
             reason=reason,
@@ -1757,13 +1761,14 @@ class FaceEngine:
         recognition_detail: dict | None = None,
         quality_choices: dict[str, str] | None = None,
         actor: dict | None = None,
+        rank_country: bool | None = None,
     ) -> tuple[str, list[dict]]:
         _require_mutation_context(operation_id, actor)
         result = self._complete_queue_face_review(
             session_id, group_id, init_face_ids, operation_id,
             name=name, notes=notes, mentioned_person_ids=mentioned_person_ids,
             recognition_detail=recognition_detail, quality_choices=quality_choices,
-            actor=actor,
+            actor=actor, rank_country=rank_country,
         )
         return str(result["created_person_ids"][0]), list(result["accepted"])
 
@@ -1779,6 +1784,7 @@ class FaceEngine:
         recognition_detail: dict | None = None,
         quality_choices: dict[str, str] | None = None,
         actor: dict | None = None,
+        rank_country: bool | None = None,
     ) -> list[dict]:
         _require_mutation_context(operation_id, actor)
         result = self._complete_queue_face_review(
@@ -1786,7 +1792,7 @@ class FaceEngine:
             person_id=person_id, notes=notes,
             mentioned_person_ids=mentioned_person_ids,
             recognition_detail=recognition_detail, quality_choices=quality_choices,
-            actor=actor,
+            actor=actor, rank_country=rank_country,
         )
         return list(result["accepted"])
 
@@ -1804,6 +1810,7 @@ class FaceEngine:
         recognition_detail: dict | None = None,
         quality_choices: dict[str, str] | None = None,
         actor: dict | None = None,
+        rank_country: bool | None = None,
     ) -> dict:
         existing = self.store.get_operation(operation_id)
         if existing and existing.get("operation_type") == "review.complete" and existing.get("status") == "COMMITTED":
@@ -1829,6 +1836,10 @@ class FaceEngine:
                     media_path=first_path,
                     source="queue",
                 )
+                profile_fields = ("importance", "added_by")
+                if rank_country is not False:
+                    profile_fields += ("rank", "country")
+                metadata = {key: (recognition_detail or {}).get(key, "") for key in profile_fields}
                 for face in faces:
                     self.graph.set_photo_review_face_decision(
                         review_id,
@@ -1837,13 +1848,8 @@ class FaceEngine:
                         person_id=person_id,
                         new_person_key="queue-group-person" if not person_id else None,
                         new_person_name=name,
-                        new_person_metadata=(
-                            {
-                                key: (recognition_detail or {}).get(key, "")
-                                for key in ("rank", "country", "importance", "added_by")
-                            }
-                            if not person_id else None
-                        ),
+                        new_person_metadata=metadata if not person_id else None,
+                        rank_country=rank_country,
                         notes=notes,
                         mentioned_person_ids=mentioned_person_ids,
                         recognition_detail={
@@ -1856,6 +1862,7 @@ class FaceEngine:
             result = self.graph.complete_photo_review(
                 review_id, operation_id, source="queue", actor=actor,
                 proof_only_duplicate_threshold=self.config.medium_confidence,
+                rank_country=rank_country,
             )
         result["accepted"] = [
             {

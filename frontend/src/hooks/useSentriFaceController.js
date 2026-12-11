@@ -52,7 +52,8 @@ export function useSentriFaceController({ capabilities = [], queueLicensed = fal
     if (needsRecognitionPeople) appData.ensurePeople()?.catch(error => console.error(error));
   }, [needsRecognitionPeople, appData.ensurePeople]);
   const queue = useQueueController({
-    enabled: canAdd && activeView === "queue",
+    canEdit: canAdd,
+    enabled: canAdd && queueLicensed && activeView === "queue",
     countEnabled: canAdd && queueLicensed,
     ...api,
     ...uploads,

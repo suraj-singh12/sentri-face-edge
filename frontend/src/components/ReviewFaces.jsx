@@ -1,3 +1,4 @@
+import { useRankCountry } from "../hooks/useProductProfile.js";
 import { useRef, useState } from "react";
 import { Alert, Button, Checkbox, Group, Modal, MultiSelect, Select, SimpleGrid, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { IconArrowBackUp, IconUser } from "@tabler/icons-react";
@@ -49,6 +50,7 @@ export function ReviewFaces({ review, people, selectedId, onSave, editLabel = "E
 }
 
 function FaceEditor({ face, review, people, onSave, onClose }) {
+  const rankCountry = useRankCountry();
   const original = faceRef(face);
   const drafts = new Map(review.faces.filter(f => f.decision === "ACCEPT_NEW_PERSON").map(f => [faceRef(f), f]));
   const [choice, setChoice] = useState(original);
@@ -70,6 +72,7 @@ function FaceEditor({ face, review, people, onSave, onClose }) {
     ...Array.from(drafts, ([value, f]) => ({ value, label: f.new_person_name + " (draft)" })),
     ...active.map(p => ({ value: "person:" + p.person_id, label: p.name }))];
   const editableDraft = choice === "new" || (choice.startsWith("draft:") && !review.faces.some(f => f.face_id !== face.face_id && faceRef(f) === choice));
+  const editSharedFields = rankCountry && !editableDraft && choice === original && choice.startsWith("draft:");
   const nameRef = useRef(null);
   // An existing draft's temporary name was confirmed when it was staged; keep it on edit.
   const temporary = useTemporaryName({ enabled: editableDraft, confirmedName: choice.startsWith("draft:") ? drafts.get(choice)?.new_person_name || "" : "" });
@@ -87,7 +90,10 @@ function FaceEditor({ face, review, people, onSave, onClose }) {
       const name = editableDraft ? await temporary.resolveName(fields.name) : fields.name;
       if (name === null) { nameRef.current?.focus(); return; }
       if (name !== fields.name) changeField("name", name);
-      const result = await onSave(review, face.face_id, { ...fields, name, choice, notes, mentions, quality,
+      const result = await onSave(review, face.face_id, {
+        name, importance: fields.importance, added_by: fields.added_by,
+        ...(rankCountry ? { rank: fields.rank, country: fields.country } : {}),
+        choice, notes, mentions, quality,
         identity_confirmed: confirmed, create_anyway: createAnyway });
       if (result.duplicate_candidates?.length) setDuplicates(result.duplicate_candidates);
       else onClose();
@@ -101,10 +107,14 @@ function FaceEditor({ face, review, people, onSave, onClose }) {
       {editableDraft && <SimpleGrid cols={{ base: 1, sm: 2 }}>
         <TextInput ref={nameRef} label="Name" value={fields.name} placeholder={temporary.placeholder} description="Leave blank to use a temporary name."
           inputWrapperOrder={["label", "input", "description", "error"]} onChange={e => changeField("name", e.target.value)} />
-        <TextInput required label="Rank" value={fields.rank} onChange={e => changeField("rank", e.target.value)} />
-        <CountrySelect value={fields.country} onChange={v => changeField("country", v)} />
+        {rankCountry && <TextInput required label="Rank" value={fields.rank} onChange={e => changeField("rank", e.target.value)} />}
+        {rankCountry && <CountrySelect value={fields.country} onChange={v => changeField("country", v)} />}
         <Select required label="Tag" data={NEW_PERSON_IMPORTANCE_OPTIONS} value={fields.importance} onChange={v => changeField("importance", v)} />
         <TextInput label="Added by" value={fields.added_by} onChange={e => changeField("added_by", e.target.value)} />
+      </SimpleGrid>}
+      {editSharedFields && <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <TextInput required label="Rank" value={fields.rank} onChange={e => changeField("rank", e.target.value)} />
+        <CountrySelect value={fields.country} onChange={v => changeField("country", v)} />
       </SimpleGrid>}
       {choice !== original && <Alert color="orange" title="Identity change">
         Previous Sighting Note · {face.notes || "None"}<br />Previous mentions · {face.mentioned_person_ids.map(id => names.get(id) || id).join(", ") || "None"}

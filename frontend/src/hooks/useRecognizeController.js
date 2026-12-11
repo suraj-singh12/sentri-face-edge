@@ -1,3 +1,4 @@
+import { discardRestrictedCache, useRankCountry } from "./useProductProfile.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { fileModifiedDay } from "../fileDates.js";
@@ -6,6 +7,7 @@ import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
 import { clearFile, currentDateTimeParts, imageIdFromPath, isNewPersonSuggestion, requirePersonContract } from "../utils.js";
 import { acceptedDecision, recognitionReviewReady, recognitionReviewState } from "../reviewState.js";
 import { usePersistentState } from "./usePersistentState.js";
+import { useFollowupDraft } from "./useFollowupDraft.js";
 
 export function useRecognizeController({
   canReview = true,
@@ -19,15 +21,17 @@ export function useRecognizeController({
   onExistingPersonEnrolled,
   onGraphMutation,
 }) {
-  const [recognition, setRecognition] = usePersistentState("sentriface.recognize.result", null);
+  const rankCountry = useRankCountry();
+  const cacheProjection = rankCountry ? null : discardRestrictedCache;
+  const [recognition, setRecognition] = usePersistentState("sentriface.recognize.result", null, cacheProjection);
   const [selectedRecognitionFace, setSelectedRecognitionFace] = usePersistentState("sentriface.recognize.selectedFace", 1);
-  const [recognitionGallery, setRecognitionGallery] = usePersistentState("sentriface.recognize.gallery", null);
+  const [recognitionGallery, setRecognitionGallery] = usePersistentState("sentriface.recognize.gallery", null, cacheProjection);
   const [recognitionGalleryImage, setRecognitionGalleryImage] = usePersistentState("sentriface.recognize.galleryImage", null);
   const decisions = recognition?.faceDecisions || {};
   const recognitionAcceptedFaces = (recognition?.faces || []).filter((face) => acceptedDecision(decisions[face.index])).map((face) => face.index);
-  const [recognitionFollowup, setRecognitionFollowup] = usePersistentState("sentriface.recognize.followup", null);
+  const [recognitionFollowup, setRecognitionFollowup] = useFollowupDraft("recognize", canReview, apiPost);
   const [recognitionFollowupDone, setRecognitionFollowupDone] = usePersistentState("sentriface.recognize.followupDone", false);
-  const [recognitionTargetPerson, setRecognitionTargetPerson] = usePersistentState("sentriface.recognize.targetPerson", null);
+  const [recognitionTargetPerson, setRecognitionTargetPerson] = usePersistentState("sentriface.recognize.targetPerson", null, cacheProjection);
   const [qualityOnly, setQualityOnly] = usePersistentState("sentriface.recognize.qualityOnly", true);
   const [eventDraft, setEventDraft] = usePersistentState("sentriface.recognize.eventDraft", null);
   const [recognitionCompletion, setRecognitionCompletion] = useState(null);
@@ -291,8 +295,7 @@ export function useRecognizeController({
       person_id: followup.action === "new" ? undefined : followup.personId,
       new_person_name: followup.action === "new" ? followup.name : undefined,
       new_person_metadata: followup.action === "new" ? {
-        rank: followup.rank || "",
-        country: followup.country || "",
+        ...(rankCountry ? { rank: followup.rank || "", country: followup.country || "" } : {}),
         importance: followup.importance || "",
         added_by: followup.addedBy || "",
       } : undefined,
@@ -314,8 +317,7 @@ export function useRecognizeController({
         event_context: followup.eventContext,
         event_notes: followup.eventNotes,
         event_mentioned_person_ids: followup.eventMentionedPersonIds || [],
-        rank: followup.rank,
-        country: followup.country,
+        ...(rankCountry ? { rank: followup.rank, country: followup.country } : {}),
         importance: followup.importance,
         place_seen: followup.placeSeen,
         event_occasion: followup.eventOccasion,
@@ -363,6 +365,7 @@ export function useRecognizeController({
     setRecognitionFollowup((current) => current ? {
       ...current, action: "existing", decision: "existing",
       personId: candidate.person_id, name: candidate.name,
+      rank: candidate.metadata?.rank || "", country: candidate.metadata?.country || "",
     } : current);
   };
 

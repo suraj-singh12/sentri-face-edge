@@ -1,3 +1,4 @@
+import { useRankCountry } from "../hooks/useProductProfile.js";
 import { ReviewShortcutScope } from "../components/ReviewShortcutScope.jsx";
 import { ReviewSuggestion } from "../components/ReviewSuggestion.jsx";
 import { PhotoPreparation } from "../components/PhotoPreparation.jsx";
@@ -164,6 +165,7 @@ export function QueueView({
   grouping,
   onLoadGrouping,
 }) {
+  const rankCountry = useRankCountry();
   const [discardSessionId, setDiscardSessionId] = useState(null);
   const [discardEncounterOpen, setDiscardEncounterOpen] = useState(false);
   const [groupPendingDiscard, setGroupPendingDiscard] = useState(null);
@@ -313,7 +315,7 @@ export function QueueView({
                 {candidate.representative_image
                   ? <Image src={mediaUrl(candidate.representative_image)} alt={candidate.name} w={64} h={64} radius="sm" fit="cover" />
                   : <ThemeIcon size={64} variant="light" color="gray"><IconUsers size={30} /></ThemeIcon>}
-                <Box style={{ flex: 1 }}><Group justify="space-between"><Text fw={700}>{candidate.name}</Text>{candidate.draft_created && <Badge>Drafted</Badge>}</Group><Text size="xs" c="dimmed">{candidate.metadata?.rank || "No role"} · {candidate.metadata?.country || "Country unknown"} · Proof-only face</Text></Box>
+                <Box style={{ flex: 1 }}><Group justify="space-between"><Text fw={700}>{candidate.name}</Text>{candidate.draft_created && <Badge>Drafted</Badge>}</Group><Text size="xs" c="dimmed">{rankCountry && `${candidate.metadata?.rank || "No role"} · ${candidate.metadata?.country || "Country unknown"} · `}Proof-only face</Text></Box>
                 <Button size="xs" variant="light" onClick={() => onUseProofOnlyDuplicate(candidate)}>Use Existing Person</Button>
               </Group>
             </Card>

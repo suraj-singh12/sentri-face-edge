@@ -1,3 +1,4 @@
+import { useRankCountry } from "./useProductProfile.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { NEW_PERSON_IMPORTANCE_OPTIONS } from "../constants.js";
@@ -9,9 +10,11 @@ import {
   ownsDecision, pendingDecision, readBackReleases, releaseDecision,
 } from "../queueDecisionGuard.js";
 import { usePersistentState } from "./usePersistentState.js";
+import { useFollowupDraft } from "./useFollowupDraft.js";
 
 export function useQueueController({
   enabled = true,
+  canEdit = true,
   countEnabled = false,
   apiDelete,
   apiGet,
@@ -25,6 +28,7 @@ export function useQueueController({
   onGraphMutation,
   onEncounterCompleted,
 }) {
+  const rankCountry = useRankCountry();
   const [queueSessions, setQueueSessions] = useState([]);
   const [recentReviews, setRecentReviews] = useState([]);
   const [queueCounts, setQueueCounts] = useState(null);
@@ -85,7 +89,7 @@ export function useQueueController({
   const [queueDecisionsPending, setQueueDecisionsPending] = useState({});
   const [queueSelectedFaces, setQueueSelectedFaces] = usePersistentState("sentriface.queue.selectedFaces", []);
   const [queueAccepted, setQueueAccepted] = usePersistentState("sentriface.queue.accepted", false);
-  const [queueFollowup, setQueueFollowup] = usePersistentState("sentriface.queue.followup", null);
+  const [queueFollowup, setQueueFollowup] = useFollowupDraft("queue", canEdit, apiPost);
   const followupRef = useRef(queueFollowup);
   followupRef.current = queueFollowup;
   const [queueFollowupDone, setQueueFollowupDone] = usePersistentState("sentriface.queue.followupDone", false);
@@ -801,7 +805,8 @@ export function useQueueController({
     const queueFollowup = followupRef.current && { ...followupRef.current, ...(overrides || {}) };
     if (!queueFollowup?.faceIds?.length || !queueSelectedGroup) return;
     for (const field of ["name", "rank", "country", "importance"]) queueFollowup[field] = String(queueFollowup[field] || "").trim();
-    const required = queueFollowup.action === "new" ? [["name", "Name"], ["rank", "Rank"], ["country", "Country"], ["importance", "Tag"]] : [];
+    const required = queueFollowup.action === "new" ? [["name", "Name"], ["importance", "Tag"],
+      ...(rankCountry ? [["rank", "Rank"], ["country", "Country"]] : [])] : [];
     const missing = required.filter(([field]) => !String(queueFollowup[field] || "").trim()).map(([, label]) => label);
     if (missing.length) { showToast(`Required: ${missing.join(", ")}`, "red"); return; }
     if (queueFollowup.action === "new" && !createAnyway) {
@@ -819,7 +824,7 @@ export function useQueueController({
     const confirmedSessionId = queueSelectedGroup.session_id;
     if (activeEncounter) {
       const detail = {
-        rank: queueFollowup.rank, country: queueFollowup.country,
+        ...(rankCountry ? { rank: queueFollowup.rank, country: queueFollowup.country } : {}),
         importance: queueFollowup.importance, added_by: queueFollowup.addedBy,
         proof_only_duplicate_override: createAnyway,
       };
@@ -831,7 +836,7 @@ export function useQueueController({
         new_person_key: ["new", "draft"].includes(queueFollowup.action) ? (queueFollowup.draftPersonKey || queueFollowup.identityOperationId) : undefined,
         new_person_name: ["new", "draft"].includes(queueFollowup.action) ? queueFollowup.name : undefined,
         new_person_metadata: ["new", "draft"].includes(queueFollowup.action) ? {
-          rank: queueFollowup.rank, country: queueFollowup.country,
+          ...(rankCountry ? { rank: queueFollowup.rank, country: queueFollowup.country } : {}),
           importance: queueFollowup.importance, added_by: queueFollowup.addedBy,
         } : undefined,
         notes: queueFollowup.notes,
@@ -868,8 +873,7 @@ export function useQueueController({
         event_context: queueFollowup.eventContext,
         event_notes: queueFollowup.eventNotes,
         event_mentioned_person_ids: queueFollowup.eventMentionedPersonIds || [],
-        rank: queueFollowup.rank,
-        country: queueFollowup.country,
+        ...(rankCountry ? { rank: queueFollowup.rank, country: queueFollowup.country } : {}),
         importance: queueFollowup.importance,
         place_seen: queueFollowup.placeSeen,
         event_occasion: queueFollowup.eventOccasion,
@@ -894,8 +898,7 @@ export function useQueueController({
         event_context: queueFollowup.eventContext,
         event_notes: queueFollowup.eventNotes,
         event_mentioned_person_ids: queueFollowup.eventMentionedPersonIds || [],
-        rank: queueFollowup.rank,
-        country: queueFollowup.country,
+        ...(rankCountry ? { rank: queueFollowup.rank, country: queueFollowup.country } : {}),
         importance: queueFollowup.importance,
         place_seen: queueFollowup.placeSeen,
         event_occasion: queueFollowup.eventOccasion,
@@ -949,7 +952,7 @@ export function useQueueController({
       ...current, action: candidate.draft_created ? "draft" : "existing", decision: candidate.draft_created ? "new" : "existing",
       personId: candidate.draft_created ? "" : candidate.person_id, name: candidate.name,
       draftPersonKey: candidate.draft_person_key,
-      rank: candidate.metadata?.rank || current.rank, country: candidate.metadata?.country || current.country,
+      rank: candidate.metadata?.rank || "", country: candidate.metadata?.country || "",
       importance: candidate.metadata?.importance || current.importance, addedBy: candidate.metadata?.added_by || current.addedBy,
     } : current);
   };

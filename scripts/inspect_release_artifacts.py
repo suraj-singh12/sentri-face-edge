@@ -114,7 +114,7 @@ def inspect_distribution(
                 data = path.read_bytes()
                 if b"-----BEGIN PRIVATE KEY-----" in data:
                     errors.append(f"private key material detected: {path.name}")
-                if b"SFE2." in data and path.suffix.casefold() in {
+                if (b"SFE2." in data or b"SFE3." in data) and path.suffix.casefold() in {
                     ".json", ".txt", ".log", ".ini", ".cfg"
                 }:
                     errors.append(f"offline license token detected: {path.name}")

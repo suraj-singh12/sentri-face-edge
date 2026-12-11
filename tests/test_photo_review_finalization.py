@@ -1010,6 +1010,36 @@ class PhotoReviewFinalizationTest(unittest.TestCase):
         store.save_encounter_review_event(review_id, {"time_precision": "unknown"})
         return session, review_id, faces
 
+    def test_defence_edit_completes_shared_civilian_draft_without_reassignment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = self._store(Path(directory))
+            session, rid, faces = self._active_queue_draft(store)
+            for i, face in enumerate(faces[:2]):
+                store.set_photo_review_face_decision(
+                    rid, face.init_face_id, "ACCEPT_NEW_PERSON", new_person_key="shared",
+                    new_person_name="Draft Person", new_person_metadata={"importance": "Regular"},
+                    rank_country=False, notes=f"Note {i}", recognition_detail={"embedding_state": "PROOF_ONLY"},
+                )
+            store.set_photo_review_face_decision(rid, faces[2].init_face_id, "EXCLUDE")
+            original = store.get_encounter_review(rid)
+            args = (rid, session.session_id, original["revision"], faces[1].init_face_id)
+            edit = {"choice": "draft:shared", "rank": "Analyst", "country": "GB", "quality": "PROOF_ONLY"}
+            review = store.revise_event_face(*args, edit, rank_country=True, duplicate_threshold=.5)["review"]
+            for i, face in enumerate(review["faces"][:2]):
+                self.assertEqual(face["new_person_key"], "shared")
+                self.assertEqual(face["notes"], f"Note {i}")
+                self.assertEqual(face["new_person_metadata"], {"importance": "Regular", "rank": "Analyst", "country": "GB"})
+                self.assertEqual(face["recognition_detail"]["rank"], "Analyst")
+                self.assertEqual(face["recognition_detail"]["country"], "GB")
+            self.assertEqual(review["faces"][2], original["faces"][2])
+            with self.assertRaisesRegex(ValueError, "review changed"):
+                store.revise_event_face(*args, edit, rank_country=True, duplicate_threshold=.5)
+            store.complete_encounter_identity_review(rid)
+            result = store.complete_photo_review(rid, "finish-shared", rank_country=True)
+            self.assertEqual(len(result["created_person_ids"]), 1)
+            self.assertEqual(store.get_person(result["created_person_ids"][0]).metadata["rank"], "Analyst")
+            self.assertEqual(store.complete_photo_review(rid, "finish-shared", rank_country=True), result)
+
     def test_combined_committed_and_draft_quality_matrix_uses_person_identity(self):
         for committed_state, draft_state, on_score in (
             ("GOOD", "POOR_ACCEPTED", 0.0),

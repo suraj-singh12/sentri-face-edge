@@ -84,7 +84,7 @@ export function DebugView({
     capabilitySet.has("technical") ? { key: "events", label: "Activity log", icon: IconClock } : null,
     { key: "about", label: "About & support", icon: IconHelpCircle },
   ].filter(Boolean), [canSeeLicense, capabilitySet, safetyCopyAttention]);
-  const [section, setSection] = useState(licenseRestricted && canSeeLicense ? "license" : "general");
+  const [section, setSection] = useState((licenseRestricted || license?.justActivated) && canSeeLicense ? "license" : "general");
   const [paused, setPaused] = useState(false);
   const [cleared, setCleared] = useState(false);
   const [snapshot, setSnapshot] = useState(events);

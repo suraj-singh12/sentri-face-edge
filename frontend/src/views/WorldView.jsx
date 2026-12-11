@@ -1,3 +1,4 @@
+import { useRankCountry } from "../hooks/useProductProfile.js";
 import { SavedLocationFilter } from "../components/SavedLocationInput.jsx";
 import { WorldPagerControls } from "../components/WorldPagerControls.jsx";
 import { useEffect, useMemo, useState } from "react";
@@ -346,14 +347,15 @@ function WorldScopeControls({ apiGet, data, draft, ranking, disabled, canApply, 
 }
 
 function WorldAdvancedFilters({ draft, facets, set }) {
+  const rankCountry = useRankCountry();
   return (
     <Paper withBorder radius="md" p="sm" mt={8}>
         <Box className="world-advanced-fields">
           <FacetSelect label="Profile status" labels={PERSON_STATUS_LABELS} value={draft.lifecycle} data={facets.lifecycle} onChange={(value) => set("lifecycle", value)} />
           <FacetSelect label="Identity" labels={IDENTITY_LABELS} value={draft.identity_state} data={facets.identity_state} onChange={(value) => set("identity_state", value)} />
           <FacetSelect label="Recognition" labels={RECOGNITION_LABELS} value={draft.biometric_state} data={facets.biometric_state} onChange={(value) => set("biometric_state", value)} />
-          <FacetSelect label="Country" value={draft.country} data={facets.country} onChange={(value) => set("country", value)} />
-          <FacetSelect label="Rank" value={draft.rank} data={facets.rank} onChange={(value) => set("rank", value)} />
+          {rankCountry && <FacetSelect label="Country" value={draft.country} data={facets.country} onChange={(value) => set("country", value)} />}
+          {rankCountry && <FacetSelect label="Rank" value={draft.rank} data={facets.rank} onChange={(value) => set("rank", value)} />}
           <FacetSelect label="Priority" value={draft.priority} data={facets.priority} onChange={(value) => set("priority", value)} />
           <FacetSelect label="Evidence type" labels={EVIDENCE_LABELS} value={draft.evidence_type} data={facets.evidence_type} onChange={(value) => set("evidence_type", value)} />
           <FacetSelect label="Activity" labels={SCOPE_VALUE_LABELS.activity} value={draft.activity} data={facets.activity} onChange={(value) => set("activity", value)} />
@@ -485,13 +487,14 @@ function ancillaryEmpty({ page, emptyTitle, emptyDetail, collectionLabel, collec
 }
 
 function PeopleList({ people, onInspect, selected }) {
+  const rankCountry = useRankCountry();
   if (!people.length) return <WorldEmpty title="No people in this scope" detail="No one in this scope has qualifying evidence yet." />;
   return <Stack gap={0}>{people.map((person) => (
     <button key={person.canonical_person_id} type="button" className="world-row world-person-row" data-selected={selected?.type === "person" && selected.value.canonical_person_id === person.canonical_person_id} onClick={() => onInspect({ type: "person", value: person })}>
       <WorldPersonAvatar person={person} size={32} />
       <span className="world-row-main">
         <Text component="span" size="sm" fw={600}>{person.display_name}{person.lifecycle_state !== "ACTIVE" && <Text span size="xs" c="dimmed"> · {humanize(person.lifecycle_state)}</Text>}</Text>
-        <Text component="span" size="xs" c="dimmed">{[person.display?.rank, person.display?.country].filter(Boolean).join(" · ") || "No rank or country recorded"}</Text>
+        {rankCountry && <Text component="span" size="xs" c="dimmed">{[person.display?.rank, person.display?.country].filter(Boolean).join(" · ") || "No rank or country recorded"}</Text>}
       </span>
       <span className="world-person-metrics">
         {person.analytics_state === "LOADED" ? (

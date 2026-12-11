@@ -16,6 +16,7 @@ import { RestoreBackupDialog } from "./components/RestoreBackupDialog.jsx";
 import { VIEWS } from "./constants.js";
 import { sentriFaceTheme } from "./theme.js";
 import { useSentriFaceController } from "./hooks/useSentriFaceController.js";
+import { FormDraftContext, ProductProfileContext } from "./hooks/useProductProfile.js";
 import { useLicenseController } from "./hooks/useLicenseController.js";
 import { backupLabel, backupReminderDue, formatBackupDateTime, tabLabel } from "./utils.js";
 import { DebugView } from "./views/DebugView.jsx";
@@ -63,8 +64,20 @@ function RetainedWorkspace({ name, active, children }) {
   return <div className="shell-retained-workspace" data-workspace={name} hidden={!active}>{children}</div>;
 }
 
-function SentriFaceShell({ user, logout, lock, changePassword }) {
+function SentriFaceShell(props) {
   const license = useLicenseController();
+  if (license.loading && !license.status) return <Text p="md" role="status">Checking the license…</Text>;
+  const rankCountry = Boolean(license.status?.rank_country);
+  const policy = !license.status || (license.status.enforced && !license.status.licensed)
+    ? "restricted" : rankCountry ? "defence" : "civilian";
+  return <ProductProfileContext.Provider value={rankCountry}>
+    <FormDraftContext.Provider value={props.draftPublicKey}>
+      <LicensedWorkspace key={[policy, props.user.user_id, props.user.capabilities.includes("add")].join("/")} {...props} license={license} />
+    </FormDraftContext.Provider>
+  </ProductProfileContext.Provider>;
+}
+
+function LicensedWorkspace({ user, logout, lock, changePassword, license }) {
   const { state, refs, actions } = useSentriFaceController({
     capabilities: user?.capabilities || [],
     queueLicensed: Boolean(license.status && (!license.status.enforced || license.status.licensed)),
@@ -75,7 +88,7 @@ function SentriFaceShell({ user, logout, lock, changePassword }) {
   const nextColorScheme = computedColorScheme === "dark" ? "light" : "dark";
   const capabilities = new Set(user?.capabilities || []);
   const can = (capability) => capabilities.has(capability);
-  const licenseRestricted = Boolean(license.status?.enforced && !license.status?.licensed);
+  const licenseRestricted = !license.status || Boolean(license.status.enforced && !license.status.licensed);
   const visibleViews = (licenseRestricted ? ["debug"] : VIEWS)
     .filter((view) => view !== "queue" || can("add"));
   const selectedView = visibleViews.includes(state.activeView) ? state.activeView : visibleViews[0];
@@ -214,8 +227,8 @@ function SentriFaceShell({ user, logout, lock, changePassword }) {
     if (notificationsOpen && canBackups) loadBackups({ silent: true }).catch(() => {});
   }, [notificationsOpen, canBackups, loadBackups]);
   useEffect(() => {
-    if (licenseRestricted && state.activeView !== "debug") actions.setActiveView("debug");
-  }, [actions, licenseRestricted, state.activeView]);
+    if (license.status && licenseRestricted && state.activeView !== "debug") actions.setActiveView("debug");
+  }, [actions, license.status, licenseRestricted, state.activeView]);
   const openReviewPerson = guarded(async (id, verifyWorld, remember = false) => {
     const generation = ++navigationGeneration.current;
     const opened = await actions.peopleOpen(id, {

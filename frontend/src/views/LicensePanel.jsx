@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Button, CopyButton, Group, Textarea } from "@mantine/core";
-import { IconAlertTriangle, IconCheck, IconCircleCheck, IconInfoCircle, IconKey, IconRefresh } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconInfoCircle, IconKey, IconRefresh } from "@tabler/icons-react";
 import { SfNote, SfRow, SfRows, SfStatusLine } from "../components/R4Layout.jsx";
-import { formatSystemDate } from "../utils.js";
+import { formatSystemDate, formatSystemTime } from "../utils.js";
 
 const titleCase = (value) => String(value || "").replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 function validity(license) {
   if (!license) return "";
-  return license.expires_at ? `valid until ${formatSystemDate(license.expires_at)}` : "does not expire";
+  return license.expires_at ? `valid until ${formatSystemDate(license.expires_at)} at ${formatSystemTime(license.expires_at)}` : "does not expire";
 }
 
 function MachineIdRow({ machineId }) {
@@ -27,6 +27,7 @@ function MachineIdRow({ machineId }) {
 // (activation required). The license authority decides every state shown here.
 export function LicensePanel({ license, canActivate = false }) {
   const [token, setToken] = useState("");
+  const [replacing, setReplacing] = useState(false);
   const status = license?.status;
   const licensed = Boolean(status?.licensed);
   const enforced = Boolean(status?.enforced);
@@ -37,8 +38,33 @@ export function LicensePanel({ license, canActivate = false }) {
     try {
       await license.activate(token.trim());
       setToken("");
+      setReplacing(false);
     } catch { /* The activation panel shows the authority’s response. */ }
   };
+
+  const activationForm = (
+    <div className="sf-activation-form">
+      <Textarea
+        label="Offline license"
+        description="Paste the complete license issued for this computer. Nothing is checked online."
+        inputWrapperOrder={["label", "input", "description", "error"]}
+        placeholder="SFE3.…"
+        value={token}
+        onChange={(event) => setToken(event.currentTarget.value)}
+        minRows={4}
+        maxLength={16384}
+        autosize
+        classNames={{ input: "sf-license-input" }}
+      />
+      {license.error ? <SfNote tone="crit" role="alert">{license.error}</SfNote> : null}
+      <Group justify="flex-end" gap={8}>
+        {replacing
+          ? <Button variant="default" disabled={license.activating} onClick={() => { setToken(""); setReplacing(false); }}>Cancel</Button>
+          : <Button variant="default" leftSection={<IconRefresh size={14} />} onClick={license.refresh}>Refresh</Button>}
+        <Button leftSection={<IconKey size={14} />} loading={license.activating} disabled={!token.trim()} onClick={activate}>{replacing ? "Replace license" : "Activate"}</Button>
+      </Group>
+    </div>
+  );
 
   if (!status) {
     return license?.error
@@ -67,27 +93,7 @@ export function LicensePanel({ license, canActivate = false }) {
               </div>
             </SfRows>
           ) : null}
-          {canActivate ? (
-            <div className="sf-activation-form">
-              <Textarea
-                label="Offline license"
-                description="Paste the complete license issued for this computer. Nothing is checked online."
-                inputWrapperOrder={["label", "input", "description", "error"]}
-                placeholder="SFE2.…"
-                value={token}
-                onChange={(event) => setToken(event.currentTarget.value)}
-                minRows={4}
-                maxLength={16384}
-                autosize
-                classNames={{ input: "sf-license-input" }}
-              />
-              {license.error ? <SfNote tone="crit" role="alert">{license.error}</SfNote> : null}
-              <Group justify="flex-end" gap={8}>
-                <Button variant="default" leftSection={<IconRefresh size={14} />} onClick={license.refresh}>Refresh</Button>
-                <Button leftSection={<IconKey size={14} />} loading={license.activating} disabled={!token.trim()} onClick={activate}>Activate</Button>
-              </Group>
-            </div>
-          ) : (
+          {canActivate ? activationForm : (
             <SfNote tone="warn">An administrator must activate this installation. Backup, restore, integrity recovery, and support remain available.</SfNote>
           )}
           <p className="sf-cap sf-activation-foot">People, Events and recognition are unavailable until a license is activated. Backups, restore, integrity and support still work from Settings.</p>
@@ -100,21 +106,24 @@ export function LicensePanel({ license, canActivate = false }) {
     <div className="license-panel">
       {licensed ? (
         <SfStatusLine tone="ok" icon={IconCheck} title={license.justActivated ? "Activated just now" : "Activated"}>
-          {[`SentriFace Edge ${titleCase(details?.edition)}`, titleCase(details?.license_type), validity(details)].filter(Boolean).join(" · ")}
+          {[titleCase(details?.profile), titleCase(details?.license_type), validity(details)].filter(Boolean).join(" · ")}
         </SfStatusLine>
       ) : (
         <SfStatusLine tone="neutral" icon={IconInfoCircle} title="Activation is not required">{status.message || "This installation does not check a license."}</SfStatusLine>
       )}
-      {license?.error ? <SfNote tone="crit" role="alert" className="sf-gap-bottom">{license.error}</SfNote> : null}
+      {!replacing && license?.error ? <SfNote tone="crit" role="alert" className="sf-gap-bottom">{license.error}</SfNote> : null}
       <SfRows>
         <MachineIdRow machineId={status.machine_id} />
         {licensed ? <SfRow title="License ID" description={<code className="num">{details?.license_id}</code>} /> : null}
+        {licensed ? <SfRow title="Profile" description={titleCase(details?.profile)} /> : null}
         {licensed ? <SfRow title="Edition" description={`Edge · ${titleCase(details?.edition)}`} /> : null}
         {licensed ? <SfRow title="Type" description={[titleCase(details?.license_type), validity(details)].filter(Boolean).join(" · ")} /> : null}
         {licensed && details?.issued_at ? <SfRow title="Issued" description={formatSystemDate(details.issued_at)} /> : null}
         {!licensed && !status.machine_id ? <SfRow title="License" description="No license is needed while licensing is not enforced." /> : null}
       </SfRows>
+      {licensed && canActivate && replacing && activationForm}
       <Group justify="flex-end" mt={12}>
+        {licensed && canActivate && !replacing && <Button size="xs" onClick={() => setReplacing(true)}>Replace license…</Button>}
         <Button size="xs" variant="default" leftSection={<IconRefresh size={13} />} onClick={license.refresh}>Refresh</Button>
       </Group>
     </div>

@@ -82,6 +82,8 @@ from sentriface.integrity_recovery_service import (
 from sentriface.logging_config import redact_log_text, sanitize_log_details
 from sentriface.licensing import LicenseAuthority
 from sentriface.licensing.authority import packaged_windows_license_enforced
+from sentriface.licensing.profile import civilian_projection, reject_civilian_input, require_defence_fields
+from sentriface.form_drafts import open_draft_fields
 from sentriface.paths import default_data_dir, default_log_dir
 from sentriface.recovery import RecoveryError, RecoveryService, available_recovery_destinations, recover_master_key
 from sentriface.secure_storage import INTEGRITY_ERRORS, StorageSecurityError, database_is_encrypted, load_or_create_master_key, protect_existing_managed_data, store_master_key, validate_recovered_master_key
@@ -370,6 +372,7 @@ def _required_capability(method: str, path: str) -> str | None:
     if path in {
         "/api/person-create", "/api/person-update", "/api/person-notes", "/api/person-preferences",
         "/api/temporary-names/reserve",
+        "/api/form-draft/open",
         "/api/person-association", "/api/person-association-placeholder",
         "/api/person-association-remove", "/api/encounter-attach-media",
         "/api/recognition-person-candidates",
@@ -1199,11 +1202,17 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         )
         return True
 
+    _profile_rank_country: bool | None = None
+
     def _reject_license_policy(self, method: str, path: str) -> bool:
+        self._profile_rank_country = None
         if _license_exempt_endpoint(method, path):
             return False
         result = self.server.license.status()
-        if not self.server.license.enforced or result.licensed:
+        if not self.server.license.enforced:
+            return False
+        if result.licensed:
+            self._profile_rank_country = result.rank_country
             return False
         self._json(
             {
@@ -1240,14 +1249,16 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._reject_invalid_origin()
                 or self._reject_invalid_session()
                 or self._reject_user_authorization("GET", parsed.path)
-                or self._reject_license_policy("GET", parsed.path)
-                or self._reject_model_readiness(parsed.path)
             ):
                 return
+        is_api = parsed.path.startswith("/api/") or parsed.path == "/media"
         if parsed.path in {"/api/health", "/api/profile", "/api/queue-progress"}:
-            self._do_GET()
+            if not self._reject_license_policy("GET", parsed.path) and not self._reject_model_readiness(parsed.path):
+                self._do_GET()
             return
         with self.server.operation_gate.shared():
+            if is_api and (self._reject_license_policy("GET", parsed.path) or self._reject_model_readiness(parsed.path)):
+                return
             self._do_GET()
 
     def do_POST(self) -> None:
@@ -1260,12 +1271,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         if self._reject_user_authorization("POST", parsed.path):
             return
-        if self._reject_license_policy("POST", parsed.path):
-            return
-        if self._reject_model_readiness(parsed.path):
-            return
         if parsed.path == "/api/queue-cancel":
-            self._do_POST()
+            if not self._reject_license_policy("POST", parsed.path) and not self._reject_model_readiness(parsed.path):
+                self._do_POST()
             return
         exclusive_backup_paths = {
             "/api/backups",
@@ -1281,6 +1289,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path in {
                 *exclusive_backup_paths,
                 "/api/recovery/configure",
+                "/api/license/activate",
                 "/api/models/install",
                 "/api/models/activation/prepare",
                 "/api/models/activation/execute",
@@ -1290,6 +1299,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             else self.server.operation_gate.shared()
         )
         with gate:
+            if self._reject_license_policy("POST", parsed.path) or self._reject_model_readiness(parsed.path):
+                return
             if parsed.path in INFERENCE_ENDPOINTS:
                 try:
                     with self.server.inference_slot():
@@ -1309,11 +1320,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         if self._reject_user_authorization("DELETE", parsed.path):
             return
-        if self._reject_license_policy("DELETE", parsed.path):
-            return
-        if self._reject_model_readiness(parsed.path):
-            return
         with self.server.operation_gate.shared():
+            if self._reject_license_policy("DELETE", parsed.path) or self._reject_model_readiness(parsed.path):
+                return
             self._do_DELETE()
     def _do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -1374,7 +1383,10 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/find":
                 cancelled = self._read_cancellation()
                 try:
-                    results = self.server.engine.find(_query_value(parsed.query, "q"), cancelled=cancelled)
+                    results = self.server.engine.find(
+                        _query_value(parsed.query, "q"), cancelled=cancelled,
+                        rank_country=self._profile_rank_country is not False,
+                    )
                 except InterruptedError:
                     if cancelled is not None and cancelled():
                         return
@@ -1568,6 +1580,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     "stale": current_revision is not None and current_revision != revision,
                 })
                 return
+            if parsed.path in {"/api/person-graph", "/api/world-graph"} and self._profile_rank_country is False:
+                reject_civilian_input(parse_qs(parsed.query))
             if parsed.path == "/api/person-graph":
                 person_id = _query_value(parsed.query, "person_id")
                 self._json(_person_graph_read_payload(
@@ -1651,7 +1665,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/events":
                 with self.server.events_lock:
                     events = list(self.server.events[-80:])
-                self._json({"events": events})
+                self._json(civilian_projection({"events": events}))
                 return
             if parsed.path == "/api/backups":
                 self._json({
@@ -1919,6 +1933,15 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 })
                 return
             payload = _with_authenticated_attribution(self._read_json(), self._operation_actor())
+            if parsed.path == "/api/form-draft/open":
+                if self._profile_rank_country is False:
+                    self._json({"error": "Saved profile fields are unavailable.", "code": "rank_country_unavailable"},
+                               status=HTTPStatus.FORBIDDEN)
+                else:
+                    self._json(open_draft_fields(self.server.config.storage_key, payload))
+                return
+            if self._profile_rank_country is False:
+                reject_civilian_input(payload)
             if parsed.path == "/api/license/activate":
                 if set(payload) != {"token"}:
                     raise InputValidationError(
@@ -2090,6 +2113,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     notes=str(payload.get("notes") or ""),
                     mentioned_person_ids=list(payload.get("mentioned_person_ids") or []),
                     recognition_detail=payload.get("recognition_detail"),
+                    rank_country=self._profile_rank_country,
                 )
                 self._json(self.server.engine.get_encounter_review(review.review_id)
                            if payload.get("view") == "event" else _photo_review(review))
@@ -2112,6 +2136,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         actor=self._operation_actor(),
                         source=str(payload.get("source") or "review-finalisation"),
                         expected_review_revision=payload.get("expected_review_revision"),
+                        rank_country=self._profile_rank_country,
                     )
                 self.server.log_event("photo-review-completed", **result)
                 self._json(result)
@@ -2123,7 +2148,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     self._json({"review": store.reopen_event_faces(*args)})
                 else:
                     self._json(store.revise_event_face(*args, _required(payload, "face_id"), payload,
-                        duplicate_threshold=self.server.engine.config.medium_confidence))
+                        duplicate_threshold=self.server.engine.config.medium_confidence,
+                        rank_country=self._profile_rank_country))
                 return
             if parsed.path == "/api/photo-review-reopen-identities":
                 self._json({"review": self.server.engine.store.reopen_check_identities(_required(payload, "review_id"))})
@@ -2207,6 +2233,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     _required(payload, "target_person_id"),
                     _operation_id(payload),
                     conflict_resolutions=resolutions,
+                    preserve_rank_country=self._profile_rank_country is False,
                     actor=self._operation_actor(),
                     source=parsed.path,
                     reason=str(payload.get("reason") or "").strip() or None,
@@ -2621,6 +2648,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     name=_required(payload, "name"),
                     rank=payload.get("rank"),
                     country=payload.get("country"),
+                    preserve_profile_fields=frozenset({"rank", "country"} - payload.keys()),
                     importance=payload.get("importance"),
                     editor_name=self.auth_user.display_name or self.auth_user.username,
                     tags=[str(tag) for tag in tags],
@@ -2691,14 +2719,16 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json(allocation)
                 return
             if parsed.path == "/api/person-create":
+                if self._profile_rank_country is True:
+                    require_defence_fields(payload)
                 tags = payload.get("tags", [])
                 if not isinstance(tags, list):
                     raise KeyError("tags must be a list")
                 person = self.server.engine.create_identified_person(
                     name=_required(payload, "name"),
                     metadata={
-                        "rank": _required(payload, "rank").strip(),
-                        "country": _required(payload, "country").strip(),
+                        **({field: _required(payload, field).strip() for field in ("rank", "country")}
+                           if self._profile_rank_country is not False else {}),
                         "importance": _required(payload, "importance").strip(),
                         "tags": [str(tag).strip() for tag in tags if str(tag).strip()],
                         "added_by": _attribution_name(self._operation_actor()) or _required(payload, "added_by"),
@@ -3065,6 +3095,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         new_person_metadata=payload.get("new_person_metadata"),
                         notes=str(payload.get("notes") or ""),
                         mentioned_person_ids=list(payload.get("mentioned_person_ids") or []),
+                        rank_country=self._profile_rank_country,
                     )
                 self.server.engine.resume_deferred_encounter_groups(review_id)
                 self._json({"review": self.server.engine.get_encounter_review(review_id)})
@@ -3086,6 +3117,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     review_id, _operation_id(payload), actor=self._operation_actor(),
                     source="queue-encounter-review",
                     expected_review_revision=payload.get("expected_review_revision"),
+                    rank_country=self._profile_rank_country,
                 )
                 self.server.log_event("queue-encounter-completed", **result)
                 self._json({"result": result, "review": self.server.engine.get_encounter_review(review_id)})
@@ -3112,6 +3144,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     mentioned_person_ids=[str(item) for item in mentioned_person_ids],
                     recognition_detail=_review_detail_payload(payload),
                     quality_choices=_queue_quality_choices(payload),
+                    rank_country=self._profile_rank_country,
                     actor=self._operation_actor(),
                 )
                 try:
@@ -3152,6 +3185,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     mentioned_person_ids=[str(item) for item in payload.get("mentioned_person_ids", [])],
                     recognition_detail=_review_detail_payload(payload),
                     quality_choices=_queue_quality_choices(payload),
+                    rank_country=self._profile_rank_country,
                     actor=self._operation_actor(),
                 )
                 try:
@@ -3391,6 +3425,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def _json(self, payload: dict[str, Any], status: int = 200) -> None:
+        if self._profile_rank_country is False:
+            payload = civilian_projection(payload)
         body = json.dumps(public_review_metadata(payload), separators=(",", ":"), default=str).encode("utf-8")
         self.send_response(status)
         if self.pending_auth_cookie:

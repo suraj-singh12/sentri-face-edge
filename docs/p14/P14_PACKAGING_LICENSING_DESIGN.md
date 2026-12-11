@@ -6,9 +6,9 @@ P14 implementation is complete in source. The 2026-09-20 unsigned 2.0.0 hardenin
 
 P14 owns operational licensing, the packaged Windows executable, installer lifecycle, exact-executable outbound firewall policy, version propagation, signing hooks, and release evidence. It does not own identity/domain state, database migrations, backup authority, model authority, recovery authority, or activation issuance secrets.
 
-## Offline SFE2 license authority
+## Offline SFE3 license authority
 
-The only accepted envelope is `SFE2.<canonical unpadded base64url JSON>.<unpadded base64url Ed25519 signature>`. The payload contains exactly `version`, `product`, `license_id`, `key_id`, `machine`, `edition`, `license_type`, `issued_at`, and `expires_at`. Unknown, duplicate, missing, oversized, malformed, noncanonical, wrongly signed, wrong-product, wrong-machine, future-issued, and invalid-expiry licenses refuse factually. There are no client-selected feature flags.
+The packaged verifier follows the [SFE3 contract](SFE3_CONTRACT.md). The signed profile controls structured Rank and Country admission and presentation. SFE2 tokens require an SFE3 replacement. Ed25519 trust, MachineGuid binding and the recovery shell use the existing authority.
 
 The production executable embeds only the selected public verification key identified by `prod-2026-01`. Its matching private key is an external issuance asset and must never enter source, CI, build inputs, logs, or release artifacts. Tests generate an ephemeral test-only keypair.
 
