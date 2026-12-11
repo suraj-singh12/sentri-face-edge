@@ -708,6 +708,14 @@ class SQLiteIdentityStore:
             """).fetchone()
             return dict(row)
 
+    def people_collection_has_portrait_sources(self) -> bool:
+        # A live sample is necessary for the existing portrait presentation path.
+        # This is a library-wide absence check, never an eligibility or owner check.
+        with self._connect() as conn:
+            return bool(conn.execute(
+                "SELECT EXISTS (SELECT 1 FROM embeddings WHERE deleted_at IS NULL)"
+            ).fetchone()[0])
+
     def list_persons(self, archived: bool = False) -> list[PersonSummary]:
         with self._connect() as conn:
             conn.execute("BEGIN")
