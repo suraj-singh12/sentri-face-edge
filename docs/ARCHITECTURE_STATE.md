@@ -2,6 +2,8 @@
 
 ## Issue #6 M8 read paths
 
+The full People collection keeps its existing summary, historical, count and order contract. The presentation layer can use the empty portrait state for ordinary active records when encrypted storage establishes that the library has no live portrait source. Libraries with live sources and historical records keep the existing portrait resolution. The Events controller publishes the authorized page before completing People enrichment. The full collection still provides representative portraits and the active-People options needed by Events filters and corrections.
+
 The shared Find palette reads `GET /api/find` through the signed-in `view` gate. It returns at most seven active People, six saved Events and three places using current SQLite records. Clients may cancel the read when they disconnect. Record selection uses the existing navigation controllers. World uses the existing set-based representative photograph resolver for bounded relationship and cluster previews. Supporting Events come from in-scope Seen together evidence and retain World revision validation before navigation.
 
 ## Current World UI and QA qualification (2026-11-04)

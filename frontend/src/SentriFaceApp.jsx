@@ -589,6 +589,8 @@ function SentriFaceShell({ user, logout, lock, changePassword }) {
             people={state.people}
             archivedPeople={state.archivedPeople}
             onQuery={actions.loadEncounters}
+            peopleReady={state.peopleReadModel.contract_version === 1}
+            loadFailed={Boolean(state.connectionError)}
             onOpen={actions.loadEncounterDetail}
             onClose={actions.closeEncounterDetail}
             navigationContext={eventsNavigation}

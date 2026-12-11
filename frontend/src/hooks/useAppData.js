@@ -39,6 +39,7 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
   const restoreInFlight = useRef(false);
   const profileLoaded = useRef(false);
   const loadedViews = useRef(new Set());
+  const peopleRequest = useRef(null);
 
   const loadProfile = useCallback(async (options = {}) => setProfile(await apiGet("/api/profile", options)), [apiGet]);
   useRecoveryVerification(
@@ -48,20 +49,30 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
       if (active()) setProfile((previous) => ({ ...previous, ...current }));
     },
   );
-  const loadPeople = useCallback(async (options = {}) => {
-    const payload = await apiGet("/api/persons", options);
-    const active = (payload.persons || []).map(requirePersonContract);
-    const historical = (payload.archived_persons || []).map(requirePersonContract);
-    setPeopleCounts(null);
-    setPeople(active);
-    setArchivedPeople(historical);
-    setPeopleReadModel({
-      contract_version: payload.contract_version,
-      statistics: payload.statistics || {},
-      sort_orders: payload.sort_orders || {},
+  const loadPeople = useCallback((options = {}) => {
+    if (options.dedupe !== false && peopleRequest.current) return peopleRequest.current;
+    const pending = apiGet("/api/persons", { ...options, dedupe: false }).then(payload => {
+      if (peopleRequest.current !== pending) return peopleRequest.current ?? payload;
+      const active = (payload.persons || []).map(requirePersonContract);
+      const historical = (payload.archived_persons || []).map(requirePersonContract);
+      setPeopleCounts(null);
+      setPeople(active);
+      setArchivedPeople(historical);
+      setPeopleReadModel({
+        contract_version: payload.contract_version,
+        statistics: payload.statistics || {},
+        sort_orders: payload.sort_orders || {},
+      });
+      loadedViews.current.add("people");
+      return payload;
+    }, error => {
+      if (peopleRequest.current === pending) throw error;
+      return peopleRequest.current;
+    }).finally(() => {
+      if (peopleRequest.current === pending) peopleRequest.current = null;
     });
-    loadedViews.current.add("people");
-    return payload;
+    peopleRequest.current = pending;
+    return pending;
   }, [apiGet]);
   const ensurePeople = useCallback(() => {
     if (!loadedViews.current.has("people")) return loadPeople();
@@ -87,6 +98,7 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
     if (request !== encounterRequestRef.current) return null;
     encounterQueryRef.current = { ...selected };
     setEncounters(page);
+    loadedViews.current.add("encounters");
     return page;
   }, [queryEncounters]);
   const loadEncounterDetail = useCallback(async (observationId) => {
@@ -128,8 +140,15 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
         profileLoaded.current = true;
       }
       if (libraryAvailable) {
+        // A page already contains authoritative Event rows, participant names
+        // and counts. Publish it before loading optional portraits and pickers.
+        if (activeView === "encounters" && (options.force || !loadedViews.current.has("encounters"))) {
+          await loadEncounters();
+        }
         if (["people", "queue", "encounters"].includes(activeView) || (options.force && loadedViews.current.has("people"))) {
-          if (options.force || !loadedViews.current.has("people")) await loadPeople(options);
+          if (options.force || !loadedViews.current.has("people")) {
+            await loadPeople(activeView === "encounters" ? { ...options, silent: true } : options);
+          }
         } else if (options.force || (!loadedViews.current.has("counts") && !loadedViews.current.has("people"))) {
           const counts = await apiGet("/api/persons?view=counts", options);
           if (!loadedViews.current.has("people")) setPeopleCounts(counts);
@@ -138,10 +157,6 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
         if (activeView === "people" && (options.force || !loadedViews.current.has("deleted-faces"))) {
           await loadDeletedFaces(options);
           loadedViews.current.add("deleted-faces");
-        }
-        if (activeView === "encounters" && (options.force || !loadedViews.current.has("encounters"))) {
-          await loadEncounters();
-          loadedViews.current.add("encounters");
         }
       }
       if (activeView === "debug" && (options.force || !loadedViews.current.has("debug"))) {
