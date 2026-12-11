@@ -1,3 +1,4 @@
+import { useRankCountry } from "../hooks/useProductProfile.js";
 import { ReviewShortcutScope } from "../components/ReviewShortcutScope.jsx";
 import { ReviewSuggestion } from "../components/ReviewSuggestion.jsx";
 import { PhotoPreparation } from "../components/PhotoPreparation.jsx";
@@ -13,7 +14,7 @@ import { ReviewFinish } from "../components/ReviewFinish.jsx";
 import { ReviewFaces, faceLabel, Portrait } from "../components/ReviewFaces.jsx";
 import { fileDateHint } from "../fileDates.js";
 import { groupingDetailPlan } from "../groupingDraft.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import {
   ActionIcon,
@@ -164,6 +165,7 @@ export function QueueView({
   grouping,
   onLoadGrouping,
 }) {
+  const rankCountry = useRankCountry();
   const [discardSessionId, setDiscardSessionId] = useState(null);
   const [discardEncounterOpen, setDiscardEncounterOpen] = useState(false);
   const [groupPendingDiscard, setGroupPendingDiscard] = useState(null);
@@ -313,7 +315,7 @@ export function QueueView({
                 {candidate.representative_image
                   ? <Image src={mediaUrl(candidate.representative_image)} alt={candidate.name} w={64} h={64} radius="sm" fit="cover" />
                   : <ThemeIcon size={64} variant="light" color="gray"><IconUsers size={30} /></ThemeIcon>}
-                <Box style={{ flex: 1 }}><Group justify="space-between"><Text fw={700}>{candidate.name}</Text>{candidate.draft_created && <Badge>Drafted</Badge>}</Group><Text size="xs" c="dimmed">{candidate.metadata?.rank || "No role"} · {candidate.metadata?.country || "Country unknown"} · Proof-only face</Text></Box>
+                <Box style={{ flex: 1 }}><Group justify="space-between"><Text fw={700}>{candidate.name}</Text>{candidate.draft_created && <Badge>Drafted</Badge>}</Group><Text size="xs" c="dimmed">{rankCountry && `${candidate.metadata?.rank || "No role"} · ${candidate.metadata?.country || "Country unknown"} · `}Proof-only face</Text></Box>
                 <Button size="xs" variant="light" onClick={() => onUseProofOnlyDuplicate(candidate)}>Use Existing Person</Button>
               </Group>
             </Card>
@@ -659,6 +661,7 @@ function EncounterGrouping({ media, onConfirm, onExclude, initialReviews = [], g
 
 function QueueInputPanel({ sessions, sessionId, recoveryPanel, qualityOnly, onQualityOnlyChange, recentReviews, onPreview, people, onOpenEvent, onFiles, onFolder, onDrop, onRefresh, onSelectSession, onDiscardSession }) {
   const [preview, setPreview] = useState(null);
+  const qualityId = useId();
   const previewFaces = preview?.preview_faces ?? preview?.reviews?.flatMap(review => review.faces.map(face => ({
     ...face, source_image: face.source_image || (review.media.length === 1 ? review.media[0].media_path : null),
   }))) ?? [];
@@ -752,11 +755,16 @@ function QueueInputPanel({ sessions, sessionId, recoveryPanel, qualityOnly, onQu
 
         {!sessions?.some(session => session.session_id === sessionId) && recoveryPanel}
       </section>
+      {/* A16: r4 identify.js Options row: title and caption on the left, the switch on the right. */}
       <section className="batch-options sf-section"><div className="sf-section-h"><h3>Options</h3></div>
-        <div className="sf-rows">
+        <div className="sf-rows compact">
           <div className="sf-r">
-            <Switch checked={qualityOnly} onChange={event => onQualityOnlyChange?.(event.currentTarget.checked)} labelPosition="left" className="batch-quality-switch"
-              label="Prefer quality photos for recognition" description="When a person appears in several photos of a batch, the clearest face is used to recognize them later. The others are kept as proof." />
+            <div className="sf-r-main">
+              <div id={`${qualityId}-title`} className="batch-quality-title">Prefer good-quality photos for recognition</div>
+              <div id={`${qualityId}-description`} className="sf-cap">When a person appears in several photos of a batch, the clearest face is the one used to recognise them later. The others are kept as proof.</div>
+            </div>
+            <Switch checked={qualityOnly} onChange={event => onQualityOnlyChange?.(event.currentTarget.checked)} className="batch-quality-switch"
+              withThumbIndicator={false} aria-labelledby={`${qualityId}-title`} aria-describedby={`${qualityId}-description`} />
           </div>
         </div>
         {!qualityOnly && <Text size="xs" c="dimmed" mt={6}>Low-quality samples can produce less reliable matches.</Text>}

@@ -201,15 +201,18 @@ i[data-decision="EXCLUDE"] { background:var(--sf-muted); }
 .batch-section-heading h3,.batch-empty-upload h3,.batch-empty-upload p { margin:0; }
 .batch-empty-upload { padding:clamp(24px,5vh,54px) 16px; display:grid; justify-items:center; gap:9px; border:1px dashed var(--sf-line-strong); background:var(--sf-surface); border-radius:12px; text-align:center; }
 .batch-empty-upload h3 { font-size:20px; }
-.batch-empty-upload p,.batch-options .mantine-Switch-description { color:var(--sf-muted); font-size:13px; }
+.batch-empty-upload p { color:var(--sf-muted); font-size:13px; }
 .batch-empty-upload svg { color:var(--sf-accent); }
 .batch-empty-upload .mantine-Group-root { margin:8px 0; }
 .batch-upload-actions { justify-content:flex-end; margin-bottom:8px; }
 .batch-library .queue-session-card { padding:0; }
 .batch-library-row:first-child { border-top:0; }
-.batch-options .mantine-Switch-root { width:100%; }
-.batch-options .mantine-Switch-body { align-items:center; justify-content:space-between; flex-direction:row-reverse; }
-.batch-options .mantine-Switch-labelWrapper { padding:0 12px 0 0; }
+/* A16: r4 Options row. Title 14/20 regular, caption .t-cap, switch 34 × 20 with a 16 px thumb on the right. */
+.batch-options .batch-quality-title { font-size:14px; line-height:20px; color:var(--sf-text); }
+.batch-options .batch-quality-switch { flex:none; --switch-width:34px; --switch-height:20px; --switch-thumb-size:16px; --switch-track-label-padding:2px; --switch-color:var(--sf-accent); }
+.batch-options .batch-quality-switch .mantine-Switch-track { --switch-bg:var(--sf-line-strong); border:0; cursor:pointer; }
+.batch-options .batch-quality-switch .mantine-Switch-input:checked + .mantine-Switch-track { --switch-bg:var(--sf-accent); }
+.batch-options .batch-quality-switch .mantine-Switch-thumb { border:0; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.3); }
 .batch-recent-row { width:100%; border:0; background:none; font:inherit; color:var(--sf-text); text-align:left; cursor:pointer; }
 .batch-recent-row:hover { background:var(--sf-surface-2); }
 .batch-recent-row:focus-visible { outline:2px solid var(--sf-focus); outline-offset:-2px; }

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 from sentriface.backup_service import BackupError, BackupService
+from sentriface.licensing.profile import FIELDS as RANK_COUNTRY_FIELDS, preserve_fields, require_defence_fields
 from sentriface.event_geometry import display_geometry, finalized_geometry, public_review_metadata, retained_frame
 from sentriface.errors import (
     EncounterRelationConflict,
@@ -943,6 +944,7 @@ class SQLiteIdentityStore:
         tags: list[str] | None = None,
         *,
         operation_id: str,
+        preserve_profile_fields: frozenset[str] = frozenset(),
         actor: dict | None = None,
         source: str | None = None,
     ) -> PersonChange:
@@ -990,20 +992,21 @@ class SQLiteIdentityStore:
             previous_name = row["name"]
             next_metadata = {
                 **previous_metadata,
-                "rank": rank or "",
-                "country": country or "",
                 "importance": importance or "",
                 "tags": _normalize_tags(tags if tags is not None else previous_metadata.get("tags", [])),
             }
+            for field, value in (("rank", rank), ("country", country)):
+                if field not in preserve_profile_fields:
+                    next_metadata[field] = value or ""
             change = PersonChange(
                 change_id=str(uuid.uuid4()),
                 person_id=person_id,
                 previous_name=previous_name,
                 new_name=name,
                 previous_rank=previous_metadata.get("rank") or "",
-                new_rank=rank or "",
+                new_rank=next_metadata.get("rank") or "",
                 previous_country=previous_metadata.get("country") or "",
-                new_country=country or "",
+                new_country=next_metadata.get("country") or "",
                 previous_importance=previous_metadata.get("importance") or "",
                 new_importance=importance or "",
                 previous_status=row["enrollment_status"],
@@ -2578,7 +2581,9 @@ class SQLiteIdentityStore:
             conn.execute("UPDATE photo_reviews SET review_phase='IDENTITIES' WHERE review_id=?", (review_id,))
             return _encounter_review_read(conn, review_id)
 
-    def revise_event_face(self, review_id, session_id, revision, face_id, edit, *, duplicate_threshold):
+    def revise_event_face(
+        self, review_id, session_id, revision, face_id, edit, *, duplicate_threshold, rank_country=None,
+    ):
         """Replace one staged decision using the same writer, under the snapshot shown to the operator."""
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -2592,6 +2597,7 @@ class SQLiteIdentityStore:
                 raise ValueError("Review the new identity and its sighting information first")
             values = {}
             metadata = {}
+            shared_fields = None
             if choice == "exclude":
                 decision = "EXCLUDE"
             elif choice.startswith("person:"):
@@ -2609,13 +2615,21 @@ class SQLiteIdentityStore:
                 if any(f["face_id"] != face_id for f in linked):
                     other = next(f for f in linked if f["face_id"] != face_id)
                     name, metadata = other["new_person_name"], other["new_person_metadata"]
+                    if old_ref == choice and rank_country is not False and RANK_COUNTRY_FIELDS.intersection(edit):
+                        require_defence_fields(edit)
+                        shared_fields = {field: edit[field].strip() for field in RANK_COUNTRY_FIELDS}
+                        metadata = {**metadata, **shared_fields}
                 else:
                     name = str(edit.get("name") or "").strip()
                     metadata = dict(face["new_person_metadata"]) if old_ref == choice else {}
-                    for field in ("rank", "country", "importance", "added_by"):
+                    for field in ("importance", "added_by"):
                         metadata[field] = str(edit.get(field) or "").strip()
-                    if not all([name, metadata["rank"], metadata["country"], metadata["importance"]]):
-                        raise ValueError("Name, rank, country and tag are required")
+                    if rank_country is not False:
+                        require_defence_fields(edit)
+                        for field in RANK_COUNTRY_FIELDS:
+                            metadata[field] = edit[field].strip()
+                    if not name or not metadata["importance"]:
+                        raise ValueError("Name and tag are required")
                 values.update(new_person_key=key, new_person_name=name, new_person_metadata=metadata)
             else:
                 raise ValueError("Choose an identity or exclude this face")
@@ -2627,8 +2641,11 @@ class SQLiteIdentityStore:
                                   decision="new" if decision == "ACCEPT_NEW_PERSON" else "existing")
                 if old_ref != choice or decision == "ACCEPT_NEW_PERSON":
                     detail["name"] = name
-                    for field in ("rank", "country", "importance", "added_by"):
+                    for field in ("importance", "added_by"):
                         detail[field] = metadata.get(field, "")
+                    if rank_country is not False:
+                        for field in RANK_COUNTRY_FIELDS:
+                            detail[field] = metadata.get(field, "")
                 quality = edit.get("quality", face["recognition_detail"].get("embedding_state"))
                 detail["embedding_state"] = _review_face_recognition_state(face, {"embedding_state": quality})
                 if decision == "ACCEPT_NEW_PERSON" and not detail.get("proof_only_duplicate_override"):
@@ -2647,7 +2664,18 @@ class SQLiteIdentityStore:
                     recognition_detail=detail,
                 )
             self.set_photo_review_face_decision(review_id, face_id, decision, **values,
-                proof_only_duplicate_threshold=duplicate_threshold, _conn=conn)
+                proof_only_duplicate_threshold=duplicate_threshold, rank_country=rank_country, _conn=conn)
+            if shared_fields:
+                # Each linked face carries its own snapshot. Change just these identity
+                # fields after duplicate checks, in the same revision-checked transaction.
+                patch = json.dumps(shared_fields)
+                conn.execute(
+                    """UPDATE photo_review_faces
+                       SET new_person_metadata=json_patch(new_person_metadata, ?),
+                           recognition_detail=json_patch(recognition_detail, ?), updated_at=?
+                       WHERE review_id=? AND decision='ACCEPT_NEW_PERSON' AND new_person_key=? AND face_id<>?""",
+                    (patch, patch, utc_now(), review_id, key, face_id),
+                )
             if old_ref != choice:
                 conn.execute("UPDATE encounter_relation_decisions SET active=0 WHERE review_id=? "
                              "AND observation_id IS NULL AND (first_ref IN (?,?) OR second_ref IN (?,?))",
@@ -2703,16 +2731,14 @@ class SQLiteIdentityStore:
         mentioned_person_ids: list[str] | None = None,
         recognition_detail: dict | None = None,
         proof_only_duplicate_threshold: float = 0.5,
+        rank_country: bool | None = None,
         _conn=None,
     ) -> PhotoReview:
         normalized_decision = str(decision).strip().upper()
         if normalized_decision not in REVIEW_DECISIONS:
             raise ValueError(f"Unsupported review decision: {decision}")
-        metadata, metadata_payload = _journal_json_object(
-            new_person_metadata, "new person metadata",
-        )
-        del metadata
-        _, recognition_detail_payload = _journal_json_object(
+        metadata, metadata_payload = _journal_json_object(new_person_metadata, "new person metadata")
+        detail, recognition_detail_payload = _journal_json_object(
             public_review_metadata(recognition_detail), "recognition detail",
         )
         mention_ids = sorted({str(item).strip() for item in (mentioned_person_ids or []) if str(item).strip()})
@@ -2754,6 +2780,26 @@ class SQLiteIdentityStore:
                 notes = ""
                 mention_ids = []
                 recognition_detail_payload = "{}"
+            if rank_country is False and normalized_decision.startswith("ACCEPT_"):
+                prior = conn.execute(
+                    """SELECT new_person_metadata, recognition_detail FROM photo_review_faces
+                       WHERE review_id = ? AND decision = ? AND
+                         ((new_person_key = ?) OR (face_id = ? AND person_id = ?))
+                       ORDER BY face_id = ? DESC, face_id LIMIT 1""",
+                    (review_id, normalized_decision, new_person_key, face_id, person_id, face_id),
+                ).fetchone()
+                if prior and new_person_key:
+                    fields = preserve_fields(metadata, json.loads(prior["new_person_metadata"] or "{}"))
+                    _, metadata_payload = _journal_json_object(fields, "new person metadata")
+                prior_face = conn.execute(
+                    """SELECT recognition_detail FROM photo_review_faces
+                       WHERE review_id = ? AND face_id = ? AND decision = ?
+                         AND new_person_key IS ? AND person_id IS ?""",
+                    (review_id, face_id, normalized_decision, new_person_key, person_id),
+                ).fetchone()
+                if prior_face:
+                    fields = preserve_fields(detail, json.loads(prior_face["recognition_detail"] or "{}"))
+                    _, recognition_detail_payload = _journal_json_object(fields, "recognition detail")
             cursor = conn.execute(
                 """
                 UPDATE photo_review_faces
@@ -2832,6 +2878,7 @@ class SQLiteIdentityStore:
         source: str | None = None,
         proof_only_duplicate_threshold: float = 0.5,
         expected_review_revision: str | None = None,
+        rank_country: bool | None = None,
     ) -> dict:
         """Commit a complete review and all authoritative consequences atomically."""
         with self._connect() as conn:
@@ -2951,6 +2998,8 @@ class SQLiteIdentityStore:
                             )
                         name = str(row["new_person_name"] or "").strip()
                         metadata = json.loads(row["new_person_metadata"] or "{}")
+                        if rank_country is True:
+                            require_defence_fields(metadata)
                         if not _has_meaningful_identity_context(name, metadata, str(row["notes"] or "")):
                             raise ValueError("A new person requires meaningful identity or context")
                         person_id = str(uuid.uuid4())
@@ -4329,7 +4378,7 @@ class SQLiteIdentityStore:
                     item["observation_ids"].append(oid)
             return list(items.values())
 
-    def find(self, query: str, *, cancelled=None) -> dict:
+    def find(self, query: str, *, cancelled=None, rank_country: bool = True) -> dict:
         needle = query.strip().casefold()
         if len(needle) > 160:
             raise ValueError("Search is too long.")
@@ -4345,11 +4394,11 @@ class SQLiteIdentityStore:
                     SELECT person_id, name, metadata FROM persons
                     WHERE lifecycle_status = 'ACTIVE' AND deleted_at IS NULL
                       AND (INSTR(find_text(name), ?) > 0
-                        OR INSTR(find_text(json_extract(metadata, '$.rank')), ?) > 0
-                        OR INSTR(find_text(json_extract(metadata, '$.country')), ?) > 0)
+                        OR (? AND (INSTR(find_text(json_extract(metadata, '$.rank')), ?) > 0
+                          OR INSTR(find_text(json_extract(metadata, '$.country')), ?) > 0)))
                     ORDER BY INSTR(find_text(name), ?) != 1, name COLLATE NOCASE, person_id
                     LIMIT 7
-                """, (needle,) * 4).fetchall()
+                """, (needle, rank_country, needle, needle, needle)).fetchall()
                 portraits = _world_representative_portraits(
                     conn, [row["person_id"] for row in people_rows], _world_canonical_map(conn),
                 ) if people_rows else {}
@@ -5446,6 +5495,7 @@ class SQLiteIdentityStore:
         target_person_id: str,
         operation_id: str,
         *,
+        preserve_rank_country: bool = False,
         conflict_resolutions: list[dict] | dict[str, dict | str] | None = None,
         actor: dict | None = None,
         source: str | None = None,
@@ -5519,9 +5569,11 @@ class SQLiteIdentityStore:
                     conn, source_person_id, target_person_id,
                     exclude_operation_id=normalized_operation_id,
                 )
-                conflicts = _resolve_merge_conflicts(
-                    preview["conflicts"], conflict_resolutions,
-                )
+                proposed = preview["conflicts"]
+                if preserve_rank_country:
+                    # A Civilian merge leaves the survivor's exact field presence and values intact.
+                    proposed = [item for item in proposed if item["field_name"] not in RANK_COUNTRY_FIELDS]
+                conflicts = _resolve_merge_conflicts(proposed, conflict_resolutions)
                 affected_items = _merge_inventory_with_profile_changes(
                     preview["affected_items"], conflicts,
                     preview["source_person_id"], preview["target_person_id"],

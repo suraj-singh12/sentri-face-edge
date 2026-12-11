@@ -1,3 +1,4 @@
+import { useRankCountry } from "../hooks/useProductProfile.js";
 import { useRef, useState } from "react";
 import { Button, Card, Group, Image, Modal, Paper, Select, SimpleGrid, Stack, Text, TextInput, Textarea, ThemeIcon } from "@mantine/core";
 import {
@@ -11,14 +12,15 @@ import { TemporaryNameDialog } from "./TemporaryNameDialog.jsx";
 import { useTemporaryName } from "../hooks/useTemporaryName.js";
 import { eventContextLabel, mediaUrl, requiredFieldErrors } from "../utils.js";
 
-export function followupErrors(values) {
+export function followupErrors(values, rankCountry = true) {
   return requiredFieldErrors(values, [
     // Issue #122 B1: a blank Name is allowed; submitting asks to use a temporary name.
-    ...(values?.action === "new" ? [["rank", "Rank"], ["country", "Country"], ["importance", "Tag"]] : []),
+    ...(values?.action === "new" ? [...(rankCountry ? [["rank", "Rank"], ["country", "Country"]] : []), ["importance", "Tag"]] : []),
   ]);
 }
 
 export function RecognitionFollowupForm({ values, people = [], confirmed, onChange: change, onSubmit, onClear, face, onCancel, embedded = false, addFaceOnly = false }) {
+  const rankCountry = useRankCountry();
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
@@ -32,7 +34,7 @@ export function RecognitionFollowupForm({ values, people = [], confirmed, onChan
   const submit = async (event) => {
     event.preventDefault();
     if (saving.current) return;
-    const missing = followupErrors(values);
+    const missing = followupErrors(values, rankCountry);
     setErrors(missing);
     if (Object.keys(missing).length) { event.preventDefault(); return; }
     saving.current = true;
@@ -67,11 +69,11 @@ export function RecognitionFollowupForm({ values, people = [], confirmed, onChan
             <TextInput ref={nameRef} autoFocus label="Name" error={errors.name} value={values.name} onChange={(event) => onChange("name", event.target.value)}
               placeholder={temporary.placeholder} inputWrapperOrder={["label", "input", "description", "error"]}
               description="Leave blank to use a temporary name." />
-            <TextInput required label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} placeholder="For example: Courier" />
+            {rankCountry && <TextInput required label="Rank" error={errors.rank} value={values.rank} onChange={(event) => onChange("rank", event.target.value)} placeholder="For example: Courier" />}
           </Stack> : <Text fw={650}>{values.name}</Text>}
         </div>
         {isNew && <SimpleGrid cols={2} spacing="sm">
-          <CountrySelect error={errors.country} value={values.country} onChange={(value) => onChange("country", value)} />
+          {rankCountry && <CountrySelect error={errors.country} value={values.country} onChange={(value) => onChange("country", value)} />}
           <Select required label="Tag" error={errors.importance} data={NEW_PERSON_IMPORTANCE_OPTIONS} value={values.importance} onChange={(value) => onChange("importance", value)} />
         </SimpleGrid>}
         <details><summary>Inherited Event</summary><Text size="sm">{values.eventOccasion || "Occasion unknown"} · {values.date || "Date unknown"} · {values.timePrecision === "unknown" ? "Time unknown" : `${values.time || ""}${values.endTime ? `–${values.endTime}` : ""}${values.timePrecision === "approximate" ? " (approximate)" : ""}`} · {values.placeSeen || "Location unknown"} · {eventContextLabel(values.eventContext)}</Text></details>
@@ -105,7 +107,7 @@ export function RecognitionFollowupForm({ values, people = [], confirmed, onChan
                     : <ThemeIcon size={36} radius="xl" variant="light" color="gray"><IconUser size={19} /></ThemeIcon>}
                   <Stack gap={0} align="flex-start">
                     <Text size="sm" fw={700}>{person.name}</Text>
-                    <Text size="xs" c="dimmed">{[person.metadata?.rank || "No role", person.metadata?.country].filter(Boolean).join(" · ")}</Text>
+                    {rankCountry && <Text size="xs" c="dimmed">{[person.metadata?.rank || "No role", person.metadata?.country].filter(Boolean).join(" · ")}</Text>}
                   </Stack>
                 </Group>
               </Paper>

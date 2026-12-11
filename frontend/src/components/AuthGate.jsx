@@ -267,5 +267,5 @@ export function AuthGate({ children }) {
       </AdmissionGate>
     );
   }
-  return children({ user: status.user, roles: status.roles || [], logout, lock, changePassword, refreshAuth: refresh });
+  return children({ user: status.user, draftPublicKey: status.draft_public_key, roles: status.roles || [], logout, lock, changePassword, refreshAuth: refresh });
 }

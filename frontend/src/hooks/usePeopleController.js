@@ -1,3 +1,4 @@
+import { useRankCountry } from "./useProductProfile.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { requirePersonContract } from "../utils.js";
@@ -32,6 +33,7 @@ export function usePeopleController({
   showToast,
   onWorldMutation,
 }) {
+  const rankCountry = useRankCountry();
   const [peopleGallery, setPeopleGallery] = useState(null);
   const [peopleProfileHistory, setPeopleProfileHistory] = useState([]);
   const profileRequestRef = useRef(0);
@@ -226,8 +228,7 @@ export function usePeopleController({
   const createIdentifiedPerson = async (values) => {
     const payload = await apiPost("/api/person-create", {
       name: values.name,
-      rank: values.rank,
-      country: values.country,
+      ...(rankCountry ? { rank: values.rank, country: values.country } : {}),
       importance: values.importance,
       tags: values.tags || [],
       seen_date: values.date,
@@ -259,8 +260,7 @@ export function usePeopleController({
       result = await apiPost("/api/person-update", {
         person_id: values.personId,
         name: values.name,
-        rank: values.rank,
-        country: values.country,
+        ...(rankCountry ? { rank: values.rank || undefined, country: values.country || undefined } : {}),
         importance: values.importance,
         tags: values.tags || [],
         operation_id: operationId(),

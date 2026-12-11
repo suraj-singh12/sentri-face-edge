@@ -8,6 +8,7 @@ const TOAST_COLORS = { red: "red", orange: "orange", yellow: "orange", teal: "te
 const DEFAULT_TIMEOUT_MS = 60_000;
 const SESSION_TOKEN = typeof document === "undefined" ? "" : document.querySelector('meta[name="sentriface-session-token"]')?.content || "";
 const GET_REQUESTS_IN_FLIGHT = new Map();
+export const invalidateApiReads = () => GET_REQUESTS_IN_FLIGHT.clear();
 // One operator uses one window; the server accepts changes only from the active window.
 export const WINDOW_ID = typeof crypto !== "undefined" && crypto.randomUUID
   ? crypto.randomUUID()
@@ -91,6 +92,9 @@ export function useApiClient() {
         // The sign-in or reload screen explains this; a generic error toast would not.
         error.notified = true;
         throw error;
+      }
+      if (error.code === "license_required") {
+        window.dispatchEvent(new CustomEvent("sentriface-license-required"));
       }
       if (error.code === "models_required") {
         window.dispatchEvent(new CustomEvent("sentriface-models-required"));

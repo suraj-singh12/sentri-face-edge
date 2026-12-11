@@ -17,6 +17,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 from sentriface.secure_storage import connect_database
+from sentriface.form_drafts import draft_public_key
 
 
 AUTH_COOKIE_NAME = "sentriface_auth"
@@ -600,6 +601,7 @@ def auth_status_payload(
         "window_heartbeat_seconds": WINDOW_HEARTBEAT_SECONDS,
         "setup_required": service.setup_required(),
         "authenticated": user is not None,
+        "draft_public_key": draft_public_key(service.database_key) if user else None,
         "user": user.as_dict() if user else None,
         "roles": service.role_catalog(),
         "session_idle_minutes": SESSION_IDLE_MINUTES,
