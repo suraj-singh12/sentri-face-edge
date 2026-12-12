@@ -43,29 +43,67 @@ licenses are recorded in `dependency-inventory.json`):
 - **`protobuf`** — BSD-3-Clause License.
 - **`PyNaCl` and bundled `libsodium`** — Apache-2.0 License / ISC License.
 
+## Inventory vs. Redistribution Compliance
+
+`dependency-inventory.json` records the build-time package inventory (Python
+and frontend lockfile closure). An inventory alone is **not** redistribution
+compliance. Every installed Windows distribution also ships the complete
+verbatim upstream license texts, copyright notices, and third-party notice
+files under `third_party_licenses/` alongside this file, together with:
+
+- `third_party_licenses/compliance-manifest.json` — machine-readable mapping of
+  every installed package, collected verbatim license file (with SHA-256),
+  detected LGPL native DLLs, and unresolved pre-distribution obligations.
+- `third_party_licenses/python/CPython-LICENSE.txt` — full PSF-2.0 text for
+  the bundled CPython 3.12 runtime.
+- `third_party_licenses/python/<package>-<version>/` and
+  `third_party_licenses/frontend/<package>-<version>/` — verbatim upstream
+  `LICENSE`, `COPYING`, and `ThirdPartyNotices` files from the exact built
+  wheels and npm packages (with canonical texts in `third_party_licenses/supplemental/`
+  for packages whose binary wheel/tarball omits a standalone license file and
+  for statically linked SQLCipher Community Edition).
+- `third_party_licenses/tooling/InnoSetup-license.txt` — exact verbatim Inno
+  Setup 7.1.1 license text.
+- `third_party_licenses/LGPL_SOURCE_AND_REPLACEMENT.md` — exact-version LGPL
+  DLL hashes, library-replacement procedure, and pre-distribution source
+  accompaniment requirement.
+
 ## LGPL-2.1+ Dynamically Linked Native Libraries (Source Access and Replacement)
 
-The standalone Windows x64 distribution may include dynamically linked or
-dynamically loaded libraries governed by the GNU Lesser General Public License
-Version 2.1 or later (LGPL-2.1+), specifically:
+The standalone Windows x64 distribution includes dynamically loaded native
+libraries governed in whole or in part by the GNU Lesser General Public License
+Version 2.1 or later (LGPL-2.1+):
 
-- **FFmpeg video I/O plugin (`opencv_videoio_ffmpeg*.dll`)** distributed with `opencv-python-headless` (built from FFmpeg under LGPL-2.1+).
-- **GCC / MinGW runtime libraries (such as `libquadmath*.dll`)** if bundled with the `numpy` / OpenBLAS Windows wheel (governed by LGPL-2.1+ and the GCC Runtime Library Exception).
+- **FFmpeg video I/O plugin (`cv2\opencv_videoio_ffmpeg*.dll`)** distributed
+  with `opencv-python-headless` (FFmpeg under LGPL-2.1+; full LGPL-2.1/LGPL-3.0
+  and third-party texts installed in
+  `third_party_licenses/python/opencv-python-headless-*/LICENSE-3RD-PARTY.txt`).
+- **OpenBLAS / GCC runtime (`numpy.libs\libopenblas64_*.dll`)** distributed
+  with `numpy` (OpenBLAS and LAPACK under BSD-3-Clause; statically linked
+  `libgfortran` under GPL-3.0-with-GCC-exception and `libquadmath` under
+  LGPL-2.1-or-later; full texts installed in
+  `third_party_licenses/python/numpy-*/LICENSE.txt`).
 
 In compliance with LGPL-2.1 Sections 4 and 6:
 
-1. **Corresponding Source Code:** The corresponding source code for these LGPL
-   libraries is available from their upstream projects (FFmpeg / OpenCV-Python /
-   NumPy-OpenBLAS / GCC) and will also be provided by SentriFace upon written
-   request for the exact distributed version for at least three (3) years from
-   the date of distribution, at no charge beyond the reasonable cost of physical
-   source distribution.
-2. **Library Replacement and Debugging:** Recipients may replace any dynamically
-   loaded LGPL shared library (`.dll`) in the installation directory with a
-   binary-compatible modified version. To the extent required by LGPL-2.1
-   Section 6, modification and reverse engineering strictly for debugging
-   modifications to those LGPL libraries is permitted, notwithstanding any
-   general reverse-engineering restriction in SentriFace's proprietary `LICENSE`.
+1. **Corresponding Source Code (Companion Distribution Gate — No Unsupported
+   Written Offer):** This notice does **not** make an unsupported three-year
+   written-offer commitment on the distributor's behalf. Before any external
+   commercial distribution of the installer, the distributor must either (a)
+   accompany the installer on the same download page or distribution medium
+   with the exact-version corresponding source archives matching the pinned
+   wheel versions and DLL hashes recorded in
+   `third_party_licenses/LGPL_SOURCE_AND_REPLACEMENT.md` (LGPL-2.1
+   Section 6(a)/(d)), or (b) remove/replace those LGPL DLLs prior to release.
+2. **Library Replacement and Debugging:** Recipients may replace any listed
+   dynamically loaded LGPL shared library (`.dll`) in the installation
+   directory (`{app}\cv2\opencv_videoio_ffmpeg*.dll` or
+   `{app}\numpy.libs\libopenblas64_*.dll`) with a binary-compatible modified
+   version without relinking `SentriFaceEdge.exe`. To the extent required by
+   LGPL-2.1 Section 6, modification and reverse engineering strictly for
+   debugging modifications to those LGPL libraries is permitted,
+   notwithstanding any general reverse-engineering restriction in SentriFace's
+   proprietary `LICENSE`.
 
 ## Bundled Frontend Runtime Dependencies
 

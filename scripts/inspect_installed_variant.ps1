@@ -42,9 +42,17 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "SentriFaceEdge.exe") -PathType Leaf)) {
         $errors.Add("Installed SentriFaceEdge.exe is missing")
     }
-    foreach ($legalFile in @("LICENSE", "THIRD_PARTY_NOTICES.md")) {
-        if (-not (Test-Path -LiteralPath (Join-Path $InstallDir $legalFile) -PathType Leaf)) {
-            $errors.Add("Required license/notice file is missing from installation: $legalFile")
+    foreach ($legalFile in @(
+        "LICENSE",
+        "THIRD_PARTY_NOTICES.md",
+        "third_party_licenses\compliance-manifest.json",
+        "third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md",
+        "third_party_licenses\python\CPython-LICENSE.txt",
+        "third_party_licenses\tooling\InnoSetup-license.txt"
+    )) {
+        $legalPath = Join-Path $InstallDir $legalFile
+        if (-not (Test-Path -LiteralPath $legalPath -PathType Leaf) -or (Get-Item -LiteralPath $legalPath).Length -eq 0) {
+            $errors.Add("Required license/compliance file is missing or empty in installation: $legalFile")
         }
     }
     $cascadeFiles = @(Get-ChildItem -LiteralPath $InstallDir -Recurse -File -Filter "haarcascade*.xml" -ErrorAction SilentlyContinue)

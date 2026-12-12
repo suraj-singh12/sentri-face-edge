@@ -228,6 +228,10 @@ class P14PackagingContractTest(unittest.TestCase):
         self.assertIn('Source: "..\\LICENSE"; DestDir: "{app}"', installer)
         self.assertIn('Source: "..\\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"', installer)
         self.assertIn("function QueryApplicationRunning(var Running: Boolean): Boolean;", installer)
+        self.assertIn("function WaitForApplicationExit(TimeoutSeconds: Integer; var Exited: Boolean): Boolean;", installer)
+        self.assertIn("function InvokeShutdownHelper(TimeoutSeconds: Integer; var HelperExitCode: Integer): Boolean;", installer)
+        self.assertIn("Executed := InvokeShutdownHelper(10, ResultCode);", installer)
+        self.assertIn("if ResultCode = 124 then begin", installer)
         self.assertIn("function RequestGracefulShutdown(var FailureReason: String): Boolean;", installer)
         self.assertIn("if ResultCode = 3 then begin", installer)
         self.assertIn("if not RequestGracefulShutdown(ShutdownError) then begin", installer)
@@ -246,8 +250,11 @@ class P14PackagingContractTest(unittest.TestCase):
             "react",
             "tweetnacl",
             "Corresponding Source Code",
+            "third_party_licenses/compliance-manifest.json",
+            "third_party_licenses/LGPL_SOURCE_AND_REPLACEMENT.md",
         ):
             self.assertIn(required, notices)
+        self.assertNotIn("at least three (3) years", notices)
         frontend_packages = _frontend_runtime_packages(ROOT / "frontend" / "package-lock.json")
         names = {item["name"] for item in frontend_packages}
         self.assertIn("react", names)
@@ -255,6 +262,62 @@ class P14PackagingContractTest(unittest.TestCase):
         self.assertIn("tweetnacl", names)
         self.assertNotIn("vite", names)
         self.assertNotIn("eslint", names)
+
+    def test_collect_third_party_licenses_generates_verbatim_bundle_and_lgpl_manifest(self) -> None:
+        import json
+        from scripts.collect_third_party_licenses import collect_compliance_bundle
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dist = root / "ui.dist"
+            (dist / "cv2").mkdir(parents=True)
+            (dist / "numpy.libs").mkdir(parents=True)
+            (dist / "cv2" / "opencv_videoio_ffmpeg4110_64.dll").write_bytes(b"ffmpeg-dll")
+            (dist / "numpy.libs" / "libopenblas64_test.dll").write_bytes(b"openblas-dll")
+            fake_frontend = root / "frontend"
+            (fake_frontend / "node_modules" / "react").mkdir(parents=True)
+            (fake_frontend / "node_modules" / "react" / "LICENSE").write_text("MIT License\nCopyright Meta\n", encoding="utf-8")
+            inventory = root / "dependency-inventory.json"
+            inventory.write_text(
+                json.dumps(
+                    {
+                        "bundled_packages": [
+                            {"name": "sentriface-edge", "version": APP_VERSION, "license": "Proprietary"},
+                            {"name": "packaging", "version": "26.3", "license": "Apache-2.0 OR BSD-2-Clause"},
+                        ],
+                        "frontend_runtime_packages": [
+                            {"name": "react", "version": "18.3.1", "license": "MIT"},
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            out_dir = dist / "third_party_licenses"
+            manifest_out = root / "compliance-manifest.json"
+            manifest = collect_compliance_bundle(
+                inventory_path=inventory,
+                distribution_dir=dist,
+                frontend_dir=fake_frontend,
+                output_dir=out_dir,
+                supplemental_dir=ROOT / "packaging" / "licenses",
+                manifest_output=manifest_out,
+            )
+            self.assertEqual(manifest["contract"], "sentriface.distribution-compliance-manifest")
+            self.assertEqual(len(manifest["lgpl_native_libraries"]), 2)
+            self.assertTrue((out_dir / "tooling" / "InnoSetup-license.txt").is_file())
+            self.assertTrue((out_dir / "LGPL_SOURCE_AND_REPLACEMENT.md").is_file())
+            self.assertTrue((out_dir / "compliance-manifest.json").is_file())
+            self.assertTrue(manifest_out.is_file())
+            lgpl_text = (out_dir / "LGPL_SOURCE_AND_REPLACEMENT.md").read_text(encoding="utf-8")
+            self.assertIn("opencv_videoio_ffmpeg4110_64.dll", lgpl_text)
+            self.assertIn("libopenblas64_test.dll", lgpl_text)
+            self.assertNotIn("at least three (3) years", lgpl_text)
+            self.assertTrue(
+                any(
+                    item["id"] == "lgpl-companion-corresponding-source"
+                    for item in manifest["unresolved_pre_distribution_obligations"]
+                )
+            )
 
     def test_installer_shutdown_signal_name_does_not_leak_data_path(self) -> None:
         signal = WindowsShutdownSignal(Path("C:/Users/Secret/AppData/Local/SentriFace"))
