@@ -93,6 +93,9 @@ class IdentityStore(Protocol):
     def people_collection_counts(self) -> dict[str, int]:
         """Read People sidebar totals without constructing identity profiles."""
 
+    def people_collection_has_portrait_sources(self) -> bool:
+        """Return whether the collection could have a representative photograph."""
+
     def list_persons(self, archived: bool = False) -> list[PersonSummary]:
         """List active or archived people with summary counts."""
 

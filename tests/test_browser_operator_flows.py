@@ -645,6 +645,77 @@ def _open_event(page, occasion):
     page.get_by_role("button", name="Correct", exact=True).wait_for()
 
 
+def test_events_are_usable_while_the_people_collection_is_unavailable(app):
+    store = app.server.engine.store
+    person = store.create_person("Fixture 01")
+    entry = store.create_observation("fixture-event", context={"occasion": "Fixture Event"},
+                                     participant_ids=[person.person_id])
+    store._finalize_observation_without_graph_evidence(entry.observation_id, "fixture-finalized")
+    page = app.page()
+    _sign_up(page)
+    requests = []
+    people_route = re.compile(r"/api/persons$")
+    page.route(people_route, lambda route: requests.append(route))
+    with page.expect_request(people_route):
+        _tab(page, "Events")
+
+    library = page.locator(".events-library")
+    event = library.get_by_role("button", name=re.compile("^Fixture Event"))
+    expect(event).to_be_visible()
+    expect(library.locator(".events-result-count")).to_have_text("1 Events")
+    _shot(page, "127-events-page-while-people-loads")
+    event.press("Enter")
+    expect(page.get_by_role("main", name="Events").get_by_role("heading", name="Fixture Event")).to_be_visible()
+    expect(page.get_by_role("button", name="Correct", exact=True)).to_be_disabled()
+    page.get_by_role("button", name="Back to Events", exact=True).click()
+    expect(event).to_be_focused()
+    library.get_by_role("button", name="Filters").click()
+    participant = library.get_by_label("Participant", exact=True)
+    expect(participant).to_be_disabled()
+
+    requests[0].fulfill(status=503, json={"error": "Fixture collection failure"})
+    expect(page.get_by_text("SentriFace is not responding", exact=True)).to_be_visible()
+    expect(event).to_be_visible()
+    page.unroute(people_route)
+    page.get_by_role("button", name="Retry", exact=True).click()
+    expect(participant).to_be_enabled()
+    participant.fill(person.name)
+    page.get_by_role("option", name=person.name, exact=True).click()
+    expect(library.get_by_role("button", name="Remove Participant filter")).to_be_visible()
+    expect(event).to_be_visible()
+
+
+def test_older_people_collection_cannot_overwrite_new_preferences(app):
+    app.server.engine.store.create_person("Fixture favorite")
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "People")
+    add_favorite = page.get_by_role("button", name="Add favorite", exact=True)
+    expect(add_favorite).to_be_visible()
+    old_payload = _api(page, "/api/persons")["body"]
+    pending = []
+    people_route = re.compile(r"/api/persons$")
+
+    def hold_first(route):
+        if pending:
+            route.continue_()
+        else:
+            pending.append(route)
+
+    page.route(people_route, hold_first)
+    with page.expect_request(people_route):
+        page.get_by_role("button", name=re.compile(r"^Bin\b")).click()
+    _tab(page, "People")
+    add_favorite.click()
+    remove_favorite = page.get_by_role("button", name="Remove favorite", exact=True)
+    expect(remove_favorite).to_be_visible()
+    with page.expect_response(people_route):
+        pending[0].fulfill(status=200, json=old_payload)
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    expect(remove_favorite).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile(r"^Favorites\s+1$"))).to_be_visible()
+
+
 def test_events_search_ignores_superseded_failure_and_preserves_loading(app):
     page = app.page()
     _sign_up(page)

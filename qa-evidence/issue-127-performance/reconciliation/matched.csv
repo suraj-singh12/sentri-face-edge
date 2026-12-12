@@ -1,0 +1,9 @@
+arm,fixture,read_n,read_p50,first_wave_p50,read_max,backup_ms,backup_complete,readers_overlapping_backup
+before,block-1-readers,9,8506.123,8678.999,8736.113,,,
+before,block-1-readers-plus-backup,9,7818.471,9463.139,9567.25,2287.494,True,4
+before,block-2-readers,9,7874.841,7930.222,8147.231,,,
+before,block-2-readers-plus-backup,9,8029.704,10676.206,10694.744,2407.175,True,4
+after,block-1-readers,9,114.271,114.271,135.595,,,
+after,block-1-readers-plus-backup,9,107.08,402.584,436.675,307.378,True,4
+after,block-2-readers,9,117.47,105.703,132.294,,,
+after,block-2-readers-plus-backup,9,142.659,434.798,482.046,367.165,True,4

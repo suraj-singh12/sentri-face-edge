@@ -211,7 +211,17 @@ def _priority_label(value: Any, *, long: bool = False) -> str:
 def _people_collection_payload(engine: FaceEngine) -> dict[str, Any]:
     active_summaries = engine.list_persons()
     historical_summaries = engine.list_persons(archived=True)
-    active = [_person_summary(item, engine) for item in active_summaries]
+    # Counts alone cannot prove absence per Person. The same live sample can
+    # have multiple sources. Use a library-wide proof before skipping any work.
+    no_portraits = (
+        bool(active_summaries)
+        and not any(item.embedding_count for item in active_summaries)
+        and not engine.people_collection_has_portrait_sources()
+    )
+    active = [
+        _person_summary(item, None if no_portraits and item.person.canonical_person_id is None else engine)
+        for item in active_summaries
+    ]
     historical = [_person_summary(item, engine) for item in historical_summaries]
     archived = [item for item in historical if item.get("lifecycle_status") != "DELETED"]
     binned = [item for item in historical if item.get("lifecycle_status") == "DELETED"]

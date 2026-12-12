@@ -1,0 +1,17 @@
+arm,phase,fixture,elapsed_ms,cpu_ms,max_rss_kib,kernel_read_bytes,kernel_write_bytes
+before,api,no-portraits/people-list,68930.055,69045.734,144152,0,568389632
+before,api,no-portraits/events-first,494.647,465.45,144152,0,2273280
+before,api,mixed-portraits/people-list,81486.266,81481.272,146856,0,568283136
+before,api,mixed-portraits/events-first,813.36,762.81,146856,0,2265088
+before,matched,block-1-readers,25390.585,25889.281,143804,0,222429184
+before,matched,block-1-readers-plus-backup,22769.369,23210.461,155792,0,225533952
+before,matched,block-2-readers-plus-backup,24520.589,24976.488,162200,0,225509376
+before,matched,block-2-readers,23877.38,24363.165,162940,0,222371840
+after,api,no-portraits/people-list,1734.163,1702.827,144448,0,3788800
+after,api,no-portraits/events-first,644.322,607.652,144448,0,2265088
+after,api,mixed-portraits/people-list,75362.333,75370.253,146752,0,568283136
+after,api,mixed-portraits/events-first,415.974,380.489,146752,0,2269184
+after,matched,block-1-readers,381.776,405.279,144136,0,1474560
+after,matched,block-1-readers-plus-backup,659.941,670.964,154288,0,4620288
+after,matched,block-2-readers-plus-backup,767.451,775.604,159928,0,4620288
+after,matched,block-2-readers,377.55,404.066,159928,0,1478656

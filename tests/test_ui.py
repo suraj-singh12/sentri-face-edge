@@ -10,7 +10,7 @@ import time
 import unittest
 import uuid
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import cv2
 import numpy as np
@@ -43,6 +43,24 @@ from sentriface.api_server import (
 
 
 class ApiSerializationTest(unittest.TestCase):
+    def test_people_collection_skips_empty_portrait_work_without_changing_the_payload(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            engine = build_dev_engine(Path(temp) / "data")
+            engine.initialize()
+            self.assertEqual(_people_collection_payload(engine)["persons"], [])
+            for index in range(40):
+                engine.store.create_person(f"Record {index:02}", {"favorite": index == 25})
+            archived = engine.store.create_person("Historical record")
+            engine.store.archive_person(archived.person_id, "archive-fixture")
+
+            with patch.object(engine, "people_collection_has_portrait_sources", return_value=True):
+                expected = _people_collection_payload(engine)
+            with patch.object(engine, "list_person_embeddings", wraps=engine.list_person_embeddings) as portraits:
+                actual = _people_collection_payload(engine)
+
+            self.assertEqual(actual, expected)
+            portraits.assert_called_once_with(archived.person_id, include_archived=True)
+
     def test_people_collection_contract_owns_statistics_sorting_and_identity_actions(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             engine = build_dev_engine(Path(temp) / "data")
