@@ -2620,8 +2620,11 @@ def test_check_receipt_recovers_committed_pair_after_lost_completion_response(ap
     expect(page.get_by_role("button", name="Choose a photo…")).to_be_visible()
 
 
-@pytest.mark.parametrize("width", [1440, 620, 390])
-@pytest.mark.parametrize("condition", ["focus-moved", "graph-revision"])
+@pytest.mark.parametrize(("width", "condition"), [
+    *((width, condition) for width in (1440, 620, 390) for condition in ("focus-moved", "graph-revision")),
+    (620, "compact-autofocus"),
+    (390, "compact-autofocus"),
+])
 def test_world_connections_returns_to_source_event_control(app, width, condition):
     from sentriface.graph_service import GlobalIdentityGraphService
 
@@ -2662,14 +2665,33 @@ def test_world_connections_returns_to_source_event_control(app, width, condition
 
     events = page.get_by_role("main", name="Events", exact=True)
     expect(events.get_by_role("heading", name="Focus source Event")).to_be_visible()
-    if condition == "graph-revision":
+    if condition != "focus-moved":
         revision = store.get_graph_revision()
         store.create_person("Unrelated graph revision")
         assert store.get_graph_revision() != revision
+    if condition == "compact-autofocus":
+        # Schedule a late focus-trap pass before the compact dialog is settled.
+        page.evaluate("""() => {
+          const waitForEnteringDialog = () => {
+            const dialog = document.querySelector('.world-proof-dialog');
+            if (document.querySelector('main[aria-label="World"]') && dialog?.getClientRects().length) {
+              requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+                const fallback = dialog.querySelector('.world-proof-header button');
+                fallback.focus();
+                window.compactAutofocusApplied = document.activeElement === fallback;
+              }, 30)));
+            } else {
+              requestAnimationFrame(waitForEnteringDialog);
+            }
+          };
+          requestAnimationFrame(waitForEnteringDialog);
+        }""")
     page.get_by_role("button", name="Back to World", exact=True).click()
-    if condition == "graph-revision":
+    if condition != "focus-moved":
         expect(page.get_by_text("World changed. Supporting records were reopened from the current snapshot.")).to_be_visible()
         assert not original.evaluate("node => node.isConnected")
+    if condition == "compact-autofocus":
+        page.wait_for_function("() => window.compactAutofocusApplied === true")
     expect(trigger).to_be_focused()
 
 

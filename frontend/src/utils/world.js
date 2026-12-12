@@ -22,6 +22,14 @@ const WORLD_SEMANTIC_VERSIONS = Object.freeze({
   calculation_version: "world-descriptive-v1",
 });
 
+export function worldEventReturnTarget(root, key, requireVisible = true) {
+  if (!root || !key) return null;
+  const matches = Array.from(root.querySelectorAll("[data-world-event-origin]")).filter(node =>
+    node.dataset.worldEventOrigin === key && !node.disabled && !node.closest("[hidden], [inert]")
+      && (!requireVisible || node.getClientRects().length));
+  return matches.length === 1 ? matches[0] : null;
+}
+
 export function relationshipVisibilityMessages(summary) {
   const visibility = summary?.relationship_visibility;
   if (!visibility) return [];

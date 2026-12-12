@@ -1,9 +1,12 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { ActionIcon, Box, Button, Group, Modal, Text } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { IconArrowLeft, IconChevronRight, IconX } from "@tabler/icons-react";
+import { worldEventReturnTarget } from "../utils/world.js";
 
-export function WorldProofDrawer({ levels, origin, active, onClose }) {
+const PROOF_TRANSITION_MS = 200;
+
+export function WorldProofDrawer({ levels, origin, active, onClose, returnRequest }) {
   const narrow = useMediaQuery("(max-width: 800px)");
   const root = useRef(null);
   const opener = useRef(null);
@@ -26,11 +29,13 @@ export function WorldProofDrawer({ levels, origin, active, onClose }) {
   // Give it the control that launched the handoff on this breadcrumb level.
   useLayoutEffect(() => {
     if (!narrow || !visible) return;
-    const target = focusByLevel.current.get(top.key);
+    const target = returnRequest?.isCurrent()
+      ? worldEventReturnTarget(root.current, returnRequest.key, false)
+      : focusByLevel.current.get(top.key);
     if (!target?.isConnected) return;
     target.setAttribute("data-autofocus", "true");
     return () => target.removeAttribute("data-autofocus");
-  }, [narrow, visible, top?.key]);
+  }, [narrow, visible, top?.key, top?.content, returnRequest]);
   useEffect(() => {
     if (!visible) return;
     const old = previous.current;
@@ -41,10 +46,34 @@ export function WorldProofDrawer({ levels, origin, active, onClose }) {
     }
     previous.current = levels.map(level => level.key);
   }, [top?.key, visible]);
+  const restoreReturn = useCallback((fallback = false) => {
+    if (!visible || !returnRequest?.isCurrent()) return;
+    const target = worldEventReturnTarget(root.current, returnRequest.key) || (fallback ? root.current : null);
+    if (target && target !== document.activeElement) target.focus({ preventScroll: true });
+  }, [visible, returnRequest]);
+  useEffect(() => {
+    if (!narrow || !visible || !returnRequest?.isCurrent()) return;
+    // A retained modal can skip its enter notification when the proof is
+    // replaced. Allow the two transition frames and retry once for this return.
+    const timer = window.setTimeout(() => {
+      restoreReturn(true);
+      returnRequest.finish();
+    }, PROOF_TRANSITION_MS + 60);
+    return () => window.clearTimeout(timer);
+  }, [narrow, visible, returnRequest, restoreReturn]);
+  const keepReturnFocus = event => {
+    if (!narrow || !returnRequest?.isCurrent()) return;
+    const target = worldEventReturnTarget(root.current, returnRequest.key);
+    if (target && target !== event.target) requestAnimationFrame(() => restoreReturn());
+  };
+  const cancelReturn = () => {
+    if (narrow && returnRequest?.isCurrent()) returnRequest.finish();
+  };
   if (!opened) return null;
   const close = () => { if (!document.querySelector(".world-media-modal[role=dialog]")) onClose(); };
   const parent = levels.at(-2);
-  const body = <Box ref={root} tabIndex={-1} className="world-proof-body">
+  const body = <Box ref={root} tabIndex={-1} className="world-proof-body"
+    onFocusCapture={keepReturnFocus} onKeyDownCapture={cancelReturn} onPointerDownCapture={cancelReturn}>
     <Group className="world-proof-header" justify="space-between" wrap="nowrap">
       <ActionIcon size={28} variant="default" aria-label={`Back to ${parent?.label || origin}`} onClick={parent?.returnTo || close}><IconArrowLeft size={15} /></ActionIcon>
       <nav aria-label="Proof breadcrumb">
@@ -63,7 +92,7 @@ export function WorldProofDrawer({ levels, origin, active, onClose }) {
     </div>)}
   </Box>;
   if (narrow) return <Modal opened={visible} onClose={close} title="World supporting proof" keepMounted
-    withCloseButton={false} returnFocus={false}
+    withCloseButton={false} returnFocus={false} onEnterTransitionEnd={() => restoreReturn()} transitionProps={{ duration: PROOF_TRANSITION_MS }}
     classNames={{ inner: "world-compact-drawer-inner", content: "world-compact-drawer world-proof-dialog", body: "world-proof-dialog-body" }}>{body}</Modal>;
   return <section aria-label="World supporting proof" className="world-proof-region" hidden={!active}
     onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); close(); } }}>{body}</section>;
