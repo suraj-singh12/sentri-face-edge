@@ -319,6 +319,63 @@ class P14PackagingContractTest(unittest.TestCase):
                 )
             )
 
+    def test_build_lgpl_companion_source_package_binds_detected_dlls(self) -> None:
+        import json
+        import zipfile
+        from scripts.build_lgpl_companion_source import build_companion_source_package
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            compliance_path = root / "compliance-manifest.json"
+            compliance_path.write_text(
+                json.dumps(
+                    {
+                        "lgpl_native_libraries": [
+                            {
+                                "relative_path": "cv2/opencv_videoio_ffmpeg4110_64.dll",
+                                "size_bytes": 100,
+                                "sha256": "a" * 64,
+                            },
+                            {
+                                "relative_path": "numpy.libs/libopenblas64_test.dll",
+                                "size_bytes": 200,
+                                "sha256": "b" * 64,
+                            },
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            cache_dir = root / "cache"
+            out_dir = root / "out"
+
+            def fake_download(url: str, dest: Path) -> None:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(f"source-archive:{url}".encode("utf-8"))
+
+            manifest = build_companion_source_package(
+                compliance_manifest_path=compliance_path,
+                output_dir=out_dir,
+                cache_dir=cache_dir,
+                version="2.0.0",
+                notices_path=ROOT / "THIRD_PARTY_NOTICES.md",
+                download_fn=fake_download,
+            )
+            self.assertEqual(manifest["contract"], "sentriface.lgpl-corresponding-source-manifest")
+            self.assertFalse(manifest["three_year_written_offer_assumed"])
+            self.assertEqual(len(manifest["source_archives"]), 3)
+            bundle = out_dir / manifest["bundle_filename"]
+            self.assertTrue(bundle.is_file())
+            with zipfile.ZipFile(bundle, "r") as zf:
+                names = set(zf.namelist())
+            self.assertIn("README.md", names)
+            self.assertIn("SHA256SUMS.txt", names)
+            self.assertIn("compliance-manifest.json", names)
+            self.assertIn("THIRD_PARTY_NOTICES.md", names)
+            self.assertIn("sources/ffmpeg-4.4.5.tar.xz", names)
+            self.assertIn("sources/OpenBLAS-c2f4bdbb.tar.gz", names)
+            self.assertIn("sources/gcc-10.3.0.tar.xz", names)
+
     def test_installer_shutdown_signal_name_does_not_leak_data_path(self) -> None:
         signal = WindowsShutdownSignal(Path("C:/Users/Secret/AppData/Local/SentriFace"))
         self.assertTrue(signal.name.startswith("Local\\SentriFaceEdge-Shutdown-"))

@@ -244,7 +244,8 @@ def _detect_lgpl_native_libraries(
                     "bundled_license_text": f"python/opencv-python-headless-{_safe_segment(wheel_ver)}/LICENSE-3RD-PARTY.txt",
                     "upstream_source_coordinates": (
                         f"opencv-python-headless=={wheel_ver} (OpenCV 4.11.0 / "
-                        "https://github.com/opencv/opencv-python and https://ffmpeg.org/download.html)"
+                        "FFmpeg 4.4.5 [avcodec 58.134.100, avformat 58.76.100]: "
+                        "https://ffmpeg.org/releases/ffmpeg-4.4.5.tar.xz)"
                     ),
                     "replacement_mechanism": (
                         f"Dynamically loaded DLL at {{app}}\\{rel.replace('/', chr(92))}. "
