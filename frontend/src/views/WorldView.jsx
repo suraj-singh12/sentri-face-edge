@@ -54,7 +54,7 @@ const scopeMatches = (first, second) => Object.keys(EMPTY_WORLD_FILTERS).every(k
 
 export function WorldView({
   active = true, proofOnly = false, apiGet, onCloseProof, onSetProofEntry, onValidateRevision, onPrepareReturn, onOpenSavedEvent, onShowInExplore,
-  onOpenProfile, proofPeople,
+  onOpenProfile, proofPeople, proofReturn,
   state,
   onRefresh,
   onApplyScope,
@@ -102,7 +102,7 @@ export function WorldView({
   } : null, [data?.graph_revision, data?.as_of, state.filters]);
   const extra = state.proofEntry;
   const verifyReturn = isCurrent => onPrepareReturn?.(binding.revision, isCurrent);
-  const openSavedEvent = onOpenSavedEvent && (id => onOpenSavedEvent(id, verifyReturn));
+  const openSavedEvent = onOpenSavedEvent && ((id, trigger) => onOpenSavedEvent(id, verifyReturn, false, trigger));
   const setExtra = onSetProofEntry;
   const local = extra && binding && extra.binding.revision === binding.revision
     && extra.binding.asOf === binding.asOf ? extra : null;
@@ -173,7 +173,7 @@ export function WorldView({
       onBack={onCloseEvidence} onRefresh={onRefreshEvidence} onCollection={onEvidenceCollection}
       onNextPage={onNextEvidencePage} onValidateMediaOrigin={onValidateMediaOrigin} onOpenSavedEvent={openSavedEvent} />);
   }
-  const drawer = <WorldProofDrawer origin={proofOnly ? "Explore" : "Connections"} levels={levels} active={active} onClose={close} />;
+  const drawer = <WorldProofDrawer origin={proofOnly ? "Explore" : "Connections"} levels={levels} active={active} onClose={close} returnRequest={proofReturn} />;
   if (proofOnly) return drawer;
 
   if (!data && state.loading) {

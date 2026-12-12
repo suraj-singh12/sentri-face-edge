@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import (
     Any,
     Callable,
+    Sequence,
 )
 from urllib.parse import parse_qs
 from sentriface.api_serializers import embedding_record_payload
@@ -39,6 +40,7 @@ from sentriface.models import (
     PersonIntelligence,
     PersonGraphReadModel,
     PersonSummary,
+    PersonPortrait,
     person_recovery_status,
     utc_now,
     QualityReport,
@@ -138,7 +140,7 @@ def _person_summary(summary: PersonSummary, engine: FaceEngine | None = None) ->
 
 def _person_summary_from_embeddings(
     summary: PersonSummary,
-    embeddings: list[EmbeddingRecord] | tuple[EmbeddingRecord, ...],
+    embeddings: Sequence[EmbeddingRecord | PersonPortrait],
 ) -> dict[str, Any]:
     payload = {
         **_person(summary.person),
@@ -209,20 +211,15 @@ def _priority_label(value: Any, *, long: bool = False) -> str:
 
 
 def _people_collection_payload(engine: FaceEngine) -> dict[str, Any]:
-    active_summaries = engine.list_persons()
-    historical_summaries = engine.list_persons(archived=True)
-    # Counts alone cannot prove absence per Person. The same live sample can
-    # have multiple sources. Use a library-wide proof before skipping any work.
-    no_portraits = (
-        bool(active_summaries)
-        and not any(item.embedding_count for item in active_summaries)
-        and not engine.people_collection_has_portrait_sources()
-    )
+    active_summaries, historical_summaries, portraits = engine.read_people_collection()
     active = [
-        _person_summary(item, None if no_portraits and item.person.canonical_person_id is None else engine)
+        _person_summary_from_embeddings(item, portraits.get(item.person.person_id, ()))
         for item in active_summaries
     ]
-    historical = [_person_summary(item, engine) for item in historical_summaries]
+    historical = [
+        _person_summary_from_embeddings(item, portraits.get(item.person.person_id, ()))
+        for item in historical_summaries
+    ]
     archived = [item for item in historical if item.get("lifecycle_status") != "DELETED"]
     binned = [item for item in historical if item.get("lifecycle_status") == "DELETED"]
     return {
@@ -1019,7 +1016,7 @@ def _group_matches_from_face_matches(
 
 
 def _representative_image(
-    embeddings: list[EmbeddingRecord],
+    embeddings: Sequence[EmbeddingRecord | PersonPortrait],
     representative_embedding_id: str | None = None,
 ) -> str | None:
     if representative_embedding_id:

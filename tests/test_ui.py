@@ -53,13 +53,14 @@ class ApiSerializationTest(unittest.TestCase):
             archived = engine.store.create_person("Historical record")
             engine.store.archive_person(archived.person_id, "archive-fixture")
 
-            with patch.object(engine, "people_collection_has_portrait_sources", return_value=True):
-                expected = _people_collection_payload(engine)
+            expected_active = [_person_summary(item, engine) for item in engine.list_persons()]
+            expected_historical = [_person_summary(item, engine) for item in engine.list_persons(archived=True)]
             with patch.object(engine, "list_person_embeddings", wraps=engine.list_person_embeddings) as portraits:
                 actual = _people_collection_payload(engine)
 
-            self.assertEqual(actual, expected)
-            portraits.assert_called_once_with(archived.person_id, include_archived=True)
+            self.assertEqual(actual["persons"], expected_active)
+            self.assertEqual(actual["archived_persons"], expected_historical)
+            portraits.assert_not_called()
 
     def test_people_collection_contract_owns_statistics_sorting_and_identity_actions(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

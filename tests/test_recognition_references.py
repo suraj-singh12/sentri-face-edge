@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 
 from sentriface.models import DetectedFace, FaceBox, MatchDecision, PendingAddition, QualityReport, QualityStatus
-from sentriface.api_payloads import _people_collection_payload
+from sentriface.api_payloads import _people_collection_payload, _people_sort_orders, _people_statistics, _person_summary
 from sentriface.cli import build_dev_engine
 from sentriface.storage.sqlite_store import SQLiteIdentityStore, _source_sample_authority
 
@@ -81,6 +81,76 @@ def test_people_statistics_classify_displayed_proof_portrait_as_no_photo(tmp_pat
     assert len(store.list_embeddings())==2
     assert store.query_encounters()['events']==[]
     assert store.get_global_graph_projection().connections==()
+
+
+def test_people_collection_reuses_authority_without_changing_source_bound_payload(tmp_path):
+    engine = build_dev_engine(tmp_path / "data")
+    engine.initialize()
+    store = engine.store
+    a, b, alias, archived, deleted, retired, empty = [store.create_person(name) for name in (
+        "Reference", "Scene", "Alias", "Archived", "Deleted", "Retired", "Empty",
+    )]
+    vector = (1.,) + (0.,) * (store.embedding_dim - 1)
+    add(store, a, "proof", vector, "PROOF_ONLY")
+    stage(store, a, "shared-scene", vector, source="check-photo")
+    event = store.complete_photo_review("shared-scene", "finalize-shared")["observation_id"]
+    store.correct_observation_identity(event, a.person_id, b.person_id, "assign-event")
+    store._set_canonical_person_id_for_merge(alias.person_id, a.person_id, "historical-alias")
+    add(store, archived, "archived-portrait", (.7, *vector[1:]))
+    store.archive_person(archived.person_id, "archive-person")
+    store.soft_delete_person(deleted.person_id, "delete-person")
+    add(store, retired, "retired-portrait", (.8, *vector[1:]))
+    lifecycle(store, retired, catalog(store, retired)["references"][0], False, "retire-portrait")
+
+    active = [_person_summary(item, engine) for item in engine.list_persons()]
+    historical = [_person_summary(item, engine) for item in engine.list_persons(archived=True)]
+    groups = {
+        "active": active,
+        "historical": historical,
+        "archived": [row for row in historical if row["lifecycle_status"] != "DELETED"],
+        "bin": [row for row in historical if row["lifecycle_status"] == "DELETED"],
+    }
+    expected = {
+        "contract_version": 1,
+        "persons": active,
+        "archived_persons": historical,
+        "statistics": {key: _people_statistics(rows) for key, rows in groups.items()},
+        "sort_orders": {key: _people_sort_orders(rows) for key, rows in groups.items()},
+    }
+    with patch.object(store, "_connect", wraps=store._connect) as database, patch(
+        "sentriface.storage.sqlite_store._source_sample_authority", wraps=_source_sample_authority,
+    ) as authority:
+        actual = _people_collection_payload(engine)
+    assert actual == expected
+    people = {row["person_id"]: row for row in active + historical}
+    assert people[a.person_id]["representative_image"] != people[b.person_id]["representative_image"]
+    assert people[alias.person_id]["representative_image"] == people[a.person_id]["representative_image"]
+    assert people[archived.person_id]["representative_image"]
+    assert people[retired.person_id]["representative_image"] is None
+    assert people[empty.person_id]["representative_image"] is None
+    assert database.call_count == 1
+    assert authority.call_count == 1
+
+
+def test_people_collection_keeps_summaries_and_portraits_on_one_snapshot(tmp_path):
+    engine = build_dev_engine(tmp_path / "data")
+    engine.initialize()
+    store = engine.store
+    person = store.create_person("Snapshot")
+    vector = (1.,) + (0.,) * (store.embedding_dim - 1)
+    record = store.add_embedding(person.person_id, vector, 1., "before.jpg")
+    with store._connect() as conn:
+        assert conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+
+    def change_source_before_authority(conn, **kwargs):
+        with store._connect() as writer:
+            writer.execute("UPDATE embeddings SET source_image=? WHERE embedding_id=?", ("after.jpg", record.embedding_id))
+        return _source_sample_authority(conn, **kwargs)
+
+    with patch("sentriface.storage.sqlite_store._source_sample_authority", side_effect=change_source_before_authority):
+        snapshot = _people_collection_payload(engine)
+    assert snapshot["persons"][0]["representative_image"] == "before.jpg"
+    assert _people_collection_payload(engine)["persons"][0]["representative_image"] == "after.jpg"
 
 
 @pytest.mark.parametrize('count', [0, 2])

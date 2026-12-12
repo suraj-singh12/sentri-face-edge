@@ -19,6 +19,7 @@ import { useSentriFaceController } from "./hooks/useSentriFaceController.js";
 import { FormDraftContext, ProductProfileContext } from "./hooks/useProductProfile.js";
 import { useLicenseController } from "./hooks/useLicenseController.js";
 import { backupLabel, backupReminderDue, formatBackupDateTime, tabLabel } from "./utils.js";
+import { worldEventReturnTarget } from "./utils/world.js";
 import { DebugView } from "./views/DebugView.jsx";
 import { EventsView } from "./views/EventsView.jsx";
 import { PeopleView } from "./views/PeopleView.jsx";
@@ -108,6 +109,7 @@ function LicensedWorkspace({ user, logout, lock, changePassword, license }) {
   const findButton = useRef(null);
   const [findOpen, setFindOpen] = useState(false);
   const [worldFocusRequest, setWorldFocusRequest] = useState(null);
+  const [worldProofReturn, setWorldProofReturn] = useState(null);
   const navigationGeneration = useRef(0);
   const captureOrigin = (entryProfileId = null, verifyWorld = null, contextualReturn = false) => ({
     peopleContext: selectedView === "people" ? { person: state.peopleGallery?.person, history: state.peopleProfileHistory, image: state.peopleGalleryImage } : null,
@@ -146,24 +148,44 @@ function LicensedWorkspace({ user, logout, lock, changePassword, license }) {
     const [remove, append] = forward ? [setForwardTrail, setReturnTrail] : [setReturnTrail, setForwardTrail];
     remove(current => current.slice(0, -1));
     append(current => [...current, origin]);
+    if (previous.worldEventOrigin) {
+      let pending = true;
+      const request = {
+        key: previous.worldEventOrigin,
+        isCurrent: () => pending && generation === navigationGeneration.current,
+        finish: () => {
+          pending = false;
+          setWorldProofReturn(current => current === request ? null : current);
+        },
+      };
+      setWorldProofReturn(request);
+    } else {
+      setWorldProofReturn(null);
+    }
     actions.setActiveView(previous.view);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (generation !== navigationGeneration.current) return;
       if (mainRef.current) mainRef.current.scrollTop = previous.scroll;
-      if (previous.focus?.isConnected && previous.focus.getClientRects().length) {
-        previous.focus.focus({ preventScroll: true });
+      const visible = node => node?.isConnected && !node.closest("[hidden], [inert]") && node.getClientRects().length;
+      const target = previous.worldEventOrigin
+        ? worldEventReturnTarget(document, previous.worldEventOrigin)
+        : visible(previous.focus) ? previous.focus : null;
+      if (target) {
+        target.focus({ preventScroll: true });
       } else if (previous.view === "world") {
-        const visible = selector => Array.from(document.querySelectorAll(selector)).find(node => node.getClientRects().length);
-        const fallback = visible(".world-proof-body") || visible("[data-world-return-notice]");
+        const findVisible = selector => Array.from(document.querySelectorAll(selector)).find(visible);
+        const fallback = findVisible(".world-proof-body") || findVisible("[data-world-return-notice]");
         fallback?.focus({ preventScroll: true });
       }
     }));
   });
   const returnToOrigin = () => traverseHistory();
-  const retainOrigin = (entryProfileId = null, verifyWorld = null, contextualReturn = false) => {
-    const origin = captureOrigin(entryProfileId, verifyWorld, contextualReturn);
+  const appendOrigin = origin => {
     setReturnTrail(current => [...current.slice(-29), origin]);
     setForwardTrail([]);
+  };
+  const retainOrigin = (entryProfileId = null, verifyWorld = null, contextualReturn = false) => {
+    appendOrigin(captureOrigin(entryProfileId, verifyWorld, contextualReturn));
   };
   const profileReturnsToOrigin = returnTrail.at(-1)?.entryProfileId === state.peopleGallery?.person?.person_id && Boolean(state.peopleGallery);
   const historyBackLabel = returnTrail.at(-1)?.contextualReturn && !profileReturnsToOrigin
@@ -240,12 +262,18 @@ function LicensedWorkspace({ user, logout, lock, changePassword, license }) {
     if (selectedView !== "people" || remember) retainOrigin(opened.person.person_id, selectedView === "world" ? verifyWorld : null, !remember);
     selectView("people");
   });
-  const openSavedEvent = guarded(async (id, verifyWorld, remember = false) => {
+  const openSavedEvent = guarded(async (id, verifyWorld, remember = false, trigger = null) => {
     const generation = ++navigationGeneration.current;
+    const worldOrigin = selectedView === "world" ? captureOrigin(null, verifyWorld, !remember) : null;
+    if (worldOrigin && trigger) {
+      worldOrigin.focus = trigger;
+      worldOrigin.worldEventOrigin = trigger.dataset.worldEventOrigin;
+    }
     const detail = await actions.loadEncounterDetail(id);
     if (!detail?.observation_id) return;
     if (generation !== navigationGeneration.current) return;
-    if (selectedView !== "encounters" || remember) retainOrigin(null, selectedView === "world" ? verifyWorld : null, !remember);
+    if (worldOrigin) appendOrigin(worldOrigin);
+    else if (selectedView !== "encounters" || remember) retainOrigin(null, null, !remember);
     selectView("encounters");
     return detail;
   });
@@ -549,7 +577,7 @@ function LicensedWorkspace({ user, logout, lock, changePassword, license }) {
         <RetainedWorkspace name="world" active={selectedView === "world"}>
           <WorldWorkspace apiGet={actions.worldApiGet} active={selectedView === "world"} mode={state.worldMode} onMode={actions.setWorldMode} modeInHeader
             onOpenSavedEvent={openSavedEvent} onCloseProof={actions.closeWorldProof} onSetProofEntry={actions.setWorldProofEntry} onValidateRevision={actions.validateWorldRevision} onPrepareReturn={actions.prepareWorldReturn}
-            focusRequest={worldFocusRequest}
+            focusRequest={worldFocusRequest} proofReturn={worldProofReturn}
             onOpenProfile={openReviewPerson}
             state={state.world}
             onRefresh={guarded(actions.refreshWorld)}

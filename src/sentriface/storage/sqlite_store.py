@@ -64,6 +64,7 @@ from sentriface.models import (
     PersonChange,
     PersonMatch,
     PersonSummary,
+    PersonPortrait,
     PresenceAnalytics,
     QualityReport,
     QualityStatus,
@@ -188,6 +189,7 @@ from sentriface.storage.sqlite_helpers import (
     _require_encounter_revision,
     _require_no_encounter_amendment,
     _encounter_person_media,
+    _person_observation_candidates,
     _media_pair_support,
     _encounter_read_record,
     _insert_identity_correction,
@@ -748,70 +750,59 @@ class SQLiteIdentityStore:
             """).fetchone()
             return dict(row)
 
-    def people_collection_has_portrait_sources(self) -> bool:
-        # A live sample is necessary for the existing portrait presentation path.
-        # This is a library-wide absence check, never an eligibility or owner check.
-        with self._connect() as conn:
-            return bool(conn.execute(
-                "SELECT EXISTS (SELECT 1 FROM embeddings WHERE deleted_at IS NULL)"
-            ).fetchone()[0])
+    @staticmethod
+    def _people_rows(conn: sqlite3.Connection, archived: bool) -> list[sqlite3.Row]:
+        predicate = (
+            "p.lifecycle_status <> 'ACTIVE' OR p.deleted_at IS NOT NULL"
+            if archived else "p.lifecycle_status = 'ACTIVE' AND p.deleted_at IS NULL"
+        )
+        return conn.execute(f"""
+            SELECT p.* FROM persons p WHERE {predicate} ORDER BY p.name COLLATE NOCASE
+        """).fetchall()
 
     def list_persons(self, archived: bool = False) -> list[PersonSummary]:
         with self._connect() as conn:
             conn.execute("BEGIN")
-            rows = conn.execute(
-                f"""
-                SELECT p.*
-                FROM persons p
-                WHERE {"p.lifecycle_status <> 'ACTIVE' OR p.deleted_at IS NOT NULL" if archived else "p.lifecycle_status = 'ACTIVE' AND p.deleted_at IS NULL"}
-                ORDER BY p.name COLLATE NOCASE
-                """
-            ).fetchall()
-            effective_embedding_counts: dict[str, int] = {}
-            for embedding_row in conn.execute(
-                "SELECT embedding_id, person_id FROM embeddings WHERE deleted_at IS NULL"
-            ).fetchall():
-                canonical_id = _effective_embedding_owner_person_id(conn, embedding_row)
-                effective_embedding_counts[canonical_id] = (
-                    effective_embedding_counts.get(canonical_id, 0) + 1
+            return self._summarize_people(
+                conn,
+                self._people_rows(conn, archived),
+                conn.execute("SELECT embedding_id, person_id FROM embeddings WHERE deleted_at IS NULL").fetchall(),
+            )
+
+    @staticmethod
+    def _summarize_people(
+        conn: sqlite3.Connection, rows: list[sqlite3.Row], live_embeddings: list[sqlite3.Row],
+    ) -> list[PersonSummary]:
+        effective_embedding_counts: dict[str, int] = {}
+        for embedding_row in live_embeddings:
+            canonical_id = _effective_embedding_owner_person_id(conn, embedding_row)
+            effective_embedding_counts[canonical_id] = (
+                effective_embedding_counts.get(canonical_id, 0) + 1
+            )
+        row_canonical_ids = _world_canonical_map(conn)
+        analytics_by_canonical = {}
+        if rows:
+            # Sidebar/collection statistics need neither Sighting objects nor media.
+            cte = _world_effective_participant_cte(conn, "o.status = 'FINALIZED'")
+            for summary in conn.execute(f"""
+                {cte}
+                SELECT e.person_id, COUNT(*) AS total,
+                       COUNT(NULLIF(TRIM(o.observed_at), '')) AS dated,
+                       MIN(CASE WHEN TRIM(o.observed_at) <> '' THEN o.observed_at END) AS first_seen,
+                       MAX(CASE WHEN TRIM(o.observed_at) <> '' THEN o.observed_at END) AS last_seen
+                FROM effective e JOIN effective_observations o USING (observation_id)
+                GROUP BY e.person_id
+            """):
+                frequency, label = _presence_frequency(
+                    summary["total"], summary["dated"], summary["first_seen"], summary["last_seen"],
                 )
-            row_canonical_ids = _world_canonical_map(conn)
-            analytics_by_canonical = {}
-            if rows:
-                # Sidebar/collection statistics need neither Sighting objects nor media.
-                cte = _world_effective_participant_cte(conn, "o.status = 'FINALIZED'")
-                for summary in conn.execute(f"""
-                    {cte}
-                    SELECT e.person_id, COUNT(*) AS total,
-                           COUNT(NULLIF(TRIM(o.observed_at), '')) AS dated,
-                           MIN(CASE WHEN TRIM(o.observed_at) <> '' THEN o.observed_at END) AS first_seen,
-                           MAX(CASE WHEN TRIM(o.observed_at) <> '' THEN o.observed_at END) AS last_seen
-                    FROM effective e JOIN effective_observations o USING (observation_id)
-                    GROUP BY e.person_id
-                """):
-                    frequency, label = _presence_frequency(
-                        summary["total"], summary["dated"], summary["first_seen"], summary["last_seen"],
-                    )
-                    analytics_by_canonical[summary["person_id"]] = PresenceAnalytics(
-                        summary["total"], summary["first_seen"], summary["last_seen"], frequency, label,
-                    )
-            empty = PresenceAnalytics(0, None, None, 0.0, "Never Seen")
+                analytics_by_canonical[summary["person_id"]] = PresenceAnalytics(
+                    summary["total"], summary["first_seen"], summary["last_seen"], frequency, label,
+                )
+        empty = PresenceAnalytics(0, None, None, 0.0, "Never Seen")
         return [
             PersonSummary(
-                person=Person(
-                    person_id=row["person_id"],
-                    name=row["name"],
-                    metadata=json.loads(row["metadata"]),
-                    created_at=row["created_at"],
-                    deleted_at=row["deleted_at"],
-                    enrollment_status=row["enrollment_status"],
-                    notes=row["notes"],
-                    lifecycle_status=row["lifecycle_status"],
-                    canonical_person_id=row["canonical_person_id"],
-                    identity_status=row["identity_status"],
-                    biometric_status=row["biometric_status"],
-                    restore_until=row["restore_until"],
-                ),
+                person=_person_from_row(row),
                 embedding_count=effective_embedding_counts.get(
                     row_canonical_ids[str(row["person_id"])], 0,
                 ),
@@ -824,6 +815,88 @@ class SQLiteIdentityStore:
             for row in rows
             for analytics in (analytics_by_canonical.get(row_canonical_ids[str(row["person_id"])], empty),)
         ]
+
+    def read_people_collection(
+        self,
+    ) -> tuple[list[PersonSummary], list[PersonSummary], dict[str, list[PersonPortrait]]]:
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            active = self._people_rows(conn, archived=False)
+            historical = self._people_rows(conn, archived=True)
+            live = conn.execute("""
+                SELECT embedding_id, person_id, source_image, crop_path, recognition_state
+                FROM embeddings WHERE deleted_at IS NULL ORDER BY created_at ASC
+            """).fetchall()
+            summaries = self._summarize_people(conn, active + historical, live)
+            portraits = self._people_portraits(conn, active + historical, live)
+            return summaries[:len(active)], summaries[len(active):], portraits
+
+    @staticmethod
+    def _people_portraits(
+        conn: sqlite3.Connection, people: list[sqlite3.Row], live: list[sqlite3.Row],
+    ) -> dict[str, list[PersonPortrait]]:
+        if not live:
+            return {}
+        references = _reference_records(conn)
+        authority = _source_sample_authority(conn, references=references)
+        first_reference = {}
+        for reference in references:
+            if reference["active"]:
+                key = reference["canonical_person_id"], reference["embedding_id"]
+                first_reference.setdefault(key, reference)
+
+        by_owner: dict[str, list[PersonPortrait]] = {}
+        for embedding in live:
+            embedding_id = embedding["embedding_id"]
+            for owner in authority[embedding_id]["owners"]:
+                source, crop, _ = SQLiteIdentityStore._embedding_display_source(
+                    conn, embedding, owner, first_reference.get((owner, embedding_id)),
+                )
+                by_owner.setdefault(owner, []).append(PersonPortrait(embedding_id, source, crop))
+
+        people_by_id = {row["person_id"]: row for row in people}
+        result = {}
+        for row in people:
+            person_id = row["person_id"]
+            owner = _resolve_canonical_person_id(conn, person_id)
+            canonical = people_by_id[owner]
+            if row["deleted_at"] is None and (
+                canonical["lifecycle_status"] != "ACTIVE" or canonical["deleted_at"] is not None
+            ):
+                raise KeyError(f"Unknown person: {person_id}")
+            if owner in by_owner:
+                result[person_id] = by_owner[owner]
+        return result
+
+    @staticmethod
+    def _embedding_display_source(
+        conn: sqlite3.Connection, row: sqlite3.Row, owner: str, own_reference: dict | None,
+    ) -> tuple[str | None, str | None, str]:
+        if own_reference is not None:
+            return own_reference["source_image"], own_reference["crop_path"], own_reference["recognition_state"]
+        source_image, crop_path, state = row["source_image"], row["crop_path"], row["recognition_state"]
+        for observation in conn.execute("""
+            SELECT o.observation_id FROM observations o
+            WHERE o.status = 'FINALIZED' AND o.observation_id IN (
+                SELECT observation_id FROM observation_face_assignments WHERE embedding_id = ?
+            ) ORDER BY o.rowid
+        """, (row["embedding_id"],)):
+            assignment = next((a for a in _effective_face_assignments(conn, observation[0])
+                if a["embedding_id"] == row["embedding_id"]
+                and _resolve_canonical_person_id(conn, a["current_person_id"]) == owner), None)
+            if assignment is None:
+                continue
+            source = conn.execute("""SELECT m.media_path, f.recognition_detail FROM observation_face_assignments a
+                JOIN photo_review_faces f ON f.review_id=a.review_id AND f.face_id=a.face_id
+                JOIN observation_media m ON m.observation_id=a.observation_id
+                  AND m.media_id=json_extract(f.recognition_detail,'$.encounter_media_id')
+                WHERE a.assignment_id=?""", (assignment["assignment_id"],)).fetchone()
+            if source:
+                if source[0] != source_image:
+                    source_image, crop_path = source[0], None
+                state = json.loads(source[1] or "{}").get("source_recognition_state", state)
+            break
+        return source_image, crop_path, state
 
     def list_embeddings_for_person(
         self,
@@ -853,31 +926,8 @@ class SQLiteIdentityStore:
                 record = _embedding_from_row(row, raw_person_id=_raw_embedding_owner_person_id(conn, row),
                                              canonical_person_id=requested_canonical_id)
                 own_reference = next((r for r in references if r["active"] and r["embedding_id"] == eid), None)
-                if own_reference:
-                    record = replace(record, source_image=own_reference["source_image"], crop_path=own_reference["crop_path"],
-                                     recognition_state=own_reference["recognition_state"])
-                else:
-                    for observation in conn.execute("""
-                        SELECT o.observation_id FROM observations o
-                        WHERE o.status = 'FINALIZED' AND o.observation_id IN (
-                            SELECT observation_id FROM observation_face_assignments WHERE embedding_id = ?
-                        ) ORDER BY o.rowid
-                    """, (eid,)):
-                        assignment = next((a for a in _effective_face_assignments(conn, observation[0])
-                            if a["embedding_id"] == eid and _resolve_canonical_person_id(conn, a["current_person_id"]) == requested_canonical_id), None)
-                        if assignment is None:
-                            continue
-                        source = conn.execute("""SELECT m.media_path, f.recognition_detail FROM observation_face_assignments a
-                            JOIN photo_review_faces f ON f.review_id=a.review_id AND f.face_id=a.face_id
-                            JOIN observation_media m ON m.observation_id=a.observation_id
-                              AND m.media_id=json_extract(f.recognition_detail,'$.encounter_media_id')
-                            WHERE a.assignment_id=?""", (assignment["assignment_id"],)).fetchone()
-                        if source and source[0] != record.source_image:
-                            record = replace(record, source_image=source[0], crop_path=None)
-                        if source:
-                            record = replace(record, recognition_state=json.loads(source[1] or "{}").get("source_recognition_state", record.recognition_state))
-                        break
-                result.append(record)
+                source, crop, state = self._embedding_display_source(conn, row, requested_canonical_id, own_reference)
+                result.append(replace(record, source_image=source, crop_path=crop, recognition_state=state))
             if not include_archived:
                 canonical = conn.execute(
                     "SELECT lifecycle_status, deleted_at FROM persons WHERE person_id = ?",
@@ -4422,8 +4472,14 @@ class SQLiteIdentityStore:
             conn.execute("BEGIN")
             canonical = _resolve_canonical_person_id(conn, person_id)
             items = {}
+            candidates = {
+                row["observation_id"] for row in _person_observation_candidates(conn, canonical, finalized_only=True)
+            }
+            # Keep the existing media presentation order from the finalized ID scan.
             for observation in conn.execute("SELECT observation_id FROM effective_observations WHERE status = 'FINALIZED'"):
                 oid = str(observation[0])
+                if oid not in candidates:
+                    continue
                 for path in _encounter_person_media(conn, oid, canonical):
                     item = items.setdefault(path, {"media_path": path, "observation_ids": []})
                     item["observation_ids"].append(oid)
@@ -4710,14 +4766,10 @@ class SQLiteIdentityStore:
 
     def list_observations_for_person(self, person_id: str) -> list[Observation]:
         with self._connect() as conn:
+            conn.execute("BEGIN")
             canonical_person_id = _resolve_canonical_person_id(conn, person_id)
             rows = [
-                row for row in conn.execute(
-                    """
-                    SELECT o.* FROM effective_observations o
-                    ORDER BY COALESCE(o.observed_at, o.created_at) DESC, o.observation_id
-                    """
-                ).fetchall()
+                row for row in _person_observation_candidates(conn, canonical_person_id)
                 if canonical_person_id
                 in _effective_observation_person_ids(conn, str(row["observation_id"]))
             ]
@@ -4742,6 +4794,7 @@ class SQLiteIdentityStore:
 
     def list_person_sightings(self, person_id: str) -> list[Sighting]:
         with self._connect() as conn:
+            conn.execute("BEGIN")
             canonical_person_id = _resolve_canonical_person_id(conn, person_id)
             return _list_person_sightings(conn, canonical_person_id)
 
@@ -4765,6 +4818,7 @@ class SQLiteIdentityStore:
 
     def get_person_intelligence(self, person_id: str) -> PersonIntelligence:
         with self._connect() as conn:
+            conn.execute("BEGIN")
             requested = conn.execute(
                 "SELECT * FROM persons WHERE person_id = ?", (person_id,),
             ).fetchone()
@@ -8082,33 +8136,46 @@ class SQLiteIdentityStore:
 
     @staticmethod
     def _init_session_media(conn, session_id: str) -> list[dict]:
+        # Match by stored ID or historical path, then keep the earliest finalized
+        # Event. The remaining ordering follows the finalized observation scan.
+        rows = conn.execute("""
+            WITH queued AS MATERIALIZED (
+                SELECT media_id, media_path, excluded, created_at FROM init_session_media WHERE session_id = ?
+            ), face_counts AS (
+                SELECT source_image, COUNT(*) AS total FROM init_faces WHERE session_id = ? GROUP BY source_image
+            ), matches AS (
+                SELECT q.media_id AS queued_id, m.observation_id FROM queued q
+                JOIN observation_media m ON m.media_id = q.media_id
+                UNION
+                SELECT q.media_id, m.observation_id FROM queued q
+                JOIN observation_media m ON m.media_path = q.media_path
+            ), finalized AS (
+                SELECT m.queued_id, o.observation_id, ROW_NUMBER() OVER (
+                    PARTITION BY m.queued_id ORDER BY o.finalized_at, o.observed_at, o.location, o.rowid
+                ) AS ordinal
+                FROM matches m JOIN observations o USING (observation_id)
+                WHERE o.status = 'FINALIZED'
+            )
+            SELECT q.media_id, q.media_path, q.excluded, COALESCE(f.total, 0) AS face_count,
+                   o.observation_id, o.observed_at, o.context
+            FROM queued q LEFT JOIN face_counts f ON f.source_image = q.media_path
+            LEFT JOIN finalized p ON p.queued_id = q.media_id AND p.ordinal = 1
+            LEFT JOIN effective_observations o ON o.observation_id = p.observation_id
+            ORDER BY q.created_at, q.media_id
+        """, (session_id, session_id))
         media = []
-        for row in conn.execute(
-                "SELECT media_id, media_path, excluded FROM init_session_media "
-                "WHERE session_id = ? ORDER BY created_at, media_id",
-                (session_id,),
-            ):
-            previous = conn.execute(
-                "SELECT o.observation_id, o.observed_at, o.context FROM observation_media om "
-                "JOIN effective_observations o ON o.observation_id = om.observation_id "
-                "WHERE (om.media_id = ? OR om.media_path = ?) AND o.status = 'FINALIZED' "
-                "ORDER BY o.finalized_at LIMIT 1",
-                (row["media_id"], row["media_path"]),
-            ).fetchone()
-            context = json.loads(previous["context"] or "{}") if previous else {}
+        for row in rows:
+            context = json.loads(row["context"] or "{}")
             media.append({
                 "media_id": str(row["media_id"]), "media_path": str(row["media_path"]),
                 "excluded": bool(row["excluded"]),
-                "face_count": conn.execute(
-                    "SELECT COUNT(*) FROM init_faces WHERE session_id = ? AND source_image = ?",
-                    (session_id, row["media_path"]),
-                ).fetchone()[0],
+                "face_count": row["face_count"],
                 "finalized_encounter": {
-                    "observation_id": str(previous["observation_id"]),
-                    "observed_at": previous["observed_at"],
+                    "observation_id": str(row["observation_id"]),
+                    "observed_at": row["observed_at"],
                     "occasion": context.get("occasion"),
-                    "event_time": _world_event_time(previous["observed_at"], context),
-                } if previous else None,
+                    "event_time": _world_event_time(row["observed_at"], context),
+                } if row["observation_id"] is not None else None,
             })
         return media
 

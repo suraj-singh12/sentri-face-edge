@@ -165,7 +165,7 @@ export function WorldExploreView(props) {
         <Text size="xs" c="dimmed">{graph.pages && (graph.people.length < graph.cluster.member_count || visibleEdges.length < graph.pages.RELATIONSHIPS.total_count) && `Showing ${graph.people.length} of ${graph.cluster.member_count} members · Partial projection`}</Text></Group>}</Paper>
       {selected && <WorldExploreInspector onClose={closeInspector} onOpenProfile={id => props.onOpenProfile(id, isCurrent => controller.actions.prepareWorldReturn(graph.binding.revision, isCurrent))} selected={selected} people={graph.people} onFocus={run(() => model.focus(selected.value))} onMember={run(member => model.focus(member, "person"))} onProof={run(showProof)} onSource={run(openSource)} />}
     </Box>
-    <WorldView proofOnly active={props.active} state={scope} apiGet={model.get} proofPeople={graph.people}
+    <WorldView proofOnly active={props.active} state={scope} apiGet={model.get} proofPeople={graph.people} proofReturn={props.proofReturn}
       onSetProofEntry={controller.actions.setWorldProofEntry}
       onOpenProfile={props.onOpenProfile} onOpenSavedEvent={props.onOpenSavedEvent} onCloseProof={closeProof}
       onValidateRevision={controller.actions.validateWorldRevision} onPrepareReturn={controller.actions.prepareWorldReturn} {...proofProps} />

@@ -1,0 +1,27 @@
+phase,requested_people,exit_code,start_utc,end_utc,clock_source
+control,250,,2026-12-12T03:06:03Z,2026-12-12T03:06:45Z,raw file creation and last write
+ladder,250,,2026-12-12T03:06:47Z,2026-12-12T03:07:28Z,raw file creation and last write
+focus,250,,2026-12-12T03:08:18Z,2026-12-12T03:09:00Z,raw file creation and last write
+world-route,250,,2026-12-12T03:09:13Z,2026-12-12T03:09:15Z,raw file creation and last write
+breadth,250,,2026-12-12T03:09:16Z,2026-12-12T03:11:10Z,raw file creation and last write
+ladder,1000,,2026-12-12T03:11:11Z,2026-12-12T03:13:55Z,raw file creation and last write
+ladder,5000,1,2026-12-12T03:13:55Z,2026-12-12T03:16:21Z,phase wrapper
+ladder,10000,0,2026-12-12T03:16:21Z,2026-12-12T03:19:41Z,phase wrapper
+people-cold,250,0,2026-12-12T03:19:41Z,2026-12-12T03:20:09Z,phase wrapper
+people-cold,1000,0,2026-12-12T03:20:09Z,2026-12-12T03:21:39Z,phase wrapper
+people-cold,5000,0,2026-12-12T03:21:39Z,2026-12-12T03:22:39Z,phase wrapper
+people-cold,10000,0,2026-12-12T03:22:39Z,2026-12-12T03:23:52Z,phase wrapper
+breadth,1000,0,2026-12-12T03:23:52Z,2026-12-12T03:25:11Z,phase wrapper
+breadth,5000,0,2026-12-12T03:25:11Z,2026-12-12T03:25:55Z,phase wrapper
+breadth,10000,0,2026-12-12T03:25:55Z,2026-12-12T03:27:12Z,phase wrapper
+review-draft,250,0,2026-12-12T03:27:12Z,2026-12-12T03:27:36Z,phase wrapper
+startup,1000,0,2026-12-12T03:27:36Z,2026-12-12T03:28:01Z,phase wrapper
+contend,250,0,2026-12-12T03:28:01Z,2026-12-12T03:29:22Z,phase wrapper
+sustained,250,0,2026-12-12T03:29:22Z,2026-12-12T03:35:40Z,phase wrapper
+focus-hold,250,0,2026-12-12T03:35:40Z,2026-12-12T03:36:26Z,phase wrapper
+interactions,250,0,2026-12-12T03:36:26Z,2026-12-12T03:36:39Z,phase wrapper
+dense-world,1000,0,2026-12-12T03:36:39Z,2026-12-12T03:36:53Z,phase wrapper
+diagnose,250,0,2026-12-12T03:36:53Z,2026-12-12T03:37:02Z,phase wrapper
+archive-ui,250,0,2026-12-12T03:37:02Z,2026-12-12T03:37:08Z,phase wrapper
+metadata-cancel,250,0,2026-12-12T03:37:08Z,2026-12-12T03:37:11Z,phase wrapper
+event-enrichment,250,0,2026-12-12T03:37:11Z,2026-12-12T03:38:17Z,phase wrapper

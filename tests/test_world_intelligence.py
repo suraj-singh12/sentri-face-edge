@@ -5,6 +5,7 @@ import itertools
 import json
 import time
 import uuid
+from unittest.mock import patch
 
 import pytest
 
@@ -43,6 +44,26 @@ def explore(store, types=TYPES, threshold=2, **kwargs):
 
 def note(store, a, b, op):
     return GlobalIdentityGraphService(store).create_note(a.person_id, 'Selected mention', op, mentioned_person_ids=[b.person_id])
+
+
+def test_profile_sighting_prefilter_preserves_corrected_ownership(store):
+    from sentriface.storage.sqlite_helpers import _effective_observation_person_ids
+
+    owner, alias, unrelated = [store.create_person(name) for name in ("Owner", "Alias", "Other")]
+    original = observe(store, "original", [alias])
+    corrected = observe(store, "corrected", [unrelated])
+    for index in range(8):
+        observe(store, f"unrelated-{index}", [unrelated])
+    store.correct_observation_identity(corrected, unrelated.person_id, owner.person_id, "move-owner")
+    store._set_canonical_person_id_for_merge(alias.person_id, owner.person_id, "historical-alias")
+    expected = {original, corrected}
+
+    with patch("sentriface.storage.sqlite_helpers._effective_observation_person_ids", wraps=_effective_observation_person_ids) as resolve:
+        sightings = store.list_person_sightings(owner.person_id)
+    assert {item.observation_id for item in sightings} == expected
+    assert all(item.effective_participant_person_ids == (owner.person_id,) for item in sightings)
+    assert {call.args[1] for call in resolve.call_args_list} == expected
+    assert {item.observation_id for item in store.list_observations_for_person(alias.person_id)} == expected
 
 
 def test_all_evidence_combinations_and_current_explore_independence(store):

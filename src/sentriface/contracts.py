@@ -34,6 +34,7 @@ from sentriface.models import (
     PersonAssociation,
     PersonChange,
     PersonSummary,
+    PersonPortrait,
     RecognitionDetail,
     RelationshipEvidence,
     Sighting,
@@ -93,8 +94,8 @@ class IdentityStore(Protocol):
     def people_collection_counts(self) -> dict[str, int]:
         """Read People sidebar totals without constructing identity profiles."""
 
-    def people_collection_has_portrait_sources(self) -> bool:
-        """Return whether the collection could have a representative photograph."""
+    def read_people_collection(self) -> tuple[list[PersonSummary], list[PersonSummary], dict[str, list[PersonPortrait]]]:
+        """Read active and historical summaries and display sources together."""
 
     def list_persons(self, archived: bool = False) -> list[PersonSummary]:
         """List active or archived people with summary counts."""

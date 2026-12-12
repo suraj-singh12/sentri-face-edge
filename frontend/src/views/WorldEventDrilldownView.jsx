@@ -107,7 +107,9 @@ export function WorldEventDrilldownView({ event, onBack, onRefresh, onCollection
           <Paper withBorder radius="md" className="world-event-inspector"><EventSelectionInspector item={selected} onOpenEvidence={onOpenEvidence} onPreviewMedia={setPreviewMedia} /></Paper>
         </Stack>}
       </Box>
-      {onOpenSavedEvent && <Group justify="flex-end" className="world-proof-event-action"><Button size="xs" variant="default" onClick={() => onOpenSavedEvent(summary.event_id)}>Open Event</Button></Group>}
+      {onOpenSavedEvent && <Group justify="flex-end" className="world-proof-event-action"><Button size="xs" variant="default"
+        data-world-event-origin={JSON.stringify(["event", summary.event_id])}
+        onClick={action => onOpenSavedEvent(summary.event_id, action.currentTarget)}>Open Event</Button></Group>}
       <WorldMediaPreview item={previewMedia} opened={Boolean(previewMedia)} onClose={closeMediaPreview} origin={{ type: "EVENT", eventId: summary.event_id }}
         context={{ event: summary.context_summary?.occasion || "Saved Event", place: summary.location }} />
     </Stack>

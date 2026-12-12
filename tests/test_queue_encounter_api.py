@@ -19,6 +19,44 @@ from tests.api_auth_helpers import bootstrap_admin_cookie, clear_required_passwo
 
 
 class QueueEncounterApiTest(unittest.TestCase):
+    def test_media_summary_batches_legacy_paths_ids_and_face_counts(self):
+        with self._attachment_server() as server:
+            store = server.engine.store
+            session = store.create_init_session("/managed/batch")
+            paths = [f"/managed/batch-{index}.jpg" for index in range(3)]
+            store.save_init_session_media(session.session_id, paths)
+            queued = {row["media_path"]: row["media_id"] for row in store.list_init_session_media(session.session_id)}
+            person = store.create_person("Queue witness")
+            for key, path, media_id in (
+                ("first", paths[0], "legacy-path-match"),
+                ("later", "/managed/rebound.jpg", queued[paths[0]]),
+                ("other", "/managed/rebound-other.jpg", queued[paths[1]]),
+            ):
+                event = store.create_observation(f"queue-{key}", context={"occasion": key}, participant_ids=[person.person_id])
+                # Historical imports may retain a registered ID at an older path.
+                with store._connect() as conn:
+                    conn.execute("""INSERT INTO observation_media(observation_id, media_id, media_path, source, operation_id, created_at)
+                                  VALUES (?, ?, ?, 'fixture', ?, '2026-10-01T00:00:00Z')""",
+                                 (event.observation_id, media_id, path, f"queue-{key}"))
+                store._finalize_observation_without_graph_evidence(event.observation_id, f"finalize-{key}")
+            store.set_init_media_excluded(session.session_id, queued[paths[2]], True)
+            vector = (1., *([0.] * (server.engine.config.embedding_dim - 1)))
+            store.save_init_faces([InitFace(
+                init_face_id="queued-summary-face", session_id=session.session_id, group_id="scan",
+                source_image=paths[2], face=DetectedFace(FaceBox(0, 0, 20, 20, .9), .9),
+                vector=vector, quality=QualityReport(QualityStatus.GOOD, .9),
+            )])
+            with store._connect() as conn:
+                statements = []
+                conn.set_trace_callback(statements.append)
+                media = {row["media_path"]: row for row in store._init_session_media(conn, session.session_id)}
+            self.assertEqual(media[paths[0]]["finalized_encounter"]["occasion"], "first")
+            self.assertEqual(media[paths[1]]["finalized_encounter"]["occasion"], "other")
+            self.assertIsNone(media[paths[2]]["finalized_encounter"])
+            self.assertEqual([media[path]["face_count"] for path in paths], [0, 0, 1])
+            self.assertTrue(media[paths[2]]["excluded"])
+            self.assertEqual(len(statements), 1)
+
     def test_revision_checked_regrouping_contract_and_retry(self):
         with self._attachment_server() as server:
             server._test_admin_cookie = bootstrap_admin_cookie(server)

@@ -64,7 +64,8 @@ export function WorldEvidenceDrilldownView({ evidence, onRefresh, onCollection, 
             hasPrevious={state?.pageNumber > 1} hasNext={Boolean(page?.next_cursor)}
             loading={state?.loading} onPage={onNextPage} />
     {sourceEventId && onOpenSavedEvent && <Group justify="flex-end" className="world-proof-event-action">
-      <Button size="xs" variant="default" onClick={() => onOpenSavedEvent(sourceEventId)}>Open Event</Button>
+      <Button size="xs" variant="default" data-world-event-origin={JSON.stringify(["evidence", detail.evidence_id, sourceEventId])}
+        onClick={action => onOpenSavedEvent(sourceEventId, action.currentTarget)}>Open Event</Button>
     </Group>}
     <WorldMediaPreview item={previewMedia} opened={Boolean(previewMedia)} onClose={closeMediaPreview}
       origin={{ type: "EVIDENCE", evidenceId: detail.evidence_id, eventId: previewMedia?.supporting_event_id }}

@@ -161,6 +161,13 @@ class EmbeddingRecord:
 
 
 @dataclass(frozen=True)
+class PersonPortrait:
+    embedding_id: str
+    source_image: str | None
+    crop_path: str | None
+
+
+@dataclass(frozen=True)
 class RecognitionDetail:
     detail_id: str
     embedding_id: str
