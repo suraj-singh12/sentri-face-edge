@@ -85,8 +85,8 @@ def test_workflow_gates_installer_but_not_failure_reports():
     workflow = (ROOT / '.github/workflows/ci.yml').read_text()
     assert "if: success() && steps.package.outcome == 'success'" in workflow
     assert 'qa-fixtures/installer-public/*\n' not in workflow
-    assert 'qa-fixtures/installer-public/SentriFaceEdge-*-x64.exe\n' in workflow
-    assert 'qa-fixtures/installer-public/SentriFaceEdge-*-x64.exe.sha256' in workflow
+    assert 'qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe\n' in workflow
+    assert 'qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe.sha256' in workflow
     assert '.github/actions/windows-acceptance' in workflow
     assert 'dist/windows-x64/2.0.0/*' not in workflow
     assert workflow.count('if: always()') == 6
@@ -98,10 +98,10 @@ def test_workflow_gates_installer_but_not_failure_reports():
     release = (ROOT / '.github/workflows/release-candidates.yml').read_text()
     candidate, evidence = release.split('- name: Upload exact candidate acceptance evidence')
     assert 'dist/windows-x64/*/checksums.sha256' in candidate
-    assert 'dist/windows-x64/*/SentriFaceEdge-*-x64.exe\n' in candidate
+    assert 'dist/windows-x64/*/SentriFaceEdge-*-Commercial-x64.exe\n' in candidate
     assert 'qa-fixtures/installer-public/' not in candidate
     assert 'packaging-acceptance.json' in evidence
-    assert 'installed-inspection-*.json' in release
+    assert 'installed-inspection-commercial.json' in release
     assert 'build.log' in release
     assert 'build-transcript.txt' not in release
 
