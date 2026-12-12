@@ -42,6 +42,15 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "SentriFaceEdge.exe") -PathType Leaf)) {
         $errors.Add("Installed SentriFaceEdge.exe is missing")
     }
+    foreach ($legalFile in @("LICENSE", "THIRD_PARTY_NOTICES.md")) {
+        if (-not (Test-Path -LiteralPath (Join-Path $InstallDir $legalFile) -PathType Leaf)) {
+            $errors.Add("Required license/notice file is missing from installation: $legalFile")
+        }
+    }
+    $cascadeFiles = @(Get-ChildItem -LiteralPath $InstallDir -Recurse -File -Filter "haarcascade*.xml" -ErrorAction SilentlyContinue)
+    if ($cascadeFiles.Count -ne 0) {
+        $errors.Add("Installation contains $($cascadeFiles.Count) unused OpenCV Haar cascade file(s)")
+    }
 
     $onnxFiles = @(Get-ChildItem -LiteralPath $InstallDir -Recurse -File -Filter *.onnx -ErrorAction SilentlyContinue)
     if ($Variant -eq "Commercial") {

@@ -11,7 +11,7 @@ from sentriface._version import APP_VERSION
 from sentriface.licensing.public_keys import production_public_keys
 from sentriface.runtime_hardening import WindowsShutdownSignal
 from scripts.inspect_release_artifacts import inspect, inspect_distribution
-from scripts.write_dependency_inventory import _package_record
+from scripts.write_dependency_inventory import _frontend_runtime_packages, _package_record
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -215,8 +215,46 @@ class P14PackagingContractTest(unittest.TestCase):
             (distribution / "detector.onnx").write_bytes(b"weights")
             self.assertTrue(any("forbidden release content" in item for item in inspect(distribution, APP_VERSION)))
             (distribution / "detector.onnx").unlink()
+            (distribution / "cv2" / "data").mkdir(parents=True)
+            (distribution / "cv2" / "data" / "haarcascade_frontalface_default.xml").write_text("<cascade/>", encoding="utf-8")
+            self.assertTrue(any("forbidden release content" in item for item in inspect(distribution, APP_VERSION)))
+            (distribution / "cv2" / "data" / "haarcascade_frontalface_default.xml").unlink()
             (distribution / "secret.txt").write_bytes(b"-----BEGIN PRIVATE KEY-----")
             self.assertTrue(any("private key material" in item for item in inspect(distribution, APP_VERSION)))
+
+    def test_installer_includes_license_notices_and_bounded_verified_shutdown(self) -> None:
+        installer = (ROOT / "installer" / "SentriFaceEdge.iss").read_text(encoding="utf-8")
+        self.assertIn("LicenseFile=..\\LICENSE", installer)
+        self.assertIn('Source: "..\\LICENSE"; DestDir: "{app}"', installer)
+        self.assertIn('Source: "..\\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"', installer)
+        self.assertIn("function QueryApplicationRunning(var Running: Boolean): Boolean;", installer)
+        self.assertIn("function RequestGracefulShutdown(var FailureReason: String): Boolean;", installer)
+        self.assertIn("if ResultCode = 3 then begin", installer)
+        self.assertIn("if not RequestGracefulShutdown(ShutdownError) then begin", installer)
+        self.assertIn("if not FirewallTouched then exit;", installer)
+        self.assertNotIn("Sleep(1500);", installer)
+        self.assertNotIn("taskkill", installer.casefold())
+
+    def test_third_party_notices_and_frontend_inventory_cover_commercial_closure(self) -> None:
+        notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+        for required in (
+            "LGPL-2.1",
+            "opencv_videoio_ffmpeg",
+            "libquadmath",
+            "onnxruntime",
+            "Inno Setup 7",
+            "react",
+            "tweetnacl",
+            "Corresponding Source Code",
+        ):
+            self.assertIn(required, notices)
+        frontend_packages = _frontend_runtime_packages(ROOT / "frontend" / "package-lock.json")
+        names = {item["name"] for item in frontend_packages}
+        self.assertIn("react", names)
+        self.assertIn("@mantine/core", names)
+        self.assertIn("tweetnacl", names)
+        self.assertNotIn("vite", names)
+        self.assertNotIn("eslint", names)
 
     def test_installer_shutdown_signal_name_does_not_leak_data_path(self) -> None:
         signal = WindowsShutdownSignal(Path("C:/Users/Secret/AppData/Local/SentriFace"))

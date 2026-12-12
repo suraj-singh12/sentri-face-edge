@@ -85,6 +85,12 @@ export function ModelStatusSection({ onChanged }) {
           : real ? "Both models are installed and were verified when they were activated."
             : "Development components are in use. They are not real face models."}
       </SfStatusLine>
+      {real && active && usage.usage_basis === "noncommercial-research" ? (
+        <SfNote tone="warn" role="status">
+          <b>Non-commercial research models are active. </b>
+          These model files were declared for personal or non-commercial research use only. SentriFace Commercial does not grant commercial rights to research-only weights; replace them with commercially licensed or permissively licensed models before commercial use.
+        </SfNote>
+      ) : null}
       <SfRows>
         <SfRow title="Face finder" description={real ? "Finds faces in a photo. Installed and verified." : "Development component."}>{tag}</SfRow>
         <SfRow title="Face comparer" description={real ? "Compares a face with the people on file. Installed and verified." : "Development component."}>{tag}</SfRow>
