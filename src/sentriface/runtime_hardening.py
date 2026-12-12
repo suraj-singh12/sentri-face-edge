@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import hashlib
 import shutil
 import tempfile
@@ -177,10 +178,14 @@ def cleanup_managed_temporaries(
     return removed
 
 
+def is_restore_staging_name(name: str) -> bool:
+    return re.fullmatch(r"\.restore-[0-9a-f]{32}", name) is not None
+
+
 def _temporary_name(name: str) -> bool:
     return (
         name.startswith(".staging-")
-        or name.startswith(".restore-")
+        or is_restore_staging_name(name)
         or (name.startswith(".") and name.endswith((".tmp", ".protected", ".encrypted")))
     )
 

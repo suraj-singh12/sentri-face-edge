@@ -115,13 +115,13 @@ The source database's existing journal rows and status history are preserved. Th
 
 Media is installed first into a new unique path that the live database does not yet reference. Only a fully verified staged database is then atomically moved over the live database. Thus a process interruption yields either the old database referencing old media or the committed candidate referencing fully installed new media.
 
-The sidecar records only coordination state, operation/backup identifiers, manifest fingerprint, restore token, safety-backup ID, and unique final media root. On startup, the surviving immutable journal decides recovery:
+The sidecar records coordination state, operation and backup IDs, a manifest fingerprint, the restore token, the safety-backup ID, and the unique final media root. Recovery matches those fields to the surviving journal and derives the owned media path from the token. Startup retains unresolved intents regardless of age. Automatic managed rotation preserves the backups named by an unresolved intent.
 
-- COMMITTED plus clean P11-A/media closure republishes a missing receipt and removes intent;
-- STARTED means the old timeline survived, so it is marked FAILED and orphaned unique media is removed;
-- an unverifiable state retains the sidecar and reports `UNRESOLVED` for explicit attention.
+- A COMMITTED journal entry needs clean P11-A and authenticated media closure before recovery can publish or return success. A retry of a completed receipt checks current live consistency.
+- A STARTED entry on the verified displaced timeline is marked FAILED. This also covers an interruption before the first intent write. Retrying its UUID reports the failed attempt and a new UUID starts a new attempt.
+- An unverifiable state reports `UNRESOLVED` and retains the intent. Cleanup removes candidate media only after verifying the live timeline and proving it has no references into the candidate directory.
 
-Handled failures after database replacement restore the verified safety database, reload the engine, remove installed candidate media, and mark the surviving attempt FAILED. If safety rollback itself fails, the typed result is explicitly indeterminate; it is never reported as safely rolled back.
+Handled failures after database replacement attempt to reinstall the verified safety database and reload the engine. A compound failure preserves candidate media and the intent and returns an indeterminate error. Restore flushes installed data before publishing it and uses the same directory-sync helper as managed backup publication. That helper syncs directories on POSIX. Windows uses the platform rename and file flush semantics. A process interruption test cannot establish sudden-power-loss guarantees on either platform.
 
 ## API boundary
 

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 import hashlib
 import shutil
 import sqlite3
@@ -11,11 +13,13 @@ import uuid
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from sentriface.backup_service import (
     BackupAlreadyPresent,
     BackupError,
+    BackupRestoreError,
     BackupService,
     _with_manifest_fingerprint,
 )
@@ -768,6 +772,137 @@ class BackupServiceTest(unittest.TestCase):
             self.assertFalse(restarted._restore_intent_path(operation_id).exists())
             self.assertEqual(ReadOnlyIntegrityChecker(db_path).run().status, "PASS")
 
+    def test_compound_restore_failure_preserves_media_and_verifies_retry(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            db_path = root / "data" / "sentriface.db"
+            key = b"r" * 32
+            self._seed_database_with_media(db_path, root, database_key=key)
+            base = BackupService(db_path, db_path.parent / "backups", database_key=key)
+            target = base.create_backup()
+            operation_id = str(uuid.uuid4())
+
+            def fail(checkpoint):
+                if checkpoint == "before_reload":
+                    raise OSError("late restore failure")
+
+            service = BackupService(
+                db_path, base.backup_dir, database_key=key, failure_injector=fail,
+            )
+            original_replace = service._replace_live_database
+
+            def replace(candidate):
+                if candidate.name.startswith("rollback-"):
+                    raise OSError("rollback publication failure")
+                original_replace(candidate)
+
+            with patch.object(service, "_replace_live_database", side_effect=replace):
+                with self.assertRaises(BackupRestoreError) as error:
+                    service.restore_backup(target.backup_id, operation_id)
+            self.assertEqual(error.exception.code, "restore_indeterminate")
+            intent = base._restore_intent_path(operation_id)
+            media = Path(json.loads(intent.read_text())["final_media_root"])
+            self.assertTrue(media.is_dir())
+            self.assertFalse(error.exception.committed)
+            image = next(media.iterdir())
+            data = image.read_bytes()
+            image.unlink()
+            for _ in range(2):
+                self.assertEqual(base.recover_interrupted_restores()[0]["outcome"], "UNRESOLVED")
+                self.assertTrue(intent.is_file())
+                with self.assertRaises(BackupRestoreError) as retry:
+                    base.restore_backup(target.backup_id, operation_id)
+                self.assertEqual(retry.exception.code, "restore_indeterminate")
+            self.assertFalse(base._restore_receipt_path(target.backup_id, operation_id).exists())
+            image.write_bytes(data)
+            verified = base.restore_backup(target.backup_id, operation_id)
+            self.assertEqual(verified["outcome"], "COMMITTED")
+            self.assertEqual(verified, base.restore_backup(target.backup_id, operation_id))
+            self.assertFalse(intent.exists())
+            backups = base.list_backups()
+            self.assertEqual(len(backups), 2)
+            self.assertTrue(all(base.verify_backup(item.backup_id) for item in backups))
+            image.unlink()
+            with self.assertRaises(BackupRestoreError):
+                base.restore_backup(target.backup_id, operation_id)
+
+    def test_aged_restore_intents_survive_both_startup_cleanups(self) -> None:
+        from sentriface.api_server import SentriFaceApiServer
+        from sentriface.cleanup_service import CleanupService
+        from sentriface.runtime_hardening import cleanup_managed_temporaries
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            service = self._service(root / "sentriface.db", root / "backups")
+            intent = service._restore_intent_path(str(uuid.uuid4()))
+            intent.parent.mkdir()
+            intent.write_text("unresolved coordination evidence")
+            staging = root / f".restore-{uuid.uuid4().hex}"
+            staging.mkdir()
+            age = time.time() - 48 * 3600
+            for path in (intent.parent, staging):
+                os.utime(path, (age, age))
+            server = SimpleNamespace(
+                config=SimpleNamespace(data_dir=root, face_dir=root / "faces", backup_dir=root / "backups"),
+                engine=SimpleNamespace(
+                    cleanup=CleanupService(root, (root,)),
+                    store=SimpleNamespace(list_all_file_references=lambda: []),
+                ),
+            )
+            self.assertEqual(cleanup_managed_temporaries((root,)), 1)
+            self.assertFalse(staging.exists())
+            self.assertTrue(intent.is_file())
+            staging.mkdir()
+            os.utime(staging, (age, age))
+            SentriFaceApiServer._scavenge_stale_files(server)
+            self.assertFalse(staging.exists())
+            self.assertEqual(intent.read_text(), "unresolved coordination evidence")
+
+    def test_restart_reconciles_started_restore_without_first_intent(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            db_path = root / "sentriface.db"
+            self._seed_database(db_path)
+            service = self._service(db_path, root / "backups")
+            target = service.create_backup()
+            operation_id = str(uuid.uuid4())
+            with patch.object(service, "_write_json_atomic", side_effect=SystemExit):
+                with self.assertRaises(SystemExit):
+                    service.restore_backup(target.backup_id, operation_id)
+            live_store = SQLiteIdentityStore(db_path)
+            self.assertEqual(live_store.get_operation(operation_id)["status"], "STARTED")
+            self.assertEqual(
+                service.recover_interrupted_restores(),
+                [{"operation_id": operation_id, "outcome": "FAILED"}],
+            )
+            self.assertEqual(service.recover_interrupted_restores(), [])
+            history = live_store.get_operation(operation_id)["status_history"]
+            self.assertEqual([row["to_status"] for row in history], ["STARTED", "FAILED"])
+            with self.assertRaises(BackupRestoreError) as retry:
+                service.restore_backup(target.backup_id, operation_id)
+            self.assertEqual(retry.exception.code, "restore_rolled_back")
+            self.assertEqual(live_store.get_operation(operation_id)["status_history"], history)
+            self.assertEqual(len(service.list_backups()), 1)
+
+    def test_server_refuses_empty_boot_during_unresolved_restore(self) -> None:
+        from sentriface.api_server import create_server
+        from sentriface.runtime_hardening import RuntimeReadinessError
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            db_path = root / "sentriface.db"
+            service = self._service(db_path, root / "backups")
+            intent = service._restore_intent_path(str(uuid.uuid4()))
+            intent.parent.mkdir()
+            intent.write_text("unresolved coordination evidence")
+            for _ in range(2):
+                with patch("sentriface.api_server.build_dev_engine") as build:
+                    with self.assertRaisesRegex(RuntimeReadinessError, "pending restore"):
+                        create_server(port=0, data_dir=root, runtime="dev")
+                    build.assert_not_called()
+                self.assertFalse(db_path.exists())
+                self.assertTrue(intent.is_file())
+
     def test_malicious_or_unexpected_archive_entries_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -850,6 +985,8 @@ class BackupServiceTest(unittest.TestCase):
         self,
         db_path: Path,
         fixture_root: Path,
+        *,
+        database_key: bytes | None = None,
     ) -> tuple[Path, Path, Path]:
         fixture_root.mkdir(parents=True, exist_ok=True)
         db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -857,10 +994,10 @@ class BackupServiceTest(unittest.TestCase):
         crop = db_path.parent / "faces" / "crop.jpg"
         sighting = fixture_root / "sighting.png"
         crop.parent.mkdir(parents=True, exist_ok=True)
-        source.write_bytes(b"original-image")
-        crop.write_bytes(b"face-crop")
-        sighting.write_bytes(b"sighting-image")
-        store = SQLiteIdentityStore(db_path, embedding_dim=4)
+        write_protected_bytes(source, b"original-image", database_key)
+        write_protected_bytes(crop, b"face-crop", database_key)
+        write_protected_bytes(sighting, b"sighting-image", database_key)
+        store = SQLiteIdentityStore(db_path, embedding_dim=4, database_key=database_key)
         store.initialize()
         person = store.create_person("Backup Person")
         embedding = store.add_embedding(

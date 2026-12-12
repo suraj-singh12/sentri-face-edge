@@ -2063,6 +2063,18 @@ class SQLiteIdentityStore:
         with self._connect() as conn:
             return _get_journal_operation(conn, operation_id)
 
+    def started_restore_operation_ids(self) -> list[str]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT operation_id FROM operation_journal
+                WHERE operation_type = 'backup.restore' AND source = 'backup-restore-coordinator'
+                  AND status = 'STARTED'
+                ORDER BY created_at, operation_id
+                """,
+            )
+            return [row["operation_id"] for row in rows]
+
     def latest_committed_operation_at(self) -> str:
         with self._connect() as conn:
             row = conn.execute(
