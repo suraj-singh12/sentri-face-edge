@@ -57,11 +57,21 @@ def _copy_unique(source: Path, dest_dir: Path, seen_hashes: set[str]) -> Path | 
     return target
 
 
+def _find_supplemental_package_license(
+    supplemental_dir: Path,
+    name: str,
+    version: str,
+) -> Path | None:
+    candidate = supplemental_dir / "packages" / f"{_safe_segment(name)}-{_safe_segment(version)}-LICENSE.txt"
+    return candidate if candidate.is_file() else None
+
+
 def _collect_python_package(
     name: str,
     version: str,
     license_expr: str,
     output_dir: Path,
+    supplemental_dir: Path,
 ) -> dict[str, Any]:
     pkg_dir = output_dir / "python" / f"{_safe_segment(name)}-{_safe_segment(version)}"
     collected: list[dict[str, str]] = []
@@ -79,41 +89,57 @@ def _collect_python_package(
                     "sha256": _sha256(copied),
                 }
             )
-    has_wheel_license_file = bool(collected)
-    if not has_wheel_license_file:
-        pkg_dir.mkdir(parents=True, exist_ok=True)
-        meta = dist.metadata
-        notice_lines = [
-            f"Package: {name}",
-            f"Version: {dist.version}",
-            f"Declared License: {license_expr}",
-        ]
-        for field in ("Author", "Author-email", "Maintainer", "Home-page"):
-            value = str(meta.get(field) or "").strip()
-            if value:
-                notice_lines.append(f"{field}: {value}")
-        notice_lines.extend(
-            [
-                "",
-                "Note: The upstream binary wheel for this package does not include a",
-                "standalone LICENSE file in its .dist-info metadata. See the canonical",
-                "license text in ../supplemental/ and upstream project records.",
-                "",
+    license_source = "wheel"
+    has_copyright_license_file = bool(collected)
+    if not has_copyright_license_file:
+        supp = _find_supplemental_package_license(supplemental_dir, name, version)
+        if supp is not None:
+            copied = _copy_unique(supp, pkg_dir, seen_hashes)
+            if copied is not None:
+                collected.append(
+                    {
+                        "path": str(copied.relative_to(output_dir)).replace("\\", "/"),
+                        "sha256": _sha256(copied),
+                    }
+                )
+            license_source = "supplemental_package_license"
+            has_copyright_license_file = True
+        else:
+            license_source = "metadata_only_missing_copyright"
+            pkg_dir.mkdir(parents=True, exist_ok=True)
+            meta = dist.metadata
+            notice_lines = [
+                f"Package: {name}",
+                f"Version: {dist.version}",
+                f"Declared License: {license_expr}",
             ]
-        )
-        fallback = pkg_dir / "METADATA-LICENSE.txt"
-        fallback.write_text("\n".join(notice_lines), encoding="utf-8")
-        collected.append(
-            {
-                "path": str(fallback.relative_to(output_dir)).replace("\\", "/"),
-                "sha256": _sha256(fallback),
-            }
-        )
+            for field in ("Author", "Author-email", "Maintainer", "Home-page"):
+                value = str(meta.get(field) or "").strip()
+                if value:
+                    notice_lines.append(f"{field}: {value}")
+            notice_lines.extend(
+                [
+                    "",
+                    "WARNING: No standalone upstream LICENSE/copyright file was found in",
+                    "the wheel or packaging/licenses/packages/. Supply the exact upstream",
+                    "copyright notice and license text before external redistribution.",
+                    "",
+                ]
+            )
+            fallback = pkg_dir / "METADATA-LICENSE.txt"
+            fallback.write_text("\n".join(notice_lines), encoding="utf-8")
+            collected.append(
+                {
+                    "path": str(fallback.relative_to(output_dir)).replace("\\", "/"),
+                    "sha256": _sha256(fallback),
+                }
+            )
     return {
         "name": name,
         "version": version,
         "declared_license": license_expr,
-        "has_upstream_license_file": has_wheel_license_file,
+        "license_source": license_source,
+        "has_copyright_license_file": has_copyright_license_file,
         "license_files": collected,
     }
 
@@ -124,6 +150,7 @@ def _collect_frontend_package(
     license_expr: str,
     frontend_dir: Path,
     output_dir: Path,
+    supplemental_dir: Path,
 ) -> dict[str, Any]:
     pkg_dir = output_dir / "frontend" / f"{_safe_segment(name)}-{_safe_segment(version)}"
     node_pkg_dir = frontend_dir / "node_modules" / Path(*name.split("/"))
@@ -141,42 +168,58 @@ def _collect_frontend_package(
                         "sha256": _sha256(copied),
                     }
                 )
-    has_tarball_license_file = bool(collected)
-    if not has_tarball_license_file:
-        pkg_dir.mkdir(parents=True, exist_ok=True)
-        pkg_json_path = node_pkg_dir / "package.json"
-        meta = json.loads(pkg_json_path.read_text(encoding="utf-8")) if pkg_json_path.is_file() else {}
-        notice_lines = [
-            f"Package: {name}",
-            f"Version: {version}",
-            f"Declared License: {license_expr}",
-        ]
-        for field in ("author", "homepage", "repository"):
-            value = meta.get(field)
-            if value:
-                notice_lines.append(f"{field}: {json.dumps(value, ensure_ascii=False) if not isinstance(value, str) else value}")
-        notice_lines.extend(
-            [
-                "",
-                "Note: The upstream npm tarball for this package does not include a",
-                "standalone LICENSE file. See the canonical license text in",
-                "../supplemental/ and upstream project records.",
-                "",
+    license_source = "npm_tarball"
+    has_copyright_license_file = bool(collected)
+    if not has_copyright_license_file:
+        supp = _find_supplemental_package_license(supplemental_dir, name, version)
+        if supp is not None:
+            copied = _copy_unique(supp, pkg_dir, seen_hashes)
+            if copied is not None:
+                collected.append(
+                    {
+                        "path": str(copied.relative_to(output_dir)).replace("\\", "/"),
+                        "sha256": _sha256(copied),
+                    }
+                )
+            license_source = "supplemental_package_license"
+            has_copyright_license_file = True
+        else:
+            license_source = "metadata_only_missing_copyright"
+            pkg_dir.mkdir(parents=True, exist_ok=True)
+            pkg_json_path = node_pkg_dir / "package.json"
+            meta = json.loads(pkg_json_path.read_text(encoding="utf-8")) if pkg_json_path.is_file() else {}
+            notice_lines = [
+                f"Package: {name}",
+                f"Version: {version}",
+                f"Declared License: {license_expr}",
             ]
-        )
-        fallback = pkg_dir / "PACKAGE-METADATA-LICENSE.txt"
-        fallback.write_text("\n".join(notice_lines), encoding="utf-8")
-        collected.append(
-            {
-                "path": str(fallback.relative_to(output_dir)).replace("\\", "/"),
-                "sha256": _sha256(fallback),
-            }
-        )
+            for field in ("author", "homepage", "repository"):
+                value = meta.get(field)
+                if value:
+                    notice_lines.append(f"{field}: {json.dumps(value, ensure_ascii=False) if not isinstance(value, str) else value}")
+            notice_lines.extend(
+                [
+                    "",
+                    "WARNING: No standalone upstream LICENSE/copyright file was found in",
+                    "the npm tarball or packaging/licenses/packages/. Supply the exact",
+                    "upstream copyright notice and license text before external redistribution.",
+                    "",
+                ]
+            )
+            fallback = pkg_dir / "PACKAGE-METADATA-LICENSE.txt"
+            fallback.write_text("\n".join(notice_lines), encoding="utf-8")
+            collected.append(
+                {
+                    "path": str(fallback.relative_to(output_dir)).replace("\\", "/"),
+                    "sha256": _sha256(fallback),
+                }
+            )
     return {
         "name": name,
         "version": version,
         "declared_license": license_expr,
-        "has_upstream_license_file": has_tarball_license_file,
+        "license_source": license_source,
+        "has_copyright_license_file": has_copyright_license_file,
         "license_files": collected,
     }
 
@@ -400,7 +443,9 @@ def collect_compliance_bundle(
         if name.casefold() == "sentriface-edge":
             continue
         python_versions[name.casefold()] = version
-        python_records.append(_collect_python_package(name, version, license_expr, output_dir))
+        python_records.append(
+            _collect_python_package(name, version, license_expr, output_dir, supplemental_dir)
+        )
 
     # 5. Frontend runtime packages
     frontend_records: list[dict[str, Any]] = []
@@ -409,7 +454,9 @@ def collect_compliance_bundle(
         version = str(entry["version"])
         license_expr = str(entry.get("license") or "UNKNOWN")
         frontend_records.append(
-            _collect_frontend_package(name, version, license_expr, frontend_dir, output_dir)
+            _collect_frontend_package(
+                name, version, license_expr, frontend_dir, output_dir, supplemental_dir
+            )
         )
 
     # 6. LGPL native DLL detection and replacement/source-mechanism record
@@ -417,8 +464,8 @@ def collect_compliance_bundle(
     lgpl_doc_path = output_dir / "LGPL_SOURCE_AND_REPLACEMENT.md"
     lgpl_doc_path.write_text(_render_lgpl_document(lgpl_libraries), encoding="utf-8")
 
-    missing_py = [item["name"] for item in python_records if not item["has_upstream_license_file"]]
-    missing_fe = [item["name"] for item in frontend_records if not item["has_upstream_license_file"]]
+    missing_py = [item["name"] for item in python_records if not item["has_copyright_license_file"]]
+    missing_fe = [item["name"] for item in frontend_records if not item["has_copyright_license_file"]]
 
     unresolved_obligations: list[dict[str, str]] = [
         {
@@ -454,12 +501,13 @@ def collect_compliance_bundle(
     if missing_py or missing_fe:
         unresolved_obligations.append(
             {
-                "id": "upstream-packages-without-wheel-or-tarball-license-file",
-                "severity": "informational_covered_by_supplemental_canonical_text",
+                "id": "missing-upstream-copyright-notice-and-license-file",
+                "severity": "action_required_before_external_redistribution",
                 "summary": (
-                    "The following upstream binary packages omit a standalone LICENSE file "
-                    f"in their wheel/tarball (Python: {missing_py}; Frontend: {missing_fe}). "
-                    "Metadata notices and canonical license texts in supplemental/ are bundled."
+                    "The following bundled packages lack a standalone upstream copyright "
+                    f"notice and license file (Python: {missing_py}; Frontend: {missing_fe}). "
+                    "Add exact package-specific upstream license files under "
+                    "packaging/licenses/packages/ before external commercial redistribution."
                 ),
             }
         )
