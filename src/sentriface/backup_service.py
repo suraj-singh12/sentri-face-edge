@@ -33,11 +33,13 @@ from sentriface.secure_files import (
     ProtectedFileError,
     authenticate_protected_file,
     copy_into_protected_storage,
+    is_protected_file,
 )
 from sentriface.media_registry import (
     MEDIA_REGISTRY_BY_ID,
     identity_values,
     iter_media_references,
+    media_content_identity,
     stable_identity,
     update_media_reference,
 )
@@ -315,6 +317,45 @@ class BackupService:
             self._log("backup-verification-failed", backup_id=backup_id, result=result)
         return verified
 
+    def migration_checkpoint_media_matches(self, backup_id: str, source_connection) -> bool:
+        """Compare the verified archive's media to the current migration input."""
+        root = self._backup_path(backup_id)
+        manifest = self._read_metadata(root)
+        if manifest.get("format_version") != PORTABLE_BACKUP_FORMAT_VERSION:
+            return False
+
+        def binding(registry_id, row_identity):
+            return registry_id, _canonical_sha256(row_identity)
+
+        references = {
+            binding(spec.registry_id, stable_identity(spec, values)): self._resolve_reference_path(path)
+            for spec, values, path in iter_media_references(source_connection)
+        }
+        assets = {item["archive_path"]: item for item in manifest["assets"]}
+        for item in manifest["missing_references"]:
+            key = binding(item["registry_id"], item["row_identity"])
+            if key not in references or references.pop(key) is not None:
+                return False
+        checked = set()
+        for item in manifest["path_references"]:
+            source = references.pop(binding(item["registry_id"], item["row_identity"]), None)
+            if source is None:
+                return False
+            asset = assets[item["archive_path"]]
+            pair = (source, asset["archive_path"])
+            if pair in checked:
+                continue
+            digest = file_digest(source)
+            if digest != asset["sha256"]:
+                # A legacy external file may have been encrypted only in the snapshot.
+                if not asset["protected"] or is_protected_file(source):
+                    return False
+                archived = root / self._safe_archive_path(asset["archive_path"])
+                if digest != media_content_identity(archived, self.database_key):
+                    return False
+            checked.add(pair)
+        return not references
+
     def _publish_directory(self, staging: Path, target: Path) -> None:
         if target.exists() or target.is_symlink():
             raise BackupError("Backup publication target already exists")
@@ -385,6 +426,16 @@ class BackupService:
     def _rotation_plan(self, records, protected_ids, *, incoming=0, anchor_id=None):
         if self.retention_limit <= 0:
             return None, []
+        protected_ids = set(protected_ids)
+        for path in (self.data_dir / ".restore-intents").glob("*.json"):
+            try:
+                intent = json.loads(path.read_text(encoding="utf-8"))
+                protected_ids.update(
+                    value for field in ("backup_id", "safety_backup_id")
+                    if isinstance(value := intent.get(field), str)
+                )
+            except (OSError, ValueError, AttributeError):
+                return None, []
         inventory = {record.backup_id: record for record in records}
         entries = []
         for item in self._proof_book().read():
@@ -744,8 +795,14 @@ class BackupService:
         with self.backup_lock():
             operation_id = self._validate_operation_id(operation_id)
             receipt_path = self._restore_receipt_path(backup_id, operation_id)
-            if receipt_path.exists():
-                return json.loads(receipt_path.read_text(encoding="utf-8"))
+            intent_path = self._restore_intent_path(operation_id)
+            if receipt_path.exists() and not intent_path.exists():
+                try:
+                    receipt = self._read_restore_receipt(receipt_path, operation_id, backup_id)
+                    self._verify_live_restore()
+                    return receipt
+                except Exception as exc:
+                    raise self._indeterminate_restore() from exc
             try:
                 if not self.verify_backup(backup_id):
                     raise BackupError(f"Backup failed verification: {backup_id}")
@@ -797,14 +854,24 @@ class BackupService:
             )
             existing = live_store.get_operation(operation_id)
             if existing is not None:
-                if (
-                    existing.get("operation_type") == "backup.restore"
-                    and existing.get("status") == "COMMITTED"
-                    and existing.get("details", {}).get("backup_id") == backup_id
-                ):
-                    history = existing.get("status_history") or []
-                    committed = history[-1].get("details", {}) if history else {}
-                    return {"committed": True, "outcome": "COMMITTED", **committed}
+                if self._matches_restore(existing, backup_id, manifest_fingerprint):
+                    if existing["status"] == "COMMITTED":
+                        try:
+                            if intent_path.exists():
+                                self._read_restore_intent(intent_path, existing)
+                            result = self._complete_restored_operation(
+                                existing, receipt_path, reload_callback,
+                            )
+                            self._clear_restore_intent(intent_path)
+                            return result
+                        except Exception as exc:
+                            raise self._indeterminate_restore() from exc
+                    if existing["status"] == "FAILED":
+                        raise BackupRestoreError(
+                            "Restore did not complete. Start a new restore operation to try again.",
+                            code="restore_rolled_back", outcome="ROLLED_BACK",
+                        )
+                    raise self._indeterminate_restore()
                 raise BackupRestoreError(
                     "Restore operation ID is stale or conflicts with an existing operation",
                     code="operation_conflict", outcome="REFUSED",
@@ -832,9 +899,10 @@ class BackupService:
             final_media_root = self.data_dir / "restored-media" / restore_token
             staging_media = staging_root / "media"
             staged_db = staging_root / self.db_path.name
-            intent_path = self._restore_intent_path(operation_id)
+            if any(intent_path.parent.glob("*.json")):
+                raise self._indeterminate_restore()
             installed_media = False
-            database_replaced = False
+            swap_started = False
             live_started = False
             safety: BackupRecord | None = None
             try:
@@ -930,15 +998,21 @@ class BackupService:
                 self._require_clean_integrity(staged_db)
                 self._checkpoint("before_media_install")
                 final_media_root.parent.mkdir(parents=True, exist_ok=True)
+                for asset in staging_media.iterdir():
+                    with asset.open("r+b") as handle:
+                        os.fsync(handle.fileno())
+                sync_directory(staging_media)
                 os.replace(staging_media, final_media_root)
                 installed_media = True
+                sync_directory(final_media_root.parent)
+                sync_directory(self.data_dir)
                 self._checkpoint("after_media_install")
                 intent = json.loads(intent_path.read_text(encoding="utf-8"))
                 self._write_json_atomic(intent_path, {**intent, "state": "READY_TO_SWAP"})
                 self._checkpoint("before_database_swap")
                 self.db_path.parent.mkdir(parents=True, exist_ok=True)
+                swap_started = True
                 self._replace_live_database(staged_db)
-                database_replaced = True
                 self._checkpoint("after_database_swap")
                 self._checkpoint("before_reload")
                 if reload_callback:
@@ -959,13 +1033,16 @@ class BackupService:
                 receipt_path.parent.mkdir(parents=True, exist_ok=True)
                 self._checkpoint("before_receipt")
                 self._write_json_atomic(receipt_path, result)
-                intent_path.unlink(missing_ok=True)
+                self._clear_restore_intent(intent_path)
                 self._log("backup-restored", **result)
                 return result
             except Exception as exc:
                 rollback_error = None
-                if database_replaced:
+                if swap_started:
                     try:
+                        if receipt_path.exists():
+                            receipt_path.unlink()
+                            sync_directory(receipt_path.parent)
                         rollback_temp = staging_root / f"rollback-{self.db_path.name}"
                         if safety is None:
                             raise BackupError("Restore safety backup is unavailable")
@@ -975,8 +1052,6 @@ class BackupService:
                             reload_callback()
                     except Exception as rollback_exc:  # noqa: BLE001 - report both failures.
                         rollback_error = rollback_exc
-                if installed_media:
-                    shutil.rmtree(final_media_root, ignore_errors=True)
                 if live_started and rollback_error is None:
                     try:
                         surviving_store = SQLiteIdentityStore(
@@ -986,15 +1061,18 @@ class BackupService:
                             database_key=self.database_key,
                         )
                         operation = surviving_store.get_operation(operation_id)
-                        if operation is not None and operation.get("status") == "STARTED":
-                            surviving_store.mark_operation_failed(operation_id, {
-                                "backup_id": backup_id,
-                                "manifest_fingerprint": manifest_fingerprint,
-                                "safety_backup_id": safety.backup_id if safety else None,
-                                "rolled_back": database_replaced,
-                                "error_type": type(exc).__name__,
-                                "error": _bounded_text(str(exc), 500),
-                            })
+                        if not self._matches_restore(operation, backup_id, manifest_fingerprint) or operation["status"] != "STARTED":
+                            raise BackupError("Could not establish the displaced restore timeline")
+                        if installed_media:
+                            self._discard_restore_media(final_media_root)
+                        surviving_store.mark_operation_failed(operation_id, {
+                            "backup_id": backup_id,
+                            "manifest_fingerprint": manifest_fingerprint,
+                            "safety_backup_id": safety.backup_id if safety else None,
+                            "rolled_back": swap_started,
+                            "error_type": type(exc).__name__,
+                            "error": _bounded_text(str(exc), 500),
+                        })
                     except Exception as journal_exc:  # noqa: BLE001
                         rollback_error = journal_exc
                 details = str(exc)
@@ -1010,10 +1088,9 @@ class BackupService:
                     raise BackupRestoreError(
                         f"Backup restore entered an indeterminate state: {details}",
                         code="restore_indeterminate",
-                        outcome="COMMITTED_POSTCHECK_FAILED" if database_replaced else "ROLLBACK_FAILED",
-                        committed=database_replaced,
+                        outcome="COMMITTED_POSTCHECK_FAILED" if swap_started else "ROLLBACK_FAILED",
                     ) from exc
-                intent_path.unlink(missing_ok=True)
+                self._clear_restore_intent(intent_path)
                 raise BackupRestoreError(
                     f"Backup restore was rolled back safely: {details}",
                     code="restore_rolled_back",
@@ -1260,11 +1337,96 @@ class BackupService:
     def _restore_intent_path(self, operation_id: str) -> Path:
         return self.data_dir / ".restore-intents" / f"{operation_id}.json"
 
+    @staticmethod
+    def _matches_restore(operation: dict | None, backup_id: str, fingerprint: str) -> bool:
+        return bool(
+            operation and operation["operation_type"] == "backup.restore"
+            and operation["source"] == "backup-restore-coordinator"
+            and operation["details"].get("backup_id") == backup_id
+            and operation["details"].get("manifest_fingerprint") == fingerprint
+        )
+
+    @staticmethod
+    def _indeterminate_restore() -> BackupRestoreError:
+        return BackupRestoreError(
+            "Restore outcome could not be verified. Recovery evidence has been retained.",
+            code="restore_indeterminate", outcome="COMMITTED_POSTCHECK_FAILED",
+        )
+
+    def _verify_live_restore(self):
+        if not self.db_path.is_file():
+            raise BackupError("The live database is missing")
+        report = self._require_clean_integrity(self.db_path)
+        self._verify_live_media_closure(self.db_path)
+        return report
+
+    @staticmethod
+    def _read_restore_receipt(path: Path, operation_id: str, backup_id: str) -> dict:
+        receipt = json.loads(path.read_text(encoding="utf-8"))
+        if (
+            receipt.get("operation_id") != operation_id
+            or receipt.get("backup_id") != backup_id
+            or receipt.get("outcome") != "COMMITTED"
+            or receipt.get("committed") is not True
+        ):
+            raise BackupError("Restore receipt does not identify a committed request")
+        return receipt
+
+    def _complete_restored_operation(self, operation, receipt_path, reload_callback=None):
+        report = self._verify_live_restore()
+        if reload_callback:
+            reload_callback()
+        if receipt_path.exists():
+            return self._read_restore_receipt(
+                receipt_path, operation["operation_id"], operation["details"]["backup_id"],
+            )
+        result = {
+            **operation["status_history"][-1]["details"],
+            "committed": True,
+            "outcome": "COMMITTED",
+            "final_integrity_fingerprint": _integrity_report_fingerprint(report),
+            "final_database_fingerprint": _sha256_file(self.db_path),
+            "restored_at": self._now().isoformat(timespec="seconds"),
+        }
+        self._write_json_atomic(receipt_path, result)
+        return result
+
+    def _clear_restore_intent(self, path: Path) -> None:
+        try:
+            if path.exists():
+                path.unlink()
+                sync_directory(path.parent)
+        except OSError as exc:
+            self._log("backup-restore-intent-cleanup-pending", intent=path.name, error=str(exc))
+
+    def _read_restore_intent(self, path: Path, operation: dict | None) -> tuple[str, Path]:
+        intent = json.loads(path.read_text(encoding="utf-8"))
+        operation_id = self._validate_operation_id(str(intent["operation_id"]))
+        backup_id = str(intent["backup_id"])
+        token = str(intent["restore_token"])
+        if (intent.get("version") != 1 or path != self._restore_intent_path(operation_id)
+            or not re.fullmatch(r"[0-9a-f]{32}", token)
+            or not self._matches_restore(operation, backup_id, str(intent["manifest_fingerprint"]))):
+            raise BackupError("Restore intent does not match the surviving journal")
+        media_root = self.data_dir / "restored-media" / token
+        if Path(intent["final_media_root"]) != media_root:
+            raise BackupError("Restore intent media location is inconsistent")
+        return backup_id, media_root
+
+    def _discard_restore_media(self, media_root: Path) -> None:
+        self._verify_live_restore()
+        if not media_root.exists():
+            return
+        if media_root.is_symlink() or media_root.parent.is_symlink():
+            raise BackupError("Restore cleanup location is unsafe")
+        for item in self._database_media_references(self.db_path):
+            if Path(str(item["path"])).resolve().is_relative_to(media_root.resolve()):
+                raise BackupError("The live database still references candidate media")
+        shutil.rmtree(media_root)
+        sync_directory(media_root.parent)
+
     def recover_interrupted_restores(self) -> list[dict[str, object]]:
-        """Resolve crash sidecars by inspecting the surviving journal timeline."""
-        intent_root = self.data_dir / ".restore-intents"
-        if not intent_root.is_dir():
-            return []
+        """Resolve intents and interrupted journal starts under the restore lock."""
         from sentriface.storage.sqlite_store import SQLiteIdentityStore
 
         store = SQLiteIdentityStore(
@@ -1273,42 +1435,55 @@ class BackupService:
             backup_retention_limit=self.retention_limit,
             database_key=self.database_key,
         )
+        intent_root = self.data_dir / ".restore-intents"
         outcomes: list[dict[str, object]] = []
-        for path in sorted(intent_root.glob("*.json")):
-            try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
-                operation_id = self._validate_operation_id(str(payload["operation_id"]))
-                backup_id = str(payload["backup_id"])
-                operation = store.get_operation(operation_id)
-                final_media_root = Path(str(payload.get("final_media_root") or ""))
-                if operation and operation.get("operation_type") == "backup.restore" and operation.get("status") == "COMMITTED":
-                    self._require_clean_integrity(self.db_path)
-                    self._verify_live_media_closure(self.db_path)
-                    history = operation.get("status_history") or []
-                    result = history[-1].get("details", {}) if history else {}
-                    result = {"committed": True, "outcome": "COMMITTED", **result}
-                    receipt = self._restore_receipt_path(backup_id, operation_id)
-                    if not receipt.exists():
-                        self._write_json_atomic(receipt, result)
-                    outcomes.append({"operation_id": operation_id, "outcome": "COMMITTED"})
-                else:
-                    if operation and operation.get("status") == "STARTED":
-                        store.mark_operation_failed(operation_id, {
-                            "backup_id": backup_id,
-                            "rolled_back": False,
-                            "error": "Interrupted before database installation",
-                        })
-                    if final_media_root.is_dir():
-                        shutil.rmtree(final_media_root, ignore_errors=True)
+        with self.backup_lock():
+            paths = sorted(intent_root.glob("*.json"))
+            for path in paths:
+                try:
+                    if not self.db_path.is_file():
+                        raise BackupError("The live database is missing")
+                    operation_id = self._validate_operation_id(path.stem)
+                    operation = store.get_operation(operation_id)
+                    backup_id, media_root = self._read_restore_intent(path, operation)
+                    status = operation["status"]
+                    if status == "COMMITTED":
+                        receipt = self._restore_receipt_path(backup_id, operation_id)
+                        self._complete_restored_operation(operation, receipt)
+                    elif status in {"STARTED", "FAILED"}:
+                        self._discard_restore_media(media_root)
+                        if status == "STARTED":
+                            store.mark_operation_failed(operation_id, {
+                                "backup_id": backup_id,
+                                "rolled_back": False,
+                                "error": "Interrupted before database installation",
+                            })
+                        status = "FAILED"
+                    else:
+                        raise BackupError("Restore intent has no recoverable journal status")
+                    self._clear_restore_intent(path)
+                    outcomes.append({"operation_id": operation_id, "outcome": status})
+                except Exception as exc:
+                    self._log("backup-restore-recovery-failed", path=path.name, error=str(exc))
+                    outcomes.append({"intent": path.name, "outcome": "UNRESOLVED"})
+            if not self.db_path.is_file():
+                return outcomes
+            for operation_id in store.started_restore_operation_ids():
+                if self._restore_intent_path(operation_id) in paths:
+                    continue
+                try:
+                    self._validate_operation_id(operation_id)
+                    self._verify_live_restore()
+                    operation = store.get_operation(operation_id)
+                    store.mark_operation_failed(operation_id, {
+                        "backup_id": operation["details"].get("backup_id"),
+                        "rolled_back": False,
+                        "error": "Interrupted with the original database still installed",
+                    })
                     outcomes.append({"operation_id": operation_id, "outcome": "FAILED"})
-                path.unlink(missing_ok=True)
-            except Exception as exc:  # Keep the sidecar for explicit follow-up.
-                self._log("backup-restore-recovery-failed", path=path.name, error=str(exc))
-                outcomes.append({"intent": path.name, "outcome": "UNRESOLVED"})
-        try:
-            intent_root.rmdir()
-        except OSError:
-            pass
+                except Exception as exc:
+                    self._log("backup-restore-recovery-failed", operation_id=operation_id, error=str(exc))
+                    outcomes.append({"operation_id": operation_id, "outcome": "UNRESOLVED"})
         return outcomes
 
     def _estimated_live_backup_bytes(self) -> int:
@@ -2428,7 +2603,10 @@ class BackupService:
                 ) from exc
         for suffix in ("-wal", "-shm"):
             Path(f"{self.db_path}{suffix}").unlink(missing_ok=True)
+        with replacement.open("r+b") as handle:
+            os.fsync(handle.fileno())
         os.replace(replacement, self.db_path)
+        sync_directory(self.db_path.parent)
 
     def _validate_operation_id(self, value: str) -> str:
         try:
@@ -2477,6 +2655,8 @@ class BackupService:
                 output.flush()
                 os.fsync(output.fileno())
             os.replace(temporary, path)
+            sync_directory(path.parent)
+            sync_directory(path.parent.parent)
         finally:
             temporary.unlink(missing_ok=True)
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import hashlib
 import shutil
 import tempfile
@@ -161,7 +162,14 @@ def cleanup_managed_temporaries(
     for root in roots:
         if not root.exists() or root.is_symlink():
             continue
+        displaced = {
+            item.name.rsplit(".", 2)[0]
+            for item in root.glob(".*.plaintext-migration")
+            if re.fullmatch(r"\..+\.[0-9a-f]{32}\.plaintext-migration", item.name)
+        }
         for item in root.iterdir():
+            if item.name.endswith(".encrypted") and item.name.rsplit(".", 2)[0] in displaced:
+                continue
             if item.is_symlink() or not _temporary_name(item.name):
                 continue
             try:
@@ -177,10 +185,14 @@ def cleanup_managed_temporaries(
     return removed
 
 
+def is_restore_staging_name(name: str) -> bool:
+    return re.fullmatch(r"\.restore-[0-9a-f]{32}", name) is not None
+
+
 def _temporary_name(name: str) -> bool:
     return (
         name.startswith(".staging-")
-        or name.startswith(".restore-")
+        or is_restore_staging_name(name)
         or (name.startswith(".") and name.endswith((".tmp", ".protected", ".encrypted")))
     )
 

@@ -109,6 +109,7 @@ from sentriface.runtime_hardening import (
     RuntimeReadinessError,
     WindowsShutdownSignal,
     cleanup_managed_temporaries,
+    is_restore_staging_name,
     validate_managed_storage,
 )
 from sentriface.model_provisioning import provision_bundled_research_models
@@ -738,7 +739,10 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 self.config.face_dir / "init",
                 self.config.data_dir / "restored-media",
             ):
-                if not root.exists():
+                if not root.exists() or (
+                    root.name == "restored-media"
+                    and any((self.config.data_dir / ".restore-intents").glob("*.json"))
+                ):
                     continue
                 stale_managed.extend(
                     item for item in root.iterdir() if item.stat().st_mtime < cutoff
@@ -752,7 +756,9 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 if not root.exists():
                     continue
                 for item in root.glob(pattern):
-                    if item.stat().st_mtime >= cutoff:
+                    if pattern == ".restore-*" and not is_restore_staging_name(item.name):
+                        continue
+                    if item.is_symlink() or item.stat().st_mtime >= cutoff:
                         continue
                     if item.is_dir():
                         shutil.rmtree(item)
@@ -3756,6 +3762,10 @@ def create_server(
             detector_model=data_dir / "models" / "detector.onnx",
             recognizer_model=data_dir / "models" / "recognizer.onnx",
         )
+        if not config.db_path.is_file() and any((data_dir / ".restore-intents").glob("*.json")):
+            raise RuntimeReadinessError(
+                "A pending restore has no live database. Recovery evidence has been retained."
+            )
         require_local_path(config.detector_model)
         require_local_path(config.recognizer_model)
         validate_managed_storage(

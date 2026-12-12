@@ -115,13 +115,13 @@ The source database's existing journal rows and status history are preserved. Th
 
 Media is installed first into a new unique path that the live database does not yet reference. Only a fully verified staged database is then atomically moved over the live database. Thus a process interruption yields either the old database referencing old media or the committed candidate referencing fully installed new media.
 
-The sidecar records only coordination state, operation/backup identifiers, manifest fingerprint, restore token, safety-backup ID, and unique final media root. On startup, the surviving immutable journal decides recovery:
+The sidecar records coordination state, operation and backup IDs, a manifest fingerprint, the restore token, the safety-backup ID, and the unique final media root. Recovery matches those fields to the surviving journal and derives the owned media path from the token. Startup retains unresolved intents regardless of age. Automatic managed rotation preserves the backups named by an unresolved intent.
 
-- COMMITTED plus clean P11-A/media closure republishes a missing receipt and removes intent;
-- STARTED means the old timeline survived, so it is marked FAILED and orphaned unique media is removed;
-- an unverifiable state retains the sidecar and reports `UNRESOLVED` for explicit attention.
+- A COMMITTED journal entry needs clean P11-A and authenticated media closure before recovery can publish or return success. A retry of a completed receipt checks current live consistency.
+- A STARTED entry on the verified displaced timeline is marked FAILED. This also covers an interruption before the first intent write. Retrying its UUID reports the failed attempt and a new UUID starts a new attempt.
+- An unverifiable state reports `UNRESOLVED` and retains the intent. Cleanup removes candidate media only after verifying the live timeline and proving it has no references into the candidate directory.
 
-Handled failures after database replacement restore the verified safety database, reload the engine, remove installed candidate media, and mark the surviving attempt FAILED. If safety rollback itself fails, the typed result is explicitly indeterminate; it is never reported as safely rolled back.
+Handled failures after database replacement attempt to reinstall the verified safety database and reload the engine. A compound failure preserves candidate media and the intent and returns an indeterminate error. Restore flushes installed data before publishing it and uses the same directory-sync helper as managed backup publication. That helper syncs directories on POSIX. Windows uses the platform rename and file flush semantics. A process interruption test cannot establish sudden-power-loss guarantees on either platform.
 
 ## API boundary
 
@@ -185,11 +185,28 @@ storage pressure. File presence alone cannot report recovery readiness. Legacy
 configured users retain advisory access while the first proved copy is
 established. Receipt state carries no plaintext secrets or backup domain data.
 
-The startup encryption scan excludes the backup service's unpublished scratch
-names while holding the managed backup lock. An already encrypted detached
-backup that fails verification remains available for explicit investigation
-without preventing startup of the live authority. Live encryption and legacy
-plaintext migration still fail closed on errors.
+The startup protection scan holds the managed backup lock and excludes published
+backup contents and unpublished backup scratch from conversion. Published bytes
+and manifests remain governed by the existing verification and import contracts.
+A detached backup with incompatible custody or damage remains available for
+explicit investigation. Any new conversion workflow for plaintext archives
+requires an explicit compatibility decision.
+
+Live plaintext conversion preflights the schema version, exports into a sibling
+ciphertext file, and verifies the candidate version and integrity before a
+single replacement. The live file remains available until the replacement.
+When startup encounters a displaced plaintext file from the previous conversion
+procedure, it resumes only if there is one verified prior source and no live
+file. It preserves conflicting copies for operator recovery. File flush and
+directory-sync limitations are the same as for restore publication.
+
+Before an in-place schema migration, a verified checkpoint must match the actual
+SQLite state and referenced media. An unchanged retry can reuse its checkpoint.
+Changed inputs get a new verified checkpoint and the earlier copies are
+retained. The migration checks the match again inside its write transaction
+before changing the schema. The application instance lock and SQLite handle
+these operations on the admitted data root. Independent edits to referenced
+files outside the application cannot join the SQLite transaction.
 
 Saving a destination returns its setup result and any first-time recovery code
 before running the expensive first-copy proof. The existing maintenance worker
