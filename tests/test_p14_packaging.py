@@ -227,7 +227,7 @@ class P14PackagingContractTest(unittest.TestCase):
         self.assertIn("LicenseFile=..\\LICENSE", installer)
         self.assertIn('Source: "..\\LICENSE"; DestDir: "{app}"', installer)
         self.assertIn('Source: "..\\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"', installer)
-        self.assertIn("function IsApplicationRunning(): Boolean;", installer)
+        self.assertIn("function QueryApplicationRunning(var Running: Boolean): Boolean;", installer)
         self.assertIn("function RequestGracefulShutdown(var FailureReason: String): Boolean;", installer)
         self.assertIn("if ResultCode = 3 then begin", installer)
         self.assertIn("if not RequestGracefulShutdown(ShutdownError) then begin", installer)

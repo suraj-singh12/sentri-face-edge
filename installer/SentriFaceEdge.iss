@@ -114,25 +114,35 @@ begin
   end;
 end;
 
-function IsApplicationRunning(): Boolean;
+function QueryApplicationRunning(var Running: Boolean): Boolean;
 var
   ResultCode: Integer;
 begin
+  Running := False;
   Result := Exec(
-    ExpandConstant('{sys}\cmd.exe'),
-    '/D /C tasklist /FI "IMAGENAME eq {#MyExeName}" /FO CSV /NH | findstr /I /C:"{#MyExeName}" >nul',
+    ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -Command "try { if (Get-Process -Name ''SentriFaceEdge'' -ErrorAction SilentlyContinue) { exit 10 } else { exit 0 } } catch { exit 20 }"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode
-  ) and (ResultCode = 0);
+  ) and ((ResultCode = 0) or (ResultCode = 10));
+  if Result then
+    Running := (ResultCode = 10);
 end;
 
 function RequestGracefulShutdown(var FailureReason: String): Boolean;
 var
   Executed: Boolean;
+  Running: Boolean;
   ResultCode: Integer;
   Attempt: Integer;
 begin
   FailureReason := '';
-  if not IsApplicationRunning() then begin
+  if not QueryApplicationRunning(Running) then begin
+    FailureReason :=
+      'SentriFace Edge could not verify whether the application is running. Close SentriFace Edge and retry installation.';
+    Result := False;
+    exit;
+  end;
+  if not Running then begin
     Result := True;
     exit;
   end;
@@ -157,7 +167,7 @@ begin
     exit;
   end;
   if ResultCode = 3 then begin
-    if not IsApplicationRunning() then begin
+    if QueryApplicationRunning(Running) and (not Running) then begin
       Result := True;
       exit;
     end;
@@ -173,7 +183,13 @@ begin
     exit;
   end;
   for Attempt := 1 to 60 do begin
-    if not IsApplicationRunning() then begin
+    if not QueryApplicationRunning(Running) then begin
+      FailureReason :=
+        'SentriFace Edge could not verify whether the application exited after requesting graceful shutdown. Close SentriFace Edge and retry installation.';
+      Result := False;
+      exit;
+    end;
+    if not Running then begin
       Result := True;
       exit;
     end;
