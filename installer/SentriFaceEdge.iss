@@ -67,6 +67,7 @@ var
   SetupCompleted: Boolean;
   OfflinePolicyLog: String;
   HiddenResearchPayload: Boolean;
+  FirewallTouched: Boolean;
 
 function NextVersionPart(var Version: String): Integer;
 var
@@ -255,6 +256,7 @@ function InstallOfflinePolicy(): Boolean;
 var
   ResultCode: Integer;
 begin
+  FirewallTouched := True;
   ExtractTemporaryFile('Install-OfflinePolicy.ps1');
   OfflinePolicyLog := ExpandConstant('{tmp}\SentriFaceEdge-OfflinePolicy.log');
   Result := Exec(
@@ -300,6 +302,7 @@ var
 begin
   if SetupCompleted then exit;
   RestoreHiddenResearchPayload();
+  if not FirewallTouched then exit;
   if PreviousInstallation and FileExists(ExpandConstant('{app}\{#MyExeName}')) then begin
     ExtractTemporaryFile('Install-OfflinePolicy.ps1');
     Exec(

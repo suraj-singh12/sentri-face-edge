@@ -231,6 +231,7 @@ class P14PackagingContractTest(unittest.TestCase):
         self.assertIn("function RequestGracefulShutdown(var FailureReason: String): Boolean;", installer)
         self.assertIn("if ResultCode = 3 then begin", installer)
         self.assertIn("if not RequestGracefulShutdown(ShutdownError) then begin", installer)
+        self.assertIn("if not FirewallTouched then exit;", installer)
         self.assertNotIn("Sleep(1500);", installer)
         self.assertNotIn("taskkill", installer.casefold())
 
