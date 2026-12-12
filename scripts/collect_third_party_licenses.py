@@ -466,6 +466,8 @@ def collect_compliance_bundle(
 
     missing_py = [item["name"] for item in python_records if not item["has_copyright_license_file"]]
     missing_fe = [item["name"] for item in frontend_records if not item["has_copyright_license_file"]]
+    without_wheel_py = [item["name"] for item in python_records if item["license_source"] != "wheel_dist_info"]
+    without_tarball_fe = [item["name"] for item in frontend_records if item["license_source"] != "npm_package"]
 
     unresolved_obligations: list[dict[str, str]] = [
         {
@@ -531,8 +533,10 @@ def collect_compliance_bundle(
             "path": "LGPL_SOURCE_AND_REPLACEMENT.md",
             "sha256": _sha256(lgpl_doc_path),
         },
-        "packages_without_wheel_license_file": missing_py,
-        "frontend_packages_without_tarball_license_file": missing_fe,
+        "packages_without_wheel_license_file": without_wheel_py,
+        "frontend_packages_without_tarball_license_file": without_tarball_fe,
+        "packages_missing_copyright_license_file": missing_py,
+        "frontend_packages_missing_copyright_license_file": missing_fe,
         "unresolved_pre_distribution_obligations": unresolved_obligations,
     }
 
