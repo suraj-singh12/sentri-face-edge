@@ -128,12 +128,26 @@ begin
     Running := (ResultCode = 10);
 end;
 
+function WaitForApplicationExit(TimeoutSeconds: Integer; var Exited: Boolean): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Exited := False;
+  Result := Exec(
+    ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -Command "try { $sw = [Diagnostics.Stopwatch]::StartNew(); while ($true) { if (-not (Get-Process -Name ''SentriFaceEdge'' -ErrorAction SilentlyContinue)) { exit 0 }; if ($sw.Elapsed.TotalSeconds -ge ' + IntToStr(TimeoutSeconds) + ') { exit 10 }; Start-Sleep -Milliseconds 250 } } catch { exit 20 }"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode
+  ) and ((ResultCode = 0) or (ResultCode = 10));
+  if Result then
+    Exited := (ResultCode = 0);
+end;
+
 function RequestGracefulShutdown(var FailureReason: String): Boolean;
 var
   Executed: Boolean;
   Running: Boolean;
+  Exited: Boolean;
   ResultCode: Integer;
-  Attempt: Integer;
 begin
   FailureReason := '';
   if not QueryApplicationRunning(Running) then begin
@@ -182,18 +196,15 @@ begin
     Result := False;
     exit;
   end;
-  for Attempt := 1 to 60 do begin
-    if not QueryApplicationRunning(Running) then begin
-      FailureReason :=
-        'SentriFace Edge could not verify whether the application exited after requesting graceful shutdown. Close SentriFace Edge and retry installation.';
-      Result := False;
-      exit;
-    end;
-    if not Running then begin
-      Result := True;
-      exit;
-    end;
-    Sleep(250);
+  if not WaitForApplicationExit(15, Exited) then begin
+    FailureReason :=
+      'SentriFace Edge could not verify whether the application exited after requesting graceful shutdown. Close SentriFace Edge and retry installation.';
+    Result := False;
+    exit;
+  end;
+  if Exited then begin
+    Result := True;
+    exit;
   end;
   FailureReason :=
     'SentriFace Edge did not exit within 15 seconds after requesting graceful shutdown. Close SentriFace Edge and retry installation.';
