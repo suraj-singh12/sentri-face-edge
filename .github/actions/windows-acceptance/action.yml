@@ -53,12 +53,6 @@ runs:
         node-version: "22"
         cache: npm
         cache-dependency-path: frontend/package-lock.json
-    - name: Cache approved research model archives
-      if: inputs.scope != 'commercial'
-      uses: actions/cache@v4
-      with:
-        path: .model-cache
-        key: sentriface-research-models-v1
     - name: Install Inno Setup 7 x64
       shell: powershell
       run: python scripts/ci_report.py run inno -- winget install --id JRSoftware.InnoSetup.7 -e --source winget --silent --accept-package-agreements --accept-source-agreements --scope machine
@@ -79,3 +73,16 @@ runs:
       run: |
         python scripts/ci_candidate.py manifest --commit "$env:ACCEPTANCE_COMMIT" --scope "$env:ACCEPTANCE_SCOPE" "--pr-head=$env:ACCEPTANCE_PR_HEAD" "--base=$env:ACCEPTANCE_BASE"
         exit $LASTEXITCODE
+    - name: Purge non-distributable Research weights before artifact upload
+      if: always()
+      shell: powershell
+      run: |
+        $targets = @(
+          ".model-cache",
+          "build\research-models",
+          "qa-fixtures\installer-public\SentriFaceEdge-*-Research-x64.exe",
+          "dist\windows-x64\*\SentriFaceEdge-*-Research-x64.exe"
+        )
+        foreach ($pattern in $targets) {
+          Get-Item -Path $pattern -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        }

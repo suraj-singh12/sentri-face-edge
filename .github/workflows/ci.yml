@@ -176,15 +176,15 @@ jobs:
           pr-head: ${{ github.event.pull_request.head.sha }}
           base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           scope: ${{ needs.packaging-scope.result == 'success' && needs.packaging-scope.outputs.mode || 'dual' }}
-      - name: Upload validated unsigned Windows candidate
+      - name: Upload validated unsigned Commercial Windows candidate
         id: installer-upload
         if: success() && steps.package.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: SentriFaceEdge-Windows-x64-${{ steps.package.outputs.variants }}-unsigned-engineering-candidate
+          name: SentriFaceEdge-Windows-x64-Commercial-unsigned-engineering-candidate
           path: |
-            qa-fixtures/installer-public/SentriFaceEdge-*-x64.exe
-            qa-fixtures/installer-public/SentriFaceEdge-*-x64.exe.sha256
+            qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe
+            qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe.sha256
             qa-fixtures/installer-public/manifest-*.json
             qa-fixtures/installer-public/installed-inspection-*.json
             qa-fixtures/installer-public/packaging-acceptance.json
@@ -193,6 +193,7 @@ jobs:
             dist/windows-x64/*/*.provenance.json
             dist/windows-x64/*/artifact-inspection-*.json
             dist/windows-x64/*/dependency-inventory.json
+            dist/windows-x64/*/compliance-manifest.json
             dist/windows-x64/*/packaged-runtime.json
           retention-days: 7
           if-no-files-found: error

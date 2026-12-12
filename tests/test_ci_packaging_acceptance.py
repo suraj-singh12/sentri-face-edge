@@ -269,3 +269,20 @@ def test_inspected_installer_must_match_published_bytes(tmp_path):
     installer.write_bytes(b"different bytes")
     with pytest.raises(ValueError, match="installed inspection"):
         candidate.installer_record(tmp_path, dist, "Commercial", commit)
+
+
+def test_public_ci_never_caches_or_uploads_research_weights():
+    action_text = (ROOT / ".github/actions/windows-acceptance/action.yml").read_text(encoding="utf-8")
+    assert "actions/cache@" not in action_text
+    assert "sentriface-research-models" not in action_text
+    assert "Purge non-distributable Research weights" in action_text
+    assert "SentriFaceEdge-*-Research-x64.exe" in action_text
+    assert '".model-cache"' in action_text
+
+    for wf in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        text = wf.read_text(encoding="utf-8")
+        assert "SentriFaceEdge-*-x64.exe" not in text, f"Wildcard installer upload in {wf.name} could expose Research weights"
+        assert "Research-x64.exe" not in text, f"Research installer upload in {wf.name} is forbidden"
+        assert ".model-cache" not in text, f"Research model cache reference in {wf.name} is forbidden"
+        assert "sentriface-research-models" not in text, f"Research model cache key in {wf.name} is forbidden"
+
