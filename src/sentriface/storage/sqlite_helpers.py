@@ -2288,17 +2288,42 @@ def _effective_observation_person_ids(
     })
 
 
+def _person_observation_candidates(
+    conn: sqlite3.Connection, canonical_person_id: str, *, finalized_only: bool = False,
+) -> list[sqlite3.Row]:
+    # Every effective participant starts as a recorded participant or assignment,
+    # or is introduced by a correction or attendance revision. This prefilter can
+    # include stale ownership. Each caller still checks effective membership.
+    scope = "AND o.status = 'FINALIZED'" if finalized_only else ""
+    return conn.execute(f"""
+        WITH RECURSIVE aliases(person_id) AS (
+            SELECT ? UNION
+            SELECT p.person_id FROM persons p JOIN aliases a ON p.canonical_person_id = a.person_id
+        ), candidates(observation_id) AS (
+            SELECT observation_id FROM observation_participants WHERE person_id IN aliases
+            UNION
+            SELECT observation_id FROM observation_face_assignments WHERE original_person_id IN aliases
+            UNION
+            SELECT observation_id FROM identity_corrections
+            WHERE correction_type = 'OBSERVATION_IDENTITY' AND to_person_id IN aliases
+            UNION
+            SELECT a.observation_id FROM identity_corrections c
+            JOIN observation_face_assignments a ON a.assignment_id = c.face_assignment_id
+            WHERE c.correction_type = 'FACE_ASSIGNMENT' AND c.to_person_id IN aliases
+            UNION
+            SELECT observation_id FROM encounter_participant_revisions WHERE person_id IN aliases
+        )
+        SELECT o.* FROM effective_observations o
+        WHERE o.observation_id IN candidates {scope}
+        ORDER BY COALESCE(o.observed_at, o.created_at) DESC, o.observation_id
+    """, (canonical_person_id,)).fetchall()
+
+
 def _list_person_sightings(
     conn: sqlite3.Connection, canonical_person_id: str,
 ) -> list[Sighting]:
     sightings: list[Sighting] = []
-    rows = conn.execute(
-        """
-        SELECT * FROM effective_observations
-        WHERE status = 'FINALIZED'
-        ORDER BY COALESCE(observed_at, created_at) DESC, observation_id
-        """
-    ).fetchall()
+    rows = _person_observation_candidates(conn, canonical_person_id, finalized_only=True)
     for row in rows:
         observation_id = str(row["observation_id"])
         effective_ids = tuple(_effective_observation_person_ids(conn, observation_id))

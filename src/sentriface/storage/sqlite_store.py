@@ -189,6 +189,7 @@ from sentriface.storage.sqlite_helpers import (
     _require_encounter_revision,
     _require_no_encounter_amendment,
     _encounter_person_media,
+    _person_observation_candidates,
     _media_pair_support,
     _encounter_read_record,
     _insert_identity_correction,
@@ -4471,8 +4472,14 @@ class SQLiteIdentityStore:
             conn.execute("BEGIN")
             canonical = _resolve_canonical_person_id(conn, person_id)
             items = {}
+            candidates = {
+                row["observation_id"] for row in _person_observation_candidates(conn, canonical, finalized_only=True)
+            }
+            # Keep the existing media presentation order from the finalized ID scan.
             for observation in conn.execute("SELECT observation_id FROM effective_observations WHERE status = 'FINALIZED'"):
                 oid = str(observation[0])
+                if oid not in candidates:
+                    continue
                 for path in _encounter_person_media(conn, oid, canonical):
                     item = items.setdefault(path, {"media_path": path, "observation_ids": []})
                     item["observation_ids"].append(oid)
@@ -4759,14 +4766,10 @@ class SQLiteIdentityStore:
 
     def list_observations_for_person(self, person_id: str) -> list[Observation]:
         with self._connect() as conn:
+            conn.execute("BEGIN")
             canonical_person_id = _resolve_canonical_person_id(conn, person_id)
             rows = [
-                row for row in conn.execute(
-                    """
-                    SELECT o.* FROM effective_observations o
-                    ORDER BY COALESCE(o.observed_at, o.created_at) DESC, o.observation_id
-                    """
-                ).fetchall()
+                row for row in _person_observation_candidates(conn, canonical_person_id)
                 if canonical_person_id
                 in _effective_observation_person_ids(conn, str(row["observation_id"]))
             ]
@@ -4791,6 +4794,7 @@ class SQLiteIdentityStore:
 
     def list_person_sightings(self, person_id: str) -> list[Sighting]:
         with self._connect() as conn:
+            conn.execute("BEGIN")
             canonical_person_id = _resolve_canonical_person_id(conn, person_id)
             return _list_person_sightings(conn, canonical_person_id)
 
@@ -4814,6 +4818,7 @@ class SQLiteIdentityStore:
 
     def get_person_intelligence(self, person_id: str) -> PersonIntelligence:
         with self._connect() as conn:
+            conn.execute("BEGIN")
             requested = conn.execute(
                 "SELECT * FROM persons WHERE person_id = ?", (person_id,),
             ).fetchone()
@@ -8131,33 +8136,46 @@ class SQLiteIdentityStore:
 
     @staticmethod
     def _init_session_media(conn, session_id: str) -> list[dict]:
+        # Match by stored ID or historical path, then keep the earliest finalized
+        # Event. The remaining ordering follows the finalized observation scan.
+        rows = conn.execute("""
+            WITH queued AS MATERIALIZED (
+                SELECT media_id, media_path, excluded, created_at FROM init_session_media WHERE session_id = ?
+            ), face_counts AS (
+                SELECT source_image, COUNT(*) AS total FROM init_faces WHERE session_id = ? GROUP BY source_image
+            ), matches AS (
+                SELECT q.media_id AS queued_id, m.observation_id FROM queued q
+                JOIN observation_media m ON m.media_id = q.media_id
+                UNION
+                SELECT q.media_id, m.observation_id FROM queued q
+                JOIN observation_media m ON m.media_path = q.media_path
+            ), finalized AS (
+                SELECT m.queued_id, o.observation_id, ROW_NUMBER() OVER (
+                    PARTITION BY m.queued_id ORDER BY o.finalized_at, o.observed_at, o.location, o.rowid
+                ) AS ordinal
+                FROM matches m JOIN observations o USING (observation_id)
+                WHERE o.status = 'FINALIZED'
+            )
+            SELECT q.media_id, q.media_path, q.excluded, COALESCE(f.total, 0) AS face_count,
+                   o.observation_id, o.observed_at, o.context
+            FROM queued q LEFT JOIN face_counts f ON f.source_image = q.media_path
+            LEFT JOIN finalized p ON p.queued_id = q.media_id AND p.ordinal = 1
+            LEFT JOIN effective_observations o ON o.observation_id = p.observation_id
+            ORDER BY q.created_at, q.media_id
+        """, (session_id, session_id))
         media = []
-        for row in conn.execute(
-                "SELECT media_id, media_path, excluded FROM init_session_media "
-                "WHERE session_id = ? ORDER BY created_at, media_id",
-                (session_id,),
-            ):
-            previous = conn.execute(
-                "SELECT o.observation_id, o.observed_at, o.context FROM observation_media om "
-                "JOIN effective_observations o ON o.observation_id = om.observation_id "
-                "WHERE (om.media_id = ? OR om.media_path = ?) AND o.status = 'FINALIZED' "
-                "ORDER BY o.finalized_at LIMIT 1",
-                (row["media_id"], row["media_path"]),
-            ).fetchone()
-            context = json.loads(previous["context"] or "{}") if previous else {}
+        for row in rows:
+            context = json.loads(row["context"] or "{}")
             media.append({
                 "media_id": str(row["media_id"]), "media_path": str(row["media_path"]),
                 "excluded": bool(row["excluded"]),
-                "face_count": conn.execute(
-                    "SELECT COUNT(*) FROM init_faces WHERE session_id = ? AND source_image = ?",
-                    (session_id, row["media_path"]),
-                ).fetchone()[0],
+                "face_count": row["face_count"],
                 "finalized_encounter": {
-                    "observation_id": str(previous["observation_id"]),
-                    "observed_at": previous["observed_at"],
+                    "observation_id": str(row["observation_id"]),
+                    "observed_at": row["observed_at"],
                     "occasion": context.get("occasion"),
-                    "event_time": _world_event_time(previous["observed_at"], context),
-                } if previous else None,
+                    "event_time": _world_event_time(row["observed_at"], context),
+                } if row["observation_id"] is not None else None,
             })
         return media
 
