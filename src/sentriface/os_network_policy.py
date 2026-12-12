@@ -64,7 +64,6 @@ def _inspect_windows_firewall(executable: Path) -> OsNetworkPolicyStatus:
             "windows-firewall",
             "A standalone SentriFace executable is required; blocking a shared Python interpreter is unsafe",
         )
-    escaped_executable = str(executable).replace("'", "''")
     command = (
         f"$rule=Get-NetFirewallRule -Name '{WINDOWS_RULE_NAME}' "
         "-PolicyStore ActiveStore -ErrorAction SilentlyContinue;"

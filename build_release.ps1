@@ -321,6 +321,12 @@ try {
 
     $Distribution = Join-Path $BuildRoot "ui.dist"
     $NuitkaBuild = Join-Path $BuildRoot "ui.build"
+    $UnusedCv2Data = Join-Path $Distribution "cv2\data"
+    if (Test-Path -LiteralPath $UnusedCv2Data) {
+        Remove-Item -LiteralPath $UnusedCv2Data -Recurse -Force
+    }
+    Get-ChildItem -LiteralPath $Distribution -Recurse -File -Filter "haarcascade*.xml" -ErrorAction SilentlyContinue |
+        Remove-Item -Force
     $Application = Join-Path $Distribution "SentriFaceEdge.exe"
     Invoke-Sign $Application
 
@@ -345,7 +351,7 @@ try {
 
     $DependencyReport = Join-Path $OutputRoot "dependency-inventory.json"
     Invoke-Checked "Derive bundled dependency and license inventory" {
-        & $ReleasePython scripts\write_dependency_inventory.py --output $DependencyReport --build-dir $NuitkaBuild --distribution $Distribution --lockfile requirements-release.lock
+        & $ReleasePython scripts\write_dependency_inventory.py --output $DependencyReport --build-dir $NuitkaBuild --distribution $Distribution --lockfile requirements-release.lock --frontend-lockfile frontend\package-lock.json
     }
 
     $VariantList = @()

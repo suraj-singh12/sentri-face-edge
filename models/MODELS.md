@@ -1,6 +1,6 @@
 # Recognition model policy
 
-SentriFace does not bundle or download face-recognition weights.
+Commercial SentriFace Edge distributions do not bundle or download face-recognition weights (bring-your-own-models / BYOM). A separate Research packaging architecture exists only for authorized, legally cleared non-commercial research use and does not confer commercial rights.
 
 SentriFace sells model-independent recognition software, not model weights or model
 rights. Operators supply their own detector and recognizer, choose the legal basis
@@ -59,9 +59,11 @@ them together when using a custom validation calibration.
 
 For non-commercial research only, use `--usage-basis
 noncommercial-research`, `--authorized-by`, and
-`--accept-model-responsibility`. The UI then displays a persistent research-only
-warning. A permissively licensed model instead uses `--usage-basis
-permissive-license --license-name <license>`.
+`--accept-model-responsibility`. System details -> Face recognition then
+displays a persistent non-commercial research warning; installing or switching
+to SentriFace Commercial does not convert a non-commercial research declaration
+into commercial model rights. A permissively licensed model instead uses
+`--usage-basis permissive-license --license-name <license>`.
 
 The command writes `model-usage.json` beside the installed models. That local
 record binds the operator's assertion to both SHA-256 hashes. SentriFace refuses

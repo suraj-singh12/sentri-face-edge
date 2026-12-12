@@ -12,6 +12,7 @@ from typing import Any
 
 FORBIDDEN_NAMES = re.compile(
     r"(?:private[_-]?key|license[_-]?(?:signing|token)|recovery[_-]?kit|"
+    r"haarcascade[^/\\]*\.xml$|(?:^|[/\\])cv2[/\\]data[/\\]|"
     r"\.pfx$|\.onnx$|detector\.dat$|recognizer\.dat$|\.sfbackup(?:\.enc)?$|"
     r"\.sqlite(?:3)?$|\.db$|\.tmp$)",
     re.IGNORECASE,

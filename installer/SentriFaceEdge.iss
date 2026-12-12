@@ -21,6 +21,7 @@ AppPublisher={#MyPublisher}
 DefaultDirName={autopf}\SentriFace Edge
 DefaultGroupName=SentriFace Edge
 SetupIconFile=..\packaging\windows\SentriFace.ico
+LicenseFile=..\LICENSE
 UninstallDisplayIcon={app}\{#MyExeName}
 PrivilegesRequired=admin
 SetupArchitecture=x64
@@ -42,6 +43,8 @@ MinVersion=10.0.17763
 
 [Files]
 Source: "..\build\ui.dist\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\packaging\windows\Install-OfflinePolicy.ps1"; Flags: dontcopy
 Source: "..\packaging\windows\Remove-OfflinePolicy.ps1"; DestDir: "{app}\support"; Flags: ignoreversion
 #ifdef ResearchModels
@@ -110,21 +113,74 @@ begin
   end;
 end;
 
-procedure RequestGracefulShutdown();
+function IsApplicationRunning(): Boolean;
 var
   ResultCode: Integer;
 begin
-  if FileExists(ExpandConstant('{app}\{#MyExeName}')) then begin
-    ExecAsOriginalUser(
-      ExpandConstant('{app}\{#MyExeName}'),
-      '--request-shutdown',
-      ExpandConstant('{app}'),
-      SW_HIDE,
-      ewWaitUntilTerminated,
-      ResultCode
-    );
-    Sleep(1500);
+  Result := Exec(
+    ExpandConstant('{sys}\cmd.exe'),
+    '/D /C tasklist /FI "IMAGENAME eq {#MyExeName}" /FO CSV /NH | findstr /I /C:"{#MyExeName}" >nul',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode
+  ) and (ResultCode = 0);
+end;
+
+function RequestGracefulShutdown(var FailureReason: String): Boolean;
+var
+  Executed: Boolean;
+  ResultCode: Integer;
+  Attempt: Integer;
+begin
+  FailureReason := '';
+  if not IsApplicationRunning() then begin
+    Result := True;
+    exit;
   end;
+  if not FileExists(ExpandConstant('{app}\{#MyExeName}')) then begin
+    FailureReason :=
+      'SentriFace Edge is running, but the installed executable is missing so graceful shutdown cannot be requested. Close SentriFace Edge and retry installation.';
+    Result := False;
+    exit;
+  end;
+  Executed := ExecAsOriginalUser(
+    ExpandConstant('{app}\{#MyExeName}'),
+    '--request-shutdown',
+    ExpandConstant('{app}'),
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode
+  );
+  if not Executed then begin
+    FailureReason :=
+      'SentriFace Edge is running and the installer could not start the graceful shutdown helper. Close SentriFace Edge and retry installation.';
+    Result := False;
+    exit;
+  end;
+  if ResultCode = 3 then begin
+    if not IsApplicationRunning() then begin
+      Result := True;
+      exit;
+    end;
+    FailureReason :=
+      'SentriFace Edge is running but did not accept the graceful shutdown signal (exit code 3). Close SentriFace Edge and retry installation.';
+    Result := False;
+    exit;
+  end;
+  if ResultCode <> 0 then begin
+    FailureReason :=
+      'SentriFace Edge graceful shutdown helper failed with exit code ' + IntToStr(ResultCode) + '. Close SentriFace Edge and retry installation.';
+    Result := False;
+    exit;
+  end;
+  for Attempt := 1 to 60 do begin
+    if not IsApplicationRunning() then begin
+      Result := True;
+      exit;
+    end;
+    Sleep(250);
+  end;
+  FailureReason :=
+    'SentriFace Edge did not exit within 15 seconds after requesting graceful shutdown. Close SentriFace Edge and retry installation.';
+  Result := False;
 end;
 
 function IsCommercialVariant(): Boolean;
@@ -212,8 +268,13 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ShutdownError: String;
 begin
-  RequestGracefulShutdown();
+  if not RequestGracefulShutdown(ShutdownError) then begin
+    Result := ShutdownError;
+    exit;
+  end;
   if not HideResearchPayloadForCommercialInstall() then begin
     Result := 'Commercial installation could not safely quarantine the prior Research model payload.';
     exit;
