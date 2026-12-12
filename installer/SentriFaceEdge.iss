@@ -145,6 +145,10 @@ end;
 function PsSingleQuoted(Value: String): String;
 begin
   StringChangeEx(Value, '''', '''''', True);
+  StringChangeEx(Value, #$2018, #$2018 + #$2018, True);
+  StringChangeEx(Value, #$2019, #$2019 + #$2019, True);
+  StringChangeEx(Value, #$201A, #$201A + #$201A, True);
+  StringChangeEx(Value, #$201B, #$201B + #$201B, True);
   Result := '''' + Value + '''';
 end;
 
