@@ -142,6 +142,40 @@ begin
     Exited := (ResultCode = 0);
 end;
 
+function InvokeShutdownHelper(TimeoutSeconds: Integer; var HelperExitCode: Integer): Boolean;
+var
+  ExePath, AppDir, Script: String;
+  ResultCode: Integer;
+begin
+  HelperExitCode := -1;
+  ExePath := ExpandConstant('{app}\{#MyExeName}');
+  AppDir := ExpandConstant('{app}');
+  Script :=
+    '-NoProfile -NonInteractive -Command "& { param($e,$d,$t) ' +
+    'try { ' +
+    '$psi = New-Object Diagnostics.ProcessStartInfo; ' +
+    '$psi.FileName = $e; ' +
+    '$psi.Arguments = ''--request-shutdown''; ' +
+    '$psi.WorkingDirectory = $d; ' +
+    '$psi.UseShellExecute = $false; ' +
+    '$psi.CreateNoWindow = $true; ' +
+    '$p = [Diagnostics.Process]::Start($psi); ' +
+    'if ($null -eq $p) { exit 125 }; ' +
+    'if (-not $p.WaitForExit($t * 1000)) { try { $p.Kill() } catch {}; exit 124 }; ' +
+    'exit $p.ExitCode ' +
+    '} catch { exit 125 } }" "' + ExePath + '" "' + AppDir + '" ' + IntToStr(TimeoutSeconds);
+  Result := ExecAsOriginalUser(
+    ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    Script,
+    '',
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode
+  );
+  if Result then
+    HelperExitCode := ResultCode;
+end;
+
 function RequestGracefulShutdown(var FailureReason: String): Boolean;
 var
   Executed: Boolean;
@@ -166,17 +200,16 @@ begin
     Result := False;
     exit;
   end;
-  Executed := ExecAsOriginalUser(
-    ExpandConstant('{app}\{#MyExeName}'),
-    '--request-shutdown',
-    ExpandConstant('{app}'),
-    SW_HIDE,
-    ewWaitUntilTerminated,
-    ResultCode
-  );
+  Executed := InvokeShutdownHelper(10, ResultCode);
   if not Executed then begin
     FailureReason :=
       'SentriFace Edge is running and the installer could not start the graceful shutdown helper. Close SentriFace Edge and retry installation.';
+    Result := False;
+    exit;
+  end;
+  if ResultCode = 124 then begin
+    FailureReason :=
+      'SentriFace Edge graceful shutdown helper timed out after 10 seconds. Close SentriFace Edge and retry installation.';
     Result := False;
     exit;
   end;
