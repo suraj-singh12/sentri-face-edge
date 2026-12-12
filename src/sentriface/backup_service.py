@@ -33,11 +33,13 @@ from sentriface.secure_files import (
     ProtectedFileError,
     authenticate_protected_file,
     copy_into_protected_storage,
+    is_protected_file,
 )
 from sentriface.media_registry import (
     MEDIA_REGISTRY_BY_ID,
     identity_values,
     iter_media_references,
+    media_content_identity,
     stable_identity,
     update_media_reference,
 )
@@ -314,6 +316,45 @@ class BackupService:
         if not verified:
             self._log("backup-verification-failed", backup_id=backup_id, result=result)
         return verified
+
+    def migration_checkpoint_media_matches(self, backup_id: str, source_connection) -> bool:
+        """Compare the verified archive's media to the current migration input."""
+        root = self._backup_path(backup_id)
+        manifest = self._read_metadata(root)
+        if manifest.get("format_version") != PORTABLE_BACKUP_FORMAT_VERSION:
+            return False
+
+        def binding(registry_id, row_identity):
+            return registry_id, _canonical_sha256(row_identity)
+
+        references = {
+            binding(spec.registry_id, stable_identity(spec, values)): self._resolve_reference_path(path)
+            for spec, values, path in iter_media_references(source_connection)
+        }
+        assets = {item["archive_path"]: item for item in manifest["assets"]}
+        for item in manifest["missing_references"]:
+            key = binding(item["registry_id"], item["row_identity"])
+            if key not in references or references.pop(key) is not None:
+                return False
+        checked = set()
+        for item in manifest["path_references"]:
+            source = references.pop(binding(item["registry_id"], item["row_identity"]), None)
+            if source is None:
+                return False
+            asset = assets[item["archive_path"]]
+            pair = (source, asset["archive_path"])
+            if pair in checked:
+                continue
+            digest = file_digest(source)
+            if digest != asset["sha256"]:
+                # A legacy external file may have been encrypted only in the snapshot.
+                if not asset["protected"] or is_protected_file(source):
+                    return False
+                archived = root / self._safe_archive_path(asset["archive_path"])
+                if digest != media_content_identity(archived, self.database_key):
+                    return False
+            checked.add(pair)
+        return not references
 
     def _publish_directory(self, staging: Path, target: Path) -> None:
         if target.exists() or target.is_symlink():

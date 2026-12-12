@@ -162,7 +162,14 @@ def cleanup_managed_temporaries(
     for root in roots:
         if not root.exists() or root.is_symlink():
             continue
+        displaced = {
+            item.name.rsplit(".", 2)[0]
+            for item in root.glob(".*.plaintext-migration")
+            if re.fullmatch(r"\..+\.[0-9a-f]{32}\.plaintext-migration", item.name)
+        }
         for item in root.iterdir():
+            if item.name.endswith(".encrypted") and item.name.rsplit(".", 2)[0] in displaced:
+                continue
             if item.is_symlink() or not _temporary_name(item.name):
                 continue
             try:

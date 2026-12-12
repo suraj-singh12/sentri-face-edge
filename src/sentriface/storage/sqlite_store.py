@@ -448,8 +448,15 @@ class SQLiteIdentityStore:
             ensure_encrypted_database(self.db_path, self.database_key)
         initial_version = self._schema_version()
         _require_supported_schema_version(initial_version)
+        checkpoint = None
         if 0 < initial_version < SCHEMA_VERSION:
-            self._create_pre_migration_backup(initial_version)
+            service = BackupService(
+                self.db_path,
+                self.backup_dir,
+                retention_limit=self.backup_retention_limit,
+                database_key=self.database_key,
+            )
+            checkpoint = self._create_pre_migration_backup(initial_version, service)
         with self._connect() as conn:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=FULL")
@@ -460,7 +467,17 @@ class SQLiteIdentityStore:
                     "Database schema version changed while migration was being prepared "
                     f"(v{initial_version} to v{current_version}); startup was stopped safely."
                 )
-            _apply_schema_migrations(conn, current_version)
+            def verify_migration_input() -> None:
+                if checkpoint is None:
+                    return
+                if not service.verify_backup(checkpoint):
+                    raise BackupError("Pre-migration backup failed verification before applying migrations")
+                if not self._migration_checkpoint_matches(service, checkpoint, conn):
+                    raise SchemaMigrationError(
+                        "Database or referenced media changed after the pre-migration backup; retry startup."
+                    )
+
+            _apply_schema_migrations(conn, current_version, verify_source=verify_migration_input)
             if current_version == SCHEMA_VERSION:
                 conn.execute("BEGIN IMMEDIATE")
                 try:
@@ -476,25 +493,47 @@ class SQLiteIdentityStore:
         with closing(connect_database(self.db_path, self.database_key)) as conn:
             return int(conn.execute("PRAGMA user_version").fetchone()[0])
 
-    def _create_pre_migration_backup(self, version: int) -> None:
+    def _create_pre_migration_backup(self, version: int, service: BackupService | None = None) -> str:
+        if service is None:
+            service = BackupService(
+                self.db_path,
+                self.backup_dir,
+                retention_limit=self.backup_retention_limit,
+                database_key=self.database_key,
+            )
         reason = f"before-schema-migration-v{version}-to-v{SCHEMA_VERSION}"
         operation_id = f"schema-migration-v{version}-to-v{SCHEMA_VERSION}"
-        service = BackupService(
-            self.db_path,
-            self.backup_dir,
-            retention_limit=self.backup_retention_limit,
-            database_key=self.database_key,
-        )
-        existing = service.find_by_operation(operation_id)
-        if existing is not None:
-            if not service.verify_backup(existing.backup_id):
-                raise BackupError(
-                    f"Existing pre-migration backup failed verification: {existing.backup_id}"
+        with service.backup_lock():
+            existing = [
+                record for record in service.list_backups()
+                if record.operation_id == operation_id or (
+                    record.reason == reason and (record.operation_id or "").startswith(f"{operation_id}-")
                 )
-            return
-        backup = service.create_backup(reason=reason, operation_id=operation_id, rotate=False)
-        if not backup.verified or not service.verify_backup(backup.backup_id):
-            raise BackupError(f"Pre-migration backup failed verification: {backup.backup_id}")
+            ]
+            for record in existing:
+                if not service.verify_backup(record.backup_id):
+                    raise BackupError(
+                        f"Existing pre-migration backup failed verification: {record.backup_id}"
+                    )
+                with self._connect() as source:
+                    source.execute("BEGIN")
+                    if self._migration_checkpoint_matches(service, record.backup_id, source):
+                        return record.backup_id
+            if existing:
+                operation_id = f"{operation_id}-{uuid.uuid4().hex}"
+            backup = service.create_backup(reason=reason, operation_id=operation_id, rotate=False)
+            if not backup.verified or not service.verify_backup(backup.backup_id):
+                raise BackupError(f"Pre-migration backup failed verification: {backup.backup_id}")
+            return backup.backup_id
+
+    def _migration_checkpoint_matches(self, service: BackupService, backup_id: str, source) -> bool:
+        database = service._backup_path(backup_id) / self.db_path.name
+        if not database.is_file():
+            return False
+        with closing(connect_database(database, self.database_key)) as checkpoint:
+            if _migration_database_fingerprint(source) != _migration_database_fingerprint(checkpoint):
+                return False
+        return service.migration_checkpoint_media_matches(backup_id, source)
 
     def create_person(
         self,
@@ -8775,11 +8814,47 @@ def migrate_staged_database(
         return source_version, final_version
 
 
+def _migration_database_fingerprint(conn: sqlite3.Connection) -> bytes:
+    """Hash logical SQLite state without depending on journal mode or encryption layout."""
+    def quoted(identifier: str) -> str:
+        return '"' + identifier.replace('"', '""') + '"'
+
+    digest = hashlib.sha256()
+
+    def include(rows) -> None:
+        for row in rows:
+            digest.update(repr(tuple(row)).encode("utf-8"))
+            digest.update(b"\n")
+
+    include(conn.execute("PRAGMA user_version"))
+    include(conn.execute("SELECT type, name, tbl_name, sql FROM main.sqlite_schema ORDER BY type, name"))
+    tables = sorted(
+        (row[1], row[4]) for row in conn.execute("PRAGMA table_list")
+        if row[0] == "main" and row[2] in {"table", "virtual", "shadow"} and row[1] != "sqlite_schema"
+    )
+    for table, without_rowid in tables:
+        include([(table,)])
+        name = quoted(table)
+        columns = conn.execute(f"PRAGMA main.table_info({name})").fetchall()
+        if without_rowid:
+            keys = sorted((row[5], row[1]) for row in columns if row[5])
+            order = ", ".join(quoted(column) for _, column in keys)
+            include(conn.execute(f"SELECT * FROM main.{name} ORDER BY {order}"))
+        else:
+            names = {row[1].lower() for row in columns}
+            row_id = next((alias for alias in ("rowid", "_rowid_", "oid") if alias not in names), None)
+            if row_id is None:
+                raise SchemaMigrationError("Unable to identify row order in a pre-migration checkpoint")
+            include(conn.execute(f"SELECT {row_id}, * FROM main.{name} ORDER BY {row_id}"))
+    return digest.digest()
+
+
 def _apply_schema_migrations(
     conn: sqlite3.Connection,
     current_version: int,
     *,
     allow_graph_projection_drift: bool = False,
+    verify_source: Callable[[], None] | None = None,
 ) -> None:
     migrations = _validated_migration_registry()
     if current_version == SCHEMA_VERSION:
@@ -8791,6 +8866,8 @@ def _apply_schema_migrations(
     conn.execute("BEGIN IMMEDIATE")
     version = current_version
     try:
+        if verify_source:
+            verify_source()
         while version < SCHEMA_VERSION:
             migration = migrations_by_version.get(version)
             if migration is None:

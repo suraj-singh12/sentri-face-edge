@@ -3,12 +3,14 @@ from __future__ import annotations
 import base64
 import hashlib
 import os
+import re
 import secrets
 import sqlite3
 import stat
 import sys
 import threading
 import uuid
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -292,44 +294,97 @@ class _SerializedConnection:
             _release_database_lock(self._lock_key, self._lock_entry)
 
 
-def ensure_encrypted_database(path: Path, key: bytes) -> bool:
-    """Encrypt a legacy plaintext SQLite database atomically; return True if migrated."""
-    if not path.exists() or path.stat().st_size == 0:
-        return False
-    with path.open("rb") as source:
-        header = source.read(len(SQLITE_HEADER))
-    if header != SQLITE_HEADER:
-        _verify_encrypted_database(path, key)
-        return False
+def _plaintext_schema_version(path: Path, *, check_integrity: bool = False) -> int:
+    from sentriface.storage.sqlite_constants import SCHEMA_VERSION
 
-    driver = _sqlcipher_driver()
+    with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as source:
+        version = int(source.execute("PRAGMA user_version").fetchone()[0])
+        if version > SCHEMA_VERSION:
+            raise StorageSecurityError(
+                f"Database schema version {version} is newer than this app supports ({SCHEMA_VERSION})."
+            )
+        if version < 0:
+            raise StorageSecurityError(f"Unsupported database schema version: {version}")
+        if check_integrity and source.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise StorageSecurityError("Interrupted database conversion recovery copy is damaged")
+        return version
+
+
+def ensure_encrypted_database(path: Path, key: bytes) -> bool:
+    """Encrypt a supported plaintext database with a single verified publication."""
+    from sentriface.backup_proof import sync_directory
+
     encrypted = path.with_name(f".{path.name}.{uuid.uuid4().hex}.encrypted")
-    previous = path.with_name(f".{path.name}.{uuid.uuid4().hex}.plaintext-migration")
-    connection = driver.connect(path, timeout=30)
+    lock_key, lock = _acquire_database_lock(path)
     try:
-        escaped = str(encrypted).replace("'", "''")
-        connection.execute(f"ATTACH DATABASE '{escaped}' AS encrypted KEY \"x'{key.hex()}'\"")
-        connection.execute("SELECT sqlcipher_export('encrypted')")
-        connection.execute("DETACH DATABASE encrypted")
-        connection.close()
-        _verify_encrypted_database(encrypted, key)
-        os.replace(path, previous)
-        try:
-            os.replace(encrypted, path)
-        except Exception:
+        old_name = re.compile(rf"\.{re.escape(path.name)}\.[0-9a-f]{{32}}\.plaintext-migration")
+        displaced = [
+            item for item in path.parent.glob(".*.plaintext-migration")
+            if old_name.fullmatch(item.name)
+        ]
+        if displaced:
+            if len(displaced) != 1 or path.exists() or path.is_symlink():
+                raise StorageSecurityError(
+                    "Interrupted database conversion has conflicting copies. Recovery evidence was retained."
+                )
+            previous = displaced[0]
+            if previous.is_symlink() or not previous.is_file() or database_is_encrypted(previous):
+                raise StorageSecurityError("Interrupted database conversion recovery copy is invalid")
+            _plaintext_schema_version(previous, check_integrity=True)
             os.replace(previous, path)
-            raise
-        previous.unlink(missing_ok=True)
+            sync_directory(path.parent)
+
+        if not path.exists() or path.stat().st_size == 0:
+            return False
+        with path.open("rb") as source:
+            header = source.read(len(SQLITE_HEADER))
+        if header != SQLITE_HEADER:
+            _verify_encrypted_database(path, key)
+            return False
+
+        version = _plaintext_schema_version(path)
+        with closing(_sqlcipher_driver().connect(path, timeout=30)) as connection:
+            if int(connection.execute("PRAGMA user_version").fetchone()[0]) != version:
+                raise StorageSecurityError("Database schema changed before encryption")
+            # Close the source in rollback-journal mode before replacing the file.
+            # WAL pages and shared-memory state belong to the original database.
+            mode = connection.execute("PRAGMA journal_mode=DELETE").fetchone()[0]
+            if mode.lower() != "delete":
+                raise StorageSecurityError("Plaintext database could not be prepared for atomic conversion")
+            connection.execute("BEGIN IMMEDIATE")
+            if int(connection.execute("PRAGMA user_version").fetchone()[0]) != version:
+                raise StorageSecurityError("Database schema changed before encryption")
+            original_stat = path.stat()
+            escaped = str(encrypted).replace("'", "''")
+            connection.execute(f"ATTACH DATABASE '{escaped}' AS encrypted KEY \"x'{key.hex()}'\"")
+            connection.execute("SELECT sqlcipher_export('encrypted')")
+            connection.execute(f"PRAGMA encrypted.user_version = {version}")
+            connection.commit()
+            connection.execute("DETACH DATABASE encrypted")
+        _verify_encrypted_database(encrypted, key, expected_version=version)
+        if any(Path(f"{path}{suffix}").exists() for suffix in ("-wal", "-shm", "-journal")):
+            raise StorageSecurityError("Plaintext database still has active journal files")
+        with encrypted.open("r+b") as handle:
+            os.fsync(handle.fileno())
+        current_stat = path.stat()
+        if (
+            original_stat.st_dev, original_stat.st_ino, original_stat.st_size, original_stat.st_mtime_ns
+        ) != (
+            current_stat.st_dev, current_stat.st_ino, current_stat.st_size, current_stat.st_mtime_ns
+        ):
+            raise StorageSecurityError("Plaintext database changed during encryption")
+        os.replace(encrypted, path)
+        sync_directory(path.parent)
         return True
+    except StorageSecurityError:
+        raise
     except Exception as exc:
-        try:
-            connection.close()
-        except Exception:
-            pass
-        encrypted.unlink(missing_ok=True)
-        if isinstance(exc, StorageSecurityError):
-            raise
         raise StorageSecurityError(f"Existing database could not be encrypted safely: {exc}") from exc
+    finally:
+        try:
+            encrypted.unlink(missing_ok=True)
+        finally:
+            _release_database_lock(lock_key, lock)
 
 
 def database_is_encrypted(path: Path) -> bool:
@@ -342,10 +397,10 @@ def database_is_encrypted(path: Path) -> bool:
 def protect_existing_managed_data(
     data_dir: Path, key: bytes, *, backup_dir: Path | None = None,
 ) -> dict[str, int]:
-    """Migrate live managed storage while isolating unpublished backup scratch."""
+    """Protect live storage while keeping published backups and backup scratch unchanged."""
     from contextlib import nullcontext
 
-    from sentriface.backup_proof import BACKUP_ID_PATTERN, is_backup_staging_name, root_lock
+    from sentriface.backup_proof import is_backup_staging_name, root_lock
     from sentriface.secure_files import copy_into_protected_storage, is_protected_file
 
     migrated = {"databases": 0, "files": 0}
@@ -353,14 +408,13 @@ def protect_existing_managed_data(
         return migrated
     backup_dir = (backup_dir or data_dir / "backups").absolute()
 
-    def backup_child(path: Path) -> str:
-        candidate = path.absolute()
-        return candidate.relative_to(backup_dir).parts[0] if candidate.is_relative_to(backup_dir) and candidate != backup_dir else ""
-
-    def managed_files(root: Path):
+    def managed_files(root: Path, *, skip_backups: bool = False):
         for current, dirs, files in os.walk(root):
             directory = Path(current)
             if directory.absolute() == backup_dir:
+                if skip_backups:
+                    dirs.clear()
+                    continue
                 dirs[:] = [name for name in dirs if not is_backup_staging_name(name)]
             yield from (directory / name for name in (*dirs, *files))
 
@@ -371,22 +425,17 @@ def protect_existing_managed_data(
         for candidate in managed_files(data_dir):
             if candidate.is_symlink():
                 raise StorageSecurityError("Managed storage contains an unsafe symbolic link")
-        for candidate in managed_files(data_dir):
+        # Refuse unsupported plaintext authorities before converting any live files.
+        for candidate in managed_files(data_dir, skip_backups=True):
+            if candidate.suffix == ".db" and candidate.is_file() and candidate.stat().st_size:
+                if not database_is_encrypted(candidate):
+                    _plaintext_schema_version(candidate)
+        for candidate in managed_files(data_dir, skip_backups=True):
             if not candidate.is_file():
                 continue
             if candidate.suffix == ".db":
-                try:
-                    if ensure_encrypted_database(candidate, key):
-                        migrated["databases"] += 1
-                except StorageSecurityError:
-                    # A detached encrypted snapshot may be damaged or belong
-                    # to different custody. Its bytes belong to P12 validation.
-                    # Live databases and plaintext migration still fail closed.
-                    if not (
-                        BACKUP_ID_PATTERN.fullmatch(backup_child(candidate))
-                        and database_is_encrypted(candidate)
-                    ):
-                        raise
+                if ensure_encrypted_database(candidate, key):
+                    migrated["databases"] += 1
             elif candidate.suffix.lower() in image_suffixes and not is_protected_file(candidate):
                 temporary = candidate.with_name(f".{candidate.name}.{uuid.uuid4().hex}.protected")
                 try:
@@ -398,13 +447,17 @@ def protect_existing_managed_data(
     return migrated
 
 
-def _verify_encrypted_database(path: Path, key: bytes) -> None:
+def _verify_encrypted_database(path: Path, key: bytes, *, expected_version: int | None = None) -> None:
     try:
         connection = connect_database(path, key)
         try:
             result = connection.execute("PRAGMA integrity_check").fetchone()
             if not result or result[0] != "ok":
                 raise StorageSecurityError("Encrypted database integrity verification failed")
+            if expected_version is not None:
+                actual_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+                if actual_version != expected_version:
+                    raise StorageSecurityError("Encrypted database schema version does not match its source")
         finally:
             connection.close()
     except StorageSecurityError:

@@ -185,11 +185,28 @@ storage pressure. File presence alone cannot report recovery readiness. Legacy
 configured users retain advisory access while the first proved copy is
 established. Receipt state carries no plaintext secrets or backup domain data.
 
-The startup encryption scan excludes the backup service's unpublished scratch
-names while holding the managed backup lock. An already encrypted detached
-backup that fails verification remains available for explicit investigation
-without preventing startup of the live authority. Live encryption and legacy
-plaintext migration still fail closed on errors.
+The startup protection scan holds the managed backup lock and excludes published
+backup contents and unpublished backup scratch from conversion. Published bytes
+and manifests remain governed by the existing verification and import contracts.
+A detached backup with incompatible custody or damage remains available for
+explicit investigation. Any new conversion workflow for plaintext archives
+requires an explicit compatibility decision.
+
+Live plaintext conversion preflights the schema version, exports into a sibling
+ciphertext file, and verifies the candidate version and integrity before a
+single replacement. The live file remains available until the replacement.
+When startup encounters a displaced plaintext file from the previous conversion
+procedure, it resumes only if there is one verified prior source and no live
+file. It preserves conflicting copies for operator recovery. File flush and
+directory-sync limitations are the same as for restore publication.
+
+Before an in-place schema migration, a verified checkpoint must match the actual
+SQLite state and referenced media. An unchanged retry can reuse its checkpoint.
+Changed inputs get a new verified checkpoint and the earlier copies are
+retained. The migration checks the match again inside its write transaction
+before changing the schema. The application instance lock and SQLite handle
+these operations on the admitted data root. Independent edits to referenced
+files outside the application cannot join the SQLite transaction.
 
 Saving a destination returns its setup result and any first-time recovery code
 before running the expensive first-copy proof. The existing maintenance worker
