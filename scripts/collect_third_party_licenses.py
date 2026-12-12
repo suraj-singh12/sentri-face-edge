@@ -466,8 +466,8 @@ def collect_compliance_bundle(
 
     missing_py = [item["name"] for item in python_records if not item["has_copyright_license_file"]]
     missing_fe = [item["name"] for item in frontend_records if not item["has_copyright_license_file"]]
-    without_wheel_py = [item["name"] for item in python_records if item["license_source"] != "wheel_dist_info"]
-    without_tarball_fe = [item["name"] for item in frontend_records if item["license_source"] != "npm_package"]
+    without_wheel_py = [item["name"] for item in python_records if item["license_source"] != "wheel"]
+    without_tarball_fe = [item["name"] for item in frontend_records if item["license_source"] != "npm_tarball"]
 
     unresolved_obligations: list[dict[str, str]] = [
         {
