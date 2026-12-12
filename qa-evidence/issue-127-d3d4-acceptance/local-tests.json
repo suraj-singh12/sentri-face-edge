@@ -1,0 +1,53 @@
+{
+  "measured_commit": "841e6a76e9f35c69849379e29f0d3ab992f79a4a",
+  "measured_tree": "b7ccb052f939159cc92f05ca52f6554c038d256f",
+  "product_src_tree": "219b7533ffd792d9756b8d59171a3a16234c8a3a",
+  "frontend_tree": "dda9639cf9d2e52274c43c97a610019c3f41a904",
+  "local": [
+    {
+      "group": "Mixed People contract, snapshot, protected-source semantics and profile notes",
+      "passed": 7
+    },
+    {
+      "group": "World Connections handoff regression, three widths and two conditions",
+      "baseline_failed_at_focus_assertion": 6,
+      "candidate_passed": 6
+    },
+    {
+      "group": "Existing World Explore and evidence return at three widths",
+      "candidate_passed": 3
+    },
+    {
+      "group": "Compact proof intervening autofocus at 620 and 390 pixels",
+      "preliminary_revision_failed": 2,
+      "final_revision_passed": 2
+    },
+    {
+      "group": "Review queue, regrouping, corrected World participation, face-move relations and reference history",
+      "passed": 159
+    },
+    {
+      "group": "Bounded corrected Person sightings and batched Review media query",
+      "passed": 2
+    },
+    {
+      "group": "Storage upgrade, startup restore recovery, backup, cryptography, auth and licensing",
+      "passed": 98,
+      "subtests_passed": 78
+    },
+    {
+      "group": "Frontend Node suite",
+      "passed": 266
+    },
+    {
+      "group": "Vite build with pinned npm dependencies",
+      "result": "passed"
+    },
+    {
+      "group": "ESLint report-only rules",
+      "errors": 0,
+      "warnings": 1086
+    }
+  ],
+  "preliminary_api_commit": "76e5834b1c06c019f5f3c6fd00a459151344949d"
+}
