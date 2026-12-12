@@ -142,6 +142,12 @@ begin
     Exited := (ResultCode = 0);
 end;
 
+function PsSingleQuoted(Value: String): String;
+begin
+  StringChangeEx(Value, '''', '''''', True);
+  Result := '''' + Value + '''';
+end;
+
 function InvokeShutdownHelper(TimeoutSeconds: Integer; var HelperExitCode: Integer): Boolean;
 var
   ExePath, AppDir, Script: String;
@@ -151,19 +157,18 @@ begin
   ExePath := ExpandConstant('{app}\{#MyExeName}');
   AppDir := ExpandConstant('{app}');
   Script :=
-    '-NoProfile -NonInteractive -Command "& { param($e,$d,$t) ' +
-    'try { ' +
+    '-NoProfile -NonInteractive -Command "try { ' +
     '$psi = New-Object Diagnostics.ProcessStartInfo; ' +
-    '$psi.FileName = $e; ' +
+    '$psi.FileName = ' + PsSingleQuoted(ExePath) + '; ' +
     '$psi.Arguments = ''--request-shutdown''; ' +
-    '$psi.WorkingDirectory = $d; ' +
+    '$psi.WorkingDirectory = ' + PsSingleQuoted(AppDir) + '; ' +
     '$psi.UseShellExecute = $false; ' +
     '$psi.CreateNoWindow = $true; ' +
     '$p = [Diagnostics.Process]::Start($psi); ' +
     'if ($null -eq $p) { exit 125 }; ' +
-    'if (-not $p.WaitForExit($t * 1000)) { try { $p.Kill() } catch {}; exit 124 }; ' +
+    'if (-not $p.WaitForExit(' + IntToStr(TimeoutSeconds * 1000) + ')) { try { $p.Kill() } catch {}; exit 124 }; ' +
     'exit $p.ExitCode ' +
-    '} catch { exit 125 } }" "' + ExePath + '" "' + AppDir + '" ' + IntToStr(TimeoutSeconds);
+    '} catch { exit 125 }"';
   Result := ExecAsOriginalUser(
     ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     Script,
