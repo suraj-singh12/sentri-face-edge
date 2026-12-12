@@ -460,8 +460,9 @@ class FaceEngine:
     def people_collection_counts(self) -> dict[str, int]:
         return self.store.people_collection_counts()
 
-    def people_collection_has_portrait_sources(self) -> bool:
-        return self.store.people_collection_has_portrait_sources()
+    def read_people_collection(self):
+        with self.metrics.timer("db_list_persons_ms"):
+            return self.store.read_people_collection()
 
     def list_persons(self, archived: bool = False) -> list[PersonSummary]:
         with self.metrics.timer("db_list_persons_ms"):

@@ -369,11 +369,15 @@ def _require_encounter_media_role(conn: sqlite3.Connection, media_id: str) -> No
         raise ValueError("This image is Reference Only biometric material; upload the original occurrence/scene photograph")
 
 
-def _source_sample_authority(conn: sqlite3.Connection) -> dict[str, dict]:
+def _source_sample_authority(
+    conn: sqlite3.Connection, *, references: list[dict] | None = None,
+) -> dict[str, dict]:
     """Derive one sample's eligible source identities; never rewrite its sources."""
     sources: dict[str, list[tuple[str, str]]] = {}
     known: set[str] = set()
-    for reference in _reference_records(conn):
+    if references is None:
+        references = _reference_records(conn)
+    for reference in references:
         eid = reference["embedding_id"]
         known.add(eid)
         if reference["active"]:
