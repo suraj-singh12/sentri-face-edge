@@ -43,6 +43,7 @@ jobs:
             dist/windows-x64/*/artifact-inspection-*.json
             dist/windows-x64/*/installed-inspection-*.json
             dist/windows-x64/*/dependency-inventory.json
+            dist/windows-x64/*/compliance-manifest.json
             dist/windows-x64/*/packaged-runtime.json
             dist/windows-x64/*/checksums.sha256
             dist/windows-x64/*/build.log
