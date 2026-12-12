@@ -150,20 +150,28 @@ function LicensedWorkspace({ user, logout, lock, changePassword, license }) {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (generation !== navigationGeneration.current) return;
       if (mainRef.current) mainRef.current.scrollTop = previous.scroll;
-      if (previous.focus?.isConnected && previous.focus.getClientRects().length) {
-        previous.focus.focus({ preventScroll: true });
+      const visible = node => node?.isConnected && !node.closest("[hidden], [inert]") && node.getClientRects().length;
+      const matchingOrigin = previous.worldEventOrigin && Array.from(document.querySelectorAll("[data-world-event-origin]"))
+        .filter(node => node.dataset.worldEventOrigin === previous.worldEventOrigin && !node.disabled && visible(node));
+      const target = previous.worldEventOrigin
+        ? matchingOrigin.length === 1 ? matchingOrigin[0] : null
+        : visible(previous.focus) ? previous.focus : null;
+      if (target) {
+        target.focus({ preventScroll: true });
       } else if (previous.view === "world") {
-        const visible = selector => Array.from(document.querySelectorAll(selector)).find(node => node.getClientRects().length);
-        const fallback = visible(".world-proof-body") || visible("[data-world-return-notice]");
+        const findVisible = selector => Array.from(document.querySelectorAll(selector)).find(visible);
+        const fallback = findVisible(".world-proof-body") || findVisible("[data-world-return-notice]");
         fallback?.focus({ preventScroll: true });
       }
     }));
   });
   const returnToOrigin = () => traverseHistory();
-  const retainOrigin = (entryProfileId = null, verifyWorld = null, contextualReturn = false) => {
-    const origin = captureOrigin(entryProfileId, verifyWorld, contextualReturn);
+  const appendOrigin = origin => {
     setReturnTrail(current => [...current.slice(-29), origin]);
     setForwardTrail([]);
+  };
+  const retainOrigin = (entryProfileId = null, verifyWorld = null, contextualReturn = false) => {
+    appendOrigin(captureOrigin(entryProfileId, verifyWorld, contextualReturn));
   };
   const profileReturnsToOrigin = returnTrail.at(-1)?.entryProfileId === state.peopleGallery?.person?.person_id && Boolean(state.peopleGallery);
   const historyBackLabel = returnTrail.at(-1)?.contextualReturn && !profileReturnsToOrigin
@@ -240,12 +248,18 @@ function LicensedWorkspace({ user, logout, lock, changePassword, license }) {
     if (selectedView !== "people" || remember) retainOrigin(opened.person.person_id, selectedView === "world" ? verifyWorld : null, !remember);
     selectView("people");
   });
-  const openSavedEvent = guarded(async (id, verifyWorld, remember = false) => {
+  const openSavedEvent = guarded(async (id, verifyWorld, remember = false, trigger = null) => {
     const generation = ++navigationGeneration.current;
+    const worldOrigin = selectedView === "world" ? captureOrigin(null, verifyWorld, !remember) : null;
+    if (worldOrigin && trigger) {
+      worldOrigin.focus = trigger;
+      worldOrigin.worldEventOrigin = trigger.dataset.worldEventOrigin;
+    }
     const detail = await actions.loadEncounterDetail(id);
     if (!detail?.observation_id) return;
     if (generation !== navigationGeneration.current) return;
-    if (selectedView !== "encounters" || remember) retainOrigin(null, selectedView === "world" ? verifyWorld : null, !remember);
+    if (worldOrigin) appendOrigin(worldOrigin);
+    else if (selectedView !== "encounters" || remember) retainOrigin(null, null, !remember);
     selectView("encounters");
     return detail;
   });

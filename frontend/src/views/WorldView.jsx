@@ -102,7 +102,7 @@ export function WorldView({
   } : null, [data?.graph_revision, data?.as_of, state.filters]);
   const extra = state.proofEntry;
   const verifyReturn = isCurrent => onPrepareReturn?.(binding.revision, isCurrent);
-  const openSavedEvent = onOpenSavedEvent && (id => onOpenSavedEvent(id, verifyReturn));
+  const openSavedEvent = onOpenSavedEvent && ((id, trigger) => onOpenSavedEvent(id, verifyReturn, false, trigger));
   const setExtra = onSetProofEntry;
   const local = extra && binding && extra.binding.revision === binding.revision
     && extra.binding.asOf === binding.asOf ? extra : null;

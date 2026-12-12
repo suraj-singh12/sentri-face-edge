@@ -2621,6 +2621,59 @@ def test_check_receipt_recovers_committed_pair_after_lost_completion_response(ap
 
 
 @pytest.mark.parametrize("width", [1440, 620, 390])
+@pytest.mark.parametrize("condition", ["focus-moved", "graph-revision"])
+def test_world_connections_returns_to_source_event_control(app, width, condition):
+    from sentriface.graph_service import GlobalIdentityGraphService
+
+    store = app.server.engine.store
+    people = [store.create_person(name) for name in ("Focus origin", "Focus witness")]
+    for index, title in enumerate(("Focus source Event", "Other source Event")):
+        event = store.create_observation(
+            f"focus-event-{index}", observed_at=f"2026-10-{index + 1:02}T09:00:00+00:00",
+            location="Focus meeting room", context={"occasion": title},
+            participant_ids=[person.person_id for person in people],
+        )
+        store._finalize_observation_without_graph_evidence(event.observation_id, f"focus-finalize-{index}")
+        GlobalIdentityGraphService(store).record_observation_evidence(event.observation_id, f"focus-evidence-{index}")
+
+    page = app.page()
+    page.set_viewport_size({"width": width, "height": 850})
+    _sign_up(page)
+    _tab(page, "World")
+    page.locator(".mantine-SegmentedControl-label", has_text="Connections").click()
+    page.locator(".world-person-row", has_text="Focus origin").click()
+    proof = page.locator(".world-proof-body:visible")
+    profile = proof.locator(".world-person-shell")
+    profile.locator(".world-person-collection-bar label", has_text="Events").click()
+    profile.locator(".world-person-event-row", has_text="Focus source Event").click()
+    profile.get_by_role("button", name="Open Event", exact=True).click()
+    trigger = proof.locator(".world-proof-event-action").get_by_role("button", name="Open Event", exact=True)
+    original = trigger.element_handle()
+    if condition == "focus-moved":
+        pending = []
+        page.route(re.compile(r"/api/encounter\?observation_id="), lambda route: pending.append(route), times=1)
+        with page.expect_request(lambda request: "/api/encounter?observation_id=" in request.url):
+            trigger.press("Enter")
+        page.keyboard.press("Tab")
+        expect(trigger).not_to_be_focused()
+        pending[0].continue_()
+    else:
+        trigger.press("Enter")
+
+    events = page.get_by_role("main", name="Events", exact=True)
+    expect(events.get_by_role("heading", name="Focus source Event")).to_be_visible()
+    if condition == "graph-revision":
+        revision = store.get_graph_revision()
+        store.create_person("Unrelated graph revision")
+        assert store.get_graph_revision() != revision
+    page.get_by_role("button", name="Back to World", exact=True).click()
+    if condition == "graph-revision":
+        expect(page.get_by_text("World changed. Supporting records were reopened from the current snapshot.")).to_be_visible()
+        assert not original.evaluate("node => node.isConnected")
+    expect(trigger).to_be_focused()
+
+
+@pytest.mark.parametrize("width", [1440, 620, 390])
 def test_world_bounded_overview_evidence_event_return(app, width):
     from tests.test_face_move_relations import finalize_move_event
 
