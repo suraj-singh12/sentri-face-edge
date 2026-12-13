@@ -802,14 +802,19 @@ def test_companion_rejects_a_pinned_input_with_the_wrong_hash(tmp_path):
             version=VERSION, download_fn=download, recipes_dir=recipes)
 
 
-def test_approval_register_names_the_release_blocking_decisions():
-    register = json.loads((ROOT / rp.REGISTER).read_text(encoding="utf-8"))
+def test_approval_register_names_the_release_blocking_decisions(tmp_path):
+    register_text = (ROOT / rp.REGISTER).read_text(encoding="utf-8")
+    register = json.loads(register_text)
     blocking = {item["id"]: item for item in register["items"] if item["release_blocking"]}
     assert set(blocking) == {"commercial-eula-legal-approval", "licensor-legal-identity",
                              "microsoft-vc-runtime-redistribution"}
     assert {key for key, item in blocking.items() if item["status"] == "pending"} == {
-        "commercial-eula-legal-approval", "licensor-legal-identity",
+        "licensor-legal-identity",
     }
+    eula = blocking["commercial-eula-legal-approval"]
+    assert eula["status"] == "approved"
+    assert eula["approved_by"] == "suraj-singh12 (owner)"
+    assert eula["approved_on"]
     runtime = blocking["microsoft-vc-runtime-redistribution"]
     assert runtime["status"] == "approved"
     assert runtime["approved_by"] == "suraj-singh12 (owner)"
@@ -819,6 +824,13 @@ def test_approval_register_names_the_release_blocking_decisions():
     assert physical["status"] == "not-run" and physical["evidence"].startswith("NOT RUN") and physical["waiver"]
     text = json.dumps(register)
     assert not re.search(r"SFE-MC-|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-", text), "no licence or machine identifiers"
+
+    root, dist = write_commercial(tmp_path)
+    (root / rp.REGISTER).write_text(register_text, encoding="utf-8")
+    rehearsal = rp.compliance_gate(VERSION, dist, root, rehearsal=True)
+    assert rehearsal["status"] == "PASS" and not rehearsal["publishable"]
+    with pytest.raises(rp.ReleaseError, match="approval outstanding: licensor-legal-identity"):
+        rp.compliance_gate(VERSION, dist, root, rehearsal=False)
 
 
 @pytest.mark.parametrize("frozen,compiled,expected", [(False, False, False), (True, False, True), (False, True, True)])
