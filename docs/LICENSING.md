@@ -57,7 +57,15 @@ deployment and jurisdiction.
   release record identifies the qualified DLLs. Microsoft's permission applies
   to files covered by the Distributable List, shipped unmodified with the
   program by a validly licensed user under the applicable license terms.
+  The installer terms protect the bundled Microsoft files. Obtain express
+  acceptance of those terms from external end users, including through the
+  Order for unattended installations, and impose equivalent protections on
+  any authorized distributor. The owner retains any duties under the Visual
+  Studio license used for the build, including the indemnity in the 2022
+  Enterprise and Professional terms where they apply.
   [Microsoft Visual Studio 2022 Distributable List](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)
+  · [Community terms §4](https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/)
+  · [Enterprise and Professional terms §4](https://visualstudio.microsoft.com/license-terms/vs2022-ga-proenterprise/)
 - Include the full third-party notices and the matching source companion for
   each Commercial installer on both public download pages. Keep the DLL
   replacement instructions and the EULA's LGPL debugging permission. The
