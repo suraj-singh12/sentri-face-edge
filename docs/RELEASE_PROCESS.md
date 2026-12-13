@@ -17,6 +17,11 @@ The public workflow sends the private one a commit, a version and its own name,
 and reads back the private release's manifest and asset metadata (names, sizes,
 hashes). It never downloads a Research installer or model.
 
+The owner confirmed on 2026-12-13 that Research is strictly personal,
+non-commercial and owner-only. This is an operating restriction; it does not
+verify third-party permission to bundle the model files or satisfy the private
+model-permission gate.
+
 ## Version authority
 
 `src/sentriface/_version.py` (`APP_VERSION`) is the only version. The application,
@@ -36,8 +41,12 @@ every step passes:
 
 1. **validate** - branch name matches the configured version, the branch starts at
    the current `main` head and changes only the version file.
-2. **preflight** - all three destinations exist with the expected visibility and
-   write permission; the version is not already published or claimed by another revision.
+2. **preflight** - all three destinations exist with the expected visibility;
+   the version is not already published everywhere or claimed by another
+   revision. The publication credentials prove write capability by creating and
+   deleting a unique empty draft on each destination's default-branch commit.
+   Preflight stops if any operation or cleanup cannot be verified. It does not
+   create a version tag, upload an asset or publish a release.
 3. **commercial** - Windows build and installer acceptance, corresponding-source
    companion, compliance gate (`packaging/compliance/approval-register.json` must have
    no pending release-blocking entry), allowlisted asset assembly.
@@ -77,12 +86,11 @@ approvals are reported, not enforced, in a rehearsal.
 `tests/test_release_pipeline.py` exercises refusal, isolation, recovery from the
 original assets and immutability against an in-memory GitHub.
 
-**Simulated, not live.** Everything about destinations, drafts, uploads, recovery
-and publication has run only against that in-memory GitHub. The preflight,
-publish and private Research jobs have never run on GitHub: the two new
-repositories, the token and the `release` environment do not exist yet. The
-first real release push is the live qualification; watch it and expect to fix
-what a simulation cannot show (API permissions, asset digests, timing).
+The [fixture-only GitHub rehearsal](https://github.com/suraj-singh12/sentri-face-edge/commit/60a728dc3497acceefad3a5b60b8e9c8eeb4e3a8/checks)
+confirmed repository visibility, source and private Research drafts and cleanup,
+and acceptance of an intentionally invalid Research dispatch. No model or
+installer was transferred. The public installer destination had no default
+branch at that time. Recovery and final publication remain simulated.
 
 ## One-time owner setup
 

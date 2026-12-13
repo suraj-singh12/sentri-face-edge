@@ -9,6 +9,7 @@ import hashlib
 import importlib.util
 import json
 import sys
+import urllib.error
 from pathlib import Path
 
 import re
@@ -33,9 +34,14 @@ DESTINATIONS = [
 
 class FakeGitHub:
     def __init__(self):
-        self.repos = {d.repository: {"private": d.private, "permissions": {"push": True}} for d in DESTINATIONS}
+        self.repos = {
+            d.repository: {"full_name": d.repository, "private": d.private, "default_branch": "main"}
+            for d in DESTINATIONS
+        }
         self.store: dict[str, list[dict]] = {d.repository: [] for d in DESTINATIONS}
         self.blobs: dict[int, bytes] = {}
+        self.write_denied = set()
+        self.write_probes = []
         self.dispatched: list[tuple] = []
         self.fail_upload: tuple[str, str] | None = None
         self.corrupt: tuple[str, str] | None = None
@@ -49,6 +55,11 @@ class FakeGitHub:
 
     def repository(self, repository):
         return self.repos.get(repository)
+
+    def verify_release_write(self, repository, default_branch):
+        self.write_probes.append((repository, default_branch))
+        if repository in self.write_denied:
+            raise rp.ReleaseError("GitHub denied release write access")
 
     def releases(self, repository):
         return [dict(item, assets=[dict(a) for a in item["assets"]]) for item in self.store[repository]]
@@ -277,9 +288,11 @@ def test_already_published_version_is_rejected_and_untouched(assets):
     github = FakeGitHub()
     run(github, assets)
     before = json.dumps(github.store, sort_keys=True)
+    probes = list(github.write_probes)
     with pytest.raises(rp.ReleaseError, match="already published"):
         run(github, assets)
     assert json.dumps(github.store, sort_keys=True) == before
+    assert github.write_probes == probes
 
 
 def test_same_version_from_another_revision_is_rejected(assets):
@@ -299,9 +312,11 @@ def test_foreign_release_with_same_tag_is_rejected(assets):
 
 @pytest.mark.parametrize("change,match", [
     (lambda g: g.repos.pop("owner/installers"), "does not exist"),
+    (lambda g: g.repos["owner/installers"].update(full_name="owner/other"), "identity does not match"),
     (lambda g: g.repos["owner/research"].update(private=False), "must be private"),
     (lambda g: g.repos["owner/installers"].update(private=True), "must be public"),
-    (lambda g: g.repos["owner/installers"].update(permissions={"push": False}), "No write permission"),
+    (lambda g: g.repos["owner/installers"].update(archived=True), "archived"),
+    (lambda g: g.write_denied.add("owner/installers"), "denied release write access"),
 ])
 def test_destination_and_permission_validation(assets, change, match):
     github = FakeGitHub()
@@ -309,6 +324,88 @@ def test_destination_and_permission_validation(assets, change, match):
     with pytest.raises(rp.ReleaseError, match=match):
         run(github, assets, research=False)
     assert all(not releases for releases in github.store.values())
+
+
+def test_preflight_uses_actual_write_permission_without_push_metadata():
+    github = FakeGitHub()
+    github.repos[SOURCE]["permissions"] = {"push": False}
+    assert rp.preflight(github, DESTINATIONS, VERSION, COMMIT) == {
+        "source": "absent", "installers": "absent", "research": "absent",
+    }
+    assert github.write_probes == [(d.repository, "main") for d in DESTINATIONS]
+
+
+@pytest.mark.parametrize(
+    "failure,match",
+    [(None, None), ("empty-repository", "HTTP 409"), ("write-denied", "HTTP 403"),
+     ("wrong-draft", "expected empty draft"), ("draft-changed", "identity changed"),
+     ("delete-denied", "HTTP 404"),
+     ("still-exists", "still exists"), ("tag-exists", "created a tag")],
+)
+def test_release_write_probe_checks_http_capability_and_cleans_up(monkeypatch, failure, match):
+    requests = []
+    draft = {}
+
+    class Response:
+        def __init__(self, status, data=None):
+            self.status = status
+            self.data = json.dumps(data).encode() if data is not None else b""
+
+        def read(self):
+            return self.data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+    def urlopen(request, timeout):
+        method, url = request.get_method(), request.full_url
+        assert url.startswith(f"https://api.github.com/repos/{SOURCE}/")
+        assert request.get_header("Authorization") == "Bearer source-token"
+        assert "Authorization" not in request.headers  # Never forwarded to a redirect.
+        requests.append(method)
+
+        def http_error(code):
+            raise urllib.error.HTTPError(url, code, "simulated", {}, None)
+
+        if url.endswith("/commits/default%2Fbranch"):
+            if failure == "empty-repository":
+                http_error(409)
+            return Response(200, {"sha": COMMIT})
+        if method == "POST":
+            if failure == "write-denied":
+                http_error(403)
+            payload = json.loads(request.data)
+            assert url.endswith("/releases") and re.fullmatch("sentriface-preflight-[0-9a-f]{32}", payload["tag_name"])
+            assert payload["draft"] is True and payload["target_commitish"] == COMMIT
+            draft.update(payload, id=1, assets=[], draft=failure != "wrong-draft")
+            return Response(201, draft)
+        if url.endswith("/releases/1"):
+            if method == "GET" and "DELETE" not in requests:
+                return Response(200, {**draft, "draft": failure != "draft-changed"})
+            if method == "DELETE" and failure != "delete-denied":
+                return Response(204)
+            if method == "GET" and failure == "still-exists":
+                return Response(200, {"id": 1})
+            http_error(404)
+        tag = draft["tag_name"]
+        assert method == "GET" and url.endswith(f"/git/ref/tags/{tag}")
+        if failure == "tag-exists":
+            return Response(200, {"ref": f"refs/tags/{tag}"})
+        http_error(404)
+
+    monkeypatch.setattr(rp.urllib.request, "urlopen", urlopen)
+    client = rp.GitHub({SOURCE: "source-token"})
+    if match:
+        with pytest.raises(rp.ReleaseError, match=match):
+            client.verify_release_write(SOURCE, "default/branch")
+        if failure in ("empty-repository", "write-denied", "wrong-draft", "draft-changed"):
+            assert "DELETE" not in requests
+    else:
+        client.verify_release_write(SOURCE, "default/branch")
+        assert requests == ["GET", "POST", "GET", "DELETE", "GET", "GET"]
 
 
 def test_research_file_in_commercial_assets_blocks_everything(assets):
@@ -707,10 +804,16 @@ def test_companion_rejects_a_pinned_input_with_the_wrong_hash(tmp_path):
 
 def test_approval_register_names_the_release_blocking_decisions():
     register = json.loads((ROOT / rp.REGISTER).read_text(encoding="utf-8"))
-    blocking = {item["id"] for item in register["items"] if item["release_blocking"]}
-    assert blocking == {"commercial-eula-legal-approval", "licensor-legal-identity",
-                        "microsoft-vc-runtime-redistribution"}
-    assert all(item["status"] == "pending" for item in register["items"] if item["release_blocking"])
+    blocking = {item["id"]: item for item in register["items"] if item["release_blocking"]}
+    assert set(blocking) == {"commercial-eula-legal-approval", "licensor-legal-identity",
+                             "microsoft-vc-runtime-redistribution"}
+    assert {key for key, item in blocking.items() if item["status"] == "pending"} == {
+        "commercial-eula-legal-approval", "licensor-legal-identity",
+    }
+    runtime = blocking["microsoft-vc-runtime-redistribution"]
+    assert runtime["status"] == "approved"
+    assert runtime["approved_by"] == "suraj-singh12 (owner)"
+    assert runtime["approved_on"] == "2026-12-13"
     physical = next(item for item in register["items"] if item["id"] == "physical-windows-and-usb-acceptance")
     # Waived as a gate by the owner; never recorded as a result.
     assert physical["status"] == "not-run" and physical["evidence"].startswith("NOT RUN") and physical["waiver"]
