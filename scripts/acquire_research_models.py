@@ -80,6 +80,10 @@ def _zip_has_member(path: Path, member: str) -> bool:
 
 
 def _download(url: str, destination: Path, member: str, *, retries: int = 4) -> None:
+    if os.environ.get("GITHUB_ACTIONS") and os.getenv("GITHUB_REPOSITORY") != (
+        "suraj-singh12/sentriface-edge-research-installers"
+    ):
+        raise RuntimeError("Research model download denied outside private qualification")
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_suffix(destination.suffix + ".part")
     for attempt in range(retries):

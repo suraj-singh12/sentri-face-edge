@@ -49,3 +49,28 @@ def test_private_receipt():
     for key in receipt:
         with pytest.raises(ValueError):
             verify(dict(receipt, **{key: "wrong"}), receipt["commit"], receipt["tree"])
+
+
+def test_public_download_blocked_before_network(monkeypatch, tmp_path):
+    from scripts import acquire_research_models as models
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "suraj-singh12/sentri-face-edge")
+    monkeypatch.setattr(models.urllib.request, "urlopen", lambda *a, **kw: pytest.fail("network"))
+    with pytest.raises(RuntimeError, match="denied"):
+        models._download("https://example.invalid", tmp_path / "archive", "fixture")
+
+
+def test_merge_tree_and_label_plan(tmp_path, monkeypatch):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(tmp_path / "event"))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "result"))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+    monkeypatch.setattr("sys.argv", ["plan", "--base", "a" * 40, "--target", planner.INTEGRATION])
+    monkeypatch.setattr(planner.scope, "changed_paths", lambda base: ["frontend/src/view.jsx"])
+    monkeypatch.setattr(planner, "git", lambda *args: "m" * 40)
+    pr = {"head": {"sha": "b" * 40}, "labels": [{"name": "release-validation"}]}
+    (tmp_path / "event").write_text(json.dumps({"pull_request": pr}))
+    planner.main()
+    result = (tmp_path / "result").read_text()
+    assert "candidate=" + "b" * 40 in result and "mode=dual" in result

@@ -115,9 +115,13 @@ def main():
             raise ValueError("Missing comparison identity")
         git("merge-base", "--is-ancestor", base, "HEAD")
         paths = scope.changed_paths(base)
+        if event == "push" and git("rev-parse", "HEAD^1") != base:
+            raise ValueError("Batched or non-linear update")
         lane, mode, rehearsal = plan(paths, args.target, base, event)
-        if lane != "full" and any(not git("ls-tree", ref, "--", path).startswith("100644 ")
-                                  for path in paths for ref in (base, "HEAD")):
+        if lane != "full" and any(
+            not git("ls-tree", ref, "--", path).startswith("100644 ")
+            for path in paths for ref in (base, "HEAD")
+        ):
             lane, mode, rehearsal = "full", "dual", True
     except (ValueError, SyntaxError, OSError, subprocess.CalledProcessError):
         print("Ambiguous comparison. Require full qualification.")
