@@ -39,8 +39,9 @@ NOTICE = """InsightFace pretrained model notice
 The Research installer contains det_500m.onnx and w600k_r50.onnx obtained from
 the official InsightFace v0.7 release archives. InsightFace states that its
 pretrained models are available for non-commercial research purposes only.
-The operator has confirmed permission for this public Research installer
-distribution; retain that approval with release records.
+The Research installer is an owner-only qualification build. It is not for
+public or customer distribution, and it is built only after the owner records
+permission for each model in the private model-permission register.
 
 These notices do not grant commercial model rights. The Commercial installer
 excludes these weights and uses the normal operator-supplied model onboarding
@@ -164,7 +165,7 @@ def acquire(cache_dir: Path, output_dir: Path) -> dict[str, object]:
         "contract": "sentriface.research-model-provenance",
         "contract_version": 1,
         "usage_basis": "noncommercial-research",
-        "redistribution_permission": "operator-confirmed-for-public-research-installer",
+        "redistribution_permission": "none; owner-only qualification build",
         "supplier_notice": "InsightFace pretrained models are available for non-commercial research purposes only.",
         "models": records,
     }

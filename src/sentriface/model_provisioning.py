@@ -127,11 +127,11 @@ def provision_bundled_research_models(server) -> bool:
                 authorized_by="SentriFace Research installer automatic provisioning",
                 organization="SentriFace",
                 licensor="InsightFace",
-                license_reference="Operator-confirmed public Research installer redistribution; non-commercial research use only",
+                license_reference="Owner-only Research installer; non-commercial research use only",
                 license_name="",
                 operator_declaration=(
                     "The approved Research installer supplied these exact pinned model files for "
-                    "non-commercial research use under operator-confirmed redistribution permission. "
+                    "non-commercial research use. The installer is not for redistribution. "
                     "The operator retains responsibility for lawful biometric use; SentriFace does "
                     "not grant broader model rights."
                 ),
