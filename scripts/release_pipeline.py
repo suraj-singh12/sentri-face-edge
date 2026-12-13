@@ -698,6 +698,11 @@ def research_authorize(version: str, commit: str, requested_version: str, source
         raise ReleaseError("The checked-out source is not the requested revision")
     if branch_head(source_repository, f"release-{version}") != commit:
         raise ReleaseError(f"The requested revision is not the head of release-{version} in {source_repository}")
+    return approved_models(permissions, root)
+
+
+def approved_models(permissions: Path, root: Path = ROOT) -> list[dict[str, str]]:
+    """Apply the same private permissions policy to each authorized candidate."""
     try:
         register = json.loads(permissions.read_text(encoding="utf-8-sig"))
         recorded = {item["file"]: item for item in register["models"]}

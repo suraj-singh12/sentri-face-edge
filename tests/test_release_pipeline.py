@@ -230,7 +230,9 @@ def test_release_workflow_triggers_and_credential_boundaries():
     assert "scope: commercial" in commercial and "secrets." not in commercial and "esearch" not in commercial
     assert "contents: write" not in commercial
     ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    assert "release_pipeline.py" not in ci and "RELEASE_PUBLISH_TOKEN" not in ci
+    assert "RELEASE_PUBLISH_TOKEN" not in ci and "contents: write" not in ci
+    assert "pull_request:" not in text
+    assert "release_pipeline.py assemble" in ci and "release_pipeline.py publish" not in ci
 
 
 def test_private_research_workflow_is_isolated():

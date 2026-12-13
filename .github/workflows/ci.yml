@@ -26,6 +26,8 @@ permissions:
 
 jobs:
   backend:
+    needs: packaging-scope
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.lane == 'full') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -70,6 +72,8 @@ jobs:
           if-no-files-found: warn
 
   frontend:
+    needs: packaging-scope
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.lane == 'full') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -119,6 +123,8 @@ jobs:
           if-no-files-found: warn
 
   lint-and-browser-smoke:
+    needs: packaging-scope
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.lane == 'full') }}
     # Ruff is report-only for now. The smoke test uses synthetic dev mode with an
     # in-memory test key vault: UI workflow wiring only, not recognition accuracy.
     runs-on: ubuntu-latest
@@ -142,7 +148,10 @@ jobs:
   packaging-scope:
     runs-on: ubuntu-latest
     outputs:
+      candidate: ${{ steps.scope.outputs.candidate }}
       mode: ${{ steps.scope.outputs.mode }}
+      lane: ${{ steps.scope.outputs.lane }}
+      rehearsal: ${{ steps.scope.outputs.rehearsal }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -156,26 +165,49 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           TARGET_REF: ${{ github.base_ref && format('refs/heads/{0}', github.base_ref) || github.event.merge_group.base_ref || github.ref }}
-        run: python scripts/ci_packaging_scope.py --base "$BASE_SHA" --target "$TARGET_REF"
+        run: python scripts/ci_plan.py --base "$BASE_SHA" --target "$TARGET_REF"
+      - name: Validate release orchestration with synthetic destinations
+        if: steps.scope.outputs.lane == 'tooling'
+        run: |
+          python -m pip install -c requirements-release.lock ".[test]"
+          python scripts/release_pipeline.py validate --ref "$GITHUB_REF" --rehearsal
+          python -m pytest -q tests/test_release_pipeline.py
 
-  windows-package:
+  commercial-candidate:
     needs: packaging-scope
-    # Keep the required release check's context and execute it even when scope
-    # detection fails. A cancelled workflow cannot supply acceptance evidence.
     if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.mode != 'none') }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         id: checkout
         with:
+          ref: ${{ needs.packaging-scope.outputs.candidate || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/windows-acceptance
         id: package
         with:
-          commit: ${{ github.sha }}
+          commit: ${{ needs.packaging-scope.outputs.candidate || github.sha }}
           pr-head: ${{ github.event.pull_request.head.sha }}
           base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-          scope: ${{ needs.packaging-scope.result == 'success' && needs.packaging-scope.outputs.mode || 'dual' }}
+          scope: commercial
+      - name: Build corresponding-source companion, run compliance gate and assemble assets
+        if: needs.packaging-scope.outputs.rehearsal == 'true'
+        shell: powershell
+        env:
+          RELEASE_REHEARSAL: '--rehearsal'
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:RELEASE_VERSION = python -c "import runpy; print(runpy.run_path('src/sentriface/_version.py')['APP_VERSION'])"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dist = "dist\windows-x64\$env:RELEASE_VERSION"
+          python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc build\third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $gate = @("scripts\release_pipeline.py", "compliance", "--commit", "${{ needs.packaging-scope.outputs.candidate || github.sha }}", "--dist", $dist, "--out", "release-evidence\compliance-gate.json")
+          if ($env:RELEASE_REHEARSAL) { $gate += $env:RELEASE_REHEARSAL }
+          python @gate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts\release_pipeline.py assemble --commit "${{ needs.packaging-scope.outputs.candidate || github.sha }}" --dist $dist --out release-assets
+          exit $LASTEXITCODE
       - name: Upload validated unsigned Commercial Windows candidate
         id: installer-upload
         if: success() && steps.package.outcome == 'success'
@@ -188,8 +220,8 @@ jobs:
             qa-fixtures/installer-public/manifest-*.json
             qa-fixtures/installer-public/installed-inspection-*.json
             qa-fixtures/installer-public/packaging-acceptance.json
-            qa-fixtures/installer-public/installer-lifecycle-rehearsal.json
-            qa-fixtures/installer-public/*-comparison.json
+            release-evidence/compliance-gate.json
+            release-assets/release-manifest.json
             dist/windows-x64/*/*.provenance.json
             dist/windows-x64/*/artifact-inspection-*.json
             dist/windows-x64/*/dependency-inventory.json
@@ -219,3 +251,26 @@ jobs:
             qa-fixtures/ci-public/summary.md
           retention-days: 7
           if-no-files-found: warn
+
+  windows-package:
+    needs: [packaging-scope, commercial-candidate]
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.mode != 'none') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful classification and Commercial inspection
+        env:
+          PLAN: ${{ needs.packaging-scope.result }}
+          BUILD: ${{ needs.commercial-candidate.result }}
+        run: |
+          test "$PLAN" = success
+          test "$BUILD" = success
+      - uses: actions/checkout@v4
+        if: needs.packaging-scope.outputs.mode == 'dual'
+        with:
+          ref: ${{ needs.packaging-scope.outputs.candidate }}
+          persist-credentials: false
+      - name: Verify exact private dual qualification
+        if: needs.packaging-scope.outputs.mode == 'dual'
+        env:
+          PRIVATE_ACCEPTANCE: ${{ vars.PRIVATE_ACCEPTANCE }}
+        run: python scripts/ci_private_acceptance.py

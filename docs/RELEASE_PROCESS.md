@@ -119,3 +119,49 @@ branch at that time. Recovery and final publication remain simulated.
 sources, the producers' build recipes (`packaging/lgpl`) and replacement
 instructions. Every input is verified against `packaging/lgpl/sources.json`.
 The archive is published beside the installer in both public destinations.
+
+## Development qualification (#141)
+
+The integration workflow plans against the complete committed base-to-checkout
+diff, with rename detection off. Only existing regular files on the reviewed
+prose and orchestration lists can take a fast path. Docs check local links and
+content. Orchestration runs register checks, version validation and the release
+pipeline fixture suite. CI policy, installer, lifecycle and unknown inputs
+require full verification. Review workflow and planner changes as security
+boundaries. Keep all existing required contexts and verify actual rules before
+extending this policy to any other target.
+
+PR rehearsal now consumes the same Commercial bytes as ordinary CI. The
+commercial-candidate job runs the locked build, inspections and any applicable
+corresponding-source and compliance gates. The windows-package check requires
+that job to succeed and verifies the private receipt whenever dual scope is
+required. The formal release workflow owns numeric release pushes. Its
+publication credentials, draft recovery and production gates remain separate.
+On labeled revisions with an identical merge tree, CI selects the exact head.
+An independently added label or a different merge tree still requests separate
+exact-head qualification.
+
+### Owner setup for private engineering qualification
+
+1. In the private Research repository deploy the engineering-acceptance.yml
+   template from packaging/release/research-installers/.github/workflows to
+   the default branch. Restrict the engineering-acceptance environment to that
+   branch and the owner. Keep the private model permission register there.
+   Review the complete candidate and its build code before dispatch. Refuse
+   untrusted code, including unreviewed fork code. Only dispatch after verifying
+   all applicable model permissions. This is an engineering run with read-only
+   repository permissions and no publication.
+2. Dispatch at the exact SHA reported by packaging-scope (or the requested
+   manual/label SHA). Verify the terminal private job succeeded at that SHA,
+   attempt and tree, both installed inspections passed, and the populated
+   lifecycle report matches its digest. Copy only the minimal receipt JSON to
+   the owner-controlled source Actions variable PRIVATE_ACCEPTANCE. Treat write
+   access to this variable as acceptance authority. Clear stale receipts.
+3. Re-run the failed verification job. An absent, malformed or different
+   receipt blocks dual qualification. No private credentials, installer,
+   model bytes or private logs are required in public CI. Keep the integration
+   merge blocked until all applicable results are green even where repository
+   protection is absent. Check historical public model caches separately.
+
+To roll back, revert scheduling and reuse together while retaining the public
+Research guard and private verification. Never re-enable public model acquisition.
