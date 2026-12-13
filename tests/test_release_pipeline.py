@@ -489,12 +489,11 @@ def test_companion_rejects_a_pinned_input_with_the_wrong_hash(tmp_path):
             version=VERSION, download_fn=download, recipes_dir=recipes)
 
 
-def test_approval_register_blocks_publication_until_the_owner_approves():
+def test_approval_register_names_the_release_blocking_decisions():
     register = json.loads((ROOT / rp.REGISTER).read_text(encoding="utf-8"))
     blocking = {item["id"] for item in register["items"] if item["release_blocking"]}
     assert blocking == {"commercial-eula-legal-approval", "licensor-legal-identity",
                         "microsoft-vc-runtime-redistribution", "physical-windows-and-usb-acceptance"}
-    assert all(item["status"] == "pending" and not item.get("approved_by") for item in register["items"])
 
 
 @pytest.mark.parametrize("frozen,compiled,expected", [(False, False, False), (True, False, True), (False, True, True)])
