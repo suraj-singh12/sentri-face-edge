@@ -37,8 +37,11 @@ _LOCKS_GUARD = threading.Lock()
 _THREAD_LOCKS = threading.local()
 
 
+from sentriface.secure_files import win_long_path
+
+
 def identity(path: Path, *, directory: bool = False) -> tuple[int, int]:
-    info = path.lstat()
+    info = win_long_path(path).lstat()
     expected = stat.S_ISDIR if directory else stat.S_ISREG
     if not expected(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
         raise OSError("Unsafe backup path")
@@ -48,8 +51,9 @@ def identity(path: Path, *, directory: bool = False) -> tuple[int, int]:
 
 
 def file_digest(path: Path) -> str:
-    before = identity(path)
-    with path.open("rb") as source:
+    fs_path = win_long_path(path)
+    before = identity(fs_path)
+    with fs_path.open("rb") as source:
         opened = os.fstat(source.fileno())
         if before != (opened.st_dev, opened.st_ino):
             raise OSError("Backup file changed before reading")
@@ -57,7 +61,7 @@ def file_digest(path: Path) -> str:
         after = os.fstat(source.fileno())
         if (opened.st_mtime_ns, opened.st_ctime_ns, opened.st_size) != (
             after.st_mtime_ns, after.st_ctime_ns, after.st_size
-        ) or identity(path) != before:
+        ) or identity(fs_path) != before:
             raise OSError("Backup file changed during reading")
     return digest
 

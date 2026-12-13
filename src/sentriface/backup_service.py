@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import sqlite3
+import sys
 import threading
 import tempfile
 import uuid
@@ -34,6 +35,7 @@ from sentriface.secure_files import (
     authenticate_protected_file,
     copy_into_protected_storage,
     is_protected_file,
+    win_long_path as _fs_path,
 )
 from sentriface.media_registry import (
     MEDIA_REGISTRY_BY_ID,
@@ -360,8 +362,9 @@ class BackupService:
         if target.exists() or target.is_symlink():
             raise BackupError("Backup publication target already exists")
         for _, file in self._artifact_files(staging):
-            identity(file)
-            with file.open("r+b") as handle:
+            fs_file = _fs_path(file)
+            identity(fs_file)
+            with fs_file.open("r+b") as handle:
                 os.fsync(handle.fileno())
             sync_directory(file.parent)
         sync_directory(staging)
@@ -515,14 +518,14 @@ class BackupService:
                     compression=zipfile.ZIP_DEFLATED,
                     allowZip64=True,
                 ) as archive:
-                    archive.write(backup_path / "backup.json", "backup.json")
+                    archive.write(_fs_path(backup_path / "backup.json"), "backup.json")
                     archive.write(
-                        self._database_path(backup_id),
+                        _fs_path(self._database_path(backup_id)),
                         f"database/{self.db_path.name}",
                     )
                     for asset in metadata.get("assets", []):
                         archive_path = self._safe_archive_path(str(asset["archive_path"]))
-                        archive.write(backup_path / archive_path, archive_path.as_posix())
+                        archive.write(_fs_path(backup_path / archive_path), archive_path.as_posix())
                 os.replace(temporary, destination)
             except Exception as exc:
                 temporary.unlink(missing_ok=True)
@@ -997,12 +1000,12 @@ class BackupService:
                 staged_store.mark_operation_committed(operation_id, journal_result)
                 self._require_clean_integrity(staged_db)
                 self._checkpoint("before_media_install")
-                final_media_root.parent.mkdir(parents=True, exist_ok=True)
-                for asset in staging_media.iterdir():
-                    with asset.open("r+b") as handle:
+                _fs_path(final_media_root.parent).mkdir(parents=True, exist_ok=True)
+                for asset in _fs_path(staging_media).iterdir():
+                    with _fs_path(asset).open("r+b") as handle:
                         os.fsync(handle.fileno())
                 sync_directory(staging_media)
-                os.replace(staging_media, final_media_root)
+                os.replace(_fs_path(staging_media), _fs_path(final_media_root))
                 installed_media = True
                 sync_directory(final_media_root.parent)
                 sync_directory(self.data_dir)
@@ -1046,7 +1049,7 @@ class BackupService:
                         rollback_temp = staging_root / f"rollback-{self.db_path.name}"
                         if safety is None:
                             raise BackupError("Restore safety backup is unavailable")
-                        shutil.copy2(self._database_path(safety.backup_id), rollback_temp)
+                        shutil.copy2(_fs_path(self._database_path(safety.backup_id)), _fs_path(rollback_temp))
                         self._replace_live_database(rollback_temp)
                         if reload_callback:
                             reload_callback()
@@ -1108,7 +1111,7 @@ class BackupService:
         staging_media = staging_root / "media"
         staged_db = staging_root / self.db_path.name
         staging_media.mkdir(parents=True, exist_ok=False)
-        shutil.copy2(backup_root / self.db_path.name, staged_db)
+        shutil.copy2(_fs_path(backup_root / self.db_path.name), _fs_path(staged_db))
         self._checkpoint("after_database_staging")
         from sentriface.storage.sqlite_store import migrate_staged_database
 
@@ -1317,7 +1320,7 @@ class BackupService:
             if rewritten not in allowed_paths:
                 raise BackupError("Staged database contains an unrewritten media path")
             staged_path = staging_media / Path(rewritten).name
-            if not staged_path.is_file():
+            if not _fs_path(staged_path).is_file():
                 raise BackupError("Staged database references unavailable media")
             try:
                 authenticate_protected_file(staged_path, self.database_key)
@@ -1327,7 +1330,7 @@ class BackupService:
     def _verify_live_media_closure(self, database_path: Path) -> None:
         for item in self._database_media_references(database_path):
             path = Path(str(item["path"]))
-            if not path.is_file():
+            if not _fs_path(path).is_file():
                 raise BackupError("Installed database references unavailable media")
             try:
                 authenticate_protected_file(path, self.database_key)
@@ -1565,11 +1568,13 @@ class BackupService:
                     suffix = _safe_asset_suffix(source.suffix)
                     relative = PurePosixPath("files") / digest[:2] / f"{digest}{suffix}"
                     destination = target_dir / Path(*relative.parts)
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    if destination.exists():
-                        temporary.unlink(missing_ok=True)
+                    fs_destination = _fs_path(destination)
+                    fs_temporary = _fs_path(temporary)
+                    _fs_path(destination.parent).mkdir(parents=True, exist_ok=True)
+                    if fs_destination.exists():
+                        fs_temporary.unlink(missing_ok=True)
                     else:
-                        os.replace(temporary, destination)
+                        os.replace(fs_temporary, fs_destination)
                     existing = {
                         "archive_path": relative.as_posix(),
                         "sha256": digest,
@@ -2358,15 +2363,16 @@ class BackupService:
             )
 
     def _verify_file_entry(self, path: Path, entry: dict[str, object]) -> None:
-        if not path.exists() or not path.is_file():
+        fs_path = _fs_path(path)
+        if not fs_path.exists() or not fs_path.is_file():
             raise BackupError(f"Portable backup file is missing: {path.name}")
         expected_size = int(entry.get("size_bytes", -1))
-        if expected_size < 0 or path.stat().st_size != expected_size:
+        if expected_size < 0 or fs_path.stat().st_size != expected_size:
             raise BackupError(f"Portable backup file size mismatch: {path.name}")
         expected_digest = str(entry.get("sha256") or "").lower()
         if not re.fullmatch(r"[0-9a-f]{64}", expected_digest):
             raise BackupError("Portable backup checksum is invalid")
-        if _sha256_file(path) != expected_digest:
+        if _sha256_file(fs_path) != expected_digest:
             raise BackupError(f"Portable backup checksum mismatch: {path.name}")
 
     def _verify_sqlite_file(self, database_path: Path) -> None:
@@ -2431,8 +2437,9 @@ class BackupService:
         destination: Path,
         manifest_entry: dict[str, object],
     ) -> None:
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        temporary = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.tmp")
+        fs_destination = _fs_path(destination)
+        _fs_path(destination.parent).mkdir(parents=True, exist_ok=True)
+        temporary = _fs_path(destination.with_name(f".{destination.name}.{uuid.uuid4().hex[:12]}.tmp"))
         digest = hashlib.sha256()
         size_bytes = 0
         try:
@@ -2459,7 +2466,7 @@ class BackupService:
                 raise BackupError("Portable backup file size does not match its manifest")
             if digest.hexdigest() != str(manifest_entry.get("sha256", "")).lower():
                 raise BackupError("Portable backup file checksum does not match its manifest")
-            os.replace(temporary, destination)
+            os.replace(temporary, fs_destination)
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -2476,11 +2483,11 @@ class BackupService:
             source = backup_path / Path(*relative.parts)
             destination_name = Path(relative.name).name
             staged_destination = staging_media / destination_name
-            if staged_destination.exists():
+            if _fs_path(staged_destination).exists():
                 if _sha256_file(staged_destination) != str(asset["sha256"]):
                     raise BackupError("Portable backup contains a conflicting asset name")
             else:
-                shutil.copy2(source, staged_destination)
+                shutil.copy2(_fs_path(source), _fs_path(staged_destination))
                 self._verify_file_entry(staged_destination, asset)
             restored_paths[relative.as_posix()] = str(final_media_root / destination_name)
         return restored_paths
@@ -2646,15 +2653,16 @@ class BackupService:
             raise BackupError("Backup manifest did not read back identically")
 
     def _write_json_atomic(self, path: Path, payload: dict[str, object]) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+        fs_path = _fs_path(path)
+        _fs_path(path.parent).mkdir(parents=True, exist_ok=True)
+        temporary = _fs_path(path.with_name(f".{path.name}.{uuid.uuid4().hex[:12]}.tmp"))
         try:
             with temporary.open("x", encoding="utf-8") as output:
                 json.dump(payload, output, indent=2, sort_keys=True)
                 output.write("\n")
                 output.flush()
                 os.fsync(output.fileno())
-            os.replace(temporary, path)
+            os.replace(temporary, fs_path)
             sync_directory(path.parent)
             sync_directory(path.parent.parent)
         finally:
@@ -2663,7 +2671,7 @@ class BackupService:
     def _unique_backup_id(self, created_at: datetime, reason: str | None = None) -> str:
         base = f"backup_{created_at.strftime('%Y-%m-%d_%H-%M-%S')}"
         if reason:
-            slug = re.sub(r"[^a-z0-9]+", "-", reason.strip().lower()).strip("-")[:96]
+            slug = re.sub(r"[^a-z0-9]+", "-", reason.strip().lower()).strip("-")[:40].rstrip("-")
             if slug:
                 base = f"{base}_{slug}"
         candidate = base
@@ -2741,7 +2749,7 @@ def _table_has_column(conn: sqlite3.Connection, table: str, column: str) -> bool
 
 def _sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as source:
+    with _fs_path(path).open("rb") as source:
         while True:
             chunk = source.read(1024 * 1024)
             if not chunk:

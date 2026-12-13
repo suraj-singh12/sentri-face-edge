@@ -42,6 +42,29 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "SentriFaceEdge.exe") -PathType Leaf)) {
         $errors.Add("Installed SentriFaceEdge.exe is missing")
     }
+    $requiredLegalFiles = @(
+        "LICENSE",
+        "THIRD_PARTY_NOTICES.md",
+        "third_party_licenses\compliance-manifest.json",
+        "third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md",
+        "third_party_licenses\python\CPython-LICENSE.txt",
+        "third_party_licenses\tooling\InnoSetup-license.txt"
+    )
+    if ($Variant -eq "Commercial") {
+        $requiredLegalFiles = @("EULA.txt") + $requiredLegalFiles
+    } elseif (Test-Path -LiteralPath (Join-Path $InstallDir "EULA.txt")) {
+        $errors.Add("Research installation must not include the Commercial BYOM EULA.txt")
+    }
+    foreach ($legalFile in $requiredLegalFiles) {
+        $legalPath = Join-Path $InstallDir $legalFile
+        if (-not (Test-Path -LiteralPath $legalPath -PathType Leaf) -or (Get-Item -LiteralPath $legalPath).Length -eq 0) {
+            $errors.Add("Required license/compliance file is missing or empty in installation: $legalFile")
+        }
+    }
+    $cascadeFiles = @(Get-ChildItem -LiteralPath $InstallDir -Recurse -File -Filter "haarcascade*.xml" -ErrorAction SilentlyContinue)
+    if ($cascadeFiles.Count -ne 0) {
+        $errors.Add("Installation contains $($cascadeFiles.Count) unused OpenCV Haar cascade file(s)")
+    }
 
     $onnxFiles = @(Get-ChildItem -LiteralPath $InstallDir -Recurse -File -Filter *.onnx -ErrorAction SilentlyContinue)
     if ($Variant -eq "Commercial") {

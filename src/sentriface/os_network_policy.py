@@ -64,18 +64,26 @@ def _inspect_windows_firewall(executable: Path) -> OsNetworkPolicyStatus:
             "windows-firewall",
             "A standalone SentriFace executable is required; blocking a shared Python interpreter is unsafe",
         )
-    escaped_executable = str(executable).replace("'", "''")
     command = (
+        "$svc=Get-Service -Name 'mpssvc' -ErrorAction SilentlyContinue;"
+        "$svcStatus=if($svc){[string]$svc.Status}else{'Missing'};"
+        "$profMap=[ordered]@{};"
+        "foreach($p in (Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction SilentlyContinue)){"
+        "$profMap[[string]$p.Name]=[string]$p.Enabled"
+        "};"
         f"$rule=Get-NetFirewallRule -Name '{WINDOWS_RULE_NAME}' "
         "-PolicyStore ActiveStore -ErrorAction SilentlyContinue;"
-        "if(-not $rule){exit 3};"
+        "$ruleObj=$null;"
+        "if($rule){"
         "$app=$rule|Get-NetFirewallApplicationFilter;"
-        "$payload=[ordered]@{"
+        "$ruleObj=[ordered]@{"
         "enabled=[string]$rule.Enabled;"
         "direction=[string]$rule.Direction;"
         "action=[string]$rule.Action;"
+        "profile=[string]$rule.Profile;"
         "program=[IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($app.Program))"
-        "};$payload|ConvertTo-Json -Compress"
+        "}};"
+        "[ordered]@{service=$svcStatus;profiles=$profMap;rule=$ruleObj}|ConvertTo-Json -Compress -Depth 4"
     )
     result = _run(
         [
@@ -92,26 +100,82 @@ def _inspect_windows_firewall(executable: Path) -> OsNetworkPolicyStatus:
         return OsNetworkPolicyStatus(
             False,
             "windows-firewall",
-            f"Active firewall rule {WINDOWS_RULE_NAME} was not found",
+            f"Unable to inspect Windows Defender Firewall policy for {WINDOWS_RULE_NAME}",
         )
     try:
         payload = json.loads(result.stdout)
-        program = str(Path(payload["program"]).resolve())
-    except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return OsNetworkPolicyStatus(False, "windows-firewall", "Firewall policy details were invalid")
+    if not isinstance(payload, dict):
+        return OsNetworkPolicyStatus(False, "windows-firewall", "Firewall policy details were invalid")
+
+    service_status = str(payload.get("service") or "")
+    if service_status != "Running":
+        return OsNetworkPolicyStatus(
+            False,
+            "windows-firewall",
+            f"Windows Defender Firewall service (mpssvc) is not running (status: {service_status or 'unknown'})",
+        )
+
+    profiles = payload.get("profiles")
+    if not isinstance(profiles, dict) or not profiles:
+        return OsNetworkPolicyStatus(
+            False,
+            "windows-firewall",
+            "Windows Defender Firewall profile state could not be verified",
+        )
+    required_profiles = ("Domain", "Private", "Public")
+    missing_profiles = [name for name in required_profiles if name not in profiles]
+    if missing_profiles:
+        return OsNetworkPolicyStatus(
+            False,
+            "windows-firewall",
+            f"Windows Defender Firewall profile state missing for: {', '.join(missing_profiles)}",
+        )
+    disabled_profiles = [name for name in required_profiles if str(profiles.get(name)) != "True"]
+    if disabled_profiles:
+        return OsNetworkPolicyStatus(
+            False,
+            "windows-firewall",
+            "Windows Defender Firewall is disabled for profile(s): "
+            f"{', '.join(disabled_profiles)}; outbound block rule is not effectively enforced",
+        )
+
+    rule = payload.get("rule")
+    if not isinstance(rule, dict):
+        return OsNetworkPolicyStatus(
+            False,
+            "windows-firewall",
+            f"Active firewall rule {WINDOWS_RULE_NAME} was not found",
+        )
+    try:
+        program = str(Path(rule["program"]).resolve())
+    except (KeyError, OSError, TypeError, ValueError):
         return OsNetworkPolicyStatus(False, "windows-firewall", "Firewall rule details were invalid")
+
+    rule_profile = str(rule.get("profile") or "")
+    rule_profiles = {part.strip() for part in rule_profile.split(",") if part.strip()}
+    covers_all_profiles = "Any" in rule_profiles or set(required_profiles).issubset(rule_profiles)
+    if not covers_all_profiles:
+        return OsNetworkPolicyStatus(
+            False,
+            "windows-firewall",
+            f"Firewall rule {WINDOWS_RULE_NAME} does not cover all firewall profiles (profile: {rule_profile or 'none'})",
+        )
+
     enforced = (
-        payload.get("enabled") == "True"
-        and payload.get("direction") == "Outbound"
-        and payload.get("action") == "Block"
+        rule.get("enabled") == "True"
+        and rule.get("direction") == "Outbound"
+        and rule.get("action") == "Block"
         and program.casefold() == str(executable).casefold()
     )
     return OsNetworkPolicyStatus(
         enforced,
         "windows-firewall",
         (
-            f"Outbound initiation is blocked for {executable}"
+            f"Outbound initiation is blocked for {executable} across active Windows Defender Firewall profiles"
             if enforced
-            else f"Firewall rule does not match the running executable {executable}"
+            else f"Firewall rule {WINDOWS_RULE_NAME} does not match the running executable {executable}"
         ),
     )
 

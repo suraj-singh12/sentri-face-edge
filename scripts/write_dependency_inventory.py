@@ -53,10 +53,29 @@ def _package_record(distribution: importlib.metadata.Distribution) -> dict[str, 
     }
 
 
+def _frontend_runtime_packages(frontend_lockfile: Path) -> list[dict[str, str]]:
+    data = json.loads(frontend_lockfile.read_text(encoding="utf-8"))
+    packages = data.get("packages") or {}
+    seen: dict[tuple[str, str], dict[str, str]] = {}
+    for key, entry in packages.items():
+        if not key or not isinstance(entry, dict) or entry.get("dev", False):
+            continue
+        name = key.rsplit("node_modules/", 1)[-1]
+        version = str(entry.get("version") or "UNKNOWN")
+        license_expr = str(entry.get("license") or "UNKNOWN")[:500]
+        seen[(name.casefold(), version)] = {
+            "name": name,
+            "version": version,
+            "license": license_expr,
+        }
+    return sorted(seen.values(), key=lambda item: (item["name"].casefold(), item["version"]))
+
+
 def build_inventory(
     build_dir: Path,
     distribution_dir: Path,
     lockfile: Path,
+    frontend_lockfile: Path | None = None,
 ) -> dict:
     if not build_dir.is_dir():
         raise FileNotFoundError(f"Nuitka build directory is missing: {build_dir}")
@@ -95,12 +114,13 @@ def build_inventory(
         except importlib.metadata.PackageNotFoundError:
             continue
 
-    return {
+    payload: dict = {
         "contract": "sentriface.release-dependency-inventory",
-        "contract_version": 2,
+        "contract_version": 3,
         "scope": (
-            "Packages mapped from modules compiled by Nuitka or copied into the "
-            "standalone distribution; build tools are reported separately."
+            "Python packages mapped from modules compiled by Nuitka or copied into "
+            "the standalone distribution, plus bundled frontend runtime packages "
+            "from frontend/package-lock.json; build tools are reported separately."
         ),
         "release_lock": {
             "filename": lockfile.name,
@@ -117,6 +137,19 @@ def build_inventory(
         "module_distribution_evidence": evidence,
         "compiled_top_level_modules": sorted(modules, key=str.casefold),
     }
+    if frontend_lockfile is not None:
+        if not frontend_lockfile.is_file():
+            raise FileNotFoundError(
+                f"Frontend lockfile is missing: {frontend_lockfile}"
+            )
+        payload["frontend_lock"] = {
+            "filename": frontend_lockfile.name,
+            "sha256": _sha256(frontend_lockfile),
+        }
+        payload["frontend_runtime_packages"] = _frontend_runtime_packages(
+            frontend_lockfile
+        )
+    return payload
 
 
 def main() -> int:
@@ -125,11 +158,13 @@ def main() -> int:
     parser.add_argument("--build-dir", type=Path, required=True)
     parser.add_argument("--distribution", type=Path, required=True)
     parser.add_argument("--lockfile", type=Path, required=True)
+    parser.add_argument("--frontend-lockfile", type=Path, default=None)
     args = parser.parse_args()
     payload = build_inventory(
         args.build_dir,
         args.distribution,
         args.lockfile,
+        frontend_lockfile=args.frontend_lockfile,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(

@@ -1022,6 +1022,29 @@ class BackupServiceTest(unittest.TestCase):
         )
         return source, crop, sighting
 
+    def test_backup_export_import_and_restore_survive_spaces_unicode_and_deep_windows_paths(self) -> None:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+            deep_root = (
+                Path(temp)
+                / "Operator Profile — Café 数据"
+                / "SentriFace Edge Local Data Archive"
+            )
+            db_path = deep_root / "data" / "sentriface.db"
+            backup_dir = deep_root / "data" / "backups"
+            self._seed_database_with_media(db_path, deep_root)
+            service = self._service(db_path, backup_dir)
+            created = service.create_backup(reason="long-reason-for-windows-max-path-verification-case")
+            self.assertTrue(service.verify_backup(created.backup_id))
+            exported = deep_root / "export — Café.sfbackup"
+            service.export_backup(created.backup_id, exported)
+
+            fresh_root = deep_root / "Fresh Restore Target"
+            SQLiteIdentityStore(fresh_root / "sentriface.db", backup_dir=fresh_root / "backups").initialize()
+            fresh_service = self._service(fresh_root / "sentriface.db", fresh_root / "backups")
+            imported = fresh_service.import_backup(exported)
+            result = fresh_service.restore_backup(imported.backup_id, str(uuid.uuid4()))
+            self.assertEqual(result["outcome"], "COMMITTED")
+
     def _service(self, db_path: Path, backup_dir: Path) -> BackupService:
         return BackupService(db_path, backup_dir, now=self._fixed_now)
 

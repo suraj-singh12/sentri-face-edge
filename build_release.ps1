@@ -321,6 +321,12 @@ try {
 
     $Distribution = Join-Path $BuildRoot "ui.dist"
     $NuitkaBuild = Join-Path $BuildRoot "ui.build"
+    $UnusedCv2Data = Join-Path $Distribution "cv2\data"
+    if (Test-Path -LiteralPath $UnusedCv2Data) {
+        Remove-Item -LiteralPath $UnusedCv2Data -Recurse -Force
+    }
+    Get-ChildItem -LiteralPath $Distribution -Recurse -File -Filter "haarcascade*.xml" -ErrorAction SilentlyContinue |
+        Remove-Item -Force
     $Application = Join-Path $Distribution "SentriFaceEdge.exe"
     Invoke-Sign $Application
 
@@ -345,7 +351,25 @@ try {
 
     $DependencyReport = Join-Path $OutputRoot "dependency-inventory.json"
     Invoke-Checked "Derive bundled dependency and license inventory" {
-        & $ReleasePython scripts\write_dependency_inventory.py --output $DependencyReport --build-dir $NuitkaBuild --distribution $Distribution --lockfile requirements-release.lock
+        & $ReleasePython scripts\write_dependency_inventory.py --output $DependencyReport --build-dir $NuitkaBuild --distribution $Distribution --lockfile requirements-release.lock --frontend-lockfile frontend\package-lock.json
+    }
+
+    $ComplianceManifest = Join-Path $OutputRoot "compliance-manifest.json"
+    $LicenseBundleDir = Join-Path $Distribution "third_party_licenses"
+    $InnoLicensePath = Join-Path (Split-Path -Parent $InnoCompiler) "license.txt"
+    $CollectArgs = @(
+        "scripts\collect_third_party_licenses.py",
+        "--inventory", $DependencyReport,
+        "--distribution", $Distribution,
+        "--frontend-dir", "frontend",
+        "--output-dir", $LicenseBundleDir,
+        "--manifest-output", $ComplianceManifest
+    )
+    if (Test-Path -LiteralPath $InnoLicensePath -PathType Leaf) {
+        $CollectArgs += @("--inno-license", $InnoLicensePath)
+    }
+    Invoke-Checked "Collect verbatim third-party license texts and LGPL compliance bundle" {
+        & $ReleasePython @CollectArgs
     }
 
     $VariantList = @()

@@ -32,20 +32,29 @@ jobs:
         with:
           commit: ${{ inputs.candidate_sha }}
           scope: ${{ inputs.variants == 'Both' && 'dual' || inputs.variants == 'Commercial' && 'commercial' || 'research' }}
-      - name: Upload unsigned release engineering candidates
+      - name: Upload unsigned Commercial release engineering candidate
+        if: inputs.variants != 'Research'
         uses: actions/upload-artifact@v4
         with:
-          name: SentriFaceEdge-Windows-x64-${{ inputs.variants }}-unsigned-engineering-candidates
+          name: SentriFaceEdge-Windows-x64-Commercial-unsigned-engineering-candidate
           path: |
-            dist/windows-x64/*/SentriFaceEdge-*-x64.exe
-            dist/windows-x64/*/SentriFaceEdge-*-x64.exe.sha256
-            dist/windows-x64/*/*.provenance.json
-            dist/windows-x64/*/artifact-inspection-*.json
-            dist/windows-x64/*/installed-inspection-*.json
+            dist/windows-x64/*/SentriFaceEdge-*-Commercial-x64.exe
+            dist/windows-x64/*/SentriFaceEdge-*-Commercial-x64.exe.sha256
+            dist/windows-x64/*/SentriFaceEdge-*-Commercial-x64.exe.provenance.json
+            dist/windows-x64/*/artifact-inspection-commercial.json
+            dist/windows-x64/*/installed-inspection-commercial.json
             dist/windows-x64/*/dependency-inventory.json
+            dist/windows-x64/*/compliance-manifest.json
             dist/windows-x64/*/packaged-runtime.json
-            dist/windows-x64/*/checksums.sha256
             dist/windows-x64/*/build.log
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload Commercial-only aggregate checksum manifest
+        if: inputs.variants == 'Commercial'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SentriFaceEdge-Windows-x64-Commercial-checksums
+          path: dist/windows-x64/*/checksums.sha256
           retention-days: 7
           if-no-files-found: error
       - name: Upload exact candidate acceptance evidence
