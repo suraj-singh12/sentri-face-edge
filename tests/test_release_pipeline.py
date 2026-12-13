@@ -523,6 +523,34 @@ def test_run_that_stopped_before_a_full_set_was_uploaded_starts_again_from_one_b
     assert rp.plan_commercial(FakeGitHub(), DESTINATIONS, VERSION, COMMIT) == "build"
 
 
+def test_research_installer_without_a_github_digest_is_not_published(assets):
+    github = FakeGitHub()
+    private_workflow(github, assets)
+    for asset in github.store["owner/research"][0]["assets"]:
+        asset.pop("digest")
+    with pytest.raises(rp.ReleaseError, match="does not match this release"):
+        run(github, assets)
+    assert github.published_order == []
+
+
+def test_private_manifest_is_staged_only_after_the_installer_is_verified(tmp_path):
+    dist, evidence = tmp_path / "dist", tmp_path / "evidence"
+    dist.mkdir(), evidence.mkdir()
+    (dist / rp.research_assets(VERSION)[0]).write_bytes(b"research installer")
+    (evidence / "packaging-acceptance.json").write_text(json.dumps(
+        {"checkout_sha": COMMIT, "scope": "dual", "installers": [1, 2]}))
+    (evidence / "installer-lifecycle-rehearsal.json").write_text(json.dumps({"status": "PASS"}))
+    github = FakeGitHub()
+    github.corrupt = ("owner/research", rp.research_assets(VERSION)[0])
+    with pytest.raises(rp.ReleaseError, match="differs from the qualified artifact"):
+        rp.research_draft(github, "owner/research", VERSION, COMMIT, dist, evidence, tmp_path / "o", [])
+    assert "research-release-manifest.json" not in {a["name"] for a in github.store["owner/research"][0]["assets"]}
+    assert rp.verify_research_release(github, DESTINATIONS[2], VERSION, COMMIT) is None
+    clean = FakeGitHub()
+    rp.research_draft(clean, "owner/research", VERSION, COMMIT, dist, evidence, tmp_path / "o2", [])
+    assert rp.verify_research_release(clean, DESTINATIONS[2], VERSION, COMMIT)["status"] == "PASS"
+
+
 def test_research_draft_refuses_public_repository(tmp_path):
     github = FakeGitHub()
     github.repos["owner/public"] = {"private": False, "permissions": {"push": True}}

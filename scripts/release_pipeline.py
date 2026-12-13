@@ -553,7 +553,7 @@ def verify_research_release(github: Any, destination: Destination, version: str,
         or manifest.get("model_permissions") != "APPROVED"
         or not re.fullmatch(r"[0-9a-f]{64}", str(manifest.get("installer_sha256")))
         or installer.get("size") != manifest.get("installer_size_bytes")
-        or (digest is not None and digest != f"sha256:{manifest['installer_sha256']}")
+        or digest != f"sha256:{manifest['installer_sha256']}"  # GitHub's own hash of the stored bytes
     ):
         raise ReleaseError("Research qualification manifest does not match this release")
     return manifest
@@ -690,8 +690,10 @@ def research_draft(github: Any, repository: str, version: str, commit: str, dist
         "model_permissions": "APPROVED", "models": models,
         "distribution": "owner-only; not for public or customer distribution",
     }
-    (out / names[2]).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     destination = Destination("research", repository, True, "research")
+    # The PASS manifest is uploaded only after the installer was read back and matched.
+    stage(github, destination, version, commit, out, names[:2], source_repository="")
+    (out / names[2]).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     stage(github, destination, version, commit, out, names, source_repository="")
     return manifest
 
