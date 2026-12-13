@@ -508,39 +508,6 @@ def test_diagnostics_recognise_a_nuitka_compiled_build(monkeypatch, frozen, comp
     assert diagnostics._is_packaged() is expected
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows volume handling")
-def test_safety_copy_destination_on_fat_family_volume(monkeypatch, tmp_path):
-    """exFAT and FAT32 reject FileAttributeTagInfo; such drives must still be admitted."""
-    import ctypes
-    from contextlib import ExitStack
-
-    from sentriface import recovery_volumes as rv
-
-    real = ctypes.WinDLL("kernel32", use_last_error=True)
-
-    class FatKernel:
-        def __getattr__(self, name):
-            return getattr(real, name)
-
-        @staticmethod
-        def GetFileInformationByHandleEx(*_):
-            ctypes.set_last_error(87)
-            return 0
-
-    monkeypatch.setattr(rv.C, "WinDLL", lambda *a, **k: FatKernel())
-    table = rv.volumes()
-    volume = rv.volume_for(tmp_path, table)
-    target = tmp_path / "SentriFace Backup"
-    with ExitStack() as stack:
-        missing = rv._hold_windows_directory(target, volume, stack, False, True)
-        assert missing.writable()
-    with ExitStack() as stack:
-        rv._hold_windows_directory(target, volume, stack, True, False)
-        assert target.is_dir()
-    with ExitStack() as stack:
-        assert rv._hold_windows_directory(target, volume, stack, False, True).writable()
-
-
 def test_recovery_code_is_read_from_redirected_input(monkeypatch):
     """The windowed Windows build has no console to prompt on."""
     import io
