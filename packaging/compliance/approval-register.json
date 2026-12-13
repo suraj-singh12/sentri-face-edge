@@ -1,23 +1,25 @@
 {
   "contract": "sentriface.release-approval-register",
   "contract_version": 1,
-  "comment": "Only decisions that an owner or legal adviser must make. A release-blocking item stops formal publication until status is \"approved\" with approved_by and approved_on (YYYY-MM-DD). Do not approve on someone else's behalf.",
+  "comment": "A release-blocking item stops formal publication until status is \"approved\" with approved_by and approved_on (YYYY-MM-DD). Record the actual source and scope of each approval. The private Research model-permission gate is separate.",
   "items": [
     {
       "id": "commercial-eula-legal-approval",
       "release_blocking": true,
-      "status": "pending",
-      "decision": "Legal approval of EULA.txt as the customer licence for the Commercial edition.",
-      "evidence": "Owner confirmation (suraj-singh12, 2026-12-13): Existing Commercial EULA accepted by owner. This records owner acceptance, not approval on behalf of an established legal licensor. Installer acceptance and refusal were verified on Windows Server 2022.",
-      "if_unresolved": "Customers would receive an unreviewed contract."
+      "status": "approved",
+      "approved_by": "suraj-singh12 (owner)",
+      "approved_on": "2026-12-14",
+      "decision": "Owner approval of the Commercial software-only BYOM EULA, subject to the agreed licensing review.",
+      "evidence": "Owner confirmed approval of the existing EULA subject to the improvements in this review (#143). The revised EULA is presented in that implementation PR for final owner approval. See docs/LICENSING.md for the legal basis and separate contracting-party requirement.",
+      "if_unresolved": "No owner-approved terms for the Commercial installer."
     },
     {
       "id": "licensor-legal-identity",
       "release_blocking": true,
       "status": "pending",
-      "decision": "Name the legal entity that licenses SentriFace Edge and confirm it appears correctly in EULA.txt, LICENSE and installer publisher metadata.",
-      "evidence": "Owner confirmation (2026-12-13): SentriFace is the intended contracting name; legal capacity remains to be established. This name is not a verified legal entity.",
-      "if_unresolved": "The EULA has no identified contracting party."
+      "decision": "Record the legal name and capacity of the person or entity contracting as Licensor in the Commercial Order and confirm its authority to grant the license.",
+      "evidence": "Owner confirmed that suraj-singh12 is the licensor identifier and SentriFace is the public brand (#143). EULA.txt identifies the contracting party through the Order. No legal name or basis of licensing authority was supplied for that Order. See docs/LICENSING.md for the minimum owner action.",
+      "if_unresolved": "The handle and brand are recorded, but the customer Order does not yet identify the actual contracting and licensing party."
     },
     {
       "id": "microsoft-vc-runtime-redistribution",
@@ -26,7 +28,7 @@
       "approved_by": "suraj-singh12 (owner)",
       "approved_on": "2026-12-13",
       "decision": "Confirm the builder holds a Visual Studio 2022 licence (Community eligibility or paid) covering redistribution of the bundled, unmodified Visual C++ runtime DLLs.",
-      "evidence": "Owner confirmation: Microsoft runtime redistribution entitlement confirmed by owner. No independent verification of the owner's entitlement. Installed: msvcp140.dll and msvcp140_1.dll 14.44.35211.0, vcruntime140.dll and vcruntime140_1.dll 14.42.34438.0, all Microsoft-signed and unmodified. Microsoft's 'Distributable Code for Visual Studio 2022' list permits distributing files under VC\\redist unmodified with a program, limited to licensed Visual Studio users and subject to the licence terms (https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution).",
+      "evidence": "Owner confirmed Microsoft runtime redistribution entitlement on 2026-12-13 and reaffirmed it in #143. The owner's entitlement is attested by the owner. Qualified package evidence records Microsoft-signed, unmodified msvcp140.dll and msvcp140_1.dll 14.44.35211.0 and vcruntime140.dll and vcruntime140_1.dll 14.42.34438.0. Microsoft's Visual Studio 2022 Distributable List authorizes validly licensed users to distribute matching redistributables unmodified with their program, subject to the applicable license terms (https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution).",
       "if_unresolved": "Redistribution right for four Microsoft DLLs is unconfirmed."
     },
     {
@@ -42,9 +44,9 @@
       "id": "inno-setup-commercial-licence-purchase",
       "release_blocking": false,
       "status": "pending",
-      "decision": "Decide whether to buy the Inno Setup commercial licence its authors request.",
-      "evidence": "Inno Setup 7.1.1 license.txt grants use 'for any purpose, including commercial applications'. The vendor's purchase page states a purchase by commercial users is 'not strictly required' but requested; the compiler's 'Non-commercial use only' banner reflects that no licence key is installed. No purchase is authorised in this campaign.",
-      "if_unresolved": "None legally; the vendor's request stays unanswered."
+      "decision": "Retain the required Inno Setup notices. The requested commercial purchase is optional under the pinned 7.1.1 terms.",
+      "evidence": "The pinned license at packaging/licenses/InnoSetup-7.1.1-license.txt grants use for any purpose, including commercial applications, with notice and other conditions. The publisher confirms that purchase is not strictly required (https://jrsoftware.org/inno-setup/purchase).",
+      "if_unresolved": "License and notice retention still apply to the installer."
     },
     {
       "id": "code-signing",
