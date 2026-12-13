@@ -49,6 +49,11 @@ PASSED, FAILED, NOT_RUN, UNAVAILABLE, PARTIAL = "PASSED", "FAILED", "NOT_RUN", "
 STATUS_ORDER = {FAILED: 0, PARTIAL: 1, UNAVAILABLE: 2, NOT_RUN: 3, PASSED: 4}
 
 
+def _is_packaged() -> bool:
+    """True in a frozen or Nuitka-compiled build (Nuitka sets ``__compiled__``, not ``sys.frozen``)."""
+    return bool(getattr(sys, "frozen", False)) or "__compiled__" in globals()
+
+
 @dataclass(frozen=True)
 class Budget:
     bytes: int
@@ -231,7 +236,7 @@ def collect_environment(server, result: CollectorResult, budget: Budget, deadlin
     local = datetime.now().astimezone()
     result.facts = {
         "application": {"name": "SentriFace Edge", "version": __version__, "database_schema_version": SCHEMA_VERSION,
-                        "runtime": server.runtime, "packaged": bool(getattr(sys, "frozen", False))},
+                        "runtime": server.runtime, "packaged": _is_packaged()},
         "python": {"version": platform.python_version(), "implementation": platform.python_implementation()},
         "system": {"operating_system": platform.system(), "release": redactor.safe_text(platform.release()) or "omitted",
                    "architecture": platform.machine(), "cpu_count": os.cpu_count()},

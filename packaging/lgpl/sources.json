@@ -1,0 +1,191 @@
+{
+  "comment": "Pinned inputs, beyond the three primary archives in scripts/build_lgpl_companion_source.py, that the build recipes in this directory need. Every file is verified by SHA-256 before it enters the companion archive.",
+  "toolchains": [
+    {
+      "id": "rtools40",
+      "used_for": "libopenblas64_ DLL",
+      "description": "GCC/GFortran 10.3.0 (Built by Jeroen for the R-project), Rtools 4.0.0.20220206",
+      "url": "https://cran.r-project.org/bin/windows/Rtools/rtools40-x86_64.exe",
+      "sha256": "6f6b363ee7c7e58aaa51e58f37f910226e60f0dfd47417106250b5ce4d1c2727",
+      "bundled": false
+    },
+    {
+      "id": "ubuntu-20.04-mingw-w64",
+      "used_for": "opencv_videoio_ffmpeg DLL",
+      "description": "Ubuntu 20.04 mingw-w64 cross toolchain, installed by ffmpeg-plugin/Dockerfile",
+      "bundled": false
+    }
+  ],
+  "files": [
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/.gitignore",
+      "sha256": "e89481e25fea5cb233a99ffc10e9453fd89fd094db3bf700aa6c99639486c8ac",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/.gitignore"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/.gitmodules",
+      "sha256": "a36a7be41bc504568605015875c28e486ca79c90295321935fa9440c53ecd9bc",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/.gitmodules"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/build_update.sh",
+      "sha256": "394ad2f5d4ebd5380b734f203b4834f956380bf9bd197fc44aac23d57b0547f2",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/build_update.sh"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/archive_src.sh",
+      "sha256": "20c5a48f3447d1a8de5449fdff1f05dda6a6118f3022faa6ad14b4456790cfb6",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/archive_src.sh"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/build_via_docker.sh",
+      "sha256": "a6899f29efcbc5cacc879646c40cd79d71f6a0b651b084879ad672e1695b8549",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/build_via_docker.sh"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/build_videoio_plugin.sh",
+      "sha256": "d9d6a15cfdb90eebc3136bad76eea3eb5d26cec97bd7b04c4063ac26f8cfde02",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/build_videoio_plugin.sh"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/docker/Dockerfile",
+      "sha256": "3bd9dfbab22a85a4a7f81073f28ffc0e47b1dd6beb7b7079eafad09ad647f125",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/docker/Dockerfile"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/docker/entry.sh",
+      "sha256": "87dd5b2a9bd7bbd36fbdf4d2416cefd9ed262c92b56095274e603b261d2e3200",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/docker/entry.sh"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/download_src.sh",
+      "sha256": "6381c28ab2c42946e7c98824ae3742d6be772aea5fa7a358c082d3786ae17109",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/download_src.sh"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/dump_versions.sh",
+      "sha256": "8136820a53e0322caa36363dcdfba4268252c8258058fa78555d576422514ed1",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/dump_versions.sh"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/ffmpeg_version.cmake",
+      "sha256": "94d8bef0d4441f4dc4198f55278ae42cda5da762c9991daf83be76167d82c447",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/ffmpeg_version.cmake"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/make_mingw.sh",
+      "sha256": "d7c7428676ac1c2fb020e9d739a67e624588f204f8c4b42541d9fdf81ad13119",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/make_mingw.sh"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/mingw-toolchain-i686.cmake",
+      "sha256": "f4e407e61fe818a12f88e74eac5b91a901361abc1cbfc1d20578aeef841c88f3",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/mingw-toolchain-i686.cmake"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/mingw-toolchain-x86_64.cmake",
+      "sha256": "687a0f7d6919a76305dbeb70c5216835ff562c2f8ddc8ff93bb5b93e661e8597",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/mingw-toolchain-x86_64.cmake"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/opencv_ffmpeg.rc",
+      "sha256": "938cd1253c233f821104263c887a5db8c49481810c0455d14d134aa93f797f94",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/opencv_ffmpeg.rc"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/openh264_wrapper/wels/codec_api.h",
+      "sha256": "42696058aa82211438fda15f5f9c2402ff2153e43716ea67819c1f29a6bedec1",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/openh264_wrapper/wels/codec_api.h"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/ffmpeg/openh264_wrapper/wels/openh264_wrapper.c",
+      "sha256": "af0c1b0d4fbec2b2c582eb31f4fcda9339d91d24b09cf4141198833c0ad1330d",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/ffmpeg/openh264_wrapper/wels/openh264_wrapper.c"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/license.txt",
+      "sha256": "1f9d4168b4a9a2bdd1851023735a41d0ab09ffa5fcc1a721a99ebc1d7d35a9c5",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/license.txt"
+    },
+    {
+      "path": "opencv-ffmpeg-build-d63d7c1/readme.txt",
+      "sha256": "26e4734e7ac1e72adac7a06a747ac9a997ee3714bc2ed8b745ff27dee35a2ad9",
+      "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/d63d7c154c57242bf2283be61166be2bd30ec47e/readme.txt"
+    },
+    {
+      "path": "libvpx-v1.15.0.tar.gz",
+      "sha256": "e935eded7d81631a538bfae703fd1e293aad1c7fd3407ba00440c95105d2011e",
+      "url": "https://codeload.github.com/webmproject/libvpx/tar.gz/refs/tags/v1.15.0"
+    },
+    {
+      "path": "libaom-3.11.0.tar.gz",
+      "sha256": "cf7d103d2798e512aca9c6e7353d7ebf8967ee96fffe9946e015bb9947903e3e",
+      "url": "https://storage.googleapis.com/aom-releases/libaom-3.11.0.tar.gz"
+    },
+    {
+      "path": "openh264-v1.8.0-api/LICENSE",
+      "sha256": "dd5c1c9668512530fa5a96e4c29ac4033d70a7eeb0eed7a42fddb6dd794ebdbb",
+      "url": "https://raw.githubusercontent.com/cisco/openh264/v1.8.0/LICENSE"
+    },
+    {
+      "path": "openh264-v1.8.0-api/codec/api/svc/codec_api.h",
+      "sha256": "5850941cc279887ff257ee8fcc988756bb0e5fdb2ad15a2a027abddaf91ae0b3",
+      "url": "https://raw.githubusercontent.com/cisco/openh264/v1.8.0/codec/api/svc/codec_api.h"
+    },
+    {
+      "path": "openh264-v1.8.0-api/codec/api/svc/codec_app_def.h",
+      "sha256": "1441c7fc3006441a29fa60b51eece55aeec3e0b3f217bc6aec67fe69269cbe40",
+      "url": "https://raw.githubusercontent.com/cisco/openh264/v1.8.0/codec/api/svc/codec_app_def.h"
+    },
+    {
+      "path": "openh264-v1.8.0-api/codec/api/svc/codec_def.h",
+      "sha256": "3e0e99b29f72e2055245ff1a76cfd50f24318da5e05b51ec6403de7eacfa89bf",
+      "url": "https://raw.githubusercontent.com/cisco/openh264/v1.8.0/codec/api/svc/codec_def.h"
+    },
+    {
+      "path": "openh264-v1.8.0-api/codec/api/svc/codec_ver.h",
+      "sha256": "6212e76e3031dff0b2f669b4f4ae4318cb148cad1066b606f2e4c3c40999cac0",
+      "url": "https://raw.githubusercontent.com/cisco/openh264/v1.8.0/codec/api/svc/codec_ver.h"
+    },
+    {
+      "path": "numpy-1.26.4-wheel-recipe/LICENSE.txt",
+      "sha256": "263223390c43a9d4a0841e0209265fd927a198f8e89c8eee809b7437d7e5e8c2",
+      "url": "https://raw.githubusercontent.com/numpy/numpy/v1.26.4/LICENSE.txt"
+    },
+    {
+      "path": "numpy-1.26.4-wheel-recipe/pyproject.toml",
+      "sha256": "b66534b1c225956335c6c11ca25ddf8e543abdfe7606c6d29d87997dc4c00c74",
+      "url": "https://raw.githubusercontent.com/numpy/numpy/v1.26.4/pyproject.toml"
+    },
+    {
+      "path": "numpy-1.26.4-wheel-recipe/.github/workflows/wheels.yml",
+      "sha256": "a3e5194304c1bcd6e3bf41782de9668e6b37cb4c945b722c6ec1f6130d725d37",
+      "url": "https://raw.githubusercontent.com/numpy/numpy/v1.26.4/.github/workflows/wheels.yml"
+    },
+    {
+      "path": "numpy-1.26.4-wheel-recipe/tools/openblas_support.py",
+      "sha256": "4a58b64271468a045ed4c4bfa9bfcc6c490a74b332a7eb4dac6b9559507c0ff3",
+      "url": "https://raw.githubusercontent.com/numpy/numpy/v1.26.4/tools/openblas_support.py"
+    },
+    {
+      "path": "numpy-1.26.4-wheel-recipe/tools/wheels/cibw_before_build.sh",
+      "sha256": "f7ab07251c32472cde9797a259593bd952487271ea8eb3c47bdf1533ae8f0eb1",
+      "url": "https://raw.githubusercontent.com/numpy/numpy/v1.26.4/tools/wheels/cibw_before_build.sh"
+    },
+    {
+      "path": "numpy-1.26.4-wheel-recipe/tools/wheels/repair_windows.sh",
+      "sha256": "8ce0caad30b5fb3f06fa5b047fa7cc423e3a4f6536332479c7c6fecef5da7e35",
+      "url": "https://raw.githubusercontent.com/numpy/numpy/v1.26.4/tools/wheels/repair_windows.sh"
+    },
+    {
+      "path": "opencv-09892c9.tar.gz",
+      "sha256": "2d6b99bf756a03b81caed7223fdf1bbe1c60bf34c6babee6e734cf6b7afd33e2",
+      "url": "https://codeload.github.com/opencv/opencv/tar.gz/09892c9d1706f40342bda0bc404580f63492d9f8"
+    },
+    {
+      "path": "openblas-libs-1949e84a.tar.gz",
+      "sha256": "d1c7e87fda77a1987ddc176ffa461c8ed7d6b96f4dba586c922e4be93560d9ca",
+      "url": "https://codeload.github.com/MacPython/openblas-libs/tar.gz/1949e84a97655ed586a2cb4b469e98efec8651c"
+    }
+  ]
+}

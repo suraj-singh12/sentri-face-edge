@@ -62,6 +62,8 @@ The Linux source master key and recovery code persist under that authority with 
 
 For fresh-authority recovery, prepare verified models without first starting a new encrypted authority, then run `./run.sh onnx --recover-kit /local/path/sentriface-recovery-kit.json` with the isolated root selected. Enter the supported recovery code at the prompt, authenticate through the normal product flow, import the encrypted backup and restore normally. An existing incompatible authority/key is never silently overwritten. macOS/Windows OS-vault recovery and packaged/hardened custody are unchanged. Development reset removes only its intended source authority, including these custody records; external kits/exports and unrelated authorities are unaffected.
 
+The installed Windows application has no console. Supply the recovery code on standard input instead, from PowerShell: `Start-Process "$env:ProgramFiles\SentriFace Edge\SentriFaceEdge.exe" -ArgumentList '--recover-kit','R:\SentriFace Backup\sentriface-recovery-kit.json' -RedirectStandardInput code.txt` (one line holding the code; delete the file afterwards). The code is never accepted as a command-line argument. Import the Safety Copy and restore as above. The Safety Copy and recovery kit do not contain the model files, so after the restore the original administrator signs in and chooses both model files again in face-recognition setup; the bring-your-own-model rules and licence record apply as on first setup.
+
 ## macOS
 
 Use this workflow to run SentriFace Edge directly from a Git checkout. Install

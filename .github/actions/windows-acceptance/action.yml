@@ -16,6 +16,10 @@ inputs:
     description: Comparison base, when available
     required: false
     default: ""
+  retain-research:
+    description: Keep the Research installer on disk. Only for the private Research repository.
+    required: false
+    default: "false"
 
 outputs:
   variants:
@@ -74,7 +78,7 @@ runs:
         python scripts/ci_candidate.py manifest --commit "$env:ACCEPTANCE_COMMIT" --scope "$env:ACCEPTANCE_SCOPE" "--pr-head=$env:ACCEPTANCE_PR_HEAD" "--base=$env:ACCEPTANCE_BASE"
         exit $LASTEXITCODE
     - name: Purge non-distributable Research weights before artifact upload
-      if: always()
+      if: always() && (inputs.retain-research != 'true' || github.event.repository.private != true)
       shell: powershell
       run: |
         $targets = @(

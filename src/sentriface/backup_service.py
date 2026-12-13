@@ -80,6 +80,10 @@ class BackupError(RuntimeError):
     """Raised when a managed backup operation cannot be completed safely."""
 
 
+class BackupTooLarge(BackupError):
+    """The export is larger than a single file on its destination can be."""
+
+
 class BackupRestoreError(BackupError):
     def __init__(self, message: str, *, code: str, outcome: str, committed: bool = False) -> None:
         super().__init__(message)
@@ -723,22 +727,29 @@ class BackupService:
         exclusive: bool = False,
         register_staging: Callable[[Path], None] | None = None,
         directory=None,
+        max_bytes: int | None = None,
     ) -> Path:
         """Export a portable backup protected by authenticated encryption.
 
         ``directory`` is the held Safety Copy directory that receives the staged
-        ciphertext (see ``encrypt_file``).
+        ciphertext (see ``encrypt_file``). ``max_bytes`` is the largest file the
+        destination can hold; a larger export raises ``BackupTooLarge`` before
+        anything is written there.
         """
         with self.backup_lock():
             if not destination.name.lower().endswith(ENCRYPTED_BACKUP_EXTENSION):
                 destination = Path(f"{destination}{ENCRYPTED_BACKUP_EXTENSION}")
             with tempfile.TemporaryDirectory(prefix=".export-", dir=self.backup_dir) as location:
-                return self._encrypt_export(backup_id, destination, passphrase, Path(location), exclusive, register_staging, directory)
+                return self._encrypt_export(backup_id, destination, passphrase, Path(location), exclusive, register_staging, directory, max_bytes)
 
-    def _encrypt_export(self, backup_id, destination, passphrase, scratch, exclusive, register_staging, directory=None):
+    def _encrypt_export(self, backup_id, destination, passphrase, scratch, exclusive, register_staging, directory=None,
+                        max_bytes=None):
         plain = scratch / "portable.sfbackup"
         try:
             exported = self.export_backup(backup_id, plain)
+            # The ciphertext is the archive plus a small header and tag.
+            if max_bytes is not None and exported.stat().st_size + 1024 * 1024 > max_bytes:
+                raise BackupTooLarge("The encrypted backup is larger than one file on the destination can be")
             if exclusive:
                 encrypt_file(exported, destination, passphrase, exclusive=True, register_staging=register_staging,
                              directory=directory)

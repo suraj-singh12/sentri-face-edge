@@ -1,0 +1,161 @@
+name: release
+
+# Formal release publication. A push to release-MAJOR.MINOR.PATCH builds, gates and
+# publishes. A pull request that changes the release tooling runs the same build and
+# gates as a rehearsal: no credentials, no publication.
+on:
+  push:
+    branches:
+      - "release-[0-9]+.[0-9]+.[0-9]+"
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/release_pipeline.py
+      - scripts/build_lgpl_companion_source.py
+      - packaging/release/**
+      - packaging/compliance/**
+      - packaging/lgpl/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'push' && 'release-publication' || format('release-rehearsal-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate release branch against the configured version
+        id: version
+        env:
+          RELEASE_REF: ${{ github.ref }}
+          RELEASE_EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$RELEASE_EVENT" = "push" ]; then
+            python scripts/release_pipeline.py validate --ref "$RELEASE_REF"
+          else
+            python scripts/release_pipeline.py validate --ref "$RELEASE_REF" --rehearsal
+          fi
+
+  preflight:
+    needs: validate
+    if: github.event_name == 'push' && needs.validate.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    environment: release
+    # The source destination's write permission is checked with this job's own token.
+    permissions:
+      contents: write
+    outputs:
+      # "build" for a first run; "recover" when an earlier run already uploaded the
+      # qualified Commercial assets, which are then reused instead of rebuilt.
+      commercial: ${{ steps.plan.outputs.commercial }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check destinations, permissions and existing releases
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+        run: python scripts/release_pipeline.py preflight --commit "${{ github.sha }}" --source-repository "${{ github.repository }}"
+
+  commercial:
+    needs: [validate, preflight]
+    if: ${{ !cancelled() && needs.validate.result == 'success' && (needs.preflight.result == 'skipped' || (needs.preflight.result == 'success' && needs.preflight.outputs.commercial == 'build')) }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-acceptance
+        with:
+          commit: ${{ github.sha }}
+          pr-head: ${{ github.event.pull_request.head.sha }}
+          scope: commercial
+      - name: Build corresponding-source companion, run compliance gate and assemble assets
+        shell: powershell
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_REHEARSAL: ${{ needs.validate.outputs.publish != 'true' && '--rehearsal' || '' }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dist = "dist\windows-x64\$env:RELEASE_VERSION"
+          python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc build\third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $gate = @("scripts\release_pipeline.py", "compliance", "--commit", "${{ github.sha }}", "--dist", $dist, "--out", "release-evidence\compliance-gate.json")
+          if ($env:RELEASE_REHEARSAL) { $gate += $env:RELEASE_REHEARSAL }
+          python @gate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts\release_pipeline.py assemble --commit "${{ github.sha }}" --dist $dist --out release-assets
+          exit $LASTEXITCODE
+      - name: Upload Commercial release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: commercial-release-assets
+          path: release-assets/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload gate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-gate-evidence
+          path: release-evidence/
+          retention-days: 7
+          if-no-files-found: warn
+
+  publish:
+    needs: [validate, preflight, commercial]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.validate.outputs.publish == 'true' && needs.preflight.result == 'success' && (needs.commercial.result == 'success' || (needs.commercial.result == 'skipped' && needs.preflight.outputs.commercial == 'recover')) }}
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Use the Commercial assets built and qualified by this run
+        if: needs.commercial.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: commercial-release-assets
+          path: release-assets
+      - name: Recover the originally qualified Commercial assets from the existing releases
+        if: needs.commercial.result == 'skipped'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+        run: python scripts/release_pipeline.py recover --commit "${{ github.sha }}" --source-repository "${{ github.repository }}" --commercial release-assets
+      # The private repository builds, qualifies and stages its own edition. This job
+      # reads that release's manifest and asset metadata only; no installer or model
+      # is downloaded here.
+      - name: Request private qualification and wait for its manifest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+        run: python scripts/release_pipeline.py request-research --commit "${{ github.sha }}" --source-repository "${{ github.repository }}"
+      - name: Stage both public destinations, verify, then publish all three
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+        run: python scripts/release_pipeline.py publish --commit "${{ github.sha }}" --source-repository "${{ github.repository }}" --commercial release-assets

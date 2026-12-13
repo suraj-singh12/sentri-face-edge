@@ -42,7 +42,6 @@ class P14PackagingContractTest(unittest.TestCase):
 
     def test_one_release_version_authority_drives_python_build_and_installer(self) -> None:
         self.assertEqual(__version__, APP_VERSION)
-        self.assertEqual(APP_VERSION, "2.0.0")
         self.assertRegex(APP_VERSION, r"^\d+\.\d+\.\d+$")
         build = (ROOT / "build_release.ps1").read_text(encoding="utf-8")
         installer = (ROOT / "installer" / "SentriFaceEdge.iss").read_text(encoding="utf-8")

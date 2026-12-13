@@ -1,6 +1,6 @@
 SENTRIFACE EDGE
 END-USER LICENSE AGREEMENT (EULA)
-Version 2.0.0 — Commercial Distribution (Software-Only BYOM)
+Commercial Distribution (Software-Only BYOM)
 
 IMPORTANT — READ CAREFULLY BEFORE INSTALLING OR USING THIS SOFTWARE.
 

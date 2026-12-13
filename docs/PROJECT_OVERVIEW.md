@@ -789,7 +789,10 @@ Settings → System details. The drive picker lists eligible connected local
 drives, shows the managed `SentriFace Backup` folder and requires an explicit
 Save. Cancel leaves the settings and recovery code intact. SentriFace refuses
 unavailable or redirected storage before exporting the encrypted copy. Keep
-the one-time recovery code separately from the backup drive.
+the one-time recovery code separately from the backup drive. A Safety Copy
+does not contain the model files: after recovering onto a fresh installation,
+sign in and choose both model files again before recognition works. The
+bring-your-own-model rules and licence record apply as on first setup.
 
 ### Integrity and repair
 

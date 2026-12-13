@@ -24,7 +24,7 @@ from sentriface.backup_proof import (
     MAX_ROTATION_DELETIONS, ProofBook, file_digest, identity, publish_new_file,
     root_lock, sync_directory, unlink_owned,
 )
-from sentriface.backup_service import BackupRecord, BackupService
+from sentriface.backup_service import BackupRecord, BackupService, BackupTooLarge
 from sentriface.recovery_volumes import (
     LocalDirectory,
     Volume,
@@ -49,6 +49,15 @@ _SELECTION_KEY = secrets.token_bytes(32)
 
 class RecoveryError(RuntimeError):
     """Raised when disaster recovery cannot proceed safely."""
+
+
+class SafetyCopyTooLarge(RecoveryError):
+    """The encrypted copy cannot fit in one file on the destination filesystem."""
+
+
+# FAT and FAT32 (Linux: vfat, msdos) store a file's size in 32 bits.
+_FAT_FILESYSTEMS = {"FAT", "FAT32", "VFAT", "MSDOS"}
+_FAT_MAX_FILE_BYTES = 2**32 - 1
 
 
 def available_recovery_destinations() -> list[dict[str, str]]:
@@ -467,7 +476,7 @@ class RecoveryService:
                 try:
                     with ExitStack() as held_stack:
                         try:
-                            directory, held, _, _ = held_stack.enter_context(
+                            directory, held, _, volume = held_stack.enter_context(
                                 self._held_destination(destination, self._read_settings()))
                         except (OSError, RecoveryError):
                             # Disconnected, replaced or no longer admitted: nothing is written.
@@ -475,15 +484,18 @@ class RecoveryService:
                             return None
                         self._check_destination_path(destination)
                         with root_lock(destination):
-                            return self._automatic_backup(destination, interval_hours, gate.close, directory, held)
+                            return self._automatic_backup(
+                                destination, interval_hours, gate.close, directory, held, volume.filesystem)
                 except Exception as exc:
-                    self.last_attempt = ("storage-pressure" if isinstance(exc, OSError) and exc.errno == 28
+                    self.last_attempt = ("file-too-large" if isinstance(exc, SafetyCopyTooLarge)
+                                         else "storage-pressure" if isinstance(exc, OSError) and exc.errno == 28
                                          or "free space" in str(exc).lower() else "verification-failed")
                     self.retry_after = time.monotonic() + 300
                     raise
 
     def _automatic_backup(self, destination: Path, interval_hours: int, release_capture,
-                          directory: LocalDirectory, held: tuple[int, int]) -> BackupRecord | None:
+                          directory: LocalDirectory, held: tuple[int, int],
+                          filesystem: str = "") -> BackupRecord | None:
         destination_id = held
         if identity(destination, directory=True) != destination_id:
             raise RecoveryError("The Safety Copy destination changed")
@@ -545,10 +557,16 @@ class RecoveryService:
 
         # M8 handle: stage the ciphertext through the held directory; #115 then
         # publishes without replacing a name, reads it back and records its proof.
-        self.backups.export_encrypted_backup(
-            backup.backup_id, target, code, exclusive=True, register_staging=register_staging,
-            directory=directory,
-        )
+        try:
+            self.backups.export_encrypted_backup(
+                backup.backup_id, target, code, exclusive=True, register_staging=register_staging,
+                directory=directory,
+                max_bytes=_FAT_MAX_FILE_BYTES if filesystem.upper() in _FAT_FILESYSTEMS else None,
+            )
+        except BackupTooLarge:
+            raise SafetyCopyTooLarge(
+                "This backup is larger than 4 GB, the largest file a FAT32 drive can hold. "
+                "Use a drive formatted as exFAT or NTFS.") from None
         if target.stat().st_size > 20_000_000_000:
             raise RecoveryError("The Safety Copy exceeds the supported encrypted import size")
         exported_id = identity(target)
