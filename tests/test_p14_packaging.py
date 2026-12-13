@@ -238,12 +238,14 @@ class P14PackagingContractTest(unittest.TestCase):
         self.assertIn(copyright_notice, proprietary_notice)
         self.assertIn("personal, non-commercial", proprietary_notice)
         self.assertIn("suraj-singh12/sentriface-edge-research-installers", proprietary_notice)
+        self.assertIn("Keep Microsoft's notices intact.", proprietary_notice)
         eula = (ROOT / "EULA.txt").read_text(encoding="utf-8")
         for required in (
             "contact@sentriface.in",
             "https://sentriface.in",
             "BYOM",
             "suraj-singh12",
+            "Keep Microsoft's notices intact.",
             "human verification",
             "LGPL-2.1+",
             "laws\nof India",

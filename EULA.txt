@@ -75,6 +75,12 @@ through the installer distribution channel. Statutory rights, including
 applicable software backup, study and interoperability exceptions,
 remain available.
 
+Microsoft Visual C++ runtime files supplied with the Software may be used
+as part of the Software. Keep Microsoft's notices intact. Do not modify,
+reverse engineer, bypass technical restrictions in, or separately use or
+distribute those files. Rights under applicable law and any separate
+Microsoft license remain available.
+
 5. SUPPORT, FEES AND TAXES
 The Order or a separate written agreement sets fees, taxes, payment terms,
 support and maintenance commitments. This agreement creates no separate
