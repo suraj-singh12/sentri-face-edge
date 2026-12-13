@@ -146,8 +146,13 @@ jobs:
         run: python -m pytest -q tests/test_browser_smoke.py tests/test_browser_operator_flows.py
 
   packaging-scope:
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     runs-on: ubuntu-latest
     outputs:
+      verified: ${{ steps.reuse.outputs.verified }}
       candidate: ${{ steps.scope.outputs.candidate }}
       mode: ${{ steps.scope.outputs.mode }}
       lane: ${{ steps.scope.outputs.lane }}
@@ -173,9 +178,23 @@ jobs:
           python scripts/release_pipeline.py validate --ref "$GITHUB_REF" --rehearsal
           python -m pytest -q tests/test_release_pipeline.py
 
+      - name: Verify landed Windows evidence
+        id: reuse
+        if: github.event_name == 'push' && github.ref == 'refs/heads/v2-hardening-followups' && steps.scope.outputs.mode != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.before }}
+          MODE: ${{ steps.scope.outputs.mode }}
+          REHEARSAL: ${{ steps.scope.outputs.rehearsal }}
+          WINDOWS_POLICY: ${{ vars.WINDOWS_QUALIFICATION_ENVIRONMENT }}
+        run: python scripts/ci_reuse.py
+
   commercial-candidate:
+    env:
+      QUALIFICATION_MODE: ${{ needs.packaging-scope.outputs.mode }}
+      REHEARSAL: ${{ needs.packaging-scope.outputs.rehearsal }}
     needs: packaging-scope
-    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.mode != 'none') }}
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || (needs.packaging-scope.outputs.mode != 'none' && needs.packaging-scope.outputs.verified != 'true')) }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -261,16 +280,21 @@ jobs:
         env:
           PLAN: ${{ needs.packaging-scope.result }}
           BUILD: ${{ needs.commercial-candidate.result }}
+          VERIFIED: ${{ needs.packaging-scope.outputs.verified }}
         run: |
           test "$PLAN" = success
-          test "$BUILD" = success
+          if [[ "$VERIFIED" == true ]]; then
+            test "$BUILD" = skipped
+          else
+            test "$BUILD" = success
+          fi
       - uses: actions/checkout@v4
-        if: needs.packaging-scope.outputs.mode == 'dual'
+        if: needs.packaging-scope.outputs.mode == 'dual' && needs.packaging-scope.outputs.verified != 'true'
         with:
           ref: ${{ needs.packaging-scope.outputs.candidate }}
           persist-credentials: false
       - name: Verify exact private dual qualification
-        if: needs.packaging-scope.outputs.mode == 'dual'
+        if: needs.packaging-scope.outputs.mode == 'dual' && needs.packaging-scope.outputs.verified != 'true'
         env:
           PRIVATE_ACCEPTANCE: ${{ vars.PRIVATE_ACCEPTANCE }}
         run: python scripts/ci_private_acceptance.py

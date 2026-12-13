@@ -165,3 +165,24 @@ exact-head qualification.
 
 To roll back, revert scheduling and reuse together while retaining the public
 Research guard and private verification. Never re-enable public model acquisition.
+
+### Landed Windows evidence
+
+Only a single owner-merged, same-repository PR with exactly one successful
+first-attempt CI run is eligible. The integration push verifies the first
+parent, head tree, synthetic merge parents where applicable, SHA, base,
+workflow, obligation set, terminal producer and gate results, Actions artifact
+ID and digest, lock Git objects, generated assets, environment fingerprint and
+individual Commercial hashes. Original checkout attribution is retained.
+Archive members are read as data in memory. Engineering CI still runs on the
+landed revision. No formal release consumes this optimization.
+
+To enable reuse after reviewing a successful trusted Windows job, compare its
+compiler inventory, runner image/version and toolchain with the intended
+configuration and set WINDOWS_QUALIFICATION_ENVIRONMENT to the printed
+SHA-256 in source repository Actions variables. Refresh only after review.
+Clearing the value disables reuse. Missing access, ambiguous PR history,
+changed workflow or CI helpers, missing private qualification, expired or
+mismatched evidence and unapproved environments require fresh qualification.
+Check the scope job summary for original and landed identities. Deployment of
+this policy itself requires full validation.

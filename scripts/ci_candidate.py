@@ -122,6 +122,10 @@ def acceptance(root: Path, commit: str, scope: str, pr_head: str = "", base: str
         "requested_sha": commit,
         "checkout_sha": commit,
         "tree_sha": tree,
+        "qualification_mode": os.getenv("QUALIFICATION_MODE", scope),
+        "rehearsal": os.getenv("REHEARSAL", "false"),
+        "lock_blobs": [git(root, "rev-parse", "HEAD:" + name) for name in
+                       ("requirements-release.lock", "frontend/package-lock.json")],
         "pr_head_sha": pr_head or None,
         "base_sha": base or None,
         "frontend_tree_sha": git(root, "rev-parse", "HEAD:src/sentriface/ui_static"),
@@ -164,6 +168,18 @@ def main() -> None:
     if not args.scope:
         parser.error("--scope is required when writing a manifest")
     report = acceptance(ROOT, args.commit, args.scope, args.pr_head, args.base)
+    if os.getenv("QUALIFICATION_MODE"):
+        from ci_reuse import fingerprint
+
+        vs = Path("C:/Program Files/Microsoft Visual Studio")
+        compilers = sorted(vs.glob("*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/cl.exe"))
+        environment = report["environment"]
+        environment["compiler"] = [digest(path) for path in compilers]
+        environment["inno"] = digest(Path("C:/Program Files/Inno Setup 7/ISCC.exe"))
+        if compilers:
+            print("Windows qualification environment SHA-256:", fingerprint(environment))
+        else:
+            print("Compiler inventory unavailable. This build cannot supply reuse evidence.")
     destination = ROOT / "qa-fixtures/installer-public/packaging-acceptance.json"
     destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
 
