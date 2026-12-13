@@ -26,6 +26,12 @@ edition for customer, business, institutional or production work.
 Comply with the applicable third-party model terms. This notice grants
 no license or sublicense in the model weights.
 
+Use the supplied Microsoft Visual C++ runtime files as part of the
+Research software. Keep Microsoft's notices intact. Do not modify,
+reverse engineer, bypass technical restrictions in, or separately use
+or distribute those files. Rights under applicable law and any separate
+Microsoft license remain available.
+
 Third-party rights
 Third-party components remain subject to their own terms. See
 THIRD_PARTY_NOTICES.md and the installed third_party_licenses directory.
