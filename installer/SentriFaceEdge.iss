@@ -7,6 +7,7 @@
 
 #define MyAppName "SentriFace Edge"
 #define MyPublisher "SentriFace"
+#define MyCopyright "Copyright (c) 2026 suraj-singh12. All rights reserved."
 #define MyExeName "SentriFaceEdge.exe"
 #define MyAppId "{9B86BE35-3E8F-47F0-A9C2-A4CF4933B985}"
 #ifndef MyVariant
@@ -18,6 +19,7 @@ AppId={{#MyAppId}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyPublisher}
+AppCopyright={#MyCopyright}
 DefaultDirName={autopf}\SentriFace Edge
 DefaultGroupName=SentriFace Edge
 SetupIconFile=..\packaging\windows\SentriFace.ico
@@ -41,6 +43,8 @@ CloseApplications=yes
 CloseApplicationsFilter={#MyExeName}
 RestartApplications=no
 VersionInfoVersion={#MyAppVersionQuad}
+VersionInfoCompany={#MyPublisher}
+VersionInfoCopyright={#MyCopyright}
 VersionInfoProductName={#MyAppName}
 VersionInfoProductVersion={#MyAppVersion}
 MinVersion=10.0.17763

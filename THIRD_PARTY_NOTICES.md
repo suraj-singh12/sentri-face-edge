@@ -2,23 +2,24 @@
 
 SentriFace Edge incorporates third-party Python, native, and JavaScript
 components. Each third-party component remains governed by its own upstream
-license. SentriFace's proprietary `LICENSE` notice does not replace, supersede,
-or restrict those upstream licenses, nor does it substitute for a separate
-commercial End-User License Agreement (EULA) or written customer contract.
+license. The proprietary notice in `LICENSE` and the Commercial agreement in
+`EULA.txt` preserve those component licenses and the rights they grant.
 
-## Model Weights (BYOM Commercial Policy)
+## Model Weights
 
-Face detector and recognizer weights are not included in Commercial
-distributions and are never downloaded by SentriFace. Operators must supply
-compatible ONNX weights, retain model provenance and license records, and
-confirm that their commercial and redistribution rights cover the intended
-deployment. Checksum verification protects installation integrity; it does not
-create or grant model rights.
+Commercial is software-only BYOM. The Commercial installer excludes face
+detector and recognizer weights, and the offline application does not download
+them. Operators must obtain compatible ONNX weights and retain provenance and
+license records covering their intended use and any transfer they undertake.
 
-For non-commercial research use, the operator must instead declare and comply
-with the applicable model terms. SentriFace records but does not authenticate
-any commercial or non-commercial research assertion. A declaration and checksum
-verification do not create or grant model rights.
+The separate Research edition is for personal, non-commercial use by
+`suraj-singh12` only, through the owner-only private Research repository,
+subject to the applicable model permissions. InsightFace's [v0.7 model
+terms](https://github.com/deepinsight/insightface/blob/v0.7/python-package/README.md#license)
+limit its published pretrained weights to non-commercial research. The terms
+for InsightFace source code are separate. No model rights are granted by
+SentriFace. Onboarding declarations record the operator's assertion and
+checksums identify model bytes.
 
 ## Python Runtime and Bundled Python / Native Dependencies
 
@@ -26,7 +27,7 @@ The standalone Windows x64 application bundles the CPython 3.12 runtime and
 pinned packages from `requirements-release.lock` (exact per-release versions and
 licenses are recorded in `dependency-inventory.json`):
 
-- **CPython 3.12 Runtime** — Python Software Foundation License Version 2 (PSF-2.0).
+- **CPython 3.12 Runtime** — Python Software Foundation License Version 2 (PSF-2.0) and included historical and third-party notices.
 - **SQLCipher Community Edition** (Zetetic LLC) — Open-source BSD-style license.
 - **`sqlcipher3`** — MIT License.
 - **`argon2-cffi` and `argon2-cffi-bindings`** — MIT License (bundled PHC Argon2 reference implementation under CC0-1.0 / Apache-2.0).
@@ -42,6 +43,10 @@ licenses are recorded in `dependency-inventory.json`):
 - **`packaging`** — Apache-2.0 OR BSD-2-Clause License.
 - **`protobuf`** — BSD-3-Clause License.
 - **`PyNaCl` and bundled `libsodium`** — Apache-2.0 License / ISC License.
+- **Microsoft Visual C++ runtime** — Microsoft redistributable code
+  (`msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`, and
+  `vcruntime140_1.dll`). Shipped unchanged with the application subject to the
+  [Visual Studio 2022 redistribution terms](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution).
 
 ## Inventory vs. Redistribution Compliance
 
@@ -86,24 +91,18 @@ Version 2.1 or later (LGPL-2.1+):
 
 In compliance with LGPL-2.1 Sections 4 and 6:
 
-1. **Corresponding Source Code (Companion Distribution Gate — No Unsupported
-   Written Offer):** This notice does **not** make an unsupported three-year
-   written-offer commitment on the distributor's behalf. Before any external
-   commercial distribution of the installer, the distributor must either (a)
-   accompany the installer on the same download page or distribution medium
-   with the exact-version corresponding source archives matching the pinned
-   wheel versions and DLL hashes recorded in
-   `third_party_licenses/LGPL_SOURCE_AND_REPLACEMENT.md` (LGPL-2.1
-   Section 6(a)/(d)), or (b) remove/replace those LGPL DLLs prior to release.
-2. **Library Replacement and Debugging:** Recipients may replace any listed
-   dynamically loaded LGPL shared library (`.dll`) in the installation
-   directory (`{app}\cv2\opencv_videoio_ffmpeg*.dll` or
-   `{app}\numpy.libs\libopenblas64_*.dll`) with a binary-compatible modified
-   version without relinking `SentriFaceEdge.exe`. To the extent required by
-   LGPL-2.1 Section 6, modification and reverse engineering strictly for
-   debugging modifications to those LGPL libraries is permitted,
-   notwithstanding any general reverse-engineering restriction in SentriFace's
-   proprietary `LICENSE`.
+1. **Corresponding source.** When SentriFace distributes an installer
+   containing these binaries, it provides equivalent access to the matching
+   corresponding-source companion alongside the installer. The installed
+   `third_party_licenses/LGPL_SOURCE_AND_REPLACEMENT.md` identifies the DLLs
+   and their SHA-256 hashes. The companion contains the matching sources,
+   build recipes and replacement instructions.
+2. **Library replacement and debugging.** You may modify the LGPL components
+   for your own use and replace the affected shared DLLs
+   (`{app}\cv2\opencv_videoio_ffmpeg*.dll` and
+   `{app}\numpy.libs\libopenblas64_*.dll`) with compatible rebuilt binaries
+   without relinking `SentriFaceEdge.exe`. You may reverse engineer the
+   combined work to debug those modifications as permitted by the LGPL.
 
 ## Bundled Frontend Runtime Dependencies
 

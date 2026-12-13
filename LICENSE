@@ -1,19 +1,34 @@
-SentriFace Edge Proprietary License
+SentriFace Edge Proprietary License Notice
 
-Copyright (c) 2026 SentriFace Edge. All rights reserved.
+Copyright (c) 2026 suraj-singh12. All rights reserved.
+SentriFace is the public brand used for SentriFace Edge.
 
-This software, source code, documentation, and associated materials are
-proprietary and confidential. No part may be used, copied, modified,
-published, distributed, sublicensed, sold, or reverse engineered except
-under a separate written agreement with the copyright holder.
+SentriFace Edge source code, software, documentation and associated
+materials are proprietary where owned by suraj-singh12. Public access to
+the source repository does not grant a general software license.
+Permissions come from the applicable SentriFace agreement, a separate
+written authorization, the hosting platform's terms where applicable, or
+applicable law.
 
-Third-party software included with or used by this product remains subject
-to its own license terms. Those licenses do not grant rights to SentriFace
-Edge itself.
+Commercial distribution
+Use of the Commercial software is governed by its EULA.txt and applicable
+Order. Commercial is software-only BYOM. Obtain the model files and the
+rights needed to use them from their rights holders.
 
-Third-party face detector and recognizer weights are not part of the software
-licensed by SentriFace Edge. The licensee supplies those files and is solely
-responsible for obtaining and maintaining all model, dataset, biometric-data,
-and deployment rights required for the licensee's intended use. Technical
-compatibility does not imply affiliation, endorsement, sublicensing, or a grant
-of rights by SentriFace Edge.
+Research edition
+This section applies to the Research installer. Only suraj-singh12 may
+access, install or use this edition, solely for personal, non-commercial
+research. Obtain it only from the owner-only private GitHub repository
+suraj-singh12/sentriface-edge-research-installers. Keep installer and
+model copies private to the owner. Do not share or redistribute the
+installer or its models, grant access to any third party, or use this
+edition for customer, business, institutional or production work.
+Comply with the applicable third-party model terms. This notice grants
+no license or sublicense in the model weights.
+
+Third-party rights
+Third-party components remain subject to their own terms. See
+THIRD_PARTY_NOTICES.md and the installed third_party_licenses directory.
+The restrictions on proprietary SentriFace materials, including the
+Research installer as a whole, do not restrict rights granted under the
+individual third-party component licenses or applicable law.
