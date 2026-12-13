@@ -692,13 +692,23 @@ def research_draft(github: Any, repository: str, version: str, commit: str, dist
     }
     destination = Destination("research", repository, True, "research")
     # The PASS manifest is uploaded only after the installer was read back and matched.
-    # A retry withdraws the manifest an earlier attempt left in the draft and proves the installer again.
     existing = find_release(github, repository, f"v{version}")
-    if existing is None or existing.get("draft"):
-        for asset in (existing or {}).get("assets", []):
-            if asset["name"] == names[2]:
-                github.delete_asset(repository, asset)
-        stage(github, destination, version, commit, out, names[:2], source_repository="")
+    if existing is not None:
+        # Raises for another revision's release before anything in it is touched.
+        try:
+            qualified = verify_research_release(github, destination, version, commit)
+        except ReleaseError as exc:
+            if "different revision" in str(exc) or not existing.get("draft"):
+                raise
+            qualified = None
+        if qualified is not None:
+            return qualified  # an earlier run qualified this draft; its original installer stands
+        if not existing.get("draft"):
+            raise ReleaseError("The published Research release is incomplete; published releases are never altered")
+        # An interrupted attempt never declared its uploads qualified; this run replaces them.
+        for asset in existing.get("assets", []):
+            github.delete_asset(repository, asset)
+    stage(github, destination, version, commit, out, names[:2], source_repository="")
     (out / names[2]).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     stage(github, destination, version, commit, out, names, source_repository="")
     return manifest

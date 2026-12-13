@@ -549,9 +549,24 @@ def test_private_manifest_is_staged_only_after_the_installer_is_verified(tmp_pat
     clean = FakeGitHub()
     rp.research_draft(clean, "owner/research", VERSION, COMMIT, dist, evidence, tmp_path / "o2", [])
     assert rp.verify_research_release(clean, DESTINATIONS[2], VERSION, COMMIT)["status"] == "PASS"
-    # A rerun of the private workflow resumes its own completed draft.
-    rp.research_draft(clean, "owner/research", VERSION, COMMIT, dist, evidence, tmp_path / "o3", [])
-    assert rp.verify_research_release(clean, DESTINATIONS[2], VERSION, COMMIT)["status"] == "PASS"
+    # A rerun whose rebuild differs keeps the draft that was already qualified.
+    original = rp.verify_research_release(clean, DESTINATIONS[2], VERSION, COMMIT)
+    (dist / rp.research_assets(VERSION)[0]).write_bytes(b"rebuilt, different bytes")
+    assert rp.research_draft(clean, "owner/research", VERSION, COMMIT, dist, evidence, tmp_path / "o3", []) == original
+    assert rp.verify_research_release(clean, DESTINATIONS[2], VERSION, COMMIT) == original
+    # A draft from another revision is refused untouched.
+    before = [a["name"] for a in clean.store["owner/research"][0]["assets"]]
+    acceptance = evidence / "packaging-acceptance.json"
+    acceptance.write_text(acceptance.read_text().replace(COMMIT, "b" * 40))
+    with pytest.raises(rp.ReleaseError, match="different revision"):
+        rp.research_draft(clean, "owner/research", VERSION, "b" * 40, dist, evidence, tmp_path / "o4", [])
+    assert [a["name"] for a in clean.store["owner/research"][0]["assets"]] == before
+    acceptance.write_text(acceptance.read_text().replace("b" * 40, COMMIT))
+    # An interrupted attempt that never produced a manifest is replaced by this run's build.
+    clean.store["owner/research"][0]["assets"] = [
+        a for a in clean.store["owner/research"][0]["assets"] if a["name"] != "research-release-manifest.json"]
+    rp.research_draft(clean, "owner/research", VERSION, COMMIT, dist, evidence, tmp_path / "o5", [])
+    assert rp.verify_research_release(clean, DESTINATIONS[2], VERSION, COMMIT)["installer_sha256"] != original["installer_sha256"]
 
 
 def test_research_draft_refuses_public_repository(tmp_path):
