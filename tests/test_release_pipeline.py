@@ -190,10 +190,11 @@ def test_release_workflow_triggers_and_credential_boundaries():
     assert head.count("secrets.RELEASE_PUBLISH_TOKEN") == 1 and publish.count("secrets.RELEASE_PUBLISH_TOKEN") == 2
     assert text.count("environment: release") == 2
     assert text.count("if: github.event_name == 'push' && needs.validate.outputs.publish == 'true'") == 2
-    assert "contents: write" not in head and "persist-credentials: false" in publish
+    assert head.count("contents: write") == 1 and "persist-credentials: false" in publish
     assert "group: ${{ github.event_name == 'push' && 'release-publication'" in text
     commercial = head.split("\n  commercial:\n")[1]
     assert "scope: commercial" in commercial and "secrets." not in commercial and "esearch" not in commercial
+    assert "contents: write" not in commercial
     ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert "release_pipeline.py" not in ci and "RELEASE_PUBLISH_TOKEN" not in ci
 
