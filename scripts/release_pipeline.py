@@ -31,7 +31,9 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
@@ -309,28 +311,37 @@ class GitHub:
         self._tokens = tokens
 
     def _call(self, repository: str, method: str, url: str, body: bytes | None = None,
-              content_type: str = "application/json", accept: str = "application/vnd.github+json") -> Any:
+              content_type: str = "application/json", accept: str = "application/vnd.github+json",
+              *, expected_status: int | None = None) -> Any:
         if not url.startswith(("https://api.github.com/", "https://uploads.github.com/")):
             raise ReleaseError("Refusing to send a credential to an unexpected host")
         token = self._tokens.get(repository.lower())
         if not token:
             raise ReleaseError(f"No publication credential configured for {repository}")
         request = urllib.request.Request(url, data=body, method=method, headers={
-            "Authorization": f"Bearer {token}", "Accept": accept, "Content-Type": content_type,
+            "Accept": accept, "Content-Type": content_type,
             "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "sentriface-release-pipeline",
         })
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
         try:
             with urllib.request.urlopen(request, timeout=600) as response:
+                if expected_status is not None and response.status != expected_status:
+                    raise ReleaseError(f"GitHub {method} for {repository} returned unexpected HTTP {response.status}")
                 data = response.read()
         except urllib.error.HTTPError as exc:
-            if exc.code == 404:
+            if exc.code == 404 and expected_status is None:
                 return None
             raise ReleaseError(f"GitHub {method} for {repository} failed with HTTP {exc.code}") from None
         except urllib.error.URLError as exc:
             raise ReleaseError(f"GitHub {method} for {repository} failed: {exc.reason}") from None
+        except TimeoutError:
+            raise ReleaseError(f"GitHub {method} for {repository} timed out") from None
         if accept == "application/octet-stream":
             return data
-        return json.loads(data) if data else {}
+        try:
+            return json.loads(data) if data else {}
+        except ValueError:
+            raise ReleaseError(f"GitHub {method} for {repository} returned invalid JSON") from None
 
     def repository(self, repository: str) -> dict | None:
         return self._call(repository, "GET", f"https://api.github.com/repos/{repository}")
@@ -343,7 +354,43 @@ class GitHub:
         if commitish:
             payload["target_commitish"] = commitish
         return self._call(repository, "POST", f"https://api.github.com/repos/{repository}/releases",
-                          json.dumps(payload).encode())
+                          json.dumps(payload).encode(), expected_status=201)
+
+    def verify_release_write(self, repository: str, default_branch: str) -> None:
+        """Prove effective write access without staging a version or creating a tag."""
+        if not default_branch:
+            raise ReleaseError(f"Default branch missing for release destination {repository}")
+        base = f"https://api.github.com/repos/{repository}"
+        branch_commit = self._call(repository, "GET", f"{base}/commits/{urllib.parse.quote(default_branch, safe='')}",
+                                   expected_status=200)
+        sha = branch_commit.get("sha") if isinstance(branch_commit, dict) else None
+        if not isinstance(sha, str) or not re.fullmatch("[0-9a-f]{40}", sha):
+            raise ReleaseError(f"Default branch commit could not be verified for {repository}")
+
+        # Using the destination's default commit avoids needing Workflows write.
+        tag = f"sentriface-preflight-{uuid.uuid4().hex}"
+        body = "Disposable SentriFace release permission check. Do not publish."
+
+        def is_probe(draft: Any) -> bool:
+            return (isinstance(draft, dict) and draft.get("draft") is True
+                    and draft.get("tag_name") == tag and draft.get("body") == body and draft.get("assets") == [])
+
+        try:
+            draft = self.create_draft(repository, tag, tag, body, sha)
+            release_id = draft.get("id") if isinstance(draft, dict) else None
+            if type(release_id) is not int or release_id <= 0 or not is_probe(draft):
+                raise ReleaseError("GitHub did not return the expected empty draft")
+            url = f"{base}/releases/{release_id}"
+            current = self._call(repository, "GET", url, expected_status=200)
+            if not is_probe(current) or current.get("id") != release_id:
+                raise ReleaseError("Disposable draft identity changed; refusing to delete")
+            self._call(repository, "DELETE", url, expected_status=204)
+            if self._call(repository, "GET", url) is not None:
+                raise ReleaseError("Disposable draft still exists after deletion")
+            if self._call(repository, "GET", f"{base}/git/ref/tags/{tag}") is not None:
+                raise ReleaseError("GitHub unexpectedly created a tag for the disposable draft")
+        except ReleaseError as exc:
+            raise ReleaseError(f"Cannot verify release write access or cleanup for {repository} ({tag}): {exc}") from None
 
     def upload(self, repository: str, release: dict, name: str, path: Path) -> None:
         url = f"https://uploads.github.com/repos/{repository}/releases/{release['id']}/assets?name={name}"
@@ -392,15 +439,19 @@ def find_release(github: Any, repository: str, tag: str) -> dict | None:
 def preflight(github: Any, destinations: list[Destination], version: str, commit: str) -> dict[str, str]:
     """Check every destination and classify it: absent, draft or published."""
     states: dict[str, str] = {}
+    default_branches: dict[str, str] = {}
     for destination in destinations:
         info = github.repository(destination.repository)
         if info is None:
             raise ReleaseError(f"Destination {destination.repository} does not exist or is not accessible")
-        if bool(info.get("private")) != destination.private:
+        if str(info.get("full_name", "")).lower() != destination.repository.lower():
+            raise ReleaseError(f"Destination identity does not match {destination.repository}")
+        if info.get("private") is not destination.private:
             wanted = "private" if destination.private else "public"
             raise ReleaseError(f"Destination {destination.repository} must be {wanted}")
-        if info.get("archived") or not (info.get("permissions") or {}).get("push"):
-            raise ReleaseError(f"No write permission for destination {destination.repository}")
+        if info.get("archived"):
+            raise ReleaseError(f"Release destination {destination.repository} is archived")
+        default_branches[destination.repository] = info.get("default_branch") or ""
         release = find_release(github, destination.repository, f"v{version}")
         if release is None:
             states[destination.key] = "absent"
@@ -412,6 +463,8 @@ def preflight(github: Any, destinations: list[Destination], version: str, commit
         states[destination.key] = "draft" if release.get("draft") else "published"
     if set(states.values()) == {"published"}:
         raise ReleaseError(f"Version {version} is already published in every destination; published binaries are immutable")
+    for repository, branch in default_branches.items():
+        github.verify_release_write(repository, branch)
     return states
 
 
