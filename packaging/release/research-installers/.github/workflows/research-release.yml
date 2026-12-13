@@ -1,9 +1,13 @@
 name: research-release
 
 # Lives in the PRIVATE repository sentriface-edge-research-installers.
-# Started only by the release workflow of the public source repository. Builds both
-# editions from the exact public revision, runs the dual-edition installer lifecycle
-# rehearsal, and stages the Research installer as a draft release in this repository.
+# Started only by the release workflow of the public source repository, which sends
+# a commit, a version and its own name, and later reads back only this release's
+# manifest. Before any model is fetched, the request must be the head of
+# release-<version> in the public repository and every model must have a recorded
+# owner permission in research-model-permissions.json. The job then builds both
+# editions from that revision, runs the dual-edition installer lifecycle rehearsal,
+# and stages the Research installer as a draft release in this repository.
 # Research models, installers, logs and caches never leave this repository.
 on:
   repository_dispatch:
@@ -35,11 +39,32 @@ jobs:
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid commit"; exit 1; }
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version"; exit 1; }
           [[ "$REQUESTED_SOURCE" == "$SOURCE_REPOSITORY" ]] || { echo "Unexpected source repository"; exit 1; }
+          # Nothing from the source repository runs unless the request names the current
+          # head of its release-<version> branch.
+          HEAD="$(git ls-remote "https://github.com/$SOURCE_REPOSITORY.git" "refs/heads/release-$VERSION" | cut -f1)"
+          [[ "$HEAD" == "$COMMIT" ]] || { echo "Requested revision is not the head of release-$VERSION"; exit 1; }
       - uses: actions/checkout@v4
         with:
           repository: ${{ env.SOURCE_REPOSITORY }}
           ref: ${{ github.event.client_payload.commit }}
           persist-credentials: false
+      - name: Confirm the checked-out revision and its configured version (read only)
+        shell: bash
+        env:
+          COMMIT: ${{ github.event.client_payload.commit }}
+          VERSION: ${{ github.event.client_payload.version }}
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$COMMIT" ]] || { echo "Checkout is not the requested revision"; exit 1; }
+          grep -Eq "^APP_VERSION = \"$VERSION\"\s*$" src/sentriface/_version.py || { echo "Configured version is not $VERSION"; exit 1; }
+      - name: Authorize revision, version and model permissions before fetching any model
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.client_payload.commit }}
+          VERSION: ${{ github.event.client_payload.version }}
+        run: |
+          gh api "repos/${{ github.repository }}/contents/research-model-permissions.json?ref=${{ github.sha }}" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/research-model-permissions.json"
+          python scripts/release_pipeline.py research-authorize --commit "$COMMIT" --version "$VERSION" --source-repository "$SOURCE_REPOSITORY" --permissions "$RUNNER_TEMP/research-model-permissions.json"
       - uses: ./.github/actions/windows-acceptance
         with:
           commit: ${{ github.event.client_payload.commit }}
@@ -52,5 +77,5 @@ jobs:
           COMMIT: ${{ github.event.client_payload.commit }}
           VERSION: ${{ github.event.client_payload.version }}
         run: |
-          python scripts\release_pipeline.py research-draft --commit $env:COMMIT --version $env:VERSION --repository "${{ github.repository }}" --dist "dist\windows-x64\$env:VERSION" --evidence qa-fixtures\installer-public --out "$env:RUNNER_TEMP\research-assets"
+          python scripts\release_pipeline.py research-draft --commit $env:COMMIT --version $env:VERSION --source-repository $env:SOURCE_REPOSITORY --permissions "$env:RUNNER_TEMP\research-model-permissions.json" --repository "${{ github.repository }}" --dist "dist\windows-x64\$env:VERSION" --evidence qa-fixtures\installer-public --out "$env:RUNNER_TEMP\research-assets"
           exit $LASTEXITCODE

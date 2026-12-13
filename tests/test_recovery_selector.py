@@ -133,3 +133,54 @@ def test_drive_selection_rechecks_mounts_and_preserves_existing_configuration(tm
     service.confirm_recovery_code(saved=True)
     assert "recovery_code" not in service.configure_selection(selected["selection_id"])
     assert recovery.recover_master_key(kit, old_code) == b"K" * 32
+
+
+def test_zero_file_id_is_admitted_only_for_a_windows_volume_root(monkeypatch, tmp_path):
+    """FAT-family roots have no file ID; nothing else may present a zero one."""
+    import stat as stat_module
+    from types import SimpleNamespace
+
+    from sentriface import backup_proof
+
+    def without_id(directory):
+        mode = stat_module.S_IFDIR if directory else stat_module.S_IFREG
+        return SimpleNamespace(lstat=lambda: SimpleNamespace(st_mode=mode, st_ino=0, st_nlink=1, st_dev=7))
+
+    for directory in (True, False):
+        monkeypatch.setattr(backup_proof, "win_long_path", lambda _path, directory=directory: without_id(directory))
+        with pytest.raises(OSError, match="Ambiguous"):
+            backup_proof.identity(tmp_path / "SentriFace Backup", directory=directory)
+    monkeypatch.setattr(backup_proof, "win_long_path", lambda _path: without_id(True))
+    root = Path(tmp_path.anchor)
+    if os.name == "nt":
+        assert backup_proof.identity(root, directory=True) == (7, 0)
+    else:
+        with pytest.raises(OSError, match="Ambiguous"):
+            backup_proof.identity(root, directory=True)
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="macOS volumes carry no filesystem name here")
+def test_fat32_destination_refuses_a_copy_too_large_for_one_file(monkeypatch, tmp_path):
+    from dataclasses import replace
+
+    from sentriface import recovery as recovery_module
+    from test_issue115_backup_retention import FIXTURE_KEY, source_at
+
+    codes = {}
+    monkeypatch.setattr("sentriface.recovery._store_recovery_code", lambda path, code: codes.update({path: code}))
+    monkeypatch.setattr("sentriface.recovery._load_recovery_code", codes.get)
+    store, service, _, _ = source_at(tmp_path / "source", 1)
+    recovery = recovery_module.RecoveryService(store.db_path.parent, FIXTURE_KEY, service)
+    destination = tmp_path / "drive"
+    recovery.configure(destination)
+    recovery.confirm_recovery_code(saved=True)
+    real = recovery_module.volumes
+    monkeypatch.setattr(recovery_module, "volumes", lambda: [replace(item, filesystem="msdos") for item in real()])
+    monkeypatch.setattr(recovery_module, "_FAT_MAX_FILE_BYTES", 1)
+    with pytest.raises(recovery_module.SafetyCopyTooLarge, match="larger than 4 GB.*exFAT or NTFS"):
+        recovery.automatic_backup_if_due()
+    assert recovery.status()["automatic_backup_status"] == "file-too-large"
+    assert not list(destination.glob("*.sfbackup.enc")) and not list(destination.glob("*.tmp"))
+    monkeypatch.setattr(recovery_module, "_FAT_MAX_FILE_BYTES", 2**32 - 1)
+    recovery.retry_after = 0
+    assert recovery.automatic_backup_if_due() is not None

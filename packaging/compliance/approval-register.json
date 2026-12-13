@@ -29,11 +29,12 @@
     },
     {
       "id": "physical-windows-and-usb-acceptance",
-      "release_blocking": true,
-      "status": "pending",
-      "decision": "Run the physical desktop and removable USB backup/recovery checklist, or record an explicit owner waiver.",
-      "evidence": "NOT RUN. All Windows evidence is from a Windows Server 2022 virtual machine; removable-media evidence is from a virtual disk.",
-      "if_unresolved": "Behaviour on customer-class hardware and real USB media is unverified."
+      "release_blocking": false,
+      "status": "not-run",
+      "decision": "Physical desktop and physical removable USB backup/recovery acceptance. Not a gate for the pilot release: the owner selected Windows virtual-machine qualification for this release.",
+      "evidence": "NOT RUN. All Windows evidence is from a Windows Server 2022 virtual machine; NTFS, exFAT and FAT32 media evidence is from virtual disks that Windows reports as fixed, not removable.",
+      "if_unresolved": "Behaviour on customer-class hardware and real USB media is unverified.",
+      "waiver": "Owner instruction of 2026-12-13 on PR #137 ('The owner has already selected Windows VM-based qualification for this release'). The waiver covers the gate only; it is not a physical test result."
     },
     {
       "id": "inno-setup-commercial-licence-purchase",
@@ -55,8 +56,8 @@
       "id": "evaluation-licence-reconciliation",
       "release_blocking": false,
       "status": "pending",
-      "decision": "Reconcile evaluation licence 06b65787-c1e7-44de-8ed6-8440a9585a36 in the License Manager.",
-      "evidence": "Issued for qualification host SFE-MC-IU7YO-5ZVRH-2IOGQ-H56MU-ZKC3; expires 2026-12-13T20:33:29Z.",
+      "decision": "Reconcile the evaluation licence issued for the qualification host in the License Manager.",
+      "evidence": "One evaluation licence was activated on the qualification virtual machine and has since expired. Its identifiers are in the private owner package, not in this repository.",
       "if_unresolved": "A qualification record stays open in the production licence register."
     }
   ]

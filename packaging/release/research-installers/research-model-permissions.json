@@ -1,0 +1,29 @@
+{
+  "contract": "sentriface.research-model-permissions",
+  "contract_version": 1,
+  "note": "Owner-maintained. Lives in the private Research repository. The Research build is refused until every model below is 'approved' with who approved it, when, and where the evidence of the permission is kept. Do not record an approval that has no evidence.",
+  "models": [
+    {
+      "file": "det_500m.onnx",
+      "sha256": "5e4447f50245bbd7966bd6c0fa52938c61474a04ec7def48753668a9d8b4ea3a",
+      "source": "InsightFace v0.7 buffalo_s.zip",
+      "upstream_terms": "InsightFace states its pretrained models are available for non-commercial research purposes only.",
+      "permitted_uses": [],
+      "status": "pending",
+      "approved_by": "",
+      "approved_on": "",
+      "evidence": ""
+    },
+    {
+      "file": "w600k_r50.onnx",
+      "sha256": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
+      "source": "InsightFace v0.7 buffalo_l.zip",
+      "upstream_terms": "InsightFace states its pretrained models are available for non-commercial research purposes only.",
+      "permitted_uses": [],
+      "status": "pending",
+      "approved_by": "",
+      "approved_on": "",
+      "evidence": ""
+    }
+  ]
+}

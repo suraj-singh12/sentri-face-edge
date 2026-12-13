@@ -51,6 +51,15 @@ class RecoveryError(RuntimeError):
     """Raised when disaster recovery cannot proceed safely."""
 
 
+class SafetyCopyTooLarge(RecoveryError):
+    """The encrypted copy cannot fit in one file on the destination filesystem."""
+
+
+# FAT and FAT32 (Linux: vfat, msdos) store a file's size in 32 bits.
+_FAT_FILESYSTEMS = {"FAT", "FAT32", "VFAT", "MSDOS"}
+_FAT_MAX_FILE_BYTES = 2**32 - 1
+
+
 def available_recovery_destinations() -> list[dict[str, str]]:
     """Return selectable, writable local volumes with server-issued selection IDs."""
     return sorted(
@@ -467,7 +476,7 @@ class RecoveryService:
                 try:
                     with ExitStack() as held_stack:
                         try:
-                            directory, held, _, _ = held_stack.enter_context(
+                            directory, held, _, volume = held_stack.enter_context(
                                 self._held_destination(destination, self._read_settings()))
                         except (OSError, RecoveryError):
                             # Disconnected, replaced or no longer admitted: nothing is written.
@@ -475,15 +484,18 @@ class RecoveryService:
                             return None
                         self._check_destination_path(destination)
                         with root_lock(destination):
-                            return self._automatic_backup(destination, interval_hours, gate.close, directory, held)
+                            return self._automatic_backup(
+                                destination, interval_hours, gate.close, directory, held, volume.filesystem)
                 except Exception as exc:
-                    self.last_attempt = ("storage-pressure" if isinstance(exc, OSError) and exc.errno == 28
+                    self.last_attempt = ("file-too-large" if isinstance(exc, SafetyCopyTooLarge)
+                                         else "storage-pressure" if isinstance(exc, OSError) and exc.errno == 28
                                          or "free space" in str(exc).lower() else "verification-failed")
                     self.retry_after = time.monotonic() + 300
                     raise
 
     def _automatic_backup(self, destination: Path, interval_hours: int, release_capture,
-                          directory: LocalDirectory, held: tuple[int, int]) -> BackupRecord | None:
+                          directory: LocalDirectory, held: tuple[int, int],
+                          filesystem: str = "") -> BackupRecord | None:
         destination_id = held
         if identity(destination, directory=True) != destination_id:
             raise RecoveryError("The Safety Copy destination changed")
@@ -532,6 +544,10 @@ class RecoveryService:
             )
             snapshot = pending.read()[-1]
         release_capture()
+        if filesystem.upper() in _FAT_FILESYSTEMS and backup.size_bytes + space_margin > _FAT_MAX_FILE_BYTES:
+            raise SafetyCopyTooLarge(
+                "This backup is larger than 4 GB, the largest file a FAT32 drive can hold. "
+                "Use a drive formatted as exFAT or NTFS.")
         if shutil.disk_usage(destination).free < backup.size_bytes + space_margin:
             raise RecoveryError("Not enough free space on the Safety Copy destination")
         if identity(destination, directory=True) != destination_id:

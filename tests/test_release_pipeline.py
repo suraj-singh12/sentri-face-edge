@@ -11,6 +11,8 @@ import json
 import sys
 from pathlib import Path
 
+import re
+
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,13 +72,19 @@ class FakeGitHub:
         data = Path(path).read_bytes()
         if self.corrupt == (repository, name):
             data += b"!"
-        asset = {"id": self._next(), "name": name, "state": "uploaded"}
+        asset = {"id": self._next(), "name": name, "state": "uploaded", "size": len(data),
+                 "digest": "sha256:" + hashlib.sha256(data).hexdigest()}
         self.blobs[asset["id"]] = data
         target["assets"].append(asset)
         self.uploads.append((repository, name))
 
     def download(self, repository, asset):
+        self.__dict__.setdefault("downloads", []).append((repository, asset["name"]))
         return self.blobs[asset["id"]]
+
+    def delete_release(self, repository, release):
+        assert self._release(repository, release)["draft"], "published releases must never be deleted"
+        self.store[repository] = [item for item in self.store[repository] if item["id"] != release["id"]]
 
     def delete_asset(self, repository, asset):
         for release in self.store[repository]:
@@ -133,12 +141,21 @@ def assets(tmp_path):
     digest = hashlib.sha256(b"research installer with models").hexdigest()
     (research / names[1]).write_text(f"{digest}  {names[0]}\n")
     (research / names[2]).write_text(json.dumps(
-        {"status": "PASS", "commit": COMMIT, "version": VERSION, "installer_sha256": digest}))
+        {"status": "PASS", "commit": COMMIT, "version": VERSION, "installer_sha256": digest,
+         "installer_size_bytes": len(b"research installer with models"), "model_permissions": "APPROVED"}))
     return {"commercial": commercial, "research": research}
 
 
-def run(github, assets, commit=COMMIT):
-    return rp.publish_all(github, DESTINATIONS, VERSION, commit, assets, source_repository=SOURCE)
+def private_workflow(github, assets):
+    """What the private repository does on its own: stage its qualified Research draft."""
+    rp.stage(github, DESTINATIONS[2], VERSION, COMMIT, assets["research"], rp.research_assets(VERSION),
+             source_repository=SOURCE)
+
+
+def run(github, assets, commit=COMMIT, research=True):
+    if research and not github.store["owner/research"]:
+        private_workflow(github, assets)
+    return rp.publish_all(github, DESTINATIONS, VERSION, commit, assets["commercial"], source_repository=SOURCE)
 
 
 # ---- version authority and triggering
@@ -187,9 +204,15 @@ def test_release_workflow_triggers_and_credential_boundaries():
     assert "pull_request_target" not in text and "workflow_run" not in text
     head, publish = text.split("\n  publish:\n")
     # Only the two environment-protected jobs see the cross-repository credential.
-    assert head.count("secrets.RELEASE_PUBLISH_TOKEN") == 1 and publish.count("secrets.RELEASE_PUBLISH_TOKEN") == 2
+    assert head.count("secrets.RELEASE_PUBLISH_TOKEN") == 1 and publish.count("secrets.RELEASE_PUBLISH_TOKEN") == 3
     assert text.count("environment: release") == 2
-    assert text.count("if: github.event_name == 'push' && needs.validate.outputs.publish == 'true'") == 2
+    assert text.count("github.event_name == 'push' && needs.validate.outputs.publish == 'true'") == 2
+    # A rerun reuses the qualified assets: the build is skipped and the originals recovered.
+    assert "needs.preflight.outputs.commercial == 'build'" in head
+    assert "needs.commercial.result == 'skipped' && needs.preflight.outputs.commercial == 'recover'" in publish
+    assert "release_pipeline.py recover " in publish
+    # No Research file reaches this repository's runner.
+    assert "--research" not in text and "research-assets" not in text
     assert head.count("contents: write") == 1 and "persist-credentials: false" in publish
     assert "group: ${{ github.event_name == 'push' && 'release-publication'" in text
     commercial = head.split("\n  commercial:\n")[1]
@@ -203,6 +226,12 @@ def test_private_research_workflow_is_isolated():
     text = (ROOT / "packaging/release/research-installers/.github/workflows/research-release.yml").read_text(encoding="utf-8")
     assert "repository_dispatch" in text and "upload-artifact" not in text and "actions/cache" not in text
     assert "if: github.event.repository.private == true" in text and 'retain-research: "true"' in text
+    # Revision, version and model permissions are settled before the build fetches any model.
+    assert text.index("research-authorize") < text.index("uses: ./.github/actions/windows-acceptance")
+    assert "RELEASE_PUBLISH_TOKEN" not in text and "secrets." not in text
+    register = json.loads((ROOT / "packaging/release/research-installers/research-model-permissions.json").read_text())
+    assert {item["file"]: item["sha256"] for item in register["models"]} == rp.research_models(ROOT)
+    assert all(item["status"] == "pending" for item in register["models"]), "no approval is recorded without evidence"
     action = (ROOT / ".github/actions/windows-acceptance/action.yml").read_text(encoding="utf-8")
     assert "if: always() && (inputs.retain-research != 'true' || github.event.repository.private != true)" in action
     for name in ("ci.yml", "release.yml", "release-candidates.yml", "pr-release-validation.yml"):
@@ -222,6 +251,8 @@ def test_destinations_are_two_public_commercial_and_one_private_research():
 
 def test_publishes_identical_commercial_bytes_and_keeps_research_private(assets):
     github = FakeGitHub()
+    private_workflow(github, assets)
+    github.downloads.clear()
     result = run(github, assets)
     assert result["status"] == "PUBLISHED"
     assert github.published_order == ["owner/research", "owner/installers", SOURCE]
@@ -235,6 +266,9 @@ def test_publishes_identical_commercial_bytes_and_keeps_research_private(assets)
     assert github.store[SOURCE][0]["target_commitish"] == COMMIT
     assert sorted(a["name"] for a in github.store["owner/research"][0]["assets"]) == sorted(rp.research_assets(VERSION))
     assert all(repository == "owner/research" for repository, name in github.uploads if "Research" in name)
+    # The orchestrator read the private manifest and nothing else from the private repository.
+    assert {name for repository, name in github.downloads if repository == "owner/research"} \
+        == {"research-release-manifest.json"}
 
 
 # ---- rejection paths
@@ -273,7 +307,7 @@ def test_destination_and_permission_validation(assets, change, match):
     github = FakeGitHub()
     change(github)
     with pytest.raises(rp.ReleaseError, match=match):
-        run(github, assets)
+        run(github, assets, research=False)
     assert all(not releases for releases in github.store.values())
 
 
@@ -282,22 +316,35 @@ def test_research_file_in_commercial_assets_blocks_everything(assets):
     github = FakeGitHub()
     with pytest.raises(rp.ReleaseError, match="allowlist"):
         run(github, assets)
-    assert github.uploads == [] and github.published_order == []
+    assert not [name for repository, name in github.uploads if repository != "owner/research"]
+    assert github.published_order == []
 
 
 def test_missing_research_edition_blocks_commercial_publication(assets):
-    (assets["research"] / rp.research_assets(VERSION)[0]).unlink()
     github = FakeGitHub()
-    with pytest.raises(rp.ReleaseError):
+    with pytest.raises(rp.ReleaseError, match="not staged in the private repository"):
+        run(github, assets, research=False)
+    assert github.published_order == [] and github.uploads == []
+
+
+@pytest.mark.parametrize("change", [
+    {"status": "FAIL"}, {"commit": "c" * 40}, {"version": "9.9.9"}, {"model_permissions": "PENDING"},
+    {"installer_sha256": "0" * 64}, {"installer_size_bytes": 1},
+])
+def test_unqualified_or_mismatched_research_manifest_blocks_everything(assets, change):
+    manifest = assets["research"] / "research-release-manifest.json"
+    manifest.write_text(json.dumps({**json.loads(manifest.read_text()), **change}))
+    github = FakeGitHub()
+    with pytest.raises(rp.ReleaseError, match="does not match this release"):
         run(github, assets)
     assert github.published_order == []
-    assert all(release["draft"] for releases in github.store.values() for release in releases)
+    assert not github.store[SOURCE] and not github.store["owner/installers"]
 
 
 def test_corrupted_upload_is_detected_before_anything_is_public(assets):
     github = FakeGitHub()
     github.corrupt = ("owner/installers", rp.commercial_assets(VERSION)[0])
-    with pytest.raises(rp.ReleaseError, match="differs from the built artifact"):
+    with pytest.raises(rp.ReleaseError, match="differs from the qualified artifact"):
         run(github, assets)
     assert github.published_order == []
 
@@ -348,23 +395,139 @@ def test_published_release_missing_an_asset_is_never_altered(assets):
 
 # ---- research hand-off
 
-def test_research_request_waits_for_matching_private_draft(assets, tmp_path):
+def test_research_request_waits_for_matching_private_draft(assets):
     github = FakeGitHub()
     research = DESTINATIONS[2]
     with pytest.raises(rp.ReleaseError, match="not produced in time"):
-        rp.wait_for_research(github, research, VERSION, COMMIT, tmp_path / "r", timeout=0, sleep=lambda _: None)
-    rp.stage(github, research, VERSION, COMMIT, assets["research"], rp.research_assets(VERSION), source_repository=SOURCE)
-    rp.wait_for_research(github, research, VERSION, COMMIT, tmp_path / "r", timeout=0, sleep=lambda _: None)
-    assert sorted(p.name for p in (tmp_path / "r").iterdir()) == sorted(rp.research_assets(VERSION))
+        rp.wait_for_research(github, research, VERSION, COMMIT, timeout=0, sleep=lambda _: None)
+    private_workflow(github, assets)
+    github.downloads.clear()
+    manifest = rp.wait_for_research(github, research, VERSION, COMMIT, timeout=0, sleep=lambda _: None)
+    assert manifest["status"] == "PASS" and manifest["model_permissions"] == "APPROVED"
+    assert github.downloads == [("owner/research", "research-release-manifest.json")]  # never the installer
     with pytest.raises(rp.ReleaseError, match="different revision"):
-        rp.wait_for_research(github, research, VERSION, "c" * 40, tmp_path / "r2", timeout=0, sleep=lambda _: None)
+        rp.wait_for_research(github, research, VERSION, "c" * 40, timeout=0, sleep=lambda _: None)
+
+
+def approved_register(tmp_path, **change):
+    models = [{"file": name, "sha256": digest, "status": "approved", "approved_by": "Owner",
+               "approved_on": "2027-01-01", "evidence": "private register entry 1",
+               "permitted_uses": [rp.RESEARCH_USE], **change} for name, digest in rp.research_models(ROOT).items()]
+    path = tmp_path / "permissions.json"
+    path.write_text(json.dumps({"models": models}))
+    return path
+
+
+def authorize(register, commit=COMMIT, requested=None, head=COMMIT, checkout=COMMIT):
+    version = rp.configured_version(ROOT)
+    return rp.research_authorize(version, commit, requested or version, SOURCE, register, ROOT,
+                                 branch_head=lambda repository, branch: head if (repository, branch) == (
+                                     SOURCE, f"release-{version}") else "", checkout_head=checkout)
+
+
+def test_private_build_is_authorized_only_for_the_release_head_with_recorded_model_permissions(tmp_path):
+    register = approved_register(tmp_path)
+    assert [item["file"] for item in authorize(register)] == sorted(rp.research_models(ROOT))
+    with pytest.raises(rp.ReleaseError, match="does not match the checked-out version"):
+        authorize(register, requested="9.9.9")
+    with pytest.raises(rp.ReleaseError, match="full commit"):
+        authorize(register, commit="abc")
+    with pytest.raises(rp.ReleaseError, match="not the requested revision"):
+        authorize(register, checkout="b" * 40)
+    with pytest.raises(rp.ReleaseError, match="not the head of release-"):
+        authorize(register, head="b" * 40)
+    with pytest.raises(rp.ReleaseError, match="missing or unreadable"):
+        authorize(tmp_path / "absent.json")
+    for change in ({"status": "pending"}, {"sha256": "0" * 64}, {"evidence": " "}, {"approved_by": ""},
+                   {"permitted_uses": ["public-distribution"]}):
+        with pytest.raises(rp.ReleaseError, match="No recorded owner permission"):
+            authorize(approved_register(tmp_path, **change))
+    shipped = ROOT / "packaging/release/research-installers/research-model-permissions.json"
+    with pytest.raises(rp.ReleaseError, match="No recorded owner permission"):
+        authorize(shipped)
+
+
+def rebuilt(assets, tmp_path):
+    """A later unsigned rebuild of the same revision: same names, different installer bytes."""
+    root, dist = write_commercial(tmp_path / "again")
+    (dist / rp.commercial_assets(VERSION)[0]).write_bytes(b"commercial installer, rebuilt")
+    digest = hashlib.sha256(b"commercial installer, rebuilt").hexdigest()
+    (dist / rp.commercial_assets(VERSION)[1]).write_text(f"{digest}  x\n")
+    out = tmp_path / "rebuilt"
+    rp.assemble_commercial(VERSION, COMMIT, dist, root, out)
+    return {**assets, "commercial": out}
+
+
+def test_rerun_recovers_the_original_qualified_assets_instead_of_a_rebuild(assets, tmp_path):
+    github = FakeGitHub()
+    github.fail_upload = ("owner/installers", rp.commercial_assets(VERSION)[3])
+    with pytest.raises(rp.ReleaseError, match="interrupted"):
+        run(github, assets)  # source holds the full set; installers holds part of it
+    original = {name: rp.sha256(assets["commercial"] / name) for name in rp.commercial_assets(VERSION)}
+    # A rebuild would not match what is already uploaded, and is refused.
+    with pytest.raises(rp.ReleaseError, match="differs from the qualified artifact"):
+        run(github, rebuilt(assets, tmp_path))
+    assert github.published_order == []
+    assert rp.plan_commercial(github, DESTINATIONS, VERSION, COMMIT) == "recover"
+    recovered = tmp_path / "recovered"
+    assert rp.recover_commercial(github, DESTINATIONS, VERSION, COMMIT, recovered) == original
+    result = run(github, {**assets, "commercial": recovered})
+    assert result["status"] == "PUBLISHED" and result["commercial_sha256"] == original
+    for repository in (SOURCE, "owner/installers"):
+        held = {a["name"]: hashlib.sha256(github.blobs[a["id"]]).hexdigest() for a in github.store[repository][0]["assets"]}
+        assert held == original
+    assert len(github.uploads) == len(set(github.uploads))
+
+
+def test_partially_published_release_is_completed_from_the_published_copy(assets, tmp_path):
+    github = FakeGitHub()
+    original_publish = github.publish
+    github.publish = lambda repository, release: (_ for _ in ()).throw(rp.ReleaseError("simulated outage")) \
+        if repository == SOURCE else original_publish(repository, release)
+    with pytest.raises(rp.ReleaseError, match="outage"):
+        run(github, assets)
+    assert github.published_order == ["owner/research", "owner/installers"]
+    github.publish = original_publish
+    before = json.dumps(github.store["owner/installers"], sort_keys=True)
+    assert rp.plan_commercial(github, DESTINATIONS, VERSION, COMMIT) == "recover"
+    recovered = tmp_path / "recovered"
+    rp.recover_commercial(github, DESTINATIONS, VERSION, COMMIT, recovered)
+    uploads = len(github.uploads)
+    assert run(github, {**assets, "commercial": recovered})["status"] == "PUBLISHED"
+    assert len(github.uploads) == uploads and github.published_order[-1] == SOURCE
+    assert json.dumps(github.store["owner/installers"], sort_keys=True) == before  # published assets untouched
+
+
+def test_recovery_refuses_assets_that_do_not_match_their_manifest(assets, tmp_path):
+    github = FakeGitHub()
+    github.corrupt = (SOURCE, rp.commercial_assets(VERSION)[0])
+    with pytest.raises(rp.ReleaseError):
+        run(github, assets)
+    with pytest.raises(rp.ReleaseError, match="do not match their qualified release manifest"):
+        rp.recover_commercial(github, DESTINATIONS, VERSION, COMMIT, tmp_path / "recovered")
+
+
+def test_run_that_stopped_before_a_full_set_was_uploaded_starts_again_from_one_build(assets, tmp_path):
+    github = FakeGitHub()
+    github.fail_upload = (SOURCE, rp.commercial_assets(VERSION)[3])
+    with pytest.raises(rp.ReleaseError, match="interrupted"):
+        run(github, assets)
+    assert github.store[SOURCE] and github.store[SOURCE][0]["draft"]
+    assert rp.plan_commercial(github, DESTINATIONS, VERSION, COMMIT) == "build"
+    assert not github.store[SOURCE] and not github.store["owner/installers"]  # only the unpublished drafts went
+    assert github.store["owner/research"], "the private Research draft is kept"
+    fresh = rebuilt(assets, tmp_path)
+    result = run(github, fresh)
+    assert result["commercial_sha256"][rp.commercial_assets(VERSION)[0]] == rp.sha256(
+        fresh["commercial"] / rp.commercial_assets(VERSION)[0])
+    assert rp.plan_commercial(FakeGitHub(), DESTINATIONS, VERSION, COMMIT) == "build"
 
 
 def test_research_draft_refuses_public_repository(tmp_path):
     github = FakeGitHub()
     github.repos["owner/public"] = {"private": False, "permissions": {"push": True}}
     with pytest.raises(rp.ReleaseError, match="private repository"):
-        rp.research_draft(github, "owner/public", VERSION, COMMIT, tmp_path, tmp_path, tmp_path / "o")
+        rp.research_draft(github, "owner/public", VERSION, COMMIT, tmp_path, tmp_path, tmp_path / "o", [])
 
 
 # ---- compliance gate and assembly
@@ -494,7 +657,13 @@ def test_approval_register_names_the_release_blocking_decisions():
     register = json.loads((ROOT / rp.REGISTER).read_text(encoding="utf-8"))
     blocking = {item["id"] for item in register["items"] if item["release_blocking"]}
     assert blocking == {"commercial-eula-legal-approval", "licensor-legal-identity",
-                        "microsoft-vc-runtime-redistribution", "physical-windows-and-usb-acceptance"}
+                        "microsoft-vc-runtime-redistribution"}
+    assert all(item["status"] == "pending" for item in register["items"] if item["release_blocking"])
+    physical = next(item for item in register["items"] if item["id"] == "physical-windows-and-usb-acceptance")
+    # Waived as a gate by the owner; never recorded as a result.
+    assert physical["status"] == "not-run" and physical["evidence"].startswith("NOT RUN") and physical["waiver"]
+    text = json.dumps(register)
+    assert not re.search(r"SFE-MC-|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-", text), "no licence or machine identifiers"
 
 
 @pytest.mark.parametrize("frozen,compiled,expected", [(False, False, False), (True, False, True), (False, True, True)])
@@ -507,6 +676,39 @@ def test_diagnostics_recognise_a_nuitka_compiled_build(monkeypatch, frozen, comp
     else:
         monkeypatch.delitem(vars(diagnostics), "__compiled__", raising=False)
     assert diagnostics._is_packaged() is expected
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows volume handling")
+def test_safety_copy_destination_on_fat_family_volume(monkeypatch, tmp_path):
+    """exFAT and FAT32 reject FileAttributeTagInfo; such drives must still be admitted."""
+    import ctypes
+    from contextlib import ExitStack
+
+    from sentriface import recovery_volumes as rv
+
+    real = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class FatKernel:
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+        @staticmethod
+        def GetFileInformationByHandleEx(*_):
+            ctypes.set_last_error(87)
+            return 0
+
+    monkeypatch.setattr(rv.C, "WinDLL", lambda *a, **k: FatKernel())
+    table = rv.volumes()
+    volume = rv.volume_for(tmp_path, table)
+    target = tmp_path / "SentriFace Backup"
+    with ExitStack() as stack:
+        missing = rv._hold_windows_directory(target, volume, stack, False, True)
+        assert missing.writable()
+    with ExitStack() as stack:
+        rv._hold_windows_directory(target, volume, stack, True, False)
+        assert target.is_dir()
+    with ExitStack() as stack:
+        assert rv._hold_windows_directory(target, volume, stack, False, True).writable()
 
 
 def test_recovery_code_is_read_from_redirected_input(monkeypatch):

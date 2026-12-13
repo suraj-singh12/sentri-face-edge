@@ -45,9 +45,23 @@ def identity(path: Path, *, directory: bool = False) -> tuple[int, int]:
     expected = stat.S_ISDIR if directory else stat.S_ISREG
     if not expected(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
         raise OSError("Unsafe backup path")
-    if not info.st_ino or (not directory and info.st_nlink != 1):
+    if (not info.st_ino and not (directory and _is_windows_volume_root(path))) or (
+            not directory and info.st_nlink != 1):
         raise OSError("Ambiguous backup file identity")
     return info.st_dev, info.st_ino
+
+
+def _is_windows_volume_root(path: Path) -> bool:
+    """FAT, FAT32 and exFAT give a volume's root directory no file ID.
+
+    The root has no directory entry and cannot be renamed or replaced within
+    its volume, so it is identified by the volume serial alone. Every other
+    file and directory on these filesystems has a file ID and must present it.
+    """
+    if os.name != "nt":
+        return False
+    raw = os.path.abspath(os.fspath(path)).removeprefix("\\\\?\\")
+    return bool(re.fullmatch(r"[A-Za-z]:\\", raw))
 
 
 def file_digest(path: Path) -> str:

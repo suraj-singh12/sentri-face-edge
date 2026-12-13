@@ -57,6 +57,10 @@ jobs:
     # The source destination's write permission is checked with this job's own token.
     permissions:
       contents: write
+    outputs:
+      # "build" for a first run; "recover" when an earlier run already uploaded the
+      # qualified Commercial assets, which are then reused instead of rebuilt.
+      commercial: ${{ steps.plan.outputs.commercial }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,6 +69,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Check destinations, permissions and existing releases
+        id: plan
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
@@ -72,7 +77,7 @@ jobs:
 
   commercial:
     needs: [validate, preflight]
-    if: ${{ !cancelled() && needs.validate.result == 'success' && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.validate.result == 'success' && (needs.preflight.result == 'skipped' || (needs.preflight.result == 'success' && needs.preflight.outputs.commercial == 'build')) }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -117,7 +122,7 @@ jobs:
 
   publish:
     needs: [validate, preflight, commercial]
-    if: github.event_name == 'push' && needs.validate.outputs.publish == 'true'
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.validate.outputs.publish == 'true' && needs.preflight.result == 'success' && (needs.commercial.result == 'success' || (needs.commercial.result == 'skipped' && needs.preflight.outputs.commercial == 'recover')) }}
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -129,20 +134,28 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: actions/download-artifact@v4
+      - name: Use the Commercial assets built and qualified by this run
+        if: needs.commercial.result == 'success'
+        uses: actions/download-artifact@v4
         with:
           name: commercial-release-assets
           path: release-assets
-      - name: Build and fetch the Research edition inside the private repository
+      - name: Recover the originally qualified Commercial assets from the existing releases
+        if: needs.commercial.result == 'skipped'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
-        run: python scripts/release_pipeline.py request-research --commit "${{ github.sha }}" --source-repository "${{ github.repository }}" --research "$RUNNER_TEMP/research-assets"
-      - name: Stage all destinations, verify, then publish
+        run: python scripts/release_pipeline.py recover --commit "${{ github.sha }}" --source-repository "${{ github.repository }}" --commercial release-assets
+      # The private repository builds, qualifies and stages its own edition. This job
+      # reads that release's manifest and asset metadata only; no installer or model
+      # is downloaded here.
+      - name: Request private qualification and wait for its manifest
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
-        run: python scripts/release_pipeline.py publish --commit "${{ github.sha }}" --source-repository "${{ github.repository }}" --commercial release-assets --research "$RUNNER_TEMP/research-assets"
-      - name: Remove Research files from the runner
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/research-assets"
+        run: python scripts/release_pipeline.py request-research --commit "${{ github.sha }}" --source-repository "${{ github.repository }}"
+      - name: Stage both public destinations, verify, then publish all three
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+        run: python scripts/release_pipeline.py publish --commit "${{ github.sha }}" --source-repository "${{ github.repository }}" --commercial release-assets
