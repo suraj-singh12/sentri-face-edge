@@ -694,20 +694,16 @@ def research_draft(github: Any, repository: str, version: str, commit: str, dist
     # The PASS manifest is uploaded only after the installer was read back and matched.
     existing = find_release(github, repository, f"v{version}")
     if existing is not None:
-        # Raises for another revision's release before anything in it is touched.
-        try:
-            qualified = verify_research_release(github, destination, version, commit)
-        except ReleaseError as exc:
-            if "different revision" in str(exc) or not existing.get("draft"):
-                raise
-            qualified = None
+        # Raises, before anything is touched, for another revision's release, a published
+        # release that is incomplete, or a complete draft whose manifest cannot be verified.
+        qualified = verify_research_release(github, destination, version, commit)
         if qualified is not None:
             return qualified  # an earlier run qualified this draft; its original installer stands
-        if not existing.get("draft"):
-            raise ReleaseError("The published Research release is incomplete; published releases are never altered")
-        # An interrupted attempt never declared its uploads qualified; this run replaces them.
+        # The draft lacks an asset: an interrupted attempt never declared its uploads
+        # qualified, so this run replaces them. Any other file makes stage() refuse.
         for asset in existing.get("assets", []):
-            github.delete_asset(repository, asset)
+            if asset["name"] in names:
+                github.delete_asset(repository, asset)
     stage(github, destination, version, commit, out, names[:2], source_repository="")
     (out / names[2]).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     stage(github, destination, version, commit, out, names, source_repository="")

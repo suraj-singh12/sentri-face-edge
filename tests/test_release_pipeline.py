@@ -565,6 +565,12 @@ def test_private_manifest_is_staged_only_after_the_installer_is_verified(tmp_pat
     # An interrupted attempt that never produced a manifest is replaced by this run's build.
     clean.store["owner/research"][0]["assets"] = [
         a for a in clean.store["owner/research"][0]["assets"] if a["name"] != "research-release-manifest.json"]
+    clean.store["owner/research"][0]["assets"].append({"id": 999, "name": "owner-note.txt", "state": "uploaded"})
+    with pytest.raises(rp.ReleaseError, match="outside the allowlist"):
+        rp.research_draft(clean, "owner/research", VERSION, COMMIT, dist, evidence, tmp_path / "o5", [])
+    assert "owner-note.txt" in {a["name"] for a in clean.store["owner/research"][0]["assets"]}
+    clean.store["owner/research"][0]["assets"] = [
+        a for a in clean.store["owner/research"][0]["assets"] if a["name"] != "owner-note.txt"]
     rp.research_draft(clean, "owner/research", VERSION, COMMIT, dist, evidence, tmp_path / "o5", [])
     assert rp.verify_research_release(clean, DESTINATIONS[2], VERSION, COMMIT)["installer_sha256"] != original["installer_sha256"]
 
