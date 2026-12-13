@@ -1000,12 +1000,12 @@ class BackupService:
                 staged_store.mark_operation_committed(operation_id, journal_result)
                 self._require_clean_integrity(staged_db)
                 self._checkpoint("before_media_install")
-                final_media_root.parent.mkdir(parents=True, exist_ok=True)
-                for asset in staging_media.iterdir():
-                    with asset.open("r+b") as handle:
+                _fs_path(final_media_root.parent).mkdir(parents=True, exist_ok=True)
+                for asset in _fs_path(staging_media).iterdir():
+                    with _fs_path(asset).open("r+b") as handle:
                         os.fsync(handle.fileno())
                 sync_directory(staging_media)
-                os.replace(staging_media, final_media_root)
+                os.replace(_fs_path(staging_media), _fs_path(final_media_root))
                 installed_media = True
                 sync_directory(final_media_root.parent)
                 sync_directory(self.data_dir)
@@ -1320,7 +1320,7 @@ class BackupService:
             if rewritten not in allowed_paths:
                 raise BackupError("Staged database contains an unrewritten media path")
             staged_path = staging_media / Path(rewritten).name
-            if not staged_path.is_file():
+            if not _fs_path(staged_path).is_file():
                 raise BackupError("Staged database references unavailable media")
             try:
                 authenticate_protected_file(staged_path, self.database_key)
@@ -1330,7 +1330,7 @@ class BackupService:
     def _verify_live_media_closure(self, database_path: Path) -> None:
         for item in self._database_media_references(database_path):
             path = Path(str(item["path"]))
-            if not path.is_file():
+            if not _fs_path(path).is_file():
                 raise BackupError("Installed database references unavailable media")
             try:
                 authenticate_protected_file(path, self.database_key)
