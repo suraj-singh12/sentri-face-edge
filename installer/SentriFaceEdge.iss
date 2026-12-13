@@ -21,7 +21,7 @@ AppPublisher={#MyPublisher}
 DefaultDirName={autopf}\SentriFace Edge
 DefaultGroupName=SentriFace Edge
 SetupIconFile=..\packaging\windows\SentriFace.ico
-LicenseFile=..\LICENSE
+LicenseFile=..\EULA.txt
 UninstallDisplayIcon={app}\{#MyExeName}
 PrivilegesRequired=admin
 SetupArchitecture=x64
@@ -43,6 +43,7 @@ MinVersion=10.0.17763
 
 [Files]
 Source: "..\build\ui.dist\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\EULA.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\packaging\windows\Install-OfflinePolicy.ps1"; Flags: dontcopy

@@ -224,9 +224,20 @@ class P14PackagingContractTest(unittest.TestCase):
 
     def test_installer_includes_license_notices_and_bounded_verified_shutdown(self) -> None:
         installer = (ROOT / "installer" / "SentriFaceEdge.iss").read_text(encoding="utf-8")
-        self.assertIn("LicenseFile=..\\LICENSE", installer)
+        self.assertIn("LicenseFile=..\\EULA.txt", installer)
+        self.assertIn('Source: "..\\EULA.txt"; DestDir: "{app}"', installer)
         self.assertIn('Source: "..\\LICENSE"; DestDir: "{app}"', installer)
         self.assertIn('Source: "..\\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"', installer)
+        eula = (ROOT / "EULA.txt").read_text(encoding="utf-8")
+        for required in (
+            "contact@sentriface.in",
+            "https://sentriface.in",
+            "BYOM",
+            "human verification",
+            "LGPL-2.1+",
+            "laws\nof India",
+        ):
+            self.assertIn(required, eula)
         self.assertIn("function QueryApplicationRunning(var Running: Boolean): Boolean;", installer)
         self.assertIn("function WaitForApplicationExit(TimeoutSeconds: Integer; var Exited: Boolean): Boolean;", installer)
         self.assertIn("function InvokeShutdownHelper(TimeoutSeconds: Integer; var HelperExitCode: Integer): Boolean;", installer)

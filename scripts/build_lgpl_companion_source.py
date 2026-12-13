@@ -34,7 +34,22 @@ LGPL_SOURCE_SPECS: tuple[dict[str, Any], ...] = (
         "url": "https://ffmpeg.org/releases/ffmpeg-4.4.5.tar.xz",
         "license": "LGPL-2.1-or-later",
         "dll_prefix": "opencv_videoio_ffmpeg",
-        "binary_evidence": "opencv_videoio_ffmpeg4110_64.dll (FFmpeg 4.4.5, avcodec 58.134.100, avformat 58.76.100)",
+        "binary_evidence": (
+            "opencv_videoio_ffmpeg4110_64.dll (FFmpeg 4.4.5, LGPL version 2.1 or later; "
+            "no --enable-gpl or --enable-nonfree; statically linked permissive codecs: "
+            "libopenh264 BSD-2-Clause, libvpx BSD-3-Clause, libaom BSD-2-Clause/AOM)"
+        ),
+        "configure_flags": (
+            "--enable-cross-compile --arch=x86_64 --target-os=mingw32 "
+            "--cross-prefix=x86_64-w64-mingw32- --pkg-config=pkg-config --enable-static "
+            "--enable-avresample --enable-w32threads --enable-libopenh264 --enable-libvpx "
+            "--disable-filters --disable-bsfs --disable-programs --disable-debug "
+            "--disable-cuda --disable-cuvid --disable-nvenc --enable-libaom "
+            "--prefix=/build/ffmpeg_x86_64/install"
+        ),
+        "upstream_wrapper": "https://github.com/opencv/opencv/tree/4.11.0/3rdparty/ffmpeg",
+        "patches": "None beyond upstream OpenCV 4.11.0 opencv_3rdparty ffmpeg/master_latest_win64 build script",
+        "replacement_target": "{app}\\cv2\\opencv_videoio_ffmpeg4110_64.dll",
     },
     {
         "id": "openblas-c2f4bdbb",
@@ -42,7 +57,14 @@ LGPL_SOURCE_SPECS: tuple[dict[str, Any], ...] = (
         "url": "https://github.com/OpenMathLib/OpenBLAS/archive/c2f4bdbb.tar.gz",
         "license": "BSD-3-Clause (build container for statically linked GCC libquadmath/libgfortran)",
         "dll_prefix": "libopenblas",
-        "binary_evidence": "libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_3_0-*.dll (OpenBLAS v0.3.23-293-gc2f4bdbb)",
+        "binary_evidence": (
+            "libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_3_0-*.dll "
+            "(OpenBLAS 0.3.23.dev USE_THREAD DYNAMIC_ARCH 64BITINT, commit c2f4bdbb)"
+        ),
+        "configure_flags": "INTERFACE64=1 SYMBOLSUFFIX=64_ DYNAMIC_ARCH=1 USE_THREAD=1",
+        "upstream_wrapper": "https://github.com/MacPython/openblas-libs",
+        "patches": "None beyond upstream OpenMathLib/OpenBLAS commit c2f4bdbb",
+        "replacement_target": "{app}\\numpy.libs\\libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_3_0-2bde3a66a51006b2b53eb373ff767a3f.dll",
     },
     {
         "id": "gcc-10.3.0",
@@ -50,7 +72,15 @@ LGPL_SOURCE_SPECS: tuple[dict[str, Any], ...] = (
         "url": "https://ftp.gnu.org/gnu/gcc/gcc-10.3.0/gcc-10.3.0.tar.xz",
         "license": "LGPL-2.1-or-later (libquadmath) + GPL-3.0-with-GCC-exception (libgfortran)",
         "dll_prefix": "libopenblas",
-        "binary_evidence": "libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_3_0-*.dll (GCC 10.3.0)",
+        "binary_evidence": (
+            "libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_3_0-*.dll "
+            "(GCC: Built by Jeroen for the R-project, MinGW-w64 GCC 10.3.0; "
+            "static libgfortran GPL-3.0+GCC-Runtime-Exception + libquadmath LGPL-2.1+)"
+        ),
+        "configure_flags": "MinGW-w64 x86_64-w64-mingw32 GCC 10.3.0 (libquadmath/ + libgfortran/)",
+        "upstream_wrapper": "https://gcc.gnu.org/gcc-10/",
+        "patches": "None",
+        "replacement_target": "{app}\\numpy.libs\\libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_3_0-2bde3a66a51006b2b53eb373ff767a3f.dll",
     },
 )
 
@@ -118,6 +148,10 @@ def build_companion_source_package(
                 "url": spec["url"],
                 "license": spec["license"],
                 "binary_evidence": spec["binary_evidence"],
+                "configure_flags": spec.get("configure_flags", ""),
+                "upstream_wrapper": spec.get("upstream_wrapper", ""),
+                "patches": spec.get("patches", ""),
+                "replacement_target": spec.get("replacement_target", ""),
                 "matched_dlls": [
                     {
                         "relative_path": item["relative_path"],
@@ -157,16 +191,23 @@ def build_companion_source_package(
                 f"  - Upstream URL: {rec['url']}",
                 f"  - License: {rec['license']}",
                 f"  - Binary evidence: {rec['binary_evidence']}",
+                f"  - Binary-extracted configure/build flags: `{rec['configure_flags']}`",
+                f"  - Upstream build wrapper: {rec['upstream_wrapper']}",
+                f"  - Patches: {rec['patches']}",
+                f"  - Installed replacement target: `{rec['replacement_target']}`",
             ]
         )
     readme_lines.extend(
         [
             "",
-            "## Library Replacement",
+            "## Library Replacement & Debugging Rights (LGPL-2.1 Section 6)",
             "",
             "Both LGPL-bearing libraries are dynamically loaded DLLs under `{app}`.",
-            "Recipients may replace either DLL with a binary-compatible modified build",
+            "Recipients may rebuild either library using the exact configure flags above",
+            "and replace the installed DLL with a binary-compatible modified build",
             "without relinking `SentriFaceEdge.exe` (see `LGPL_SOURCE_AND_REPLACEMENT.md`).",
+            "Nothing in the SentriFace Edge EULA prohibits reverse engineering for debugging",
+            "modifications to these LGPL libraries.",
             "",
         ]
     )

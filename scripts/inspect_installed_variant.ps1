@@ -43,6 +43,7 @@ try {
         $errors.Add("Installed SentriFaceEdge.exe is missing")
     }
     foreach ($legalFile in @(
+        "EULA.txt",
         "LICENSE",
         "THIRD_PARTY_NOTICES.md",
         "third_party_licenses\compliance-manifest.json",

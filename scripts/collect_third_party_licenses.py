@@ -486,9 +486,9 @@ def collect_compliance_bundle(
             "id": "commercial-customer-eula",
             "severity": "owner_legal_review_before_commercial_sale",
             "summary": (
-                "Repository LICENSE is a short proprietary copyright notice, not a complete "
-                "commercial End-User License Agreement (warranty, liability, support, and "
-                "customer contract terms)."
+                "Commercial EULA.txt is displayed by the installer (requiring explicit "
+                "acceptance) and installed beside LICENSE and THIRD_PARTY_NOTICES.md; "
+                "final owner legal sign-off is required before external commercial sale."
             ),
         },
         {

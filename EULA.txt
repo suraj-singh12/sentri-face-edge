@@ -1,0 +1,169 @@
+SENTRIFACE EDGE
+END-USER LICENSE AGREEMENT (EULA)
+Version 2.0.0 — Commercial Distribution (Software-Only BYOM)
+
+IMPORTANT — READ CAREFULLY BEFORE INSTALLING OR USING THIS SOFTWARE.
+
+This End-User License Agreement ("Agreement") is a legal agreement between
+the individual or organization installing or using SentriFace Edge
+("Customer", "you") and the legal owner or authorized licensor of
+SentriFace Edge identified on the applicable order, invoice, or license
+certificate ("Licensor").
+
+BY SELECTING "I ACCEPT THE AGREEMENT" IN THE INSTALLER, INSTALLING, OR
+USING SENTRIFACE EDGE, YOU REPRESENT THAT YOU ARE AUTHORIZED TO BIND
+CUSTOMER TO THIS AGREEMENT AND AGREE TO ITS TERMS. IF YOU DO NOT AGREE,
+SELECT "I DO NOT ACCEPT THE AGREEMENT" AND DO NOT INSTALL OR USE THE
+SOFTWARE.
+
+1. SCOPE AND LICENSE GRANT
+Subject to compliance with this Agreement and the applicable order,
+invoice, or license certificate ("Order"), Licensor grants Customer a
+limited, non-exclusive, non-transferable, revocable (upon material breach),
+machine-bound license to install and execute the SentriFace Edge
+Commercial desktop software ("Software") solely on the authorized
+workstation(s) for Customer's internal organizational operations within
+the purchased edition, product profile, term, and workstation entitlement.
+
+2. LICENSE TERMS (PERPETUAL, SUBSCRIPTION, AND EVALUATION)
+(a) Perpetual License: Where designated as perpetual on the Order, the
+    license to use the licensed major version continues indefinitely on the
+    authorized workstation, subject to this Agreement. A perpetual license
+    does not imply unlimited future version upgrades or ongoing support
+    unless expressly stated in an Order or written agreement.
+(b) Subscription License: Where designated as a subscription, the license
+    remains valid only during the paid subscription term specified in the
+    Order. Subscriptions do not automatically renew unless expressly agreed
+    in writing.
+(c) Evaluation License: Where designated for evaluation, use is strictly
+    limited to internal non-production assessment during the stated
+    evaluation period. Evaluation licenses do not automatically convert
+    into paid licenses or recurring charges.
+
+3. OFFLINE SFE3 LICENSING AND TECHNICAL LIMITATIONS
+SentriFace Edge operates completely offline and enforces entitlements via
+locally verified, digitally signed SFE3 license tokens bound to the host
+Machine ID. Because verification is offline:
+(a) License revocation cannot be pushed remotely to an offline workstation;
+(b) Time-limited entitlements rely on the local host system clock and local
+    monotonic/clock-tamper safeguards rather than a remote license server;
+(c) When a license is absent or expired, primary operational workflows are
+    gated while authorized recovery, backup export, and license activation
+    access remains available so Customer retains custody of its data.
+
+4. COMMERCIAL SOFTWARE-ONLY BYOM (NO BUNDLED MODEL WEIGHTS)
+The Commercial distribution of SentriFace Edge is delivered as software
+only and contains NO bundled third-party biometric or face-recognition
+model weights. Customer must independently obtain, vet, and onboard its
+own compatible ONNX models ("Customer Models"). Customer is solely
+responsible for ensuring it holds all required licenses, legal rights, and
+permissions to use any Customer Models in its intended commercial or
+institutional environment. Licensor makes no representation regarding
+third-party model licensing, accuracy, or bias.
+
+5. PROPRIETARY RIGHTS AND STATUTORY PRESERVATION
+The Software is licensed, not sold. Licensor retains all right, title, and
+interest in and to the Software and its proprietary source code, design,
+and trademarks. Except as expressly permitted by mandatory applicable law
+or applicable open-source licenses (including LGPL-2.1+ rights in Section
+10), Customer shall not copy, redistribute, sublicense, rent, lease,
+bypass license controls, or reverse engineer the proprietary portions of
+the Software. Nothing in this Agreement restricts statutory rights that
+cannot lawfully be waived.
+
+6. LAWFUL BIOMETRIC AND PERSONAL DATA PROCESSING
+Customer is solely responsible for ensuring that its collection, storage,
+analysis, retention, and disposal of photographs, video frames, biometric
+embeddings, and personal information comply with all applicable privacy,
+data-protection, surveillance, employment, institutional governance, and
+human-rights laws, including obtaining any required lawful basis, notice,
+or consent.
+
+7. MANDATORY HUMAN VERIFICATION AND DECISION RESPONSIBILITY
+Recognition outputs and match scores produced by the Software are
+investigative proposals only and are NOT authoritative determinations of
+identity. Customer MUST apply qualified human verification and independent
+corroboration before acting on any output. Software output must NEVER be
+used as the sole basis for any consequential adverse legal, law-
+enforcement, employment, disciplinary, financial, or personal decision.
+
+8. CUSTOMER DATA OWNERSHIP, CUSTODY, AND BACKUPS
+Customer retains full ownership, custody, and control of all databases,
+media files, notes, audit logs, encrypted backups, and recovery material
+created or stored on its workstation. The Software does not transmit
+Customer data to Licensor. Customer is solely responsible for maintaining
+regular verified backups, safeguarding encryption and recovery credentials,
+and testing restoration procedures.
+
+9. CUSTOMER HOST SECURITY AND OPERATIONAL RESPONSIBILITIES
+Customer is responsible for workstation physical security, operating-system
+patching, user account administration, role assignment, credential hygiene,
+host firewall enforcement (keeping the Software offline and loopback-only),
+and lawful data retention and erasure policies.
+
+10. THIRD-PARTY AND OPEN-SOURCE SOFTWARE (INCLUDING LGPL-2.1+)
+The Software includes third-party open-source components governed by their
+respective licenses, installed beside this Agreement in LICENSE,
+THIRD_PARTY_NOTICES.md, and the third_party_licenses\ directory. Nothing in
+this Agreement limits Customer's rights under those third-party licenses.
+In particular, for dynamically linked LGPL-2.1+ components (such as the
+FFmpeg and GCC runtime libraries referenced in THIRD_PARTY_NOTICES.md and
+third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md), Customer is expressly
+permitted to modify those libraries, replace the installed DLLs with
+compatible rebuilt versions, reverse engineer strictly to the extent
+necessary for debugging Customer's modifications to those LGPL libraries,
+and obtain the exact-version corresponding source archive through the
+distribution channel.
+
+11. COMMERCIAL TERMS, SUPPORT, FEES, AND TAXES
+Fees, payment terms, applicable taxes, maintenance, and technical support
+are governed exclusively by the applicable Order, invoice, or separate
+written agreement between Customer and Licensor. No support, custom
+engineering, or service-level commitment is implied by this Agreement.
+
+12. WARRANTY DISCLAIMER AND LIMITATION OF LIABILITY
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE SOFTWARE IS PROVIDED
+"AS IS" AND "AS AVAILABLE" WITHOUT IMPLIED WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, ACCURACY, OR NON-INFRINGEMENT, EXCEPT AS
+EXPRESSLY STATED IN AN APPLICABLE WRITTEN AGREEMENT.
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, LICENSOR SHALL NOT BE
+LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE
+DAMAGES, LOSS OF DATA, OR DECISIONS TAKEN WITHOUT REQUIRED HUMAN
+VERIFICATION. ANY AGGREGATE LIABILITY CAP SHALL BE AS SPECIFIED IN THE
+APPLICABLE ORDER OR WRITTEN AGREEMENT, OR IF NONE IS SPECIFIED, LIMITED TO
+THE AMOUNT PAID BY CUSTOMER FOR THE SOFTWARE UNDER THE APPLICABLE ORDER.
+
+NOTHING IN THIS AGREEMENT EXCLUDES OR LIMITS LIABILITY FOR FRAUD, WILFUL
+MISCONDUCT, DEATH OR PERSONAL INJURY WHERE PROHIBITED BY LAW, OR ANY OTHER
+RIGHT OR LIABILITY THAT CANNOT BE EXCLUDED UNDER APPLICABLE LAW.
+
+13. BREACH, TERMINATION, AND THIRD-PARTY CLAIMS
+Either party may terminate for material uncured breach upon written notice.
+Upon termination or expiration, Customer must cease operational use of the
+Software (while retaining access to export/recover its own data) and
+uninstall or destroy copies of the Software as required. Customer is
+responsible for third-party claims arising from Customer's unlawful data
+processing, unauthorized Customer Models, or misuse of the Software in
+breach of Sections 4, 6, or 7; Licensor's intellectual-property indemnity
+obligations, if any, are governed by the applicable written agreement.
+
+14. EXPORT CONTROLS, SANCTIONS, AND INSTITUTIONAL PROCUREMENT
+Customer shall comply with all applicable export-control and sanctions
+laws. Where Customer is a public or institutional body acquiring the
+Software under formal procurement rules, mandatory statutory procurement
+terms apply to the extent required by law.
+
+15. GOVERNING LAW, JURISDICTION, SEVERABILITY, AND PRECEDENCE
+Unless otherwise agreed in writing, this Agreement is governed by the laws
+of India, and disputes are subject to the competent courts having
+jurisdiction under applicable Indian law. If any provision is held
+unenforceable, the remaining provisions continue in full force. In the
+event of conflict between this Agreement and a signed written agreement or
+accepted Order between Customer and Licensor, the signed written agreement
+or accepted Order controls to the extent of the conflict.
+
+16. CONTACT
+Official inquiries, compliance requests, and license support:
+Email:   contact@sentriface.in
+Website: https://sentriface.in
