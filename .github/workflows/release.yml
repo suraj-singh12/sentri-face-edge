@@ -54,6 +54,9 @@ jobs:
     if: github.event_name == 'push' && needs.validate.outputs.publish == 'true'
     runs-on: ubuntu-latest
     environment: release
+    # The source destination's write permission is checked with this job's own token.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
