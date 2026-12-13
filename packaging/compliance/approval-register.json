@@ -1,0 +1,63 @@
+{
+  "contract": "sentriface.release-approval-register",
+  "contract_version": 1,
+  "comment": "Only decisions that an owner or legal adviser must make. A release-blocking item stops formal publication until status is \"approved\" with approved_by and approved_on (YYYY-MM-DD). Do not approve on someone else's behalf.",
+  "items": [
+    {
+      "id": "commercial-eula-legal-approval",
+      "release_blocking": true,
+      "status": "pending",
+      "decision": "Legal approval of EULA.txt as the customer licence for the Commercial edition.",
+      "evidence": "EULA.txt; installer shows it and requires acceptance (interactive accept/decline verified on Windows Server 2022).",
+      "if_unresolved": "Customers would receive an unreviewed contract."
+    },
+    {
+      "id": "licensor-legal-identity",
+      "release_blocking": true,
+      "status": "pending",
+      "decision": "Name the legal entity that licenses SentriFace Edge and confirm it appears correctly in EULA.txt, LICENSE and installer publisher metadata.",
+      "evidence": "No legal entity has been supplied; none has been invented.",
+      "if_unresolved": "The EULA has no identified contracting party."
+    },
+    {
+      "id": "microsoft-vc-runtime-redistribution",
+      "release_blocking": true,
+      "status": "pending",
+      "decision": "Confirm the builder holds a Visual Studio 2022 licence (Community eligibility or paid) covering redistribution of the bundled, unmodified Visual C++ runtime DLLs.",
+      "evidence": "Installed: msvcp140.dll and msvcp140_1.dll 14.44.35211.0, vcruntime140.dll and vcruntime140_1.dll 14.42.34438.0, all Microsoft-signed and unmodified. Microsoft's 'Distributable Code for Visual Studio 2022' list permits distributing files under VC\\redist unmodified with a program, limited to licensed Visual Studio users and subject to the licence terms (https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution).",
+      "if_unresolved": "Redistribution right for four Microsoft DLLs is unconfirmed."
+    },
+    {
+      "id": "physical-windows-and-usb-acceptance",
+      "release_blocking": true,
+      "status": "pending",
+      "decision": "Run the physical desktop and removable USB backup/recovery checklist, or record an explicit owner waiver.",
+      "evidence": "NOT RUN. All Windows evidence is from a Windows Server 2022 virtual machine; removable-media evidence is from a virtual disk.",
+      "if_unresolved": "Behaviour on customer-class hardware and real USB media is unverified."
+    },
+    {
+      "id": "inno-setup-commercial-licence-purchase",
+      "release_blocking": false,
+      "status": "pending",
+      "decision": "Decide whether to buy the Inno Setup commercial licence its authors request.",
+      "evidence": "Inno Setup 7.1.1 license.txt grants use 'for any purpose, including commercial applications'. The vendor's purchase page states a purchase by commercial users is 'not strictly required' but requested; the compiler's 'Non-commercial use only' banner reflects that no licence key is installed. No purchase is authorised in this campaign.",
+      "if_unresolved": "None legally; the vendor's request stays unanswered."
+    },
+    {
+      "id": "code-signing",
+      "release_blocking": false,
+      "status": "pending",
+      "decision": "Authenticode signing of the installer and executable (deferred by the owner).",
+      "evidence": "Installer and executable are NotSigned.",
+      "if_unresolved": "Windows SmartScreen warns on download and install."
+    },
+    {
+      "id": "evaluation-licence-reconciliation",
+      "release_blocking": false,
+      "status": "pending",
+      "decision": "Reconcile evaluation licence 06b65787-c1e7-44de-8ed6-8440a9585a36 in the License Manager.",
+      "evidence": "Issued for qualification host SFE-MC-IU7YO-5ZVRH-2IOGQ-H56MU-ZKC3; expires 2026-12-13T20:33:29Z.",
+      "if_unresolved": "A qualification record stays open in the production licence register."
+    }
+  ]
+}

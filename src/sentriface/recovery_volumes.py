@@ -318,6 +318,21 @@ class LocalDirectory:
             pass
 
 
+def _windows_handle_attributes(kernel, handle) -> int:
+    kernel.GetFileInformationByHandleEx.argtypes = (C.c_void_p, C.c_int, C.c_void_p, C.c_uint32)
+    kernel.GetFileInformationByHandle.argtypes = (C.c_void_p, C.c_void_p)
+    tagged = (C.c_uint32 * 2)()
+    if kernel.GetFileInformationByHandleEx(handle, 9, tagged, C.sizeof(tagged)):  # FileAttributeTagInfo
+        return tagged[0]
+    error = C.get_last_error()
+    # FAT, FAT32 and exFAT reject FileAttributeTagInfo (and have no reparse points).
+    # BY_HANDLE_FILE_INFORMATION starts with the same attributes.
+    basic = (C.c_uint32 * 13)()
+    if error != 87 or not kernel.GetFileInformationByHandle(handle, basic):
+        raise C.WinError(error)
+    return basic[0]
+
+
 def _open_windows_local_file(path: Path):
     import msvcrt
 
@@ -330,10 +345,8 @@ def _open_windows_local_file(path: Path):
     if handle == C.c_void_p(-1).value:
         raise C.WinError(C.get_last_error())
     try:
-        attributes = (C.c_uint32 * 2)()
-        if not kernel.GetFileInformationByHandleEx(handle, 9, attributes, C.sizeof(attributes)):
-            raise C.WinError(C.get_last_error())
-        if attributes[0] & (0x10 | 0x400 | 0x1000 | 0x40000 | 0x400000):
+        attributes = _windows_handle_attributes(kernel, handle)
+        if attributes & (0x10 | 0x400 | 0x1000 | 0x40000 | 0x400000):
             raise OSError("Recovery kit contains redirected storage")
         fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
     except BaseException:
@@ -430,10 +443,8 @@ def _hold_windows_directory(path: Path, volume: Volume, stack: ExitStack, create
             entry.mkdir()
             may_create = False
         stack.callback(kernel.CloseHandle, handle)
-        attributes = (C.c_uint32 * 2)()
-        if not kernel.GetFileInformationByHandleEx(handle, 9, attributes, C.sizeof(attributes)):
-            raise C.WinError(C.get_last_error())
-        if not attributes[0] & 0x10 or attributes[0] & (0x400 | 0x1000 | 0x40000 | 0x400000):
+        attributes = _windows_handle_attributes(kernel, handle)
+        if not attributes & 0x10 or attributes & (0x400 | 0x1000 | 0x40000 | 0x400000):
             raise OSError("Recovery destination contains redirected storage")
         if entry == root:
             serial = C.c_uint32()

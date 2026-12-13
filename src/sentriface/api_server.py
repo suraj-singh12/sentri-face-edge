@@ -3866,6 +3866,23 @@ def _install_shutdown_signal_handlers(
     return previous_handlers
 
 
+def _read_recovery_code() -> str:
+    """Prompt on a terminal; otherwise read one line from redirected standard input.
+
+    The installed Windows application has no console, so the recovery code is
+    piped to it. It is never accepted as a command-line argument.
+    """
+    stream = sys.stdin
+    if stream is not None and stream.isatty():
+        from getpass import getpass
+
+        return getpass("SentriFace recovery code: ")
+    code = stream.readline(4096).strip() if stream is not None else ""
+    if not code:
+        raise RecoveryError("Supply the recovery code on standard input to use --recover-kit")
+    return code
+
+
 def _show_packaged_startup_error(message: str) -> None:
     """Make fail-closed startup errors visible for a windowed Windows build."""
     if os.name != "nt" or not getattr(sys, "frozen", False):
@@ -3981,8 +3998,7 @@ def main() -> int:
         linux_source_onnx = sys.platform == "linux" and args.allow_unpackaged_source_onnx
         if args.recover_kit:
             require_local_path(args.recover_kit)
-            from getpass import getpass
-            recovered_key = recover_master_key(args.recover_kit, getpass("SentriFace recovery code: "))
+            recovered_key = recover_master_key(args.recover_kit, _read_recovery_code())
             validate_recovered_master_key(args.data_dir, recovered_key)
             if linux_source_onnx:
                 load_linux_source_master_key(args.data_dir, explicit_source_onnx=True, recovered_key=recovered_key)

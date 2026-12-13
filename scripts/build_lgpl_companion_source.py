@@ -116,6 +116,7 @@ def build_companion_source_package(
     lgpl_doc_path: Path | None = None,
     specs: tuple[dict[str, Any], ...] = LGPL_SOURCE_SPECS,
     download_fn=_download_file,
+    recipes_dir: Path | None = None,
 ) -> dict[str, Any]:
     compliance = json.loads(compliance_manifest_path.read_text(encoding="utf-8"))
     detected_dlls: list[dict[str, Any]] = list(compliance.get("lgpl_native_libraries") or [])
@@ -169,11 +170,38 @@ def build_companion_source_package(
     if not archive_records:
         raise ValueError("No LGPL companion source specifications matched detected DLLs")
 
+    # Build recipes, their pinned extra inputs and the replacement instructions.
+    recipe_files: list[tuple[Path, str]] = []
+    supplementary: list[dict[str, Any]] = []
+    producer_recipes = replacement_instructions = False
+    if recipes_dir is not None:
+        pinned = json.loads((recipes_dir / "sources.json").read_text(encoding="utf-8"))
+        for entry in pinned["files"]:
+            cached = cache_dir / "supplementary" / entry["path"]
+            if not cached.is_file() or _sha256(cached) != entry["sha256"]:
+                cached.parent.mkdir(parents=True, exist_ok=True)
+                download_fn(str(entry["url"]), cached)
+            if _sha256(cached) != entry["sha256"]:
+                raise ValueError(f"Pinned source {entry['path']} does not match its recorded SHA-256")
+            supplementary.append({**entry, "size_bytes": cached.stat().st_size})
+            files_to_bundle.append((cached, f"sources/{entry['path']}"))
+        recipe_files = sorted(
+            (item, f"build-recipes/{item.relative_to(recipes_dir).as_posix()}")
+            for item in recipes_dir.rglob("*") if item.is_file()
+        )
+        bundled = {name for _, name in recipe_files}
+        producer_recipes = {
+            "build-recipes/ffmpeg-plugin/Dockerfile", "build-recipes/ffmpeg-plugin/rebuild.sh",
+            "build-recipes/openblas/rebuild.sh", "build-recipes/sources.json",
+        } <= bundled
+        replacement_instructions = "build-recipes/REPLACEMENT.md" in bundled
+
     bundle_name = f"SentriFaceEdge-{version}-LGPL-Corresponding-Source-Windows-x64.zip"
     bundle_path = output_dir / bundle_name
     manifest_path = output_dir / "lgpl-corresponding-source-manifest.json"
 
     checksum_lines = [f"{rec['sha256']}  sources/{rec['filename']}" for rec in archive_records]
+    checksum_lines += [f"{rec['sha256']}  sources/{rec['path']}" for rec in supplementary]
     readme_lines = [
         f"# SentriFace Edge {version} — LGPL-2.1+ Corresponding Source Companion Package",
         "",
@@ -205,7 +233,8 @@ def build_companion_source_package(
             "Both LGPL-bearing libraries are dynamically loaded DLLs under `{app}`.",
             "Recipients may rebuild either library using the exact configure flags above",
             "and replace the installed DLL with a binary-compatible modified build",
-            "without relinking `SentriFaceEdge.exe` (see `LGPL_SOURCE_AND_REPLACEMENT.md`).",
+            "without relinking `SentriFaceEdge.exe`. `REPLACEMENT.md` gives the rebuild and",
+            "replacement steps; `build-recipes/` holds the recipes they use.",
             "Nothing in the SentriFace Edge EULA prohibits reverse engineering for debugging",
             "modifications to these LGPL libraries.",
             "",
@@ -222,6 +251,11 @@ def build_companion_source_package(
             zf.write(lgpl_doc_path, "LGPL_SOURCE_AND_REPLACEMENT.md")
         for src_path, arcname in files_to_bundle:
             zf.write(src_path, arcname)
+        for src_path, arcname in recipe_files:
+            # Recipes are shell scripts run on Linux and MSYS: store them with LF endings.
+            zf.writestr(arcname, src_path.read_bytes().replace(b"\r\n", b"\n"))
+        if replacement_instructions:
+            zf.writestr("REPLACEMENT.md", (recipes_dir / "REPLACEMENT.md").read_bytes().replace(b"\r\n", b"\n"))
 
     manifest = {
         "contract": "sentriface.lgpl-corresponding-source-manifest",
@@ -234,6 +268,9 @@ def build_companion_source_package(
         "bundle_sha256": _sha256(bundle_path),
         "compliance_manifest_sha256": _sha256(compliance_manifest_path),
         "source_archives": archive_records,
+        "supplementary_sources": supplementary,
+        "producer_recipes_included": producer_recipes,
+        "replacement_instructions_included": replacement_instructions,
     }
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return manifest
@@ -247,6 +284,7 @@ def main() -> int:
     parser.add_argument("--version", required=True)
     parser.add_argument("--notices", type=Path, default=None)
     parser.add_argument("--lgpl-doc", type=Path, default=None)
+    parser.add_argument("--recipes", type=Path, default=Path(__file__).resolve().parents[1] / "packaging" / "lgpl")
     args = parser.parse_args()
     manifest = build_companion_source_package(
         compliance_manifest_path=args.compliance_manifest,
@@ -255,6 +293,7 @@ def main() -> int:
         version=args.version,
         notices_path=args.notices,
         lgpl_doc_path=args.lgpl_doc,
+        recipes_dir=args.recipes,
     )
     print(f"Built {manifest['bundle_filename']} ({manifest['bundle_size_bytes']} bytes, sha256={manifest['bundle_sha256']})")
     return 0

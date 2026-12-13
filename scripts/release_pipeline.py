@@ -1,0 +1,642 @@
+"""Formal release pipeline: version authority, compliance gate, staged publication.
+
+One configured version (``src/sentriface/_version.py``) drives every release
+name. A push to ``release-<version>`` builds the Commercial edition once in this
+repository and the Research edition inside the private Research repository, then
+publishes in two phases:
+
+1. *stage*: create a draft release in every destination, upload the allowlisted
+   assets, download them again and compare SHA-256;
+2. *publish*: only when every destination is staged and verified, make the drafts
+   public, private Research destination first.
+
+Every decision fails closed. A rerun resumes a release that carries this
+revision's marker and identical bytes; anything else is rejected, and a version
+that is published everywhere is never rebuilt or replaced.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import runpy
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Iterable
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION_FILE = "src/sentriface/_version.py"
+VERSION_RE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+RELEASE_REF_RE = re.compile(r"refs/heads/release-(" + VERSION_RE.pattern + r")")
+# A release branch is main plus the version configuration and nothing else.
+RELEASE_BRANCH_PATHS = (VERSION_FILE,)
+MARKER_RE = re.compile(r"<!-- sentriface-release (\{.*?\}) -->")
+FORBIDDEN_PUBLIC = re.compile(r"research|\.onnx$|\.pem$|\.key$|\.pfx$|\.sfe3$|model", re.IGNORECASE)
+REGISTER = "packaging/compliance/approval-register.json"
+DESTINATIONS = "packaging/release/destinations.json"
+
+
+class ReleaseError(RuntimeError):
+    """A release gate failed. The pipeline stops; nothing further is published."""
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+# ---------------------------------------------------------------- version authority
+
+def configured_version(root: Path = ROOT) -> str:
+    version = runpy.run_path(str(root / VERSION_FILE)).get("APP_VERSION")
+    if not isinstance(version, str) or not VERSION_RE.fullmatch(version):
+        raise ReleaseError(f"{VERSION_FILE} must define APP_VERSION as MAJOR.MINOR.PATCH")
+    return version
+
+
+def release_version(ref: str) -> str:
+    match = RELEASE_REF_RE.fullmatch(ref)
+    if not match:
+        raise ReleaseError(f"{ref!r} is not a release branch (expected refs/heads/release-MAJOR.MINOR.PATCH)")
+    return match.group(1)
+
+
+def validate_release_ref(ref: str, root: Path = ROOT, changed_from_main: Iterable[str] | None = None) -> str:
+    """Return the release version, or raise when branch, version or branch content disagree."""
+    branch_version = release_version(ref)
+    version = configured_version(root)
+    if version != branch_version:
+        raise ReleaseError(
+            f"Branch release-{branch_version} does not match configured version {version} in {VERSION_FILE}"
+        )
+    if changed_from_main is not None:
+        extra = sorted(set(changed_from_main) - set(RELEASE_BRANCH_PATHS))
+        if extra:
+            raise ReleaseError(
+                "A release branch may differ from main only by the version configuration; also changed: "
+                + ", ".join(extra[:10])
+            )
+    return version
+
+
+def changed_from_main(root: Path = ROOT, main: str = "origin/main") -> list[str]:
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=root, text=True, capture_output=True, check=True).stdout.strip()
+
+    try:
+        base = git("merge-base", main, "HEAD")
+        if base != git("rev-parse", main):
+            raise ReleaseError("The release branch was not created from the current main head")
+        return [line for line in git("diff", "--name-only", base, "HEAD").splitlines() if line]
+    except subprocess.CalledProcessError as exc:
+        raise ReleaseError(f"Could not compare the release branch with {main}: {exc.stderr.strip()}") from exc
+
+
+# ---------------------------------------------------------------- asset allowlists
+
+def commercial_assets(version: str) -> list[str]:
+    installer = f"SentriFaceEdge-{version}-Commercial-x64.exe"
+    return [
+        installer,
+        f"{installer}.sha256",
+        f"{installer}.provenance.json",
+        f"SentriFaceEdge-{version}-LGPL-Corresponding-Source-Windows-x64.zip",
+        "lgpl-corresponding-source-manifest.json",
+        "compliance-manifest.json",
+        "dependency-inventory.json",
+        "THIRD_PARTY_NOTICES.md",
+        "EULA.txt",
+        "RELEASE-NOTES.md",
+        "SHA256SUMS.txt",
+        "release-manifest.json",
+    ]
+
+
+def research_assets(version: str) -> list[str]:
+    installer = f"SentriFaceEdge-{version}-Research-x64.exe"
+    return [installer, f"{installer}.sha256", "research-release-manifest.json"]
+
+
+def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: Path) -> dict[str, Any]:
+    """Collect exactly the allowlisted Commercial assets and write their manifest."""
+    out.mkdir(parents=True, exist_ok=True)
+    if any(out.iterdir()):
+        raise ReleaseError(f"{out} must be empty")
+    names = commercial_assets(version)
+    sources = {name: dist / name for name in names}
+    sources["THIRD_PARTY_NOTICES.md"] = root / "THIRD_PARTY_NOTICES.md"
+    sources["EULA.txt"] = root / "EULA.txt"
+    generated = {"RELEASE-NOTES.md", "SHA256SUMS.txt", "release-manifest.json"}
+    for name in names:
+        if name in generated:
+            continue
+        if FORBIDDEN_PUBLIC.search(name) or not sources[name].is_file():
+            raise ReleaseError(f"Commercial asset missing or not permitted: {name}")
+        (out / name).write_bytes(sources[name].read_bytes())
+    installer = out / names[0]
+    recorded = (out / names[1]).read_text(encoding="utf-8-sig").split()[0].lower()
+    if recorded != sha256(installer):
+        raise ReleaseError("Commercial installer does not match its recorded SHA-256")
+    provenance = json.loads((out / names[2]).read_text(encoding="utf-8-sig"))
+    if provenance.get("commit") != commit or provenance.get("version") != version:
+        raise ReleaseError("Commercial installer provenance does not match the release revision and version")
+    if provenance.get("working_tree_clean") is not True:
+        raise ReleaseError("Commercial installer was not built from a clean checkout")
+    notes = root / "docs" / "releases" / f"{version}.md"
+    (out / "RELEASE-NOTES.md").write_text(
+        notes.read_text(encoding="utf-8") if notes.is_file() else default_release_notes(version, commit),
+        encoding="utf-8",
+    )
+    hashed = [name for name in names if name not in {"SHA256SUMS.txt", "release-manifest.json"}]
+    (out / "SHA256SUMS.txt").write_text(
+        "".join(f"{sha256(out / name)}  {name}\n" for name in hashed), encoding="utf-8", newline="\n"
+    )
+    manifest = {
+        "contract": "sentriface.release-manifest",
+        "contract_version": 1,
+        "edition": "commercial",
+        "version": version,
+        "tag": f"v{version}",
+        "commit": commit,
+        "authenticode_signed": bool(provenance.get("authenticode_signed")),
+        "assets": [
+            {"name": name, "size_bytes": (out / name).stat().st_size, "sha256": sha256(out / name)}
+            for name in [*hashed, "SHA256SUMS.txt"]
+        ],
+    }
+    (out / "release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+    verify_asset_directory(out, names, public=True)
+    return manifest
+
+
+def default_release_notes(version: str, commit: str) -> str:
+    return (
+        f"# SentriFace Edge {version}\n\n"
+        "Commercial edition for Windows x64. The installer contains no face-recognition model files; "
+        "models are supplied by the customer during setup.\n\n"
+        "- Verify the installer against `SHA256SUMS.txt` before installing.\n"
+        "- The LGPL corresponding-source archive in this release accompanies the installer.\n"
+        "- Licence terms: `EULA.txt`. Third-party notices: `THIRD_PARTY_NOTICES.md`.\n\n"
+        f"Source revision: `{commit}`\n"
+    )
+
+
+def verify_asset_directory(directory: Path, allowed: list[str], *, public: bool) -> dict[str, str]:
+    present = sorted(item.name for item in directory.iterdir())
+    if present != sorted(allowed):
+        raise ReleaseError(
+            f"Asset set differs from the allowlist: unexpected {sorted(set(present) - set(allowed))}, "
+            f"missing {sorted(set(allowed) - set(present))}"
+        )
+    if public:
+        blocked = [name for name in present if FORBIDDEN_PUBLIC.search(name)]
+        if blocked:
+            raise ReleaseError(f"Assets not permitted in a public destination: {blocked}")
+    return {name: sha256(directory / name) for name in present}
+
+
+# ---------------------------------------------------------------- compliance gate
+
+def compliance_gate(version: str, dist: Path, root: Path, *, rehearsal: bool) -> dict[str, Any]:
+    """Mandatory distribution-compliance checks for the Commercial edition."""
+    failures: list[str] = []
+    warnings: list[str] = []
+
+    def load(path: Path) -> dict[str, Any]:
+        try:
+            return json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            failures.append(f"{path.name} is missing or unreadable")
+            return {}
+
+    compliance = load(dist / "compliance-manifest.json")
+    lgpl = load(dist / "lgpl-corresponding-source-manifest.json")
+    inspection = load(dist / "artifact-inspection-commercial.json")
+    register = load(root / REGISTER)
+
+    libraries = compliance.get("lgpl_native_libraries") or []
+    if not libraries:
+        failures.append("compliance manifest lists no LGPL native libraries")
+    covered = {
+        item["sha256"] for archive in lgpl.get("source_archives", []) for item in archive.get("matched_dlls", [])
+    }
+    for library in libraries:
+        if library.get("sha256") not in covered:
+            failures.append(f"no corresponding source recorded for {library.get('relative_path')}")
+    if lgpl.get("version") != version:
+        failures.append("corresponding-source manifest is for a different version")
+    if lgpl.get("three_year_written_offer_assumed") is not False:
+        failures.append("corresponding-source manifest must not assume a written offer")
+    for flag in ("producer_recipes_included", "replacement_instructions_included"):
+        if lgpl.get(flag) is not True:
+            failures.append(f"corresponding-source companion: {flag} is not true")
+    companion = dist / str(lgpl.get("bundle_filename") or "missing")
+    if not companion.is_file() or sha256(companion) != lgpl.get("bundle_sha256"):
+        failures.append("corresponding-source archive is missing or does not match its manifest")
+    if inspection.get("status") != "PASS":
+        failures.append("Commercial artifact inspection did not pass")
+    for required in ("EULA.txt", "THIRD_PARTY_NOTICES.md", "LICENSE"):
+        if not (root / required).is_file():
+            failures.append(f"{required} is missing")
+
+    open_items = [
+        item["id"] for item in register.get("items", [])
+        if item.get("release_blocking") and item.get("status") != "approved"
+    ]
+    for item in register.get("items", []):
+        if item.get("status") == "approved" and not (item.get("approved_by") and item.get("approved_on")):
+            failures.append(f"approval {item.get('id')} lacks approver or date")
+    if open_items:
+        message = "owner or legal approval outstanding: " + ", ".join(open_items)
+        (warnings if rehearsal else failures).append(message)
+
+    result = {
+        "contract": "sentriface.release-compliance-gate",
+        "version": version,
+        "rehearsal": rehearsal,
+        "status": "FAIL" if failures else "PASS",
+        "publishable": not failures and not open_items,
+        "failures": failures,
+        "warnings": warnings,
+    }
+    if failures:
+        raise ReleaseError("Compliance gate failed: " + "; ".join(failures))
+    return result
+
+
+# ---------------------------------------------------------------- destinations
+
+@dataclass(frozen=True)
+class Destination:
+    key: str
+    repository: str
+    private: bool
+    edition: str  # "commercial" or "research"
+
+
+def load_destinations(root: Path = ROOT) -> list[Destination]:
+    data = json.loads((root / DESTINATIONS).read_text(encoding="utf-8"))
+    destinations = [Destination(**item) for item in data["destinations"]]
+    editions = sorted((item.edition, item.private) for item in destinations)
+    if editions != [("commercial", False), ("commercial", False), ("research", True)]:
+        raise ReleaseError("Destinations must be two public Commercial repositories and one private Research repository")
+    if len({item.repository.lower() for item in destinations}) != 3:
+        raise ReleaseError("Release destinations must be three different repositories")
+    return destinations
+
+
+class GitHub:
+    """Minimal GitHub REST client. The token is only ever sent to api/uploads.github.com."""
+
+    def __init__(self, tokens: dict[str, str]):
+        self._tokens = tokens
+
+    def _call(self, repository: str, method: str, url: str, body: bytes | None = None,
+              content_type: str = "application/json", accept: str = "application/vnd.github+json") -> Any:
+        if not url.startswith(("https://api.github.com/", "https://uploads.github.com/")):
+            raise ReleaseError("Refusing to send a credential to an unexpected host")
+        token = self._tokens.get(repository.lower())
+        if not token:
+            raise ReleaseError(f"No publication credential configured for {repository}")
+        request = urllib.request.Request(url, data=body, method=method, headers={
+            "Authorization": f"Bearer {token}", "Accept": accept, "Content-Type": content_type,
+            "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "sentriface-release-pipeline",
+        })
+        try:
+            with urllib.request.urlopen(request, timeout=600) as response:
+                data = response.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            raise ReleaseError(f"GitHub {method} for {repository} failed with HTTP {exc.code}") from None
+        except urllib.error.URLError as exc:
+            raise ReleaseError(f"GitHub {method} for {repository} failed: {exc.reason}") from None
+        if accept == "application/octet-stream":
+            return data
+        return json.loads(data) if data else {}
+
+    def repository(self, repository: str) -> dict | None:
+        return self._call(repository, "GET", f"https://api.github.com/repos/{repository}")
+
+    def releases(self, repository: str) -> list[dict]:
+        return self._call(repository, "GET", f"https://api.github.com/repos/{repository}/releases?per_page=100") or []
+
+    def create_draft(self, repository: str, tag: str, name: str, body: str, commitish: str | None) -> dict:
+        payload = {"tag_name": tag, "name": name, "body": body, "draft": True, "prerelease": False}
+        if commitish:
+            payload["target_commitish"] = commitish
+        return self._call(repository, "POST", f"https://api.github.com/repos/{repository}/releases",
+                          json.dumps(payload).encode())
+
+    def upload(self, repository: str, release: dict, name: str, path: Path) -> None:
+        url = f"https://uploads.github.com/repos/{repository}/releases/{release['id']}/assets?name={name}"
+        self._call(repository, "POST", url, path.read_bytes(), "application/octet-stream")
+
+    def download(self, repository: str, asset: dict) -> bytes:
+        return self._call(repository, "GET",
+                          f"https://api.github.com/repos/{repository}/releases/assets/{asset['id']}",
+                          accept="application/octet-stream")
+
+    def delete_asset(self, repository: str, asset: dict) -> None:
+        self._call(repository, "DELETE", f"https://api.github.com/repos/{repository}/releases/assets/{asset['id']}")
+
+    def publish(self, repository: str, release: dict) -> dict:
+        return self._call(repository, "PATCH", f"https://api.github.com/repos/{repository}/releases/{release['id']}",
+                          json.dumps({"draft": False, "make_latest": "true"}).encode())
+
+    def dispatch(self, repository: str, event: str, payload: dict) -> None:
+        self._call(repository, "POST", f"https://api.github.com/repos/{repository}/dispatches",
+                   json.dumps({"event_type": event, "client_payload": payload}).encode())
+
+
+def marker(version: str, commit: str, edition: str) -> str:
+    return "<!-- sentriface-release " + json.dumps(
+        {"version": version, "commit": commit, "edition": edition}, sort_keys=True) + " -->"
+
+
+def read_marker(release: dict) -> dict | None:
+    match = MARKER_RE.search(release.get("body") or "")
+    try:
+        return json.loads(match.group(1)) if match else None
+    except ValueError:
+        return None
+
+
+def find_release(github: Any, repository: str, tag: str) -> dict | None:
+    matches = [item for item in github.releases(repository) if item.get("tag_name") == tag]
+    if len(matches) > 1:
+        raise ReleaseError(f"{repository} has more than one release for {tag}")
+    return matches[0] if matches else None
+
+
+def preflight(github: Any, destinations: list[Destination], version: str, commit: str) -> dict[str, str]:
+    """Check every destination and classify it: absent, draft or published."""
+    states: dict[str, str] = {}
+    for destination in destinations:
+        info = github.repository(destination.repository)
+        if info is None:
+            raise ReleaseError(f"Destination {destination.repository} does not exist or is not accessible")
+        if bool(info.get("private")) != destination.private:
+            wanted = "private" if destination.private else "public"
+            raise ReleaseError(f"Destination {destination.repository} must be {wanted}")
+        if info.get("archived") or not (info.get("permissions") or {}).get("push"):
+            raise ReleaseError(f"No write permission for destination {destination.repository}")
+        release = find_release(github, destination.repository, f"v{version}")
+        if release is None:
+            states[destination.key] = "absent"
+            continue
+        if read_marker(release) != {"version": version, "commit": commit, "edition": destination.edition}:
+            raise ReleaseError(
+                f"{destination.repository} already has a v{version} release from a different revision or process"
+            )
+        states[destination.key] = "draft" if release.get("draft") else "published"
+    if set(states.values()) == {"published"}:
+        raise ReleaseError(f"Version {version} is already published in every destination; published binaries are immutable")
+    return states
+
+
+def stage(github: Any, destination: Destination, version: str, commit: str, directory: Path,
+          allowed: list[str], *, source_repository: str) -> dict[str, str]:
+    """Create or resume the draft for one destination and verify every uploaded byte."""
+    local = verify_asset_directory(directory, allowed, public=not destination.private)
+    tag = f"v{version}"
+    release = find_release(github, destination.repository, tag)
+    if release is None:
+        body = (directory / "RELEASE-NOTES.md").read_text(encoding="utf-8") if destination.edition == "commercial" \
+            else f"SentriFace Edge {version} Research edition. Owner-only qualification build; not for distribution.\n"
+        release = github.create_draft(
+            destination.repository, tag, f"SentriFace Edge {version}",
+            body + "\n" + marker(version, commit, destination.edition) + "\n",
+            commit if destination.repository.lower() == source_repository.lower() else None,
+        )
+    elif read_marker(release) != {"version": version, "commit": commit, "edition": destination.edition}:
+        raise ReleaseError(f"{destination.repository} {tag} belongs to a different revision")
+    published = not release.get("draft")
+    remote = {asset["name"]: asset for asset in release.get("assets", [])}
+    unexpected = sorted(set(remote) - set(allowed))
+    if unexpected:
+        raise ReleaseError(f"{destination.repository} {tag} contains assets outside the allowlist: {unexpected}")
+    for name in allowed:
+        asset = remote.get(name)
+        if asset is not None and asset.get("state", "uploaded") != "uploaded":
+            if published:
+                raise ReleaseError(f"Published asset {name} in {destination.repository} is incomplete")
+            github.delete_asset(destination.repository, asset)  # interrupted upload in a draft
+            asset = None
+        if asset is None:
+            if published:
+                raise ReleaseError(f"Published release in {destination.repository} lacks {name}; it cannot be altered")
+            github.upload(destination.repository, release, name, directory / name)
+    release = find_release(github, destination.repository, tag)
+    remote = {asset["name"]: asset for asset in (release or {}).get("assets", [])}
+    if sorted(remote) != sorted(allowed):
+        raise ReleaseError(f"{destination.repository} {tag} asset list does not match the allowlist after upload")
+    for name in allowed:
+        if hashlib.sha256(github.download(destination.repository, remote[name])).hexdigest() != local[name]:
+            raise ReleaseError(f"{destination.repository} {name} differs from the built artifact")
+    return local
+
+
+def publish_all(github: Any, destinations: list[Destination], version: str, commit: str,
+                directories: dict[str, Path], *, source_repository: str) -> dict[str, Any]:
+    """Stage everything, then publish. Nothing becomes public unless all destinations verified."""
+    states = preflight(github, destinations, version, commit)
+    staged: dict[str, dict[str, str]] = {}
+    for destination in destinations:
+        allowed = commercial_assets(version) if destination.edition == "commercial" else research_assets(version)
+        staged[destination.key] = stage(
+            github, destination, version, commit, directories[destination.edition], allowed,
+            source_repository=source_repository,
+        )
+    commercial = [staged[item.key] for item in destinations if item.edition == "commercial"]
+    if commercial[0] != commercial[1]:
+        raise ReleaseError("Commercial assets are not byte-identical across the two public destinations")
+    order = sorted(destinations, key=lambda item: (not item.private, item.repository.lower() == source_repository.lower()))
+    for destination in order:
+        release = find_release(github, destination.repository, f"v{version}")
+        if release.get("draft"):
+            github.publish(destination.repository, release)
+    final = {item.key: find_release(github, item.repository, f"v{version}") for item in destinations}
+    if any(release is None or release.get("draft") for release in final.values()):
+        raise ReleaseError("Publication is incomplete; rerun the workflow to resume")
+    return {
+        "contract": "sentriface.release-publication",
+        "version": version,
+        "commit": commit,
+        "initial_states": states,
+        "commercial_sha256": commercial[0],
+        "destinations": {item.key: item.repository for item in destinations},
+        "status": "PUBLISHED",
+    }
+
+
+def wait_for_research(github: Any, destination: Destination, version: str, commit: str,
+                      directory: Path, *, timeout: float, interval: float = 60, sleep=time.sleep) -> None:
+    """Fetch the Research draft produced inside the private repository for this exact revision."""
+    deadline = time.monotonic() + timeout
+    allowed = research_assets(version)
+    while True:
+        release = find_release(github, destination.repository, f"v{version}")
+        if release is not None:
+            if read_marker(release) != {"version": version, "commit": commit, "edition": "research"}:
+                raise ReleaseError("The private Research release belongs to a different revision")
+            assets = {asset["name"]: asset for asset in release.get("assets", [])}
+            if sorted(assets) == sorted(allowed) and all(a.get("state", "uploaded") == "uploaded" for a in assets.values()):
+                directory.mkdir(parents=True, exist_ok=True)
+                for name in allowed:
+                    (directory / name).write_bytes(github.download(destination.repository, assets[name]))
+                manifest = json.loads((directory / "research-release-manifest.json").read_text(encoding="utf-8"))
+                installer = directory / allowed[0]
+                if (manifest.get("status"), manifest.get("commit"), manifest.get("version")) != ("PASS", commit, version) \
+                        or manifest.get("installer_sha256") != sha256(installer):
+                    raise ReleaseError("Research qualification manifest does not match this release")
+                return
+        if time.monotonic() >= deadline:
+            raise ReleaseError("Research edition was not produced in time; release stopped")
+        sleep(interval)
+
+
+def research_draft(github: Any, repository: str, version: str, commit: str, dist: Path, evidence: Path,
+                   out: Path) -> dict[str, Any]:
+    """Inside the private repository: record qualification and stage the Research draft there."""
+    info = github.repository(repository)
+    if info is None or info.get("private") is not True:
+        raise ReleaseError("Research assets may only be staged in a private repository")
+    names = research_assets(version)
+    installer = dist / names[0]
+    acceptance = json.loads((evidence / "packaging-acceptance.json").read_text(encoding="utf-8-sig"))
+    lifecycle = json.loads((evidence / "installer-lifecycle-rehearsal.json").read_text(encoding="utf-8-sig"))
+    if (
+        acceptance.get("checkout_sha") != commit or acceptance.get("scope") != "dual"
+        or len(acceptance.get("installers") or []) != 2 or lifecycle.get("status") != "PASS"
+    ):
+        raise ReleaseError("Dual-edition acceptance or installer lifecycle rehearsal did not pass for this revision")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / names[0]).write_bytes(installer.read_bytes())
+    digest = sha256(out / names[0])
+    (out / names[1]).write_text(f"{digest}  {names[0]}\n", encoding="utf-8", newline="\n")
+    manifest = {
+        "contract": "sentriface.research-release-manifest", "contract_version": 1, "edition": "research",
+        "status": "PASS", "version": version, "commit": commit, "installer": names[0],
+        "installer_sha256": digest, "installer_size_bytes": (out / names[0]).stat().st_size,
+        "dual_edition_acceptance": "PASS", "installer_lifecycle_rehearsal": "PASS",
+        "distribution": "owner-only; not for public or customer distribution",
+    }
+    (out / names[2]).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+    destination = Destination("research", repository, True, "research")
+    stage(github, destination, version, commit, out, names, source_repository="")
+    return manifest
+
+
+# ---------------------------------------------------------------- command line
+
+def _tokens(destinations: list[Destination], source_repository: str) -> dict[str, str]:
+    tokens: dict[str, str] = {}
+    for destination in destinations:
+        variable = "GITHUB_TOKEN" if destination.repository.lower() == source_repository.lower() \
+            else "RELEASE_PUBLISH_TOKEN"
+        value = os.environ.get(variable, "")
+        if value:
+            tokens[destination.repository.lower()] = value
+    return tokens
+
+
+def _output(**values: str) -> None:
+    target = os.environ.get("GITHUB_OUTPUT")
+    for key, value in values.items():
+        print(f"{key}={value}")
+        if target:
+            with open(target, "a", encoding="utf-8") as handle:
+                handle.write(f"{key}={value}\n")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    validate = commands.add_parser("validate")
+    validate.add_argument("--ref", required=True)
+    validate.add_argument("--rehearsal", action="store_true")
+    for name in ("compliance", "assemble"):
+        sub = commands.add_parser(name)
+        sub.add_argument("--commit", required=True)
+        sub.add_argument("--dist", type=Path, required=True)
+        sub.add_argument("--out", type=Path, required=True)
+        sub.add_argument("--rehearsal", action="store_true")
+    for name in ("preflight", "request-research", "publish"):
+        sub = commands.add_parser(name)
+        sub.add_argument("--commit", required=True)
+        sub.add_argument("--source-repository", required=True)
+        sub.add_argument("--commercial", type=Path)
+        sub.add_argument("--research", type=Path)
+        sub.add_argument("--timeout-minutes", type=float, default=150)
+    draft = commands.add_parser("research-draft")
+    draft.add_argument("--commit", required=True)
+    draft.add_argument("--version", required=True)
+    draft.add_argument("--repository", required=True)
+    draft.add_argument("--dist", type=Path, required=True)
+    draft.add_argument("--evidence", type=Path, required=True)
+    draft.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        version = configured_version()
+        if args.command == "validate":
+            if args.rehearsal:
+                _output(version=version, tag=f"v{version}", publish="false")
+            else:
+                validate_release_ref(args.ref, ROOT)
+                validate_release_ref(args.ref, ROOT, changed_from_main())
+                _output(version=version, tag=f"v{version}", publish="true")
+            return 0
+        if args.command == "compliance":
+            result = compliance_gate(version, args.dist, ROOT, rehearsal=args.rehearsal)
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(result, indent=2))
+            return 0
+        if args.command == "assemble":
+            manifest = assemble_commercial(version, args.commit, args.dist, ROOT, args.out)
+            print(json.dumps(manifest, indent=2))
+            return 0
+        if args.command == "research-draft":
+            if args.version != version or not re.fullmatch(r"[0-9a-f]{40}", args.commit):
+                raise ReleaseError("Requested Research release does not match the checked-out version or a full commit")
+            github = GitHub({args.repository.lower(): os.environ.get("GITHUB_TOKEN", "")})
+            research_draft(github, args.repository, version, args.commit, args.dist, args.evidence, args.out)
+            return 0
+        destinations = load_destinations()
+        github = GitHub(_tokens(destinations, args.source_repository))
+        research = next(item for item in destinations if item.edition == "research")
+        if args.command == "preflight":
+            print(json.dumps(preflight(github, destinations, version, args.commit), indent=2))
+        elif args.command == "request-research":
+            states = preflight(github, destinations, version, args.commit)
+            if states[research.key] == "absent":
+                github.dispatch(research.repository, "sentriface-research-release",
+                                {"commit": args.commit, "version": version,
+                                 "source_repository": args.source_repository})
+            wait_for_research(github, research, version, args.commit, args.research,
+                              timeout=args.timeout_minutes * 60)
+        else:
+            result = publish_all(github, destinations, version, args.commit,
+                                 {"commercial": args.commercial, "research": args.research},
+                                 source_repository=args.source_repository)
+            print(json.dumps(result, indent=2))
+        return 0
+    except ReleaseError as exc:
+        print(f"RELEASE STOPPED: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,56 @@
+name: research-release
+
+# Lives in the PRIVATE repository sentriface-edge-research-installers.
+# Started only by the release workflow of the public source repository. Builds both
+# editions from the exact public revision, runs the dual-edition installer lifecycle
+# rehearsal, and stages the Research installer as a draft release in this repository.
+# Research models, installers, logs and caches never leave this repository.
+on:
+  repository_dispatch:
+    types: [sentriface-research-release]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: research-release
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPOSITORY: suraj-singh12/sentri-face-edge
+
+jobs:
+  build:
+    if: github.event.repository.private == true
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - name: Validate request
+        shell: bash
+        env:
+          COMMIT: ${{ github.event.client_payload.commit }}
+          VERSION: ${{ github.event.client_payload.version }}
+          REQUESTED_SOURCE: ${{ github.event.client_payload.source_repository }}
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid commit"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version"; exit 1; }
+          [[ "$REQUESTED_SOURCE" == "$SOURCE_REPOSITORY" ]] || { echo "Unexpected source repository"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE_REPOSITORY }}
+          ref: ${{ github.event.client_payload.commit }}
+          persist-credentials: false
+      - uses: ./.github/actions/windows-acceptance
+        with:
+          commit: ${{ github.event.client_payload.commit }}
+          scope: dual
+          retain-research: "true"
+      - name: Stage Research draft release in this private repository
+        shell: powershell
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.client_payload.commit }}
+          VERSION: ${{ github.event.client_payload.version }}
+        run: |
+          python scripts\release_pipeline.py research-draft --commit $env:COMMIT --version $env:VERSION --repository "${{ github.repository }}" --dist "dist\windows-x64\$env:VERSION" --evidence qa-fixtures\installer-public --out "$env:RUNNER_TEMP\research-assets"
+          exit $LASTEXITCODE
