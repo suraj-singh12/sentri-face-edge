@@ -24,7 +24,7 @@ from sentriface.backup_proof import (
     MAX_ROTATION_DELETIONS, ProofBook, file_digest, identity, publish_new_file,
     root_lock, sync_directory, unlink_owned,
 )
-from sentriface.backup_service import BackupRecord, BackupService
+from sentriface.backup_service import BackupRecord, BackupService, BackupTooLarge
 from sentriface.recovery_volumes import (
     LocalDirectory,
     Volume,
@@ -544,10 +544,6 @@ class RecoveryService:
             )
             snapshot = pending.read()[-1]
         release_capture()
-        if filesystem.upper() in _FAT_FILESYSTEMS and backup.size_bytes + space_margin > _FAT_MAX_FILE_BYTES:
-            raise SafetyCopyTooLarge(
-                "This backup is larger than 4 GB, the largest file a FAT32 drive can hold. "
-                "Use a drive formatted as exFAT or NTFS.")
         if shutil.disk_usage(destination).free < backup.size_bytes + space_margin:
             raise RecoveryError("Not enough free space on the Safety Copy destination")
         if identity(destination, directory=True) != destination_id:
@@ -561,10 +557,16 @@ class RecoveryService:
 
         # M8 handle: stage the ciphertext through the held directory; #115 then
         # publishes without replacing a name, reads it back and records its proof.
-        self.backups.export_encrypted_backup(
-            backup.backup_id, target, code, exclusive=True, register_staging=register_staging,
-            directory=directory,
-        )
+        try:
+            self.backups.export_encrypted_backup(
+                backup.backup_id, target, code, exclusive=True, register_staging=register_staging,
+                directory=directory,
+                max_bytes=_FAT_MAX_FILE_BYTES if filesystem.upper() in _FAT_FILESYSTEMS else None,
+            )
+        except BackupTooLarge:
+            raise SafetyCopyTooLarge(
+                "This backup is larger than 4 GB, the largest file a FAT32 drive can hold. "
+                "Use a drive formatted as exFAT or NTFS.") from None
         if target.stat().st_size > 20_000_000_000:
             raise RecoveryError("The Safety Copy exceeds the supported encrypted import size")
         exported_id = identity(target)
