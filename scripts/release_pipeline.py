@@ -692,7 +692,13 @@ def research_draft(github: Any, repository: str, version: str, commit: str, dist
     }
     destination = Destination("research", repository, True, "research")
     # The PASS manifest is uploaded only after the installer was read back and matched.
-    stage(github, destination, version, commit, out, names[:2], source_repository="")
+    # A retry withdraws the manifest an earlier attempt left in the draft and proves the installer again.
+    existing = find_release(github, repository, f"v{version}")
+    if existing is None or existing.get("draft"):
+        for asset in (existing or {}).get("assets", []):
+            if asset["name"] == names[2]:
+                github.delete_asset(repository, asset)
+        stage(github, destination, version, commit, out, names[:2], source_repository="")
     (out / names[2]).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     stage(github, destination, version, commit, out, names, source_repository="")
     return manifest

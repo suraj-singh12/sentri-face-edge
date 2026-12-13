@@ -549,6 +549,9 @@ def test_private_manifest_is_staged_only_after_the_installer_is_verified(tmp_pat
     clean = FakeGitHub()
     rp.research_draft(clean, "owner/research", VERSION, COMMIT, dist, evidence, tmp_path / "o2", [])
     assert rp.verify_research_release(clean, DESTINATIONS[2], VERSION, COMMIT)["status"] == "PASS"
+    # A rerun of the private workflow resumes its own completed draft.
+    rp.research_draft(clean, "owner/research", VERSION, COMMIT, dist, evidence, tmp_path / "o3", [])
+    assert rp.verify_research_release(clean, DESTINATIONS[2], VERSION, COMMIT)["status"] == "PASS"
 
 
 def test_research_draft_refuses_public_repository(tmp_path):
