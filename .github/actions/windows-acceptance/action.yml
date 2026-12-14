@@ -16,6 +16,14 @@ inputs:
     description: Comparison base, when available
     required: false
     default: ""
+  formal-commercial:
+    description: Record the model-free payload for formal Commercial publication
+    required: false
+    default: "false"
+  commercial-reference:
+    description: Verified formal Commercial assets for private Research packaging
+    required: false
+    default: ""
   retain-research:
     description: Keep the Research installer on disk. Only for the private Research repository.
     required: false
@@ -70,8 +78,13 @@ runs:
       shell: powershell
       env:
         ACCEPTANCE_SCOPE: ${{ inputs.scope }}
+        FORMAL_COMMERCIAL: ${{ inputs.formal-commercial }}
+        COMMERCIAL_REFERENCE: ${{ inputs.commercial-reference }}
       run: |
-        python scripts/ci_report.py run package -- powershell -NoProfile -File .\scripts\ci_package_windows.ps1 -Scope "$env:ACCEPTANCE_SCOPE"
+        $arguments = @("-NoProfile", "-File", ".\scripts\ci_package_windows.ps1", "-Scope", "$env:ACCEPTANCE_SCOPE")
+        if ($env:FORMAL_COMMERCIAL -eq "true") { $arguments += "-FormalCommercial" }
+        if ($env:COMMERCIAL_REFERENCE) { $arguments += @("-CommercialReference", "$env:COMMERCIAL_REFERENCE") }
+        python scripts/ci_report.py run package -- powershell @arguments
         exit $LASTEXITCODE
     - name: Verify installer publication inputs
       shell: powershell

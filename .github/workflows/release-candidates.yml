@@ -7,16 +7,6 @@ on:
         description: Full commit SHA of the selected ref to package
         required: true
         type: string
-      variants:
-        description: Both includes full installer lifecycle rehearsal
-        required: true
-        default: Both
-        type: choice
-        options:
-          - Both
-          - Commercial
-          - Research
-
 permissions:
   contents: read
 
@@ -31,9 +21,8 @@ jobs:
       - uses: ./.github/actions/windows-acceptance
         with:
           commit: ${{ inputs.candidate_sha }}
-          scope: ${{ inputs.variants == 'Both' && 'dual' || inputs.variants == 'Commercial' && 'commercial' || 'research' }}
+          scope: commercial
       - name: Upload unsigned Commercial release engineering candidate
-        if: inputs.variants != 'Research'
         uses: actions/upload-artifact@v4
         with:
           name: SentriFaceEdge-Windows-x64-Commercial-unsigned-engineering-candidate
@@ -50,7 +39,6 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Upload Commercial-only aggregate checksum manifest
-        if: inputs.variants == 'Commercial'
         uses: actions/upload-artifact@v4
         with:
           name: SentriFaceEdge-Windows-x64-Commercial-checksums
@@ -64,7 +52,6 @@ jobs:
           path: |
             qa-fixtures/installer-public/manifest-*.json
             qa-fixtures/installer-public/packaging-acceptance.json
-            qa-fixtures/installer-public/*-comparison.json
             qa-fixtures/installer-public/installer-lifecycle-rehearsal.json
           retention-days: 7
           if-no-files-found: error

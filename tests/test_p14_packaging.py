@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import struct
+import subprocess
 import tempfile
 import unittest
 from email.message import Message
@@ -223,15 +225,29 @@ class P14PackagingContractTest(unittest.TestCase):
 
     def test_installer_includes_license_notices_and_bounded_verified_shutdown(self) -> None:
         installer = (ROOT / "installer" / "SentriFaceEdge.iss").read_text(encoding="utf-8")
-        self.assertIn("LicenseFile=..\\EULA.txt", installer)
+        self.assertIn(
+            "#ifdef ResearchModels\nLicenseFile=..\\LICENSE\n#else\nLicenseFile=..\\EULA.txt\n#endif",
+            installer,
+        )
         self.assertIn('Source: "..\\EULA.txt"; DestDir: "{app}"', installer)
         self.assertIn('Source: "..\\LICENSE"; DestDir: "{app}"', installer)
         self.assertIn('Source: "..\\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"', installer)
+        self.assertIn('#define MyPublisher "SentriFace"', installer)
+        self.assertIn("VersionInfoCopyright={#MyCopyright}", installer)
+        copyright_notice = "Copyright (c) 2026 suraj-singh12. All rights reserved."
+        self.assertIn(f'#define MyCopyright "{copyright_notice}"', installer)
+        proprietary_notice = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertIn(copyright_notice, proprietary_notice)
+        self.assertIn("personal, non-commercial", proprietary_notice)
+        self.assertIn("suraj-singh12/sentriface-edge-research-installers", proprietary_notice)
+        self.assertIn("Keep Microsoft's notices intact.", proprietary_notice)
         eula = (ROOT / "EULA.txt").read_text(encoding="utf-8")
         for required in (
             "contact@sentriface.in",
             "https://sentriface.in",
             "BYOM",
+            "suraj-singh12",
+            "Keep Microsoft's notices intact.",
             "human verification",
             "LGPL-2.1+",
             "laws\nof India",
@@ -259,7 +275,8 @@ class P14PackagingContractTest(unittest.TestCase):
             "Inno Setup 7",
             "react",
             "tweetnacl",
-            "Corresponding Source Code",
+            "Corresponding source",
+            "vcruntime140_1.dll",
             "third_party_licenses/compliance-manifest.json",
             "third_party_licenses/LGPL_SOURCE_AND_REPLACEMENT.md",
         ):
@@ -394,3 +411,42 @@ class P14PackagingContractTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_reused_commercial_reference_passes_the_private_static_inspection_handoff(tmp_path, monkeypatch):
+    from scripts.prepare_ci_installer import prepare
+
+    commands = [("init", "-q"), ("add", "."), ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+                                              "commit", "-qm", "Fixture source")]
+    version_file = tmp_path / "src/sentriface/_version.py"
+    version_file.parent.mkdir(parents=True)
+    version_file.write_text(f'APP_VERSION = "{APP_VERSION}"\n')
+    (tmp_path / ".gitignore").write_text("dist/\nreference/\nqa-fixtures/\n")
+    for command in commands:
+        subprocess.run(["git", *command], cwd=tmp_path, check=True)
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    reference = tmp_path / "reference"
+    reference.mkdir()
+    for name in ("SentriFaceEdge.exe", "sentriface.pyd", "onnxruntime.dll", "cv2.pyd", "sqlcipher3.pyd"):
+        _write_pe(reference / name)
+    dist = tmp_path / "dist/windows-x64" / APP_VERSION
+    dist.mkdir(parents=True)
+    installer = f"SentriFaceEdge-{APP_VERSION}-Commercial-x64.exe"
+    _write_pe(dist / installer)
+    report = inspect_distribution(reference, APP_VERSION, installer=dist / installer)
+    assert report["status"] == "PASS"
+    digest = report["installer"]["sha256"]
+    (dist / "artifact-inspection-commercial.json").write_text(json.dumps(report), encoding="utf8")
+    (dist / f"{installer}.sha256").write_text(f"{digest}  {installer}\n", encoding="ascii")
+    (dist / f"{installer}.provenance.json").write_text(json.dumps({
+        "commit": sha, "version": APP_VERSION, "working_tree_clean": True, "development_build": True,
+        "authenticode_signed": False, "variant": "Commercial",
+        "artifacts": [{"kind": "installer", "name": installer, "sha256": digest,
+                       "size": (dist / installer).stat().st_size}],
+    }), encoding="utf8")
+    monkeypatch.setenv("SENTRIFACE_CI_VARIANT", "Commercial")
+    assert prepare(tmp_path) == installer
+    script = (ROOT / "build_release.ps1").read_text(encoding="utf8")
+    reuse = script.split('$ReferenceInstaller = ', 1)[1].split('} else {', 1)[0]
+    assert 'scripts\\inspect_release_artifacts.py' in reuse
+    assert '"artifact-inspection-commercial.json"' in reuse

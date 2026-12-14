@@ -1,23 +1,4 @@
-"""Formal release pipeline: version authority, compliance gate, staged publication.
-
-One configured version (``src/sentriface/_version.py``) drives every release
-name. A push to ``release-<version>`` builds the Commercial edition once in this
-repository and the Research edition inside the private Research repository, then
-publishes in two phases:
-
-1. *stage*: create a draft release in every destination, upload the allowlisted
-   assets, download them again and compare SHA-256;
-2. *publish*: only when every destination is staged and verified, make the drafts
-   public, private Research destination first.
-
-Research installers and models never enter this repository's workflow: the
-orchestrator reads the private release's manifest and asset metadata, nothing else.
-
-Every decision fails closed. A rerun resumes a release that carries this
-revision's marker from the originally qualified assets already held by the
-destinations, never from a rebuild; anything else is rejected, and a version that
-is published everywhere is never rebuilt or replaced.
-"""
+"""Edition-specific version, compliance, exact-artifact publication and recovery."""
 
 from __future__ import annotations
 
@@ -27,9 +8,9 @@ import json
 import os
 import re
 import runpy
+import shutil
 import subprocess
 import sys
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -37,6 +18,11 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
+
+if __package__:
+    from . import release_payload
+else:
+    import release_payload
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION_FILE = "src/sentriface/_version.py"
@@ -50,6 +36,8 @@ REGISTER = "packaging/compliance/approval-register.json"
 DESTINATIONS = "packaging/release/destinations.json"
 RESEARCH_MODELS = "scripts/acquire_research_models.py"
 RESEARCH_USE = "owner-internal-research-qualification"
+SOURCE_REPOSITORY = "suraj-singh12/sentri-face-edge"
+RESEARCH_REPOSITORY = "suraj-singh12/sentriface-edge-research-installers"
 
 
 class ReleaseError(RuntimeError):
@@ -136,7 +124,8 @@ def research_assets(version: str) -> list[str]:
     return [installer, f"{installer}.sha256", "research-release-manifest.json"]
 
 
-def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: Path) -> dict[str, Any]:
+def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: Path,
+                        *, formal: bool = False, rehearsal: bool = False) -> dict[str, Any]:
     """Collect exactly the allowlisted Commercial assets and write their manifest."""
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
@@ -183,9 +172,113 @@ def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: 
             for name in [*hashed, "SHA256SUMS.txt"]
         ],
     }
+    if formal:
+        gate = compliance_gate(version, dist, root, rehearsal=rehearsal)
+        evidence = root / "qa-fixtures/installer-public"
+        acceptance = read_json(evidence / "packaging-acceptance.json")
+        application = release_payload.APP
+        files = read_json(dist / release_payload.PAYLOAD)
+        release_payload.validate_files(files)
+        runtime = (dist / "packaged-runtime.json").read_bytes().decode("utf-8")
+        lifecycle = read_json(evidence / "installer-lifecycle-rehearsal.json")
+        expected = {
+            "installer": names[0], "sha256": recorded, "variant": "Commercial",
+            "application_sha256": files[application],
+        }
+        installers = acceptance.get("installers") or []
+        if (acceptance.get("checkout_sha") != commit or acceptance.get("scope") != "commercial"
+                or len(installers) != 1 or any(installers[0].get(k) != v for k, v in expected.items())
+                or acceptance.get("installer_lifecycle_sha256") != sha256(evidence / "installer-lifecycle-rehearsal.json")
+                or acceptance.get("native_runtime_sha256") != sha256(dist / "packaged-runtime.json")
+                or acceptance.get("dependency_inventory_sha256") != sha256(dist / "dependency-inventory.json")
+                or installers[0].get("provenance_sha256") != sha256(out / names[2])
+                or (not rehearsal and not gate.get("publishable")) or manifest["authenticode_signed"]):
+            raise ReleaseError("Formal Commercial qualification does not match the installer")
+        manifest["qualification"] = {"contract_version": 1, "publishable": not rehearsal, "payload": files,
+                                     "runtime": runtime, "lifecycle": lifecycle}
+        verify_commercial_qualification(manifest, version, rehearsal=rehearsal)
     (out / "release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     verify_asset_directory(out, names, public=True)
     return manifest
+
+
+def read_json(path: Path) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(data, dict):
+        raise ReleaseError(f"{path.name} must be a JSON object")
+    return data
+
+
+COMMERCIAL_SCENARIOS = {
+    "fresh-commercial-install", "same-version-commercial-repair-before-model-activation",
+    "uninstall-preserving-user-data", "reinstall-reconnection", "licensing-enforcement",
+    "offline-firewall-policy", "incompatible-downgrade-refusal",
+}
+RESEARCH_SCENARIOS = COMMERCIAL_SCENARIOS | {
+    "commercial-to-research-transition", "automatic-research-model-provisioning",
+    "model-activation-and-application-start", "same-version-research-repair-preserving-active-model",
+    "restart-after-research-repair", "research-to-commercial-transition-preserving-active-model",
+}
+
+
+def verify_lifecycle(report: dict, commercial: str, research: str | None, application: str) -> None:
+    required = RESEARCH_SCENARIOS if research else COMMERCIAL_SCENARIOS
+    if (report.get("contract") != "sentriface.installer-lifecycle-rehearsal"
+            or report.get("contract_version") != 1 or report.get("status") != "PASS"
+            or report.get("commercial_installer_sha256") != commercial
+            or report.get("research_installer_sha256") != research
+            or report.get("application_sha256") != application
+            or not required <= set(report.get("scenarios") or [])):
+        raise ReleaseError("Exact-candidate installer lifecycle verification failed")
+
+
+def verify_commercial_qualification(manifest: dict, version: str, *, rehearsal: bool = False) -> dict:
+    qualification = manifest.get("qualification") or {}
+    installer = commercial_assets(version)[0]
+    recorded = {asset["name"]: asset["sha256"] for asset in manifest["assets"]}
+    if (qualification.get("contract_version") != 1 or qualification.get("publishable") is not (not rehearsal)
+            or manifest.get("authenticode_signed") is not False):
+        raise ReleaseError("Formal Commercial qualification is missing or unsupported")
+    payload = qualification["payload"]
+    release_payload.validate_files(payload)
+    verify_lifecycle(qualification["lifecycle"], recorded[installer], None, payload[release_payload.APP])
+    if json.loads(qualification["runtime"]).get("status") != "PASS":
+        raise ReleaseError("Formal native runtime did not pass")
+    return qualification
+
+
+def verify_commercial(directory: Path, version: str, commit: str, *, rehearsal: bool = False) -> dict[str, str]:
+    hashes = verify_asset_directory(directory, commercial_assets(version), public=True)
+    manifest = read_json(directory / "release-manifest.json")
+    recorded = manifest.get("assets") or []
+    if ((manifest.get("contract"), manifest.get("contract_version"), manifest.get("tag"),
+         manifest.get("version"), manifest.get("commit"), manifest.get("edition"))
+            != ("sentriface.release-manifest", 1, f"v{version}", version, commit, "commercial")
+            or len(recorded) != len(hashes) - 1
+            or {item["name"]: item["sha256"] for item in recorded}
+                != {name: digest for name, digest in hashes.items() if name != "release-manifest.json"}
+            or any((directory / item["name"]).stat().st_size != item["size_bytes"] for item in recorded)):
+        raise ReleaseError("Commercial assets do not match their qualified release manifest")
+    verify_commercial_provenance(directory, manifest, hashes, version, commit, rehearsal=rehearsal)
+    return hashes
+
+
+def verify_commercial_provenance(directory: Path, manifest: dict, hashes: dict, version: str, commit: str,
+                                 *, rehearsal: bool = False) -> None:
+    qualification = verify_commercial_qualification(manifest, version, rehearsal=rehearsal)
+    installer, checksum, provenance_file = commercial_assets(version)[:3]
+    provenance = read_json(directory / provenance_file)
+    expected = {"packaged_runtime": hashlib.sha256(qualification["runtime"].encode()).hexdigest(),
+                "dependency_inventory": hashes["dependency-inventory.json"]}
+    app = [item.get("sha256") for item in provenance.get("artifacts", [])
+           if item.get("kind") == "standalone-application"]
+    if ((directory / checksum).read_text(encoding="utf-8-sig").split()[0] != hashes[installer]
+            or provenance.get("commit") != commit or provenance.get("version") != version
+            or provenance.get("variant") != "Commercial" or provenance.get("working_tree_clean") is not True
+            or provenance.get("target_architecture") != "AMD64" or provenance.get("models_bundled") is not False
+            or app != [qualification["payload"][release_payload.APP]]
+            or any(provenance["evidence"][k]["sha256"] != v for k, v in expected.items())):
+        raise ReleaseError("Commercial provenance no longer matches the release payload")
 
 
 def default_release_notes(version: str, commit: str) -> str:
@@ -211,6 +304,8 @@ def verify_asset_directory(directory: Path, allowed: list[str], *, public: bool)
         blocked = [name for name in present if FORBIDDEN_PUBLIC.search(name)]
         if blocked:
             raise ReleaseError(f"Assets not permitted in a public destination: {blocked}")
+    if any(not (directory / name).is_file() or (directory / name).is_symlink() for name in present):
+        raise ReleaseError("Only regular release assets are accepted")
     return {name: sha256(directory / name) for name in present}
 
 
@@ -316,13 +411,14 @@ class GitHub:
         if not url.startswith(("https://api.github.com/", "https://uploads.github.com/")):
             raise ReleaseError("Refusing to send a credential to an unexpected host")
         token = self._tokens.get(repository.lower())
-        if not token:
+        if not token and (method != "GET" or repository.lower() not in self._tokens):
             raise ReleaseError(f"No publication credential configured for {repository}")
         request = urllib.request.Request(url, data=body, method=method, headers={
             "Accept": accept, "Content-Type": content_type,
             "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "sentriface-release-pipeline",
         })
-        request.add_unredirected_header("Authorization", f"Bearer {token}")
+        if token:
+            request.add_unredirected_header("Authorization", f"Bearer {token}")
         try:
             with urllib.request.urlopen(request, timeout=600) as response:
                 if expected_status is not None and response.status != expected_status:
@@ -408,12 +504,9 @@ class GitHub:
         self._call(repository, "DELETE", f"https://api.github.com/repos/{repository}/releases/{release['id']}")
 
     def publish(self, repository: str, release: dict) -> dict:
+        """Publish an unsigned pilot with prerelease visibility only."""
         return self._call(repository, "PATCH", f"https://api.github.com/repos/{repository}/releases/{release['id']}",
-                          json.dumps({"draft": False, "make_latest": "true"}).encode())
-
-    def dispatch(self, repository: str, event: str, payload: dict) -> None:
-        self._call(repository, "POST", f"https://api.github.com/repos/{repository}/dispatches",
-                   json.dumps({"event_type": event, "client_payload": payload}).encode())
+                          json.dumps({"draft": False, "prerelease": True, "make_latest": "false"}).encode())
 
 
 def marker(version: str, commit: str, edition: str) -> str:
@@ -460,11 +553,12 @@ def preflight(github: Any, destinations: list[Destination], version: str, commit
             raise ReleaseError(
                 f"{destination.repository} already has a v{version} release from a different revision or process"
             )
+        if release.get("draft") is False and release.get("prerelease") is not True:
+            raise ReleaseError(f"{destination.repository} already has a canonical release for v{version}")
         states[destination.key] = "draft" if release.get("draft") else "published"
-    if set(states.values()) == {"published"}:
-        raise ReleaseError(f"Version {version} is already published in every destination; published binaries are immutable")
-    for repository, branch in default_branches.items():
-        github.verify_release_write(repository, branch)
+    for destination in destinations:
+        if states[destination.key] != "published":
+            github.verify_release_write(destination.repository, default_branches[destination.repository])
     return states
 
 
@@ -489,6 +583,14 @@ def stage(github: Any, destination: Destination, version: str, commit: str, dire
     unexpected = sorted(set(remote) - set(allowed))
     if unexpected:
         raise ReleaseError(f"{destination.repository} {tag} contains assets outside the allowlist: {unexpected}")
+    if len(remote) != len(release.get("assets", [])):
+        raise ReleaseError("Release contains duplicate assets")
+    verified = {}
+    for name, asset in remote.items():
+        if asset.get("state", "uploaded") == "uploaded":
+            if hashlib.sha256(github.download(destination.repository, asset)).hexdigest() != local[name]:
+                raise ReleaseError(f"{destination.repository} {name} differs from the qualified artifact")
+            verified[name] = asset["id"]
     for name in allowed:
         asset = remote.get(name)
         if asset is not None and asset.get("state", "uploaded") != "uploaded":
@@ -505,7 +607,9 @@ def stage(github: Any, destination: Destination, version: str, commit: str, dire
     if sorted(remote) != sorted(allowed):
         raise ReleaseError(f"{destination.repository} {tag} asset list does not match the allowlist after upload")
     for name in allowed:
-        if hashlib.sha256(github.download(destination.repository, remote[name])).hexdigest() != local[name]:
+        if remote[name].get("state", "uploaded") != "uploaded" or (
+                verified.get(name) != remote[name]["id"] and
+                hashlib.sha256(github.download(destination.repository, remote[name])).hexdigest() != local[name]):
             raise ReleaseError(f"{destination.repository} {name} differs from the qualified artifact")
     return local
 
@@ -515,7 +619,8 @@ def _uploaded(release: dict) -> dict[str, dict]:
             if asset.get("state", "uploaded") == "uploaded"}
 
 
-def plan_commercial(github: Any, destinations: list[Destination], version: str, commit: str) -> str:
+def plan_commercial(github: Any, destinations: list[Destination], version: str, commit: str,
+                    *, checkpoint: bool = False) -> str:
     """Decide where this run's Commercial assets come from: "build" or "recover".
 
     An unsigned rebuild is not byte-identical to the build that was qualified, so a
@@ -538,11 +643,16 @@ def plan_commercial(github: Any, destinations: list[Destination], version: str, 
         releases.append((destination, release))
         held |= set(_uploaded(release))
     if not releases:
-        return "build"
+        return "checkpoint" if checkpoint else "build"
     if allowed <= held:
         return "recover"
     if any(not release.get("draft") for _, release in releases):
         raise ReleaseError("A published Commercial release is incomplete; published releases are never altered")
+    for destination, release in releases:
+        if not set(asset["name"] for asset in release["assets"]) <= allowed:
+            raise ReleaseError("Interrupted draft contains unexpected assets")
+    if checkpoint:
+        return "checkpoint"
     for destination, release in releases:
         github.delete_release(destination.repository, release)
     return "build"
@@ -568,103 +678,90 @@ def recover_commercial(github: Any, destinations: list[Destination], version: st
         if source is None:
             raise ReleaseError(f"No destination holds the qualified asset {name}; it cannot be recovered")
         (out / name).write_bytes(github.download(source[0].repository, source[1]))
-    hashes = verify_asset_directory(out, allowed, public=True)
-    manifest = json.loads((out / "release-manifest.json").read_text(encoding="utf-8"))
-    recorded = {item["name"]: item["sha256"] for item in manifest.get("assets", [])}
-    if (manifest.get("version"), manifest.get("commit"), manifest.get("edition")) != (version, commit, "commercial") \
-            or recorded != {name: digest for name, digest in hashes.items() if name != "release-manifest.json"}:
-        raise ReleaseError("Recovered Commercial assets do not match their qualified release manifest")
-    return hashes
+    return verify_commercial(out, version, commit)
 
 
-def verify_research_release(github: Any, destination: Destination, version: str, commit: str) -> dict | None:
-    """Read the private Research release's qualification manifest and asset metadata.
-
-    Only the manifest (JSON) is downloaded. The Research installer stays in the
-    private repository; it is checked through the size and digest GitHub reports.
-    Returns None while the private workflow has not finished staging.
-    """
-    release = find_release(github, destination.repository, f"v{version}")
-    if release is None:
-        return None
-    if read_marker(release) != {"version": version, "commit": commit, "edition": "research"}:
-        raise ReleaseError("The private Research release belongs to a different revision")
-    names = research_assets(version)
-    assets = _uploaded(release)
-    if sorted(assets) != sorted(names) or len(release.get("assets", [])) != len(names):
-        if not release.get("draft"):
-            raise ReleaseError("The published Research release is incomplete; published releases are never altered")
-        return None
-    try:
-        manifest = json.loads(github.download(destination.repository, assets[names[2]]))
-    except ValueError:
-        raise ReleaseError("Research qualification manifest is not valid JSON") from None
-    installer = assets[names[0]]
-    digest = installer.get("digest")
-    if (
-        manifest.get("status") != "PASS" or manifest.get("commit") != commit or manifest.get("version") != version
-        or manifest.get("model_permissions") != "APPROVED"
-        or not re.fullmatch(r"[0-9a-f]{64}", str(manifest.get("installer_sha256")))
-        or installer.get("size") != manifest.get("installer_size_bytes")
-        or digest != f"sha256:{manifest['installer_sha256']}"  # GitHub's own hash of the stored bytes
-    ):
-        raise ReleaseError("Research qualification manifest does not match this release")
-    return manifest
+def verify_publication_metadata(release: dict, version: str, commit: str, edition: str, hashes: dict) -> None:
+    marker_is_current = read_marker(release) == {"version": version, "commit": commit, "edition": edition}
+    remote = {name: item.get("digest") for name, item in _uploaded(release).items()}
+    if (not marker_is_current or release.get("prerelease") is not True
+            or len(release["assets"]) != len(hashes)
+            or remote != {name: f"sha256:{checksum}" for name, checksum in hashes.items()}):
+        raise ReleaseError("Published release metadata differs from the verified draft")
 
 
-def publish_all(github: Any, destinations: list[Destination], version: str, commit: str,
-                commercial_directory: Path, *, source_repository: str) -> dict[str, Any]:
-    """Stage everything, then publish. Nothing becomes public unless all destinations verified.
-
-    The Research edition is staged by the private repository itself; here it is only
-    verified through its manifest and published in place.
-    """
-    states = preflight(github, destinations, version, commit)
-    research = verify_research_release(
-        github, next(item for item in destinations if item.edition == "research"), version, commit)
-    if research is None:
-        raise ReleaseError("The qualified Research edition is not staged in the private repository; release stopped")
-    staged: dict[str, dict[str, str]] = {}
-    for destination in destinations:
-        if destination.edition == "commercial":
-            staged[destination.key] = stage(
-                github, destination, version, commit, commercial_directory, commercial_assets(version),
-                source_repository=source_repository,
-            )
-    commercial = [staged[item.key] for item in destinations if item.edition == "commercial"]
-    if commercial[0] != commercial[1]:
-        raise ReleaseError("Commercial assets are not byte-identical across the two public destinations")
-    order = sorted(destinations, key=lambda item: (not item.private, item.repository.lower() == source_repository.lower()))
-    for destination in order:
+def publish_commercial(github: Any, destinations: list[Destination], version: str, commit: str,
+                       directory: Path, *, source_repository: str, require_current=lambda: None) -> dict:
+    public = [item for item in destinations if item.edition == "commercial"]
+    if len(public) != 2 or any(item.private for item in public):
+        raise ReleaseError("Commercial publication requires its two public destinations")
+    states = preflight(github, public, version, commit)
+    verified = verify_commercial(directory, version, commit)
+    for destination in public:
+        require_current()
+        stage(github, destination, version, commit, directory, commercial_assets(version),
+              source_repository=source_repository)
+    for destination in sorted(public, key=lambda item: item.repository == source_repository):
+        require_current()
         release = find_release(github, destination.repository, f"v{version}")
         if release.get("draft"):
             github.publish(destination.repository, release)
-    final = {item.key: find_release(github, item.repository, f"v{version}") for item in destinations}
-    if any(release is None or release.get("draft") for release in final.values()):
-        raise ReleaseError("Publication is incomplete; rerun the workflow to resume")
-    return {
-        "contract": "sentriface.release-publication",
-        "version": version,
-        "commit": commit,
-        "initial_states": states,
-        "commercial_sha256": commercial[0],
-        "research_installer_sha256": research["installer_sha256"],
-        "destinations": {item.key: item.repository for item in destinations},
-        "status": "PUBLISHED",
-    }
+        final = find_release(github, destination.repository, f"v{version}")
+        if final is None or final.get("draft"):
+            raise ReleaseError("Commercial publication is incomplete. Resume the same revision.")
+        verify_publication_metadata(final, version, commit, "commercial", verified)
+    return {"version": version, "commit": commit, "edition": "commercial", "initial_states": states,
+            "commercial_sha256": verified, "status": "PUBLISHED"}
 
 
-def wait_for_research(github: Any, destination: Destination, version: str, commit: str,
-                      *, timeout: float, interval: float = 60, sleep=time.sleep) -> dict:
-    """Wait for the private repository to stage and qualify the Research edition for this revision."""
-    deadline = time.monotonic() + timeout
-    while True:
-        manifest = verify_research_release(github, destination, version, commit)
-        if manifest is not None:
-            return manifest
-        if time.monotonic() >= deadline:
-            raise ReleaseError("Research edition was not produced in time; release stopped")
-        sleep(interval)
+def published_commercial_reference(github: Any, destinations: list[Destination], version: str,
+                                   commit: str, out: Path) -> dict:
+    public = [item for item in destinations if item.edition == "commercial"]
+    if len(public) != 2:
+        raise ReleaseError("Expected two published Commercial destinations")
+    expected = {"version": version, "commit": commit, "edition": "commercial"}
+    digests = {}
+    sources = {}
+    names = set(commercial_assets(version))
+    for item in public:
+        info = github.repository(item.repository)
+        release = find_release(github, item.repository, f"v{version}")
+        if (not info or info.get("private") is not False or info.get("full_name", "").lower() != item.repository.lower()
+                or release is None or release.get("draft") is not False or release.get("prerelease") is not True
+                or read_marker(release) != expected):
+            raise ReleaseError("Current Commercial release is not published in both public destinations")
+        assets = _uploaded(release)
+        if set(assets) != names or len(release["assets"]) != len(names):
+            raise ReleaseError("Published Commercial assets are incomplete")
+        current = {name: asset.get("digest") for name, asset in assets.items()}
+        if any(not re.fullmatch(r"sha256:[a-f0-9]{64}", str(value)) for value in current.values()):
+            raise ReleaseError("Published Commercial assets lack GitHub digests")
+        if digests and current != digests:
+            raise ReleaseError("Published Commercial copies disagree")
+        digests = current
+        sources = assets
+    out.mkdir(parents=True, exist_ok=False)
+    # The LGPL source and customer-facing documents stay on the public release.
+    # Only the model-free installer and the records needed to verify it travel.
+    for name in (*commercial_assets(version)[:3], "dependency-inventory.json", "release-manifest.json"):
+        contents = github.download(public[-1].repository, sources[name])
+        if digests[name] != f"sha256:{hashlib.sha256(contents).hexdigest()}":
+            raise ReleaseError("Commercial reference differs from the published bytes")
+        (out / name).write_bytes(contents)
+    manifest = read_json(out / "release-manifest.json")
+    assets = manifest.get("assets") or []
+    if ((manifest.get("contract"), manifest.get("contract_version"), manifest.get("version"),
+         manifest.get("commit"), manifest.get("edition")) != ("sentriface.release-manifest", 1, version, commit, "commercial")
+            or len(assets) != len(digests) - 1
+            or {item["name"]: f"sha256:{item['sha256']}" for item in assets}
+                != {name: checksum for name, checksum in digests.items() if name != "release-manifest.json"}):
+        raise ReleaseError("Published Commercial metadata does not match its qualified manifest")
+    verify_commercial_provenance(out, manifest, {name: value.removeprefix("sha256:") for name, value in digests.items()},
+                                 version, commit)
+    qualification = verify_commercial_qualification(manifest, version)
+    (out / release_payload.PAYLOAD).write_text(json.dumps(qualification["payload"]), encoding="utf8")
+    (out / "packaged-runtime.json").write_bytes(qualification["runtime"].encode())
+    return qualification
 
 
 def research_models(root: Path = ROOT) -> dict[str, str]:
@@ -698,9 +795,16 @@ def research_authorize(version: str, commit: str, requested_version: str, source
         raise ReleaseError("The checked-out source is not the requested revision")
     if branch_head(source_repository, f"release-{version}") != commit:
         raise ReleaseError(f"The requested revision is not the head of release-{version} in {source_repository}")
+    return approved_models(permissions, root)
+
+
+def approved_models(permissions: Path, root: Path = ROOT) -> list[dict[str, str]]:
+    """Apply the same private permissions policy to each authorized candidate."""
     try:
         register = json.loads(permissions.read_text(encoding="utf-8-sig"))
         recorded = {item["file"]: item for item in register["models"]}
+        if len(recorded) != len(register["models"]):
+            raise ValueError("Duplicate permissions entries")
     except (OSError, ValueError, KeyError, TypeError):
         raise ReleaseError("Research model permission register is missing or unreadable") from None
     approved = []
@@ -716,51 +820,157 @@ def research_authorize(version: str, commit: str, requested_version: str, source
     return approved
 
 
-def research_draft(github: Any, repository: str, version: str, commit: str, dist: Path, evidence: Path,
-                   out: Path, models: list[dict[str, str]]) -> dict[str, Any]:
-    """Inside the private repository: record qualification and stage the Research draft there."""
-    info = github.repository(repository)
-    if info is None or info.get("private") is not True:
-        raise ReleaseError("Research assets may only be staged in a private repository")
-    names = research_assets(version)
-    installer = dist / names[0]
-    acceptance = json.loads((evidence / "packaging-acceptance.json").read_text(encoding="utf-8-sig"))
-    lifecycle = json.loads((evidence / "installer-lifecycle-rehearsal.json").read_text(encoding="utf-8-sig"))
-    if (
-        acceptance.get("checkout_sha") != commit or acceptance.get("scope") != "dual"
-        or len(acceptance.get("installers") or []) != 2 or lifecycle.get("status") != "PASS"
-    ):
-        raise ReleaseError("Dual-edition acceptance or installer lifecycle rehearsal did not pass for this revision")
-    out.mkdir(parents=True, exist_ok=True)
-    (out / names[0]).write_bytes(installer.read_bytes())
-    digest = sha256(out / names[0])
-    (out / names[1]).write_text(f"{digest}  {names[0]}\n", encoding="utf-8", newline="\n")
-    manifest = {
-        "contract": "sentriface.research-release-manifest", "contract_version": 1, "edition": "research",
-        "status": "PASS", "version": version, "commit": commit, "installer": names[0],
-        "installer_sha256": digest, "installer_size_bytes": (out / names[0]).stat().st_size,
-        "dual_edition_acceptance": "PASS", "installer_lifecycle_rehearsal": "PASS",
-        "model_permissions": "APPROVED", "models": models,
-        "distribution": "owner-only; not for public or customer distribution",
+def verify_research_manifest(manifest: dict, version: str, commit: str, reference: Path,
+                             models: list[dict]) -> None:
+    reference_manifest = read_json(reference / "release-manifest.json")
+    qualification = verify_commercial_qualification(reference_manifest, version)
+    commercial = sha256(reference / commercial_assets(version)[0])
+    application = qualification["payload"][release_payload.APP]
+    expected = {"contract": "sentriface.research-release-manifest", "contract_version": 2,
+                "status": "PASS", "commit": commit, "version": version, "edition": "research",
+                "model_permissions": "APPROVED", "models": models, "commercial_installer_sha256": commercial,
+                "application_sha256": application, "installer": research_assets(version)[0],
+                "application_payload_sha256": sha256(reference / release_payload.PAYLOAD),
+                "real_model_acceptance": "PASS"}
+    if (any(manifest.get(k) != value for k, value in expected.items())
+            or any(not re.fullmatch(r"[1-9][0-9]*", str(manifest.get(field)))
+                   for field in ("private_run_id", "private_run_attempt"))
+            or not release_payload.HEX.fullmatch(str(manifest.get("installer_sha256")))
+            or not release_payload.HEX.fullmatch(str(manifest.get("lifecycle_sha256")))
+            or not release_payload.HEX.fullmatch(str(manifest.get("acceptance_sha256")))
+            or type(manifest.get("installer_size_bytes")) is not int or manifest["installer_size_bytes"] < 1):
+        raise ReleaseError("Private qualification is missing or belongs to another candidate")
+    verify_lifecycle(manifest["lifecycle"], commercial, manifest["installer_sha256"], application)
+
+
+def require_private_destination(github: Any, destination: Destination) -> None:
+    info = github.repository(destination.repository)
+    if (not destination.private or destination.repository != RESEARCH_REPOSITORY or not info
+            or info.get("full_name") != destination.repository or info.get("private") is not True
+            or info.get("archived")):
+        raise ReleaseError("Research publication requires the designated private repository")
+
+
+def recover_research(github: Any, destination: Destination, version: str, commit: str, reference: Path,
+                     models: list[dict], out: Path) -> bool:
+    """Recover the verified Research checkpoint entirely within the private repository."""
+    require_private_destination(github, destination)
+    release = find_release(github, destination.repository, f"v{version}")
+    if release is None:
+        return False
+    if read_marker(release) != {"version": version, "commit": commit, "edition": "research"}:
+        raise ReleaseError("Private release belongs to a different revision or process")
+    installer, checksum, manifest_name = research_assets(version)
+    assets = _uploaded(release)
+    if (any(item["name"] not in {installer, checksum, manifest_name} for item in release["assets"])
+            or len({item["name"] for item in release["assets"]}) != len(release["assets"])):
+        raise ReleaseError("Private release contains unexpected or duplicate assets")
+    if release.get("draft") is False and release.get("prerelease") is not True:
+        raise ReleaseError("Private recovery cannot modify a canonical release")
+    if not {manifest_name, installer} <= set(assets):
+        if not release.get("draft"):
+            raise ReleaseError("Published Research assets are incomplete")
+        return False
+    details = json.loads(github.download(destination.repository, assets[manifest_name]))
+    verify_research_manifest(details, version, commit, reference, models)
+    binary = github.download(destination.repository, assets[installer])
+    digest = hashlib.sha256(binary).hexdigest()
+    if (digest != details["installer_sha256"] or len(binary) != details["installer_size_bytes"]
+            or assets[installer].get("digest") != f"sha256:{digest}"):
+        raise ReleaseError("Private Research checkpoint installer digest mismatch")
+    checksum_bytes = f"{digest}  {installer}\n".encode()
+    if checksum in assets:
+        if github.download(destination.repository, assets[checksum]) != checksum_bytes:
+            raise ReleaseError("Private Research checksum has changed")
+    elif not release.get("draft"):
+        raise ReleaseError("Published Research checksum is missing")
+    out.mkdir(parents=True, exist_ok=False)
+    (out / installer).write_bytes(binary)
+    (out / checksum).write_bytes(checksum_bytes)
+    (out / manifest_name).write_bytes(github.download(destination.repository, assets[manifest_name]))
+    return True
+
+
+def research_draft(github: Any, destination: Destination, version: str, commit: str, dist: Path, evidence: Path,
+                   out: Path, models: list[dict], reference: Path) -> None:
+    require_private_destination(github, destination)
+    installer, checksum, manifest = research_assets(version)
+    acceptance = read_json(evidence / "packaging-acceptance.json")
+    lifecycle = read_json(evidence / "installer-lifecycle-rehearsal.json")
+    inspection = evidence / "installed-inspection-research.json"
+    installed = read_json(inspection)
+    payload = installed.get("model_payload") or []
+    actual_models = sorted(({"file": item["path"], "sha256": item["sha256"]} for item in payload),
+                           key=lambda item: item["file"])
+    research = sha256(dist / installer)
+    commercial = sha256(reference / commercial_assets(version)[0])
+    application = read_json(reference / release_payload.PAYLOAD)[release_payload.APP]
+    records = acceptance.get("installers") or []
+    if (acceptance.get("checkout_sha") != commit or acceptance.get("scope") != "dual"
+            or acceptance.get("actions_repository") != destination.repository
+            or acceptance.get("installer_lifecycle_sha256") != sha256(evidence / "installer-lifecycle-rehearsal.json")
+            or len(records) != 2 or {item["variant"]: item["sha256"] for item in records}
+                != {"Research": research, "Commercial": commercial}
+            or any(item["application_sha256"] != application for item in records)
+            or next(item for item in records if item["variant"] == "Research")["inspection_sha256"] != sha256(inspection)
+            or installed.get("status") != "PASS" or installed.get("installer_sha256") != research
+            or installed.get("application_sha256") != application
+            or actual_models != models or len(models) != 2):
+        raise ReleaseError("Genuine private model-dependent acceptance did not pass for these installers")
+    verify_lifecycle(lifecycle, commercial, research, application)
+    out.mkdir(parents=True, exist_ok=False)
+    shutil.copyfile(dist / installer, out / installer)
+    (out / checksum).write_bytes(f"{research}  {installer}\n".encode())
+    details = {
+        "contract": "sentriface.research-release-manifest", "contract_version": 2, "edition": "research",
+        "status": "PASS", "version": version, "commit": commit, "installer": installer,
+        "installer_sha256": research, "installer_size_bytes": (out / installer).stat().st_size,
+        "commercial_installer_sha256": commercial, "application_sha256": application,
+        "application_payload_sha256": sha256(reference / release_payload.PAYLOAD),
+        "real_model_acceptance": "PASS", "model_permissions": "APPROVED", "models": models,
+        "private_run_id": acceptance.get("actions_run_id"), "private_run_attempt": acceptance.get("actions_run_attempt"),
+        "acceptance_sha256": sha256(evidence / "packaging-acceptance.json"),
+        "lifecycle_sha256": sha256(evidence / "installer-lifecycle-rehearsal.json"),
+        "lifecycle": lifecycle, "distribution": "owner-only",
     }
-    destination = Destination("research", repository, True, "research")
-    # The PASS manifest is uploaded only after the installer was read back and matched.
-    existing = find_release(github, repository, f"v{version}")
+    verify_research_manifest(details, version, commit, reference, models)
+    (out / manifest).write_text(json.dumps(details, indent=2) + "\n", encoding="utf8")
+
+    # A partial draft without a recoverable matched binary and manifest is the
+    # only state in which replacement is allowed. CLI runs recovery before build.
+    existing = find_release(github, destination.repository, f"v{version}")
     if existing is not None:
-        # Raises, before anything is touched, for another revision's release, a published
-        # release that is incomplete, or a complete draft whose manifest cannot be verified.
-        qualified = verify_research_release(github, destination, version, commit)
-        if qualified is not None:
-            return qualified  # an earlier run qualified this draft; its original installer stands
-        # The draft lacks an asset: an interrupted attempt never declared its uploads
-        # qualified, so this run replaces them. Any other file makes stage() refuse.
-        for asset in existing.get("assets", []):
-            if asset["name"] in names:
-                github.delete_asset(repository, asset)
-    stage(github, destination, version, commit, out, names[:2], source_repository="")
-    (out / names[2]).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
-    stage(github, destination, version, commit, out, names, source_repository="")
-    return manifest
+        if (existing.get("draft") is not True
+                or read_marker(existing) != {"version": version, "commit": commit, "edition": "research"}
+                or {manifest, installer} <= set(_uploaded(existing))
+                or any(item["name"] not in {installer, checksum, manifest} for item in existing["assets"])):
+            raise ReleaseError("Refusing to replace a qualified or foreign private release")
+        for asset in existing["assets"]:
+            github.delete_asset(destination.repository, asset)
+
+
+def publish_research(github: Any, destination: Destination, version: str, commit: str, directory: Path,
+                     reference: Path, models: list[dict], *, require_current=lambda: None) -> None:
+    require_private_destination(github, destination)
+    preflight(github, [destination], version, commit)
+    installer, checksum, manifest = research_assets(version)
+    details = read_json(directory / manifest)
+    verify_research_manifest(details, version, commit, reference, models)
+    if (sha256(directory / installer) != details["installer_sha256"]
+            or (directory / checksum).read_bytes() != f"{details['installer_sha256']}  {installer}\n".encode()):
+        raise ReleaseError("Research publication bytes differ from qualification")
+    require_current()
+    # Upload the manifest first so an interruption after the installer upload
+    # can recover the exact installer and reconstruct the checksum.
+    verified = stage(github, destination, version, commit, directory, [manifest, installer, checksum], source_repository="")
+    require_current()
+    release = find_release(github, destination.repository, f"v{version}")
+    if release.get("draft"):
+        github.publish(destination.repository, release)
+    final = find_release(github, destination.repository, f"v{version}")
+    if final is None or final.get("draft"):
+        raise ReleaseError("Private Research publication is incomplete. Resume the same revision.")
+    verify_publication_metadata(final, version, commit, "research", verified)
 
 
 # ---------------------------------------------------------------- command line
@@ -785,6 +995,53 @@ def _output(**values: str) -> None:
                 handle.write(f"{key}={value}\n")
 
 
+def private_runtime(repository: str) -> None:
+    event = read_json(Path(os.environ["GITHUB_EVENT_PATH"]))
+    owner = event["repository"]["owner"]["login"]
+    if (repository != RESEARCH_REPOSITORY or os.getenv("GITHUB_REPOSITORY") != repository
+            or event["repository"]["full_name"] != repository or event["repository"]["private"] is not True
+            or os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch"
+            or owner != repository.split("/")[0] or os.getenv("GITHUB_ACTOR") != owner
+            or os.getenv("GITHUB_TRIGGERING_ACTOR") != owner
+            or os.getenv("GITHUB_REF") != f"refs/heads/{event['repository']['default_branch']}"):
+        raise ReleaseError("Formal Research requires an owner dispatch on the private default branch")
+
+
+def require_release_head(source: str, version: str, commit: str) -> None:
+    if (source != SOURCE_REPOSITORY or not re.fullmatch(r"[a-f0-9]{40}", commit)
+            or remote_branch_head(source, f"release-{version}") != commit):
+        raise ReleaseError("Requested commit is not the current authorized release branch head")
+
+
+def require_commercial_approvals(root: Path) -> None:
+    register = read_json(root / REGISTER)
+    if (register.get("contract") != "sentriface.release-approval-register"
+            or register.get("contract_version") != 1):
+        raise ReleaseError("Missing Commercial release approval register")
+    blockers = {item["id"]: item for item in register["items"] if item["release_blocking"]}
+    if not {"commercial-eula-legal-approval", "licensor-legal-identity",
+            "microsoft-vc-runtime-redistribution"} <= blockers.keys():
+        raise ReleaseError("A mandatory Commercial release approval is missing")
+    for name, item in blockers.items():
+        if item.get("status") != "approved" or not item.get("approved_on") or not item.get("approved_by"):
+            raise ReleaseError(f"Commercial approval outstanding: {name}")
+
+
+def checkpoint_artifact(run_id: str, *, fetch=subprocess.check_output) -> str:
+    if not re.fullmatch(r"[1-9][0-9]*", run_id):
+        raise ReleaseError("Invalid release run identity")
+    endpoint = f"repos/{SOURCE_REPOSITORY}/actions/runs/{run_id}/artifacts"
+    data = json.loads(fetch(["gh", "api", endpoint], timeout=60))
+    exact = [item for item in data["artifacts"]
+             if item["name"] == "commercial-release-assets" and not item["expired"]]
+    if not exact:
+        return ""
+    if (len(exact) != 1 or not re.fullmatch(r"sha256:[a-f0-9]{64}", str(exact[0].get("digest")))
+            or not re.fullmatch(r"[1-9][0-9]*", str(exact[0]["id"]))):
+        raise ReleaseError("Ambiguous or unverifiable Commercial checkpoint")
+    return str(exact[0]["id"])
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -797,13 +1054,13 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_argument("--dist", type=Path, required=True)
         sub.add_argument("--out", type=Path, required=True)
         sub.add_argument("--rehearsal", action="store_true")
-    for name in ("preflight", "recover", "request-research", "publish"):
+        sub.add_argument("--formal", action="store_true")
+    for name in ("preflight", "recover", "publish"):
         sub = commands.add_parser(name)
         sub.add_argument("--commit", required=True)
         sub.add_argument("--source-repository", required=True)
         sub.add_argument("--commercial", type=Path)
-        sub.add_argument("--timeout-minutes", type=float, default=150)
-    for name in ("research-authorize", "research-draft"):
+    for name in ("research-prepare", "research-publish"):
         sub = commands.add_parser(name)
         sub.add_argument("--commit", required=True)
         sub.add_argument("--version", required=True)
@@ -812,7 +1069,8 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_argument("--repository")
         sub.add_argument("--dist", type=Path)
         sub.add_argument("--evidence", type=Path)
-        sub.add_argument("--out", type=Path)
+        sub.add_argument("--out", type=Path, required=True)
+        sub.add_argument("--reference", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         version = configured_version()
@@ -831,40 +1089,63 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(result, indent=2))
             return 0
         if args.command == "assemble":
-            manifest = assemble_commercial(version, args.commit, args.dist, ROOT, args.out)
-            print(json.dumps(manifest, indent=2))
+            manifest = assemble_commercial(version, args.commit, args.dist, ROOT, args.out,
+                                           formal=args.formal, rehearsal=args.rehearsal)
+            if args.formal:
+                if not args.rehearsal:
+                    require_commercial_approvals(ROOT)
+                verify_commercial(args.out, version, args.commit, rehearsal=args.rehearsal)
+            print(f"Assembled Commercial {manifest['version']} for {manifest['commit']}")
             return 0
-        if args.command in ("research-authorize", "research-draft"):
-            models = research_authorize(version, args.commit, args.version, args.source_repository, args.permissions)
-            if args.command == "research-draft":
-                github = GitHub({args.repository.lower(): os.environ.get("GITHUB_TOKEN", "")})
-                research_draft(github, args.repository, version, args.commit, args.dist, args.evidence, args.out, models)
-            return 0
+
         destinations = load_destinations()
-        github = GitHub(_tokens(destinations, args.source_repository))
-        research = next(item for item in destinations if item.edition == "research")
+        if args.source_repository != SOURCE_REPOSITORY:
+            raise ReleaseError("Unexpected source repository")
+
+        def require_current():
+            require_release_head(args.source_repository, version, args.commit)
+
+        require_current()
+        if args.command in ("research-prepare", "research-publish"):
+            private_runtime(args.repository)
+            destination = next(d for d in destinations if d.edition == "research")
+            if destination.repository != args.repository:
+                raise ReleaseError("Unexpected private destination")
+            models = research_authorize(version, args.commit, args.version, args.source_repository, args.permissions)
+            token = os.environ["GITHUB_TOKEN"]
+            # Anonymous read access for fixed public destinations. The private token
+            # is never used against either public repository.
+            github = GitHub({d.repository: token if d.private else "" for d in destinations})
+            if args.command == "research-prepare":
+                preflight(github, [destination], version, args.commit)
+                published_commercial_reference(github, destinations, version, args.commit, args.reference)
+                recovered = recover_research(github, destination, version, args.commit, args.reference, models, args.out)
+                _output(research="recover" if recovered else "build")
+            else:
+                if not args.out.exists():
+                    research_draft(github, destination, version, args.commit, args.dist, args.evidence,
+                                   args.out, models, args.reference)
+                publish_research(github, destination, version, args.commit, args.out, args.reference,
+                                 models, require_current=require_current)
+            return 0
+
+        require_commercial_approvals(ROOT)
+        public = [d for d in destinations if d.edition == "commercial"]
+        github = GitHub(_tokens(public, args.source_repository))
         if args.command == "preflight":
-            states = preflight(github, destinations, version, args.commit)
+            states = preflight(github, public, version, args.commit)
             print(json.dumps(states, indent=2))
-            _output(commercial=plan_commercial(github, destinations, version, args.commit))
+            artifact = checkpoint_artifact(os.environ["GITHUB_RUN_ID"])
+            _output(commercial=plan_commercial(github, public, version, args.commit, checkpoint=bool(artifact)),
+                    artifact=artifact)
         elif args.command == "recover":
-            preflight(github, destinations, version, args.commit)
-            recover_commercial(github, destinations, version, args.commit, args.commercial)
-        elif args.command == "request-research":
-            states = preflight(github, destinations, version, args.commit)
-            if states[research.key] == "absent":
-                github.dispatch(research.repository, "sentriface-research-release",
-                                {"commit": args.commit, "version": version,
-                                 "source_repository": args.source_repository})
-            manifest = wait_for_research(github, research, version, args.commit, timeout=args.timeout_minutes * 60)
-            print(json.dumps({key: manifest.get(key) for key in (
-                "status", "version", "commit", "installer_sha256", "model_permissions")}, indent=2))
-        else:
-            result = publish_all(github, destinations, version, args.commit, args.commercial,
-                                 source_repository=args.source_repository)
+            recover_commercial(github, public, version, args.commit, args.commercial)
+        elif args.command == "publish":
+            result = publish_commercial(github, public, version, args.commit, args.commercial,
+                                        source_repository=args.source_repository, require_current=require_current)
             print(json.dumps(result, indent=2))
         return 0
-    except ReleaseError as exc:
+    except (ReleaseError, ValueError, TypeError, KeyError, IndexError, OSError, subprocess.SubprocessError) as exc:
         print(f"RELEASE STOPPED: {exc}", file=sys.stderr)
         return 1
 

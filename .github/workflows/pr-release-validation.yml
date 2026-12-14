@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  validate:
+  decide:
     if: >-
       (github.event.action != 'labeled' || github.event.label.name == 'release-validation' ||
       github.event.label.name == 'packaging-acceptance') &&
@@ -16,6 +16,36 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'packaging-acceptance'))
     concurrency:
       group: pr-windows-acceptance-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    outputs:
+      separate: ${{ steps.compare.outputs.separate }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: compare
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          separate=true
+          if [[ "$GITHUB_BASE_REF" == v2-hardening-followups && "$ACTION" != labeled ]]; then
+            head_tree=$(git rev-parse "$HEAD_SHA^{tree}")
+            merge_tree=$(git rev-parse "HEAD^{tree}")
+            if [[ "$head_tree" == "$merge_tree" ]]; then
+              separate=false
+              echo "CI owns the exact head for this matching merge tree." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "separate=$separate" >> "$GITHUB_OUTPUT"
+
+  validate:
+    needs: decide
+    if: needs.decide.outputs.separate == 'true'
+    concurrency:
+      group: pr-windows-build-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     runs-on: windows-latest
     steps:
@@ -29,7 +59,7 @@ jobs:
           commit: ${{ github.event.pull_request.head.sha }}
           pr-head: ${{ github.event.pull_request.head.sha }}
           base: ${{ github.event.pull_request.base.sha }}
-          scope: ${{ contains(github.event.pull_request.labels.*.name, 'release-validation') && 'dual' || 'commercial' }}
+          scope: commercial
       - name: Upload unsigned milestone installer
         if: steps.package.outputs.variants == 'Commercial'
         uses: actions/upload-artifact@v4
@@ -55,7 +85,5 @@ jobs:
             dist/windows-x64/*/checksums.sha256
             qa-fixtures/installer-public/manifest-*.json
             qa-fixtures/installer-public/packaging-acceptance.json
-            qa-fixtures/installer-public/*-comparison.json
-            qa-fixtures/installer-public/installer-lifecycle-rehearsal.json
           retention-days: 7
           if-no-files-found: warn

@@ -260,6 +260,7 @@ def test_inspected_installer_must_match_published_bytes(tmp_path):
     report = tmp_path / "installed-inspection-commercial.json"
     report.write_text(json.dumps({
         "status": "PASS", "variant": "Commercial", "installer": name, "installer_sha256": sha,
+        "application_sha256": "b" * 64,
     }), encoding="utf-8-sig")
     (dist / f"{name}.provenance.json").write_text(json.dumps({
         "artifacts": [{"kind": "standalone-application", "sha256": "b" * 64}],
@@ -286,3 +287,17 @@ def test_public_ci_never_caches_or_uploads_research_weights():
         assert ".model-cache" not in text, f"Research model cache reference in {wf.name} is forbidden"
         assert "sentriface-research-models" not in text, f"Research model cache key in {wf.name} is forbidden"
 
+
+
+@pytest.mark.parametrize("research", [False, True])
+def test_lifecycle_requires_the_actual_edition_hashes(research):
+    commercial = {"variant": "Commercial", "sha256": "a" * 64, "application_sha256": "b" * 64}
+    installers = [commercial]
+    lifecycle = {"status": "PASS", "commercial_installer_sha256": "a" * 64, "application_sha256": "b" * 64}
+    if research:
+        installers.append({"variant": "Research", "sha256": "c" * 64, "application_sha256": "b" * 64})
+        lifecycle["research_installer_sha256"] = "c" * 64
+    candidate.require_lifecycle_identity(lifecycle, installers)
+    for field in ("commercial_installer_sha256", "research_installer_sha256", "application_sha256"):
+        with pytest.raises(ValueError, match=field):
+            candidate.require_lifecycle_identity({**lifecycle, field: "d" * 64}, installers)

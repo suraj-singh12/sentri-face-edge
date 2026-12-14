@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$CommercialInstaller,
-    [Parameter(Mandatory=$true)][string]$ResearchInstaller,
+    [string]$ResearchInstaller,
     [string]$PreviousInstaller,
     [string]$PythonExecutable = "python",
     [string]$DataDir = (Join-Path $env:LOCALAPPDATA "SentriFace"),
@@ -15,6 +15,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
+$CommercialDigest = (Get-FileHash -LiteralPath $CommercialInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($ResearchInstaller) {
+    $ResearchDigest = (Get-FileHash -LiteralPath $ResearchInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
+}
 New-Item -ItemType Directory -Force -Path $Workspace | Out-Null
 
 function Invoke-Setup([string]$Installer, [string]$Name, [switch]$ExpectFailure) {
@@ -79,7 +83,8 @@ function Assert-LicenseEnforcement() {
     $license = Invoke-RestMethod -Uri "$base/api/license/status" -Headers $headers -WebSession $webSession -TimeoutSec 10
     if (-not $license.enforced -or $license.licensed) { throw "Packaged licensing is not enforced for an unlicensed installation" }
     $model = Invoke-RestMethod -Uri "$base/api/models/status" -Headers $headers -WebSession $webSession -TimeoutSec 10
-    if (-not $model.ready -or -not $model.active_bundle) { throw "The activated model bundle is not ready after application restart" }
+    if ($ResearchInstaller -and (-not $model.ready -or -not $model.active_bundle)) { throw "The activated model bundle is not ready after application restart" }
+    if (-not $ResearchInstaller -and ($model.ready -or $model.active_bundle)) { throw "Commercial BYOM unexpectedly activated a model" }
     try {
         Invoke-RestMethod -Uri "$base/api/persons" -Headers $headers -WebSession $webSession -TimeoutSec 10 | Out-Null
         throw "Unlicensed ordinary person read unexpectedly succeeded"
@@ -124,27 +129,31 @@ Invoke-Setup $CommercialInstaller "02-repair-commercial"
 $repair = Save-State "02-after-repair"
 Compare-State $baseline $repair "repair"
 
-if (Test-Path -LiteralPath (Join-Path $DataDir "models\.model-authority\active.json")) {
-    throw "The baseline already has an active model. Use a populated synthetic library without an active model so Research first-start provisioning is genuinely tested; test no-overwrite behavior as a separate scenario."
+$commercial = $repair
+if ($ResearchInstaller) {
+    if (Test-Path -LiteralPath (Join-Path $DataDir "models\.model-authority\active.json")) {
+        throw "The baseline already has an active model. Use a populated synthetic library without an active model so Research first-start provisioning is genuinely tested; test no-overwrite behavior as a separate scenario."
+    }
+    Invoke-Setup $ResearchInstaller "03-research-transition"
+    if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "bundled-models\det_500m.onnx"))) { throw "Research payload is missing after transition" }
+    Invoke-AppBriefly
+    if (-not (Test-Path -LiteralPath (Join-Path $DataDir "models\.model-authority\active.json"))) { throw "Research first-start provisioning did not activate a model bundle" }
+    $research = Save-State "03-after-research"
+    Compare-State $repair $research "research-transition"
+
+    Invoke-Setup $ResearchInstaller "04-research-repair"
+    $researchRepair = Save-State "04-after-research-repair"
+    Compare-State $research $researchRepair "research-repair"
+    Invoke-AppBriefly
+    $researchRestart = Save-State "05-after-research-restart"
+    Compare-State $researchRepair $researchRestart "research-restart"
+
+    Invoke-Setup $CommercialInstaller "06-commercial-transition"
+    if (Test-Path -LiteralPath (Join-Path $InstallDir "bundled-models")) { throw "Commercial transition retained bundled Research payload" }
+    $commercial = Save-State "06-after-commercial"
+    Compare-State $researchRestart $commercial "commercial-transition"
+
 }
-Invoke-Setup $ResearchInstaller "03-research-transition"
-if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "bundled-models\det_500m.onnx"))) { throw "Research payload is missing after transition" }
-Invoke-AppBriefly
-if (-not (Test-Path -LiteralPath (Join-Path $DataDir "models\.model-authority\active.json"))) { throw "Research first-start provisioning did not activate a model bundle" }
-$research = Save-State "03-after-research"
-Compare-State $repair $research "research-transition"
-
-Invoke-Setup $ResearchInstaller "04-research-repair"
-$researchRepair = Save-State "04-after-research-repair"
-Compare-State $research $researchRepair "research-repair"
-Invoke-AppBriefly
-$researchRestart = Save-State "05-after-research-restart"
-Compare-State $researchRepair $researchRestart "research-restart"
-
-Invoke-Setup $CommercialInstaller "06-commercial-transition"
-if (Test-Path -LiteralPath (Join-Path $InstallDir "bundled-models")) { throw "Commercial transition retained bundled Research payload" }
-$commercial = Save-State "06-after-commercial"
-Compare-State $researchRestart $commercial "commercial-transition"
 
 Invoke-Uninstall "07-uninstall"
 if (-not (Test-Path -LiteralPath (Join-Path $DataDir "sentriface.db"))) { throw "Uninstall removed the encrypted user database" }
@@ -175,12 +184,6 @@ if ($SkipInitialInstall) {
 }
 foreach ($scenario in @(
     "same-version-commercial-repair-before-model-activation",
-    "commercial-to-research-transition",
-    "automatic-research-model-provisioning",
-    "model-activation-and-application-start",
-    "same-version-research-repair-preserving-active-model",
-    "restart-after-research-repair",
-    "research-to-commercial-transition-preserving-active-model",
     "uninstall-preserving-user-data",
     "reinstall-reconnection",
     "licensing-enforcement",
@@ -188,16 +191,32 @@ foreach ($scenario in @(
     "incompatible-downgrade-refusal"
 )) { $scenarios += $scenario }
 
+if ($ResearchInstaller) {
+    $scenarios += @(
+        "commercial-to-research-transition",
+        "automatic-research-model-provisioning",
+        "model-activation-and-application-start",
+        "same-version-research-repair-preserving-active-model",
+        "restart-after-research-repair",
+        "research-to-commercial-transition-preserving-active-model"
+    )
+}
+
 $summary = [ordered]@{
     contract = "sentriface.installer-lifecycle-rehearsal"
     contract_version = 1
     status = "PASS"
+    commercial_installer_sha256 = $CommercialDigest
+    application_sha256 = (Get-FileHash -LiteralPath (Join-Path $InstallDir "SentriFaceEdge.exe") -Algorithm SHA256).Hash.ToLowerInvariant()
     scenarios = @($scenarios)
     not_automated = @(
         "interrupted-or-failed-installation",
         "deliberately-failed-database-migration",
         "upgrade-from-a-supported-earlier-release"
     )
+}
+if ($ResearchInstaller) {
+    $summary["research_installer_sha256"] = $ResearchDigest
 }
 $summaryPath = Join-Path $Workspace "installer-lifecycle-rehearsal.json"
 [IO.File]::WriteAllText($summaryPath, ($summary | ConvertTo-Json -Depth 5) + "`n", [Text.Encoding]::ASCII)

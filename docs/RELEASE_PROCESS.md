@@ -1,7 +1,7 @@
 # Release process
 
 How a SentriFace Edge version is built, gated and published. Development CI
-(`ci.yml`, `release-candidates.yml`) never publishes; only `release.yml` does.
+runs on PRs and integration pushes. A numeric release-branch push calls the public Commercial release workflow. The owner dispatches Research from its private repository.
 
 ## Repositories
 
@@ -11,16 +11,12 @@ How a SentriFace Edge version is built, gated and published. Development CI
 | `suraj-singh12/sentriface-edge-installers` | public | The same Commercial release assets, byte for byte. No source. |
 | `suraj-singh12/sentriface-edge-research-installers` | private | Research installer and qualification evidence. Builds, qualifies and stages the Research edition itself. |
 
-The list is `packaging/release/destinations.json`. Research models, installers,
-caches and logs exist only inside the private repository's runners and releases.
-The public workflow sends the private one a commit, a version and its own name,
-and reads back the private release's manifest and asset metadata (names, sizes,
-hashes). It never downloads a Research installer or model.
-
-The owner confirmed on 2026-12-13 that Research is strictly personal,
-non-commercial and owner-only. This is an operating restriction; it does not
-verify third-party permission to bundle the model files or satisfy the private
-model-permission gate.
+The destination list is `packaging/release/destinations.json`. The source
+workflow has credentials only for the two public Commercial destinations.
+The private workflow consumes the published Commercial reference using public
+read access. Restricted models, Research installers, and private evidence stay
+inside the private repository. Owner-only use does not supply third-party
+permission to download, bundle or host the weights.
 
 ## Version authority
 
@@ -29,88 +25,104 @@ API, About screen, diagnostics, executable and installer metadata, file names,
 manifests and the `vX.Y.Z` release tag all derive from it. A release branch may
 differ from `main` only in that file.
 
-## Publishing a release
+## Commercial pilot qualification and publication
 
-1. Merge the integration branch into `main`.
-2. `git switch -c release-X.Y.Z origin/main`
-3. Set `APP_VERSION = "X.Y.Z"` in `src/sentriface/_version.py`; commit.
-4. `git push origin release-X.Y.Z`
+After owner approval, promote the qualified integration revision to `main`.
+Create `release-X.Y.Z` from the current `main` head, change only
+`APP_VERSION` in `src/sentriface/_version.py`, then push the release branch.
 
-The push starts `release.yml`, which stops without publishing anything unless
-every step passes:
+1. The CI graph runs the platform, frontend, browser and asset checks. A numeric
+   release push selects the formal Commercial route and leaves the engineering
+   installer job skipped. Validation checks the exact release ref, version,
+   current release head and ancestry from `main`.
+2. The `release` environment checks the Commercial approval register, both
+   public destinations and effective release write access before installer
+   preparation. The disposable permission drafts from #140 use unique tags and
+   must be verified as removed. The licensor identity and authority gate from
+   [the licensing review](LICENSING.md) still applies.
+3. One Windows job uses the pinned dependencies and tests, compiles a model-free
+   AMD64 application, produces one Commercial installer and qualifies it.
+   Installed inspection compares the payload with the build inventory. The
+   Commercial lifecycle checks licensing, the offline firewall rule, clean BYOM
+   startup, repair, uninstall, reconnection and downgrade refusal. The formal
+   gate also verifies LGPL corresponding source, third-party notices and the
+   release approvals. This workflow publishes unsigned pilot assets only as
+   GitHub prereleases and never selects them as the latest release. The
+   canonical release follows the separate exact-tag, Authenticode, and
+   disposable-host requirements in [P14 release acceptance](p14/P14_RELEASE_ACCEPTANCE.md).
+4. The workflow checkpoints the qualified allowlist. The publish job verifies
+   that the release manifest matches those bytes and that the original
+   revision is still the release head. It stages both public copies, reads
+   back and hashes the assets, and publishes the verified drafts. A partial
+   publish can be resumed. No Research permission, credential or asset is
+   required at any step.
 
-1. **validate** - branch name matches the configured version, the branch starts at
-   the current `main` head and changes only the version file.
-2. **preflight** - all three destinations exist with the expected visibility;
-   the version is not already published everywhere or claimed by another
-   revision. The publication credentials prove write capability by creating and
-   deleting a unique empty draft on each destination's default-branch commit.
-   Preflight stops if any operation or cleanup cannot be verified. It does not
-   create a version tag, upload an asset or publish a release.
-3. **commercial** - Windows build and installer acceptance, corresponding-source
-   companion, compliance gate (`packaging/compliance/approval-register.json` must have
-   no pending release-blocking entry), allowlisted asset assembly.
-4. **publish** - asks the private repository to build and qualify both editions
-   from the same commit and waits for its manifest; stages drafts in both public
-   destinations, downloads and re-hashes every Commercial asset, confirms the two
-   copies are identical, then publishes all three (private first).
+## Private Research qualification and publication
 
-The private workflow refuses a request unless the commit is the head of
-`release-X.Y.Z` in the source repository, the checkout is that commit at that
-version, and `research-model-permissions.json` in the private repository records
-an owner approval, with evidence, for every model file the Research build bundles.
-The first two checks run before any source-repository code does; the third runs
-before any model is fetched.
+Deploy the reviewed `research-release.yml` template to
+`suraj-singh12/sentriface-edge-research-installers`. Use the default branch
+and a private `research-release` environment restricted to the owner. The
+owner dispatches the workflow with the full release-branch SHA and version
+after recording permissions for both exact model hashes. The workflow rejects
+a stale source ref and checks repository identity, privacy, the owner dispatch,
+checkout and model register before accessing model inputs.
 
-### Resuming a stopped release
+1. Read both public Commercial releases. Verify the matching SHA, version,
+   markers, complete asset digests and manifest. Download the original
+   Commercial bytes. The inventory inside the release manifest records the
+   model-free payload from the original build. It remains available with
+   the public installer after the temporary Actions checkpoint expires.
+2. On the disposable Windows runner, recover those files from the installed
+   Commercial package and verify each hash. Keep installer-specific files
+   out of the shared payload. Package the Research installer privately from
+   those exact application bytes, plus the permitted weights. The private
+   build reuses the qualified runtime and inventory and does not compile the
+   application or build another Commercial installer.
+3. Inspect both exact installers. Check the Research weights against their
+   approved identities and run the populated, model-dependent dual lifecycle.
+   Verify first-start provisioning, Research repair and restart, switching back
+   to Commercial, licence enforcement, the firewall policy and data retention.
+   The lifecycle binds both installer digests and the shared application
+   digest.
+4. Verify the current private permissions and release head again. Stage and
+   verify the Research installer and its manifest in the private repository.
+   Only the private workflow can publish the Research pilot prerelease. Fixture runs exercise the gates
+   against an in-memory GitHub. They cannot attest this real-model acceptance.
 
-Re-run the workflow, or push nothing and use **Re-run all jobs**. An unsigned
-rebuild is not byte-identical to the build that was qualified, so a rerun never
-rebuilds over existing uploads:
+## Recovering an interrupted release
 
-| State left by the stopped run | What the rerun does |
+| State | Recovery |
 | --- | --- |
-| **Re-run failed jobs** in the same run | Uses that run's own build artifact. |
-| The public drafts or releases together hold every Commercial asset | Skips the build, downloads those original assets, checks them against their release manifest, completes the missing uploads and publishes. |
-| No destination received the full set | Deletes its own unpublished drafts and starts again from one new build. |
-| Research draft already staged or published | Verified through its manifest; not rebuilt. |
+| Commercial publish stops and the same run still holds its qualified artifact | Rerun failed jobs, or rerun all jobs on that run ID. This reuses the original Actions checkpoint if the destinations lack a complete set. |
+| Commercial drafts or publications together hold the complete set | Recover those bytes, verify the manifest, complete missing uploads, and promote any verified drafts. |
+| Commercial checkpoint expired and both destinations hold only incomplete drafts | Preflight discards only unpublished drafts bearing the exact release marker. One fresh candidate must pass the whole Commercial gate. A foreign draft, published corruption or unexpected assets stop recovery. |
+| Private manifest and matching Research installer already uploaded | Dispatch again for the same version and current SHA. Verify the exact private bytes and model permissions, recover the checksum if needed, and finish the original release. |
+| Private draft interrupted before the verified installer and manifest were uploaded | A fresh private qualification is required. A matching, incomplete draft can be replaced after it passes. |
+| Both copies in an edition already published correctly | Verify the bytes and finish without an upload, build or publication mutation. |
 
-A published release is never modified or deleted; a different commit or a
-version published everywhere is refused. To ship a fix, release a new version.
+Keep the release branch on its qualified SHA throughout recovery. Publication
+rechecks the branch head before staging and before changing each release's
+visibility. Release jobs serialize mutations per workflow. GitHub can replace
+a queued run with a newer one, so inspect the intended version and rerun its
+original still-current revision if needed. Never rewrite a published asset.
+Use a new release version for a changed candidate.
 
-## Rehearsal
+## Owner setup
 
-A pull request that touches the release tooling runs validate and the Commercial
-build, gates and assembly with no credentials and no publication. Pending
-approvals are reported, not enforced, in a rehearsal.
-`tests/test_release_pipeline.py` exercises refusal, isolation, recovery from the
-original assets and immutability against an in-memory GitHub.
-
-The [fixture-only GitHub rehearsal](https://github.com/suraj-singh12/sentri-face-edge/commit/60a728dc3497acceefad3a5b60b8e9c8eeb4e3a8/checks)
-confirmed repository visibility, source and private Research drafts and cleanup,
-and acceptance of an intentionally invalid Research dispatch. No model or
-installer was transferred. The public installer destination had no default
-branch at that time. Recovery and final publication remain simulated.
-
-## One-time owner setup
-
-1. Create public `sentriface-edge-installers` (with a README) and private
-   `sentriface-edge-research-installers`.
-2. Copy `packaging/release/research-installers/.github/workflows/research-release.yml`
-   to `.github/workflows/research-release.yml` in the private repository's default
-   branch, and `research-model-permissions.json` to its root. For each model, record
-   the permission you actually hold: `status: "approved"`, `permitted_uses:
-   ["owner-internal-research-qualification"]`, `approved_by`, `approved_on` and
-   `evidence` (where the licence or written permission is kept). Until then the
-   private build, and so the whole release, is refused.
-3. Create a fine-grained personal access token limited to those two repositories
-   with **Contents: read and write** (and **Metadata: read**). No other scope.
-4. In `sentri-face-edge`: Settings -> Environments -> `release`. Restrict
-   deployment branches to `release-*`, add yourself as required reviewer if you
-   want a manual gate, and add the token as environment secret `RELEASE_PUBLISH_TOKEN`.
-   An environment secret is not available to pull requests or other branches.
-5. Record each approval in `packaging/compliance/approval-register.json`
-   (status, approver, date) on the integration branch before merging to `main`.
+1. Keep the Commercial installer repository public with a default branch.
+   Configure the source repository's `release` environment for approved
+   release branches. Set `RELEASE_PUBLISH_TOKEN` to a fine-grained token for
+   the public installer repository with Contents read/write and Metadata read.
+   The source destination uses its own Actions token. Remove private access
+   from the old shared publication credential.
+2. Keep the Research repository, Actions, and assets restricted to the owner.
+   Deploy the template and the model-permission register. Leave both rights
+   entries pending until the evidence covers the exact weights and intended
+   private operations. See [licensing](LICENSING.md).
+3. Use the historical #139 disposable probe evidence as a record of that
+   configuration. Review current repository protections and environments
+   before authorizing a formal run. This implementation's new publication and
+   recovery paths are rehearsed with synthetic fixtures.
 
 ## LGPL companion
 
@@ -119,3 +131,56 @@ branch at that time. Recovery and final publication remain simulated.
 sources, the producers' build recipes (`packaging/lgpl`) and replacement
 instructions. Every input is verified against `packaging/lgpl/sources.json`.
 The archive is published beside the installer in both public destinations.
+
+## Development qualification (#141)
+
+The integration workflow plans against the complete committed base-to-checkout
+diff, with rename detection off. Only existing regular files on the reviewed
+prose and orchestration lists can take a fast path. Docs check local links and
+content. Orchestration runs register checks, version validation and the release
+pipeline fixture suite. CI policy, installer, lifecycle and unknown inputs
+require full verification. Review workflow and planner changes as security
+boundaries. Keep all existing required contexts and verify actual rules before
+extending this policy to any other target.
+
+PR rehearsal consumes the same Commercial bytes as engineering acceptance.
+Commercial lifecycle and native checks apply to packaging candidates. A release
+rehearsal also checks payload identity and LGPL compliance and assembles a
+manifest marked ineligible for publication. The stable `windows-package`
+context reflects Commercial qualification for the selected route. A broad
+scope still retains the private qualification obligation for Research. The
+status of that obligation does not control the Commercial check.
+
+Labeled integration revisions with identical merge and head trees can select
+the exact head in the same Commercial run. An independent label event or a
+different merge tree can request an exact-head Commercial package. For private
+engineering work, the owner can separately deploy `engineering-acceptance.yml`
+on the private default branch, restrict its environment and dispatch an exact
+reviewed SHA after model approval. A successful private engineering receipt
+stays private and does not qualify formal publication.
+
+Revert publication scheduling and its workflows as a unit if it regresses.
+Disable further release pushes first and retain the landed public acquisition
+guard. Existing released assets stay immutable. Resume a partial release only
+with the compatible edition workflow and its original exact assets.
+
+### Landed Windows evidence
+
+Only a single owner-merged, same-repository PR with exactly one successful
+first-attempt CI run is eligible. The integration push verifies the first
+parent, head tree, synthetic merge parents where applicable, SHA, base,
+workflow, obligation set, terminal producer and gate results, Actions artifact
+ID and digest, lock Git objects, generated assets, environment fingerprint and
+individual Commercial and lifecycle hashes. Original checkout attribution is retained.
+Archive members are read as data in memory. Engineering CI still runs on the
+landed revision. No formal release consumes this optimization.
+
+To enable reuse after reviewing a successful trusted Windows job, compare its
+compiler inventory, runner image/version and toolchain with the intended
+configuration and set WINDOWS_QUALIFICATION_ENVIRONMENT to the printed
+SHA-256 in source repository Actions variables. Refresh only after review.
+Clearing the value disables reuse. Missing access, ambiguous PR history,
+changed workflow or CI helpers, expired or
+mismatched evidence and unapproved environments require fresh qualification.
+Check the scope job summary for original and landed identities. Deployment of
+this policy itself requires full validation.
