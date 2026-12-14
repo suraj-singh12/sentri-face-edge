@@ -66,6 +66,8 @@ def installer_record(public: Path, dist: Path, variant: str, commit: str) -> tup
     provenance = read_json(provenance_path)
     app, = [artifact for artifact in provenance["artifacts"]
             if artifact["kind"] == "standalone-application"]
+    if installed.get("application_sha256") != app["sha256"]:
+        raise ValueError(f"{variant} installed application does not match build provenance")
     return {
         "variant": variant,
         "installer": name,
@@ -109,9 +111,14 @@ def acceptance(root: Path, commit: str, scope: str, pr_head: str = "", base: str
             raise ValueError("Build provenance does not match the lock, architecture or native runtime evidence")
 
     lifecycle = None
-    if scope == "dual":
+    if scope in {"commercial", "dual"}:
         report = public / "installer-lifecycle-rehearsal.json"
-        if read_json(report).get("status") != "PASS":
+        details = read_json(report)
+        by_variant = {item["variant"]: item for item in installers}
+        if (details.get("status") != "PASS"
+                or details.get("commercial_installer_sha256") != by_variant["Commercial"]["sha256"]
+                or details.get("research_installer_sha256") != by_variant.get("Research", {}).get("sha256")
+                or details.get("application_sha256") != by_variant["Commercial"]["application_sha256"]):
             raise ValueError("Full installer lifecycle rehearsal did not pass")
         lifecycle = digest(report)
 

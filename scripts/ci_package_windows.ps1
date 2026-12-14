@@ -2,10 +2,15 @@
 param(
     [Parameter(Mandatory=$true)]
     [ValidateSet("commercial", "research", "dual")]
-    [string]$Scope
+    [string]$Scope,
+    [switch]$FormalCommercial,
+    [string]$CommercialReference
 )
 
 $ErrorActionPreference = "Stop"
+if (($FormalCommercial -and $Scope -ne "commercial") -or ($CommercialReference -and $Scope -ne "dual")) {
+    throw "Invalid edition acceptance mode."
+}
 if ($env:RUNNER_ENVIRONMENT -ne "github-hosted" -or -not $env:RUNNER_TEMP) {
     throw "Installer acceptance requires a disposable GitHub-hosted runner."
 }
@@ -39,10 +44,12 @@ $scratch = Join-Path $env:RUNNER_TEMP ("sentriface-acceptance-" + [guid]::NewGui
     }
 }
 $build = @("-NoProfile", "-File", ".\build_release.ps1", "-InstallerVariants")
-$build += $(if ($Scope -eq "dual") { "Both" } else { $variants[0] })
+$build += $(if ($CommercialReference) { "Research" } elseif ($Scope -eq "dual") { "Both" } else { $variants[0] })
+if ($CommercialReference) { $build += @("-CommercialReference", $CommercialReference) }
+if ($FormalCommercial) { $build += "-RecordPayload" }
 
 try {
-    if ($Scope -eq "dual") {
+    if ($Scope -eq "dual" -or $Scope -eq "commercial") {
         # The lifecycle harness needs product dependencies after the build.
         # Provision one isolated, locked environment for both operations.
         $releaseEnvironment = Join-Path $scratch "release-venv"
@@ -60,27 +67,36 @@ try {
         $key = $variant.ToLowerInvariant()
         $installer = Join-Path $dist "SentriFaceEdge-$version-$variant-x64.exe"
         $report = "installed-inspection-$key.json"
-        Invoke-Stage "Inspect installed $variant artifact" "powershell" @(
+        $inspection = @(
             "-NoProfile", "-File", ".\scripts\inspect_installed_variant.ps1",
             "-Variant", $variant, "-Installer", $installer,
             "-InstallDir", (Join-Path $scratch "inspect-$key"),
             "-ReportPath", (Join-Path $public $report)
         )
+        if ($FormalCommercial) {
+            $inspection += @("-PayloadManifest", (Join-Path $dist "commercial-payload.json"))
+        } elseif ($CommercialReference) {
+            $inspection += @("-PayloadManifest", (Join-Path $CommercialReference "commercial-payload.json"))
+        }
+        Invoke-Stage "Inspect installed $variant artifact" "powershell" $inspection
         $env:SENTRIFACE_CI_VARIANT = $variant
         Invoke-Stage "Verify $variant installer publication inputs" "python" @("scripts\prepare_ci_installer.py")
         Copy-Item -LiteralPath (Join-Path $public $report) -Destination $dist
     }
 
-    if ($Scope -eq "dual") {
+    if ($Scope -in @("dual", "commercial")) {
         $rehearsal = Join-Path $scratch "lifecycle"
         try {
-            Invoke-Stage "Run populated installer lifecycle rehearsal" "powershell" @(
+            $lifecycle = @(
                 "-NoProfile", "-ExecutionPolicy", "Bypass",
                 "-File", ".\scripts\rehearse_windows_installer_lifecycle.ps1",
                 "-CommercialInstaller", (Join-Path $dist "SentriFaceEdge-$version-Commercial-x64.exe"),
-                "-ResearchInstaller", (Join-Path $dist "SentriFaceEdge-$version-Research-x64.exe"),
                 "-PythonExecutable", $releasePython, "-Workspace", $rehearsal, "-CreateSyntheticFixture"
             )
+            if ($Scope -eq "dual") {
+                $lifecycle += @("-ResearchInstaller", (Join-Path $dist "SentriFaceEdge-$version-Research-x64.exe"))
+            }
+            Invoke-Stage "Run populated installer lifecycle rehearsal" "powershell" $lifecycle
         } finally {
             if (Test-Path -LiteralPath $rehearsal) {
                 foreach ($pattern in @("*-comparison.json", "installer-lifecycle-rehearsal.json")) {

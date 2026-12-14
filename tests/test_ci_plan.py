@@ -74,3 +74,21 @@ def test_merge_tree_and_label_plan(tmp_path, monkeypatch):
     planner.main()
     result = (tmp_path / "result").read_text()
     assert "candidate=" + "b" * 40 in result and "mode=dual" in result
+
+
+@pytest.mark.parametrize("event,target,formal", [
+    ("push", "refs/heads/release-3.1.4", "true"),
+    ("push", "refs/heads/release-v2.0.0-hardening", "false"),
+    ("push", planner.INTEGRATION, "false"),
+    ("pull_request", "refs/heads/release-3.1.4", "false"),
+])
+def test_formal_release_route_requires_exact_numeric_push(event, target, formal, tmp_path, monkeypatch):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "result"))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+    monkeypatch.setattr("sys.argv", ["plan", "--base", "a" * 40, "--target", target])
+    monkeypatch.setattr(planner.scope, "changed_paths", lambda base: ["src/sentriface/_version.py"])
+    monkeypatch.setattr(planner, "git", lambda *args: "a" * 40)
+    planner.main()
+    result = (tmp_path / "result").read_text()
+    assert "formal=" + formal in result and "lane=full" in result

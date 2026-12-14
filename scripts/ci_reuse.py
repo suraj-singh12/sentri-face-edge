@@ -78,6 +78,13 @@ def verify_archive(raw, artifact, expected, policy):
                               (installer["installer"] + ".provenance.json", "provenance_sha256"),
                               ("installed-inspection-commercial.json", "inspection_sha256")]:
             require(hashlib.sha256(read(filename)).hexdigest() == installer[key], "digest mismatch")
+        lifecycle = read("installer-lifecycle-rehearsal.json")
+        require(hashlib.sha256(lifecycle).hexdigest() == report["installer_lifecycle_sha256"],
+                "Commercial lifecycle digest mismatch")
+        details = json.loads(lifecycle)
+        require(details["status"] == "PASS" and details["commercial_installer_sha256"] == installer["sha256"]
+                and details["application_sha256"] == installer["application_sha256"]
+                and details.get("research_installer_sha256") is None, "wrong Commercial lifecycle")
         return report
 
 
@@ -94,6 +101,7 @@ def verify(base, landed, policy, mode, rehearsal):
     tree = git("rev-parse", "HEAD^{tree}")
     require(api(f"git/commits/{head}")["tree"]["sha"] == tree, "changed merge tree")
     require(not git("diff", "--name-only", base, landed, "--", ".github", "scripts/ci_*",
+                    "scripts/release_*", "scripts/rehearse_windows_installer_lifecycle.ps1",
                     "build_release.ps1"), "qualification policy changed")
     runs = api(f"actions/workflows/ci.yml/runs?event=pull_request&head_sha={head}&per_page=100")
     require(runs["total_count"] == 1, "ambiguous producer")

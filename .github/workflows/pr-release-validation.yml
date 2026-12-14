@@ -87,10 +87,3 @@ jobs:
             qa-fixtures/installer-public/packaging-acceptance.json
           retention-days: 7
           if-no-files-found: warn
-
-      - name: Verify exact private dual qualification
-        if: contains(github.event.pull_request.labels.*.name, 'release-validation')
-        shell: bash
-        env:
-          PRIVATE_ACCEPTANCE: ${{ vars.PRIVATE_ACCEPTANCE }}
-        run: python scripts/ci_private_acceptance.py

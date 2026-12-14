@@ -11,8 +11,10 @@ from pathlib import Path
 
 if __package__:
     from . import ci_packaging_scope as scope
+    from .release_pipeline import RELEASE_REF_RE
 else:
     import ci_packaging_scope as scope
+    from release_pipeline import RELEASE_REF_RE
 
 INTEGRATION = "refs/heads/v2-hardening-followups"
 PROSE = {
@@ -23,7 +25,7 @@ PROSE = {
 REGISTER = "packaging/compliance/approval-register.json"
 TOOLS = {REGISTER, "scripts/release_pipeline.py", "tests/test_release_pipeline.py"}
 REHEARSAL = TOOLS | {
-    ".github/workflows/release.yml", "scripts/build_lgpl_companion_source.py",
+    "scripts/release_payload.py", ".github/workflows/release.yml", "scripts/build_lgpl_companion_source.py",
     "EULA.txt", "LICENSE", "THIRD_PARTY_NOTICES.md",
 }
 
@@ -144,10 +146,13 @@ def main():
             candidate = head
             if "release-validation" in labels:
                 mode = "dual"
+                rehearsal = True
             elif mode == "none":
                 mode = "commercial"
 
-    result = {"candidate": candidate, "lane": lane, "mode": mode, "rehearsal": str(rehearsal).lower()}
+    formal = event == "push" and RELEASE_REF_RE.fullmatch(args.target) is not None
+    result = {"candidate": candidate, "lane": lane, "mode": mode, "rehearsal": str(rehearsal).lower(),
+              "formal": str(formal).lower()}
     print(result)
     for key in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
         with Path(os.environ[key]).open("a", encoding="utf-8") as output:

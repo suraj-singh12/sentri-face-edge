@@ -113,6 +113,6 @@ Then record `status: "approved"`, `permitted_uses:
 ["owner-internal-research-qualification"]`, `approved_by`, `approved_on`
 (YYYY-MM-DD) and the private evidence reference for each matching hash in the
 private `research-model-permissions.json`. Keep entries pending until that
-evidence exists. The private workflow checks them before acquisition. Formal
-publication of all three destinations still depends on qualified private
-Research evidence under the current [release process](RELEASE_PROCESS.md).
+evidence exists. The private workflow checks them before acquisition. Private Research publication requires genuine model-dependent qualification.
+Commercial engineering and publication use their own BYOM, legal and compliance
+gates under the [release process](RELEASE_PROCESS.md).

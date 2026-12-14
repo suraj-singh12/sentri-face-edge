@@ -260,6 +260,7 @@ def test_inspected_installer_must_match_published_bytes(tmp_path):
     report = tmp_path / "installed-inspection-commercial.json"
     report.write_text(json.dumps({
         "status": "PASS", "variant": "Commercial", "installer": name, "installer_sha256": sha,
+        "application_sha256": "b" * 64,
     }), encoding="utf-8-sig")
     (dist / f"{name}.provenance.json").write_text(json.dumps({
         "artifacts": [{"kind": "standalone-application", "sha256": "b" * 64}],

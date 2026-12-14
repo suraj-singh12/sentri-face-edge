@@ -1,81 +1,81 @@
-name: research-release
+name: Private Research release
 
-# Lives in the PRIVATE repository sentriface-edge-research-installers.
-# Started only by the release workflow of the public source repository, which sends
-# a commit, a version and its own name, and later reads back only this release's
-# manifest. Before any model is fetched, the request must be the head of
-# release-<version> in the public repository and every model must have a recorded
-# owner permission in research-model-permissions.json. The job then builds both
-# editions from that revision, runs the dual-edition installer lifecycle rehearsal,
-# and stages the Research installer as a draft release in this repository.
-# Research models, installers, logs and caches never leave this repository.
+# Deploy only to the designated private repository. The owner supplies the
+# exact source release revision after verifying rights for both model hashes.
 on:
-  repository_dispatch:
-    types: [sentriface-research-release]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Reviewed forty-character public release SHA
+        required: true
+        type: string
+      version:
+        description: Exact configured release version
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: research-release
+  group: private-research-release
   cancel-in-progress: false
 
 env:
   SOURCE_REPOSITORY: suraj-singh12/sentri-face-edge
+  COMMIT: ${{ inputs.commit }}
+  VERSION: ${{ inputs.version }}
 
 jobs:
-  build:
-    if: github.event.repository.private == true
+  qualify-and-publish:
+    if: >-
+      github.event.repository.private == true && github.repository == 'suraj-singh12/sentriface-edge-research-installers' &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      github.ref_name == github.event.repository.default_branch
+    environment: research-release
     runs-on: windows-latest
     timeout-minutes: 150
     steps:
-      - name: Validate request
+      - name: Validate immutable dispatch identity before running source code
         shell: bash
-        env:
-          COMMIT: ${{ github.event.client_payload.commit }}
-          VERSION: ${{ github.event.client_payload.version }}
-          REQUESTED_SOURCE: ${{ github.event.client_payload.source_repository }}
         run: |
-          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid commit"; exit 1; }
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version"; exit 1; }
-          [[ "$REQUESTED_SOURCE" == "$SOURCE_REPOSITORY" ]] || { echo "Unexpected source repository"; exit 1; }
-          # Nothing from the source repository runs unless the request names the current
-          # head of its release-<version> branch.
-          HEAD="$(git ls-remote "https://github.com/$SOURCE_REPOSITORY.git" "refs/heads/release-$VERSION" | cut -f1)"
-          [[ "$HEAD" == "$COMMIT" ]] || { echo "Requested revision is not the head of release-$VERSION"; exit 1; }
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ && "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          head="$(git ls-remote "https://github.com/$SOURCE_REPOSITORY.git" "refs/heads/release-$VERSION" | cut -f1)"
+          [[ "$head" == "$COMMIT" ]]
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read the private permission register
+        shell: bash
+        run: cp research-model-permissions.json "$RUNNER_TEMP/permissions.json"
       - uses: actions/checkout@v4
         with:
           repository: ${{ env.SOURCE_REPOSITORY }}
-          ref: ${{ github.event.client_payload.commit }}
+          ref: ${{ inputs.commit }}
           persist-credentials: false
-      - name: Confirm the checked-out revision and its configured version (read only)
-        shell: bash
-        env:
-          COMMIT: ${{ github.event.client_payload.commit }}
-          VERSION: ${{ github.event.client_payload.version }}
-        run: |
-          [[ "$(git rev-parse HEAD)" == "$COMMIT" ]] || { echo "Checkout is not the requested revision"; exit 1; }
-          grep -Eq "^APP_VERSION = \"$VERSION\"\s*$" src/sentriface/_version.py || { echo "Configured version is not $VERSION"; exit 1; }
-      - name: Authorize revision, version and model permissions before fetching any model
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMMIT: ${{ github.event.client_payload.commit }}
-          VERSION: ${{ github.event.client_payload.version }}
-        run: |
-          gh api "repos/${{ github.repository }}/contents/research-model-permissions.json?ref=${{ github.sha }}" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/research-model-permissions.json"
-          python scripts/release_pipeline.py research-authorize --commit "$COMMIT" --version "$VERSION" --source-repository "$SOURCE_REPOSITORY" --permissions "$RUNNER_TEMP/research-model-permissions.json"
-      - uses: ./.github/actions/windows-acceptance
+      - uses: actions/setup-python@v5
         with:
-          commit: ${{ github.event.client_payload.commit }}
-          scope: dual
-          retain-research: "true"
-      - name: Stage Research draft release in this private repository
+          python-version: "3.12"
+      - name: Authorize model permissions and recover the exact published Commercial reference
+        id: plan
         shell: powershell
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          COMMIT: ${{ github.event.client_payload.commit }}
-          VERSION: ${{ github.event.client_payload.version }}
         run: |
-          python scripts\release_pipeline.py research-draft --commit $env:COMMIT --version $env:VERSION --source-repository $env:SOURCE_REPOSITORY --permissions "$env:RUNNER_TEMP\research-model-permissions.json" --repository "${{ github.repository }}" --dist "dist\windows-x64\$env:VERSION" --evidence qa-fixtures\installer-public --out "$env:RUNNER_TEMP\research-assets"
+          python scripts/release_pipeline.py research-prepare --commit "$env:COMMIT" --version "$env:VERSION" --source-repository "$env:SOURCE_REPOSITORY" --repository "$env:GITHUB_REPOSITORY" --permissions "$env:RUNNER_TEMP/permissions.json" --reference "$env:RUNNER_TEMP/commercial-reference" --out "$env:RUNNER_TEMP/research-assets"
+          exit $LASTEXITCODE
+      - uses: ./.github/actions/windows-acceptance
+        if: steps.plan.outputs.research == 'build'
+        with:
+          commit: ${{ inputs.commit }}
+          scope: dual
+          commercial-reference: ${{ runner.temp }}/commercial-reference
+          retain-research: "true"
+      - name: Verify real-model acceptance and publish or resume privately
+        shell: powershell
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/release_pipeline.py research-publish --commit "$env:COMMIT" --version "$env:VERSION" --source-repository "$env:SOURCE_REPOSITORY" --repository "$env:GITHUB_REPOSITORY" --permissions "$env:RUNNER_TEMP/permissions.json" --reference "$env:RUNNER_TEMP/commercial-reference" --out "$env:RUNNER_TEMP/research-assets" --dist "dist/windows-x64/$env:VERSION" --evidence qa-fixtures/installer-public
           exit $LASTEXITCODE

@@ -5,7 +5,7 @@ name: CI and Windows packaging
 # All jobs are read-only except artifact upload. No workflow merges or pushes code.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/release-') }}
 
 on:
   push:
@@ -157,6 +157,7 @@ jobs:
       mode: ${{ steps.scope.outputs.mode }}
       lane: ${{ steps.scope.outputs.lane }}
       rehearsal: ${{ steps.scope.outputs.rehearsal }}
+      formal: ${{ steps.scope.outputs.formal }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -180,7 +181,7 @@ jobs:
 
       - name: Verify landed Windows evidence
         id: reuse
-        if: github.event_name == 'push' && github.ref == 'refs/heads/v2-hardening-followups' && steps.scope.outputs.mode != 'none'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/v2-hardening-followups' && steps.scope.outputs.mode != 'none' && steps.scope.outputs.formal != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.before }}
@@ -194,7 +195,7 @@ jobs:
       QUALIFICATION_MODE: ${{ needs.packaging-scope.outputs.mode }}
       REHEARSAL: ${{ needs.packaging-scope.outputs.rehearsal }}
     needs: packaging-scope
-    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || (needs.packaging-scope.outputs.mode != 'none' && needs.packaging-scope.outputs.verified != 'true')) }}
+    if: ${{ !cancelled() && needs.packaging-scope.outputs.formal != 'true' && (needs.packaging-scope.result != 'success' || (needs.packaging-scope.outputs.mode != 'none' && needs.packaging-scope.outputs.verified != 'true')) }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -209,6 +210,7 @@ jobs:
           pr-head: ${{ github.event.pull_request.head.sha }}
           base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           scope: commercial
+          formal-commercial: ${{ needs.packaging-scope.outputs.rehearsal }}
       - name: Build corresponding-source companion, run compliance gate and assemble assets
         if: needs.packaging-scope.outputs.rehearsal == 'true'
         shell: powershell
@@ -225,7 +227,7 @@ jobs:
           if ($env:RELEASE_REHEARSAL) { $gate += $env:RELEASE_REHEARSAL }
           python @gate
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python scripts\release_pipeline.py assemble --commit "${{ needs.packaging-scope.outputs.candidate || github.sha }}" --dist $dist --out release-assets
+          python scripts\release_pipeline.py assemble --commit "${{ needs.packaging-scope.outputs.candidate || github.sha }}" --dist $dist --out release-assets --formal --rehearsal
           exit $LASTEXITCODE
       - name: Upload validated unsigned Commercial Windows candidate
         id: installer-upload
@@ -239,6 +241,7 @@ jobs:
             qa-fixtures/installer-public/manifest-*.json
             qa-fixtures/installer-public/installed-inspection-*.json
             qa-fixtures/installer-public/packaging-acceptance.json
+            qa-fixtures/installer-public/installer-lifecycle-rehearsal.json
             release-evidence/compliance-gate.json
             release-assets/release-manifest.json
             dist/windows-x64/*/*.provenance.json
@@ -271,30 +274,38 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+  formal-commercial-release:
+    needs: [packaging-scope, backend, frontend, lint-and-browser-smoke]
+    if: needs.packaging-scope.outputs.formal == 'true'
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/release.yml
+    secrets:
+      RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+
   windows-package:
-    needs: [packaging-scope, commercial-candidate]
-    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.mode != 'none') }}
+    needs: [packaging-scope, commercial-candidate, formal-commercial-release]
+    if: >-
+      !cancelled() && (needs.packaging-scope.result != 'success' ||
+      needs.packaging-scope.outputs.mode != 'none' || needs.packaging-scope.outputs.formal == 'true')
     runs-on: ubuntu-latest
     steps:
-      - name: Require successful classification and Commercial inspection
+      - name: Require Commercial qualification for the selected route
         env:
           PLAN: ${{ needs.packaging-scope.result }}
           BUILD: ${{ needs.commercial-candidate.result }}
+          FORMAL: ${{ needs.packaging-scope.outputs.formal }}
+          RELEASE: ${{ needs.formal-commercial-release.result }}
           VERIFIED: ${{ needs.packaging-scope.outputs.verified }}
+        shell: bash
         run: |
+          set -euo pipefail
           test "$PLAN" = success
-          if [[ "$VERIFIED" == true ]]; then
+          if [[ "$FORMAL" == true ]]; then
+            test "$RELEASE" = success
+          elif [[ "$VERIFIED" == true ]]; then
             test "$BUILD" = skipped
           else
             test "$BUILD" = success
           fi
-      - uses: actions/checkout@v4
-        if: needs.packaging-scope.outputs.mode == 'dual' && needs.packaging-scope.outputs.verified != 'true'
-        with:
-          ref: ${{ needs.packaging-scope.outputs.candidate }}
-          persist-credentials: false
-      - name: Verify exact private dual qualification
-        if: needs.packaging-scope.outputs.mode == 'dual' && needs.packaging-scope.outputs.verified != 'true'
-        env:
-          PRIVATE_ACCEPTANCE: ${{ vars.PRIVATE_ACCEPTANCE }}
-        run: python scripts/ci_private_acceptance.py
