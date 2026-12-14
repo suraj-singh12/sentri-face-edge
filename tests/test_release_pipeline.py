@@ -956,3 +956,33 @@ def test_checkpoint_lookup_is_bound_to_the_same_run_and_rejects_ambiguity():
         {"artifacts": [dict(artifact, expired=True)]})) == ""
     with pytest.raises(rp.ReleaseError, match="Ambiguous"):
         rp.checkpoint_artifact("99", fetch=lambda *args, **kwargs: json.dumps({"artifacts": [artifact, artifact]}))
+
+
+def test_certifi_public_ca_bundle_can_be_shared_without_admitting_private_pem(tmp_path):
+    (tmp_path / release_payload.APP).write_bytes(b"fixture app")
+    bundle = tmp_path / release_payload.PUBLIC_CA_BUNDLE
+    bundle.parent.mkdir()
+    bundle.write_text("""# Inert fixture CA certificate
+-----BEGIN CERTIFICATE-----
+MIIBlDCCATugAwIBAgIUUurEVwRfWXo4yPMOUbqQWFI0S+8wCgYIKoZIzj0EAwIw
+IDEeMBwGA1UEAwwVU2VudHJpRmFjZSBmaXh0dXJlIENBMB4XDTI2MTIxNDAyNTgw
+N1oXDTI3MTIxNDAyNTgwN1owIDEeMBwGA1UEAwwVU2VudHJpRmFjZSBmaXh0dXJl
+IENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEE2bWXy2vWotWDbm/4dBhJ4wq
+7QQilrKqARwfC+lSkNUtcuWg+zVU279fG9QAcq8mgDV/JA7DCOsVV1/Qr51h6KNT
+MFEwHQYDVR0OBBYEFMwIyataKo1O91DcApCeU66w51JkMB8GA1UdIwQYMBaAFMwI
+yataKo1O91DcApCeU66w51JkMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwID
+RwAwRAIgDoKaPT44FdLFjYqiWTqObVNawW9oZE1upcauGU/leFYCIHa9cN3O+3Vr
+iWJaTPEByjyY9HObh+tZK8GM49ElwBV0
+-----END CERTIFICATE-----
+""", encoding="ascii")
+    assert release_payload.snapshot(tmp_path)[release_payload.PUBLIC_CA_BUNDLE] == rp.sha256(bundle)
+
+    with bundle.open("ab") as output:
+        output.write(b"\n-----BEGIN PRIVATE KEY-----\nYQ==\n-----END PRIVATE KEY-----\n")
+    with pytest.raises(ValueError, match="only public CA certificates"):
+        release_payload.snapshot(tmp_path)
+
+    bundle.unlink()
+    (tmp_path / "elsewhere.pem").write_bytes(b"unapproved")
+    with pytest.raises(ValueError, match="Invalid model-free payload path"):
+        release_payload.snapshot(tmp_path)

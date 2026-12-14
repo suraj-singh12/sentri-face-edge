@@ -5,10 +5,15 @@ import hashlib
 import json
 import re
 import shutil
+import ssl
 from pathlib import Path, PurePosixPath
 
 PAYLOAD = "commercial-payload.json"
 APP = "SentriFaceEdge.exe"
+PUBLIC_CA_BUNDLE = "certifi/cacert.pem"
+CERTIFICATE = re.compile(
+    rb"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----"
+)
 HEX = re.compile(r"[a-f0-9]{64}")
 BLOCKED = {".onnx", ".pem", ".key", ".pfx", ".sfe3", ".pt", ".pth", ".safetensors"}
 
@@ -28,7 +33,7 @@ def relative_file(name: str) -> PurePosixPath:
                    or part.split(".")[0].lower() in reserved
                    or not re.fullmatch(r"[a-zA-Z0-9_. +()-]+", part) for part in path.parts)
             or "bundled-models" in name.lower()
-            or path.suffix.lower() in BLOCKED):
+            or (path.suffix.lower() in BLOCKED and name != PUBLIC_CA_BUNDLE)):
         raise ValueError(f"Invalid model-free payload path: {name}")
     return path
 
@@ -44,6 +49,16 @@ def validate_files(files: dict) -> None:
         seen.add(name.casefold())
 
 
+def verify_public_certificates(path: Path) -> None:
+    content = path.read_bytes()
+    # Certifi annotates its public certificates with comment lines.
+    without_comments = re.sub(rb"(?m)^#[^\r\n]*", b"", content)
+    if (len(content) > 1_000_000 or not CERTIFICATE.search(without_comments)
+            or CERTIFICATE.sub(b"", without_comments).strip()):
+        raise ValueError("Bundled certifi file must contain only public CA certificates")
+    ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cafile=str(path))
+
+
 def snapshot(distribution: Path) -> dict[str, str]:
     files = {}
     for path in sorted(distribution.rglob("*")):
@@ -52,6 +67,8 @@ def snapshot(distribution: Path) -> dict[str, str]:
         if path.is_file():
             name = path.relative_to(distribution).as_posix()
             relative_file(name)
+            if name == PUBLIC_CA_BUNDLE:
+                verify_public_certificates(path)
             files[name] = digest(path)
     validate_files(files)
     return files
@@ -65,6 +82,8 @@ def verify_installed(installed: Path, files: dict) -> None:
                 for path in [source, *source.parents] if path != installed.parent)
                 or not source.is_file() or digest(source) != checksum):
             raise ValueError(f"Installed payload does not match qualified bytes: {name}")
+        if name == PUBLIC_CA_BUNDLE:
+            verify_public_certificates(source)
 
 
 def restore(installed: Path, destination: Path, files: dict) -> None:
