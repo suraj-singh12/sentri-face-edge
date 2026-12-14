@@ -29,6 +29,12 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Require the private repository for model-bearing acceptance
+      if: inputs.scope != 'commercial' && (github.event.repository.private != true || github.repository != 'suraj-singh12/sentriface-edge-research-installers')
+      shell: bash
+      run: |
+        echo "::error::Research acceptance requires the authorized private workflow"
+        exit 1
     - uses: actions/setup-python@v5
       with:
         python-version: "3.12"
