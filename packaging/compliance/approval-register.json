@@ -9,8 +9,8 @@
       "status": "approved",
       "approved_by": "suraj-singh12 (owner)",
       "approved_on": "2026-12-14",
-      "decision": "Owner approval of the Commercial software-only BYOM EULA, subject to the agreed licensing review.",
-      "evidence": "Owner confirmed approval of the existing EULA subject to the improvements in this review (#143). The revised EULA is presented in that implementation PR for final owner approval. See docs/LICENSING.md for the legal basis and separate contracting-party requirement.",
+      "decision": "Owner approves the revised SentriFace Edge Commercial EULA for software-only BYOM.",
+      "evidence": "Owner gave final approval on 2026-12-14 after the revised EULA landed through #145. Customers obtain rights for their chosen models. The private Commercial Order records the legal contracting party and licensing authority.",
       "if_unresolved": "No owner-approved terms for the Commercial installer."
     },
     {
@@ -18,7 +18,7 @@
       "release_blocking": true,
       "status": "pending",
       "decision": "Record the legal name and capacity of the person or entity contracting as Licensor in the Commercial Order and confirm its authority to grant the license.",
-      "evidence": "Owner confirmed that suraj-singh12 is the licensor identifier and SentriFace is the public brand (#143). EULA.txt identifies the contracting party through the Order. No legal name or basis of licensing authority was supplied for that Order. See docs/LICENSING.md for the minimum owner action.",
+      "evidence": "Owner confirmed suraj-singh12 as the licensor identifier and SentriFace as the public brand on 2026-12-14. The legal name, contracting capacity and authority must be established through the private Commercial Order. Public records carry only an approval and opaque evidence reference.",
       "if_unresolved": "The handle and brand are recorded, but the customer Order does not yet identify the actual contracting and licensing party."
     },
     {
@@ -28,7 +28,7 @@
       "approved_by": "suraj-singh12 (owner)",
       "approved_on": "2026-12-13",
       "decision": "Confirm the builder holds a Visual Studio 2022 licence (Community eligibility or paid) covering redistribution of the bundled, unmodified Visual C++ runtime DLLs.",
-      "evidence": "Owner confirmed Microsoft runtime redistribution entitlement on 2026-12-13 and reaffirmed it in #143. The owner's entitlement is attested by the owner. Qualified package evidence records Microsoft-signed, unmodified msvcp140.dll and msvcp140_1.dll 14.44.35211.0 and vcruntime140.dll and vcruntime140_1.dll 14.42.34438.0. Microsoft's Visual Studio 2022 Distributable List authorizes validly licensed users to distribute matching redistributables unmodified with their program, subject to the applicable license terms (https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution).",
+      "evidence": "Owner confirmed Microsoft runtime redistribution entitlement on 2026-12-13 and reaffirmed it on 2026-12-14 for the Commercial pilot. The owner's entitlement is attested by the owner. Qualified package evidence records Microsoft-signed, unmodified msvcp140.dll and msvcp140_1.dll 14.44.35211.0 and vcruntime140.dll and vcruntime140_1.dll 14.42.34438.0. Microsoft's Visual Studio 2022 Distributable List authorizes validly licensed users to distribute matching redistributables unmodified with their program, subject to the applicable license terms (https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution).",
       "if_unresolved": "Redistribution right for four Microsoft DLLs is unconfirmed."
     },
     {
@@ -38,7 +38,7 @@
       "decision": "Physical desktop and physical removable USB backup/recovery acceptance. Not a gate for the pilot release: the owner selected Windows virtual-machine qualification for this release.",
       "evidence": "NOT RUN. All Windows evidence is from a Windows Server 2022 virtual machine; NTFS, exFAT and FAT32 media evidence is from virtual disks that Windows reports as fixed, not removable.",
       "if_unresolved": "Behaviour on customer-class hardware and real USB media is unverified.",
-      "waiver": "Owner instruction of 2026-12-13 on PR #137 ('The owner has already selected Windows VM-based qualification for this release'). The waiver covers the gate only; it is not a physical test result."
+      "waiver": "The owner accepted Windows VM-based qualification for the unsigned pilot on 2026-12-14, reaffirming the scope in #137. Physical desktop and USB testing remain unrun."
     },
     {
       "id": "inno-setup-commercial-licence-purchase",
@@ -51,9 +51,9 @@
     {
       "id": "code-signing",
       "release_blocking": false,
-      "status": "pending",
-      "decision": "Authenticode signing of the installer and executable (deferred by the owner).",
-      "evidence": "Installer and executable are NotSigned.",
+      "status": "not-run",
+      "decision": "Defer Authenticode signing for the owner-approved unsigned Commercial pilot prerelease. The separate signed-tag requirements apply to the canonical release.",
+      "evidence": "The owner authorized the unsigned pilot prerelease format on 2026-12-14. Pilot automation sets prerelease status and cannot promote an unsigned build to latest. The current engineering installer and executable are unsigned.",
       "if_unresolved": "Windows SmartScreen warns on download and install."
     },
     {
