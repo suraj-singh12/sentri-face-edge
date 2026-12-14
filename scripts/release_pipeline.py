@@ -1109,6 +1109,7 @@ def main(argv: list[str] | None = None) -> int:
     validate.add_argument("--ref", required=True)
     validate.add_argument("--rehearsal", action="store_true")
     checkpoint = commands.add_parser("publication-checkpoint")
+    checkpoint.add_argument("--ref", required=True)
     checkpoint.add_argument("--run-id", required=True)
     checkpoint.add_argument("--commit", required=True)
     for name in ("compliance", "assemble"):
@@ -1138,11 +1139,13 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_argument("--reference", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        version = configured_version()
         if args.command == "publication-checkpoint":
+            # The successful qualification run already checked ancestry against main.
+            version = validate_release_ref(args.ref, ROOT)
             require_release_head(SOURCE_REPOSITORY, version, args.commit)
             _output(artifact=publication_checkpoint(args.run_id, version, args.commit))
             return 0
+        version = configured_version()
         if args.command == "validate":
             if args.rehearsal:
                 _output(version=version, tag=f"v{version}", publish="false")

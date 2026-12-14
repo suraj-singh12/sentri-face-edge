@@ -1010,6 +1010,32 @@ def test_publication_requires_the_reviewed_manifest_digest(tmp_path):
         rp.require_reviewed_manifest(tmp_path, approved)
 
 
+def test_checkpoint_command_does_not_require_main_to_stay_at_qualification_head(tmp_path, monkeypatch, capsys):
+    version_path = tmp_path / rp.VERSION_FILE
+    version_path.parent.mkdir(parents=True)
+    version_path.write_text(f"APP_VERSION = {VERSION!r}", encoding="utf-8")
+    monkeypatch.setattr(rp, "ROOT", tmp_path)
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+
+    def advanced_main():
+        raise rp.ReleaseError("The release branch was not created from the current main head")
+
+    def require_head(repository, version, commit):
+        assert (repository, version, commit) == (rp.SOURCE_REPOSITORY, VERSION, COMMIT)
+
+    def successful_run(run_id, version, commit):
+        assert (run_id, version, commit) == ("99", VERSION, COMMIT)
+        return "7"
+
+    monkeypatch.setattr(rp, "changed_from_main", advanced_main)
+    monkeypatch.setattr(rp, "require_release_head", require_head)
+    monkeypatch.setattr(rp, "publication_checkpoint", successful_run)
+    args = ["publication-checkpoint", "--run-id", "99", "--commit", COMMIT, "--ref"]
+    assert rp.main([*args, f"refs/heads/release-{VERSION}"]) == 0
+    assert "artifact=7" in capsys.readouterr().out
+    assert rp.main([*args, "refs/heads/main"]) == 1
+
+
 def test_certifi_public_ca_bundle_can_be_shared_without_admitting_private_pem(tmp_path):
     (tmp_path / release_payload.APP).write_bytes(b"fixture app")
     bundle = tmp_path / release_payload.PUBLIC_CA_BUNDLE

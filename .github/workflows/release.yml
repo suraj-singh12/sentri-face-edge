@@ -98,7 +98,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -108,9 +107,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           QUALIFICATION_RUN: ${{ inputs.qualification_run }}
-        run: |
-          python scripts/release_pipeline.py validate --ref "$GITHUB_REF"
-          python scripts/release_pipeline.py publication-checkpoint --run-id "$QUALIFICATION_RUN" --commit "$GITHUB_SHA"
+        run: >-
+          python scripts/release_pipeline.py publication-checkpoint --ref "$GITHUB_REF"
+          --run-id "$QUALIFICATION_RUN" --commit "$GITHUB_SHA"
       - name: Download the existing Commercial qualification artifact
         if: steps.checkpoint.outputs.artifact != ''
         uses: actions/download-artifact@v5
