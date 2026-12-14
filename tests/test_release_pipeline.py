@@ -38,6 +38,7 @@ class FakeGitHub:
         }
         self.store: dict[str, list[dict]] = {d.repository: [] for d in DESTINATIONS}
         self.blobs: dict[int, bytes] = {}
+        self.tags = {}
         self.write_denied = set()
         self.write_probes = []
         self.dispatched: list[tuple] = []
@@ -61,6 +62,9 @@ class FakeGitHub:
 
     def releases(self, repository):
         return [dict(item, assets=[dict(a) for a in item["assets"]]) for item in self.store[repository]]
+
+    def tag_commit(self, repository, tag):
+        return self.tags.get((repository, tag))
 
     def create_draft(self, repository, tag, name, body, commitish):
         release = {"id": self._next(), "tag_name": tag, "name": name, "body": body, "draft": True,
@@ -101,6 +105,8 @@ class FakeGitHub:
 
     def publish(self, repository, release):
         self._release(repository, release).update(draft=False, prerelease=True)
+        if release.get("target_commitish"):
+            self.tags.setdefault((repository, release["tag_name"]), release["target_commitish"])
         self.published_order.append(repository)
 
     def dispatch(self, repository, event, payload):
@@ -292,7 +298,7 @@ def test_already_published_version_is_verified_and_untouched(assets):
 def test_same_version_from_another_revision_is_rejected(assets):
     github = FakeGitHub()
     run(github, assets)
-    with pytest.raises(rp.ReleaseError, match="different revision"):
+    with pytest.raises(rp.ReleaseError, match="does not point to the qualified release commit"):
         run(github, assets, commit="b" * 40)
 
 
@@ -1007,3 +1013,46 @@ def test_publish_api_always_sets_unsigned_pilot_metadata(monkeypatch):
     assert len(calls) == 1
     assert calls[0][1] == "PATCH"
     assert json.loads(calls[0][3]) == {"draft": False, "prerelease": True, "make_latest": "false"}
+
+
+
+def test_conflicting_source_tag_stops_before_drafts_or_probes(assets):
+    github = FakeGitHub()
+    github.tags[(SOURCE, "v" + VERSION)] = "e" * 40
+    with pytest.raises(rp.ReleaseError, match="does not point to the qualified release commit"):
+        run(github, assets)
+    assert not github.write_probes
+    assert not github.uploads
+    assert not github.published_order
+
+
+def test_source_tag_changed_after_staging_stops_before_publication(assets):
+    github = FakeGitHub()
+
+    def change_tag_when_staged():
+        if all(github.store[d.repository] for d in DESTINATIONS[:2]):
+            github.tags[(SOURCE, "v" + VERSION)] = "e" * 40
+
+    with pytest.raises(rp.ReleaseError, match="does not point to the qualified release commit"):
+        rp.publish_commercial(github, DESTINATIONS, VERSION, COMMIT, assets["commercial"],
+                              source_repository=SOURCE, require_current=change_tag_when_staged)
+    assert not github.published_order
+
+
+def test_source_tag_lookup_peels_annotation_and_rejects_noncommit(monkeypatch):
+    github = rp.GitHub({SOURCE: "fixture"})
+    tag = "v" + VERSION
+    oid = "b" * 40
+    target = {"type": "commit", "sha": COMMIT}
+
+    def read(repository, method, url, **kwargs):
+        if url.endswith("/ref/tags/" + tag):
+            return {"ref": "refs/tags/" + tag, "object": {"type": "tag", "sha": oid}}
+        assert url.endswith("/tags/" + oid)
+        return {"sha": oid, "object": target}
+
+    monkeypatch.setattr(github, "_call", read)
+    assert github.tag_commit(SOURCE, tag) == COMMIT
+    target["type"] = "blob"
+    with pytest.raises(rp.ReleaseError, match="Could not resolve"):
+        github.tag_commit(SOURCE, tag)

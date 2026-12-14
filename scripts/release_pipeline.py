@@ -445,6 +445,28 @@ class GitHub:
     def releases(self, repository: str) -> list[dict]:
         return self._call(repository, "GET", f"https://api.github.com/repos/{repository}/releases?per_page=100") or []
 
+    def tag_commit(self, repository: str, tag: str) -> str | None:
+        """Resolve an existing lightweight or annotated release tag."""
+        base = f"https://api.github.com/repos/{repository}/git"
+        ref = self._call(repository, "GET", f"{base}/ref/tags/{urllib.parse.quote(tag, safe='')}")
+        if ref is None:
+            return None
+        if not isinstance(ref, dict) or ref.get("ref") != f"refs/tags/{tag}":
+            raise ReleaseError(f"Unexpected source ref for {tag}")
+        target = ref.get("object")
+        for _ in range(8):
+            if not isinstance(target, dict) or not re.fullmatch(r"[0-9a-f]{40}", str(target.get("sha"))):
+                break
+            if target.get("type") == "commit":
+                return target["sha"]
+            if target.get("type") != "tag":
+                break
+            tag_object = self._call(repository, "GET", f"{base}/tags/{target['sha']}", expected_status=200)
+            if not isinstance(tag_object, dict) or tag_object.get("sha") != target["sha"]:
+                break
+            target = tag_object.get("object")
+        raise ReleaseError(f"Could not resolve source tag {tag} to a commit")
+
     def create_draft(self, repository: str, tag: str, name: str, body: str, commitish: str | None) -> dict:
         payload = {"tag_name": tag, "name": name, "body": body, "draft": True, "prerelease": False}
         if commitish:
@@ -529,6 +551,14 @@ def find_release(github: Any, repository: str, tag: str) -> dict | None:
     return matches[0] if matches else None
 
 
+def require_source_tag(github: Any, repository: str, version: str, commit: str,
+                       *, published: bool = False) -> None:
+    tag = f"v{version}"
+    tagged = github.tag_commit(repository, tag)
+    if tagged != commit and (tagged is not None or published):
+        raise ReleaseError(f"Source tag {tag} does not point to the qualified release commit")
+
+
 def preflight(github: Any, destinations: list[Destination], version: str, commit: str) -> dict[str, str]:
     """Check every destination and classify it: absent, draft or published."""
     states: dict[str, str] = {}
@@ -546,6 +576,9 @@ def preflight(github: Any, destinations: list[Destination], version: str, commit
             raise ReleaseError(f"Release destination {destination.repository} is archived")
         default_branches[destination.repository] = info.get("default_branch") or ""
         release = find_release(github, destination.repository, f"v{version}")
+        if destination.key == "source":
+            require_source_tag(github, destination.repository, version, commit,
+                               published=release is not None and release.get("draft") is False)
         if release is None:
             states[destination.key] = "absent"
             continue
@@ -703,6 +736,7 @@ def publish_commercial(github: Any, destinations: list[Destination], version: st
               source_repository=source_repository)
     for destination in sorted(public, key=lambda item: item.repository == source_repository):
         require_current()
+        require_source_tag(github, source_repository, version, commit)
         release = find_release(github, destination.repository, f"v{version}")
         if release.get("draft"):
             github.publish(destination.repository, release)
@@ -710,6 +744,8 @@ def publish_commercial(github: Any, destinations: list[Destination], version: st
         if final is None or final.get("draft"):
             raise ReleaseError("Commercial publication is incomplete. Resume the same revision.")
         verify_publication_metadata(final, version, commit, "commercial", verified)
+        if destination.repository == source_repository:
+            require_source_tag(github, source_repository, version, commit, published=True)
     return {"version": version, "commit": commit, "edition": "commercial", "initial_states": states,
             "commercial_sha256": verified, "status": "PUBLISHED"}
 
@@ -730,6 +766,8 @@ def published_commercial_reference(github: Any, destinations: list[Destination],
                 or release is None or release.get("draft") is not False or release.get("prerelease") is not True
                 or read_marker(release) != expected):
             raise ReleaseError("Current Commercial release is not published in both public destinations")
+        if item.key == "source":
+            require_source_tag(github, item.repository, version, commit, published=True)
         assets = _uploaded(release)
         if set(assets) != names or len(release["assets"]) != len(names):
             raise ReleaseError("Published Commercial assets are incomplete")
