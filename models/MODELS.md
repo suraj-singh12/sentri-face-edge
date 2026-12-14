@@ -1,6 +1,6 @@
 # Recognition model policy
 
-Commercial SentriFace Edge distributions do not bundle or download face-recognition weights (bring-your-own-models / BYOM). A separate Research packaging architecture exists only for authorized, legally cleared non-commercial research use and does not confer commercial rights.
+Commercial SentriFace Edge distributions do not bundle or download face-recognition weights (bring-your-own-models / BYOM). The separate Research installer is reserved for `suraj-singh12`'s personal, non-commercial research in the owner-only private Research repository. Its model-permission gate is documented in [Licensing and distribution](../docs/LICENSING.md).
 
 SentriFace sells model-independent recognition software, not model weights or model
 rights. Operators supply their own detector and recognizer, choose the legal basis

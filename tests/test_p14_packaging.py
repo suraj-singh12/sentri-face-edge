@@ -223,15 +223,29 @@ class P14PackagingContractTest(unittest.TestCase):
 
     def test_installer_includes_license_notices_and_bounded_verified_shutdown(self) -> None:
         installer = (ROOT / "installer" / "SentriFaceEdge.iss").read_text(encoding="utf-8")
-        self.assertIn("LicenseFile=..\\EULA.txt", installer)
+        self.assertIn(
+            "#ifdef ResearchModels\nLicenseFile=..\\LICENSE\n#else\nLicenseFile=..\\EULA.txt\n#endif",
+            installer,
+        )
         self.assertIn('Source: "..\\EULA.txt"; DestDir: "{app}"', installer)
         self.assertIn('Source: "..\\LICENSE"; DestDir: "{app}"', installer)
         self.assertIn('Source: "..\\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"', installer)
+        self.assertIn('#define MyPublisher "SentriFace"', installer)
+        self.assertIn("VersionInfoCopyright={#MyCopyright}", installer)
+        copyright_notice = "Copyright (c) 2026 suraj-singh12. All rights reserved."
+        self.assertIn(f'#define MyCopyright "{copyright_notice}"', installer)
+        proprietary_notice = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertIn(copyright_notice, proprietary_notice)
+        self.assertIn("personal, non-commercial", proprietary_notice)
+        self.assertIn("suraj-singh12/sentriface-edge-research-installers", proprietary_notice)
+        self.assertIn("Keep Microsoft's notices intact.", proprietary_notice)
         eula = (ROOT / "EULA.txt").read_text(encoding="utf-8")
         for required in (
             "contact@sentriface.in",
             "https://sentriface.in",
             "BYOM",
+            "suraj-singh12",
+            "Keep Microsoft's notices intact.",
             "human verification",
             "LGPL-2.1+",
             "laws\nof India",
@@ -259,7 +273,8 @@ class P14PackagingContractTest(unittest.TestCase):
             "Inno Setup 7",
             "react",
             "tweetnacl",
-            "Corresponding Source Code",
+            "Corresponding source",
+            "vcruntime140_1.dll",
             "third_party_licenses/compliance-manifest.json",
             "third_party_licenses/LGPL_SOURCE_AND_REPLACEMENT.md",
         ):
