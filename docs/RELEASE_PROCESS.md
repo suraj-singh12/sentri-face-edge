@@ -25,7 +25,7 @@ API, About screen, diagnostics, executable and installer metadata, file names,
 manifests and the `vX.Y.Z` release tag all derive from it. A release branch may
 differ from `main` only in that file.
 
-## Commercial qualification and publication
+## Commercial pilot qualification and publication
 
 After owner approval, promote the qualified integration revision to `main`.
 Create `release-X.Y.Z` from the current `main` head, change only
@@ -46,8 +46,10 @@ Create `release-X.Y.Z` from the current `main` head, change only
    Commercial lifecycle checks licensing, the offline firewall rule, clean BYOM
    startup, repair, uninstall, reconnection and downgrade refusal. The formal
    gate also verifies LGPL corresponding source, third-party notices and the
-   release approvals. The unsigned candidate policy and separate signed-tag
-   build remain in force.
+   release approvals. This workflow publishes unsigned pilot assets only as
+   GitHub prereleases and never selects them as the latest release. The
+   canonical release follows the separate exact-tag, Authenticode, and
+   disposable-host requirements in [P14 release acceptance](p14/P14_RELEASE_ACCEPTANCE.md).
 4. The workflow checkpoints the qualified allowlist. The publish job verifies
    that the release manifest matches those bytes and that the original
    revision is still the release head. It stages both public copies, reads
@@ -84,7 +86,7 @@ checkout and model register before accessing model inputs.
    digest.
 4. Verify the current private permissions and release head again. Stage and
    verify the Research installer and its manifest in the private repository.
-   Only the private workflow can publish it. Fixture runs exercise the gates
+   Only the private workflow can publish the Research pilot prerelease. Fixture runs exercise the gates
    against an in-memory GitHub. They cannot attest this real-model acceptance.
 
 ## Recovering an interrupted release

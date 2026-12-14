@@ -100,7 +100,7 @@ class FakeGitHub:
             release["assets"] = [item for item in release["assets"] if item["id"] != asset["id"]]
 
     def publish(self, repository, release):
-        self._release(repository, release)["draft"] = False
+        self._release(repository, release).update(draft=False, prerelease=True)
         self.published_order.append(repository)
 
     def dispatch(self, repository, event, payload):
@@ -273,6 +273,7 @@ def test_publishes_identical_commercial_bytes_without_private_access(assets):
     assert result["status"] == "PUBLISHED"
     assert github.published_order == ["owner/installers", SOURCE]
     assert github.store[SOURCE][0]["target_commitish"] == COMMIT
+    assert all(github.store[repo][0]["prerelease"] for repo in (SOURCE, "owner/installers"))
     for repository in (SOURCE, "owner/installers"):
         held = {asset["name"]: asset["digest"] for asset in github.store[repository][0]["assets"]}
         assert held == {name: "sha256:" + digest for name, digest in result["commercial_sha256"].items()}
@@ -986,3 +987,23 @@ iWJaTPEByjyY9HObh+tZK8GM49ElwBV0
     (tmp_path / "elsewhere.pem").write_bytes(b"unapproved")
     with pytest.raises(ValueError, match="Invalid model-free payload path"):
         release_payload.snapshot(tmp_path)
+
+
+def test_unsigned_pilot_cannot_overwrite_canonical_release(assets):
+    github = FakeGitHub()
+    run(github, assets)
+    github.store[SOURCE][0]["prerelease"] = False
+    snapshots = json.dumps(github.store, sort_keys=True)
+    with pytest.raises(rp.ReleaseError, match="canonical release"):
+        run(github, assets)
+    assert json.dumps(github.store, sort_keys=True) == snapshots
+
+
+def test_publish_api_always_sets_unsigned_pilot_metadata(monkeypatch):
+    calls = []
+    client = rp.GitHub({SOURCE: "inert"})
+    monkeypatch.setattr(client, "_call", lambda *args: calls.append(args))
+    client.publish(SOURCE, {"id": 1})
+    assert len(calls) == 1
+    assert calls[0][1] == "PATCH"
+    assert json.loads(calls[0][3]) == {"draft": False, "prerelease": True, "make_latest": "false"}

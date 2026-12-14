@@ -504,8 +504,9 @@ class GitHub:
         self._call(repository, "DELETE", f"https://api.github.com/repos/{repository}/releases/{release['id']}")
 
     def publish(self, repository: str, release: dict) -> dict:
+        """Publish an unsigned pilot with prerelease visibility only."""
         return self._call(repository, "PATCH", f"https://api.github.com/repos/{repository}/releases/{release['id']}",
-                          json.dumps({"draft": False, "make_latest": "true"}).encode())
+                          json.dumps({"draft": False, "prerelease": True, "make_latest": "false"}).encode())
 
 
 def marker(version: str, commit: str, edition: str) -> str:
@@ -552,6 +553,8 @@ def preflight(github: Any, destinations: list[Destination], version: str, commit
             raise ReleaseError(
                 f"{destination.repository} already has a v{version} release from a different revision or process"
             )
+        if release.get("draft") is False and release.get("prerelease") is not True:
+            raise ReleaseError(f"{destination.repository} already has a canonical release for v{version}")
         states[destination.key] = "draft" if release.get("draft") else "published"
     for destination in destinations:
         if states[destination.key] != "published":
@@ -681,7 +684,8 @@ def recover_commercial(github: Any, destinations: list[Destination], version: st
 def verify_publication_metadata(release: dict, version: str, commit: str, edition: str, hashes: dict) -> None:
     marker_is_current = read_marker(release) == {"version": version, "commit": commit, "edition": edition}
     remote = {name: item.get("digest") for name, item in _uploaded(release).items()}
-    if (not marker_is_current or len(release["assets"]) != len(hashes)
+    if (not marker_is_current or release.get("prerelease") is not True
+            or len(release["assets"]) != len(hashes)
             or remote != {name: f"sha256:{checksum}" for name, checksum in hashes.items()}):
         raise ReleaseError("Published release metadata differs from the verified draft")
 
@@ -723,7 +727,8 @@ def published_commercial_reference(github: Any, destinations: list[Destination],
         info = github.repository(item.repository)
         release = find_release(github, item.repository, f"v{version}")
         if (not info or info.get("private") is not False or info.get("full_name", "").lower() != item.repository.lower()
-                or release is None or release.get("draft") is not False or read_marker(release) != expected):
+                or release is None or release.get("draft") is not False or release.get("prerelease") is not True
+                or read_marker(release) != expected):
             raise ReleaseError("Current Commercial release is not published in both public destinations")
         assets = _uploaded(release)
         if set(assets) != names or len(release["assets"]) != len(names):
@@ -860,6 +865,8 @@ def recover_research(github: Any, destination: Destination, version: str, commit
     if (any(item["name"] not in {installer, checksum, manifest_name} for item in release["assets"])
             or len({item["name"] for item in release["assets"]}) != len(release["assets"])):
         raise ReleaseError("Private release contains unexpected or duplicate assets")
+    if release.get("draft") is False and release.get("prerelease") is not True:
+        raise ReleaseError("Private recovery cannot modify a canonical release")
     if not {manifest_name, installer} <= set(assets):
         if not release.get("draft"):
             raise ReleaseError("Published Research assets are incomplete")

@@ -293,6 +293,9 @@ try {
         Invoke-Checked "Restore verified application files from the exact Commercial installer" {
             & powershell -NoProfile -File scripts\inspect_installed_variant.ps1 -Variant Commercial -Installer $ReferenceInstaller -InstallDir (Join-Path $BuildRoot "reference-install") -ReportPath $ReferenceInspection -PayloadManifest $ReferencePayload -ExportPayload $Distribution
         }
+        Invoke-Checked "Inspect the restored Commercial installer and payload" {
+            & $ReleasePython scripts\inspect_release_artifacts.py --distribution "$Distribution" --installer "$ReferenceInstaller" --version "$Version" --report (Join-Path $OutputRoot "artifact-inspection-commercial.json") --forbidden-path "$Root" --variant Commercial
+        }
         foreach ($file in @($ReferenceInstaller, "$ReferenceInstaller.sha256", "$ReferenceInstaller.provenance.json",
                             (Join-Path $CommercialReference "packaged-runtime.json"),
                             (Join-Path $CommercialReference "dependency-inventory.json"))) {
