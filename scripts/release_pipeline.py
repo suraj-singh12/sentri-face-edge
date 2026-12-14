@@ -284,9 +284,12 @@ def verify_commercial_provenance(directory: Path, manifest: dict, hashes: dict, 
 def default_release_notes(version: str, commit: str) -> str:
     return (
         f"# SentriFace Edge {version}\n\n"
-        "Commercial edition for Windows x64. The installer contains no face-recognition model files; "
-        "models are supplied by the customer during setup.\n\n"
+        "Unsigned Commercial pilot prerelease for Windows x64. Bring your own licensed "
+        "face-recognition models.\n\n"
         "- Verify the installer against `SHA256SUMS.txt` before installing.\n"
+        "- For an upgrade, verify a Safety Copy and run the installer over the existing installation. "
+        "Keep your current data directory and model files.\n"
+        "- After a fresh recovery, select both separately retained model files in Model Setup.\n"
         "- The LGPL corresponding-source archive in this release accompanies the installer.\n"
         "- Licence terms: `EULA.txt`. Third-party notices: `THIRD_PARTY_NOTICES.md`.\n\n"
         f"Source revision: `{commit}`\n"
@@ -1080,12 +1083,34 @@ def checkpoint_artifact(run_id: str, *, fetch=subprocess.check_output) -> str:
     return str(exact[0]["id"])
 
 
+def publication_checkpoint(run_id: str, version: str, commit: str, *, fetch=subprocess.check_output) -> str:
+    """Only a successful formal CI push for this exact release can supply assets."""
+    if not re.fullmatch(r"[1-9][0-9]*", run_id):
+        raise ReleaseError("Invalid release run identity")
+    endpoint = f"repos/{SOURCE_REPOSITORY}/actions/runs/{run_id}"
+    run = json.loads(fetch(["gh", "api", endpoint], timeout=60))
+    if (run["path"].split("@", 1)[0] != ".github/workflows/ci.yml"
+            or run["head_repository"]["full_name"] != SOURCE_REPOSITORY
+            or (run["event"], run["head_branch"], run["head_sha"], run["status"], run["conclusion"])
+            != ("push", f"release-{version}", commit, "completed", "success")):
+        raise ReleaseError("Publication requires successful formal CI on the exact release commit")
+    return checkpoint_artifact(run_id, fetch=fetch)
+
+
+def require_reviewed_manifest(directory: Path, digest: str) -> None:
+    if not re.fullmatch(r"[a-f0-9]{64}", digest) or sha256(directory / "release-manifest.json") != digest:
+        raise ReleaseError("The publication manifest does not match the approved SHA-256")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     validate = commands.add_parser("validate")
     validate.add_argument("--ref", required=True)
     validate.add_argument("--rehearsal", action="store_true")
+    checkpoint = commands.add_parser("publication-checkpoint")
+    checkpoint.add_argument("--run-id", required=True)
+    checkpoint.add_argument("--commit", required=True)
     for name in ("compliance", "assemble"):
         sub = commands.add_parser(name)
         sub.add_argument("--commit", required=True)
@@ -1098,6 +1123,8 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_argument("--commit", required=True)
         sub.add_argument("--source-repository", required=True)
         sub.add_argument("--commercial", type=Path)
+        if name == "publish":
+            sub.add_argument("--approved-manifest-sha256", required=True)
     for name in ("research-prepare", "research-publish"):
         sub = commands.add_parser(name)
         sub.add_argument("--commit", required=True)
@@ -1112,6 +1139,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         version = configured_version()
+        if args.command == "publication-checkpoint":
+            require_release_head(SOURCE_REPOSITORY, version, args.commit)
+            _output(artifact=publication_checkpoint(args.run_id, version, args.commit))
+            return 0
         if args.command == "validate":
             if args.rehearsal:
                 _output(version=version, tag=f"v{version}", publish="false")
@@ -1179,6 +1210,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "recover":
             recover_commercial(github, public, version, args.commit, args.commercial)
         elif args.command == "publish":
+            require_reviewed_manifest(args.commercial, args.approved_manifest_sha256)
             result = publish_commercial(github, public, version, args.commit, args.commercial,
                                         source_repository=args.source_repository, require_current=require_current)
             print(json.dumps(result, indent=2))

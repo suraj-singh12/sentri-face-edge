@@ -13,15 +13,14 @@ The customer obtains its own model files and permissions for the intended
 deployment. The EULA preserves statutory software exceptions and the independent
 third-party rights described in [Third-Party Notices](../THIRD_PARTY_NOTICES.md).
 
-**Open release gate — licensing party.** Before external release, the owner
-must put the correct legal name and capacity of the person or entity trading as
-`suraj-singh12` under the SentriFace brand in the Commercial Order template and
-confirm that party owns the proprietary rights being licensed or has authority
-to grant them. The written Order should identify the parties, software and rights
+**Licensing party.** The owner confirmed the licensor's legal identity and
+authority in the private Commercial Order record. The public approval register
+stores the approver, date and opaque record reference. A customer Order should
+identify the parties, software and rights
 granted, authorized workstations, duration, territory and agreed consideration.
 Have the rights holder or its authorized representative issue and sign the
 licensing instrument where required. Keep the completed Order and any authority
-record privately and record the approver, date and private evidence reference
+record privately and retain the approval and evidence reference
 under `licensor-legal-identity` in the
 [release approval register](../packaging/compliance/approval-register.json).
 [Indian Contract Act, 1872 §§10–11](https://www.indiacode.nic.in/handle/123456789/2187)
