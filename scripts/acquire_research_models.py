@@ -154,6 +154,14 @@ def _extract_verified(archive: Path, member: str, spec: dict[str, object], outpu
 
 
 def acquire(cache_dir: Path, output_dir: Path) -> dict[str, object]:
+    # Check before even reading a cached archive. The private workflows must
+    # separately verify the exact permissions register before invoking us.
+    if "GITHUB_ACTIONS" in os.environ:
+        event = os.getenv("GITHUB_EVENT_PATH")
+        private = "suraj-singh12/sentriface-edge-research-installers"
+        if (os.getenv("GITHUB_REPOSITORY") != private or not event
+                or json.loads(Path(event).read_text(encoding="utf-8"))["repository"]["private"] is not True):
+            raise RuntimeError("Research model acquisition denied outside private qualification")
     cache_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
     records = []

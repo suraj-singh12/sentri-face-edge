@@ -2,7 +2,9 @@ import hashlib
 import json
 import zipfile
 
-from scripts.acquire_research_models import _ensure_archive, _extract_verified, acquire
+import pytest
+
+from scripts.acquire_research_models import _extract_verified, acquire
 
 
 def test_extract_verified_requires_exact_member_identity(tmp_path, monkeypatch):
@@ -32,6 +34,7 @@ def test_extract_verified_requires_exact_member_identity(tmp_path, monkeypatch):
 
 
 def test_acquire_writes_provenance_and_notice(tmp_path, monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)  # Local synthetic archives only
     import scripts.acquire_research_models as acquisition
 
     content = b"x"
@@ -56,6 +59,7 @@ def test_acquire_writes_provenance_and_notice(tmp_path, monkeypatch):
 
 
 def test_acquire_replaces_cached_archive_that_fails_identity(monkeypatch, tmp_path):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)  # Local synthetic archives only
     import scripts.acquire_research_models as acquisition
 
     content = b"approved"
@@ -89,6 +93,7 @@ def test_acquire_replaces_cached_archive_that_fails_identity(monkeypatch, tmp_pa
 
 
 def test_acquire_replaces_cached_archive_that_fails_zip_integrity(monkeypatch, tmp_path):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)  # Local synthetic archives only
     import scripts.acquire_research_models as acquisition
 
     content = b"approved"
@@ -120,3 +125,62 @@ def test_acquire_replaces_cached_archive_that_fails_zip_integrity(monkeypatch, t
 
     acquire(cache, tmp_path / "payload")
     assert (tmp_path / "payload" / "det_500m.onnx").read_bytes() == content
+
+
+@pytest.mark.parametrize("repository,private", [
+    ("suraj-singh12/sentri-face-edge", False),
+    ("fork/other", True),
+    ("", True),
+    ("suraj-singh12/sentriface-edge-research-installers", False),
+    ("suraj-singh12/sentriface-edge-research-installers", "true"),
+])
+def test_reject_before_cache_or_network(repository, private, tmp_path, monkeypatch):
+    import scripts.acquire_research_models as acquisition
+
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"repository": {"private": private}}))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_REPOSITORY", repository)
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.setattr(acquisition.urllib.request, "urlopen", lambda *a, **kw: pytest.fail("network"))
+    monkeypatch.setattr(acquisition, "_ensure_archive", lambda *a: pytest.fail("cache"))
+    with pytest.raises(RuntimeError, match="denied"):
+        acquire(tmp_path / "cache", tmp_path / "out")
+    assert not (tmp_path / "cache").exists() and not (tmp_path / "out").exists()
+    if repository != "suraj-singh12/sentriface-edge-research-installers":
+        with pytest.raises(RuntimeError, match="denied"):
+            acquisition._download("https://example.invalid", tmp_path / "archive", "fixture")
+
+
+def test_private_context_reaches_only_stub(tmp_path, monkeypatch):
+    import scripts.acquire_research_models as acquisition
+
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"repository": {"private": True}}))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "suraj-singh12/sentriface-edge-research-installers")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+
+    def stop(*args):
+        raise PermissionError("synthetic stop")
+
+    monkeypatch.setattr(acquisition, "_ensure_archive", stop)
+    with pytest.raises(PermissionError, match="synthetic stop"):
+        acquire(tmp_path / "cache", tmp_path / "out")
+
+
+def test_guard_scope_is_exact_and_integration_only(monkeypatch):
+    from scripts import ci_packaging_scope as scope
+
+    paths = list(scope.GUARD_FILES)
+    target = "refs/heads/v2-hardening-followups"
+    monkeypatch.setattr(scope, "_guard_delta", lambda base: True)
+    assert scope.classify(paths, target, "base") == "none"
+    for other in ("refs/heads/main", "refs/heads/release-2.0.0", ""):
+        assert scope.classify(paths, other, "base") == "dual"
+    for extra in ("installer/app.iss", "LICENSE", "docs/README.md", "unknown"):
+        assert scope.classify(paths + [extra], target, "base") == "dual"
+    assert scope.classify(paths[1:], target, "base") == "dual"
+    assert scope.classify(paths, target) == "dual"
+    monkeypatch.setattr(scope, "_guard_delta", lambda base: False)
+    assert scope.classify(paths, target, "base") == "dual"

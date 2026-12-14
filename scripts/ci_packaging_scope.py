@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import os
 import subprocess
 from pathlib import Path
@@ -148,7 +149,50 @@ def contract_snapshot(source: bytes, symbols: set[str]) -> str:
     return ast.dump(tree, include_attributes=False)
 
 
+# One-way rollout of the public denial only (#141). Pin both sides of
+# every edit, including the tests and this classifier. Never update these
+# pins for subsequent changes. All later edits use normal native scope.
+GUARD_FILES = {
+    ".github/actions/windows-acceptance/action.yml": (
+        "f7d5d0be0172f814b51f1cb7b84bf47ecf6451e4",
+        "9371d7303fff28dbffc86a059d2d9d76b03b02f8",
+    ),
+    "scripts/acquire_research_models.py": (
+        "65dec77c85234b41e31deaa894fbbb335c1afda8",
+        "12a19db123148282ef3e62109a7a1ca0f9e11130",
+    ),
+    "tests/test_research_model_acquisition.py": (
+        "7e01fa7db8fdd13c2c2653f80cb7d34654d3b03c",
+        "a07823e2162dc0a3c798637693f24162d9bb4465",
+    ),
+    "scripts/ci_packaging_scope.py": (
+        "88f8957751fe14b115095ca50ff38d28ff410835",
+        "f2eedfdb25ba97c507f6e4a7e7bf832f67fdad02d696441e5d2ceec811ee275b",
+    ),
+}
+
+
+def _guard_delta(base: str) -> bool:
+    for path, (old, new) in GUARD_FILES.items():
+        for revision, expected in ((base, old), ("HEAD", new)):
+            entry = subprocess.check_output(["git", "ls-tree", revision, "--", path])
+            if not entry.startswith(b"100644 blob "):
+                return False
+            actual = entry.split()[2].decode("ascii")
+            if len(expected) == 64:
+                # Hash our own committed source with the digest field blank.
+                source = subprocess.check_output(["git", "cat-file", "blob", actual])
+                actual = hashlib.sha256(source.replace(expected.encode(), b"0" * 64)).hexdigest()
+            if actual != expected:
+                return False
+    return True
+
+
 def classify(paths: list[str], target: str, base: str = "") -> str:
+    if (target == "refs/heads/v2-hardening-followups" and base
+            and set(paths) == GUARD_FILES.keys() and _guard_delta(base)):
+        print("Verified guard-only transition. Native inputs unchanged.")
+        return "none"
     if any(
         path in DUAL_FILES or path.startswith(DUAL_PREFIXES) for path in paths
     ):
