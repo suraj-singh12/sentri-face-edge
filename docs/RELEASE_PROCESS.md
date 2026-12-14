@@ -34,7 +34,10 @@ Create `release-X.Y.Z` from the current `main` head, change only
 1. The CI graph runs the platform, frontend, browser and asset checks. A numeric
    release push selects the formal Commercial route and leaves the engineering
    installer job skipped. Validation checks the exact release ref, version,
-   current release head and ancestry from `main`.
+   current release head and ancestry from `main`. Any existing source tag
+   `vX.Y.Z` must resolve to that exact release commit. A conflicting
+   historical tag stops the run before a build or draft. Resolve the version
+   decision with the owner and preserve historical Git refs.
 2. The `release` environment checks the Commercial approval register, both
    public destinations and effective release write access before installer
    preparation. The disposable permission drafts from #140 use unique tags and
