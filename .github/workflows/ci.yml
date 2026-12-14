@@ -251,6 +251,17 @@ jobs:
             dist/windows-x64/*/packaged-runtime.json
           retention-days: 7
           if-no-files-found: error
+      - name: Retain lifecycle diagnostics if qualification stops
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: commercial-lifecycle-diagnostics
+          path: |
+            qa-fixtures/installer-public/installer-lifecycle-rehearsal.json
+            qa-fixtures/installer-public/installed-inspection-commercial.json
+            qa-fixtures/installer-public/manifest-commercial.json
+          retention-days: 3
+          if-no-files-found: ignore
       - name: Publish concise QA summary
         if: always()
         shell: bash

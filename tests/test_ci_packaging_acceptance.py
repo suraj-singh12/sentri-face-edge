@@ -287,3 +287,17 @@ def test_public_ci_never_caches_or_uploads_research_weights():
         assert ".model-cache" not in text, f"Research model cache reference in {wf.name} is forbidden"
         assert "sentriface-research-models" not in text, f"Research model cache key in {wf.name} is forbidden"
 
+
+
+@pytest.mark.parametrize("research", [False, True])
+def test_lifecycle_requires_the_actual_edition_hashes(research):
+    commercial = {"variant": "Commercial", "sha256": "a" * 64, "application_sha256": "b" * 64}
+    installers = [commercial]
+    lifecycle = {"status": "PASS", "commercial_installer_sha256": "a" * 64, "application_sha256": "b" * 64}
+    if research:
+        installers.append({"variant": "Research", "sha256": "c" * 64, "application_sha256": "b" * 64})
+        lifecycle["research_installer_sha256"] = "c" * 64
+    candidate.require_lifecycle_identity(lifecycle, installers)
+    for field in ("commercial_installer_sha256", "research_installer_sha256", "application_sha256"):
+        with pytest.raises(ValueError, match=field):
+            candidate.require_lifecycle_identity({**lifecycle, field: "d" * 64}, installers)

@@ -78,6 +78,19 @@ def installer_record(public: Path, dist: Path, variant: str, commit: str) -> tup
     }, provenance
 
 
+def require_lifecycle_identity(details: dict, installers: list[dict]) -> None:
+    by_variant = {item["variant"]: item for item in installers}
+    expected = {
+        "status": "PASS",
+        "commercial_installer_sha256": by_variant["Commercial"]["sha256"],
+        "application_sha256": by_variant["Commercial"]["application_sha256"],
+        "research_installer_sha256": by_variant.get("Research", {}).get("sha256"),
+    }
+    for field, value in expected.items():
+        if details.get(field) != value:
+            raise ValueError(f"Exact installer lifecycle evidence has an invalid {field}")
+
+
 def acceptance(root: Path, commit: str, scope: str, pr_head: str = "", base: str = "") -> dict:
     tree = checkout(root, commit)
     if any(value and not SHA.fullmatch(value) for value in (pr_head, base)):
@@ -113,13 +126,7 @@ def acceptance(root: Path, commit: str, scope: str, pr_head: str = "", base: str
     lifecycle = None
     if scope in {"commercial", "dual"}:
         report = public / "installer-lifecycle-rehearsal.json"
-        details = read_json(report)
-        by_variant = {item["variant"]: item for item in installers}
-        if (details.get("status") != "PASS"
-                or details.get("commercial_installer_sha256") != by_variant["Commercial"]["sha256"]
-                or details.get("research_installer_sha256") != by_variant.get("Research", {}).get("sha256")
-                or details.get("application_sha256") != by_variant["Commercial"]["application_sha256"]):
-            raise ValueError("Full installer lifecycle rehearsal did not pass")
+        require_lifecycle_identity(read_json(report), installers)
         lifecycle = digest(report)
 
     return {

@@ -16,7 +16,9 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $CommercialDigest = (Get-FileHash -LiteralPath $CommercialInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
-$ResearchDigest = if ($ResearchInstaller) { (Get-FileHash -LiteralPath $ResearchInstaller -Algorithm SHA256).Hash.ToLowerInvariant() }
+if ($ResearchInstaller) {
+    $ResearchDigest = (Get-FileHash -LiteralPath $ResearchInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
+}
 New-Item -ItemType Directory -Force -Path $Workspace | Out-Null
 
 function Invoke-Setup([string]$Installer, [string]$Name, [switch]$ExpectFailure) {
@@ -205,7 +207,6 @@ $summary = [ordered]@{
     contract_version = 1
     status = "PASS"
     commercial_installer_sha256 = $CommercialDigest
-    research_installer_sha256 = $ResearchDigest
     application_sha256 = (Get-FileHash -LiteralPath (Join-Path $InstallDir "SentriFaceEdge.exe") -Algorithm SHA256).Hash.ToLowerInvariant()
     scenarios = @($scenarios)
     not_automated = @(
@@ -213,6 +214,9 @@ $summary = [ordered]@{
         "deliberately-failed-database-migration",
         "upgrade-from-a-supported-earlier-release"
     )
+}
+if ($ResearchInstaller) {
+    $summary["research_installer_sha256"] = $ResearchDigest
 }
 $summaryPath = Join-Path $Workspace "installer-lifecycle-rehearsal.json"
 [IO.File]::WriteAllText($summaryPath, ($summary | ConvertTo-Json -Depth 5) + "`n", [Text.Encoding]::ASCII)
