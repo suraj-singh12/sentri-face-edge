@@ -26,82 +26,49 @@ On macOS, the P10 dense-heavy million-Event fixture had four million participant
 
 ### CI and Windows acceptance
 
-Engineering CI runs on PRs, protected branch pushes and merge groups. It retains
-backend tests on Ubuntu, macOS and Windows, frontend tests and lint, the
-production build and generated-asset comparison, Ruff and Chromium workflows.
-The change-scope job compares the tested tree with the event's base. An unavailable
-comparison requires dual-variant acceptance.
+[Release process](RELEASE_PROCESS.md) and [licensing](LICENSING.md) describe
+the edition-specific qualification and publication gates landed through #145.
+[CI rollout evidence](https://github.com/suraj-singh12/sentri-face-edge/issues/146)
+tracks measurements that still need a naturally occurring eligible run.
 
-Scope follows the affected contract. Windows data-root selection, instance locks,
-installer shutdown and vault/data-preservation contracts require both variants
-and lifecycle rehearsal. CI execution/reporting helpers, workflow actions and
-release-acceptance fixtures receive the same scope. Dependency and distribution
-metadata, notices, native runtime inputs and frontend build configuration require
-Commercial acceptance.
+Engineering CI retains the Linux, macOS and Windows backend suites, frontend
+checks, generated-asset comparison and Chromium coverage for full-scope
+revisions. The scope job compares the tested tree with the event base.
+Narrowly recognized documentation and release-tooling changes run their
+relevant validation. Mixed, unsupported or ambiguous changes take the full
+applicable route. Native startup, installer, licensing, offline and data
+preservation inputs still escalate scope. The classifier checks startup,
+listener admission, shutdown and security-sensitive definitions and
+module-level wiring in shared API and CLI files. Preserve the protected
+symbol sets and their regression coverage when moving that logic.
 
-Data-authority, secure-storage and recovery modules receive dual scope because
-their helpers determine vault custody and preservation across installer transitions.
-For shared API and CLI modules, the classifier compares
-the protected definitions and module-level wiring in both committed trees.
-Server construction, listener admission, startup, shutdown, model initialization
-and HTTP host/origin/session admission are protected. An ordinary API handler or
-CLI presentation change retains engineering CI. Imports, constants and executable
-module wiring escalate conservatively. Missing files or unparseable comparison
-inputs require dual acceptance. Keep the protected symbol sets and their focused
-regression coverage aligned when extracting or adding bootstrap helpers.
-
-| Candidate | Windows acceptance |
+| Candidate | Qualification |
 | --- | --- |
-| Ordinary integration revision | Packaging not requested. |
-| Packaging-sensitive revision | Automatic `windows-package` on the tested tree. Dependency, native runtime and frontend build inputs require Commercial. Installer, Research model and release acceptance contracts require both variants and the lifecycle rehearsal. |
-| PR, push or merge group targeting `main` or `release-*` | A real `windows-package` job. At least Commercial, with the same escalation for contract changes. |
-| Final ordinary M4–M7 milestone | Apply `packaging-acceptance` to build the exact PR head as Commercial. Reuse automatic evidence if it meets the identity and scope checks below. |
-| M8, release qualification, or installer lifecycle changes | Apply `release-validation` for the exact PR head when equivalent dual-scope evidence is unavailable. Both installers must contain the same application binary and pass installed inspection and lifecycle rehearsal. |
+| Packaging-sensitive PR or integration push | Commercial Windows inspection and populated BYOM lifecycle when requested. The same producer supplies compliance rehearsal for release-sensitive inputs. |
+| PR or merge group targeting `main` or a release branch | Full applicable engineering CI and Commercial Windows acceptance. |
+| Exact-head milestone rehearsal | Use the supported `packaging-acceptance` or `release-validation` label route as appropriate. An independent label event or changed merge tree can require an exact-head run. |
+| Manually selected Commercial candidate | The registered public `release-candidates` workflow takes the selected ref's full SHA and packages Commercial. |
+| Numeric release-branch push | The formal Commercial workflow checks version, ancestry, legal approvals, native qualification and LGPL closure. Its unsigned output can only be published as a pilot prerelease. |
+| Research engineering or pilot qualification | Owner-controlled private workflows require exact model permissions and genuine dual acceptance with installed-model, lifecycle and application-identity evidence. The formal private workflow repackages the exact qualified model-free Commercial payload. |
 
-Issue #6 M8 includes the shared Ctrl+Space Find palette and the operator's final World presentation changes. An exact candidate must include the generated frontend assets. The comparison uses executable frozen r4 alongside the tested build and records where prototype simulations and approved production interactions differ.
+Accept installer evidence from a successful producer and its matching attempt.
+Read `packaging-acceptance.json` and verify the checkout, tree, scope, input
+locks, environment and installer and inspection digests. A PR merge checkout
+can have a different SHA from its head. Compare full tree IDs and apply the
+documented reuse policy. Qualification policy changes and unavailable or
+ambiguous evidence require fresh validation. Preserve the original build
+attribution, run, attempt and checksums.
 
-On macOS, the desktop can intercept Ctrl+Space for input-source switching. SentriFace keeps the approved shortcut and the toolbar Find button. Include both access paths when checking the installed build.
-
-Issue #6 M8 requires installed operator qualification in addition to the
-automated package and lifecycle evidence. Prefer this installed candidate for
-the production side of the single indexed r4 comparison. Use a disposable
-authorized Windows environment with synthetic data. Verify the shared Safety Copy drive
-selector with actual local and removable volumes and offline containment,
-then exercise the restored Event, World proof and media, Settings and
-application gates, keyboard navigation, and a screen reader. Seek the
-operator's explicit authorization before provisioning or launching that host.
-
-Use one explicit label when needed. Labels follow new PR heads and superseded
-label-triggered builds are cancelled. A manually dispatched `release-candidates`
-workflow, where registered on the repository's default branch, accepts the full
-SHA of the selected ref. Choose **Both** for dual acceptance. A Research-only
-dispatch is an engineering build for diagnostics.
-
-Administrator confirmation of effective classic protection, repository and
-organization rulesets, required contexts and expected GitHub App, and merge-queue
-behavior is a rollout prerequisite for `v2-hardening-followups`, `main` and
-`release-*`. Retain the real `windows-package` requirement on protected release
-paths and verify that an active queue runs it for the merge-group candidate.
-The label-triggered route remains available for exact-head acceptance while
-manual dispatch awaits default-branch workflow registration.
-
-Accept only evidence from a successful package-producing job and its matching run
-attempt. Read `packaging-acceptance.json` and verify the expected SHA against
-`checkout_sha` and the full tree with `git rev-parse '<approved-sha>^{tree}'`.
-GitHub's PR merge-ref and merge-queue checkouts can differ from the PR head. If
-SHAs differ, require identical full tree IDs, the required variant scope and
-matching dependency locks, build inputs and environment policy. Verify the
-published installer hashes against their manifests and inspection results.
-Use the check's conclusion and the evidence together. A skipped, pending,
-cancelled, missing or stale result supplies no acceptance. A green GitHub merge
-box alone supplies no acceptance. Keep the run link, attempt, manifest and
-installer checksums with the milestone acceptance record.
-
-This evidence qualifies unsigned engineering artifacts. The signing, current
-installed lifecycle, previous-version upgrade and actual model evidence required
-for release remain in [P14 release acceptance](p14/P14_RELEASE_ACCEPTANCE.md).
-The Windows release script still runs its locked Python and frontend tests and
-builds the assets within the release job.
+Issue #6 M8 also requires installed operator qualification on an authorized,
+disposable Windows host with synthetic data. Exercise the shared Safety Copy
+selector and offline containment, Event and World journeys, Settings, keyboard
+navigation and a screen reader. Use the exact built frontend and compare it with
+the approved executable r4 reference for the installed flows. Include both
+the toolbar Find button and the
+approved Ctrl+Space shortcut in the macOS check, where the desktop can intercept
+the shortcut. See [P14 release acceptance](p14/P14_RELEASE_ACCEPTANCE.md) and
+[#5](https://github.com/suraj-singh12/sentri-face-edge/issues/5) for final
+exact-artifact and canonical release requirements.
 
 Earlier dated sections below are historical checkpoints, not active instructions.
 
