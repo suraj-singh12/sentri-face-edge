@@ -34,3 +34,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [GFM renderer and exact local verification](evidence/phase-1/P1.0b/N45/2026-12-15/gfm-renderer-verification.md) · SHA-256 `eb8a872fd8e00ee3e829548efb90dc4d0cfa352e71b6da477049d05218dc5056`
 
 - [Footnote navigation correction and exact local result](evidence/phase-1/P1.0b/N45/2026-12-15/footnote-navigation-verification.md) · SHA-256 `748804926741001c730f829166fb72e7f0b06a252dad523d135d7fb99127e8c5`
+
+- [Hosted PR acceptance and review](evidence/phase-1/P1.0b/N45/2026-12-15/hosted-pr-acceptance.md) · SHA-256 `7f12bd20e5a1516558bbe29fb7fec7f1acd99e9b961c20097203318b6e8feb5e`
