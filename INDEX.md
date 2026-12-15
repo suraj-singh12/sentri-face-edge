@@ -24,3 +24,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [Investigation and #157 review](evidence/phase-1/P1.0b/N45/2026-12-15/investigation.md) · SHA-256 `a079e26d60f3bfcafa497d0ead2fa259e842fe685ce7fe5ca97052ce79318ad6`
 
 - [Local qualification](evidence/phase-1/P1.0b/N45/2026-12-15/local-qualification.md) · SHA-256 `f65d30d9b38c75304adef8335ab38c93acab1061d596b2f566ed091f8e243767`
+
+- [Review correction and cancelled-run disposition](evidence/phase-1/P1.0b/N45/2026-12-15/review-correction.md) · SHA-256 `2607231b66c0894ba6ef077932f85f068e17088d2fc8aa3bc57cb94fe6e09a8d`
