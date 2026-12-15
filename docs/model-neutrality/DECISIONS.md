@@ -1,0 +1,45 @@
+# Accepted decisions and architectural invariants
+
+Decision entries distinguish owner-approved strategy from proposals. Initial entries transcribe the owner's campaign direction agreed on 2026-12-15, not blanket authorization for implementation or release. Issue [#155](https://github.com/suraj-singh12/sentri-face-edge/issues/155) records the foundation scope.
+
+| ID | Status | Decision and rationale |
+|---|---|---|
+| D01 | ACCEPTED | Two independent development phases. Isolate neutralization from new model changes. |
+| D02 | SUPERSEDED in part by D13 | Original sequencing waited for v3.0.0 publication before starting development. Final accepted release remains the reference; owner later authorized independent foundation now. |
+| D03 | ACCEPTED | Reconcile dev from qualified main. Feature/fix/docs issue branches originate from current dev and target dev. No unrelated main modifications. |
+| D04 | ACCEPTED | Phase 1 removes unnecessary supplier association, promotion, acquisition and restricted distribution while supporting existing compatible models as-is. |
+| D05 | ACCEPTED | Phase 1 must run as smoothly as v3.0.0: same models, equivalent detection/recognition, data/UX/security and comparable performance. |
+| D06 | ACCEPTED | Phase 1 fully qualified, merged to main and independently published before Phase 2 begins; exact merge/release approvals still apply. |
+| D07 | ACCEPTED | Phase 2 supports verified commercially permissible models; YuNet and AuraFace v1 initial evaluation candidates; SFace/others may be assessed. No predetermined winners or rights claims. |
+| D08 | ACCEPTED | No paid model licensing or training our own models at present. BYOM remains available. |
+| D09 | ACCEPTED | Preserve existing models, embeddings, thresholds, calibration/provenance, data, licences, installations, backups and compatibility. No forced replacement, re-embedding or recalibration for neutrality. |
+| D10 | ACCEPTED | No unnecessary restricted-model recommendations, names or acquisition directions in shipped software or active guidance; retain required attribution, truthful provenance and historical records. |
+| D11 | ACCEPTED | Maintain living repository-based progress, decisions, architecture, findings, evidence links and handoff on dev. Update continuously. |
+| D12 | ACCEPTED | Professional development: self-explanatory issues, targeted scope, issue-linked branches, one agent per assignment, efficient CI, tested acceptance, no arbitrary refactors or scope drift. |
+| D13 | ACCEPTED | Begin foundation independently of ongoing #150, after safe dev sync. Foundation includes records, evidence and reviewed CI routing. No interference with release. Exact accepted v3.0.0 is still required for product parity; no product implementation before baseline and scoped approval. |
+| D14 | ACCEPTED | Preserve original findings and every relevant public-safe artifact in independent evidence branch. Verify against the actual findings and evidence, not summaries alone. Never merge evidence into product branches. Keep sensitive material private. |
+| D15 | ACCEPTED DIRECTION | Retire restricted acquisition and dedicated Research distribution via controlled transition; actual private deployment, legal rights, dormant users and recovery must be verified before destructive change. Preserve lawful local compatibility. |
+
+## Architectural constraints
+These are campaign constraints, not a new competing architecture specification. Read the canonical [domain model](../DOMAIN_MODEL.md), [architecture](../ARCHITECTURE_STATE.md), [design](../UI_UX_DESIGN.md) and AGENTS. Update canonical docs only when an approved implementation changes the actual contract.
+
+- Existing ONNX runtime supports SCRFD-compatible detection and ArcFace-style normalized 512-dimensional embeddings. Preserve existing model contracts, preprocessing/color order, letterbox/decoding, alignment, normalization, scoring, indexes, thresholds, quality and downstream review semantics in Phase 1. Architecture-family names can remain where needed for interoperability; do not confuse architecture support with weight distribution.
+- Stored samples and recognition proposals are not identity authority. Preserve operator finalization, identity/evidence/graph authority, transaction and journal invariants, all role and offline checks.
+- Existing immutable model bundles bind raw component bytes and fingerprint; calibration and usage declarations have versioned readers, hashes and legal provenance. Preserve legacy identifiers where required (original N05); do not rewrite historical bytes to remove a name. New selections must be neutral and truthful.
+- Model activation, previous-pointer, receipts, retries, backup and restore have distinct authorities. Preserve installed data root, AppId, key custody, SFE3 licence semantics, firewall, media/database integrity. No License Manager change.
+- Same dimensionality is not proof of same embedding space. N10/N11/N46 are compatibility risks to investigate, not a requirement to replace all vectors. Preserve same-model use; no unsafe comparisons or guessed historical lineage. Any materially new migration/rebuild/generation scheme needs explicit approval before applicable Phase 2 existing-library trials.
+- Distribution target is universal BYOM, possible independently authorized data-only permissible payload later. Preserve exact artifacts, provenance, release approval, dual-public verification, third-party notices and LGPL obligations.
+
+## Open decisions (not approved)
+| ID | Decision required |
+|---|---|
+| O01 | Dev CI and trust configuration, existing protection/reuse and admin evidence (#156). |
+| O02 | Exact v3.0.0 reference, safe fixtures, same-model numerical tolerance, performance/environment budgets and parity evidence before evaluation. |
+| O03 | Private deployment withdrawal, dormant/multi-user installation path, rights and lawful retained evidence. |
+| O04 | Minimum neutral UI wording, custom calibration behavior, declaration visibility and confirmation scope, legacy-client transition. |
+| O05 | Smallest compatibility protection for model admission/replacement/unknown lineage and restores; no guessed provenance or forced migration. |
+| O06 | Positive input authorization, cache and actual artifact checks; preserve release controls. |
+| O07 | Phase 1 version and exact publication authorization. |
+| O08 | Phase 2 candidate rights, technical adapters, dataset rights, reproducible acceptance thresholds, final model choice and optional pack distribution. |
+
+Append decisions with date, source/issue/PR, approver, scope, rationale, alternatives, affected finding IDs and evidence. Mark superseded decisions rather than deleting them. Routine engineering within approved issue scope is autonomous; materially new behavior, design, schema, architecture, rights, settings, release or scope decisions are not implied.
