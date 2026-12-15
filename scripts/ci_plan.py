@@ -109,7 +109,8 @@ class DocumentationHtml(HTMLParser):
         if tag == "a":
             if attributes.get("name"):
                 self.anchors.add(attributes["name"])
-            if attributes.get("href"):
+            # cmark-gfm generates these navigation links, including encoded IDs.
+            if attributes.get("href") and {"data-footnote-ref", "data-footnote-backref"}.isdisjoint(attributes):
                 self.links.append(attributes["href"])
         elif tag == "img" and attributes.get("src"):
             self.links.append(attributes["src"])

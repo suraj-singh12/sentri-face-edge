@@ -98,6 +98,7 @@ def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags):
     ("broken-reference", "docs", "missing local section"),
     ("broken-footnote", "docs", "missing local section"),
     ("broken-case-folded-footnote", "docs", "missing local link"),
+    ("broken-accented-footnote", "docs", "missing local link"),
     ("broken-directory-section", "docs", "missing local section"),
     ("add", "full", None),
     ("delete", "full", "regular documentation file"),
@@ -109,7 +110,7 @@ def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags):
 ])
 def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, operation, expected, failure):
     if operation in {"edit", "add", "broken-link", "broken-section", "broken-list-link",
-                     "broken-reference", "broken-footnote", "broken-case-folded-footnote",
+                     "broken-reference", "broken-footnote", "broken-case-folded-footnote", "broken-accented-footnote",
                      "broken-directory-section"}:
         pytest.importorskip("cmarkgfm")
     agents = Path("AGENTS.md")
@@ -138,6 +139,8 @@ def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, op
         agents.write_text("See the contract.[^guide]\n\n[^guide]: [Guide](contract.md#missing-heading)\n")
     elif operation == "broken-case-folded-footnote":
         agents.write_text("See the contract.[^GUIDE]\n\n[^guide]: See [Guide](missing.md)\n")
+    elif operation == "broken-accented-footnote":
+        agents.write_text("See the note.[^café]\n\n[^café]: [Missing](missing.md)\n", encoding="utf-8")
     elif operation == "broken-directory-section":
         agents.write_text("[Missing](/docs#missing-section)\n")
     else:
@@ -167,8 +170,10 @@ def test_docs_links_check_rendered_headings_and_custom_anchors(tmp_path, monkeyp
         "[Root](/) [Root section](/contract.md#landed-evidence)\n\n"
         "[Directory section](/docs#documentation-map) [Directory readme](/docs#readme)\n\n"
         "See the contract.[^GUIDE]\n\n[^guide]: [Guide](contract.md#landed-evidence)\n\n"
+        "See the note.[^café]\n\n[^café]: A plain-text note.\n\n"
         "To link, write `[Example](#missing-section)`.\n\n"
-        "    [Indented code example](#missing-section)\n"
+        "    [Indented code example](#missing-section)\n",
+        encoding="utf-8",
     )
     Path("contract.md").write_text(
         "## _Qualification_ (#141)\n## Qualification (#141)\n"
