@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -57,6 +58,7 @@ def dev_repo(tmp_path, monkeypatch):
     git("config", "user.name", "Fixture")
     git("config", "user.email", "fixture@example.test")
     Path("AGENTS.md").write_text("Original guidance\n")
+    Path("contract.md").write_text("## Existing section\n")
     register = Path(planner.REGISTER)
     register.parent.mkdir(parents=True)
     register.write_text(json.dumps({
@@ -89,9 +91,11 @@ def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags):
 @pytest.mark.parametrize("operation,expected,failure", [
     ("edit", "docs", None),
     ("broken-link", "docs", "missing local link"),
+    ("broken-section", "docs", "missing local section"),
     ("add", "full", None),
     ("delete", "full", "regular documentation file"),
-    ("symlink", "full", "regular documentation file"),
+    pytest.param("symlink", "full", "regular documentation file",
+                 marks=pytest.mark.skipif(sys.platform == "win32", reason="POSIX symlink fixture")),
     ("unknown", "full", None),
     ("register", "full", "Missing or downgraded blocking approval"),
     ("register-delete", "full", "regular approval register"),
@@ -113,6 +117,8 @@ def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, op
         register.write_text(json.dumps(dict(json.loads(register.read_text()), items=[])))
     elif operation == "register-delete":
         Path(planner.REGISTER).unlink()
+    elif operation == "broken-section":
+        agents.write_text("[Missing](contract.md#missing-heading)\n")
     else:
         agents.write_text("[Register](packaging/compliance/approval-register.json)\n"
                           if operation == "edit" else "[Missing](missing.md)\n")
@@ -128,6 +134,26 @@ def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, op
     assert values["lane"] == expected
     assert values["mode"] == ("none" if expected == "docs" else "dual")
     assert values["formal"] == "false"
+
+
+def test_docs_links_check_rendered_headings_and_custom_anchors(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("AGENTS.md").write_text(
+        "# Guidance\n[Same file](#guidance)\n[Repeated](contract.md#qualification-141-1)\n"
+        "[Explicit](contract.md#custom-anchor)\n[Setext](contract.md#landed-evidence)\n"
+        "[Encoded](contract.md#caf%C3%A9)\n"
+    )
+    Path("contract.md").write_text(
+        "## _Qualification_ (#141)\n## Qualification (#141)\n"
+        "<a name='custom-anchor'></a>\n\nLanded Evidence\n---\n\n"
+        "### Café\n\n```markdown\n## Example Only\n```\n",
+        encoding="utf-8",
+    )
+    planner.validate_docs(["AGENTS.md"], planner.CAMPAIGN_DOCS, sections=True)
+    with Path("AGENTS.md").open("a") as doc:
+        doc.write("[Example](contract.md#example-only)\n")
+    with pytest.raises(ValueError, match="missing local section"):
+        planner.validate_docs(["AGENTS.md"], planner.CAMPAIGN_DOCS, sections=True)
 
 
 @pytest.mark.parametrize("comparison", ["not-a-sha", "zeros", "batched", "unexpected-checkout"])

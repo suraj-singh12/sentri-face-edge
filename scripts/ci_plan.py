@@ -3,22 +3,24 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import html
 import json
 import os
 import re
 import subprocess
+import unicodedata
 from pathlib import Path
+from urllib.parse import unquote
 
 if __package__:
     from . import ci_packaging_scope as scope
-    from .release_pipeline import RELEASE_REF_RE
+    from .release_pipeline import RELEASE_REF_RE, SOURCE_REPOSITORY
 else:
     import ci_packaging_scope as scope
-    from release_pipeline import RELEASE_REF_RE
+    from release_pipeline import RELEASE_REF_RE, SOURCE_REPOSITORY
 
 INTEGRATION = "refs/heads/v2-hardening-followups"
 DEV = "refs/heads/dev"
-SOURCE_REPOSITORY = "suraj-singh12/sentri-face-edge"
 ACCEPTANCE_LABELS = {"packaging-acceptance", "release-validation"}
 CAMPAIGN_DOCS = {
     "AGENTS.md",
@@ -88,7 +90,54 @@ def unknown(path):
     }
 
 
-def validate_docs(paths, allowed=PROSE):
+def markdown_lines(content):
+    fence = ""
+    for line in content.splitlines():
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = ""
+            continue
+        if marker:
+            fence = marker[1]
+            yield ""
+        elif not line.startswith(("    ", "\t")):
+            yield line
+
+
+def markdown_anchors(content):
+    headings = set()
+    anchors = set()
+    previous = ""
+    for line in markdown_lines(content):
+        for anchor in re.finditer(r"""<a\b[^>]*?\s(?:id|name)\s*=\s*(['"])(.*?)\1""", line, re.I):
+            anchors.add(html.unescape(anchor[2]))
+        heading = re.match(r"^ {0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$", line)
+        if heading:
+            title = heading[1]
+        elif previous and re.fullmatch(r" {0,3}(?:=+|-+)\s*", line):
+            title = previous
+        else:
+            previous = line.strip()
+            continue
+        previous = ""
+        title = re.sub(r"!?\[([^]]*)\]\([^)]*\)", r"\1", title)
+        title = re.sub(r"<[^>]+>", "", title)
+        title = re.sub(r"(?<!\w)(_+)(\S.*?\S|\S)\1(?!\w)", r"\2", title)
+        title = html.unescape(title).lower()
+        slug = "".join(char for char in title if char in " _-" or unicodedata.category(char)[0] in "LMN")
+        slug = slug.replace(" ", "-")
+        name = slug
+        suffix = 0
+        while name in headings:
+            suffix += 1
+            name = f"{slug}-{suffix}"
+        headings.add(name)
+    return headings | anchors
+
+
+def validate_docs(paths, allowed=PROSE, *, sections=False):
+    anchors = {}
     for name in sorted(set(paths) & allowed):
         path = Path(name)
         if path.is_symlink() or not path.is_file():
@@ -96,11 +145,28 @@ def validate_docs(paths, allowed=PROSE):
         content = path.read_text(encoding="utf-8")
         if not content.strip() or re.search(r"^(<<<<<<< |=======|>>>>>>> )", content, re.M):
             raise ValueError(f"Empty or unresolved documentation: {name}")
-        for link in re.findall(r"\]\(([^\s)]+)\)", content):
-            destination = link.split("#")[0]
-            if destination and not re.match(r"[a-z]+:", destination, re.I):
-                if not (path.parent / destination).exists():
-                    raise ValueError(f"{name}: missing local link {destination}")
+        if sections:
+            links = re.findall(
+                r"""\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)""",
+                "\n".join(markdown_lines(content)),
+            )
+        else:
+            links = re.findall(r"\]\(([^\s)]+)\)", content)
+        for link in links:
+            destination, _, fragment = link.strip("<>").partition("#")
+            if re.match(r"[a-z]+:", destination, re.I):
+                continue
+            if sections:
+                destination = unquote(destination)
+            target = path.parent / destination if destination else path
+            if not target.exists():
+                raise ValueError(f"{name}: missing local link {destination}")
+            if sections and fragment and target.suffix.lower() == ".md":
+                target = target.resolve()
+                if target not in anchors:
+                    anchors[target] = markdown_anchors(target.read_text(encoding="utf-8"))
+                if unquote(fragment) not in anchors[target]:
+                    raise ValueError(f"{name}: missing local section {link}")
 
 
 def validate_register(previous, current):
@@ -244,7 +310,7 @@ def main():
         if paths is None:
             # Preserve the full job plan, but never attest an unverified register delta.
             raise ValueError("Cannot validate dev approval-register changes without a verified comparison")
-        validate_docs(paths, CAMPAIGN_DOCS)
+        validate_docs(paths, CAMPAIGN_DOCS, sections=True)
         if REGISTER in paths:
             if not git("ls-tree", "HEAD", "--", REGISTER).startswith("100644 blob "):
                 raise ValueError("Expected a regular approval register")

@@ -172,6 +172,7 @@ routes ordinary PRs targeting `dev` and pushes to `dev` through the same workflo
 On dev, only edits to the finite set of campaign Markdown, contributor guidance
 and the documentation map can use the docs lane. The planner checks the
 committed paths and validates the changed records and their local links.
+Local Markdown links must resolve to the named section when they include one.
 Adds, deletes and file-type changes do not qualify for that lane. Mixed and
 unknown changes use full engineering checks and the applicable native scope.
 A comparison without verifiable dev event identity fails the scope gate and
