@@ -1,0 +1,5 @@
+1024 MiB: first automatic snapshot + export + proof: ms=57617.1 read=26869965760 written=7521994466 sampled_extra_disk=5372666730
+1024 MiB: next automatic snapshot + export + proof + pruning: ms=56406.2 read=32242925800 written=7521994882 sampled_extra_disk=5372666004
+1024 MiB: capture gate durations ms=[5732.6, 3443.7]
+1024 MiB: status after cache eviction hint: ms=577.7 read=1074728390 written=0 sampled_extra_disk=0
+1024 MiB: repeated status: ms=539.2 read=1074728399 written=0 sampled_extra_disk=0

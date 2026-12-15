@@ -1,0 +1,70 @@
+{
+  "contract": "sentriface.release-approval-register",
+  "contract_version": 1,
+  "comment": "A release-blocking item stops formal publication until status is \"approved\" with approved_by and approved_on (YYYY-MM-DD). Record the actual source and scope of each approval. The private Research model-permission gate is separate.",
+  "items": [
+    {
+      "id": "commercial-eula-legal-approval",
+      "release_blocking": true,
+      "status": "approved",
+      "approved_by": "suraj-singh12 (owner)",
+      "approved_on": "2026-12-14",
+      "decision": "Owner approves the revised SentriFace Edge Commercial EULA for software-only BYOM.",
+      "evidence": "Owner gave final approval on 2026-12-14 after the revised EULA landed through #145. Customers obtain rights for their chosen models. The private Commercial Order records the legal contracting party and licensing authority.",
+      "if_unresolved": "No owner-approved terms for the Commercial installer."
+    },
+    {
+      "id": "licensor-legal-identity",
+      "release_blocking": true,
+      "status": "approved",
+      "approved_by": "suraj-singh12 (owner)",
+      "approved_on": "2026-12-14",
+      "decision": "Record the legal name and capacity of the person or entity contracting as Licensor in the Commercial Order and confirm its authority to grant the license.",
+      "evidence": "CO-d0e16b28e45a410280810612189bed31",
+      "if_unresolved": "The handle and brand are recorded, but the customer Order does not yet identify the actual contracting and licensing party."
+    },
+    {
+      "id": "microsoft-vc-runtime-redistribution",
+      "release_blocking": true,
+      "status": "approved",
+      "approved_by": "suraj-singh12 (owner)",
+      "approved_on": "2026-12-13",
+      "decision": "Confirm the builder holds a Visual Studio 2022 licence (Community eligibility or paid) covering redistribution of the bundled, unmodified Visual C++ runtime DLLs.",
+      "evidence": "Owner confirmed Microsoft runtime redistribution entitlement on 2026-12-13 and reaffirmed it on 2026-12-14 for the Commercial pilot. The owner's entitlement is attested by the owner. Qualified package evidence records Microsoft-signed, unmodified msvcp140.dll and msvcp140_1.dll 14.44.35211.0 and vcruntime140.dll and vcruntime140_1.dll 14.42.34438.0. Microsoft's Visual Studio 2022 Distributable List authorizes validly licensed users to distribute matching redistributables unmodified with their program, subject to the applicable license terms (https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution).",
+      "if_unresolved": "Redistribution right for four Microsoft DLLs is unconfirmed."
+    },
+    {
+      "id": "physical-windows-and-usb-acceptance",
+      "release_blocking": false,
+      "status": "not-run",
+      "decision": "Physical desktop and physical removable USB backup/recovery acceptance. Not a gate for the pilot release: the owner selected Windows virtual-machine qualification for this release.",
+      "evidence": "NOT RUN. All Windows evidence is from a Windows Server 2022 virtual machine; NTFS, exFAT and FAT32 media evidence is from virtual disks that Windows reports as fixed, not removable.",
+      "if_unresolved": "Behaviour on customer-class hardware and real USB media is unverified.",
+      "waiver": "The owner accepted Windows VM-based qualification for the unsigned pilot on 2026-12-14, reaffirming the scope in #137. Physical desktop and USB testing remain unrun."
+    },
+    {
+      "id": "inno-setup-commercial-licence-purchase",
+      "release_blocking": false,
+      "status": "pending",
+      "decision": "Retain the required Inno Setup notices. The requested commercial purchase is optional under the pinned 7.1.1 terms.",
+      "evidence": "The pinned license at packaging/licenses/InnoSetup-7.1.1-license.txt grants use for any purpose, including commercial applications, with notice and other conditions. The publisher confirms that purchase is not strictly required (https://jrsoftware.org/inno-setup/purchase).",
+      "if_unresolved": "License and notice retention still apply to the installer."
+    },
+    {
+      "id": "code-signing",
+      "release_blocking": false,
+      "status": "not-run",
+      "decision": "Defer Authenticode signing for the owner-approved unsigned Commercial pilot prerelease. The separate signed-tag requirements apply to the canonical release.",
+      "evidence": "The owner authorized the unsigned pilot prerelease format on 2026-12-14. Pilot automation sets prerelease status and cannot promote an unsigned build to latest. The current engineering installer and executable are unsigned.",
+      "if_unresolved": "Windows SmartScreen warns on download and install."
+    },
+    {
+      "id": "evaluation-licence-reconciliation",
+      "release_blocking": false,
+      "status": "pending",
+      "decision": "Reconcile the evaluation licence issued for the qualification host in the License Manager.",
+      "evidence": "One evaluation licence was activated on the qualification virtual machine and has since expired. Its identifiers are in the private owner package, not in this repository.",
+      "if_unresolved": "A qualification record stays open in the production licence register."
+    }
+  ]
+}

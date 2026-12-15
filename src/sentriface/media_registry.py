@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
+from pathlib import Path
 import sqlite3
 from typing import Iterator
 
@@ -29,6 +31,8 @@ class MediaReferenceSpec:
 MEDIA_AUTHORITY_REGISTRY: tuple[MediaReferenceSpec, ...] = (
     MediaReferenceSpec("embeddings", ("embedding_id",), "source_image", "FACE_SOURCE"),
     MediaReferenceSpec("embeddings", ("embedding_id",), "crop_path", "FACE_CROP"),
+    MediaReferenceSpec("biometric_enrollment_history", ("enrollment_id",), "source_image", "REFERENCE_SOURCE"),
+    MediaReferenceSpec("biometric_enrollment_history", ("enrollment_id",), "crop_path", "REFERENCE_CROP"),
     MediaReferenceSpec("pending_additions", ("pending_id",), "source_image", "ENROLLMENT_SOURCE"),
     MediaReferenceSpec("pending_additions", ("pending_id",), "crop_path", "ENROLLMENT_CROP"),
     MediaReferenceSpec("init_faces", ("init_face_id",), "source_image", "INITIALIZATION_SOURCE"),
@@ -41,9 +45,35 @@ MEDIA_AUTHORITY_REGISTRY: tuple[MediaReferenceSpec, ...] = (
         "OBSERVATION_MEDIA",
     ),
     MediaReferenceSpec("photo_reviews", ("review_id",), "media_path", "PHOTO_REVIEW_MEDIA"),
+    MediaReferenceSpec("init_session_media", ("session_id", "media_id"), "media_path", "INITIALIZATION_SOURCE"),
+    MediaReferenceSpec("photo_review_media", ("review_id", "media_id"), "media_path", "PHOTO_REVIEW_MEDIA"),
 )
 
 MEDIA_REGISTRY_BY_ID = {item.registry_id: item for item in MEDIA_AUTHORITY_REGISTRY}
+
+
+def media_content_identity(path: str | Path, key: bytes | None = None) -> str:
+    """Identify the retained media bytes; managed object names encode plaintext digest."""
+    media_path = Path(path)
+    stem = media_path.stem.lower()
+    if (
+        media_path.parent.name == "objects"
+        and media_path.parent.parent.name == "uploads"
+        and len(stem) == 64
+        and all(character in "0123456789abcdef" for character in stem)
+    ):
+        return stem
+    if media_path.is_file():
+        if key is not None:
+            from sentriface.secure_files import read_protected_bytes
+            return hashlib.sha256(read_protected_bytes(media_path, key)).hexdigest()
+        digest = hashlib.sha256()
+        with media_path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+    # Historical fixture paths can lack a local file; retain stable path identity.
+    return hashlib.sha256(str(media_path).encode("utf-8")).hexdigest()
 
 
 def available_media_specs(conn: sqlite3.Connection) -> tuple[MediaReferenceSpec, ...]:
@@ -115,3 +145,53 @@ def update_media_reference(
     )
     if cursor.rowcount != 1:
         raise KeyError(f"Media reference row is missing: {spec.registry_id}")
+
+
+def existing_media_provenance(conn: sqlite3.Connection) -> set[str]:
+    """Registry-owned source references, excluding the membership being proved.
+
+    Enrollment/crop provenance and retained review/session media are independent
+    source authority. Observation membership cannot prove itself. Historical
+    recognition IDs remain supported alongside the registry's relocatable paths.
+    Physical closure/authentication stays with BackupService and secure_files.
+    """
+    references = {
+        path for spec, _identity, path in iter_media_references(conn)
+        if spec.table != "observation_media"
+    }
+    references.update(str(row[0]) for row in conn.execute(
+        "SELECT image_id FROM recognition_details WHERE trim(image_id) != ''"
+    ))
+    return references
+
+
+def require_existing_media(conn: sqlite3.Connection, media_id: str, media_path: str | None) -> None:
+    if not str(media_id).strip() or not {media_id, media_path}.intersection(existing_media_provenance(conn)):
+        raise KeyError(f"Unknown existing media: {media_id}")
+
+
+def observation_media_provenance_issues(conn: sqlite3.Connection) -> Iterator[tuple[str, str, str | None]]:
+    """Use the write-admission contract, plus immutable review/face bindings.
+
+    A completed review owns all of its registered images, not merely its primary
+    image or an embedding's original enrollment photograph. Revisions and merges
+    change effective identity, never this historical media membership.
+    """
+    sources = existing_media_provenance(conn)
+    invalid: dict[tuple[str, str], str | None] = {}
+    for oid, mid, path in conn.execute("SELECT observation_id, media_id, media_path FROM observation_media"):
+        if not str(mid).strip() or not {mid, path}.intersection(sources):
+            invalid[(str(oid), str(mid))] = path
+    # A face's saved occurrence media must belong to its own observation. A
+    # registry reference in an unrelated Encounter is not an adequate binding.
+    for oid, mid in conn.execute("""
+        SELECT a.observation_id, json_extract(f.recognition_detail, '$.encounter_media_id')
+        FROM observation_face_assignments a
+        JOIN photo_review_faces f ON f.review_id = a.review_id AND f.face_id = a.face_id
+        WHERE json_extract(f.recognition_detail, '$.encounter_media_id') IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM observation_media m
+            WHERE m.observation_id = a.observation_id
+              AND m.media_id = json_extract(f.recognition_detail, '$.encounter_media_id'))
+    """):
+        invalid[(str(oid), str(mid))] = None
+    yield from ((oid, mid, invalid[(oid, mid)]) for oid, mid in sorted(invalid))

@@ -1,0 +1,10 @@
+{
+  "trial_count_before_interrupt": 227,
+  "interrupted_trial": {
+    "width": 620,
+    "mode": "changed-revision",
+    "zero_based_round": 25,
+    "outcome": "The replacement Open Event button was visible but did not receive focus within the 3000 ms assertion."
+  },
+  "interpretation": "The failure precedes the compact-dialog settling correction. The final matrix is recorded separately."
+}

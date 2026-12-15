@@ -1,6 +1,6 @@
 # Recognition model policy
 
-SentriFace does not bundle or download face-recognition weights.
+Commercial SentriFace Edge distributions do not bundle or download face-recognition weights (bring-your-own-models / BYOM). The separate Research installer is reserved for `suraj-singh12`'s personal, non-commercial research in the owner-only private Research repository. Its model-permission gate is documented in [Licensing and distribution](../docs/LICENSING.md).
 
 SentriFace sells model-independent recognition software, not model weights or model
 rights. Operators supply their own detector and recognizer, choose the legal basis
@@ -21,11 +21,14 @@ supported combinations in two columns:
   a compatible pair whose model licenses explicitly permit commercial use.
 
 Compatibility means only that SentriFace can execute the detector/recognizer
-interfaces. It is not an endorsement or a grant of model rights. Every selection
-requires absolute local paths and SHA-256 values for `detector.onnx` and
-`recognizer.onnx`. A custom `calibration.json` and its SHA-256 are optional;
-SentriFace writes hash-bound built-in thresholds when they are omitted. Commercial
-declarations additionally
+interfaces. It is not an endorsement or a grant of model rights. In the browser,
+the administrator selects local files; the server receives them through opaque,
+expiring, single-use upload IDs, chooses their storage paths, and verifies their
+content before creating an immutable candidate bundle. The command-line setup
+flow instead requires absolute local source paths and SHA-256 values for
+`detector.onnx` and `recognizer.onnx`. A custom `calibration.json` and its SHA-256
+are optional; SentriFace writes hash-bound built-in thresholds when they are
+omitted. Commercial declarations additionally
 require the model licensor and entitlement reference; permissive declarations
 require the model license name.
 
@@ -56,9 +59,11 @@ them together when using a custom validation calibration.
 
 For non-commercial research only, use `--usage-basis
 noncommercial-research`, `--authorized-by`, and
-`--accept-model-responsibility`. The UI then displays a persistent research-only
-warning. A permissively licensed model instead uses `--usage-basis
-permissive-license --license-name <license>`.
+`--accept-model-responsibility`. System details -> Face recognition then
+displays a persistent non-commercial research warning; installing or switching
+to SentriFace Commercial does not convert a non-commercial research declaration
+into commercial model rights. A permissively licensed model instead uses
+`--usage-basis permissive-license --license-name <license>`.
 
 The command writes `model-usage.json` beside the installed models. That local
 record binds the operator's assertion to both SHA-256 hashes. SentriFace refuses

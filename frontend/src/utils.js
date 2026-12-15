@@ -1,5 +1,5 @@
 export function mediaUrl(path) {
-  const session = document.querySelector('meta[name="sentriface-session-token"]')?.content || "";
+  const session = globalThis.document?.querySelector('meta[name="sentriface-session-token"]')?.content || "";
   return `/media?path=${encodeURIComponent(path)}&session=${encodeURIComponent(session)}`;
 }
 
@@ -24,26 +24,40 @@ export function currentDateTimeParts() {
 
 export function recognitionText(match) {
   if (!match || !match.is_known) return "New Person";
-  if (["strong", "duplicate"].includes(match.classification)) return `${match.name} - Strong Match`;
-  if (match.classification === "likely") return `${match.name} - Likely Match`;
-  if (match.classification === "possible") return `${match.name} - Maybe Match`;
-  return `${match.name} - No Match`;
+  return `${match.name} · ${matchDisplay(match).badge}`;
 }
 
 export function isNewPersonSuggestion(match) {
   return !match || !match.is_known;
 }
 
-export function matchDisplay(match) {
+// Issue #122 A7: r4 similarity bands (identify.js BAND). The calibrated tiers map onto r4's four
+// bands: strong 4, likely 3, possible 2, anything below the suggestion threshold 1. The words
+// describe likeness only, never confidence or probability.
+export const SIMILARITY_BANDS = { 4: "Strong similarity", 3: "Moderate similarity", 2: "Weak similarity", 1: "Very weak similarity" };
+const SIMILARITY_GUIDANCE = {
+  4: "The faces are very alike. Compare them yourself before confirming",
+  3: "The faces are fairly alike. Check carefully — this is often a different person",
+  2: "Only a slight likeness. Probably someone else",
+  1: "Only a slight likeness. Probably someone else",
+};
+const SIMILARITY_COLORS = { 4: "green", 3: "green", 2: "yellow", 1: "gray" };
+
+export function similarityBand(match) {
   switch (match?.classification) {
-    case "manual": return { badge: "Selected", color: "teal", guidance: "Chosen manually" };
     case "duplicate":
-    case "strong": return { badge: "Strong Match", color: "green", guidance: "Strong match based on the calibrated model setting" };
-    case "likely": return { badge: "Likely Match", color: "blue", guidance: "Review recommended" };
-    case "possible": return { badge: "Maybe Match", color: "yellow", guidance: "Manual review required" };
-    case "weak": return { badge: "No Match", color: "orange", guidance: "Treat as a new or unknown person" };
-    default: return { badge: "No Match", color: "red", guidance: "Treat as a new or unknown person" };
+    case "strong": return 4;
+    case "likely": return 3;
+    case "possible": return 2;
+    default: return 1;
   }
+}
+
+export function matchDisplay(match) {
+  if (match?.classification === "draft") return { band: null, badge: "Event draft", color: "teal", guidance: "Proposed from a resolved face in this Event" };
+  if (match?.classification === "manual") return { band: null, badge: "Chosen by hand", color: "teal", guidance: "No similarity is shown for a person you chose yourself" };
+  const band = similarityBand(match);
+  return { band, badge: SIMILARITY_BANDS[band], color: SIMILARITY_COLORS[band], guidance: SIMILARITY_GUIDANCE[band] };
 }
 export function qualityColor(status) {
   return { good: "green", ambiguous: "yellow", unknown: "gray", bad: "red", warn: "yellow" }[status] || "gray";
@@ -60,15 +74,82 @@ export function tabLabel(view) {
     recognize: "Check a photo",
     queue: "Review photos",
     people: "People",
+    encounters: "Events",
     world: "World",
     debug: "Settings",
   }[view];
 }
 
+const STORED_DATE = /^(\d{4}-\d{2}-\d{2})(?:$|T(?!.*(?:Z|[+-]\d{2}:?\d{2})$))/;
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// r4 fmtDate: "22 Nov 2026". A stored date-only value is read as text, never through a clock.
+export function displayDate(year, month, day) {
+  return `${Number(day)} ${SHORT_MONTHS[Number(month) - 1]} ${year}`;
+}
+
+// Genuine system timestamps (backups, sign-ins, activity) in the r4 date style.
+export function formatSystemDate(value) {
+  const parsed = new Date(value);
+  if (!value || Number.isNaN(parsed.getTime())) return String(value || "-");
+  return displayDate(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate());
+}
+
+export function formatSystemTime(value) {
+  const parsed = new Date(value);
+  if (!value || Number.isNaN(parsed.getTime())) return "";
+  return `${String(parsed.getHours()).padStart(2, "0")}:${String(parsed.getMinutes()).padStart(2, "0")}`;
+}
+
+function recordedDate(value) {
+  const text = String(value || "").trim();
+  if (!text) return null;
+  const stored = STORED_DATE.exec(text);
+  if (stored) {
+    const [year, month, day] = stored[1].split("-");
+    return displayDate(year, month, day);
+  }
+  const parsed = new Date(text);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return displayDate(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate());
+}
+
+// The one formatter for when an Event happened. It shows only what was recorded.
+export function formatEventWhen(time) {
+  const date = recordedDate(time?.date);
+  if (!date) return "Date unknown";
+  const start = time.time_precision === "unknown" ? "" : time.start_time || "";
+  if (!start) return `${date} · Time unknown`;
+  if (time.time_precision === "approximate") return `${date} · About ${start}`;
+  return `${date} · ${start}${time.end_time ? `–${time.end_time}` : ""}`;
+}
+
+export function formatEventDate(value) {
+  return recordedDate(value) || "Date unknown";
+}
+
+export function formatSavedTime(value) {
+  if (!value) return "—";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+export function formatOccurrence(item) {
+  return item?.event_time ? formatEventWhen(item.event_time) : formatSavedTime(item?.occurred_at);
+}
+
 export function formatSeenDateTime(detail) {
-  const date = detail.date || "-";
-  const time = detail.time || "-";
-  return `${date} & ${time}`;
+  return formatEventWhen({
+    date: detail.date,
+    time_precision: detail.time_precision || (detail.time ? "exact" : "unknown"),
+    start_time: detail.time,
+    end_time: detail.end_time,
+  });
+}
+
+export function plural(count, noun) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 export function galleryImages(payload) {
@@ -123,13 +204,20 @@ export async function droppedImageFiles(dataTransfer) {
   return Array.from(dataTransfer?.files || []);
 }
 
+export function uploadRelativePath(file) {
+  return file.webkitRelativePath || file.droppedRelativePath || file.name;
+}
+
 export function clearFile(ref) {
   if (ref.current) ref.current.value = "";
 }
 
 async function collectEntryFiles(entry, files) {
   if (entry.isFile) {
-    files.push(await entryFile(entry));
+    const file = await entryFile(entry);
+    const relativePath = String(entry.fullPath || "").replace(/^\/+/, "");
+    if (relativePath && !file.webkitRelativePath) Object.defineProperty(file, "droppedRelativePath", { value: relativePath });
+    files.push(file);
     return;
   }
   if (!entry.isDirectory) return;
@@ -155,4 +243,57 @@ function entryFile(entry) {
 
 function readEntries(reader) {
   return new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+}
+
+const EVENT_CONTEXT_LABELS = { ordinary: "Ordinary / small", public: "Public / group", unknown: "Unknown" };
+
+export function eventContextLabel(context) {
+  return EVENT_CONTEXT_LABELS[context] || "Unknown";
+}
+
+
+export function noteMentionIdsForContent(content, mentionIds) {
+  if (!String(content || "").trim()) return [];
+  return [...new Set((mentionIds || []).map(String).filter(Boolean))];
+}
+
+export function requiredFieldErrors(values, fields) {
+  const errors = {};
+  for (const [key, label] of fields) {
+    const value = values?.[key];
+    if (value === null || value === undefined || !String(value).trim()) errors[key] = `${label} is required`;
+  }
+  return errors;
+}
+
+export function backupReminderDue(lastDataChange, backups = []) {
+  const changed = Date.parse(lastDataChange || "");
+  if (Number.isNaN(changed)) return false;
+  const usable = backups.filter((backup) => backup.complete !== false && backup.restorable !== false);
+  const latest = Math.max(...usable.map((backup) => Date.parse(backup.created_at || "")).filter((value) => !Number.isNaN(value)), -Infinity);
+  return changed > latest;
+}
+
+const BACKUP_REASON_LABELS = [
+  ["before-person-delete-", "Safety copy before deleting a person"],
+  ["before-person-archive-", "Safety copy before archiving a person"],
+  ["before-face-permanent-delete-", "Safety copy before erasing a face"],
+  ["before-face-delete-", "Safety copy before removing a face"],
+  ["before-expired-face-purge-", "Safety copy before 30-day face cleanup"],
+  ["before-restore-", "Safety copy before restoring a backup"],
+  ["before-schema-migration-", "Safety copy before upgrading SentriFace data"],
+  ["automatic-recovery", "First recovery backup"],
+];
+
+export function backupLabel(backup) {
+  const reason = String(backup?.reason || "");
+  if (!reason) return backup?.imported_from_backup_id ? "Imported backup" : "Manual backup";
+  const match = BACKUP_REASON_LABELS.find(([prefix]) => reason.startsWith(prefix));
+  return match ? match[1] : "Backup";
+}
+
+export function formatBackupDateTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value || "-");
+  return `${formatSystemDate(value)} at ${formatSystemTime(value)}`;
 }

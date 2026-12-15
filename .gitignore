@@ -28,6 +28,7 @@ installer_output/
 *.onefile-build/
 
 # Local application and model authority
+.sentriface-linux-source-key
 data/
 logs/
 .model-cache/
@@ -46,3 +47,6 @@ Thumbs.db
 *.save
 *.tmp
 *~
+
+# Never commit downloaded QA face photos or fixture databases
+/qa-fixtures/

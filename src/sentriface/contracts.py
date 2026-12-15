@@ -34,6 +34,7 @@ from sentriface.models import (
     PersonAssociation,
     PersonChange,
     PersonSummary,
+    PersonPortrait,
     RecognitionDetail,
     RelationshipEvidence,
     Sighting,
@@ -90,6 +91,12 @@ class IdentityStore(Protocol):
     def get_effective_person(self, person_id: str) -> Person | None:
         """Resolve an identity and load its current canonical person."""
 
+    def people_collection_counts(self) -> dict[str, int]:
+        """Read People sidebar totals without constructing identity profiles."""
+
+    def read_people_collection(self) -> tuple[list[PersonSummary], list[PersonSummary], dict[str, list[PersonPortrait]]]:
+        """Read active and historical summaries and display sources together."""
+
     def list_persons(self, archived: bool = False) -> list[PersonSummary]:
         """List active or archived people with summary counts."""
 
@@ -99,6 +106,24 @@ class IdentityStore(Protocol):
         include_archived: bool = False,
     ) -> list[EmbeddingRecord]:
         """List embeddings belonging to one person."""
+
+    def face_origins_for_embeddings(self, embedding_ids: list[str], person_id: str | None = None) -> dict[str, list[dict]]:
+        """Read proved Encounter/Add Face origins or explicit legacy uncertainty."""
+
+    def proof_only_duplicate_candidates(self, vectors: list[Embedding], threshold: float, *, review_id: str | None = None) -> list[dict]:
+        """Exceptional proof-only duplicate hint, outside normal matching."""
+
+    def list_encounter_draft_references(self, review_id: str) -> list[dict]:
+        """Accepted faces of the active draft, with canonical or draft-created ownership."""
+
+    def set_init_media_excluded(self, session_id: str, media_id: str, excluded: bool) -> None:
+        """Persist review selection without deleting media; lock after grouping."""
+
+    def set_init_session_quality_policy(self, session_id: str, quality_only: bool) -> None:
+        """Persist the candidate preference for a Queue session."""
+
+    def set_photo_review_face_decisions(self, review_id: str, decisions: list[dict], **values) -> PhotoReview:
+        """Atomically stage one selected-face decision through the existing review mechanism."""
 
     def update_person_profile(
         self,
@@ -111,6 +136,7 @@ class IdentityStore(Protocol):
         tags: list[str] | None = None,
         *,
         operation_id: str,
+        preserve_profile_fields: frozenset[str] = frozenset(),
         actor: dict | None = None,
         source: str | None = None,
     ) -> PersonChange:
@@ -279,6 +305,9 @@ class IdentityStore(Protocol):
     ) -> dict:
         """Record one post-finalisation participant correction atomically."""
 
+    def preview_move_face(self, embedding_id: str, to_person_id: str) -> dict:
+        """Read affected Event relations and choices without changing authority."""
+
     def move_face(
         self, embedding_id: str, to_person_id: str, operation_id: str, **values,
     ) -> dict:
@@ -287,7 +316,23 @@ class IdentityStore(Protocol):
     def add_face_to_person(
         self, review_id: str, person_id: str, operation_id: str, **values,
     ) -> dict:
-        """Complete an add-face-only review without creating an observation."""
+        """Confirm the shared single-face Reference Only source admission."""
+
+    def list_recognition_references(self, person_id: str) -> dict:
+        """Read canonical source lifecycle, count and derived sample conflicts."""
+
+    def set_reference_active(self, reference_id: str, person_id: str, active: bool,
+                             operation_id: str, **values) -> dict:
+        """Journal retirement/restoration of the existing immutable source."""
+
+    def validate_reference_media(self, media_path: str, person_id: str) -> None:
+        """Require active identity and enforce exact semantic media roles."""
+
+    def validate_encounter_media(self, media_path: str) -> None:
+        """Reject exact Reference Only media from occurrence admission."""
+
+    def cancel_reference_review(self, review_id: str) -> None:
+        """Abandon staging without promoting it to ordinary review work."""
 
     def list_corrections_for_observation(
         self, observation_id: str,
@@ -363,6 +408,27 @@ class IdentityStore(Protocol):
 
     def list_observation_media(self, observation_id: str) -> list[ObservationMedia]:
         """List durable media memberships for one observation."""
+
+    def correct_encounter(self, observation_id: str, operation_id: str, **values) -> dict:
+        ...
+
+    def create_manual_association(self, first_person_id: str, second_person_id: str, operation_id: str, **values) -> dict:
+        ...
+
+    def retire_manual_association(self, evidence_id: str, operation_id: str, **values) -> dict:
+        ...
+
+    def list_person_encounter_media(self, person_id: str) -> list[dict]:
+        ...
+
+    def query_encounters(self, **filters) -> dict:
+        """Page finalized Encounter history without changing graph authority."""
+
+    def find(self, query: str, *, cancelled=None, rank_country: bool = True) -> dict:
+        """Find a bounded set of active People, finalized Events and their places."""
+
+    def get_encounter_read(self, observation_id: str, *, history_cursor: str = "") -> dict:
+        """Read one finalized Encounter and its supporting records."""
 
     def list_observations_for_person(self, person_id: str) -> list[Observation]:
         """List observations for a person's current canonical identity."""
@@ -440,6 +506,7 @@ class IdentityStore(Protocol):
 
     def get_world_graph_v2_read(
         self, request: WorldGraphRequest | None = None,
+        *, cancelled: Callable[[], bool] | None = None,
     ) -> WorldGraphV2ReadModel:
         """Build one bounded, revision-consistent World API v2 projection."""
 
@@ -480,6 +547,7 @@ class IdentityStore(Protocol):
         target_person_id: str,
         operation_id: str,
         *,
+        preserve_rank_country: bool = False,
         conflict_resolutions: list[dict] | dict[str, dict | str] | None = None,
         actor: dict | None = None,
         source: str | None = None,
@@ -492,6 +560,8 @@ class IdentityStore(Protocol):
 
     def list_historical_persons(self) -> list[PersonSummary]:
         """List archived, deleted, and merged historical identities."""
+
+    def validate_person_lifecycle_operation(self, person_id: str, operation_id: str, operation_type: str) -> None: ...
 
     def archive_person(
         self, person_id: str, operation_id: str,
@@ -581,6 +651,7 @@ class IdentityStore(Protocol):
     def restore_deleted_embedding(
         self, embedding_id: str, operation_id: str,
         actor: dict | None = None, source: str | None = None,
+        *, undo_delete_operation_id: str | None = None,
     ) -> dict:
         """Restore one soft-deleted face."""
 
@@ -622,7 +693,9 @@ class IdentityStore(Protocol):
     ) -> list[RecognitionDetail]:
         """Load recognition details retaining exact historical ownership."""
 
-    def current_embedding_person_ids(self, embedding_ids: list[str]) -> dict[str, str]:
+    def current_embedding_person_ids(
+        self, embedding_ids: list[str], *, quality_only: bool = True,
+    ) -> dict[str, str]:
         """Resolve indexed embeddings to their current active identity owners."""
 
     def backup_to(self, target_path: Path) -> None:
@@ -643,8 +716,22 @@ class IdentityStore(Protocol):
     def delete_pending_addition(self, pending_id: str) -> None:
         """Remove a pending addition after review."""
 
-    def create_init_session(self, source_path: str) -> InitSession:
+    def create_init_session(self, source_path: str, *, quality_only: bool = True,
+                            target_observation_id: str | None = None,
+                            expected_revision: str | None = None) -> InitSession:
         """Create a durable initialization review session."""
+
+    def bind_init_session_attachment(self, session_id: str, observation_id: str, expected_revision: str | None) -> None:
+        """Retain attachment intent before planning can fail."""
+
+    def retry_targeted_scan(self, session_id: str) -> InitSession:
+        """Reset unplanned failed scan caches in the same targeted draft."""
+
+    def finish_targeted_scan(self, session_id: str, media_paths: list[str]) -> None:
+        """Retain successfully processed media in targeted staging."""
+
+    def mark_targeted_scan_failed(self, session_id: str) -> None:
+        """Preserve a failed targeted scan for Retry or explicit Cancel."""
 
     def save_init_faces(self, faces: list[InitFace]) -> None:
         """Persist clustered initialization faces."""
@@ -655,8 +742,11 @@ class IdentityStore(Protocol):
     def list_init_sessions(self) -> list[InitSession]:
         """List durable initialization sessions."""
 
-    def delete_init_session(self, session_id: str) -> None:
-        """Delete an initialization session and its review records."""
+    def get_init_session_queue(self, session_id: str, *, scanning: bool) -> tuple[dict, str]:
+        """Read a selected queue and its attachment recovery state in one snapshot."""
+
+    def delete_init_session(self, session_id: str, *, dismiss_attachment: bool = False) -> None:
+        """Remove staging, with a recovery-state precondition for attachment dismissal."""
 
     def list_init_groups(self, session_id: str) -> list[InitGroup]:
         """List grouped faces in an initialization session."""
@@ -664,8 +754,14 @@ class IdentityStore(Protocol):
     def delete_init_faces(self, init_face_ids: list[str]) -> None:
         """Remove reviewed faces from an initialization/queue group."""
 
-    def update_init_face_groups(self, assignments: dict[str, str]) -> None:
+    def update_init_face_groups(self, assignments: dict[str, str], *, review_id=None, expected_review_revision=None, unplanned_session_id=None) -> None:
         """Move pending initialization/queue faces into review groups."""
+
+    def replan_init_session_encounters(
+        self, session_id: str, media_groups: list[list[str]], *, expected_grouping_revision: str,
+        operation_id: str, detail_sources: list[str | None], cluster_faces: Callable,
+    ) -> list[dict]:
+        """Atomically regroup eligible drafts using existing staged faces and vectors."""
 
     def add_init_face_person_exclusions(
         self,
@@ -682,5 +778,5 @@ class IdentityStore(Protocol):
     ) -> dict[str, set[str]]:
         """Load suppressed person suggestions for queue faces."""
 
-    def mark_init_group_status(self, session_id: str, group_id: str, status: str) -> None:
+    def mark_init_group_status(self, session_id: str, group_id: str, status: str, *, review_id=None, expected_review_revision=None) -> None:
         """Mark an initialization group reviewed or rejected."""

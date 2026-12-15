@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable
 
 from sentriface.errors import ModelSetupError
+from sentriface.model_errors import ModelBundleAlreadyPresent
 from sentriface.model_setup import (
     CALIBRATION_FILENAME,
     MODEL_FILENAMES,
@@ -193,6 +194,7 @@ class ModelBundleAuthority:
         licensor: str = "",
         license_reference: str = "",
         license_name: str = "",
+        operator_declaration: str | None = None,
     ) -> ModelBundle:
         with self._lock:
             self._prepare_roots()
@@ -228,6 +230,7 @@ class ModelBundleAuthority:
                     licensor=licensor,
                     license_reference=license_reference,
                     license_name=license_name,
+                    operator_declaration=operator_declaration,
                 )
                 del declaration
                 components = _component_records(staging)
@@ -237,9 +240,8 @@ class ModelBundleAuthority:
                 if len(matches) > 1:
                     raise ModelSetupError("Existing model bundle authority is ambiguous")
                 if len(matches) == 1:
-                    raise ModelSetupError(
-                        f"An identical model bundle already exists: {matches[0].bundle_id}"
-                    )
+                    # Issue #122 A12: the API returns this bundle as a structured candidate.
+                    raise ModelBundleAlreadyPresent(matches[0])
 
                 created_at = _utc(self._now())
                 manifest = {

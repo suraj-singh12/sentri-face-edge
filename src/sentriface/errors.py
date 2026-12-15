@@ -5,6 +5,25 @@ class SentriFaceError(Exception):
     """User-facing application error."""
 
 
+class EncounterRelationConflict(ValueError):
+    """A merge requires explicit correction of an existing Encounter's Relations."""
+
+    def __init__(self, message: str, observation_id: str) -> None:
+        super().__init__(message)
+        self.observation_id = observation_id
+
+
+class FaceMoveReviewRequired(SentriFaceError):
+    """An Event Relation choice or a fresh preview is required."""
+
+    def __init__(self, *, stale: bool = False) -> None:
+        self.stale = stale
+        super().__init__(
+            "The photo move changed. Review it again."
+            if stale else "Choose the affected Event relations in People → Photos before moving this photo."
+        )
+
+
 class InputImageError(SentriFaceError):
     """The input image could not be read or processed."""
 

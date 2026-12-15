@@ -1,0 +1,89 @@
+name: pr-release-validation
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  decide:
+    if: >-
+      (github.event.action != 'labeled' || github.event.label.name == 'release-validation' ||
+      github.event.label.name == 'packaging-acceptance') &&
+      (contains(github.event.pull_request.labels.*.name, 'release-validation') ||
+      contains(github.event.pull_request.labels.*.name, 'packaging-acceptance'))
+    concurrency:
+      group: pr-windows-acceptance-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    outputs:
+      separate: ${{ steps.compare.outputs.separate }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: compare
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          separate=true
+          if [[ "$GITHUB_BASE_REF" == v2-hardening-followups && "$ACTION" != labeled ]]; then
+            head_tree=$(git rev-parse "$HEAD_SHA^{tree}")
+            merge_tree=$(git rev-parse "HEAD^{tree}")
+            if [[ "$head_tree" == "$merge_tree" ]]; then
+              separate=false
+              echo "CI owns the exact head for this matching merge tree." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "separate=$separate" >> "$GITHUB_OUTPUT"
+
+  validate:
+    needs: decide
+    if: needs.decide.outputs.separate == 'true'
+    concurrency:
+      group: pr-windows-build-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/windows-acceptance
+        id: package
+        with:
+          commit: ${{ github.event.pull_request.head.sha }}
+          pr-head: ${{ github.event.pull_request.head.sha }}
+          base: ${{ github.event.pull_request.base.sha }}
+          scope: commercial
+      - name: Upload unsigned milestone installer
+        if: steps.package.outputs.variants == 'Commercial'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SentriFaceEdge-Windows-x64-Commercial-unsigned-engineering-candidate
+          path: |
+            qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe
+            qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe.sha256
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload non-sensitive validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-validation-non-sensitive-evidence
+          path: |
+            dist/windows-x64/*/*.sha256
+            dist/windows-x64/*/*.provenance.json
+            dist/windows-x64/*/artifact-inspection-*.json
+            dist/windows-x64/*/installed-inspection-*.json
+            dist/windows-x64/*/dependency-inventory.json
+            dist/windows-x64/*/packaged-runtime.json
+            dist/windows-x64/*/checksums.sha256
+            qa-fixtures/installer-public/manifest-*.json
+            qa-fixtures/installer-public/packaging-acceptance.json
+          retention-days: 7
+          if-no-files-found: warn

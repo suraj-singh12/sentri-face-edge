@@ -3,6 +3,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2
 import numpy as np
@@ -12,9 +13,76 @@ from sentriface.config import RuntimeConfig
 from sentriface.engine import _assign_groups, group_representative_embedding
 from sentriface.errors import QueueCancellationError
 from sentriface.models import DetectedFace, FaceBox, InitFace, InitGroup, PersonMatch, QualityReport, QualityStatus
+from sentriface.storage.sqlite_store import SQLiteIdentityStore
 
 
 class InitWorkflowTest(unittest.TestCase):
+    def test_processing_failure_retains_same_targeted_draft_for_processing_retry(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'data'
+            engine = build_dev_engine(root)
+            engine.initialize()
+            person = engine.store.create_person('Known participant')
+            observation = engine.store.create_observation('scan-target-create', participant_ids=[person.person_id])
+            engine.store._finalize_observation_without_graph_evidence(observation.observation_id, 'scan-target-finalize')
+            source = root / 'uploads' / 'batches' / 'scan' / 'input.jpg'
+            source.parent.mkdir(parents=True)
+            self._write_image(source, 150)
+            revision = engine.store.get_encounter_read(observation.observation_id)['revision']
+            with patch.object(engine.detector, 'detect', side_effect=RuntimeError('detector failure')):
+                with self.assertRaisesRegex(RuntimeError, 'detector failure'):
+                    engine.create_queue_session(source, allow_bad_quality=True, quality_only=False,
+                        target_observation_id=observation.observation_id, expected_revision=revision)
+            session = engine.store.list_init_sessions()[0]
+            self.assertEqual(session.status, 'processing_failed')
+            self.assertEqual(session.target_observation_id, observation.observation_id)
+            self.assertTrue(source.exists())
+            self.assertEqual(len(engine.store.list_init_session_media(session.session_id)), 1)
+            engine.store.initialize()
+            retry = engine.create_queue_session(source, allow_bad_quality=True,
+                target_observation_id=observation.observation_id, expected_revision=revision,
+                session_id=session.session_id)
+            self.assertEqual(retry.session.session_id, session.session_id)
+            self.assertFalse(retry.session.quality_only)
+            self.assertEqual(engine.store.get_init_session(session.session_id).status, 'pending')
+            self.assertEqual(len(engine.store.list_init_sessions()), 1)
+            self.assertEqual(engine.store.get_encounter_read(observation.observation_id)['revision'], revision)
+
+    def test_cancel_targeted_draft_with_restored_source_anchor_cleans_only_owned_media(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'data'
+            engine = build_dev_engine(root)
+            engine.initialize()
+            person = engine.store.create_person('Known participant')
+            observation = engine.store.create_observation('target-create', participant_ids=[person.person_id])
+            engine.store._finalize_observation_without_graph_evidence(observation.observation_id, 'target-finalize')
+            objects = root / 'uploads' / 'objects'
+            objects.mkdir(parents=True, exist_ok=True)
+            owned, unrelated, shared = [objects / name for name in ('owned.jpg', 'other-upload.jpg', 'shared.jpg')]
+            for path in (owned, unrelated, shared):
+                path.write_bytes(path.name.encode())
+            engine.store.add_embedding(person.person_id, [1.0] * engine.config.embedding_dim,
+                quality_score=1.0, source_image=str(shared))
+            session = engine.store.create_init_session(str(objects), target_observation_id=observation.observation_id,
+                expected_revision=engine.store.get_encounter_read(observation.observation_id)['revision'])
+            engine.store.save_init_session_media(session.session_id, [str(owned), str(shared)])
+            engine.discard_init_session(session.session_id)
+            self.assertFalse(owned.exists())
+            self.assertTrue(unrelated.exists())
+            self.assertTrue(shared.exists())
+            self.assertIsNone(engine.store.get_init_session(session.session_id))
+
+    def test_queue_search_policy_survives_restart(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "data" / "sentriface.db"
+            store = SQLiteIdentityStore(path, embedding_dim=2)
+            store.initialize()
+            session = store.create_init_session("/managed/queue", quality_only=False)
+            reopened = SQLiteIdentityStore(path, embedding_dim=2)
+            reopened.initialize()
+            self.assertFalse(reopened.get_init_session(session.session_id).quality_only)
+            self.assertFalse(reopened.list_init_sessions()[0].quality_only)
+
     def test_queue_groups_merge_faces_with_same_strong_known_match(self) -> None:
         faces = [
             self._init_face("face_1", (1.0, 0.0)),
@@ -351,11 +419,16 @@ class InitWorkflowTest(unittest.TestCase):
             image_dir.mkdir()
             self._write_image(image_dir / "person_a_1.jpg", shade=120)
             self._write_image(image_dir / "person_a_2.jpg", shade=120)
+            with (image_dir / "person_a_2.jpg").open("ab") as stream:
+                stream.write(b"distinct photo fixture")
 
             engine = build_dev_engine(temp_path / "data")
             engine.initialize()
 
             session = engine.create_init_session(image_dir)
+            staged_faces = [face for item in engine.list_init_groups(session.session_id) for face in item.faces]
+            engine.store.update_init_face_groups({face.init_face_id: "selected-fixture" for face in staged_faces})
+            engine.store.mark_init_group_status(session.session_id, "selected-fixture", "pending")
             group = max(engine.list_init_groups(session.session_id), key=lambda item: len(item.faces))
             self.assertGreaterEqual(len(group.faces), 2)
 
@@ -391,11 +464,24 @@ class InitWorkflowTest(unittest.TestCase):
                 ["face_1"],
                 "Subset Person",
                 "queue-subset",
+                recognition_detail={
+                    "rank": "Captain", "country": "India", "importance": "High",
+                    "added_by": "Operator", "date": "2026-09-27", "time": "09:30",
+                    "place_seen": "Lobby", "event_occasion": "Visit",
+                },
                 actor={"username": "operator"},
             )
 
             self.assertTrue(person_id)
             self.assertEqual(len(accepted), 1)
+            saved = engine.get_person(person_id)
+            self.assertEqual(saved.metadata["rank"], "Captain")
+            self.assertEqual(saved.metadata["country"], "India")
+            self.assertEqual(saved.metadata["importance"], "High")
+            self.assertEqual(saved.metadata["added_by"], "Operator")
+            encounter = engine.list_observations_for_person(person_id)[0]
+            self.assertEqual(encounter.location, "Lobby")
+            self.assertEqual(encounter.context["occasion"], "Visit")
             groups = engine.list_init_groups(session.session_id)
             pending_groups = [group for group in groups if group.status == "pending"]
             self.assertEqual(len(pending_groups), 2)
@@ -452,11 +538,16 @@ class InitWorkflowTest(unittest.TestCase):
             image_dir.mkdir()
             self._write_image(image_dir / "person_a_1.jpg", shade=120)
             self._write_image(image_dir / "person_a_2.jpg", shade=120)
+            with (image_dir / "person_a_2.jpg").open("ab") as stream:
+                stream.write(b"distinct photo fixture")
 
             engine = build_dev_engine(temp_path / "data")
             engine.initialize()
 
             session = engine.create_init_session(image_dir)
+            staged_faces = [face for item in engine.list_init_groups(session.session_id) for face in item.faces]
+            engine.store.update_init_face_groups({face.init_face_id: "selected-fixture" for face in staged_faces})
+            engine.store.mark_init_group_status(session.session_id, "selected-fixture", "pending")
             group = max(engine.list_init_groups(session.session_id), key=lambda item: len(item.faces))
             self.assertGreaterEqual(len(group.faces), 2)
 
@@ -511,6 +602,83 @@ class InitWorkflowTest(unittest.TestCase):
             self.assertIsNone(engine.store.get_init_session(session.session_id))
             self.assertTrue(source.exists())
             self.assertTrue(crop.exists())
+
+    def _reference_only_attachment(self, root, engine):
+        person = engine.store.create_person('Reference owner')
+        observation = engine.store.create_observation('attach-ref-create', participant_ids=[person.person_id])
+        engine.store._finalize_observation_without_graph_evidence(observation.observation_id, 'attach-ref-finalize')
+        reference = Path(root).parent / 'reference.png'
+        self._write_image(reference, 140)
+        upload = root / 'uploads' / 'batches' / 'attach' / 'reference.png'
+        upload.parent.mkdir(parents=True)
+        upload.write_bytes(reference.read_bytes())
+        review = engine.prepare_reference_review(reference, person.person_id)
+        engine.confirm_reference(review['review_id'], person.person_id, 'attach-ref-confirm',
+            no_context_acknowledged=True, recognition_state='GOOD', actor={'username': 'tester'})
+        revision = engine.store.get_encounter_read(observation.observation_id)['revision']
+        return observation, upload, revision
+
+    def test_rejected_attachment_retry_keeps_targeted_draft_and_reason(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'data'
+            engine = build_dev_engine(root)
+            engine.initialize()
+            observation, upload, revision = self._reference_only_attachment(root, engine)
+            with self.assertRaisesRegex(ValueError, 'Reference Only'):
+                engine.create_queue_session(upload.parent, allow_bad_quality=True,
+                    target_observation_id=observation.observation_id, expected_revision=revision)
+            session = engine.store.list_init_sessions()[0]
+            self.assertEqual(session.status, 'processing_failed')
+            self.assertEqual(engine.store.list_init_session_media(session.session_id), [])
+            for _ in range(2):
+                with self.assertRaisesRegex(ValueError, 'Reference Only'):
+                    engine.create_queue_session(upload.parent, allow_bad_quality=True,
+                        target_observation_id=observation.observation_id, expected_revision=revision,
+                        session_id=session.session_id)
+                retained = engine.store.get_init_session(session.session_id)
+                self.assertEqual(retained.status, 'processing_failed')
+                self.assertEqual(retained.target_observation_id, observation.observation_id)
+            self.assertTrue(upload.exists())
+            engine.discard_init_session(session.session_id)
+            self.assertEqual(engine.store.list_init_sessions(), [])
+            self.assertEqual(engine.store.get_encounter_read(observation.observation_id)['revision'], revision)
+
+    def test_attachment_retry_without_retained_source_explains_cancel(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'data'
+            engine = build_dev_engine(root)
+            engine.initialize()
+            observation, upload, revision = self._reference_only_attachment(root, engine)
+            with self.assertRaisesRegex(ValueError, 'Reference Only'):
+                engine.create_queue_session(upload.parent, allow_bad_quality=True,
+                    target_observation_id=observation.observation_id, expected_revision=revision)
+            session = engine.store.list_init_sessions()[0]
+            upload.unlink()
+            upload.parent.rmdir()
+            with self.assertRaisesRegex(ValueError, 'no longer available. Cancel it'):
+                engine.create_queue_session(upload.parent, allow_bad_quality=True,
+                    target_observation_id=observation.observation_id, expected_revision=revision,
+                    session_id=session.session_id)
+            self.assertEqual(engine.store.get_init_session(session.session_id).status, 'processing_failed')
+
+    def test_session_media_reports_uploaded_subfolder_for_content_stored_uploads(self):
+        from sentriface.api_server import _save_upload_chunk
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'data'
+            engine = build_dev_engine(root)
+            engine.initialize()
+            upload_id = '6f1c2b52-0d7e-4c55-9d43-1f1d1a0b7a10'
+            sources = {}
+            for relative, shade in (('Trip/Day1/a.png', 120), ('Trip/Day2/b.png', 180), ('Trip/Day2/nested/c.png', 90)):
+                image = Path(temp) / f'{shade}.png'
+                self._write_image(image, shade)
+                batch, stored = _save_upload_chunk(root, upload_id, image.name, relative, image.read_bytes())
+                sources[relative] = stored
+            result = engine.create_queue_session(batch, allow_bad_quality=True)
+            media = engine.list_init_session_media(result.session.session_id)
+            self.assertTrue(all('/uploads/objects/' in item['media_path'].replace('\\', '/') for item in media))
+            self.assertEqual(sorted(item['source_folder'] for item in media),
+                             ['Trip/Day1', 'Trip/Day2', 'Trip/Day2/nested'])
 
     def _write_image(self, image: Path, shade: int) -> None:
         canvas = np.full((160, 160, 3), shade, dtype=np.uint8)

@@ -1,6 +1,8 @@
 import { useCallback } from "react";
 
+import { fileModifiedDay } from "../fileDates.js";
 import { partitionImageFiles, skippedInputMessage } from "../inputValidation.js";
+import { uploadRelativePath } from "../utils.js";
 
 export function useFileUploads({ apiPost, apiUpload, showToast }) {
   const reportInputRejections = useCallback(async (source, rejectedCount, acceptedCount, reasons) => {
@@ -38,13 +40,12 @@ export function useFileUploads({ apiPost, apiUpload, showToast }) {
   }, [showToast]);
 
   const uploadFile = useCallback(async (file, options = {}) => {
-    showToast(`Uploading ${file.name}`);
     options.onProgress?.({ phase: "uploading", totalFiles: 1, uploadedFiles: 0 });
     const uploadId = crypto.randomUUID();
     const query = new URLSearchParams({
       upload_id: uploadId,
       filename: file.name,
-      relative_path: file.webkitRelativePath || file.name,
+      relative_path: uploadRelativePath(file),
     });
     try {
       const payload = await apiUpload(
@@ -55,6 +56,7 @@ export function useFileUploads({ apiPost, apiUpload, showToast }) {
       options.onProgress?.({ phase: "uploading", totalFiles: 1, uploadedFiles: 1 });
       return {
         path: payload.stored_path,
+        fileHints: [{ path: payload.media_path, name: file.name, day: fileModifiedDay(file) }],
         uploadedFiles: 1,
         rejectedFiles: 0,
         rejectionReasons: {},
@@ -78,11 +80,11 @@ export function useFileUploads({ apiPost, apiUpload, showToast }) {
   }, [apiUpload, showToast]);
 
   const uploadFolder = useCallback(async (files, options = {}) => {
-    showToast(`Uploading ${files.length} file(s)`);
     options.onProgress?.({ phase: "uploading", totalFiles: files.length, uploadedFiles: 0 });
     const uploadId = crypto.randomUUID();
     let uploadedFiles = 0;
     let uploadPath = "";
+    const fileHints = [];
     let rejectedFiles = 0;
     const rejectionReasons = {};
     try {
@@ -91,7 +93,7 @@ export function useFileUploads({ apiPost, apiUpload, showToast }) {
         const query = new URLSearchParams({
           upload_id: uploadId,
           filename: file.name,
-          relative_path: file.webkitRelativePath || file.name,
+          relative_path: uploadRelativePath(file),
         });
         try {
           const payload = await apiUpload(
@@ -100,6 +102,7 @@ export function useFileUploads({ apiPost, apiUpload, showToast }) {
             { signal: options.signal, silent: true },
           );
           uploadPath = payload.path;
+          fileHints.push({ path: payload.media_path, name: file.name, day: fileModifiedDay(file) });
           uploadedFiles += 1;
           options.onProgress?.({ phase: "uploading", totalFiles: files.length, uploadedFiles });
         } catch (error) {
@@ -109,7 +112,7 @@ export function useFileUploads({ apiPost, apiUpload, showToast }) {
           rejectionReasons[reason] = (rejectionReasons[reason] || 0) + 1;
         }
       }
-      return { path: uploadPath, uploadedFiles, rejectedFiles, rejectionReasons };
+      return { path: uploadPath, fileHints, uploadedFiles, rejectedFiles, rejectionReasons };
     } catch (error) {
       if (uploadedFiles > 0) {
         try {

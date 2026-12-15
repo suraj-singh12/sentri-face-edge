@@ -1,5 +1,98 @@
 # SentriFace Edge architecture explanation
 
+## Issue #3 — preserve one World calculation and independent measurements
+
+An abortable browser World GET opts in to cancellation on transport disconnect. A SQLite progress callback checks only the initiating loopback connection and interrupts only its read transaction. Ordinary API clients can still half-close the request and receive the complete response. A graph read queued on the encrypted database lock checks for cancellation after acquiring it.
+
+Current and Explore use the same bounded World v2 projection. An opt-in request view
+validates Explore's explicit checkbox intent and strength-2 fallback while leaving
+Current's strength-1/all-evidence defaults intact. The existing component engine
+ignores marked below-threshold relationships; no second grouping engine, edge,
+cluster authority, schema or frontend calculation is introduced.
+
+Independent recurrence deduplicates Encounter IDs after correction and canonical
+pair resolution. Mixed evidence strength deliberately continues counting selected
+active records, even where canonical collapse leaves several records from one
+Encounter. Recurrence aggregates co-observation support in SQL
+only for the bounded returned relationship pairs, preserving the selective global
+clustering path and avoiding a new global in-memory Encounter collection. Exact shared-frame support is resolved lazily on bounded Explore
+proof pages through the existing Encounter media interpretation.
+
+Discoveries aggregate effective participants in request-local SQL CTEs and return
+bounded Person/support/location previews. Latest-day discovery selects the maximum
+UTC day across the whole effective requested presence scope, then all appearances
+on that day; individual last-seen sorting would answer a different question.
+Location normalization belongs to these read comparisons; durable free text remains
+unchanged. Suggestions query saved effective Encounter metadata directly so a
+cancelled or rolled-back save cannot create an orphan suggestion authority.
+
+The snapshot/request model has no intermediate response channel or reliable work
+denominator for SQLite aggregation. Fabricated elapsed-time percentages and a new
+job subsystem would undermine that model. Issue #13 should display indeterminate
+loading. Independent acceptance remains pending after implementation verification.
+
+## Why Reference identity is source-specific (Batch 3.7)
+
+Normal distinct photos independently infer different embeddings and provide useful pose/lighting/expression diversity. Identity never causes reuse of an earlier vector. The earlier ownership fixture manually supplied equal synthetic vectors; it did not demonstrate normal distinct-photo reuse. Exact equal model outputs can legitimately deduplicate (for example, different encodings of identical pixels). Vector storage identity therefore cannot own every source's semantic identity.
+
+Existing immutable enrollment history already records standalone owner/provenance; extending it with explicit source media/quality is smaller than another enrollment subsystem. A single append-only lifecycle table is necessary because creation history cannot be mutated and timed Deleted Faces can purge sources or affect Encounter samples. Both UI routes share the same operation/journal/transaction/media/index/backup. Encounter correction remains source-scoped. The narrow conflicting-shared-row safeguard is a derived eligibility calculation, not a new conflict lifecycle or notification subsystem.
+
+Four active sources control contextless media accumulation, including PROOF_ONLY, rather than counting embeddings. Encounter-first friction protects occurrence history. Exactly-one-face admission prevents scene/group misuse. Exact cross-role media guards preserve the distinction between Person-specific biometric crops and occurrence evidence; no image-forensics crop matching is introduced. Archive/delete gate Person recognition without rewriting source history. Restore faithfully relocates protected assets and preserves source authority; graph rebuild has no Reference lifecycle role. World vNext must remain outside Reference biometric management semantics; no Batch 4 implementation is included.
+
+## Batch 3.6: reuse provenance authority across safety operations
+
+The post-Batch-3.5 reaudit found a mismatch before restore: P11's hand-maintained query checked primary review/enrollment image paths, while normal queue writes and backup closure retained every image in the existing media registry. Reused sample vectors made the current occurrence's secondary image absent from the older query. Writers legitimately preserved both enrollment and occurrence provenance; the validator's narrower vocabulary was wrong. The registry now supplies shared independent source admission/validation, with legacy recognition identifiers retained for compatibility. No observation can prove itself merely by being registered as observation media. An additional scoped check prevents a saved face's occurrence-media pointer from borrowing an image in another observation. Physical file authentication/closure stays in its existing owner, not a second provenance service.
+
+Rebuild preparation and restore eligibility/staged/final validation already consume P11, so correcting that shared contract repairs both safety paths without catches, skips, schema changes or weakened file checks. The existing staged-only completed-review relocation guard remains intact. Old immutable backups that captured a failed validation fingerprint must not be silently relabeled; create a newly verified backup from the now-valid live authority.
+
+Standing Manual creation already normalized canonical unordered pairs. Merge normalized Encounter Relations but left colliding current manual assertions active. The smallest equivalent of effective deduplication is the existing evidence retirement model inside the merge transaction: preserve every raw endpoint/metadata/creation row, retain one deterministic standing survivor and record redundant retirement under the merge journal. There is no new relationship authority or history compaction.
+
+Recognition stored durable decisions but retained only their enums in the controller, while the view labeled Accepted using a local/manual/model proposal. Keeping the server's full face-decision records in the existing review-state cache lets identity and accepted status use the same snapshot on save/resume. Proposals remain unchanged and finalization is still backend-authoritative. A nested DTO typo exposed by the real existing-Person selection journey was corrected in that same candidate-read path.
+
+Fresh qualification demonstrates domain equivalence through complex rebuild and supported recovery-kit restore/restart. Encounter revision hashes include physical media rows, so relocation changes their precondition tokens; equal-date photo lists can reorder by destination paths. These are recorded physical/read-order differences, not altered identity, recurrence or evidence meaning. They were not redesigned in this batch.
+
+
+## Historical Batch 3.5: convergence across equivalent paths
+
+The clean-room findings shared four causes: raw-history values being mistaken for effective facts; proposal objects and explicit Person targets sharing a predicate; deferred decisions sharing accepted UI state; and asynchronous reads/operational setup having inconsistent completion boundaries.
+
+The repair derives finalized pair support from the existing effective assignment/media machinery. Draft and finalized support share one frame-set intersection, while canonical merge and corrections reuse the finalized calculation. Stored decision generations remain provenance. Current graph, World and association readers continue using active canonical evidence; no new relationship authority, compaction, World algorithm or schema is introduced.
+
+The frontend now projects acceptance/readiness from durable face decisions and reloads the existing review DTO on resume. Explicit target enrollment bypasses proposal classification, but shares staging, quality handling and encrypted enrollment. A common mutation reconciliation boundary reloads People/profile, retained Encounter detail and Event collections, and invokes existing Person Graph/World invalidation. Queue snapshots carry request generations and reconcile against the live selection, preventing older restoration/group requests from replacing newer operator context. Event drafts are retained for the same active review.
+
+Operational completion is similarly explicit: a terminal queue-scan cancellation response follows registry/partial-session cleanup (the cancellation-request acknowledgement remains only an acknowledgement). Lifecycle admission is checked before the safety copy and rechecked inside the mutation transaction, with the existing API exclusive gate covering both. Linux source recovery selects its existing recovery service custody at construction, before background retention starts; there is no temporary production-vault service or implicit unavailable-keyring fallback.
+
+The test vault was inspected: it is process-memory test custody and cannot support real restart/recovery. The source master-key record already provides eligibility and authority isolation; it is reused for that boundary, while existing protected-file encryption stores a separate recovery-code record. The new record is the smallest persistence extension, not a second backup/encryption architecture. Normal production and macOS/Windows custody are unchanged. Source status reports admission/inference separately from packaged OS network-boundary verification.
+
+Backup relocation is a physical authority move, not a new review decision. The existing media registry already owns allowed fields and stable row identities, but the completed-review UPDATE guard also blocked its `media_path`. On the disposable restore candidate only, the same transaction suspends/reinstalls the exact guard, compares every non-path review field, and rolls back both SQL and guard changes on failure. The normal live database guard is unchanged. This is the smallest extension to existing restore staging; it introduces no live editing privilege or new provenance store.
+
+Standalone target enrollment still auto-finalizes via the existing command. If a completion response is lost, durable accepted/excluded decisions expose **Finish enrollment**, which retries the original operation ID. It does not restage another face or create an Encounter.
+
+## Why Batch 3 uses revisions and the existing review
+
+A finalized observation is intentionally immutable. Editing that row would erase what was originally accepted. Metadata correction therefore appends an `encounter_metadata_revisions` row and existing readers use `effective_observations`; the original row and journal history remain inspectable. Face corrections alone cannot express adding a known person without a face or removing accepted participation while retaining the face's provenance. `encounter_participant_revisions` supplies that missing interpretation. REMOVED rows name the raw component present at correction time, preventing a subsequent merge into another participant from erasing the survivor's independent contribution.
+
+Attach Media needs a durable target and a stale-state precondition, which ordinary Batch 2 creation drafts lack. Two fields on existing `photo_reviews` and one active-target index provide those guarantees. The existing scan, identity decisions, Relations review, encrypted managed asset paths and finalization transaction are reused. An attachment increases media/history within the same Encounter, retains old pair choices, and asks only for new pairs. It refreshes shared-frame support and rebuilds one CO_OBSERVED occurrence per included canonical pair. No alternate asset store or transient recognition authority is created.
+
+For example, Alice and Bob attend one meeting. A later image of Alice, Bob and Charlie attaches to that meeting. Alice–Bob remains settled; Alice–Charlie and Bob–Charlie need explicit choices. The image improves Alice–Bob's support but does not make a second meeting. Removing Bob from accepted participation retires only relevant Encounter evidence; an independent Person Note reference or Manual Association can still support the relationship. Mentioning Bob in Event Notes remains searchable history without claiming attendance.
+
+Merge preview refuses contradictory INCLUDE/EXCLUDE collapse, names the affected Encounter, and returns its ID in a typed conflict for the UI's Open conflicting Encounter action. Correct its Relations deliberately, then retry the merge; equal pairs and self-pairs are normalized within the merge transaction. Such authority-changing merges remain outside the frozen safe-revert subset; no recovery whitelist is expanded. Profile Photos deduplicates physical media while retaining face count/origin; Events and Sightings are separate effective reads. Historical summary resolution permits tombstone reads while active selectors still exclude them. All mutation authority stays behind storage/FaceEngine and existing authenticated capabilities. World scoring and cluster algorithms remain unchanged. Older dated read-only Events descriptions below document the preceding checkpoint.
+
+
+### Worked Encounter amendment and correction: E17
+
+**Implemented now.** E17 initially records A and B at one Delhi meeting, supported by P1 and P2. A–B is INCLUDE with SAME_ENCOUNTER_ONLY support because the accepted faces are in separate photographs.
+
+The operator attaches P3, which shows A, B and C. Exact Reference Only media is refused: upload the original occurrence/scene photograph instead. Otherwise the existing content-addressed compression/storage policy stores the occurrence image once. If P3 already belongs to E17, the UI explains that it is already attached. If it belongs to another finalized Encounter, it is excluded with an explicit conflict; it cannot become evidence of another independent occurrence. The accepted face decision records P3's media ID, even if a matching embedding vector is reused from a reference image.
+
+The operator resolves C and explicitly chooses A–C INCLUDE and B–C EXCLUDE. A–B remains INCLUDE without another decision. Its support improves to SHARED_FRAME. E17 still contributes one independent occurrence to A–B; three photographs are not three meetings.
+
+Later B is found to be D. Correct Participants reassigns B to D using face-assignment and ownership corrections plus forward participant revisions. Raw B decisions and all prior Relation revisions remain historical. Current participants are A, D and C; the corresponding pair decisions are revised to A–D INCLUDE and D–C EXCLUDE while A–C remains INCLUDE. A contradictory pair collapse refuses and requires explicit Relation correction first. Evidence and graph changes commit with this correction's journal in one transaction.
+
+Changing Delhi to Agra appends metadata revision history; current Events/Sightings/World explanations read Agra while the original Delhi value remains inspectable. Removing C retires E17-backed evidence involving C without removing independent Event Note mentions, Person Note references or Manual Associations. Rebuild cannot resurrect a retired INCLUDE. World vNext recurrence tiers, cooling and clustering remain future/locked; Encounter Split/Merge remains deferred.
+
+The media field is necessary because an embedding's original image describes enrollment provenance, which cannot safely prove the source photograph of a later accepted face. Existing completed face-decision JSON is already immutable and tied to the assignment. Extending it with a stable media ID avoids a new table, service, media copy or schema version.
+
 ## Purpose and scope
 
 This document is the long-term architectural memory for SentriFace Edge. It explains not merely what the system contains, but why its boundaries exist, what simpler designs would have broken, and how the design behaves when history becomes complicated.
@@ -10,7 +103,25 @@ Use it with, rather than instead of, the other architecture documents:
 - `ARCHITECTURE_STATE.md` records the concise implementation checkpoint.
 - `IMPLEMENTATION_PLAN.md` records phase order, completion, and remaining gates.
 
-This explanation covers source architecture implemented through P14, with P10 through P13 frozen. P14 Windows/signing release acceptance remains pending. P11-A1 corrected note occurrence history after the first R02 safety stop; P11-C2A corrected and refroze the dependent note-evidence-graph lifecycle after the second. R01 restores a proven archived canonical terminal. R02 reconciles only diagnosed current note-reference drift through append/retire history. P11-D permits only a proven no-survivor-mutation/no-dependency normalized merge revert. P11-E exposes these existing capabilities without adding repair authority. P12 adds authority-aware portable backup closure and staged restore while consuming P11-A/P11-B unchanged. P13 hardens operational model authority, activation, lifecycle, logging, and managed-storage readiness without changing recognition or domain authority. P14 adds only operational licensing and Windows release boundaries.
+This explanation covers source architecture implemented through P14, with P10 through P13 frozen. P14 Windows/signing release acceptance remains pending. P11-A1 corrected note occurrence history after the first R02 safety stop; P11-C2A corrected and refroze the dependent note-evidence-graph lifecycle after the second. R01 restored a proven archived canonical terminal and is retired by #114 (archived/deleted survivors are legal). R02 reconciles only diagnosed current note-reference drift through append/retire history. P11-D permits only a proven no-survivor-mutation/no-dependency normalized merge revert. P11-E exposes these existing capabilities without adding repair authority. P12 adds authority-aware portable backup closure and staged restore while consuming P11-A/P11-B unchanged. P13 hardens operational model authority, activation, lifecycle, logging, and managed-storage readiness without changing recognition or domain authority. P14 adds only operational licensing and Windows release boundaries.
+
+The 2026-09-27 Encounter stabilization preserves that authority line: the existing observation owns occurrence metadata once after explicit review completion, and face detail rows only mirror it for compatibility. General Person Notes use `PERSON`; Sighting Notes use `RECOGNITION_DETAIL`; Event Notes and selected IDs remain on observation context. Event-selected IDs encode Encounter→Person reference provenance, not Person relationship evidence: there is no source Person to put into `NOTE_REFERENCE` without fabricating one. The review UI asks Event details once, then presents Person/Sighting fields with read-only inherited Event context. Schema v29 adds recognition eligibility to existing embeddings and the search preference to Queue sessions. The existing managed upload reduces inputs above about 1 MB before persistence; that reduced object is historical media, and CPU detector letterboxing is transient. No giant original or parallel event/media service is retained.
+
+Batch 2 keeps those boundaries while moving Queue from immediate group confirmation to a durable serial Encounter review. Existing `init_sessions`, `init_faces` and `photo_reviews` stage grouping, one Event payload, face decisions, and multiple media references. No Person, participant, graph evidence or Encounter is committed until `review.complete`. The existing SQLite/journal transaction remains the authoritative boundary. One small `encounter_relation_decisions` table is necessary because positive evidence cannot represent intentional `EXCLUDE`: a missing row is also consistent with undecided or uncommitted. Every candidate pair must be decided, with `SHARED_FRAME` or `SAME_ENCOUNTER_ONLY` support. Corrections append/retire this decision history and regenerate only included evidence; merge refuses ambiguous effective pair collapse. The global index stays committed-only. A transient Queue candidate view may score accepted draft faces with the existing cosine and quality policy, never `PROOF_ONLY`. Exact content identity and the existing encrypted content-addressed upload objects prevent repeated physical or Encounter media authority. World scoring and read-only Events remain unchanged.
+
+The post-Batch-2 Queue pass uses the same draft records and phase boundary. Media membership reads mark and automatically exclude each photo whose retained bytes already belong to a finalized observation, while valid siblings proceed. The plan accepts only selected staged media and splits an existing scan identity group only when its faces cross confirmed Encounter boundaries. Scan-time groups are not shown before that confirmation. Existing group status records temporary Skip deferral; no face decision is saved for Skip, all-deferred drafts are requeued, and the store rejects `SKIP` as a final decision in planned Encounter reviews. Final `EXCLUDE` stays separate. The UI uses folder paths already preserved by local upload staging as optional grouping hints and still requires confirmation. Existing detector face boxes, authenticated media reads, and the Person Graph evidence projection supply the current-face highlight and association details. Distinct Encounter counts deduplicate observation IDs after canonical endpoint resolution; directed note counts come from active `NOTE_REFERENCE` rows. No new table, transaction framework, media path, or World score was added.
+
+### Historical Encounter foundation and pre-Batch-3 read-only checkpoint
+
+The 2026-10-01 correction extends these existing boundaries rather than adding another index or duplicate system. Accepted faces of both draft-created and committed Persons join committed embeddings in a transient active-Encounter candidate view. Canonical ownership is resolved first; GOOD preference/fallback is evaluated over that combined Person set. A proof-only-only Person is excluded from normal recognition but may appear in the shared exceptional pre-creation check, including a draft-only Person. Draft identity reuse retains the same new-person key. Selected-face draft writes use one SQLite transaction through the existing face-decision implementation. Schema v31 adds only an exclusion field to scan media membership because an omitted local UI selection cannot survive restart. Grouping locks media selection; authoritative history and physical objects remain intact. The page refreshes group IDs/membership after regrouping instead of acting on a scan snapshot. Peek In renders an existing crop or stored box coordinates transiently without detection, enrollment or media writes.
+
+Browse preserves the existing ranked biometric list and percentages by default. The explicit alternate list selects ACTIVE Persons whose actual `biometric_status` is `NO_FACE`, without a fabricated match score. Add Face remains standalone enrollment; observation face assignments and biometric enrollment history already provide durable ENCOUNTER/STANDALONE_ENROLLMENT origin, including review and operation IDs. An embedding without either history is honestly UNKNOWN_LEGACY. The origin is independent of GOOD/POOR_ACCEPTED/PROOF_ONLY and survives canonical ownership changes because the raw provenance rows remain.
+
+Recognition's preference is **Prefer quality photos for recognition**. For a Person with GOOD references, ON uses GOOD and OFF adds POOR_ACCEPTED. Where GOOD is absent, an explicitly accepted POOR_ACCEPTED reference is a fallback under either preference. PROOF_ONLY never enters normal index search, including stale-index defensive resolution and rebuild. A distinct check before new Person creation compares only otherwise unsearchable proof-only-only profiles; it presents possible existing identity or explicit create-anyway. It cannot itself create graph authority. The transaction rechecks the choice before Person creation, so bypassing the UI cannot silently create a likely duplicate.
+
+The bounded Events read API projects only finalized observations. It uses current correction/canonical participant resolution and separately resolves Event Note selected IDs; it never turns a mention into participation. At that historical checkpoint Global Events was read-only with server-side filters and keyset pages; Person Profile Events reuses the same query and reports PRESENT, MENTIONED or BOTH. Mention-only history exposes no claimed sighting media. GET required existing `view` permission; Batch 3 now adds the capability-gated management routes described above. World remains Person-to-Person intelligence; this new read projection and Event Note mentions contribute no evidence, graph edge, recurrence or cluster membership. `FEATURES_BY_TAB.md` owns the complete current UI and permission map.
+
+**Current World:** evidence-count relationship strength and deterministic connected components of qualifying evidence relationships. One co-observation evidence row per finalized event/pair is already inserted by review finalization, but current analytics do not yet have a distinct-Encounter recurrence tier or frame-support breakdown. **Locked future direction:** count distinct `(Encounter ID, effective canonical Person pair)` after correction/merge, so many media and raw pre-merge pairs in one Encounter count once. Split support into shared-frame and same-Encounter/no-shared-frame; those counts must add to independent Encounters. Public/group context explains the distribution, without undocumented weighting. Recurrence asks repeated independent co-presence; activity asks how recent/ongoing it is; evidence types describe why an edge exists. Future group-forming eligibility must avoid a weak bridge welding two recurring groups, but no threshold is chosen now. Do not introduce arbitrary place/mention bonuses or public-event multipliers without explicit design. Events are not World nodes.
 
 The central question throughout is:
 
@@ -100,7 +211,7 @@ All later architectural work depended on changing the schema of databases that m
 
 ### Design decision
 
-The schema uses a contiguous, explicit migration registry through schema version 28. Each supported version advances one version at a time, old databases receive a verified pre-migration backup, and the migration chain runs inside an immediate SQLite transaction. A database newer than the application is rejected rather than guessed at.
+The schema uses a contiguous, explicit migration registry through current schema version 37 (the frozen P11 release checkpoint was v28). Each supported version advances one version at a time, old databases receive a verified pre-migration backup, and the migration chain runs inside an immediate SQLite transaction. A database newer than the application is rejected rather than guessed at.
 
 This was chosen instead of broad schema replacement or best-effort migration. Additive versioned migrations preserve compatibility records and make every supported upgrade path testable. A destructive “recreate current tables and copy what fits” approach was rejected because it could lose legacy history precisely when new authority rules are being introduced.
 
@@ -163,7 +274,7 @@ Recognition search is defensive even when an index is stale: candidate embedding
 
 #### Example scenario
 
-Priya is created as a known person with background context but no usable image. She is `ACTIVE`, `IDENTIFIED`, and `NO_FACE`. She may be mentioned in notes and accepted as a participant through an operator workflow. Later, Add Face enrolls a biometric embedding and changes only her biometric state to `ENROLLED`. It does not create a second identity or invent an observation.
+Priya is created as a known person with background context but no usable image. She is `ACTIVE`, `IDENTIFIED`, and `NO_FACE`. She may be mentioned in notes and accepted as a participant through an operator workflow. Later, shared Reference Only Add Face admits a cropped single-face portrait; a usable sample can change her biometric state to `ENROLLED`. It does not create a second identity or invent an observation.
 
 #### Edge cases
 
@@ -235,7 +346,7 @@ The current sighting and World event show C. The raw participant row still says 
 
 - **Merge chains:** A merged to B and B later merged to C resolves A and B to C. Each manifest retains its original source and target.
 - **Self-map or cycle:** rejected before commit and also guarded by schema/state validation.
-- **Deleted survivor:** rejected. A survivor must be terminal and active.
+- **Deleted or archived survivor as a new merge target:** rejected. A *new* merge target must be terminal and active. After a merge, the survivor may later be archived or deleted; its aliases still resolve to it and that state is legal and restorable (#114).
 - **Archived source:** may be merged into an active survivor; its archived history is preserved.
 - **Deleted source:** cannot be merged.
 - **Correction followed by merge:** correction remains raw history; its target resolves through the later merge.
@@ -332,8 +443,8 @@ This was chosen instead of compensating transactions across frontend request loo
 - create embeddings and immutable face assignments;
 - finalize the observation and attach media;
 - insert deduplicated raw participants;
-- save normalized note revisions and explicit mentions;
-- create co-observation and mention evidence;
+- save normalized Person/Sighting Note revisions and explicit mentions, plus Event Note selected IDs on the observation;
+- create co-observation and Person/Sighting Note mention evidence;
 - replace and validate the graph projection;
 - commit the `review.complete` journal operation;
 - mark the review completed and remove staging.
@@ -347,7 +458,7 @@ A photo contains Meera, Nikhil, and one poor-quality face. The operator accepts 
 #### Edge cases
 
 - A review with any undecided face cannot complete.
-- `EXCLUDE` and `SKIP` remain review history but create no participant.
+- `EXCLUDE` is the final negative face decision and creates no participant. Legacy review history may contain `SKIP`; planned Encounter reviews now use group status to defer instead, and cannot finalize while a face is skipped.
 - Retrying the same committed operation ID returns the committed result without duplicating evidence or advancing graph revision again.
 - A failure inside the transaction removes its started journal row along with all partial authoritative changes. Some service-level commands then record a separate durable failed attempt; failure semantics are command-specific and must not be generalized blindly.
 - A cancelled review cannot later be treated as finalized identity history.
@@ -426,15 +537,15 @@ The same staged face machinery is useful both for reviewing an encounter and for
 
 #### Design decision
 
-Add Face is a distinct atomic enrollment command. It may create one or more embeddings and immutable enrollment-history rows for one active existing person. It does not create a person, observation, participant, sighting, or graph evidence.
+Add Face is the prominent NO_FACE entry into the same atomic Reference Only command used by ENROLLED Reference management. One cropped upload must contain exactly one detected face and requires acknowledgment that no reliable Encounter context exists. It creates one independently owned source; a differing inferred vector creates a sample while exact-vector storage dedup remains allowed. It does not create a person, observation, participant, sighting, or graph evidence.
 
 #### How it works internally
 
-Every staged face must have a final decision, every accepted face must target the same active canonical person, and no accepted-new-person decision is allowed. Duplicate vectors for the same raw target reuse the embedding rather than creating another. The review completes, enrollment history is journaled, biometric state becomes `ENROLLED`, and staging is removed in one transaction.
+The server-created Reference draft contains exactly one face targeting an active canonical Person. Generic review callers cannot claim this admission contract. Exact media duplicates and active exact-vector References for the same canonical Person add no new source/slot. Confirmation journals immutable source ownership and source quality in the existing transaction and recomputes biometric eligibility. Retire/restore append source lifecycle revisions; they do not mutate Encounter assignments or use timed Deleted Faces. Four active source items is the canonical cap, including PROOF_ONLY.
 
 #### Example scenario
 
-Raj already exists as a `NO_FACE` identity with notes and relationships. An operator opens Add Face and accepts two crops as Raj. The operation enrolls those references and changes Raj to `ENROLLED`. His observation count and graph remain exactly as before.
+Raj already exists as a `NO_FACE` identity with notes and relationships. An operator opens Add Face, acknowledges unavailable Encounter context and supplies one cropped, single-face portrait. A usable GOOD/POOR_ACCEPTED source may change Raj to `ENROLLED`; a PROOF_ONLY source still counts toward the cap but does not provide ordinary recognition. His observation count and graph remain exactly as before.
 
 #### Edge cases
 
@@ -443,7 +554,7 @@ Raj already exists as a `NO_FACE` identity with notes and relationships. An oper
 - An enrollment failure leaves the review in progress and creates no embedding.
 - Existing notes, mentions, and graph evidence are untouched.
 
-### 4.6 Notes and mentions are structured evidence
+### 4.6 Selected mentions preserve their note scope
 
 #### What problem existed?
 
@@ -451,9 +562,9 @@ Plain text such as “Met @Alex” is ambiguous. Names are not stable IDs, two p
 
 #### Design decision
 
-Notes are normalized, revisioned records. Mentions are explicit saved occurrences referencing person IDs. Display text helps the operator, but it is not the source of relationship truth.
+Person and Sighting Notes are normalized, revisioned records. Their mentions are explicit saved occurrences referencing person IDs. Display text helps the operator, but it is not the source of relationship truth. A Sighting Note's source Person is the sighted Person. Event Notes instead belong once to the observation: their selected person IDs are structured Encounter→Person provenance and do not produce `relationship_evidence`, `NOTE_REFERENCE`, `CO_OBSERVED`, or any World/cluster/recurrence effect. All three scopes require a selected person ID; literal unselected `@Name` is inert.
 
-An active mention occurrence requires exactly one current directed `NOTE_REFERENCE` evidence row from the note owner to the referenced person. Editing a note diffs exact mention IDs: removed occurrences retire only their active evidence; unchanged occurrences remain; new occurrences create new evidence. A later evidence replacement for an unchanged current occurrence retires the old evidence revision and appends a new one; it never reactivates or deletes the old row.
+An active Person/Sighting Note mention occurrence requires exactly one current directed `NOTE_REFERENCE` evidence row from the note owner to the referenced person. Editing such a note diffs exact mention IDs: removed occurrences retire only their active evidence; unchanged occurrences remain; new occurrences create new evidence. A later evidence replacement for an unchanged current occurrence retires the old evidence revision and appends a new one; it never reactivates or deletes the old row.
 
 #### How it works internally
 
@@ -729,13 +840,13 @@ Created from each unordered pair of effective accepted participants in one final
 
 #### `NOTE_REFERENCE`
 
-Created from one exact active saved mention occurrence. The source is that mention, not merely the note text. It is directed from note owner to referenced person.
+Created from one exact active selected mention occurrence in a Person or Sighting Note. The source is that occurrence, not merely the note text. It is directed from the note owner (the sighted Person for a Sighting Note) to the referenced person. Event Note selections are Encounter provenance and never enter this evidence type.
 
 #### `MANUAL_ASSOCIATION`
 
 Represents an operator-created authoritative assertion with `MANUAL_ASSERTION` provenance. Its evidence type, schema constraints, directionality handling, projection behavior, and tests are present.
 
-**Production workflow boundary:** the current code proves storage/domain semantics and graph-projection support. No verified normalized production-facing service/API or UI workflow for creating or editing manual assertions is claimed; that workflow must be verified or added before the UI presents manual associations as fully operator-editable.
+**Implemented operator workflow:** Person → Associations exposes normalized create/retire commands through FaceEngine and the authenticated API, both requiring `add`. Separate create requests for the same active undirected canonical pair reuse the assertion; retirement deactivates that assertion only. Other Encounter/note evidence remains. Graph and hover summaries read the same ledger.
 
 ### How projection works internally
 
@@ -931,6 +1042,10 @@ The client loads graph revision G1, closes the graph, then finalizes an observat
 
 ## 11. World architecture
 
+World v2 aggregates active evidence by raw endpoint pair and type inside its read snapshot, then resolves canonical endpoints before ranking and clustering. The co-observation branch uses finalized effective observations. The note and assertion branch uses the source creation time. A page of note evidence resolves Sighting Note Event links in one bounded query through the active mention, active recognition-detail note and finalized effective observation. The Event ID grants no media entitlement. Person Notes carry a null Event link. Event Notes and Reference Only sources create no World links.
+
+The frontend binds graph, proof and cursors to a revision and as-of time. Concurrent identical bounded World reads share in-flight work within their controller. Each caller retains its own cancellation signal, and completion releases the entry.
+
 ### What problem existed?
 
 Person Graph answers “how is this person connected?” It cannot simply be expanded to thousands of nodes to answer “what is happening across this identity environment?” A zoomed-out person graph would be visually dense, expensive, unbounded, and semantically unable to distinguish people, events, clusters, evidence, and media.
@@ -983,7 +1098,7 @@ The five semantic detail levels now support the complete transition. `EVIDENCE` 
 
 ### Authoritative entities versus derived objects
 
-World topology may include terminal canonical people and focused finalized events. Everything else has a narrower role:
+World topology contains terminal canonical people only. Focused finalized events are history/evidence drilldowns, not graph nodes. Everything else has a narrower role:
 
 - **Person:** current canonical projection of an authoritative person, with historical IDs retained.
 - **Event:** authoritative finalized observation, never a draft or proposal.
@@ -994,7 +1109,7 @@ World topology may include terminal canonical people and focused finalized event
 - **Media:** reference/provenance, never embedded bytes in World JSON.
 - **Location:** filter/facet metadata because current locations are free text, not normalized place entities.
 
-The intended edge taxonomy is `PERSON_RELATIONSHIP`, `PARTICIPATED_IN`, and explicitly typed `AGGREGATED_RELATIONSHIP`. Event-to-event edges are excluded because shared time, place, or participant is not an authoritative event-link assertion. Cluster-to-cluster edges, when implemented, are aggregate summaries and do not claim every member is related.
+Current topology edges are Person relationships. Event participation is drilldown information, not a new World edge; aggregate-summary expansion remains governed by the frozen read contract. Event-to-event edges are excluded because shared time, place, or participant is not an authoritative event-link assertion. Cluster-to-cluster edges, when implemented, are aggregate summaries and do not claim every member is related.
 
 ### Clusters and explanations
 
@@ -1307,7 +1422,7 @@ A finalized event has accepted participants and no location. It contributes to a
 
 **Why rejected:** Names are ambiguous and the original author's intended entity cannot be proven.
 
-**Chosen alternative:** Preserve migrated text without fabricated mentions; only explicit saved person-ID occurrences create current evidence.
+**Chosen alternative:** Preserve migrated text without fabricated mentions; only explicit saved person-ID occurrences in Person/Sighting Notes create current `NOTE_REFERENCE` evidence. Event Note selected IDs remain structured Encounter provenance outside relationship evidence.
 
 ### Continuous graph polling
 
@@ -1353,7 +1468,7 @@ The architecture deliberately keeps three categories separate:
 
 Compatibility data remains valuable, but value does not confer authority. Deleting it casually would lose history; consulting it for current truth would reintroduce ambiguity.
 
-Several capabilities are intentionally future work:
+The implemented foundations and remaining future boundaries are distinct:
 
 - P10-F World UI is complete and frozen after the final post-fix integration/runtime gate; P10-FR-01 through P10-FR-04 are fixed.
 - P11-A provides the fixed authority/invariant model and explicit query-only checker. P11-A1 corrected occurrence history: active rows form the current occurrence layer, while retired same-note occurrences remain historical even when their person appears later. P11-C2A corrected the dependent evidence/graph history rule: retired evidence revisions remain valid with complete deactivation provenance, current evidence cardinality is separate, and only active evidence projects. Zero-row missing occurrence groups remain outside coverage. P11-B provides deterministic graph projection rebuild. P11-C is complete with the frozen R01/R02 whitelist; R02 implements every refrozen append/retire case without history rewrite. P11-D is complete with the single guarded safe-merge subset. P11-E is complete with the administrator-only, token-bound, manually invoked recovery API/UI; the whitelist and authority model are unchanged.
