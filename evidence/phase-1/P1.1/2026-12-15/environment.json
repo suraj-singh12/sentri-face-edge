@@ -1,0 +1,59 @@
+{
+  "candidate": "461759dbd62420e599a00ce7f2e028488594ec3f",
+  "tree": "75d818f32a9e265c3acee9cf4a7af90e287eb5db",
+  "runner_head": "461759dbd62420e599a00ce7f2e028488594ec3f",
+  "runner_tree": "75d818f32a9e265c3acee9cf4a7af90e287eb5db",
+  "wall_clock_utc": "2026-12-15T13:30:07Z",
+  "os": "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"13\"\nVERSION=\"13 (trixie)\"\nVERSION_CODENAME=trixie\nDEBIAN_VERSION_FULL=13.7\nID=debian\nHOME_URL=\"https://www.debian.org/\"\nSUPPORT_URL=\"https://www.debian.org/support\"\nBUG_REPORT_URL=\"https://bugs.debian.org/\"",
+  "kernel": "Linux 6.18.64 x86_64 GNU/Linux",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "cpus": 5,
+  "cpu_limit": "400000 100000",
+  "memory_limit": "17179869184",
+  "filesystem": {
+    "type": "overlay",
+    "available_bytes": 31487823872
+  },
+  "host_memory_total_kib": 18440076,
+  "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+  "versions": {
+    "sqlcipher3": "0.6.2",
+    "numpy": "1.26.4",
+    "argon2-cffi": "25.1.0",
+    "cryptography": "50.0.0",
+    "loguru": "0.7.3",
+    "onnxruntime": "1.28.0",
+    "opencv-python-headless": "4.11.0.86",
+    "playwright": "1.62.0"
+  },
+  "node": "v24.22.3",
+  "frontend_lock": {
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "@mantine/core": "9.3.0",
+    "vite": "8.4.2"
+  },
+  "chromium": "Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)",
+  "sqlite": "3.51.1",
+  "asset_index_sha256": "1fcffe48a12f7c5e7ad1d274a77448535b50fe22966cbcf9906ef889f9954e50",
+  "dev_runtime": true,
+  "model_assets_loaded": false,
+  "page_session_and_rbac_enforced": true,
+  "os_keyring": "tests/conftest.py in-memory",
+  "asset_files": {
+    "src/sentriface/ui_static/apple-touch-icon.png": "f6d1d519e32cd1763299dc58dcd0fd16fdb28e80b92b838b55eae52f5a5f5e39",
+    "src/sentriface/ui_static/assets/index-CbWS76BG.css": "619a9195a6e186bba1814e9efcab9f1a02c68cf34fd50fe2e6460f14d18bee27",
+    "src/sentriface/ui_static/assets/index-DoDpX1ty.js": "f40b484c37c1b0102e04b66c5dc6fdb698eab18017a14d9651c8ca95c64ef617",
+    "src/sentriface/ui_static/assets/rolldown-runtime-C_36Fl_j.js": "0c46513aaa11e84e83f08db89f4930a1a63dcbc722efe54b09d9196e13f2cbcd",
+    "src/sentriface/ui_static/assets/vendor-icons-CiF2bI7r.js": "d56503390e0f134e338d585c2f59943ecf7ac48cb990fc1c1de5e7414aa828e6",
+    "src/sentriface/ui_static/assets/vendor-mantine-CYj_narA.js": "b0a280baa3e8c0794bcda4127b1722ff76860bba71c06b76e3aaeadd74822e20",
+    "src/sentriface/ui_static/assets/vendor-mantine-DrLRgAFy.css": "f31156b8770c6a57bc5dbd75bd4e811f24fabd91dba51766995dc03ae28e6e01",
+    "src/sentriface/ui_static/assets/vendor-react-Ba5tqo6q.js": "1b98e770a4cf1ecdd38a5f0fa3ca918fcdd31c5c72e5b7a47ccd55202f777121",
+    "src/sentriface/ui_static/assets/world-hZFPWXo9.js": "a71b7efbdfc903e21bf76a36591e560fd1d4fffbef0fc39d919b8166945c5ddf",
+    "src/sentriface/ui_static/favicon-32.png": "1e578664d3bce1fd8335f53ab6e51fc869827201c6fe7941da346fd44050f076",
+    "src/sentriface/ui_static/index.html": "1fcffe48a12f7c5e7ad1d274a77448535b50fe22966cbcf9906ef889f9954e50",
+    "src/sentriface/ui_static/sentriface-icon-64.png": "c8d5d73213e985b11c54bd3ca1393e49af199920c300924c1b90b4f4106ca7c1"
+  },
+  "os_disk_cache_flushed": false,
+  "seed": 125038
+}

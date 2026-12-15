@@ -44,3 +44,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [Landed dev CI and N45 acceptance](evidence/phase-1/P1.0b/N45/2026-12-15/landed-acceptance.md) · SHA-256 `ce35c11e44372972fb4e4a2f3d32ec15ee0c1ef3f6de6ce5d66662bf024da874`
 
 - [P1.1 #160 Commercial byte checks and synthetic source measurements](evidence/baseline-v3.0.0/2026-12-15/P1.1/README.md) · [SHA-256](evidence/baseline-v3.0.0/2026-12-15/P1.1/SHA256SUMS)
+
+- [P1.1 #160 synthetic decoder, decision boundaries, People and comparator measurements](evidence/phase-1/P1.1/2026-12-15/README.md) · [SHA-256](evidence/phase-1/P1.1/2026-12-15/SHA256SUMS)

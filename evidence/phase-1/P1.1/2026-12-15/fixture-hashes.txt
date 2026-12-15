@@ -1,0 +1,8 @@
+587a570dcdff1fa7e036da30af0648fcf3b48a71792ae57fb6681e4a7fe4aeaf  qa-evidence/issue-127-d3d4-acceptance/compare.py
+6c5d8b867230e536687b6afe8c79febc14fe383aefb72c7d192476baf066f4d4  qa-evidence/issue-127-d3d4-acceptance/analyze.py
+f47997370aee92b79ba5f784f39dae2414e5524abc8ed27611862d4ec13329c5  qa-evidence/issue-127-d3d4-qualification/qualify.py
+0cb303b1a41fa83c8fa0bc7c6031921929a0988adf24aa43559869a7dd04587a  qa-evidence/issue-127-d3d4-qualification/browser_qualify.py
+f4eaa80ab06de387d742b40bda76a0d176bf2e02de05500da5836ad3e9e9ee9b  qa-evidence/issue-127-d3d4-qualification/qa-evidence/issue-125-performance/audit.py
+492d72d442c4257e30c2f6f0c30740a5ea4475f6ef63a5d9d9b6887a11f45111  qa-evidence/issue-127-d3d4-qualification/qa-evidence/issue-125-performance/extra.py
+4046faff0cdc081957e128517d6ea081ef23fc7aef71e55e9b6c36f40061634a  tests/conftest.py
+9c498d5e8c8184aac3e0508ea43e438c218328b6eb64230859e7cbeb8c301d22  qa-evidence/issue-127-d3d4-qualification/qa-evidence/issue-125-performance/profiling.py

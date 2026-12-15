@@ -1,0 +1,233 @@
+{
+  "scope": "fabricated comparator checks only",
+  "tool_sha256": "e53ba56f124c16df612bca8dda3c2b121d6b0606ff9be0bc30f04cb96b8a9605",
+  "cases": {
+    "freeze": {
+      "metric": "ms",
+      "context": {
+        "authorization": "e1c857df4dfc2e65719d9bf19750898c8a11143e3b3f31085e8e3d584d379268",
+        "bundle": "757b08dc9883f53ec0609f1df9619473d1df762b8191f391a1db0e3730d7bbea",
+        "calibration": "3980fd6a4541102d54cd68c0562aab0634ad310c8d4751da56a726527b1c0d58",
+        "case": "733e5a2a3c8b9c9562d6de6970951e40f693dcb0e09c4475f1be690a26755166",
+        "corpus": "524df8117bf24151be98bf55aa9bf3956bc380b75c3de348f6e84c1fe53b2b8f",
+        "detector": "6e38f48260e844b7b7c15e35aefe31a6e42dc6fab490e61927581270adfcc37c",
+        "environment": "d3cdc83f5ae03112c47a79e2e27c6634d80702eba09dd303b614f90a84f06452",
+        "recognizer": "f3ff2870b109198b76eef85205abc01b6623eb0f9c59d7e5b5649df15d62b885",
+        "snapshot": "b0c72cb221569fb131b87a5c0b5097fa8d519393382914d0ac3269740e12bb90",
+        "usage": "bc08076770f1c3c9289d08d85c7629d0aeefe4651ff403cc614dfbf4e0b0b075"
+      },
+      "reference": {
+        "source": "461759dbd62420e599a00ce7f2e028488594ec3f",
+        "installer": "6d6a172f3cb424419f6a73de71f6d9a255097c0e93e0d766c2322c1a8cd9c687",
+        "manifest": "c8150c17c72d126ecf95dfbdcd528c93302ced13b69b96e5a7cc5b05483fce0b",
+        "app": "704419a7e20118eb5b2f3bf320b74a8bb8960c1dd529563caa2bedce42098480"
+      },
+      "candidate": null,
+      "status": "NOT RUN",
+      "percentiles": {
+        "p50": {
+          "control": [
+            99.0,
+            100.0,
+            101.0
+          ],
+          "spread": 2.0,
+          "limit": 102.0
+        },
+        "p95": {
+          "control": [
+            99,
+            100,
+            101
+          ],
+          "spread": 2,
+          "limit": 102
+        }
+      },
+      "control_sha256": "d9987067b23c6eeecf601fe53a37ce4b61490114f3ab70e866020a11c21a595a"
+    },
+    "stable": {
+      "metric": "ms",
+      "context": {
+        "authorization": "e1c857df4dfc2e65719d9bf19750898c8a11143e3b3f31085e8e3d584d379268",
+        "bundle": "757b08dc9883f53ec0609f1df9619473d1df762b8191f391a1db0e3730d7bbea",
+        "calibration": "3980fd6a4541102d54cd68c0562aab0634ad310c8d4751da56a726527b1c0d58",
+        "case": "733e5a2a3c8b9c9562d6de6970951e40f693dcb0e09c4475f1be690a26755166",
+        "corpus": "524df8117bf24151be98bf55aa9bf3956bc380b75c3de348f6e84c1fe53b2b8f",
+        "detector": "6e38f48260e844b7b7c15e35aefe31a6e42dc6fab490e61927581270adfcc37c",
+        "environment": "d3cdc83f5ae03112c47a79e2e27c6634d80702eba09dd303b614f90a84f06452",
+        "recognizer": "f3ff2870b109198b76eef85205abc01b6623eb0f9c59d7e5b5649df15d62b885",
+        "snapshot": "b0c72cb221569fb131b87a5c0b5097fa8d519393382914d0ac3269740e12bb90",
+        "usage": "bc08076770f1c3c9289d08d85c7629d0aeefe4651ff403cc614dfbf4e0b0b075"
+      },
+      "reference": {
+        "source": "461759dbd62420e599a00ce7f2e028488594ec3f",
+        "installer": "6d6a172f3cb424419f6a73de71f6d9a255097c0e93e0d766c2322c1a8cd9c687",
+        "manifest": "c8150c17c72d126ecf95dfbdcd528c93302ced13b69b96e5a7cc5b05483fce0b",
+        "app": "704419a7e20118eb5b2f3bf320b74a8bb8960c1dd529563caa2bedce42098480"
+      },
+      "candidate": {
+        "app": "b58b0cb4ecdea3c65311b4ca8833fe47b6ae0a7500f87a8eb31e8379d3fe48f1",
+        "installer": "37997fc1b35f8b02ef42ab4650bb4a3bfeb0b87b57d93d3a5d6480379fa63649",
+        "manifest": "3a504df5170a7d89dab128f3cfac09a71a263954a24d5056cc222e00a0841804",
+        "source": "b558902d89ad8bb780282e8413c7f1ffeea61f55"
+      },
+      "status": "PASS",
+      "percentiles": {
+        "p50": {
+          "control": [
+            99.0,
+            100.0,
+            101.0
+          ],
+          "spread": 2.0,
+          "limit": 102.0,
+          "candidate": [
+            99.0,
+            100.0,
+            101.0
+          ],
+          "outside": []
+        },
+        "p95": {
+          "control": [
+            99,
+            100,
+            101
+          ],
+          "spread": 2,
+          "limit": 102,
+          "candidate": [
+            99,
+            100,
+            101
+          ],
+          "outside": []
+        }
+      },
+      "candidate_sha256": "4ca50fbd7edd96a849da238f3fd6c0fb209535ca00431bb7e138dbcd455ad71c",
+      "control_sha256": "d9987067b23c6eeecf601fe53a37ce4b61490114f3ab70e866020a11c21a595a"
+    },
+    "p95 breach": {
+      "metric": "ms",
+      "context": {
+        "authorization": "e1c857df4dfc2e65719d9bf19750898c8a11143e3b3f31085e8e3d584d379268",
+        "bundle": "757b08dc9883f53ec0609f1df9619473d1df762b8191f391a1db0e3730d7bbea",
+        "calibration": "3980fd6a4541102d54cd68c0562aab0634ad310c8d4751da56a726527b1c0d58",
+        "case": "733e5a2a3c8b9c9562d6de6970951e40f693dcb0e09c4475f1be690a26755166",
+        "corpus": "524df8117bf24151be98bf55aa9bf3956bc380b75c3de348f6e84c1fe53b2b8f",
+        "detector": "6e38f48260e844b7b7c15e35aefe31a6e42dc6fab490e61927581270adfcc37c",
+        "environment": "d3cdc83f5ae03112c47a79e2e27c6634d80702eba09dd303b614f90a84f06452",
+        "recognizer": "f3ff2870b109198b76eef85205abc01b6623eb0f9c59d7e5b5649df15d62b885",
+        "snapshot": "b0c72cb221569fb131b87a5c0b5097fa8d519393382914d0ac3269740e12bb90",
+        "usage": "bc08076770f1c3c9289d08d85c7629d0aeefe4651ff403cc614dfbf4e0b0b075"
+      },
+      "reference": {
+        "source": "461759dbd62420e599a00ce7f2e028488594ec3f",
+        "installer": "6d6a172f3cb424419f6a73de71f6d9a255097c0e93e0d766c2322c1a8cd9c687",
+        "manifest": "c8150c17c72d126ecf95dfbdcd528c93302ced13b69b96e5a7cc5b05483fce0b",
+        "app": "704419a7e20118eb5b2f3bf320b74a8bb8960c1dd529563caa2bedce42098480"
+      },
+      "candidate": {
+        "app": "b58b0cb4ecdea3c65311b4ca8833fe47b6ae0a7500f87a8eb31e8379d3fe48f1",
+        "installer": "37997fc1b35f8b02ef42ab4650bb4a3bfeb0b87b57d93d3a5d6480379fa63649",
+        "manifest": "3a504df5170a7d89dab128f3cfac09a71a263954a24d5056cc222e00a0841804",
+        "source": "b558902d89ad8bb780282e8413c7f1ffeea61f55"
+      },
+      "status": "FAIL",
+      "percentiles": {
+        "p50": {
+          "control": [
+            99.0,
+            100.0,
+            101.0
+          ],
+          "spread": 2.0,
+          "limit": 102.0,
+          "candidate": [
+            100.0,
+            100.0,
+            100.0
+          ],
+          "outside": []
+        },
+        "p95": {
+          "control": [
+            99,
+            100,
+            101
+          ],
+          "spread": 2,
+          "limit": 102,
+          "candidate": [
+            100,
+            100,
+            103
+          ],
+          "outside": [
+            3
+          ]
+        }
+      },
+      "candidate_sha256": "9e2c212b33c7301126d6da5e956c71683a94eb8b5d24db0510b2507216b20b78",
+      "control_sha256": "d9987067b23c6eeecf601fe53a37ce4b61490114f3ab70e866020a11c21a595a"
+    },
+    "wrong model": {
+      "status": "BLOCKED",
+      "reason": "comparison context mismatch"
+    },
+    "wrong source": {
+      "status": "BLOCKED",
+      "reason": "candidate mismatch"
+    },
+    "incomplete": {
+      "status": "BLOCKED",
+      "reason": "need three blocks"
+    },
+    "noise": {
+      "metric": "ms",
+      "context": {
+        "authorization": "e1c857df4dfc2e65719d9bf19750898c8a11143e3b3f31085e8e3d584d379268",
+        "bundle": "757b08dc9883f53ec0609f1df9619473d1df762b8191f391a1db0e3730d7bbea",
+        "calibration": "3980fd6a4541102d54cd68c0562aab0634ad310c8d4751da56a726527b1c0d58",
+        "case": "733e5a2a3c8b9c9562d6de6970951e40f693dcb0e09c4475f1be690a26755166",
+        "corpus": "524df8117bf24151be98bf55aa9bf3956bc380b75c3de348f6e84c1fe53b2b8f",
+        "detector": "6e38f48260e844b7b7c15e35aefe31a6e42dc6fab490e61927581270adfcc37c",
+        "environment": "d3cdc83f5ae03112c47a79e2e27c6634d80702eba09dd303b614f90a84f06452",
+        "recognizer": "f3ff2870b109198b76eef85205abc01b6623eb0f9c59d7e5b5649df15d62b885",
+        "snapshot": "b0c72cb221569fb131b87a5c0b5097fa8d519393382914d0ac3269740e12bb90",
+        "usage": "bc08076770f1c3c9289d08d85c7629d0aeefe4651ff403cc614dfbf4e0b0b075"
+      },
+      "reference": {
+        "source": "461759dbd62420e599a00ce7f2e028488594ec3f",
+        "installer": "6d6a172f3cb424419f6a73de71f6d9a255097c0e93e0d766c2322c1a8cd9c687",
+        "manifest": "c8150c17c72d126ecf95dfbdcd528c93302ced13b69b96e5a7cc5b05483fce0b",
+        "app": "704419a7e20118eb5b2f3bf320b74a8bb8960c1dd529563caa2bedce42098480"
+      },
+      "candidate": null,
+      "status": "BLOCKED",
+      "percentiles": {
+        "p50": {
+          "control": [
+            90.0,
+            100.0,
+            110.0
+          ],
+          "spread": 20.0,
+          "limit": 120.0
+        },
+        "p95": {
+          "control": [
+            90,
+            100,
+            110
+          ],
+          "spread": 20,
+          "limit": 120
+        }
+      },
+      "reason": "control spread exceeds 10%",
+      "control_sha256": "0ee2a28b11927c478c868c9ff07e40d1c4d668242ada90a47d1f26af83d43e99"
+    }
+  }
+}

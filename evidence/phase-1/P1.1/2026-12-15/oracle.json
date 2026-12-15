@@ -1,0 +1,174 @@
+{
+  "source": "461759dbd62420e599a00ce7f2e028488594ec3f",
+  "trials": 100,
+  "synthetic": {
+    "input": "a7d8881521cbb1e4a5ca960198c7907b45625b39d3a7a86368fc8b4ecad01014",
+    "decoded": {
+      "box": {
+        "x": 124,
+        "y": 124,
+        "width": 80,
+        "height": 80,
+        "confidence": 0.875
+      },
+      "quality_score": 0.875,
+      "landmarks": [
+        [
+          148.0,
+          156.0
+        ],
+        [
+          180.0,
+          156.0
+        ],
+        [
+          164.0,
+          164.0
+        ],
+        [
+          156.0,
+          180.0
+        ],
+        [
+          172.0,
+          180.0
+        ]
+      ],
+      "crop_path": null
+    },
+    "aligned": "bb79e8484f88cf003cd40cfec2ff7a051c96f51e7ca9b02f3a44bc05d61defd8",
+    "fallback": "2928eeb18dc04c7ea30e313aac56737f32e882154e71cec9119e140f1de082f2",
+    "thresholds": [
+      {
+        "score": 0.39999999999999997,
+        "api": {
+          "classification": "unknown",
+          "is_known": false,
+          "is_duplicate": false
+        },
+        "decision": "unknown"
+      },
+      {
+        "score": 0.4,
+        "api": {
+          "classification": "possible",
+          "is_known": true,
+          "is_duplicate": false
+        },
+        "decision": "unknown"
+      },
+      {
+        "score": 0.4000000000000001,
+        "api": {
+          "classification": "possible",
+          "is_known": true,
+          "is_duplicate": false
+        },
+        "decision": "unknown"
+      },
+      {
+        "score": 0.49999999999999994,
+        "api": {
+          "classification": "possible",
+          "is_known": true,
+          "is_duplicate": false
+        },
+        "decision": "unknown"
+      },
+      {
+        "score": 0.5,
+        "api": {
+          "classification": "likely",
+          "is_known": true,
+          "is_duplicate": false
+        },
+        "decision": "ambiguous"
+      },
+      {
+        "score": 0.5000000000000001,
+        "api": {
+          "classification": "likely",
+          "is_known": true,
+          "is_duplicate": false
+        },
+        "decision": "ambiguous"
+      },
+      {
+        "score": 0.5999999999999999,
+        "api": {
+          "classification": "likely",
+          "is_known": true,
+          "is_duplicate": false
+        },
+        "decision": "ambiguous"
+      },
+      {
+        "score": 0.6,
+        "api": {
+          "classification": "strong",
+          "is_known": true,
+          "is_duplicate": false
+        },
+        "decision": "strong"
+      },
+      {
+        "score": 0.6000000000000001,
+        "api": {
+          "classification": "strong",
+          "is_known": true,
+          "is_duplicate": false
+        },
+        "decision": "strong"
+      },
+      {
+        "score": 0.9998999999999999,
+        "api": {
+          "classification": "strong",
+          "is_known": true,
+          "is_duplicate": false
+        },
+        "decision": "strong"
+      },
+      {
+        "score": 0.9999,
+        "api": {
+          "classification": "duplicate",
+          "is_known": true,
+          "is_duplicate": true
+        },
+        "decision": "strong"
+      },
+      {
+        "score": 0.9999000000000001,
+        "api": {
+          "classification": "duplicate",
+          "is_known": true,
+          "is_duplicate": true
+        },
+        "decision": "strong"
+      }
+    ],
+    "linear": [
+      {
+        "person_id": "1",
+        "score": 0.6,
+        "embedding_id": "1"
+      },
+      {
+        "person_id": "2",
+        "score": 0.6,
+        "embedding_id": "2"
+      },
+      {
+        "person_id": "0",
+        "score": 0.5,
+        "embedding_id": "0"
+      },
+      {
+        "person_id": "3",
+        "score": 0.4,
+        "embedding_id": "3"
+      }
+    ]
+  }
+}

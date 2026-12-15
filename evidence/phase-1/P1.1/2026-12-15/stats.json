@@ -1,0 +1,176 @@
+{
+  "api-250.jsonl": {
+    "raw_sha256": "2c139c7857f3b9bc67aabd1250b13396f3869d65b58ef30fa6db03c9724db95e",
+    "results": {
+      "people-full": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 44.075,
+        "max": 58.742,
+        "p95": 58.011,
+        "process_delta_median": {
+          "cpu_ms": 44.991,
+          "rchar": 714352,
+          "read_bytes": 0,
+          "write_bytes": 98304,
+          "wchar": 24
+        }
+      },
+      "person-detail": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 163.424,
+        "max": 249.231,
+        "p95": 224.121,
+        "process_delta_median": {
+          "cpu_ms": 163.199,
+          "rchar": 6500923,
+          "read_bytes": 0,
+          "write_bytes": 950272,
+          "wchar": 232
+        }
+      },
+      "review-sessions": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 60.068,
+        "max": 135.664,
+        "p95": 79.837,
+        "process_delta_median": {
+          "cpu_ms": 60.267,
+          "rchar": 2206692,
+          "read_bytes": 0,
+          "write_bytes": 491520,
+          "wchar": 120
+        }
+      }
+    }
+  },
+  "people-ui-250.jsonl": {
+    "raw_sha256": "766268124710c3524bd5b80670eea222cc0ec975f2e49f18f007f915045473b5",
+    "results": {
+      "sign-in-shell": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 395,
+        "max": 823,
+        "p95": 751.3
+      },
+      "people-first": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 272.3,
+        "max": 565.4,
+        "p95": 433.8
+      },
+      "people-filter": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 64.1,
+        "max": 158.1,
+        "p95": 113.4
+      },
+      "person-detail": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 311.3,
+        "max": 562.8,
+        "p95": 496.6
+      }
+    }
+  },
+  "api-1000.jsonl": {
+    "raw_sha256": "f5e88f2eb8b3f94e87c75ea615ecf0fe1d02060f7d0d7f96ef34e453b220fb2b",
+    "results": {
+      "people-full": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 189.484,
+        "max": 286.118,
+        "p95": 240.43,
+        "process_delta_median": {
+          "cpu_ms": 205.658,
+          "rchar": 1771118,
+          "read_bytes": 0,
+          "write_bytes": 98304,
+          "wchar": 24
+        }
+      },
+      "person-detail": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 300.963,
+        "max": 553.132,
+        "p95": 387.171,
+        "process_delta_median": {
+          "cpu_ms": 302.037,
+          "rchar": 15245879,
+          "read_bytes": 0,
+          "write_bytes": 950272,
+          "wchar": 232
+        }
+      },
+      "review-sessions": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 93.454,
+        "max": 145.757,
+        "p95": 127.261,
+        "process_delta_median": {
+          "cpu_ms": 91.778,
+          "rchar": 3783648,
+          "read_bytes": 0,
+          "write_bytes": 491520,
+          "wchar": 120
+        }
+      }
+    }
+  },
+  "people-ui-1000.jsonl": {
+    "raw_sha256": "5066ff5654a2d45b9870279bd3784267980b8f419290628d4f746e8dc405022f",
+    "results": {
+      "sign-in-shell": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 391.5,
+        "max": 525.5,
+        "p95": 518.1
+      },
+      "people-first": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 450.6,
+        "max": 643,
+        "p95": 620.6
+      },
+      "people-filter": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 59.7,
+        "max": 75.5,
+        "p95": 73.4
+      },
+      "person-detail": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 388.1,
+        "max": 872.2,
+        "p95": 839.8
+      }
+    }
+  }
+}

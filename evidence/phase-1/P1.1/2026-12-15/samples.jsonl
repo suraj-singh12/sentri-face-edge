@@ -1,0 +1,324 @@
+{"kind": "startup", "fixture": "mixed-250", "case": "in-process-server", "phase": "seed-init", "ms": 324.297, "health_status": 200}
+{"kind": "fixture", "fixture": "mixed-250", "people": 250, "counts": {"persons": 250, "observations": 511, "observation_participants": 517, "observation_media": 5, "embeddings": 25, "operation_journal": 153, "operation_journal_status_history": 306, "auth_audit": 127, "relationship_evidence": 6, "graph_connections": 3, "init_sessions": 2, "init_faces": 4, "init_session_media": 9, "photo_reviews": 1}, "lifecycle": {"ACTIVE": 235, "ARCHIVED": 5, "DELETED": 10}, "cipher": "4.12.0 community", "data_encrypted": true, "db_bytes": 1253376, "total_bytes": 5375278, "portrait_count": 25, "source_bytes": 180500}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "warmup", "i": 0, "ms": 43.78, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 1, "ms": 33.925, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 2, "ms": 50.4, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 3, "ms": 44.799, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 4, "ms": 32.189, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 5, "ms": 43.954, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 6, "ms": 41.796, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 7, "ms": 46.331, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 8, "ms": 48.486, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 9, "ms": 58.742, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 10, "ms": 48.015, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 11, "ms": 39.52, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 12, "ms": 44.075, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 13, "ms": 39.673, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 14, "ms": 39.619, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 15, "ms": 38.019, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 16, "ms": 45.229, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 17, "ms": 31.802, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 18, "ms": 44.358, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 19, "ms": 58.011, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 20, "ms": 32.983, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 21, "ms": 48.899, "ok": true, "status": 200}
+{"kind": "profile", "fixture": "mixed-250", "case": "people-full", "phase": "sample", "i": 0, "ms": 34.05, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "warmup", "i": 0, "ms": 139.813, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 1, "ms": 213.191, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 2, "ms": 139.079, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 3, "ms": 181.846, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 4, "ms": 193.176, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 5, "ms": 126.858, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 6, "ms": 183.903, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 7, "ms": 224.121, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 8, "ms": 223.198, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 9, "ms": 209.035, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 10, "ms": 249.231, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 11, "ms": 163.424, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 12, "ms": 174.059, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 13, "ms": 136.871, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 14, "ms": 136.727, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 15, "ms": 146.736, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 16, "ms": 143.747, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 17, "ms": 146.794, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 18, "ms": 157.891, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 19, "ms": 165.476, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 20, "ms": 116.747, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 21, "ms": 129.487, "ok": true, "status": 200}
+{"kind": "profile", "fixture": "mixed-250", "case": "person-detail", "phase": "sample", "i": 0, "ms": 168.184, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "warmup", "i": 0, "ms": 60.669, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 1, "ms": 50.178, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 2, "ms": 56.702, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 3, "ms": 62.55, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 4, "ms": 52.456, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 5, "ms": 61.975, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 6, "ms": 65.423, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 7, "ms": 49.663, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 8, "ms": 61.389, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 9, "ms": 56.063, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 10, "ms": 61.384, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 11, "ms": 46.891, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 12, "ms": 63.013, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 13, "ms": 57.636, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 14, "ms": 135.664, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 15, "ms": 79.837, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 16, "ms": 64.299, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 17, "ms": 60.068, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 18, "ms": 70.766, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 19, "ms": 53.023, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 20, "ms": 52.697, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 21, "ms": 47.652, "ok": true, "status": 200}
+{"kind": "profile", "fixture": "mixed-250", "case": "review-sessions", "phase": "sample", "i": 0, "ms": 46.545, "ok": true, "status": 200}
+{"kind": "end-resource", "fixture": "mixed-250", "case": "api-all", "process": {"VmHWM": 125604, "VmRSS": 67640, "rchar": 257515631, "wchar": 13243484, "read_bytes": 397312, "write_bytes": 51777536, "cpu_ms": 8444.61}}
+{"kind": "startup", "fixture": "mixed-250-cold", "case": "in-process-server", "phase": "seed-init", "ms": 412.532, "health_status": 200}
+{"kind": "fixture", "fixture": "mixed-250-cold", "people": 250, "counts": {"persons": 250, "observations": 511, "observation_participants": 517, "observation_media": 5, "embeddings": 25, "operation_journal": 153, "operation_journal_status_history": 306, "auth_audit": 127, "relationship_evidence": 6, "graph_connections": 3, "init_sessions": 1, "init_faces": 0, "init_session_media": 5, "photo_reviews": 0}, "lifecycle": {"ACTIVE": 235, "ARCHIVED": 5, "DELETED": 10}, "cipher": "4.12.0 community", "data_encrypted": true, "db_bytes": 1236992, "total_bytes": 5354722, "portrait_count": 25, "source_bytes": 180500}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "warmup", "i": 0, "ms": 945.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "warmup", "i": 0, "ms": 229.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "warmup", "i": 0, "ms": 47.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "warmup", "i": 0, "ms": 358.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 1, "ms": 532.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 1, "ms": 256.4, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 1, "ms": 54.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 1, "ms": 562.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 2, "ms": 484.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 2, "ms": 331, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 2, "ms": 56.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 2, "ms": 326.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 3, "ms": 395, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 3, "ms": 307.4, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 3, "ms": 62.4, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 3, "ms": 354, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 4, "ms": 444.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 4, "ms": 409.4, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 4, "ms": 73.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 4, "ms": 266, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 5, "ms": 286.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 5, "ms": 241.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 5, "ms": 44.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 5, "ms": 243.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 6, "ms": 362.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 6, "ms": 565.4, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 6, "ms": 113.4, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 6, "ms": 496.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 7, "ms": 494.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 7, "ms": 239, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 7, "ms": 107.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 7, "ms": 311.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 8, "ms": 823, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 8, "ms": 407, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 8, "ms": 158.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 8, "ms": 420, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 9, "ms": 751.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 9, "ms": 433.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 9, "ms": 87.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 9, "ms": 261.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 10, "ms": 356.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 10, "ms": 261.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 10, "ms": 93, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 10, "ms": 384.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 11, "ms": 640.4, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 11, "ms": 361.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 11, "ms": 74.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 11, "ms": 342.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 12, "ms": 391.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 12, "ms": 322.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 12, "ms": 56.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 12, "ms": 437.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 13, "ms": 417, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 13, "ms": 235.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 13, "ms": 47.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 13, "ms": 335.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 14, "ms": 374.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 14, "ms": 272.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 14, "ms": 75.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 14, "ms": 285.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 15, "ms": 456.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 15, "ms": 336.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 15, "ms": 64.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 15, "ms": 307, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 16, "ms": 510.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 16, "ms": 332.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 16, "ms": 76.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 16, "ms": 316.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 17, "ms": 301.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 17, "ms": 222.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 17, "ms": 47.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 17, "ms": 240.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 18, "ms": 278, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 18, "ms": 206.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 18, "ms": 44.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 18, "ms": 241, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 19, "ms": 271.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 19, "ms": 225.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 19, "ms": 54.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 19, "ms": 244.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 20, "ms": 287.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 20, "ms": 200.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 20, "ms": 59, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 20, "ms": 219, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "sign-in-shell", "phase": "sample", "i": 21, "ms": 306.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-first", "phase": "sample", "i": 21, "ms": 230.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "people-filter", "phase": "sample", "i": 21, "ms": 69.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-250-cold", "case": "person-detail", "phase": "sample", "i": 21, "ms": 231.7, "ok": true}
+{"kind": "startup", "fixture": "mixed-1000", "case": "in-process-server", "phase": "seed-init", "ms": 268.308, "health_status": 200}
+{"kind": "fixture", "fixture": "mixed-1000", "people": 1000, "counts": {"persons": 1000, "observations": 2044, "observation_participants": 2068, "observation_media": 20, "embeddings": 100, "operation_journal": 612, "operation_journal_status_history": 1224, "auth_audit": 502, "relationship_evidence": 24, "graph_connections": 12, "init_sessions": 2, "init_faces": 16, "init_session_media": 36, "photo_reviews": 1}, "lifecycle": {"ACTIVE": 940, "ARCHIVED": 20, "DELETED": 40}, "cipher": "4.12.0 community", "data_encrypted": true, "db_bytes": 3051520, "total_bytes": 19539128, "portrait_count": 100, "source_bytes": 722000}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "warmup", "i": 0, "ms": 166.153, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 1, "ms": 167.524, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 2, "ms": 189.484, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 3, "ms": 187.489, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 4, "ms": 195.617, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 5, "ms": 186.597, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 6, "ms": 140.265, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 7, "ms": 194.169, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 8, "ms": 144.437, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 9, "ms": 172.584, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 10, "ms": 220.554, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 11, "ms": 166.575, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 12, "ms": 234.966, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 13, "ms": 240.43, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 14, "ms": 205.781, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 15, "ms": 286.118, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 16, "ms": 204.332, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 17, "ms": 177.749, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 18, "ms": 201.843, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 19, "ms": 143.205, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 20, "ms": 164.239, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 21, "ms": 201.302, "ok": true, "status": 200}
+{"kind": "profile", "fixture": "mixed-1000", "case": "people-full", "phase": "sample", "i": 0, "ms": 251.986, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "warmup", "i": 0, "ms": 345.087, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 1, "ms": 285.009, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 2, "ms": 300.86, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 3, "ms": 306.221, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 4, "ms": 274.546, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 5, "ms": 315.416, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 6, "ms": 290.206, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 7, "ms": 296.348, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 8, "ms": 274.465, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 9, "ms": 224.268, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 10, "ms": 336.224, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 11, "ms": 311.979, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 12, "ms": 279.437, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 13, "ms": 553.132, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 14, "ms": 273.314, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 15, "ms": 314.833, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 16, "ms": 266.425, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 17, "ms": 387.171, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 18, "ms": 364.335, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 19, "ms": 329.055, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 20, "ms": 309.05, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 21, "ms": 300.963, "ok": true, "status": 200}
+{"kind": "profile", "fixture": "mixed-1000", "case": "person-detail", "phase": "sample", "i": 0, "ms": 364.209, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "warmup", "i": 0, "ms": 95.039, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 1, "ms": 88.269, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 2, "ms": 93.708, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 3, "ms": 93.081, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 4, "ms": 93.009, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 5, "ms": 77.921, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 6, "ms": 105.332, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 7, "ms": 83.977, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 8, "ms": 100.369, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 9, "ms": 145.757, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 10, "ms": 98.057, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 11, "ms": 71.799, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 12, "ms": 106.943, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 13, "ms": 85.116, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 14, "ms": 101.807, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 15, "ms": 99.597, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 16, "ms": 74.893, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 17, "ms": 80.346, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 18, "ms": 127.261, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 19, "ms": 93.454, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 20, "ms": 114.31, "ok": true, "status": 200}
+{"kind": "paired-control", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 21, "ms": 83.865, "ok": true, "status": 200}
+{"kind": "profile", "fixture": "mixed-1000", "case": "review-sessions", "phase": "sample", "i": 0, "ms": 77.612, "ok": true, "status": 200}
+{"kind": "end-resource", "fixture": "mixed-1000", "case": "api-all", "process": {"VmHWM": 125532, "VmRSS": 73336, "rchar": 608972645, "wchar": 50888312, "read_bytes": 0, "write_bytes": 96538624, "cpu_ms": 18257.955}}
+{"kind": "startup", "fixture": "mixed-1000-cold", "case": "in-process-server", "phase": "seed-init", "ms": 454.539, "health_status": 200}
+{"kind": "fixture", "fixture": "mixed-1000-cold", "people": 1000, "counts": {"persons": 1000, "observations": 2044, "observation_participants": 2068, "observation_media": 20, "embeddings": 100, "operation_journal": 612, "operation_journal_status_history": 1224, "auth_audit": 502, "relationship_evidence": 24, "graph_connections": 12, "init_sessions": 1, "init_faces": 0, "init_session_media": 20, "photo_reviews": 0}, "lifecycle": {"ACTIVE": 940, "ARCHIVED": 20, "DELETED": 40}, "cipher": "4.12.0 community", "data_encrypted": true, "db_bytes": 2985984, "total_bytes": 19456904, "portrait_count": 100, "source_bytes": 722000}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "warmup", "i": 0, "ms": 586.4, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "warmup", "i": 0, "ms": 464.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "warmup", "i": 0, "ms": 63.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "warmup", "i": 0, "ms": 365.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 1, "ms": 518.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 1, "ms": 620.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 1, "ms": 69.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 1, "ms": 365.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 2, "ms": 398, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 2, "ms": 467.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 2, "ms": 73.4, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 2, "ms": 392.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 3, "ms": 329, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 3, "ms": 404.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 3, "ms": 41, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 3, "ms": 320.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 4, "ms": 510.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 4, "ms": 480.4, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 4, "ms": 75.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 4, "ms": 344.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 5, "ms": 404.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 5, "ms": 471.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 5, "ms": 69.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 5, "ms": 419.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 6, "ms": 299.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 6, "ms": 409.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 6, "ms": 55.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 6, "ms": 388.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 7, "ms": 349.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 7, "ms": 454, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 7, "ms": 58.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 7, "ms": 385.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 8, "ms": 371.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 8, "ms": 481.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 8, "ms": 71.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 8, "ms": 455.1, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 9, "ms": 395, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 9, "ms": 517.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 9, "ms": 64.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 9, "ms": 387.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 10, "ms": 525.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 10, "ms": 643, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 10, "ms": 54.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 10, "ms": 464.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 11, "ms": 366.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 11, "ms": 450.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 11, "ms": 62.4, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 11, "ms": 391.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 12, "ms": 310.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 12, "ms": 421.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 12, "ms": 68.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 12, "ms": 839.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 13, "ms": 421.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 13, "ms": 406.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 13, "ms": 66.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 13, "ms": 832.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 14, "ms": 404.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 14, "ms": 419.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 14, "ms": 58.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 14, "ms": 441, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 15, "ms": 303, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 15, "ms": 450.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 15, "ms": 52.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 15, "ms": 340.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 16, "ms": 398.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 16, "ms": 529.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 16, "ms": 71.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 16, "ms": 361, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 17, "ms": 363.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 17, "ms": 440.8, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 17, "ms": 59.4, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 17, "ms": 352.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 18, "ms": 391.5, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 18, "ms": 348.6, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 18, "ms": 53.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 18, "ms": 374, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 19, "ms": 355.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 19, "ms": 388.4, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 19, "ms": 59.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 19, "ms": 319.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 20, "ms": 334.7, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 20, "ms": 417.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 20, "ms": 43.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 20, "ms": 872.2, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "sign-in-shell", "phase": "sample", "i": 21, "ms": 435.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-first", "phase": "sample", "i": 21, "ms": 530.9, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "people-filter", "phase": "sample", "i": 21, "ms": 57.3, "ok": true}
+{"kind": "browser", "fixture": "mixed-1000-cold", "case": "person-detail", "phase": "sample", "i": 21, "ms": 450, "ok": true}
