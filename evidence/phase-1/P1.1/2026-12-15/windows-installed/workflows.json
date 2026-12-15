@@ -1,0 +1,1082 @@
+[
+  {
+    "block": 1,
+    "case": "workflow",
+    "counts": {
+      "embeddings": 1,
+      "graph_connections": 0,
+      "observation_participants": 1,
+      "observations": 1,
+      "operation_journal": 3,
+      "persons": 1,
+      "relationship_evidence": 0
+    },
+    "edges": 0,
+    "requests": [
+      [
+        "recognize",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review-decision",
+        400
+      ],
+      [
+        "photo-review-decision",
+        400
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "photo-review-complete",
+        400
+      ],
+      [
+        "photo-review-complete",
+        400
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ]
+    ]
+  },
+  {
+    "block": 2,
+    "case": "workflow",
+    "counts": {
+      "embeddings": 1,
+      "graph_connections": 0,
+      "observation_participants": 1,
+      "observations": 1,
+      "operation_journal": 3,
+      "persons": 1,
+      "relationship_evidence": 0
+    },
+    "edges": 0,
+    "requests": [
+      [
+        "recognize",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review-decision",
+        400
+      ],
+      [
+        "photo-review-decision",
+        400
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "photo-review-complete",
+        400
+      ],
+      [
+        "photo-review-complete",
+        400
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ]
+    ]
+  },
+  {
+    "block": 3,
+    "case": "workflow",
+    "counts": {
+      "embeddings": 1,
+      "graph_connections": 0,
+      "observation_participants": 1,
+      "observations": 1,
+      "operation_journal": 3,
+      "persons": 1,
+      "relationship_evidence": 0
+    },
+    "edges": 0,
+    "requests": [
+      [
+        "recognize",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review-decision",
+        400
+      ],
+      [
+        "photo-review-decision",
+        400
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "photo-review-complete",
+        400
+      ],
+      [
+        "photo-review-complete",
+        400
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ]
+    ]
+  },
+  {
+    "block": 1,
+    "case": "finalize",
+    "counts": {
+      "embeddings": 1,
+      "graph_connections": 0,
+      "observation_participants": 1,
+      "observations": 1,
+      "operation_journal": 3,
+      "persons": 1,
+      "relationship_evidence": 0
+    },
+    "edges": 0,
+    "requests": [
+      [
+        "recognize",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-event",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "queue-encounter-identities-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review-complete",
+        400
+      ],
+      [
+        "photo-review-complete",
+        400
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ]
+    ]
+  },
+  {
+    "block": 2,
+    "case": "finalize",
+    "counts": {
+      "embeddings": 1,
+      "graph_connections": 0,
+      "observation_participants": 1,
+      "observations": 1,
+      "operation_journal": 3,
+      "persons": 1,
+      "relationship_evidence": 0
+    },
+    "edges": 0,
+    "requests": [
+      [
+        "recognize",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-event",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "queue-encounter-identities-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review-complete",
+        400
+      ],
+      [
+        "photo-review-complete",
+        400
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ]
+    ]
+  },
+  {
+    "block": 3,
+    "case": "finalize",
+    "counts": {
+      "embeddings": 1,
+      "graph_connections": 0,
+      "observation_participants": 1,
+      "observations": 1,
+      "operation_journal": 3,
+      "persons": 1,
+      "relationship_evidence": 0
+    },
+    "edges": 0,
+    "requests": [
+      [
+        "recognize",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-event",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "queue-encounter-identities-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review-complete",
+        400
+      ],
+      [
+        "photo-review-complete",
+        400
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ]
+    ]
+  },
+  {
+    "block": 1,
+    "case": "INCLUDE",
+    "counts": {
+      "embeddings": 3,
+      "graph_connections": 1,
+      "observation_participants": 3,
+      "observations": 2,
+      "operation_journal": 4,
+      "persons": 2,
+      "relationship_evidence": 1
+    },
+    "edges": 1,
+    "replay_equal": true,
+    "requests": [
+      [
+        "recognize",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-event",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "queue-encounter-identities-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-relation",
+        200
+      ],
+      [
+        "photo-review-complete",
+        200
+      ],
+      [
+        "photo-review-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ],
+      [
+        "recognize-batch",
+        200
+      ]
+    ],
+    "scope": {
+      "clusters": 1,
+      "finalized_events": 2,
+      "people": 2,
+      "relationships": 1
+    },
+    "strong_after": 2
+  },
+  {
+    "block": 2,
+    "case": "INCLUDE",
+    "counts": {
+      "embeddings": 3,
+      "graph_connections": 1,
+      "observation_participants": 3,
+      "observations": 2,
+      "operation_journal": 4,
+      "persons": 2,
+      "relationship_evidence": 1
+    },
+    "edges": 1,
+    "replay_equal": true,
+    "requests": [
+      [
+        "recognize",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-event",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "queue-encounter-identities-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-relation",
+        200
+      ],
+      [
+        "photo-review-complete",
+        200
+      ],
+      [
+        "photo-review-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ],
+      [
+        "recognize-batch",
+        200
+      ]
+    ],
+    "scope": {
+      "clusters": 1,
+      "finalized_events": 2,
+      "people": 2,
+      "relationships": 1
+    },
+    "strong_after": 2
+  },
+  {
+    "block": 3,
+    "case": "INCLUDE",
+    "counts": {
+      "embeddings": 3,
+      "graph_connections": 1,
+      "observation_participants": 3,
+      "observations": 2,
+      "operation_journal": 4,
+      "persons": 2,
+      "relationship_evidence": 1
+    },
+    "edges": 1,
+    "replay_equal": true,
+    "requests": [
+      [
+        "recognize",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-event",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "queue-encounter-identities-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-relation",
+        200
+      ],
+      [
+        "photo-review-complete",
+        200
+      ],
+      [
+        "photo-review-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ],
+      [
+        "recognize-batch",
+        200
+      ]
+    ],
+    "scope": {
+      "clusters": 1,
+      "finalized_events": 2,
+      "people": 2,
+      "relationships": 1
+    },
+    "strong_after": 2
+  },
+  {
+    "block": 1,
+    "case": "EXCLUDE",
+    "counts": {
+      "embeddings": 3,
+      "graph_connections": 0,
+      "observation_participants": 3,
+      "observations": 2,
+      "operation_journal": 4,
+      "persons": 2,
+      "relationship_evidence": 0
+    },
+    "edges": 0,
+    "replay_equal": true,
+    "requests": [
+      [
+        "recognize",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-event",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "queue-encounter-identities-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-relation",
+        200
+      ],
+      [
+        "photo-review-complete",
+        200
+      ],
+      [
+        "photo-review-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ],
+      [
+        "recognize-batch",
+        200
+      ]
+    ],
+    "scope": {
+      "clusters": 0,
+      "finalized_events": 2,
+      "people": 2,
+      "relationships": 0
+    },
+    "strong_after": 2
+  },
+  {
+    "block": 2,
+    "case": "EXCLUDE",
+    "counts": {
+      "embeddings": 3,
+      "graph_connections": 0,
+      "observation_participants": 3,
+      "observations": 2,
+      "operation_journal": 4,
+      "persons": 2,
+      "relationship_evidence": 0
+    },
+    "edges": 0,
+    "replay_equal": true,
+    "requests": [
+      [
+        "recognize",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-event",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "queue-encounter-identities-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-relation",
+        200
+      ],
+      [
+        "photo-review-complete",
+        200
+      ],
+      [
+        "photo-review-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ],
+      [
+        "recognize-batch",
+        200
+      ]
+    ],
+    "scope": {
+      "clusters": 0,
+      "finalized_events": 2,
+      "people": 2,
+      "relationships": 0
+    },
+    "strong_after": 2
+  },
+  {
+    "block": 3,
+    "case": "EXCLUDE",
+    "counts": {
+      "embeddings": 3,
+      "graph_connections": 0,
+      "observation_participants": 3,
+      "observations": 2,
+      "operation_journal": 4,
+      "persons": 2,
+      "relationship_evidence": 0
+    },
+    "edges": 0,
+    "replay_equal": true,
+    "requests": [
+      [
+        "recognize",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-event",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review-decision",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "queue-encounter-identities-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "queue-encounter-relation",
+        200
+      ],
+      [
+        "photo-review-complete",
+        200
+      ],
+      [
+        "photo-review-complete",
+        200
+      ],
+      [
+        "photo-review",
+        200
+      ],
+      [
+        "persons",
+        200
+      ],
+      [
+        "encounters",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ],
+      [
+        "world-graph",
+        200
+      ],
+      [
+        "recognize-batch",
+        200
+      ]
+    ],
+    "scope": {
+      "clusters": 0,
+      "finalized_events": 2,
+      "people": 2,
+      "relationships": 0
+    },
+    "strong_after": 2
+  }
+]

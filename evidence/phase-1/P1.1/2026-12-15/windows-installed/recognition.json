@@ -1,0 +1,92 @@
+{
+  "blocks": [
+    {
+      "added_files": 17,
+      "additions": {
+        "auth_audit": 1,
+        "pending_additions": 6,
+        "photo_review_faces": 6,
+        "photo_review_media": 5,
+        "photo_reviews": 5
+      },
+      "block": 1,
+      "changed_managed_file_count": 1,
+      "decisions": {
+        "strong": 3,
+        "unknown": 3
+      },
+      "face_histogram": {
+        "0": 1,
+        "1": 4,
+        "2": 1
+      },
+      "quality": {
+        "good": 6
+      },
+      "schema": 38,
+      "snapshot_status": "FAIL"
+    },
+    {
+      "added_files": 17,
+      "additions": {
+        "auth_audit": 1,
+        "pending_additions": 6,
+        "photo_review_faces": 6,
+        "photo_review_media": 5,
+        "photo_reviews": 5
+      },
+      "block": 2,
+      "changed_managed_file_count": 1,
+      "decisions": {
+        "strong": 3,
+        "unknown": 3
+      },
+      "face_histogram": {
+        "0": 1,
+        "1": 4,
+        "2": 1
+      },
+      "quality": {
+        "good": 6
+      },
+      "schema": 38,
+      "snapshot_status": "FAIL"
+    },
+    {
+      "added_files": 17,
+      "additions": {
+        "auth_audit": 1,
+        "pending_additions": 6,
+        "photo_review_faces": 6,
+        "photo_review_media": 5,
+        "photo_reviews": 5
+      },
+      "block": 3,
+      "changed_managed_file_count": 1,
+      "decisions": {
+        "strong": 3,
+        "unknown": 3
+      },
+      "face_histogram": {
+        "0": 1,
+        "1": 4,
+        "2": 1
+      },
+      "quality": {
+        "good": 6
+      },
+      "schema": 38,
+      "snapshot_status": "FAIL"
+    }
+  ],
+  "calibration": {
+    "likely": 0.5,
+    "possible": 0.4,
+    "strong": 0.6
+  },
+  "components_per_block": 3072,
+  "max_abs_component_delta": 0,
+  "max_cosine_delta_vs_self": 0,
+  "norm_max": 1.0000000036947791,
+  "norm_min": 0.999999996504756
+}

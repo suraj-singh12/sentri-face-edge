@@ -1,0 +1,180 @@
+{
+  "modules": [
+    {
+      "module": "MSVCP140.dll",
+      "sha256": "59d325227321d52b9a523ea401ce6787a5d59f78229a0ff3a6f124e5d3445685",
+      "version": "14.52.37029.0"
+    },
+    {
+      "module": "MSVCP140_1.dll",
+      "sha256": "1c6522f4d005539109aa040f063659704bfda94a224142f50942573cfbcf7ec9",
+      "version": "14.52.37029.0"
+    },
+    {
+      "module": "SentriFaceEdge.exe",
+      "sha256": "704419a7e20118eb5b2f3bf320b74a8bb8960c1dd529563caa2bedce42098480",
+      "version": "3.0.0.0"
+    },
+    {
+      "module": "VCRUNTIME140.dll",
+      "sha256": "052ad6a20d375957e82aa6a3c441ea548d89be0981516ca7eb306e063d5027f4",
+      "version": "14.42.34438.0"
+    },
+    {
+      "module": "_multiarray_tests.pyd",
+      "sha256": "d9017d99e0b6cad2f02462420793551fe9e6b836f3a800228caaeed144a32b75",
+      "version": null
+    },
+    {
+      "module": "_multiarray_umath.pyd",
+      "sha256": "5d4f44389d1b4e9aa62af63b716a0d4266dbb56fefa9bf27831f85b695994da5",
+      "version": null
+    },
+    {
+      "module": "cv2.pyd",
+      "sha256": "cb94fb2b0224b1ea1dffef2e69ed56467df2c57f00b8ce88c89ff76a08b39d00",
+      "version": null
+    },
+    {
+      "module": "libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_3_0-2bde3a66a51006b2b53eb373ff767a3f.dll",
+      "sha256": "57b87772bf676b5c2d718c79dddc9f039d79ec3319fee1398cc305adff7b69e5",
+      "version": null
+    },
+    {
+      "module": "onnxruntime_providers_shared.dll",
+      "sha256": "7ef797110a893f820db67a3f6cf38650110ccb3373567e3048fa8f3af1790040",
+      "version": "1.28.0.20260724.3.45de2a8"
+    },
+    {
+      "module": "onnxruntime_pybind11_state.pyd",
+      "sha256": "c3a7ad06a04fa91b1936a6d0567b8e5f9b5cf07a377b26b720c0b4a499bbdf2e",
+      "version": null
+    },
+    {
+      "module": "python3.dll",
+      "sha256": "fb975a606e7fbf74f64260e3f60c3490b4f74a183c0926fd6ed1ac4c52ac7b1c",
+      "version": "3.12.10"
+    },
+    {
+      "module": "python312.dll",
+      "sha256": "9a0e3435aaa680d868150f87ab3e388ad2eebc22f87e036155c7b4eda8cd2120",
+      "version": "3.12.10"
+    }
+  ],
+  "patches": [
+    "KB5127687",
+    "KB5122882",
+    "KB5010523",
+    "KB5122881"
+  ],
+  "samples": [
+    {
+      "group": "block",
+      "load_percent": 0,
+      "process_count": 142,
+      "threads": 19
+    },
+    {
+      "group": "block",
+      "load_percent": 1,
+      "process_count": 128,
+      "threads": 16
+    },
+    {
+      "group": "block",
+      "load_percent": null,
+      "process_count": 124,
+      "threads": 19
+    },
+    {
+      "group": "EXCLUDE",
+      "load_percent": 17,
+      "process_count": 121,
+      "threads": 19
+    },
+    {
+      "group": "EXCLUDE",
+      "load_percent": 0,
+      "process_count": 121,
+      "threads": 19
+    },
+    {
+      "group": "EXCLUDE",
+      "load_percent": 1,
+      "process_count": 121,
+      "threads": 19
+    },
+    {
+      "group": "finalize",
+      "load_percent": 1,
+      "process_count": 121,
+      "threads": 19
+    },
+    {
+      "group": "finalize",
+      "load_percent": 1,
+      "process_count": 121,
+      "threads": 19
+    },
+    {
+      "group": "finalize",
+      "load_percent": 0,
+      "process_count": 121,
+      "threads": 19
+    },
+    {
+      "group": "INCLUDE",
+      "load_percent": 0,
+      "process_count": 122,
+      "threads": 19
+    },
+    {
+      "group": "INCLUDE",
+      "load_percent": 1,
+      "process_count": 121,
+      "threads": 19
+    },
+    {
+      "group": "INCLUDE",
+      "load_percent": 1,
+      "process_count": 121,
+      "threads": 19
+    },
+    {
+      "group": "tree",
+      "load_percent": 37,
+      "process_count": 121,
+      "threads": 16
+    },
+    {
+      "group": "tree",
+      "load_percent": 3,
+      "process_count": 121,
+      "threads": 14
+    },
+    {
+      "group": "tree",
+      "load_percent": 1,
+      "process_count": 121,
+      "threads": 14
+    },
+    {
+      "group": "workflow",
+      "load_percent": 1,
+      "process_count": 121,
+      "threads": 19
+    },
+    {
+      "group": "workflow",
+      "load_percent": 1,
+      "process_count": 122,
+      "threads": 19
+    },
+    {
+      "group": "workflow",
+      "load_percent": 0,
+      "process_count": 121,
+      "threads": 19
+    }
+  ]
+}
