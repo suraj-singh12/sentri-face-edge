@@ -92,6 +92,8 @@ def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags):
     ("edit", "docs", None),
     ("broken-link", "docs", "missing local link"),
     ("broken-section", "docs", "missing local section"),
+    ("broken-list-link", "docs", "missing local link"),
+    ("broken-reference", "docs", "missing local section"),
     ("add", "full", None),
     ("delete", "full", "regular documentation file"),
     pytest.param("symlink", "full", "regular documentation file",
@@ -101,6 +103,8 @@ def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags):
     ("register-delete", "full", "regular approval register"),
 ])
 def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, operation, expected, failure):
+    if operation in {"edit", "add", "broken-link", "broken-section", "broken-list-link", "broken-reference"}:
+        pytest.importorskip("markdown_it")
     agents = Path("AGENTS.md")
     if operation in {"add", "unknown"}:
         filename = "ROADMAP.md" if operation == "add" else "new-record.md"
@@ -119,6 +123,10 @@ def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, op
         Path(planner.REGISTER).unlink()
     elif operation == "broken-section":
         agents.write_text("[Missing](contract.md#missing-heading)\n")
+    elif operation == "broken-list-link":
+        agents.write_text("10. Read the release notes.\n\n    See [Qualification](missing.md#qualification).\n")
+    elif operation == "broken-reference":
+        agents.write_text("[Qualification][guide]\n\n[guide]: contract.md#missing-heading\n")
     else:
         agents.write_text("[Register](packaging/compliance/approval-register.json)\n"
                           if operation == "edit" else "[Missing](missing.md)\n")
@@ -137,11 +145,14 @@ def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, op
 
 
 def test_docs_links_check_rendered_headings_and_custom_anchors(tmp_path, monkeypatch):
+    pytest.importorskip("markdown_it")
     monkeypatch.chdir(tmp_path)
     Path("AGENTS.md").write_text(
         "# Guidance\n[Same file](#guidance)\n[Repeated](contract.md#qualification-141-1)\n"
         "[Explicit](contract.md#custom-anchor)\n[Setext](contract.md#landed-evidence)\n"
-        "[Encoded](contract.md#caf%C3%A9)\n"
+        "[Encoded][example]\n\n[example]: contract.md#caf%C3%A9\n\n"
+        "To link, write `[Example](#missing-section)`.\n\n"
+        "    [Indented code example](#missing-section)\n"
     )
     Path("contract.md").write_text(
         "## _Qualification_ (#141)\n## Qualification (#141)\n"
@@ -185,7 +196,9 @@ def test_dev_label_workflow_and_ordinary_planner_share_only_an_exact_candidate(
 ):
     git = planner.git
     git("switch", "-qc", "topic")
-    Path("AGENTS.md").write_text("Reviewed guidance\n")
+    frontend = Path("frontend/src/view.jsx")
+    frontend.parent.mkdir(parents=True)
+    frontend.write_text("export const feature = true;\n")
     head = commit_tree("Topic")
     git("switch", "-q", "dev")
     base = dev_repo

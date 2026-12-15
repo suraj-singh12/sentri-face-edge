@@ -3,14 +3,14 @@ from __future__ import annotations
 
 import argparse
 import datetime
-import html
 import json
 import os
 import re
 import subprocess
 import unicodedata
+from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 if __package__:
     from . import ci_packaging_scope as scope
@@ -90,54 +90,62 @@ def unknown(path):
     }
 
 
-def markdown_lines(content):
-    fence = ""
-    for line in content.splitlines():
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", line)
-        if fence:
-            if marker and marker[1].startswith(fence) and not marker[2].strip():
-                fence = ""
-            continue
-        if marker:
-            fence = marker[1]
-            yield ""
-        elif not line.startswith(("    ", "\t")):
-            yield line
+class DocumentationHtml(HTMLParser):
+    """Collect explicit anchors and links from rendered HTML tokens."""
+
+    def __init__(self):
+        super().__init__()
+        self.anchors = set()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "a":
+            self.anchors.update(value for name, value in attrs if name in {"id", "name"} and value)
+            if attributes.get("href"):
+                self.links.append(attributes["href"])
+        elif tag == "img" and attributes.get("src"):
+            self.links.append(attributes["src"])
 
 
-def markdown_anchors(content):
+def markdown_metadata(content):
+    from markdown_it import MarkdownIt
+
+    parser = MarkdownIt("commonmark").enable(["table", "strikethrough"])
+    tokens = parser.parse(content)
+    html = DocumentationHtml()
     headings = set()
-    anchors = set()
-    previous = ""
-    for line in markdown_lines(content):
-        for anchor in re.finditer(r"""<a\b[^>]*?\s(?:id|name)\s*=\s*(['"])(.*?)\1""", line, re.I):
-            anchors.add(html.unescape(anchor[2]))
-        heading = re.match(r"^ {0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$", line)
-        if heading:
-            title = heading[1]
-        elif previous and re.fullmatch(r" {0,3}(?:=+|-+)\s*", line):
-            title = previous
-        else:
-            previous = line.strip()
-            continue
-        previous = ""
-        title = re.sub(r"!?\[([^]]*)\]\([^)]*\)", r"\1", title)
-        title = re.sub(r"<[^>]+>", "", title)
-        title = re.sub(r"(?<!\w)(_+)(\S.*?\S|\S)\1(?!\w)", r"\2", title)
-        title = html.unescape(title).lower()
-        slug = "".join(char for char in title if char in " _-" or unicodedata.category(char)[0] in "LMN")
-        slug = slug.replace(" ", "-")
-        name = slug
-        suffix = 0
-        while name in headings:
-            suffix += 1
-            name = f"{slug}-{suffix}"
-        headings.add(name)
-    return headings | anchors
+    links = []
+    for index, token in enumerate(tokens):
+        if token.type == "heading_open":
+            title = "".join(
+                child.content if child.type != "softbreak" else " "
+                for child in (tokens[index + 1].children or ())
+                if child.type in {"text", "code_inline", "softbreak"}
+            ).lower()
+            slug = "".join(char for char in title if char in " _-" or unicodedata.category(char)[0] in "LMN")
+            slug = slug.replace(" ", "-")
+            name = slug
+            suffix = 0
+            while name in headings:
+                suffix += 1
+                name = f"{slug}-{suffix}"
+            headings.add(name)
+        elif token.type == "html_block":
+            html.feed(token.content)
+        for child in token.children or ():
+            if child.type == "link_open":
+                links.append(child.attrGet("href"))
+            elif child.type == "image":
+                links.append(child.attrGet("src"))
+            elif child.type == "html_inline":
+                html.feed(child.content)
+    return headings | html.anchors, links + html.links
 
 
 def validate_docs(paths, allowed=PROSE, *, sections=False):
     anchors = {}
+    root = Path.cwd().resolve()
     for name in sorted(set(paths) & allowed):
         path = Path(name)
         if path.is_symlink() or not path.is_file():
@@ -146,26 +154,29 @@ def validate_docs(paths, allowed=PROSE, *, sections=False):
         if not content.strip() or re.search(r"^(<<<<<<< |=======|>>>>>>> )", content, re.M):
             raise ValueError(f"Empty or unresolved documentation: {name}")
         if sections:
-            links = re.findall(
-                r"""\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)""",
-                "\n".join(markdown_lines(content)),
-            )
+            _, links = markdown_metadata(content)
         else:
             links = re.findall(r"\]\(([^\s)]+)\)", content)
         for link in links:
-            destination, _, fragment = link.strip("<>").partition("#")
-            if re.match(r"[a-z]+:", destination, re.I):
-                continue
             if sections:
-                destination = unquote(destination)
+                url = urlsplit(link)
+                if url.scheme or url.netloc:
+                    continue
+                destination, fragment = unquote(url.path), unquote(url.fragment)
+            else:
+                destination, _, fragment = link.partition("#")
+                if re.match(r"[a-z]+:", destination, re.I):
+                    continue
             target = path.parent / destination if destination else path
+            if sections and not target.resolve().is_relative_to(root):
+                raise ValueError(f"{name}: local link leaves the repository: {link}")
             if not target.exists():
                 raise ValueError(f"{name}: missing local link {destination}")
             if sections and fragment and target.suffix.lower() == ".md":
                 target = target.resolve()
                 if target not in anchors:
-                    anchors[target] = markdown_anchors(target.read_text(encoding="utf-8"))
-                if unquote(fragment) not in anchors[target]:
+                    anchors[target], _ = markdown_metadata(target.read_text(encoding="utf-8"))
+                if fragment not in anchors[target]:
                     raise ValueError(f"{name}: missing local section {link}")
 
 
