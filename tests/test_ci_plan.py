@@ -41,6 +41,25 @@ def test_register_cannot_lose_blockers():
         planner.validate_register(register, dict(register, items=[]))
 
 
+def test_initial_register_is_limited_to_reviewed_main_promotion(monkeypatch):
+    def git(*args):
+        if args == ("ls-tree", "HEAD", "--", planner.REGISTER):
+            return f"100644 blob {planner.INITIAL_REGISTER}\t{planner.REGISTER}"
+        if args == ("show", planner.INITIAL_REGISTER):
+            return Path(planner.REGISTER).read_text(encoding="utf-8")
+        raise OSError("Missing base register")
+
+    monkeypatch.setattr(planner, "git", git)
+    planner.validate_register_change(planner.LEGACY_MAIN, "refs/heads/main")
+    with pytest.raises(OSError):
+        planner.validate_register_change(planner.LEGACY_MAIN, planner.INTEGRATION)
+    with pytest.raises(OSError):
+        planner.validate_register_change("a" * 40, "refs/heads/main")
+    monkeypatch.setattr(planner, "git", lambda *args: "100644 blob other")
+    with pytest.raises(ValueError, match="reviewed initial"):
+        planner.validate_register_change(planner.LEGACY_MAIN, "refs/heads/main")
+
+
 def test_private_receipt():
     receipt = dict(commit="a" * 40, tree="b" * 40, scope="dual", status="PASS", run_id="123",
                    attempt="1", lifecycle_sha256="c" * 64,
