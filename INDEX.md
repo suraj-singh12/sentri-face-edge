@@ -52,3 +52,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [P1.1 #160 installed Windows measurements, partial and blocked](evidence\phase-1\P1.1\2026-12-15\windows-installed/README.md) | [SHA-256](evidence\phase-1\P1.1\2026-12-15\windows-installed/SHA256SUMS)
 
 - [P1.2 #162 local qualification](evidence/phase-1/P1.2/2026-12-15/README.md) · [SHA-256](evidence/phase-1/P1.2/2026-12-15/SHA256SUMS)
+
+- [P1.2 legacy-default reselection regression](evidence/phase-1/P1.2/2026-12-15/review/README.md)
