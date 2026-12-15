@@ -2375,10 +2375,13 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 usage_basis = choice["usage_basis"] if choice else LEGACY_USAGE_CHOICES.get(choice_id)
                 if usage_basis is None:
                     raise InputValidationError("Choose a supported model combination", "unsupported_model_combination")
+                calibration_upload = str(payload.get("calibration_upload_id") or "").strip() or None
+                active = self.server.model_activation.active_state() if calibration_upload is None else None
                 bundle = self.server.model_bundles.create_bundle(
                     detector_upload_id=_required(payload, "detector_upload_id"),
                     recognizer_upload_id=_required(payload, "recognizer_upload_id"),
-                    calibration_upload_id=str(payload.get("calibration_upload_id") or "").strip() or None,
+                    calibration_upload_id=calibration_upload,
+                    active_identity=(active.active_bundle_id, active.active_fingerprint) if active else None,
                     calibration_profile=None,
                     usage_basis=usage_basis,
                     authorized_by=self.auth_user.display_name or self.auth_user.username,

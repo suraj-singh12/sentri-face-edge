@@ -17,6 +17,7 @@ from sentriface.model_activation import (
     PreparedRecognitionRuntime,
 )
 from sentriface.model_bundle import ModelBundleAuthority
+from sentriface.model_errors import ModelBundleAlreadyPresent
 
 
 RUNTIME_FACTS = {
@@ -131,6 +132,42 @@ class ModelActivationTest(unittest.TestCase):
         self.assertEqual(result["action"], "ROLLBACK")
         self.assertEqual(self.service.active_state().active_bundle_id, first.bundle_id)
 
+    def test_reselecting_active_legacy_default_preserves_previous_bundle(self) -> None:
+        first = self._bundle(b"one")
+        legacy = {
+            "schema_version": 1,
+            "recognizer_sha256": hashlib.sha256(b"recognizer-two").hexdigest(),
+            "calibration_method": "insightface-provider-baseline",
+            "calibration_status": "accepted-provider-baseline",
+            "calibration_profile": "buffalo-s-research",
+            "provider": "InsightFace",
+            "note": "Operationally accepted baseline for this known InsightFace research model. "
+                    "These similarity tiers are not probabilities and make no target false-match-rate claim.",
+            "thresholds": {"possible": 0.40, "likely": 0.50, "strong": 0.60},
+        }
+        original = (json.dumps(legacy, indent=2, sort_keys=True) + "\n").encode()
+        active = self._bundle(b"two", calibration=original)
+        for bundle in (first, active):
+            plan = self.service.prepare_model_activation(bundle.bundle_id)
+            self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
+        state = self.service.active_state()
+        active_identity = (active.bundle_id, active.fingerprint)
+        with self.assertRaises(ModelBundleAlreadyPresent) as duplicate:
+            self._bundle(b"two", active_identity=active_identity)
+        self.assertEqual(duplicate.exception.bundle.bundle_id, active.bundle_id)
+        self.assertEqual(self.service.active_state(), state)
+        self.assertEqual(state.previous_bundle_id, first.bundle_id)
+        self.assertEqual((active.directory / "calibration.json").read_bytes(), original)
+        self.assertEqual(len(self.authority.list_bundles()), 2)
+        changed = self._bundle(b"two", active_identity=active_identity, organization="Another organization")
+        self.assertNotEqual(changed.bundle_id, active.bundle_id)
+        legacy["note"] = "Operator-supplied metadata"
+        explicit = self._bundle(b"two", calibration=json.dumps(legacy).encode(), active_identity=active_identity)
+        self.assertNotEqual(explicit.bundle_id, active.bundle_id)
+        plan = self.service.prepare_rollback()
+        self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
+        self.assertEqual(self.service.active_state().active_bundle_id, first.bundle_id)
+
     def test_failure_after_publication_restores_runtime_and_active_state(self) -> None:
         first = self._bundle(b"one")
         plan = self.service.prepare_model_activation(first.bundle_id)
@@ -185,16 +222,18 @@ class ModelActivationTest(unittest.TestCase):
         if checkpoint == self.fail_at:
             raise RuntimeError("injected activation failure")
 
-    def _bundle(self, payload: bytes):
+    def _bundle(self, payload: bytes, *, calibration=None, **options):
         detector = self._upload("detector", "detector.onnx", b"detector-" + payload)
         recognizer = self._upload("recognizer", "recognizer.onnx", b"recognizer-" + payload)
+        calibration_id = self._upload("calibration", "thresholds.json", calibration).upload_id if calibration else None
         return self.authority.create_bundle(
             detector_upload_id=detector.upload_id,
             recognizer_upload_id=recognizer.upload_id,
-            calibration_upload_id=None,
+            calibration_upload_id=calibration_id,
             calibration_profile="buffalo-s-research",
             usage_basis="noncommercial-research",
             authorized_by="Owner",
+            **options,
         )
 
     def _upload(self, kind: str, filename: str, data: bytes):
