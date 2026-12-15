@@ -1,7 +1,7 @@
 name: CI and Windows packaging
 
-# One workflow per PR revision. Direct pushes only run on protected
-# integration branches; feature/bug-fix/docs branches run through PRs only.
+# One ordinary workflow per PR revision. Topic branches qualify through PRs.
+# Push routing does not grant protection, artifact reuse or release authority.
 # All jobs are read-only except artifact upload. No workflow merges or pushes code.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
@@ -13,11 +13,13 @@ on:
       - main
       - 'release-*'
       - v2-hardening-followups
+      - dev
   pull_request:
     branches:
       - main
       - 'release-*'
       - v2-hardening-followups
+      - dev
   merge_group:
     types: [checks_requested]
 
@@ -181,6 +183,7 @@ jobs:
 
       - name: Verify landed Windows evidence
         id: reuse
+        # Dev has no approved protection and producer policy. Build fresh there.
         if: github.event_name == 'push' && github.ref == 'refs/heads/v2-hardening-followups' && steps.scope.outputs.mode != 'none' && steps.scope.outputs.formal != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -287,7 +290,7 @@ jobs:
 
   formal-commercial-release:
     needs: [packaging-scope, backend, frontend, lint-and-browser-smoke]
-    if: needs.packaging-scope.outputs.formal == 'true'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release-') && needs.packaging-scope.outputs.formal == 'true'
     permissions:
       contents: write
       actions: read

@@ -11,6 +11,11 @@ Original Astra ZIP was published at commit `5737e842e01c3d40f1efd0080f38c0cae808
 | Full coverage and exclusions | [COVERAGE.csv](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_AUDIT_COVERAGE.csv) |
 | Source/reproduction support | [EVIDENCE.md](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_MODEL_NEUTRALITY_EVIDENCE.md) |
 
+## Foundation evidence
+
+- [Independent #157 review and N45 investigation](https://github.com/suraj-singh12/sentri-face-edge/blob/b0d118d494cdd520042ca87e89a5ab17782aa254/evidence/phase-1/P1.0b/N45/2026-12-15/investigation.md). This records the original-byte checks, landed documentation tree, live branch rules and baseline CI behavior.
+- [#156 acceptance ledger](https://github.com/suraj-singh12/sentri-face-edge/issues/156). Follow it for the exact implementation PR, hosted run and landing records, and immutable verification evidence.
+
 ## Evidence operating policy
 - Independent `evidence/model-neutrality` branch: append-only **operating policy** (not a claim of server-enforced protection); never merge into dev/main or attach release workflows. Keep original files immutable. New reports use dated separate paths under evidence/baseline-v3.0.0/, evidence/phase-1/ or evidence/phase-2/, grouped by milestone and finding. Add an index entry each time. Corrections reference and supersede, never overwrite. No force push.
 - For every investigation, architecture/design review, implemented fix, tests, comparison, milestone and final qualification, preserve actual relevant public-safe source reports, logs/results, reproducibility steps, screenshots and other artifacts where lawful and appropriate. Record exact commit/tree, issue/PR, scope, command/environment, dates, outcomes and limitations. Use SHA-256 and immutable Git commit links. No claim of independent verification until performed.

@@ -34,6 +34,173 @@ def test_protected_targets_keep_full_checks():
     assert planner.plan(["docs/README.md"], planner.INTEGRATION, "base", "merge_group")[0] == "full"
 
 
+@pytest.mark.parametrize("event,paths,expected", [
+    ("pull_request", sorted(planner.CAMPAIGN_DOCS), ("docs", "none", False)),
+    ("push", ["AGENTS.md"], ("docs", "none", False)),
+    ("merge_group", ["docs/model-neutrality/STATUS.md"], ("full", "none", False)),
+    ("pull_request", ["docs/RELEASE_PROCESS.md"], ("full", "none", False)),
+    ("pull_request", ["docs/model-neutrality/another.md"], ("full", "dual", False)),
+    ("push", ["AGENTS.md", "frontend/src/view.jsx"], ("full", "none", False)),
+    ("push", ["AGENTS.md", "src/sentriface/offline_guard.py"], ("full", "commercial", False)),
+    ("pull_request", ["AGENTS.md", planner.REGISTER], ("full", "dual", True)),
+    ("pull_request", ["AGENTS.md", ".github/workflows/ci.yml"], ("full", "dual", False)),
+])
+def test_dev_plan(event, paths, expected):
+    assert planner.plan(paths, planner.DEV, "base", event) == expected
+
+
+@pytest.fixture
+def dev_repo(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    git = planner.git
+    git("init", "-q", "-b", "dev")
+    git("config", "user.name", "Fixture")
+    git("config", "user.email", "fixture@example.test")
+    Path("AGENTS.md").write_text("Original guidance\n")
+    register = Path(planner.REGISTER)
+    register.parent.mkdir(parents=True)
+    register.write_text(json.dumps({
+        "contract": "sentriface.release-approval-register",
+        "contract_version": 1,
+        "items": [{"id": "blocker", "release_blocking": True, "status": "pending"}],
+    }))
+    git("add", ".")
+    git("commit", "-qm", "Base")
+    return git("rev-parse", "HEAD")
+
+
+def commit_tree(message):
+    planner.git("add", ".")
+    planner.git("commit", "-qm", message)
+    return planner.git("rev-parse", "HEAD")
+
+
+def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags):
+    output = tmp_path / ".actions-output"
+    output.unlink(missing_ok=True)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    monkeypatch.setenv("GITHUB_SHA", checkout)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / ".actions-summary"))
+    monkeypatch.setattr("sys.argv", ["plan", "--base", base, "--target", planner.DEV, *flags])
+    return output
+
+
+@pytest.mark.parametrize("operation,expected,failure", [
+    ("edit", "docs", None),
+    ("broken-link", "docs", "missing local link"),
+    ("add", "full", None),
+    ("delete", "full", "regular documentation file"),
+    ("symlink", "full", "regular documentation file"),
+    ("unknown", "full", None),
+    ("register", "full", "Missing or downgraded blocking approval"),
+    ("register-delete", "full", "regular approval register"),
+])
+def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, operation, expected, failure):
+    agents = Path("AGENTS.md")
+    if operation in {"add", "unknown"}:
+        filename = "ROADMAP.md" if operation == "add" else "new-record.md"
+        record = Path("docs/model-neutrality") / filename
+        record.parent.mkdir(parents=True)
+        record.write_text("[Guidance](../../AGENTS.md)\n")
+    elif operation == "delete":
+        agents.unlink()
+    elif operation == "symlink":
+        agents.unlink()
+        agents.symlink_to(planner.REGISTER)
+    elif operation == "register":
+        register = Path(planner.REGISTER)
+        register.write_text(json.dumps(dict(json.loads(register.read_text()), items=[])))
+    elif operation == "register-delete":
+        Path(planner.REGISTER).unlink()
+    else:
+        agents.write_text("[Register](packaging/compliance/approval-register.json)\n"
+                          if operation == "edit" else "[Missing](missing.md)\n")
+
+    head = commit_tree(operation)
+    output = planner_environment(monkeypatch, tmp_path, dev_repo, head, "push")
+    if failure:
+        with pytest.raises(ValueError, match=failure):
+            planner.main()
+    else:
+        planner.main()
+    values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert values["lane"] == expected
+    assert values["mode"] == ("none" if expected == "docs" else "dual")
+    assert values["formal"] == "false"
+
+
+@pytest.mark.parametrize("comparison", ["not-a-sha", "zeros", "batched", "unexpected-checkout"])
+def test_invalid_dev_push_keeps_full_jobs_and_fails_scope(dev_repo, tmp_path, monkeypatch, comparison):
+    Path("AGENTS.md").write_text("First edit\n")
+    parent = commit_tree("First")
+    Path("AGENTS.md").write_text("Second edit\n")
+    head = commit_tree("Second")
+    base = {"not-a-sha": comparison, "zeros": "0" * 40, "batched": dev_repo}.get(comparison, parent)
+    event_head = "1" * 40 if comparison == "unexpected-checkout" else head
+    output = planner_environment(monkeypatch, tmp_path, base, event_head, "push")
+    with pytest.raises(ValueError, match="verified comparison"):
+        planner.main()
+    assert "lane=full\nmode=dual\nrehearsal=true\nformal=false" in output.read_text()
+
+
+@pytest.mark.parametrize("action,kind,label,shared", [
+    ("opened", "same", "packaging-acceptance", True),
+    ("synchronize", "same", "release-validation", True),
+    ("reopened", "same", "release-validation", True),
+    ("synchronize", "different-tree", "release-validation", False),
+    ("synchronize", "fork", "release-validation", False),
+    ("synchronize", "wrong-parent", "release-validation", False),
+    ("synchronize", "same", "unrelated", False),
+    ("labeled", "same", "packaging-acceptance", False),
+])
+def test_dev_label_workflow_and_ordinary_planner_share_only_an_exact_candidate(
+    dev_repo, tmp_path, monkeypatch, action, kind, label, shared
+):
+    git = planner.git
+    git("switch", "-qc", "topic")
+    Path("AGENTS.md").write_text("Reviewed guidance\n")
+    head = commit_tree("Topic")
+    git("switch", "-q", "dev")
+    base = dev_repo
+    if kind == "different-tree":
+        Path("independent.md").write_text("Already on dev\n")
+        base = commit_tree("Independent")
+    git("merge", "--no-ff", "--no-edit", "topic")
+    merge = git("rev-parse", "HEAD")
+    base = head if kind == "wrong-parent" else base
+    repo = {"full_name": planner.SOURCE_REPOSITORY}
+    event = {
+        "action": action,
+        "pull_request": {
+            "base": {"ref": "dev", "sha": base, "repo": repo},
+            "head": {"sha": head, "repo": {"full_name": "fork/edge"} if kind == "fork" else repo},
+            "labels": [{"name": label}],
+        },
+    }
+    event_path = tmp_path / ".actions-event"
+    event_path.write_text(json.dumps(event))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_path))
+    output = planner_environment(monkeypatch, tmp_path, base, merge, "pull_request", "--label-dedup")
+    planner.main()
+    assert output.read_text() == f"separate={str(not shared).lower()}\n"
+    output = planner_environment(monkeypatch, tmp_path, base, merge, "pull_request")
+    if kind == "wrong-parent":
+        with pytest.raises(ValueError, match="verified comparison"):
+            planner.main()
+    else:
+        planner.main()
+    plan = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert plan["candidate"] == (head if shared else merge)
+    if kind == "wrong-parent" or (shared and label == "release-validation"):
+        expected = "dual", "true"
+    elif shared:
+        expected = "commercial", "false"
+    else:
+        expected = "none", "false"
+    assert (plan["mode"], plan["rehearsal"]) == expected
+
+
 def test_register_cannot_lose_blockers():
     register = json.loads(Path(planner.REGISTER).read_text())
     planner.validate_register(register, register)
@@ -53,6 +220,8 @@ def test_initial_register_is_limited_to_reviewed_main_promotion(monkeypatch):
     planner.validate_register_change(planner.LEGACY_MAIN, "refs/heads/main")
     with pytest.raises(OSError):
         planner.validate_register_change(planner.LEGACY_MAIN, planner.INTEGRATION)
+    with pytest.raises(OSError):
+        planner.validate_register_change(planner.LEGACY_MAIN, planner.DEV)
     with pytest.raises(OSError):
         planner.validate_register_change("a" * 40, "refs/heads/main")
     monkeypatch.setattr(planner, "git", lambda *args: "100644 blob other")
