@@ -94,6 +94,7 @@ def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags):
     ("broken-section", "docs", "missing local section"),
     ("broken-list-link", "docs", "missing local link"),
     ("broken-reference", "docs", "missing local section"),
+    ("broken-footnote", "docs", "missing local section"),
     ("add", "full", None),
     ("delete", "full", "regular documentation file"),
     pytest.param("symlink", "full", "regular documentation file",
@@ -103,8 +104,9 @@ def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags):
     ("register-delete", "full", "regular approval register"),
 ])
 def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, operation, expected, failure):
-    if operation in {"edit", "add", "broken-link", "broken-section", "broken-list-link", "broken-reference"}:
-        pytest.importorskip("markdown_it")
+    if operation in {"edit", "add", "broken-link", "broken-section", "broken-list-link",
+                     "broken-reference", "broken-footnote"}:
+        pytest.importorskip("mdit_py_plugins.footnote")
     agents = Path("AGENTS.md")
     if operation in {"add", "unknown"}:
         filename = "ROADMAP.md" if operation == "add" else "new-record.md"
@@ -127,6 +129,8 @@ def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, op
         agents.write_text("10. Read the release notes.\n\n    See [Qualification](missing.md#qualification).\n")
     elif operation == "broken-reference":
         agents.write_text("[Qualification][guide]\n\n[guide]: contract.md#missing-heading\n")
+    elif operation == "broken-footnote":
+        agents.write_text("See the contract.[^guide]\n\n[^guide]: [Guide](contract.md#missing-heading)\n")
     else:
         agents.write_text("[Register](packaging/compliance/approval-register.json)\n"
                           if operation == "edit" else "[Missing](missing.md)\n")
@@ -145,12 +149,14 @@ def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, op
 
 
 def test_docs_links_check_rendered_headings_and_custom_anchors(tmp_path, monkeypatch):
-    pytest.importorskip("markdown_it")
+    pytest.importorskip("mdit_py_plugins.footnote")
     monkeypatch.chdir(tmp_path)
     Path("AGENTS.md").write_text(
         "# Guidance\n[Same file](#guidance)\n[Repeated](contract.md#qualification-141-1)\n"
         "[Explicit](contract.md#custom-anchor)\n[Setext](contract.md#landed-evidence)\n"
         "[Encoded][example]\n\n[example]: contract.md#caf%C3%A9\n\n"
+        "[Root](/) [Root section](/contract.md#landed-evidence)\n\n"
+        "See the contract.[^guide]\n\n[^guide]: [Guide](contract.md#landed-evidence)\n\n"
         "To link, write `[Example](#missing-section)`.\n\n"
         "    [Indented code example](#missing-section)\n"
     )

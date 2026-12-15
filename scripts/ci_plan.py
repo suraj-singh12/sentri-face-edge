@@ -110,8 +110,9 @@ class DocumentationHtml(HTMLParser):
 
 def markdown_metadata(content):
     from markdown_it import MarkdownIt
+    from mdit_py_plugins.footnote import footnote_plugin
 
-    parser = MarkdownIt("commonmark").enable(["table", "strikethrough"])
+    parser = MarkdownIt("commonmark").enable(["table", "strikethrough"]).use(footnote_plugin)
     tokens = parser.parse(content)
     html = DocumentationHtml()
     headings = set()
@@ -167,7 +168,10 @@ def validate_docs(paths, allowed=PROSE, *, sections=False):
                 destination, _, fragment = link.partition("#")
                 if re.match(r"[a-z]+:", destination, re.I):
                     continue
-            target = path.parent / destination if destination else path
+            if sections and url.path.startswith("/"):
+                target = root / destination.lstrip("/")
+            else:
+                target = path.parent / destination if destination else path
             if sections and not target.resolve().is_relative_to(root):
                 raise ValueError(f"{name}: local link leaves the repository: {link}")
             if not target.exists():
