@@ -1,0 +1,76 @@
+{
+  "benchmark": "P10_WORLD_V2_SMOKE",
+  "generated_at": "2026-12-15T13:24:09Z",
+  "results": [
+    {
+      "dataset": "A",
+      "people": 100,
+      "observations": 10000,
+      "fixture_seed_seconds": 0.3,
+      "database_bytes": 5644288,
+      "reads": [
+        {
+          "read": "WORLD_SCOPE",
+          "cold_definition": "fresh SQLite connection; operating-system file cache not flushed",
+          "cold_samples": 1,
+          "warm_samples": 1,
+          "cold_p50_ms": 14.88,
+          "cold_p95_ms": 14.88,
+          "warm_p50_ms": 14.88,
+          "warm_p95_ms": 14.88,
+          "sql_statement_count": 8,
+          "peak_python_memory_mb": 0.16,
+          "peak_allocation_status": "MEASURED",
+          "payload_bytes": 71750,
+          "returned_counts": {
+            "people": 25,
+            "clusters": 0,
+            "events": 0,
+            "evidence": 0,
+            "relationships": 0,
+            "patterns": 1,
+            "media": 0,
+            "discoveries": 0
+          },
+          "primary_collection": null,
+          "has_more": true
+        }
+      ]
+    },
+    {
+      "dataset": "B",
+      "people": 10000,
+      "observations": 1000000,
+      "fixture_seed_seconds": 20.71,
+      "database_bytes": 509034496,
+      "reads": [
+        {
+          "read": "WORLD_SCOPE",
+          "cold_definition": "fresh SQLite connection; operating-system file cache not flushed",
+          "cold_samples": 1,
+          "warm_samples": 1,
+          "cold_p50_ms": 1766.92,
+          "cold_p95_ms": 1766.92,
+          "warm_p50_ms": 1602.58,
+          "warm_p95_ms": 1602.58,
+          "sql_statement_count": 8,
+          "peak_python_memory_mb": 8.85,
+          "peak_allocation_status": "MEASURED",
+          "payload_bytes": 71798,
+          "returned_counts": {
+            "people": 25,
+            "clusters": 0,
+            "events": 0,
+            "evidence": 0,
+            "relationships": 0,
+            "patterns": 1,
+            "media": 0,
+            "discoveries": 0
+          },
+          "primary_collection": null,
+          "has_more": true
+        }
+      ]
+    }
+  ]
+}
