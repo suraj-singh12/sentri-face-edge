@@ -28,3 +28,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [Review correction and cancelled-run disposition](evidence/phase-1/P1.0b/N45/2026-12-15/review-correction.md) · SHA-256 `2607231b66c0894ba6ef077932f85f068e17088d2fc8aa3bc57cb94fe6e09a8d`
 
 - [Rendered-link review and exact local verification](evidence/phase-1/P1.0b/N45/2026-12-15/rendered-links-verification.md) · SHA-256 `f4f9c5f98762afd26cec6471991e30dfb7b9794bd10957baaa4650705a63db7e`
+
+- [GitHub Markdown review and exact local verification](evidence/phase-1/P1.0b/N45/2026-12-15/github-markdown-verification.md) · SHA-256 `3b6d0e9fa73d6ec158c5600109f66808ffbe39be31a9feebf0945f481ed9e7db`
