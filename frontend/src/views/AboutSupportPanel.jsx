@@ -1,37 +1,19 @@
 import { useMemo, useState } from "react";
-import { Alert, Box, Button, Card, Group, SimpleGrid, Stack, Text, ThemeIcon, Title } from "@mantine/core";
-import {
-  IconCheck,
-  IconClipboard,
-  IconCpu,
-  IconDatabase,
-  IconDownload,
-  IconMail,
-  IconFileDescription,
-  IconLock,
-  IconPhotoOff,
-} from "@tabler/icons-react";
+import { Button } from "@mantine/core";
+import { IconCheck, IconClipboard, IconDownload } from "@tabler/icons-react";
+import { SfNote, SfRow, SfRows, SfSection } from "../components/R4Layout.jsx";
 
-export function AboutSupportPanel({ profile, events = [], onExportSupportPackage }) {
+export function AboutSupportPanel({ profile, events = [], onExportSupportPackage, canSupport = false }) {
   const [copied, setCopied] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
   const [exporting, setExporting] = useState(false);
   const report = useMemo(() => buildDiagnosticReport(profile, events), [events, profile]);
 
   if (!profile) {
-    return <Alert color="yellow" title="About details are unavailable">Reload app data after SentriFace starts.</Alert>;
+    return <SfNote tone="warn" role="alert"><b>About details are unavailable. </b>Reload app data after SentriFace starts.</SfNote>;
   }
 
   const application = profile.application || {};
-  const hardware = profile.hardware || {};
-  const modelNames = [fileName(profile.models?.detector), fileName(profile.models?.recognizer)].filter(Boolean);
-  const storage = profile.storage_security || {};
-  const protectedCount = [
-    storage.database_encrypted,
-    storage.managed_files_encrypted,
-    storage.managed_backups_encrypted,
-    storage.persistent_logs_encrypted,
-  ].filter(Boolean).length;
 
   const copyReport = async () => {
     await copyText(JSON.stringify(report, null, 2));
@@ -56,132 +38,57 @@ export function AboutSupportPanel({ profile, events = [], onExportSupportPackage
   };
 
   return (
-    <Stack gap="md" className="about-support-panel">
-      <Box className="about-support-grid">
-        <Card withBorder radius="md" className="about-card about-card--identity">
-          <Group align="flex-start" wrap="nowrap" className="about-brand">
-            <img src="/sentriface-icon-64.png" alt="SentriFace Edge" className="about-logo" />
-            <Box>
-              <Title order={3} size="h4">About SentriFace <Text span inherit c="teal">Edge</Text></Title>
-              <Text size="sm" c="dimmed" mt={4}>
-                Offline face recognition built to keep recognition and identity data on this computer.
-              </Text>
-            </Box>
-          </Group>
-
-          <Stack gap={0} mt="md" className="about-detail-list">
-            <DetailRow icon={IconFileDescription} label="Version" value={application.version || "Unavailable"} />
-            <DetailRow icon={IconCpu} label="Runtime" value={`${String(profile.runtime || "unknown").toUpperCase()} · ${hardware.operating_system || "Unknown OS"} ${hardware.architecture || ""}`.trim()} />
-            <DetailRow icon={IconDatabase} label="Database schema" value={application.database_schema_version ?? "Unavailable"} />
-            <DetailRow icon={IconCpu} label="Models in use" value={modelNames.length ? modelNames.join(" · ") : "Not configured"} />
-            <DetailRow
-              icon={IconLock}
-              label="Local data protection"
-              value={protectedCount === 4 ? "All managed storage protected" : `${protectedCount} of 4 protections active`}
-            />
-          </Stack>
-
-          <Card withBorder radius="md" mt="md" className="developer-contact-card">
-            <Group align="flex-start" wrap="nowrap">
-              <ThemeIcon color="teal" variant="light" size={44} radius="md"><IconMail size={23} /></ThemeIcon>
-              <Box className="developer-contact-copy">
-                <Text fw={700}>Developer support</Text>
-                <Text size="sm" c="dimmed">Suraj Singh</Text>
-                <Text size="sm" c="dimmed" mt={4}>
-                  Send questions, issue reports, or feature requests by email.
-                </Text>
-              </Box>
-            </Group>
-            <Group gap="xs" mt="md" wrap="wrap">
-              <Button
-                component="a"
-                href={`mailto:${SUPPORT_EMAIL}`}
-                variant="filled"
-                leftSection={<IconMail size={17} />}
-              >
-                Email support
-              </Button>
-              <Button
-                variant="default"
-                leftSection={emailCopied ? <IconCheck size={17} /> : <IconClipboard size={17} />}
-                onClick={copySupportEmail}
-              >
-                {emailCopied ? "Email copied" : "Copy email"}
-              </Button>
-            </Group>
-            <Text component="a" href={`mailto:${SUPPORT_EMAIL}`} size="sm" mt="sm" className="support-email-link">
-              {SUPPORT_EMAIL}
-            </Text>
-          </Card>
-        </Card>
-
-        <Card withBorder radius="md" className="about-card about-card--support">
-          <Title order={3} size="h4">Support & troubleshooting</Title>
-          <Text size="sm" c="dimmed" mt={4}>
-            This computer may be offline. Copy the report or export a package, then share it from an internet-connected device.
-          </Text>
-
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" mt="md">
-            <Button
-              variant="default"
-              className="support-action"
-              leftSection={copied ? <IconCheck size={20} /> : <IconClipboard size={20} />}
-              onClick={copyReport}
-            >
-              {copied ? "Diagnostic report copied" : "Copy diagnostic report"}
-            </Button>
-            <Button
-              variant="default"
-              className="support-action"
-              leftSection={<IconDownload size={20} />}
-              loading={exporting}
-              onClick={exportPackage}
-            >
-              Export support package
-            </Button>
-          </SimpleGrid>
-
-          <Text size="sm" fw={700} mt="lg" mb="xs">Included</Text>
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={6} className="support-contents-grid">
-            <IncludedItem label="Application and schema versions" />
-            <IncludedItem label="System and runtime summary" />
-            <IncludedItem label="Processing configuration" />
-            <IncludedItem label="Model filenames and declared usage" />
-            <IncludedItem label="Protection and recovery readiness" />
-            <IncludedItem label="Event types and timestamps" />
-          </SimpleGrid>
-
-          <Alert color="blue" icon={<IconPhotoOff size={18} />} mt="md">
-            Face images, source images, embeddings, names, database contents, secrets, local paths, and event details are excluded.
-          </Alert>
-        </Card>
-      </Box>
-    </Stack>
+    <div className="about-support-panel">
+      <div className="sf-card pad sf-about-product">
+        <img src="/sentriface-icon-64.png" alt="" className="about-logo" aria-hidden="true" />
+        <div>
+          <div className="sf-about-name">SentriFace Edge</div>
+          <div className="sf-cap">Version {application.version || "unavailable"} · works offline on this computer</div>
+        </div>
+      </div>
+      <SfSection title="Support" aria-label="Support">
+        <SfRows>
+          <div className="sf-r">
+            <div className="sf-r-main">
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="support-email-link">{SUPPORT_EMAIL}</a>
+              <div className="sf-r-desc">Email is the only part of support that leaves this computer, and only when you send it.</div>
+            </div>
+            <div className="sf-r-control">
+              <Button size="xs" variant="default" leftSection={emailCopied ? <IconCheck size={13} /> : null} onClick={copySupportEmail}>{emailCopied ? "Email copied" : "Copy email"}</Button>
+            </div>
+          </div>
+          {canSupport ? (
+            <SfRow title="Diagnostic report" description="Version, settings and recent errors. No photos, faces, names or database contents.">
+              <Button size="xs" variant="default" leftSection={copied ? <IconCheck size={13} /> : <IconClipboard size={13} />} onClick={copyReport}>{copied ? "Report copied" : "Copy report"}</Button>
+              <Button size="xs" variant="default" leftSection={<IconDownload size={13} />} loading={exporting} onClick={exportPackage}>Save support file…</Button>
+            </SfRow>
+          ) : null}
+        </SfRows>
+        {canSupport ? <p className="sf-cap sf-section-foot">This computer may be offline. Copy the report or save the file, then share it from a device with internet access.</p> : null}
+      </SfSection>
+      <SfSection title="Keyboard" aria-label="Keyboard">
+        <SfRows compact>
+          {SHORTCUTS.map(([keys, action]) => (
+            <div key={keys} className="sf-r">
+              <kbd className="sf-kbd-keys">{keys}</kbd>
+              <span>{action}</span>
+            </div>
+          ))}
+        </SfRows>
+      </SfSection>
+    </div>
   );
 }
+
+const SHORTCUTS = [
+  ["Ctrl+Space", "Find a person, Event or place"],
+  ["Up, Down · Enter", "In Find: move through the results and open one"],
+  ["Enter · N · B · S", "In a review: confirm the suggestion, new person, browse People, skip for now"],
+  ["Left, Right", "Previous or next face in a review, or photo in the viewer"],
+  ["Esc", "Close a dialog, menu or photo"],
+];
 
 const SUPPORT_EMAIL = "sentriface-support@gmail.com";
-
-function DetailRow({ icon: Icon, label, value }) {
-  return (
-    <Group justify="space-between" wrap="nowrap" className="about-detail-row">
-      <Group gap="sm" wrap="nowrap">
-        <ThemeIcon variant="subtle" color="gray"><Icon size={17} /></ThemeIcon>
-        <Text size="sm" c="dimmed">{label}</Text>
-      </Group>
-      <Text size="sm" fw={600} ta="right">{String(value)}</Text>
-    </Group>
-  );
-}
-
-function IncludedItem({ label }) {
-  return (
-    <Group gap="sm" wrap="nowrap" align="flex-start" className="support-included-item">
-      <ThemeIcon size={18} radius="xl" color="teal" variant="filled"><IconCheck size={11} /></ThemeIcon>
-      <Text size="sm" c="dimmed">{label}</Text>
-    </Group>
-  );
-}
 
 export function buildDiagnosticReport(profile, events = []) {
   const eventCounts = {};

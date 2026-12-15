@@ -1,70 +1,322 @@
 name: CI and Windows packaging
 
+# One workflow per PR revision. Direct pushes only run on protected
+# integration branches; feature/bug-fix/docs branches run through PRs only.
+# All jobs are read-only except artifact upload. No workflow merges or pushes code.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/release-') }}
+
 on:
   push:
+    branches:
+      - main
+      - 'release-*'
+      - v2-hardening-followups
   pull_request:
-  workflow_dispatch:
+    branches:
+      - main
+      - 'release-*'
+      - v2-hardening-followups
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
 
 jobs:
   backend:
+    needs: packaging-scope
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.lane == 'full') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-python@v5
+        id: python-toolchain
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.12"
           cache: pip
-      - run: python -m pip install ".[test]"
-      - run: python -m pip check
-      - run: python -m pytest -q
+      - id: install
+        run: python scripts/ci_report.py run install -- python -m pip install -c requirements-release.lock ".[test]"
+      - id: pip-check
+        run: python scripts/ci_report.py run pip-check -- python -m pip check
+      - id: tests
+        run: python scripts/ci_report.py run tests -- python -m pytest -q --junitxml=qa-fixtures/ci/junit.xml
+
+      - name: Publish concise QA summary
+        if: always()
+        shell: bash
+        env:
+          CI_STEPS: ${{ toJSON(steps) }}
+          CI_STATUS: ${{ job.status }}
+        run: |
+          if ! python scripts/ci_report.py summary --check backend --status "$CI_STATUS"; then
+            echo "### Reporting unavailable or incomplete — $CI_STATUS" >> "$GITHUB_STEP_SUMMARY"
+            echo "Inspect failed step logs. SHA: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Upload sanitized QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-backend-${{ runner.os }}
+          path: |
+            qa-fixtures/ci-public/report.json
+            qa-fixtures/ci-public/summary.md
+          retention-days: 7
+          if-no-files-found: warn
 
   frontend:
+    needs: packaging-scope
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.lane == 'full') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-node@v4
+        id: node-toolchain
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
+      - id: npm-install
+        run: python ../scripts/ci_report.py run npm-install -- npm ci
         working-directory: frontend
-      - run: npm test
+      - id: node-tests
+        run: python ../scripts/ci_report.py run node-tests -- npm run test:ci
         working-directory: frontend
-      - run: npm run build
+      - name: ESLint (rules report as warnings)
+        run: npm run lint
         working-directory: frontend
-      - run: git diff --exit-code -- src/sentriface/ui_static
+      - id: build
+        run: python ../scripts/ci_report.py run build -- npm run build
+        working-directory: frontend
+      - id: assets
+        run: python scripts/ci_report.py run assets -- git diff --exit-code -- src/sentriface/ui_static
 
-  windows-package:
-    runs-on: windows-latest
+      - name: Publish concise QA summary
+        if: always()
+        shell: bash
+        env:
+          CI_STEPS: ${{ toJSON(steps) }}
+          CI_STATUS: ${{ job.status }}
+        run: |
+          if ! python scripts/ci_report.py summary --check frontend --status "$CI_STATUS"; then
+            echo "### Reporting unavailable or incomplete — $CI_STATUS" >> "$GITHUB_STEP_SUMMARY"
+            echo "Inspect failed step logs. SHA: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Upload sanitized QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-frontend-${{ runner.os }}
+          path: |
+            qa-fixtures/ci-public/report.json
+            qa-fixtures/ci-public/summary.md
+          retention-days: 7
+          if-no-files-found: warn
+
+  lint-and-browser-smoke:
+    needs: packaging-scope
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.lane == 'full') }}
+    # Ruff is report-only for now. The smoke test uses synthetic dev mode with an
+    # in-memory test key vault: UI workflow wiring only, not recognition accuracy.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - uses: actions/setup-node@v4
+      - name: Install
+        run: python -m pip install -c requirements-release.lock ".[test,qa,lint]"
+      - name: Ruff (report only)
+        run: ruff check --exit-zero src tests scripts
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Browser smoke test
+        env:
+          SENTRIFACE_BROWSER_SMOKE: "1"
+        run: python -m pytest -q tests/test_browser_smoke.py tests/test_browser_operator_flows.py
+
+  packaging-scope:
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    outputs:
+      verified: ${{ steps.reuse.outputs.verified }}
+      candidate: ${{ steps.scope.outputs.candidate }}
+      mode: ${{ steps.scope.outputs.mode }}
+      lane: ${{ steps.scope.outputs.lane }}
+      rehearsal: ${{ steps.scope.outputs.rehearsal }}
+      formal: ${{ steps.scope.outputs.formal }}
+    steps:
+      - uses: actions/checkout@v4
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: python -m pip install ".[test,release]"
-      - run: npm ci
-        working-directory: frontend
-      - name: Install Inno Setup
-        run: choco install innosetup --no-progress -y
-      - name: Build unsigned acceptance installer
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Identify required Windows acceptance
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          TARGET_REF: ${{ github.base_ref && format('refs/heads/{0}', github.base_ref) || github.event.merge_group.base_ref || github.ref }}
+        run: python scripts/ci_plan.py --base "$BASE_SHA" --target "$TARGET_REF"
+      - name: Validate release orchestration with synthetic destinations
+        if: steps.scope.outputs.lane == 'tooling'
+        run: |
+          python -m pip install -c requirements-release.lock ".[test]"
+          python scripts/release_pipeline.py validate --ref "$GITHUB_REF" --rehearsal
+          python -m pytest -q tests/test_release_pipeline.py
+
+      - name: Verify landed Windows evidence
+        id: reuse
+        if: github.event_name == 'push' && github.ref == 'refs/heads/v2-hardening-followups' && steps.scope.outputs.mode != 'none' && steps.scope.outputs.formal != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.before }}
+          MODE: ${{ steps.scope.outputs.mode }}
+          REHEARSAL: ${{ steps.scope.outputs.rehearsal }}
+          WINDOWS_POLICY: ${{ vars.WINDOWS_QUALIFICATION_ENVIRONMENT }}
+        run: python scripts/ci_reuse.py
+
+  commercial-candidate:
+    env:
+      QUALIFICATION_MODE: ${{ needs.packaging-scope.outputs.mode }}
+      REHEARSAL: ${{ needs.packaging-scope.outputs.rehearsal }}
+    needs: packaging-scope
+    if: ${{ !cancelled() && needs.packaging-scope.outputs.formal != 'true' && (needs.packaging-scope.result != 'success' || (needs.packaging-scope.outputs.mode != 'none' && needs.packaging-scope.outputs.verified != 'true')) }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          ref: ${{ needs.packaging-scope.outputs.candidate || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/windows-acceptance
+        id: package
+        with:
+          commit: ${{ needs.packaging-scope.outputs.candidate || github.sha }}
+          pr-head: ${{ github.event.pull_request.head.sha }}
+          base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          scope: commercial
+          formal-commercial: ${{ needs.packaging-scope.outputs.rehearsal }}
+      - name: Build corresponding-source companion, run compliance gate and assemble assets
+        if: needs.packaging-scope.outputs.rehearsal == 'true'
         shell: powershell
-        run: .\build_release.ps1 -DevelopmentBuild
-      - uses: actions/upload-artifact@v4
+        env:
+          RELEASE_REHEARSAL: '--rehearsal'
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:RELEASE_VERSION = python -c "import runpy; print(runpy.run_path('src/sentriface/_version.py')['APP_VERSION'])"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dist = "dist\windows-x64\$env:RELEASE_VERSION"
+          python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc build\third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $gate = @("scripts\release_pipeline.py", "compliance", "--commit", "${{ needs.packaging-scope.outputs.candidate || github.sha }}", "--dist", $dist, "--out", "release-evidence\compliance-gate.json")
+          if ($env:RELEASE_REHEARSAL) { $gate += $env:RELEASE_REHEARSAL }
+          python @gate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts\release_pipeline.py assemble --commit "${{ needs.packaging-scope.outputs.candidate || github.sha }}" --dist $dist --out release-assets --formal --rehearsal
+          exit $LASTEXITCODE
+      - name: Upload validated unsigned Commercial Windows candidate
+        id: installer-upload
+        if: success() && steps.package.outcome == 'success'
+        uses: actions/upload-artifact@v4
         with:
-          name: SentriFaceEdge-windows-x64-unsigned-acceptance
-          path: installer_output/*
+          name: SentriFaceEdge-Windows-x64-Commercial-unsigned-engineering-candidate
+          path: |
+            qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe
+            qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe.sha256
+            qa-fixtures/installer-public/manifest-*.json
+            qa-fixtures/installer-public/installed-inspection-*.json
+            qa-fixtures/installer-public/packaging-acceptance.json
+            qa-fixtures/installer-public/installer-lifecycle-rehearsal.json
+            release-evidence/compliance-gate.json
+            release-assets/release-manifest.json
+            dist/windows-x64/*/*.provenance.json
+            dist/windows-x64/*/artifact-inspection-*.json
+            dist/windows-x64/*/dependency-inventory.json
+            dist/windows-x64/*/compliance-manifest.json
+            dist/windows-x64/*/packaged-runtime.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Retain lifecycle diagnostics if qualification stops
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: commercial-lifecycle-diagnostics
+          path: |
+            qa-fixtures/installer-public/installer-lifecycle-rehearsal.json
+            qa-fixtures/installer-public/installed-inspection-commercial.json
+            qa-fixtures/installer-public/manifest-commercial.json
+          retention-days: 3
+          if-no-files-found: ignore
+      - name: Publish concise QA summary
+        if: always()
+        shell: bash
+        env:
+          CI_STEPS: ${{ toJSON(steps) }}
+          CI_STATUS: ${{ job.status }}
+        run: |
+          if ! python scripts/ci_report.py summary --check windows-package --status "$CI_STATUS"; then
+            echo "### Reporting unavailable or incomplete — $CI_STATUS" >> "$GITHUB_STEP_SUMMARY"
+            echo "Inspect failed step logs. SHA: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Upload sanitized QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-windows-package-${{ runner.os }}
+          path: |
+            qa-fixtures/ci-public/report.json
+            qa-fixtures/ci-public/summary.md
+          retention-days: 7
+          if-no-files-found: warn
+
+  formal-commercial-release:
+    needs: [packaging-scope, backend, frontend, lint-and-browser-smoke]
+    if: needs.packaging-scope.outputs.formal == 'true'
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/release.yml
+    secrets:
+      RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+
+  windows-package:
+    needs: [packaging-scope, commercial-candidate, formal-commercial-release]
+    if: >-
+      !cancelled() && (needs.packaging-scope.result != 'success' ||
+      needs.packaging-scope.outputs.mode != 'none' || needs.packaging-scope.outputs.formal == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require Commercial qualification for the selected route
+        env:
+          PLAN: ${{ needs.packaging-scope.result }}
+          BUILD: ${{ needs.commercial-candidate.result }}
+          FORMAL: ${{ needs.packaging-scope.outputs.formal }}
+          RELEASE: ${{ needs.formal-commercial-release.result }}
+          VERIFIED: ${{ needs.packaging-scope.outputs.verified }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PLAN" = success
+          if [[ "$FORMAL" == true ]]; then
+            test "$RELEASE" = success
+          elif [[ "$VERIFIED" == true ]]; then
+            test "$BUILD" = skipped
+          else
+            test "$BUILD" = success
+          fi

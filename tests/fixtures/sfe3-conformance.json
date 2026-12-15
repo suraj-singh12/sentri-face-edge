@@ -1,0 +1,104 @@
+{
+  "test_only": true,
+  "key_id": "sfe3-fixture-1",
+  "public_key": "orRnqoopLGCqJGsSeQpxEe2TCWN5Xi12rJ51q6B2UGQ=",
+  "clock": "2030-01-02T00:00:00Z",
+  "cases": [
+    {
+      "claims": {
+        "version": 3,
+        "product": "SentriFaceEdge",
+        "license_id": "00000000-0000-4000-8000-000000000001",
+        "key_id": "sfe3-fixture-1",
+        "machine": "SFE-MC-Y7J7U-NZBZK-E5FAN-ISVOC-345J",
+        "edition": "commercial",
+        "license_type": "perpetual",
+        "issued_at": "2030-01-01T00:00:00Z",
+        "profile": "defence",
+        "expires_at": null
+      },
+      "canonical": "{\"edition\":\"commercial\",\"expires_at\":null,\"issued_at\":\"2030-01-01T00:00:00Z\",\"key_id\":\"sfe3-fixture-1\",\"license_id\":\"00000000-0000-4000-8000-000000000001\",\"license_type\":\"perpetual\",\"machine\":\"SFE-MC-Y7J7U-NZBZK-E5FAN-ISVOC-345J\",\"product\":\"SentriFaceEdge\",\"profile\":\"defence\",\"version\":3}",
+      "token": "SFE3.eyJlZGl0aW9uIjoiY29tbWVyY2lhbCIsImV4cGlyZXNfYXQiOm51bGwsImlzc3VlZF9hdCI6IjIwMzAtMDEtMDFUMDA6MDA6MDBaIiwia2V5X2lkIjoic2ZlMy1maXh0dXJlLTEiLCJsaWNlbnNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibGljZW5zZV90eXBlIjoicGVycGV0dWFsIiwibWFjaGluZSI6IlNGRS1NQy1ZN0o3VS1OWkJaSy1FNUZBTi1JU1ZPQy0zNDVKIiwicHJvZHVjdCI6IlNlbnRyaUZhY2VFZGdlIiwicHJvZmlsZSI6ImRlZmVuY2UiLCJ2ZXJzaW9uIjozfQ.VavGjZNC0B4niLy_5FLaKqN3XI162YMByjve2sBw51IoypZlGt5z6HXIUBp0g1zrv4OjLWokDuuAoOc46_MIAQ"
+    },
+    {
+      "claims": {
+        "version": 3,
+        "product": "SentriFaceEdge",
+        "license_id": "00000000-0000-4000-8000-000000000002",
+        "key_id": "sfe3-fixture-1",
+        "machine": "SFE-MC-Y7J7U-NZBZK-E5FAN-ISVOC-345J",
+        "edition": "commercial",
+        "license_type": "subscription",
+        "issued_at": "2030-01-01T00:00:00Z",
+        "profile": "defence",
+        "expires_at": "2030-01-07T00:00:00Z"
+      },
+      "canonical": "{\"edition\":\"commercial\",\"expires_at\":\"2030-01-07T00:00:00Z\",\"issued_at\":\"2030-01-01T00:00:00Z\",\"key_id\":\"sfe3-fixture-1\",\"license_id\":\"00000000-0000-4000-8000-000000000002\",\"license_type\":\"subscription\",\"machine\":\"SFE-MC-Y7J7U-NZBZK-E5FAN-ISVOC-345J\",\"product\":\"SentriFaceEdge\",\"profile\":\"defence\",\"version\":3}",
+      "token": "SFE3.eyJlZGl0aW9uIjoiY29tbWVyY2lhbCIsImV4cGlyZXNfYXQiOiIyMDMwLTAxLTA3VDAwOjAwOjAwWiIsImlzc3VlZF9hdCI6IjIwMzAtMDEtMDFUMDA6MDA6MDBaIiwia2V5X2lkIjoic2ZlMy1maXh0dXJlLTEiLCJsaWNlbnNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAyIiwibGljZW5zZV90eXBlIjoic3Vic2NyaXB0aW9uIiwibWFjaGluZSI6IlNGRS1NQy1ZN0o3VS1OWkJaSy1FNUZBTi1JU1ZPQy0zNDVKIiwicHJvZHVjdCI6IlNlbnRyaUZhY2VFZGdlIiwicHJvZmlsZSI6ImRlZmVuY2UiLCJ2ZXJzaW9uIjozfQ.i6eE0uoOAtowjm6XxP9WWMaB9zFd9pxXvI7GRWB1Jk1UBN1_0KFLmC7lhqvvwOGTV7jl3NlaAebs7VdUqmMDCg"
+    },
+    {
+      "claims": {
+        "version": 3,
+        "product": "SentriFaceEdge",
+        "license_id": "00000000-0000-4000-8000-000000000003",
+        "key_id": "sfe3-fixture-1",
+        "machine": "SFE-MC-Y7J7U-NZBZK-E5FAN-ISVOC-345J",
+        "edition": "commercial",
+        "license_type": "evaluation",
+        "issued_at": "2030-01-01T00:00:00Z",
+        "profile": "defence",
+        "expires_at": "2030-01-07T00:00:00Z"
+      },
+      "canonical": "{\"edition\":\"commercial\",\"expires_at\":\"2030-01-07T00:00:00Z\",\"issued_at\":\"2030-01-01T00:00:00Z\",\"key_id\":\"sfe3-fixture-1\",\"license_id\":\"00000000-0000-4000-8000-000000000003\",\"license_type\":\"evaluation\",\"machine\":\"SFE-MC-Y7J7U-NZBZK-E5FAN-ISVOC-345J\",\"product\":\"SentriFaceEdge\",\"profile\":\"defence\",\"version\":3}",
+      "token": "SFE3.eyJlZGl0aW9uIjoiY29tbWVyY2lhbCIsImV4cGlyZXNfYXQiOiIyMDMwLTAxLTA3VDAwOjAwOjAwWiIsImlzc3VlZF9hdCI6IjIwMzAtMDEtMDFUMDA6MDA6MDBaIiwia2V5X2lkIjoic2ZlMy1maXh0dXJlLTEiLCJsaWNlbnNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAzIiwibGljZW5zZV90eXBlIjoiZXZhbHVhdGlvbiIsIm1hY2hpbmUiOiJTRkUtTUMtWTdKN1UtTlpCWkstRTVGQU4tSVNWT0MtMzQ1SiIsInByb2R1Y3QiOiJTZW50cmlGYWNlRWRnZSIsInByb2ZpbGUiOiJkZWZlbmNlIiwidmVyc2lvbiI6M30.W5qzyXZyR4DE9zuKEevhSYwUUc_wpHOg9uhbdUjgwKac5ZvTyKAz0WRnYyr9oVro59i86WM8Gu5Ei4FTb7Z1Cw"
+    },
+    {
+      "claims": {
+        "version": 3,
+        "product": "SentriFaceEdge",
+        "license_id": "00000000-0000-4000-8000-000000000004",
+        "key_id": "sfe3-fixture-1",
+        "machine": "SFE-MC-Y7J7U-NZBZK-E5FAN-ISVOC-345J",
+        "edition": "commercial",
+        "license_type": "perpetual",
+        "issued_at": "2030-01-01T00:00:00Z",
+        "profile": "civilian",
+        "expires_at": null
+      },
+      "canonical": "{\"edition\":\"commercial\",\"expires_at\":null,\"issued_at\":\"2030-01-01T00:00:00Z\",\"key_id\":\"sfe3-fixture-1\",\"license_id\":\"00000000-0000-4000-8000-000000000004\",\"license_type\":\"perpetual\",\"machine\":\"SFE-MC-Y7J7U-NZBZK-E5FAN-ISVOC-345J\",\"product\":\"SentriFaceEdge\",\"profile\":\"civilian\",\"version\":3}",
+      "token": "SFE3.eyJlZGl0aW9uIjoiY29tbWVyY2lhbCIsImV4cGlyZXNfYXQiOm51bGwsImlzc3VlZF9hdCI6IjIwMzAtMDEtMDFUMDA6MDA6MDBaIiwia2V5X2lkIjoic2ZlMy1maXh0dXJlLTEiLCJsaWNlbnNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA0IiwibGljZW5zZV90eXBlIjoicGVycGV0dWFsIiwibWFjaGluZSI6IlNGRS1NQy1ZN0o3VS1OWkJaSy1FNUZBTi1JU1ZPQy0zNDVKIiwicHJvZHVjdCI6IlNlbnRyaUZhY2VFZGdlIiwicHJvZmlsZSI6ImNpdmlsaWFuIiwidmVyc2lvbiI6M30.NCZv6P7Mv2u-wBVF5chK2cyhJGRoEhjRrz8eknXGyJQ7clLdcpllf7sfEzPbTTxhVnArJOSZiiDGh4sRn5a9Aw"
+    },
+    {
+      "claims": {
+        "version": 3,
+        "product": "SentriFaceEdge",
+        "license_id": "00000000-0000-4000-8000-000000000005",
+        "key_id": "sfe3-fixture-1",
+        "machine": "SFE-MC-Y7J7U-NZBZK-E5FAN-ISVOC-345J",
+        "edition": "commercial",
+        "license_type": "subscription",
+        "issued_at": "2030-01-01T00:00:00Z",
+        "profile": "civilian",
+        "expires_at": "2030-01-07T00:00:00Z"
+      },
+      "canonical": "{\"edition\":\"commercial\",\"expires_at\":\"2030-01-07T00:00:00Z\",\"issued_at\":\"2030-01-01T00:00:00Z\",\"key_id\":\"sfe3-fixture-1\",\"license_id\":\"00000000-0000-4000-8000-000000000005\",\"license_type\":\"subscription\",\"machine\":\"SFE-MC-Y7J7U-NZBZK-E5FAN-ISVOC-345J\",\"product\":\"SentriFaceEdge\",\"profile\":\"civilian\",\"version\":3}",
+      "token": "SFE3.eyJlZGl0aW9uIjoiY29tbWVyY2lhbCIsImV4cGlyZXNfYXQiOiIyMDMwLTAxLTA3VDAwOjAwOjAwWiIsImlzc3VlZF9hdCI6IjIwMzAtMDEtMDFUMDA6MDA6MDBaIiwia2V5X2lkIjoic2ZlMy1maXh0dXJlLTEiLCJsaWNlbnNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA1IiwibGljZW5zZV90eXBlIjoic3Vic2NyaXB0aW9uIiwibWFjaGluZSI6IlNGRS1NQy1ZN0o3VS1OWkJaSy1FNUZBTi1JU1ZPQy0zNDVKIiwicHJvZHVjdCI6IlNlbnRyaUZhY2VFZGdlIiwicHJvZmlsZSI6ImNpdmlsaWFuIiwidmVyc2lvbiI6M30.hL4fns3yxdvubefgc44ZGwICnT0qeCwXARJMRijkrv2FlaNLB87UY7POei23gwQy0w8tNUaixe9edij6TyA8DQ"
+    },
+    {
+      "claims": {
+        "version": 3,
+        "product": "SentriFaceEdge",
+        "license_id": "00000000-0000-4000-8000-000000000006",
+        "key_id": "sfe3-fixture-1",
+        "machine": "SFE-MC-Y7J7U-NZBZK-E5FAN-ISVOC-345J",
+        "edition": "commercial",
+        "license_type": "evaluation",
+        "issued_at": "2030-01-01T00:00:00Z",
+        "profile": "civilian",
+        "expires_at": "2030-01-07T00:00:00Z"
+      },
+      "canonical": "{\"edition\":\"commercial\",\"expires_at\":\"2030-01-07T00:00:00Z\",\"issued_at\":\"2030-01-01T00:00:00Z\",\"key_id\":\"sfe3-fixture-1\",\"license_id\":\"00000000-0000-4000-8000-000000000006\",\"license_type\":\"evaluation\",\"machine\":\"SFE-MC-Y7J7U-NZBZK-E5FAN-ISVOC-345J\",\"product\":\"SentriFaceEdge\",\"profile\":\"civilian\",\"version\":3}",
+      "token": "SFE3.eyJlZGl0aW9uIjoiY29tbWVyY2lhbCIsImV4cGlyZXNfYXQiOiIyMDMwLTAxLTA3VDAwOjAwOjAwWiIsImlzc3VlZF9hdCI6IjIwMzAtMDEtMDFUMDA6MDA6MDBaIiwia2V5X2lkIjoic2ZlMy1maXh0dXJlLTEiLCJsaWNlbnNlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDA2IiwibGljZW5zZV90eXBlIjoiZXZhbHVhdGlvbiIsIm1hY2hpbmUiOiJTRkUtTUMtWTdKN1UtTlpCWkstRTVGQU4tSVNWT0MtMzQ1SiIsInByb2R1Y3QiOiJTZW50cmlGYWNlRWRnZSIsInByb2ZpbGUiOiJjaXZpbGlhbiIsInZlcnNpb24iOjN9.WM0ouOfY1ilDsg-Otr37TdzaDDDfdsWKbR9WPPdKuWAlTH51YTD7hrwhIY_C7BH6VfwnnjZo40wNc3RYQpY_Dg"
+    }
+  ]
+}

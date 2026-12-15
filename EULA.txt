@@ -1,0 +1,126 @@
+SENTRIFACE EDGE
+COMMERCIAL END-USER LICENSE AGREEMENT
+Software-only bring your own model (BYOM)
+
+Read this agreement and the applicable Order before installing. Select
+"I accept the agreement" to accept these terms. If you do not agree, decline
+and stop the installation. If you accept on behalf of an organization, you
+confirm that you have authority to bind it. Keep a copy of these terms and
+the Order.
+
+1. PARTIES AND LICENSE
+This agreement is between the customer named in the applicable Order
+("you") and the rights holder or authorized licensor operating under the
+identifier suraj-singh12 ("Licensor"). SentriFace is the public brand. The
+Order identifies the person or entity contracting as Licensor and gives
+the applicable license details. "Order" means a written order, license
+certificate or other licensing agreement issued by Licensor and accepted
+by you.
+
+Licensor grants you a limited, non-exclusive, non-transferable license
+to install and use the SentriFace Edge Commercial software ("Software")
+for your own internal operations on the authorized workstations, within
+the product profile, term and territory stated in the Order. You may
+allow your authorized personnel to operate the Software on your behalf
+within that scope. The license is bound to the workstation Machine ID
+through an offline, digitally signed SFE3 token.
+
+- A perpetual license covers the licensed major version on the authorized
+  workstation. Upgrades and ongoing support require express agreement.
+- A subscription lasts for the paid term in the Order. Renewal requires
+  express agreement.
+- An evaluation license permits internal, non-production assessment for
+  the stated period. It ends without automatic conversion or charges.
+
+2. CUSTOMER MODELS
+The Commercial installer contains no face-recognition model weights. You
+supply and install compatible detector and recognizer models. Obtain and
+retain the rights and permissions required to use the models and any
+datasets for your deployment. Licensor grants no rights in those models
+or datasets. Compatibility and integrity checks do not verify legal
+rights, accuracy or suitability.
+
+3. DATA AND LAWFUL USE
+You retain your rights in your data and control the copies on your
+workstations. You must have authority to process the data you use. The
+Software operates offline and does not send your recognition or case
+data to Licensor.
+
+Comply with the privacy, biometric, surveillance, employment and other
+laws applicable to your use. Establish a lawful basis for processing,
+give required notices and obtain required consents or authorizations.
+Control access, secure the workstation and its credentials, preserve the
+offline network controls, set appropriate retention and deletion rules,
+and keep and test secure backups and recovery credentials.
+
+Recognition results are proposals. Before acting on a match, require
+qualified human verification and independent corroboration. Never use a
+match or score as the sole basis for a consequential adverse decision.
+You are responsible for your use of the Software and its results.
+
+4. PROPRIETARY AND THIRD-PARTY RIGHTS
+Licensor retains its rights in the proprietary Software. Except as
+authorized by this agreement, the Order or applicable law, you may not
+copy, modify, redistribute, sublicense, rent, reverse engineer or
+circumvent license controls in the proprietary Software.
+
+Third-party components are governed by their own licenses. See
+THIRD_PARTY_NOTICES.md and the third_party_licenses directory. Those
+licenses control the rights they grant, including under LGPL-2.1+.
+You may modify the LGPL components for your own use, replace the
+affected shared libraries with compatible builds, and reverse engineer
+the combined work to debug those modifications as permitted by the
+LGPL. Corresponding source and replacement instructions are available
+through the installer distribution channel. Statutory rights, including
+applicable software backup, study and interoperability exceptions,
+remain available.
+
+Microsoft Visual C++ runtime files supplied with the Software may be used
+as part of the Software. Keep Microsoft's notices intact. Do not modify,
+reverse engineer, bypass technical restrictions in, or separately use or
+distribute those files. Rights under applicable law and any separate
+Microsoft license remain available.
+
+5. SUPPORT, FEES AND TAXES
+The Order or a separate written agreement sets fees, taxes, payment terms,
+support and maintenance commitments. This agreement creates no separate
+support or service-level commitment.
+
+6. WARRANTIES AND LIABILITY
+To the extent permitted by applicable law, the Software is provided "as
+is" without implied warranties, including merchantability, fitness for
+a particular purpose, accuracy and non-infringement. Express written
+commitments and mandatory statutory rights and remedies remain available.
+
+To the extent permitted by applicable law, Licensor is not liable for
+indirect, incidental, special, consequential or punitive damages or loss
+of data. Licensor's total liability is capped at the amount you paid for
+the Software under the Order unless a written agreement sets a different
+cap. These limits do not apply to fraud, wilful misconduct, or any
+liability, including for death or personal injury, that applicable law
+does not allow the parties to limit.
+
+7. TERM, TERMINATION AND DATA RECOVERY
+Either party may terminate for material breach if the other party fails
+to cure it within a reasonable period stated in written notice. On
+expiration or termination, cease operational use and uninstall the
+Software after any authorized export or recovery. You may retain your
+data and use the available recovery functions solely to retrieve it.
+Expiration is checked locally. An offline workstation does not receive
+remote revocation.
+
+8. EXPORT, GOVERNING LAW AND OTHER TERMS
+Each party must comply with export controls and sanctions applicable to
+its own activities. Mandatory procurement terms apply where required.
+
+Unless the parties agree otherwise in writing, this agreement is governed by the laws
+of India and disputes may be brought in competent courts. Mandatory
+protections and forums available under applicable law remain available.
+If any provision is unenforceable, the remaining provisions continue to
+apply. An applicable signed agreement or accepted Order controls where
+it expressly conflicts with these terms, subject to mandatory law and
+the independent rights granted by third-party licenses.
+
+9. CONTACT
+For licensing, compliance or support, email contact@sentriface.in.
+Product information is available at https://sentriface.in.

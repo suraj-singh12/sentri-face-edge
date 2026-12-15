@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from sentriface.contracts import IdentityStore
 from sentriface.models import (
     GraphReadFilter,
@@ -31,5 +33,6 @@ class GraphReadService:
 
     def world_graph_v2(
         self, request: WorldGraphRequest | None = None,
+        *, cancelled: Callable[[], bool] | None = None,
     ) -> WorldGraphV2ReadModel:
-        return self.store.get_world_graph_v2_read(request)
+        return self.store.get_world_graph_v2_read(request, cancelled=cancelled)

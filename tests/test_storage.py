@@ -17,6 +17,70 @@ from sentriface.storage.sqlite_store import (
 
 
 class StorageMigrationTest(unittest.TestCase):
+    def test_v30_media_selection_extension_preserves_history_and_rolls_back_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            db_path = Path(temp) / "sentriface.db"
+            with sqlite3.connect(db_path) as conn:
+                conn.row_factory = sqlite3.Row
+                for migration in _schema_migrations():
+                    if migration.to_version > 30:
+                        break
+                    migration.apply(conn)
+                for status in ("ACTIVE", "ARCHIVED", "DELETED", "MERGED"):
+                    conn.execute("INSERT INTO persons(person_id,name,metadata,created_at,lifecycle_status,identity_status,biometric_status,lifecycle_changed_at,canonical_person_id) VALUES (?,?, '{}','2026-01-01',?,'IDENTIFIED','NO_FACE','2026-01-01',?)", (status, status, status, "ACTIVE" if status == "MERGED" else None))
+                conn.execute("UPDATE persons SET deleted_at = '2026-01-01' WHERE lifecycle_status != 'ACTIVE'")
+                conn.execute("INSERT INTO init_sessions(session_id,source_path,status,created_at) VALUES ('legacy-session','/managed','pending','2026-01-01')")
+                conn.execute("INSERT INTO init_session_media(session_id,media_id,media_path,created_at) VALUES ('legacy-session','legacy-media','/managed/legacy.jpg','2026-01-01')")
+            store = SQLiteIdentityStore(db_path, embedding_dim=2)
+            from sentriface.storage.sqlite_store import _migrate_30_to_31
+            def fail_after_extension(conn):
+                _migrate_30_to_31(conn)
+                raise RuntimeError("forced selection migration failure")
+            with patch("sentriface.storage.sqlite_store._migrate_30_to_31", fail_after_extension):
+                with self.assertRaisesRegex(SchemaMigrationError, "forced selection migration failure"):
+                    store.initialize()
+            with sqlite3.connect(db_path) as conn:
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 30)
+                self.assertNotIn("excluded", [row[1] for row in conn.execute("PRAGMA table_info(init_session_media)")])
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM persons").fetchone()[0], 4)
+            store.initialize()
+            store.initialize()
+            self.assertFalse(store.list_init_session_media("legacy-session")[0]["excluded"])
+            with sqlite3.connect(db_path) as conn:
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+                self.assertEqual(conn.execute("SELECT person_id,lifecycle_status FROM persons ORDER BY person_id").fetchall(), [(status,status) for status in ("ACTIVE","ARCHIVED","DELETED","MERGED")])
+                self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_v28_embedding_and_queue_policy_migrate_without_history_loss(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            import struct
+            db_path = Path(temp) / "sentriface.db"
+            with sqlite3.connect(db_path) as conn:
+                conn.row_factory = sqlite3.Row
+                for migration in _schema_migrations():
+                    if migration.to_version > 28:
+                        break
+                    migration.apply(conn)
+                conn.execute(
+                    "INSERT INTO persons(person_id,name,metadata,created_at,lifecycle_status,identity_status,biometric_status,lifecycle_changed_at) "
+                    "VALUES ('legacy','Legacy','{}','2026-01-01','ACTIVE','IDENTIFIED','ENROLLED','2026-01-01')"
+                )
+                conn.execute(
+                    "INSERT INTO embeddings(embedding_id,person_id,vector,quality_score,created_at) VALUES (?,?,?,?,?)",
+                    ("legacy-face", "legacy", struct.pack("2f", 1.0, 0.0), 0.8, "2026-01-01"),
+                )
+                conn.execute(
+                    "INSERT INTO init_sessions(session_id,source_path,status,created_at) VALUES ('old-session','/managed','pending','2026-01-01')"
+                )
+            store = SQLiteIdentityStore(db_path, embedding_dim=2)
+            store.initialize()
+            store.initialize()
+            self.assertEqual(store.list_embeddings_for_person("legacy")[0].recognition_state, "GOOD")
+            self.assertTrue(store.get_init_session("old-session").quality_only)
+            with sqlite3.connect(db_path) as conn:
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+                self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(), [])
+
     def test_migration_registry_is_contiguous_through_current_schema(self) -> None:
         migrations = _schema_migrations()
 
@@ -48,6 +112,15 @@ class StorageMigrationTest(unittest.TestCase):
                         'existing', 'Existing Person', '{}',
                         '2026-08-01T00:00:00+00:00', 'enrolled'
                     );
+                    CREATE TABLE embeddings (
+                        embedding_id TEXT PRIMARY KEY, person_id TEXT NOT NULL, vector BLOB NOT NULL,
+                        quality_score REAL NOT NULL, source_image TEXT, crop_path TEXT,
+                        created_at TEXT NOT NULL, deleted_at TEXT, purge_after TEXT
+                    );
+                    CREATE TABLE init_sessions (
+                        session_id TEXT PRIMARY KEY, source_path TEXT NOT NULL,
+                        status TEXT NOT NULL, created_at TEXT NOT NULL
+                    );
                     PRAGMA user_version = 13;
                     """
                 )
@@ -69,7 +142,7 @@ class StorageMigrationTest(unittest.TestCase):
             self.assertEqual(table[0], "person_associations")
             self.assertEqual({row[6] for row in foreign_keys}, {"RESTRICT"})
 
-    def test_v12_migration_preserves_existing_people_as_enrolled(self) -> None:
+    def test_v34_migration_recomputes_legacy_status_from_usable_samples(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             db_path = root / "sentriface.db"
@@ -99,6 +172,15 @@ class StorageMigrationTest(unittest.TestCase):
                     );
                     INSERT INTO persons(person_id, name, metadata, created_at)
                     VALUES ('existing', 'Existing Person', '{}', '2026-08-01T00:00:00+00:00');
+                    CREATE TABLE embeddings (
+                        embedding_id TEXT PRIMARY KEY, person_id TEXT NOT NULL, vector BLOB NOT NULL,
+                        quality_score REAL NOT NULL, source_image TEXT, crop_path TEXT,
+                        created_at TEXT NOT NULL, deleted_at TEXT, purge_after TEXT
+                    );
+                    CREATE TABLE init_sessions (
+                        session_id TEXT PRIMARY KEY, source_path TEXT NOT NULL,
+                        status TEXT NOT NULL, created_at TEXT NOT NULL
+                    );
                     PRAGMA user_version = 12;
                     """
                 )
@@ -107,7 +189,7 @@ class StorageMigrationTest(unittest.TestCase):
             store.initialize()
 
             person = store.get_person("existing")
-            self.assertEqual(person.enrollment_status, "enrolled")
+            self.assertEqual(person.enrollment_status, "placeholder")
             with closing(sqlite3.connect(db_path)) as conn:
                 history_columns = {
                     row[1] for row in conn.execute("PRAGMA table_info(person_change_history)")

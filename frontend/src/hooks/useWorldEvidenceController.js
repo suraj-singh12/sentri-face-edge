@@ -27,7 +27,7 @@ export function emptyWorldEvidence(values = {}) {
   };
 }
 
-export function useWorldEvidenceController({ apiGet, getEvent, onStale }) {
+export function useWorldEvidenceController({ apiGet, getEvent, getOrigin, onStale }) {
   const [evidence, setEvidence] = useState(() => emptyWorldEvidence());
   const evidenceRef = useRef(evidence);
   const requestsRef = useRef({
@@ -50,7 +50,7 @@ export function useWorldEvidenceController({ apiGet, getEvent, onStale }) {
   const loadWorldEvidenceCollection = useCallback(async ({
     collection,
     cursor = null,
-    pageNumber = 1,
+    cursors = [cursor],
     preserve = false,
   } = {}) => {
     const current = evidenceRef.current;
@@ -71,7 +71,6 @@ export function useWorldEvidenceController({ apiGet, getEvent, onStale }) {
           data: preserve ? value.collections[nextCollection].data : null,
           loading: true,
           error: null,
-          pageNumber,
         },
       },
     }));
@@ -92,10 +91,9 @@ export function useWorldEvidenceController({ apiGet, getEvent, onStale }) {
         setEvidence((value) => ({
           ...value,
           detail: payload.evidence[0],
-          collection: nextCollection,
           collections: {
             ...value.collections,
-            [nextCollection]: { data: payload, loading: false, error: null, pageNumber },
+            [nextCollection]: { data: payload, loading: false, error: null, pageNumber: cursors.length, cursors },
           },
         }));
       }
@@ -118,25 +116,27 @@ export function useWorldEvidenceController({ apiGet, getEvent, onStale }) {
     }
   }, [apiGet, onStale, resetWorldEvidence]);
 
-  const openWorldEvidence = useCallback((evidenceSummary) => {
-    const event = getEvent();
-    if (!event?.active || !evidenceSummary?.evidence_id || !event.binding) return null;
+  const openWorldEvidence = useCallback((evidenceSummary, suppliedOrigin) => {
+    const event = getEvent?.() || {};
+    const origin = suppliedOrigin || getOrigin?.();
+    if (!evidenceSummary?.evidence_id || (!origin?.binding && (!event?.active || !event.binding))) return null;
     for (const request of Object.values(requestsRef.current)) request.abort?.abort();
     const next = emptyWorldEvidence({
       active: true,
       evidenceId: evidenceSummary.evidence_id,
-      binding: event.binding,
+      binding: origin?.binding || event?.binding,
       origin: {
         level: "EVENT",
         eventId: event.eventId,
         collection: event.collection,
-        pageNumber: event.collections[event.collection]?.pageNumber || 1,
+        pageNumber: event.collections?.[event.collection]?.pageNumber || 1,
       },
     });
+    if (origin) next.origin = origin.origin;
     evidenceRef.current = next;
     setEvidence(next);
     return loadWorldEvidenceCollection({ collection: "EVIDENCE" });
-  }, [getEvent, loadWorldEvidenceCollection]);
+  }, [getEvent, getOrigin, loadWorldEvidenceCollection]);
 
   const closeWorldEvidence = useCallback((expected = {}) => {
     const current = evidenceRef.current;
@@ -160,25 +160,22 @@ export function useWorldEvidenceController({ apiGet, getEvent, onStale }) {
     if (!current.active || !current.collections[collection]) return null;
     setEvidence((value) => ({ ...value, collection }));
     if (current.collections[collection].data) return current.collections[collection].data;
-    return loadWorldEvidenceCollection({ collection, pageNumber: 1, preserve: false });
+    return loadWorldEvidenceCollection({ collection });
   }, [loadWorldEvidenceCollection]);
 
-  const nextWorldEvidencePage = useCallback(() => {
+  const nextWorldEvidencePage = useCallback((previous) => {
     const current = evidenceRef.current;
-    const collectionState = current.collections[current.collection];
-    const page = collectionState?.data?.pagination?.[current.collection];
-    if (!page?.has_more || !page.next_cursor) return null;
-    return loadWorldEvidenceCollection({
-      collection: current.collection,
-      cursor: page.next_cursor,
-      pageNumber: collectionState.pageNumber + 1,
-      preserve: false,
-    });
+    const collection = current.collection;
+    const state = current.collections[collection];
+    const page = state?.data?.pagination?.[collection];
+    const history = state?.cursors || [null];
+    if (state?.loading || (previous ? history.length < 2 : !page?.has_more || !page.next_cursor)) return null;
+    const cursors = previous ? history.slice(0, -1) : [...history, page.next_cursor];
+    return loadWorldEvidenceCollection({ collection, cursor: cursors.at(-1), cursors, preserve: true });
   }, [loadWorldEvidenceCollection]);
 
   const refreshWorldEvidence = useCallback(() => loadWorldEvidenceCollection({
     collection: evidenceRef.current.collection,
-    pageNumber: 1,
     preserve: true,
   }), [loadWorldEvidenceCollection]);
 
@@ -195,6 +192,7 @@ export function useWorldEvidenceController({ apiGet, getEvent, onStale }) {
       nextWorldEvidencePage,
       refreshWorldEvidence,
       resetWorldEvidence,
+      restoreWorldEvidence: setEvidence,
     },
   };
 }

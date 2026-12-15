@@ -44,6 +44,13 @@ class Person:
     canonical_person_id: str | None = None
     identity_status: str = "IDENTIFIED"
     biometric_status: str = "NO_FACE"
+    restore_until: str | None = None
+
+
+def person_recovery_status(restore_until: str | None, now: str) -> str:
+    if restore_until is None or datetime.fromisoformat(now) >= datetime.fromisoformat(restore_until):
+        return "EXPIRED"
+    return "RECOVERABLE"
 
 
 @dataclass(frozen=True)
@@ -150,6 +157,14 @@ class EmbeddingRecord:
     crop_path: str | None = None
     created_at: str = field(default_factory=utc_now)
     canonical_person_id: str | None = None
+    recognition_state: str = "GOOD"
+
+
+@dataclass(frozen=True)
+class PersonPortrait:
+    embedding_id: str
+    source_image: str | None
+    crop_path: str | None
 
 
 @dataclass(frozen=True)
@@ -389,6 +404,7 @@ class Sighting:
     raw_participant_person_ids: tuple[str, ...] = ()
     effective_participant_person_ids: tuple[str, ...] = ()
     correction_operation_ids: tuple[str, ...] = ()
+    date_recorded: bool = True
 
 
 @dataclass(frozen=True)
@@ -485,8 +501,8 @@ class GraphReadEdge:
     relationship_strength: int
     evidence_count: int
     evidence_types: tuple[str, ...]
-    first_occurrence_at: str
-    last_occurrence_at: str
+    first_occurrence_at: str | None
+    last_occurrence_at: str | None
     directionality: str
     relationship_types: tuple[str, ...]
     relationship_type_summary: str
@@ -535,6 +551,10 @@ class WorldCollection(str, Enum):
     EVIDENCE = "EVIDENCE"
     MEDIA = "MEDIA"
     LOCATION_FACETS = "LOCATION_FACETS"
+    MOST_FREQUENTLY_SEEN = "MOST_FREQUENTLY_SEEN"
+    MOST_RECENTLY_SEEN = "MOST_RECENTLY_SEEN"
+    MULTIPLE_LOCATIONS = "MULTIPLE_LOCATIONS"
+    LOCATION_SUGGESTIONS = "LOCATION_SUGGESTIONS"
 
 
 @dataclass(frozen=True)
@@ -584,6 +604,11 @@ class WorldGraphRequest:
     cursor: str | None = None
     revision: str | None = None
     as_of: str | None = None
+    view: str = "CURRENT"
+    include_below_threshold: bool = False
+    discovery_period_days: int = 30
+    location_query: str | None = None
+    include_cluster_projection: bool = False
 
 
 @dataclass(frozen=True)
@@ -640,6 +665,7 @@ class WorldCluster:
     activity_summary: dict[str, Any] = field(default_factory=dict)
     ranking: dict[str, Any] = field(default_factory=dict)
     member_preview_state: dict[str, Any] = field(default_factory=dict)
+    membership_digest: str | None = None
     expansion_token: str | None = None
 
 
@@ -657,6 +683,7 @@ class WorldEvent:
     evidence_summary: dict[str, Any]
     media_summary: dict[str, Any]
     explanation: WorldExplanation
+    event_time: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -669,11 +696,13 @@ class WorldEvidence:
     explanation_links: tuple[str, ...]
     active: bool
     directionality: str = "UNDIRECTED"
+    endpoint_display_names: dict[str, str] = field(default_factory=dict)
     effective_endpoints: tuple[str, str] = ()
     raw_endpoints: tuple[str, str] = ()
-    occurrence_bounds: dict[str, str] = field(default_factory=dict)
+    occurrence_bounds: dict[str, str | None] = field(default_factory=dict)
     explanation: WorldExplanation | None = None
     media_summary: dict[str, Any] = field(default_factory=dict)
+    event_time: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -685,11 +714,33 @@ class WorldRelationship:
     relationship_types: tuple[str, ...]
     evidence_count: int
     evidence_type_counts: dict[str, int]
-    first_occurrence_at: str
-    last_occurrence_at: str
+    first_occurrence_at: str | None
+    last_occurrence_at: str | None
     strength_basis: str
     explanation: WorldExplanation
     evidence_expansion_token: str | None = None
+    source_display_name: str | None = None
+    target_display_name: str | None = None
+    selected_evidence_strength: int = 0
+    qualifies_for_cluster: bool = True
+    direction_counts: dict[str, int] = field(default_factory=dict)
+    note_reference_direction_counts: dict[str, int] = field(default_factory=dict)
+    encounter_recurrence: dict[str, Any] = field(default_factory=dict)
+    endpoint_displays: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class WorldDiscovery:
+    canonical_person_id: str
+    display_name: str
+    discovery_type: str
+    count: int
+    supporting_encounters: tuple[dict[str, Any], ...]
+    supporting_encounters_state: dict[str, Any]
+    locations: tuple[str, ...] = ()
+    locations_state: dict[str, Any] = field(default_factory=dict)
+    missing_location_count: int = 0
+    display: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -711,6 +762,7 @@ class WorldMediaReference:
     occurred_at: str
     supporting_event_id: str | None = None
     supporting_evidence_id: str | None = None
+    event_time: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -722,6 +774,14 @@ class WorldPageState:
     next_cursor: str | None
     truncated: bool
     truncation_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class WorldClusterProjection:
+    cluster: WorldCluster
+    people: tuple[WorldPerson, ...]
+    relationships: tuple[WorldRelationship, ...]
+    pagination: dict[str, WorldPageState]
 
 
 @dataclass(frozen=True)
@@ -751,6 +811,9 @@ class WorldGraphV2ReadModel:
     relationships: tuple[WorldRelationship, ...] = ()
     patterns: tuple[WorldPattern, ...] = ()
     media: tuple[WorldMediaReference, ...] = ()
+    discoveries: tuple[WorldDiscovery, ...] = ()
+    discovery_context: dict[str, Any] = field(default_factory=dict)
+    cluster_projection: WorldClusterProjection | None = None
 
 
 @dataclass(frozen=True)
@@ -882,6 +945,9 @@ class InitSession:
     source_path: str
     status: str
     created_at: str = field(default_factory=utc_now)
+    quality_only: bool = True
+    target_observation_id: str | None = None
+    expected_encounter_revision: str | None = None
 
 
 @dataclass(frozen=True)

@@ -1,19 +1,26 @@
 from __future__ import annotations
 
+from functools import lru_cache
+
 import base64
 import hashlib
 import json
 import sqlite3
 import struct
 import uuid
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
 from sentriface.backup_service import BackupError, BackupService
+from sentriface.licensing.profile import FIELDS as RANK_COUNTRY_FIELDS, preserve_fields, require_defence_fields
+from sentriface.event_geometry import display_geometry, finalized_geometry, public_review_metadata, retained_frame
 from sentriface.errors import (
+    EncounterRelationConflict,
+    FaceMoveReviewRequired,
+    InputValidationError,
     GraphProjectionPostcheckError,
     GraphProjectionRebuildRefused,
     StructuredRepairRefused,
@@ -57,6 +64,7 @@ from sentriface.models import (
     PersonChange,
     PersonMatch,
     PersonSummary,
+    PersonPortrait,
     PresenceAnalytics,
     QualityReport,
     QualityStatus,
@@ -70,8 +78,10 @@ from sentriface.models import (
     LocationCount,
     WorldGraphReadModel,
     WorldCluster,
+    WorldClusterProjection,
     WorldCollection,
     WorldDetailLevel,
+    WorldDiscovery,
     WorldEvent,
     WorldEvidence,
     WorldExplanation,
@@ -85,44 +95,338 @@ from sentriface.models import (
     WorldReadLimits,
     WorldRelationship,
     utc_now,
+    person_recovery_status,
 )
+from sentriface.media_registry import media_content_identity, require_existing_media
 
-from sentriface.secure_storage import connect_database, ensure_encrypted_database
+from sentriface.secure_storage import INTEGRITY_ERRORS, connect_database, ensure_encrypted_database
 
-SCHEMA_VERSION = 28
-DELETED_FACE_RETENTION_DAYS = 30
-PERSON_LIFECYCLE_STATUSES = frozenset({"ACTIVE", "ARCHIVED", "DELETED", "MERGED"})
-PERSON_IDENTITY_STATUSES = frozenset({"IDENTIFIED", "UNIDENTIFIED"})
-PERSON_BIOMETRIC_STATUSES = frozenset({"NO_FACE", "ENROLLED"})
-RELATIONSHIP_EVIDENCE_TYPES = frozenset({
-    "CO_OBSERVED", "NOTE_REFERENCE", "MANUAL_ASSOCIATION",
-})
-OPERATION_STATUSES = frozenset({"STARTED", "COMMITTED", "FAILED", "ROLLED_BACK", "REVERTED"})
-OPERATION_STATUS_TRANSITIONS = {
-    "STARTED": frozenset({"COMMITTED", "FAILED", "ROLLED_BACK"}),
-    "FAILED": frozenset({"ROLLED_BACK"}),
-    "COMMITTED": frozenset({"REVERTED"}),
-    "ROLLED_BACK": frozenset(),
-    "REVERTED": frozenset(),
-}
-REVIEW_DECISIONS = frozenset({
-    "ACCEPT_EXISTING_PERSON", "ACCEPT_NEW_PERSON", "EXCLUDE", "SKIP",
-})
-MERGE_COLLECTION_ITEM_TYPES = frozenset({
-    "EMBEDDING", "PHOTO", "OBSERVATION", "OBSERVATION_PARTICIPANT",
-    "NOTE", "NOTE_MENTION", "HISTORY", "GRAPH_EVIDENCE",
-})
-
-
-class SchemaMigrationError(RuntimeError):
-    """Raised when the database cannot be migrated safely to the current schema."""
-
-
-@dataclass(frozen=True)
-class SchemaMigration:
-    from_version: int
-    to_version: int
-    apply: Callable[[sqlite3.Connection], None]
+# Module-level helpers live in the modules below. They are re-exported here so
+# existing imports keep working; SQLiteIdentityStore resolves them from here.
+from sentriface.storage.sqlite_constants import (
+    SCHEMA_VERSION,
+    EMBEDDING_RECOGNITION_STATES,
+    DELETED_FACE_RETENTION_DAYS,
+    DELETED_PERSON_RECOVERY_DAYS,
+    PERSON_LIFECYCLE_STATUSES,
+    RESTORABLE_PERSON_LIFECYCLE_STATUSES,
+    PERSON_IDENTITY_STATUSES,
+    PERSON_BIOMETRIC_STATUSES,
+    RELATIONSHIP_EVIDENCE_TYPES,
+    OPERATION_STATUSES,
+    OPERATION_STATUS_TRANSITIONS,
+    REVIEW_DECISIONS,
+    MERGE_COLLECTION_ITEM_TYPES,
+    SchemaMigrationError,
+    SchemaMigration,
+    _pack_embedding,
+    _unpack_embedding,
+)
+from sentriface.storage.sqlite_helpers import (
+    _encounter_draft_references,
+    _proof_only_duplicate_matches,
+    _insert_identified_person_record,
+    _create_placeholder_record,
+    _optional_text,
+    _require_staged_review_face,
+    _staged_review_face_row,
+    _review_face_recognition_state,
+    _require_active_review_person,
+    _reference_records,
+    _active_reference_count,
+    _require_reference_mutation_person,
+    _require_reference_media_role,
+    _require_encounter_media_role,
+    _source_sample_authority,
+    _eligible_source_samples,
+    _refresh_source_biometric_status,
+    _reference_integrity_errors,
+    _attachment_ownership_errors,
+    _photo_review_from_conn,
+    _review_identity_ref,
+    _remove_review_staging,
+    _create_review_person_note,
+    _normalize_note_mentions,
+    _note_row,
+    _note_from_row,
+    _insert_note_revision,
+    _sync_note_reference_evidence,
+    _insert_unjournaled_profile_note,
+    _normalize_evidence_endpoints,
+    _insert_relationship_evidence,
+    _relationship_evidence_from_row,
+    _graph_connection_from_row,
+    _list_relationship_evidence_for_source,
+    _expected_graph_connections,
+    _batch_canonical_resolver,
+    _batch_effective_observation_person_ids,
+    _retire_canonical_manual_collisions,
+    _graph_connection_signature,
+    _graph_connection_row_signature,
+    _insert_graph_projection_rows,
+    _graph_revision_token,
+    _advance_graph_revision,
+    _normalize_graph_filters,
+    _graph_filter_datetime,
+    _graph_occurrence_datetime,
+    _graph_read_components,
+    _graph_time_matches,
+    _graph_read_node,
+    _graph_node_matches,
+    _graph_allowed_actions,
+    _validate_graph_projection,
+    _require_observation,
+    _require_draft_observation,
+    _require_existing_media,
+    _attach_observation_media,
+    _add_observation_participant,
+    _list_observation_media,
+    _table_exists,
+    _encounter_sighting_notes,
+    _append_participant_revision,
+    _encounter_event_details,
+    _encounter_revision,
+    _require_encounter_revision,
+    _require_no_encounter_amendment,
+    _encounter_person_media,
+    _person_observation_candidates,
+    _media_pair_support,
+    _encounter_read_record,
+    _insert_identity_correction,
+    _identity_correction_from_row,
+    _effective_face_assignments,
+    _corrected_observation_person_ids,
+    _effective_observation_person_ids,
+    _list_person_sightings,
+    _presence_analytics,
+    _presence_frequency,
+    _person_relationship_analytics,
+    _list_observation_participants,
+    _list_raw_observation_participants,
+    _review_encounter_metadata,
+    _observation_from_row,
+    _observation_media_from_row,
+    _observation_participant_from_row,
+    _has_meaningful_identity_context,
+    _profile_note_snapshot,
+    _write_merge_profile_note_revision,
+    _require_person_lifecycle_preconditions,
+    _require_no_active_encounter_draft_reference,
+    _preview_identity_merge,
+    _proposed_merge_conflicts,
+    _discover_merge_affected_items,
+    _resolve_merge_conflicts,
+    _combine_merge_value,
+    _merge_inventory_with_profile_changes,
+    _apply_merge_profile_resolutions,
+    _synchronize_survivor_biometric_state,
+    _list_embeddings_in_transaction,
+    _set_canonical_person_id_in_transaction,
+    _insert_merge_manifest_in_transaction,
+    _get_merge_operation,
+    _resolve_canonical_person_id,
+    _person_historical_counts,
+    _canonical_person_pair,
+    _require_active_people,
+    _new_person_association,
+    _insert_person_association,
+    _person_association_from_row,
+    _legacy_create_note_associations,
+    _person_from_row,
+    _insert_person_change,
+    _mark_person_enrolled,
+    _placeholder_name_conflict,
+    _journal_json_object,
+    _journal_json_array,
+    _json_value_payload,
+    _operation_actor_snapshot,
+    _begin_journal_operation,
+    _transition_journal_operation,
+    _get_journal_operation,
+    _existing_committed_operation_result,
+    _existing_person_operation,
+    _begin_person_operation,
+    _record_person_operation,
+    _normalize_tags,
+    _pending_from_row,
+    _person_match_from_json,
+    _embedding_from_row,
+    _raw_embedding_owner_person_id,
+    _current_embedding_owner_person_id,
+    _effective_embedding_owner_person_id,
+    _recognition_detail_from_row,
+    _person_change_from_row,
+    _init_face_from_row,
+)
+from sentriface.storage.sqlite_migrations import (
+    _execute_migration_script,
+    _migrate_0_to_1,
+    _migrate_1_to_2,
+    _migrate_2_to_3,
+    _migrate_3_to_4,
+    _migrate_4_to_5,
+    _migrate_5_to_6,
+    _migrate_6_to_7,
+    _migrate_7_to_8,
+    _migrate_8_to_9,
+    _migrate_9_to_10,
+    _migrate_10_to_11,
+    _migrate_11_to_12,
+    _migrate_12_to_13,
+    _migrate_13_to_14,
+    _migrate_14_to_15,
+    _migrate_15_to_16,
+    _migrate_16_to_17,
+    _migrate_17_to_18,
+    _migrate_18_to_19,
+    _migrate_19_to_20,
+    _migrate_20_to_21,
+    _migrate_21_to_22,
+    _migrate_22_to_23,
+    _migrate_23_to_24,
+    _migrate_24_to_25,
+    _migrate_25_to_26,
+    _migrate_27_to_28,
+    _migrate_28_to_29,
+    _migrate_29_to_30,
+    _migrate_30_to_31,
+    _migrate_31_to_32,
+    _migrate_32_to_33,
+    _require_supported_schema_version,
+)
+from sentriface.storage.sqlite_temporary_names import (
+    TEMPORARY_NAME_SCHEMA,
+    next_temporary_name,
+    reserve_temporary_name,
+    reserved_temporary_name,
+    seed_temporary_name_baseline,
+)
+from sentriface.storage.sqlite_world import (
+    _world_event_time,
+    _WORLD_FILTERS_VERSION,
+    _WORLD_CLUSTER_VERSION,
+    _WORLD_RANKING_VERSION,
+    _WORLD_CALCULATION_VERSION,
+    _WORLD_RECENT_WINDOWS,
+    _WORLD_MAX_LIMITS,
+    _WorldReadContext,
+    _normalize_world_collection,
+    _world_page_state,
+    _world_result,
+    _world_location_text,
+    _world_bounded_state,
+    _world_recurrence_for_pairs,
+    _world_location_suggestions_read,
+    _world_has_event_scope,
+    _world_degree,
+    _world_explanation_scope,
+    _normalize_world_limits,
+    _world_datetime,
+    _world_stored_datetime,
+    _normalize_world_filters,
+    _normalize_world_focus,
+    _world_people_scope,
+    _world_canonical_map,
+    _world_scope_sql,
+    _world_register_effective_evidence_function,
+    _world_relationship_scope,
+    _world_scoped_event_people,
+    _world_activity_counts,
+    _world_full_scope_event_statistics,
+    _world_use_participant_first_overview,
+    _WorldOverviewStatisticsAggregate,
+    _world_activity_bucket,
+    _world_rank_people,
+    _world_person,
+    _world_representative_portraits,
+    _representative_portrait,
+    _world_preview_display,
+    _world_apply_portraits,
+    _world_clusters,
+    _world_relationship_models,
+    _world_relationship,
+    _world_participant_sources,
+    _world_participant_source,
+    _world_effective_participant_cte,
+    _world_scoped_event_count,
+    _world_person_event_count,
+    _world_person_events,
+    _world_person_event_membership_sql,
+    _world_register_effective_person_function,
+    _world_event_row,
+    _world_event_participant_mapping,
+    _world_participant_mapping,
+    _world_event_batch_data,
+    _world_context_summary,
+    _world_event_evidence_summary,
+    _world_event_evidence_count,
+    _world_event_media_count,
+    _world_event_media_page,
+    _world_event_from_row,
+    _world_evidence_page,
+    _world_cluster_event_page,
+    _world_facets,
+    _world_location_facets_effective,
+    _world_token,
+    _world_decode_cursor,
+    _world_cursor_as_of,
+    _world_scope_fingerprint,
+    _world_filter_fingerprint,
+)
+from sentriface.storage.sqlite_repair import (
+    _R01_REPAIR_ID,
+    _R01_SPEC_VERSION,
+    _R01_INVARIANT_ID,
+    _R01_FINGERPRINT_VERSION,
+    _R01_OPERATION_TYPE,
+    _r01_hash,
+    _r01_table_fingerprint,
+    _r01_canonical_fingerprint,
+    _r01_resolve_paths,
+    _r01_merge_snapshot,
+    _r01_relevant_operation_fingerprint,
+    _r01_precondition_from_report,
+    _validate_r01_request_shape,
+    _r01_existing_result,
+    _restore_archived_person_in_transaction,
+    _R02_REPAIR_ID,
+    _R02_SPEC_VERSION,
+    _R02_FINGERPRINT_VERSION,
+    _R02_OPERATION_TYPE,
+    _R02_ALLOWED_INVARIANTS,
+    _R02_STALE_EVIDENCE_MESSAGE,
+    _r02_failure_checkpoint,
+    _r02_rows_fingerprint,
+    _r02_revision_snapshot,
+    _r02_group_rows,
+    _r02_validate_history,
+    _r02_canonical_snapshot,
+    _r02_plan_for_state,
+    _r02_graph_key,
+    _r02_classify_findings,
+    _r02_precondition_from_report,
+    _validate_r02_request_shape,
+    _r02_existing_result,
+    _r02_affected_entities,
+    _r02_planned_append_ids,
+    _r02_append_evidence,
+    _r02_immutable_fingerprint,
+    _r02_unrelated_fingerprint,
+    _r02_retired_history_fingerprint,
+    _P11D_REVERT_SPEC_VERSION,
+    _P11D_FINGERPRINT_VERSION,
+    _P11D_REVERT_OPERATION_TYPE,
+    _p11d_checkpoint,
+    _p11d_person_fingerprint,
+    _p11d_person_stable_fingerprint,
+    _p11d_merge_state_fingerprint,
+    _p11d_immutable_fingerprint,
+    _p11d_affected_entities,
+    _p11d_later_dependencies,
+    _p11d_precondition_from_report,
+    _validate_p11d_request_shape,
+    _p11d_existing_result,
+)
 
 
 class SQLiteIdentityStore:
@@ -146,8 +450,15 @@ class SQLiteIdentityStore:
             ensure_encrypted_database(self.db_path, self.database_key)
         initial_version = self._schema_version()
         _require_supported_schema_version(initial_version)
+        checkpoint = None
         if 0 < initial_version < SCHEMA_VERSION:
-            self._create_pre_migration_backup(initial_version)
+            service = BackupService(
+                self.db_path,
+                self.backup_dir,
+                retention_limit=self.backup_retention_limit,
+                database_key=self.database_key,
+            )
+            checkpoint = self._create_pre_migration_backup(initial_version, service)
         with self._connect() as conn:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=FULL")
@@ -158,7 +469,17 @@ class SQLiteIdentityStore:
                     "Database schema version changed while migration was being prepared "
                     f"(v{initial_version} to v{current_version}); startup was stopped safely."
                 )
-            _apply_schema_migrations(conn, current_version)
+            def verify_migration_input() -> None:
+                if checkpoint is None:
+                    return
+                if not service.verify_backup(checkpoint):
+                    raise BackupError("Pre-migration backup failed verification before applying migrations")
+                if not self._migration_checkpoint_matches(service, checkpoint, conn):
+                    raise SchemaMigrationError(
+                        "Database or referenced media changed after the pre-migration backup; retry startup."
+                    )
+
+            _apply_schema_migrations(conn, current_version, verify_source=verify_migration_input)
             if current_version == SCHEMA_VERSION:
                 conn.execute("BEGIN IMMEDIATE")
                 try:
@@ -174,25 +495,47 @@ class SQLiteIdentityStore:
         with closing(connect_database(self.db_path, self.database_key)) as conn:
             return int(conn.execute("PRAGMA user_version").fetchone()[0])
 
-    def _create_pre_migration_backup(self, version: int) -> None:
+    def _create_pre_migration_backup(self, version: int, service: BackupService | None = None) -> str:
+        if service is None:
+            service = BackupService(
+                self.db_path,
+                self.backup_dir,
+                retention_limit=self.backup_retention_limit,
+                database_key=self.database_key,
+            )
         reason = f"before-schema-migration-v{version}-to-v{SCHEMA_VERSION}"
         operation_id = f"schema-migration-v{version}-to-v{SCHEMA_VERSION}"
-        service = BackupService(
-            self.db_path,
-            self.backup_dir,
-            retention_limit=self.backup_retention_limit,
-            database_key=self.database_key,
-        )
-        existing = service.find_by_operation(operation_id)
-        if existing is not None:
-            if not service.verify_backup(existing.backup_id):
-                raise BackupError(
-                    f"Existing pre-migration backup failed verification: {existing.backup_id}"
+        with service.backup_lock():
+            existing = [
+                record for record in service.list_backups()
+                if record.operation_id == operation_id or (
+                    record.reason == reason and (record.operation_id or "").startswith(f"{operation_id}-")
                 )
-            return
-        backup = service.create_backup(reason=reason, operation_id=operation_id)
-        if not backup.verified or not service.verify_backup(backup.backup_id):
-            raise BackupError(f"Pre-migration backup failed verification: {backup.backup_id}")
+            ]
+            for record in existing:
+                if not service.verify_backup(record.backup_id):
+                    raise BackupError(
+                        f"Existing pre-migration backup failed verification: {record.backup_id}"
+                    )
+                with self._connect() as source:
+                    source.execute("BEGIN")
+                    if self._migration_checkpoint_matches(service, record.backup_id, source):
+                        return record.backup_id
+            if existing:
+                operation_id = f"{operation_id}-{uuid.uuid4().hex}"
+            backup = service.create_backup(reason=reason, operation_id=operation_id, rotate=False)
+            if not backup.verified or not service.verify_backup(backup.backup_id):
+                raise BackupError(f"Pre-migration backup failed verification: {backup.backup_id}")
+            return backup.backup_id
+
+    def _migration_checkpoint_matches(self, service: BackupService, backup_id: str, source) -> bool:
+        database = service._backup_path(backup_id) / self.db_path.name
+        if not database.is_file():
+            return False
+        with closing(connect_database(database, self.database_key)) as checkpoint:
+            if _migration_database_fingerprint(source) != _migration_database_fingerprint(checkpoint):
+                return False
+        return service.migration_checkpoint_media_matches(backup_id, source)
 
     def create_person(
         self,
@@ -243,6 +586,23 @@ class SQLiteIdentityStore:
             )
         return person
 
+    def preview_temporary_name(self, request_id: str | None = None) -> dict[str, object]:
+        """Issue #122 B1: the next "Somebody N" a confirmation would receive. Allocates nothing.
+
+        A request that already holds a reservation previews that name, so a draft reopened after a
+        reload shows the number the operator confirmed rather than the next one.
+        """
+        with self._connect() as conn:
+            return (reserved_temporary_name(conn, request_id) if request_id else None) or next_temporary_name(conn)
+
+    def reserve_temporary_name(
+        self, request_id: str, *, expected_name: str | None = None, created_by: str | None = None,
+    ) -> dict[str, object]:
+        """Issue #122 B1: atomically allocate the confirmed name; a repeated request returns it again."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            return reserve_temporary_name(conn, request_id, expected_name, created_by)
+
     def create_identified_person(
         self,
         name: str,
@@ -284,8 +644,8 @@ class SQLiteIdentityStore:
                     metadata=normalized_metadata,
                     enrollment_status="placeholder",
                 )
-            except sqlite3.IntegrityError as exc:
-                raise _placeholder_name_conflict(exc) from exc
+            except INTEGRITY_ERRORS as exc:
+                raise _placeholder_name_conflict(exc, normalized_name) from exc
             result = {
                 "person_id": person.person_id,
                 "lifecycle_status": "ACTIVE",
@@ -373,69 +733,170 @@ class SQLiteIdentityStore:
             ).fetchone()
         return _person_from_row(row) if row is not None else None
 
+    def people_collection_counts(self) -> dict[str, int]:
+        """Sidebar counts require identity metadata only, including historical rows."""
+        with self._connect() as conn:
+            row = conn.execute("""
+                WITH library AS (
+                    SELECT lifecycle_status, biometric_status, metadata,
+                           lifecycle_status = 'ACTIVE' AND deleted_at IS NULL AS active
+                    FROM persons
+                )
+                SELECT COUNT(*) FILTER (WHERE active AND json_extract(metadata, '$.favorite')) AS favorites,
+                       COUNT(*) FILTER (WHERE active AND biometric_status <> 'ENROLLED') AS withoutPhotos,
+                       COUNT(*) FILTER (WHERE NOT active AND lifecycle_status <> 'DELETED') AS archived,
+                       COUNT(*) FILTER (WHERE lifecycle_status = 'DELETED') AS bin
+                FROM library
+            """).fetchone()
+            return dict(row)
+
+    @staticmethod
+    def _people_rows(conn: sqlite3.Connection, archived: bool) -> list[sqlite3.Row]:
+        predicate = (
+            "p.lifecycle_status <> 'ACTIVE' OR p.deleted_at IS NOT NULL"
+            if archived else "p.lifecycle_status = 'ACTIVE' AND p.deleted_at IS NULL"
+        )
+        return conn.execute(f"""
+            SELECT p.* FROM persons p WHERE {predicate} ORDER BY p.name COLLATE NOCASE
+        """).fetchall()
+
     def list_persons(self, archived: bool = False) -> list[PersonSummary]:
         with self._connect() as conn:
-            rows = conn.execute(
-                f"""
-                SELECT p.*
-                FROM persons p
-                WHERE {"p.lifecycle_status <> 'ACTIVE' OR p.deleted_at IS NOT NULL" if archived else "p.lifecycle_status = 'ACTIVE' AND p.deleted_at IS NULL"}
-                ORDER BY p.name COLLATE NOCASE
-                """
-            ).fetchall()
-            effective_embedding_counts: dict[str, int] = {}
-            for embedding_row in conn.execute(
-                "SELECT embedding_id, person_id FROM embeddings WHERE deleted_at IS NULL"
-            ).fetchall():
-                canonical_id = _effective_embedding_owner_person_id(conn, embedding_row)
-                effective_embedding_counts[canonical_id] = (
-                    effective_embedding_counts.get(canonical_id, 0) + 1
+            conn.execute("BEGIN")
+            return self._summarize_people(
+                conn,
+                self._people_rows(conn, archived),
+                conn.execute("SELECT embedding_id, person_id FROM embeddings WHERE deleted_at IS NULL").fetchall(),
+            )
+
+    @staticmethod
+    def _summarize_people(
+        conn: sqlite3.Connection, rows: list[sqlite3.Row], live_embeddings: list[sqlite3.Row],
+    ) -> list[PersonSummary]:
+        effective_embedding_counts: dict[str, int] = {}
+        for embedding_row in live_embeddings:
+            canonical_id = _effective_embedding_owner_person_id(conn, embedding_row)
+            effective_embedding_counts[canonical_id] = (
+                effective_embedding_counts.get(canonical_id, 0) + 1
+            )
+        row_canonical_ids = _world_canonical_map(conn)
+        analytics_by_canonical = {}
+        if rows:
+            # Sidebar/collection statistics need neither Sighting objects nor media.
+            cte = _world_effective_participant_cte(conn, "o.status = 'FINALIZED'")
+            for summary in conn.execute(f"""
+                {cte}
+                SELECT e.person_id, COUNT(*) AS total,
+                       COUNT(NULLIF(TRIM(o.observed_at), '')) AS dated,
+                       MIN(CASE WHEN TRIM(o.observed_at) <> '' THEN o.observed_at END) AS first_seen,
+                       MAX(CASE WHEN TRIM(o.observed_at) <> '' THEN o.observed_at END) AS last_seen
+                FROM effective e JOIN effective_observations o USING (observation_id)
+                GROUP BY e.person_id
+            """):
+                frequency, label = _presence_frequency(
+                    summary["total"], summary["dated"], summary["first_seen"], summary["last_seen"],
                 )
-            analytics_by_canonical: dict[str, PresenceAnalytics] = {}
-            row_canonical_ids: dict[str, str] = {}
-            for row in rows:
-                canonical_id = _resolve_canonical_person_id(conn, str(row["person_id"]))
-                row_canonical_ids[str(row["person_id"])] = canonical_id
-                if canonical_id not in analytics_by_canonical:
-                    analytics_by_canonical[canonical_id] = _presence_analytics(
-                        _list_person_sightings(conn, canonical_id)
-                    )
+                analytics_by_canonical[summary["person_id"]] = PresenceAnalytics(
+                    summary["total"], summary["first_seen"], summary["last_seen"], frequency, label,
+                )
+        empty = PresenceAnalytics(0, None, None, 0.0, "Never Seen")
         return [
             PersonSummary(
-                person=Person(
-                    person_id=row["person_id"],
-                    name=row["name"],
-                    metadata=json.loads(row["metadata"]),
-                    created_at=row["created_at"],
-                    deleted_at=row["deleted_at"],
-                    enrollment_status=row["enrollment_status"],
-                    notes=row["notes"],
-                    lifecycle_status=row["lifecycle_status"],
-                    canonical_person_id=row["canonical_person_id"],
-                    identity_status=row["identity_status"],
-                    biometric_status=row["biometric_status"],
-                ),
+                person=_person_from_row(row),
                 embedding_count=effective_embedding_counts.get(
                     row_canonical_ids[str(row["person_id"])], 0,
                 ),
-                sighting_count=analytics_by_canonical[
-                    row_canonical_ids[str(row["person_id"])]
-                ].observation_count,
-                last_seen_at=analytics_by_canonical[
-                    row_canonical_ids[str(row["person_id"])]
-                ].last_seen_at,
-                first_seen_at=analytics_by_canonical[
-                    row_canonical_ids[str(row["person_id"])]
-                ].first_seen_at,
-                frequency_per_30_days=analytics_by_canonical[
-                    row_canonical_ids[str(row["person_id"])]
-                ].frequency_per_30_days,
-                frequency_label=analytics_by_canonical[
-                    row_canonical_ids[str(row["person_id"])]
-                ].frequency_label,
+                sighting_count=analytics.observation_count,
+                last_seen_at=analytics.last_seen_at,
+                first_seen_at=analytics.first_seen_at,
+                frequency_per_30_days=analytics.frequency_per_30_days,
+                frequency_label=analytics.frequency_label,
             )
             for row in rows
+            for analytics in (analytics_by_canonical.get(row_canonical_ids[str(row["person_id"])], empty),)
         ]
+
+    def read_people_collection(
+        self,
+    ) -> tuple[list[PersonSummary], list[PersonSummary], dict[str, list[PersonPortrait]]]:
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            active = self._people_rows(conn, archived=False)
+            historical = self._people_rows(conn, archived=True)
+            live = conn.execute("""
+                SELECT embedding_id, person_id, source_image, crop_path, recognition_state
+                FROM embeddings WHERE deleted_at IS NULL ORDER BY created_at ASC
+            """).fetchall()
+            summaries = self._summarize_people(conn, active + historical, live)
+            portraits = self._people_portraits(conn, active + historical, live)
+            return summaries[:len(active)], summaries[len(active):], portraits
+
+    @staticmethod
+    def _people_portraits(
+        conn: sqlite3.Connection, people: list[sqlite3.Row], live: list[sqlite3.Row],
+    ) -> dict[str, list[PersonPortrait]]:
+        if not live:
+            return {}
+        references = _reference_records(conn)
+        authority = _source_sample_authority(conn, references=references)
+        first_reference = {}
+        for reference in references:
+            if reference["active"]:
+                key = reference["canonical_person_id"], reference["embedding_id"]
+                first_reference.setdefault(key, reference)
+
+        by_owner: dict[str, list[PersonPortrait]] = {}
+        for embedding in live:
+            embedding_id = embedding["embedding_id"]
+            for owner in authority[embedding_id]["owners"]:
+                source, crop, _ = SQLiteIdentityStore._embedding_display_source(
+                    conn, embedding, owner, first_reference.get((owner, embedding_id)),
+                )
+                by_owner.setdefault(owner, []).append(PersonPortrait(embedding_id, source, crop))
+
+        people_by_id = {row["person_id"]: row for row in people}
+        result = {}
+        for row in people:
+            person_id = row["person_id"]
+            owner = _resolve_canonical_person_id(conn, person_id)
+            canonical = people_by_id[owner]
+            if row["deleted_at"] is None and (
+                canonical["lifecycle_status"] != "ACTIVE" or canonical["deleted_at"] is not None
+            ):
+                raise KeyError(f"Unknown person: {person_id}")
+            if owner in by_owner:
+                result[person_id] = by_owner[owner]
+        return result
+
+    @staticmethod
+    def _embedding_display_source(
+        conn: sqlite3.Connection, row: sqlite3.Row, owner: str, own_reference: dict | None,
+    ) -> tuple[str | None, str | None, str]:
+        if own_reference is not None:
+            return own_reference["source_image"], own_reference["crop_path"], own_reference["recognition_state"]
+        source_image, crop_path, state = row["source_image"], row["crop_path"], row["recognition_state"]
+        for observation in conn.execute("""
+            SELECT o.observation_id FROM observations o
+            WHERE o.status = 'FINALIZED' AND o.observation_id IN (
+                SELECT observation_id FROM observation_face_assignments WHERE embedding_id = ?
+            ) ORDER BY o.rowid
+        """, (row["embedding_id"],)):
+            assignment = next((a for a in _effective_face_assignments(conn, observation[0])
+                if a["embedding_id"] == row["embedding_id"]
+                and _resolve_canonical_person_id(conn, a["current_person_id"]) == owner), None)
+            if assignment is None:
+                continue
+            source = conn.execute("""SELECT m.media_path, f.recognition_detail FROM observation_face_assignments a
+                JOIN photo_review_faces f ON f.review_id=a.review_id AND f.face_id=a.face_id
+                JOIN observation_media m ON m.observation_id=a.observation_id
+                  AND m.media_id=json_extract(f.recognition_detail,'$.encounter_media_id')
+                WHERE a.assignment_id=?""", (assignment["assignment_id"],)).fetchone()
+            if source:
+                if source[0] != source_image:
+                    source_image, crop_path = source[0], None
+                state = json.loads(source[1] or "{}").get("source_recognition_state", state)
+            break
+        return source_image, crop_path, state
 
     def list_embeddings_for_person(
         self,
@@ -447,22 +908,26 @@ class SQLiteIdentityStore:
             rows = conn.execute(
                 """
                 SELECT e.embedding_id, e.person_id, e.vector, e.quality_score,
-                       e.source_image, e.crop_path, e.created_at
+                       e.source_image, e.crop_path, e.created_at, e.recognition_state
                 FROM embeddings e
                 WHERE e.deleted_at IS NULL
                 ORDER BY e.created_at ASC
                 """
             ).fetchall()
-            result = [
-                _embedding_from_row(
-                    row,
-                    raw_person_id=_raw_embedding_owner_person_id(conn, row),
-                    canonical_person_id=_effective_embedding_owner_person_id(conn, row),
-                )
-                for row in rows
-                if _effective_embedding_owner_person_id(conn, row)
-                == requested_canonical_id
-            ]
+            if not rows:
+                return []
+            source_authority = _source_sample_authority(conn)
+            result = []
+            references = _reference_records(conn, requested_canonical_id)
+            for row in rows:
+                eid = row["embedding_id"]
+                if requested_canonical_id not in source_authority[eid]["owners"]:
+                    continue
+                record = _embedding_from_row(row, raw_person_id=_raw_embedding_owner_person_id(conn, row),
+                                             canonical_person_id=requested_canonical_id)
+                own_reference = next((r for r in references if r["active"] and r["embedding_id"] == eid), None)
+                source, crop, state = self._embedding_display_source(conn, row, requested_canonical_id, own_reference)
+                result.append(replace(record, source_image=source, crop_path=crop, recognition_state=state))
             if not include_archived:
                 canonical = conn.execute(
                     "SELECT lifecycle_status, deleted_at FROM persons WHERE person_id = ?",
@@ -471,6 +936,52 @@ class SQLiteIdentityStore:
                 if canonical is None or canonical["lifecycle_status"] != "ACTIVE" or canonical["deleted_at"]:
                     return []
             return result
+
+    def face_origins_for_embeddings(self, embedding_ids: list[str], person_id: str | None = None) -> dict[str, list[dict]]:
+        """Read immutable review provenance without guessing the origin of legacy faces."""
+        ids = sorted(set(embedding_ids))
+        if not ids:
+            return {}
+        placeholders = ",".join("?" for _ in ids)
+        with self._connect() as conn:
+            canonical = _resolve_canonical_person_id(conn, person_id) if person_id else None
+            origins: dict[str, list[dict]] = {embedding_id: [] for embedding_id in ids}
+            for row in conn.execute(
+                f"SELECT assignment_id, embedding_id, observation_id, review_id, created_operation_id "
+                f"FROM observation_face_assignments WHERE embedding_id IN ({placeholders}) "
+                "ORDER BY created_at, assignment_id", ids,
+            ):
+                if canonical and not any(a["assignment_id"] == row["assignment_id"]
+                    and _resolve_canonical_person_id(conn, a["current_person_id"]) == canonical
+                    for a in _effective_face_assignments(conn, row["observation_id"])):
+                    continue
+                origins[str(row["embedding_id"])].append({
+                    "face_origin": "ENCOUNTER",
+                    "observation_id": str(row["observation_id"]),
+                    "review_id": str(row["review_id"]),
+                    "operation_id": str(row["created_operation_id"]),
+                })
+            for row in conn.execute(
+                f"SELECT embedding_id, person_id, review_id, operation_id "
+                f"FROM biometric_enrollment_history WHERE embedding_id IN ({placeholders}) "
+                "ORDER BY created_at, enrollment_id", ids,
+            ):
+                if canonical and _resolve_canonical_person_id(conn, row["person_id"]) != canonical:
+                    continue
+                origins[str(row["embedding_id"])].append({
+                    "face_origin": "STANDALONE_ENROLLMENT",
+                    "observation_id": None,
+                    "review_id": str(row["review_id"]),
+                    "operation_id": str(row["operation_id"]),
+                })
+            return {
+                embedding_id: records or [{"face_origin": "UNKNOWN_LEGACY"}]
+                for embedding_id, records in origins.items()
+            }
+
+    def proof_only_duplicate_candidates(self, vectors: list[Embedding], threshold: float, *, review_id: str | None = None) -> list[dict]:
+        with self._connect() as conn:
+            return _proof_only_duplicate_matches(conn, vectors, threshold, review_id=review_id)
 
     def list_raw_embeddings_for_person(
         self, person_id: str, include_deleted: bool = False,
@@ -483,7 +994,7 @@ class SQLiteIdentityStore:
             rows = conn.execute(
                 f"""
                 SELECT embedding_id, person_id, vector, quality_score,
-                       source_image, crop_path, created_at
+                       source_image, crop_path, created_at, recognition_state
                 FROM embeddings
                 {"" if include_deleted else "WHERE deleted_at IS NULL"}
                 ORDER BY created_at ASC
@@ -506,8 +1017,8 @@ class SQLiteIdentityStore:
                     "UPDATE persons SET name = ? WHERE person_id = ? AND deleted_at IS NULL",
                     (name, person_id),
                 )
-            except sqlite3.IntegrityError as exc:
-                raise _placeholder_name_conflict(exc) from exc
+            except INTEGRITY_ERRORS as exc:
+                raise _placeholder_name_conflict(exc, name) from exc
         if cursor.rowcount == 0:
             raise KeyError(f"Unknown person: {person_id}")
 
@@ -522,6 +1033,7 @@ class SQLiteIdentityStore:
         tags: list[str] | None = None,
         *,
         operation_id: str,
+        preserve_profile_fields: frozenset[str] = frozenset(),
         actor: dict | None = None,
         source: str | None = None,
     ) -> PersonChange:
@@ -569,20 +1081,21 @@ class SQLiteIdentityStore:
             previous_name = row["name"]
             next_metadata = {
                 **previous_metadata,
-                "rank": rank or "",
-                "country": country or "",
                 "importance": importance or "",
                 "tags": _normalize_tags(tags if tags is not None else previous_metadata.get("tags", [])),
             }
+            for field, value in (("rank", rank), ("country", country)):
+                if field not in preserve_profile_fields:
+                    next_metadata[field] = value or ""
             change = PersonChange(
                 change_id=str(uuid.uuid4()),
                 person_id=person_id,
                 previous_name=previous_name,
                 new_name=name,
                 previous_rank=previous_metadata.get("rank") or "",
-                new_rank=rank or "",
+                new_rank=next_metadata.get("rank") or "",
                 previous_country=previous_metadata.get("country") or "",
-                new_country=country or "",
+                new_country=next_metadata.get("country") or "",
                 previous_importance=previous_metadata.get("importance") or "",
                 new_importance=importance or "",
                 previous_status=row["enrollment_status"],
@@ -605,8 +1118,8 @@ class SQLiteIdentityStore:
                         person_id,
                     ),
                 )
-            except sqlite3.IntegrityError as exc:
-                raise _placeholder_name_conflict(exc) from exc
+            except INTEGRITY_ERRORS as exc:
+                raise _placeholder_name_conflict(exc, name) from exc
             _insert_person_change(conn, change)
             result = {"change_id": change.change_id, "person_id": person_id}
             _record_person_operation(
@@ -1387,7 +1900,7 @@ class SQLiteIdentityStore:
             association = _new_person_association(person_a_id, person_b_id, actor)
             try:
                 _insert_person_association(conn, association)
-            except sqlite3.IntegrityError as exc:
+            except INTEGRITY_ERRORS as exc:
                 if "person_associations" in str(exc):
                     raise KeyError("These people are already associated") from exc
                 raise
@@ -1639,6 +2152,25 @@ class SQLiteIdentityStore:
         with self._connect() as conn:
             return _get_journal_operation(conn, operation_id)
 
+    def started_restore_operation_ids(self) -> list[str]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT operation_id FROM operation_journal
+                WHERE operation_type = 'backup.restore' AND source = 'backup-restore-coordinator'
+                  AND status = 'STARTED'
+                ORDER BY created_at, operation_id
+                """,
+            )
+            return [row["operation_id"] for row in rows]
+
+    def latest_committed_operation_at(self) -> str:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT MAX(created_at) AS latest FROM operation_journal WHERE status = 'COMMITTED'",
+            ).fetchone()
+            return str(row["latest"] or "") if row else ""
+
     def list_recent_operations(self, limit: int = 50) -> list[dict]:
         if limit < 1 or limit > 500:
             raise ValueError("Operation list limit must be between 1 and 500")
@@ -1679,7 +2211,7 @@ class SQLiteIdentityStore:
             )
             if existing_result is not None:
                 row = conn.execute(
-                    "SELECT * FROM observations WHERE observation_id = ?",
+                    "SELECT * FROM effective_observations WHERE observation_id = ?",
                     (existing_result.get("observation_id"),),
                 ).fetchone()
                 if row is None:
@@ -1743,7 +2275,7 @@ class SQLiteIdentityStore:
             }
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)
             row = conn.execute(
-                "SELECT * FROM observations WHERE observation_id = ?",
+                "SELECT * FROM effective_observations WHERE observation_id = ?",
                 (observation_id,),
             ).fetchone()
             return _observation_from_row(row)
@@ -1756,6 +2288,7 @@ class SQLiteIdentityStore:
         *,
         media_path: str | None = None,
         source: str = "check-photo",
+        event_registration: bool = False,
     ) -> PhotoReview:
         normalized_review_id = str(review_id).strip()
         normalized_media_id = str(media_id).strip()
@@ -1774,12 +2307,12 @@ class SQLiteIdentityStore:
             conn.execute(
                 """
                 INSERT INTO photo_reviews(
-                    review_id, media_id, media_path, source, status, created_at
-                ) VALUES (?, ?, ?, ?, 'IN_PROGRESS', ?)
+                    review_id, media_id, media_path, source, status, created_at, review_phase
+                ) VALUES (?, ?, ?, ?, 'IN_PROGRESS', ?, ?)
                 """,
                 (
                     normalized_review_id, normalized_media_id, _optional_text(media_path),
-                    str(source).strip() or "check-photo", created_at,
+                    str(source).strip() or "check-photo", created_at, "EVENT" if event_registration else "LEGACY",
                 ),
             )
             seen_face_ids: set[str] = set()
@@ -1800,7 +2333,490 @@ class SQLiteIdentityStore:
                     """,
                     (normalized_review_id, face_id, staged_type, staged_id, created_at, created_at),
                 )
+            if media_path:
+                conn.execute(
+                    "INSERT OR IGNORE INTO photo_review_media(review_id, media_id, media_path, ordinal) "
+                    "VALUES (?, ?, ?, 0)",
+                    (normalized_review_id, normalized_media_id, str(media_path)),
+                )
             return _photo_review_from_conn(conn, normalized_review_id)
+
+    def plan_init_session_encounters(self, session_id: str, media_groups: list[list[str]], *, target_observation_id: str | None = None, expected_revision: str | None = None) -> list[dict]:
+        """Partition a scanned Queue session into serial, non-authoritative reviews."""
+        # Ownership is admission intent, not the result of successful planning.
+        # Commit it independently so a rejected precondition cannot return these
+        # photos to ordinary new-Encounter work (including compatibility callers).
+        if target_observation_id:
+            self.bind_init_session_attachment(session_id, target_observation_id, expected_revision)
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            session = conn.execute("SELECT * FROM init_sessions WHERE session_id = ?", (session_id,)).fetchone()
+            if session is None:
+                raise KeyError(f"Unknown init session: {session_id}")
+            if session["status"] == "closed":
+                raise ValueError("This draft is closed")
+            if session["target_observation_id"] and target_observation_id != session["target_observation_id"]:
+                raise ValueError("These photos belong to a targeted Attach Media draft; Retry or Cancel it")
+            if target_observation_id:
+                if len(media_groups) != 1:
+                    raise ValueError("Attach Media requires one existing Event")
+                _require_encounter_revision(conn, target_observation_id, expected_revision)
+                _require_no_encounter_amendment(conn, target_observation_id, session_id=session_id)
+            existing_reviews = conn.execute(
+                "SELECT review_id FROM photo_reviews WHERE session_id = ? ORDER BY sequence_number", (session_id,),
+            ).fetchall()
+            if existing_reviews:
+                existing_groups = [[str(item["media_id"]) for item in conn.execute(
+                    "SELECT media_id FROM photo_review_media WHERE review_id = ? ORDER BY ordinal",
+                    (review["review_id"],),
+                )] for review in existing_reviews]
+                if existing_groups == media_groups and all(
+                    conn.execute("SELECT target_observation_id FROM photo_reviews WHERE review_id = ?", (r["review_id"],)).fetchone()[0] == target_observation_id
+                    for r in existing_reviews
+                ):
+                    return _list_init_session_encounter_reviews(conn, session_id)
+                raise ValueError("Event grouping has already been confirmed for this session")
+            media_rows = conn.execute(
+                "SELECT media_id, media_path FROM init_session_media WHERE session_id = ? AND excluded = 0 ORDER BY media_id",
+                (session_id,),
+            ).fetchall()
+            known_media = {str(row["media_id"]): str(row["media_path"]) for row in media_rows}
+            supplied = [media_id for group in media_groups for media_id in group]
+            if not media_groups or any(not group for group in media_groups) or len(supplied) != len(set(supplied)) or not set(supplied).issubset(known_media):
+                raise ValueError("Every selected media item must belong to exactly one Event")
+            for media_id in supplied:
+                media_path = known_media[media_id]
+                previous = conn.execute(
+                    "SELECT om.observation_id FROM observation_media om "
+                    "JOIN effective_observations o ON o.observation_id = om.observation_id "
+                    "WHERE (om.media_id = ? OR om.media_path = ?) AND o.status = 'FINALIZED' LIMIT 1",
+                    (media_content_identity(media_path), media_path),
+                ).fetchone()
+                if previous is not None:
+                    raise ValueError(
+                        f"This media already belongs to finalized Event {previous['observation_id']}"
+                    )
+            created_at = utc_now()
+            staged_group_encounters: dict[str, set[int]] = {}
+            staged_face_encounter: dict[str, tuple[str, int]] = {}
+            for sequence_number, group in enumerate(media_groups):
+                first_id = group[0]
+                review_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"sentriface:queue-encounter:{session_id}:{sequence_number}"))
+                phase = "EVENT" if sequence_number == 0 else "WAITING"
+                conn.execute(
+                    "INSERT INTO photo_reviews(review_id, media_id, media_path, source, status, created_at, "
+                    "session_id, sequence_number, review_phase) VALUES (?, ?, ?, 'queue', 'IN_PROGRESS', ?, ?, ?, ?)",
+                    (review_id, first_id, known_media[first_id], created_at, session_id, sequence_number, phase),
+                )
+                if target_observation_id:
+                    observation = _require_observation(conn, target_observation_id)
+                    conn.execute(
+                        "UPDATE photo_reviews SET target_observation_id = ?, expected_encounter_revision = ?, "
+                        "event_details = ?, event_details_complete = 1, review_phase = 'IDENTITIES' WHERE review_id = ?",
+                        (target_observation_id, expected_revision, json.dumps(_encounter_event_details(observation)), review_id),
+                    )
+                for ordinal, media_id in enumerate(group):
+                    conn.execute(
+                        "INSERT INTO photo_review_media(review_id, media_id, media_path, ordinal) VALUES (?, ?, ?, ?)",
+                        (review_id, media_id, known_media[media_id], ordinal),
+                    )
+                placeholders = ",".join("?" for _ in group)
+                media_paths = [known_media[media_id] for media_id in group]
+                group_faces = conn.execute(
+                    f"SELECT init_face_id, group_id FROM init_faces WHERE session_id = ? AND source_image IN ({placeholders}) "
+                    "ORDER BY created_at, init_face_id",
+                    (session_id, *media_paths),
+                ).fetchall()
+                if not group_faces and not target_observation_id:
+                    raise ValueError("Each Event needs at least one detected face")
+                for face in group_faces:
+                    staged_group_encounters.setdefault(str(face["group_id"]), set()).add(sequence_number)
+                    staged_face_encounter[str(face["init_face_id"])] = (str(face["group_id"]), sequence_number)
+                    conn.execute(
+                        "INSERT INTO photo_review_faces(review_id, face_id, staged_face_type, staged_face_id, "
+                        "created_at, updated_at) VALUES (?, ?, 'INIT_FACE', ?, ?, ?)",
+                        (review_id, face["init_face_id"], face["init_face_id"], created_at, created_at),
+                    )
+            # Split only scan groups that actually cross confirmed Encounter boundaries.
+            for face_id, (group_id, sequence_number) in staged_face_encounter.items():
+                if len(staged_group_encounters[group_id]) > 1:
+                    conn.execute(
+                        "UPDATE init_faces SET group_id = ? WHERE init_face_id = ?",
+                        (f"encounter_{sequence_number}_{face_id}", face_id),
+                    )
+            return _list_init_session_encounter_reviews(conn, session_id)
+
+    def list_init_session_encounter_reviews(self, session_id: str) -> list[dict]:
+        with self._connect() as conn:
+            return _list_init_session_encounter_reviews(conn, session_id)
+
+    @staticmethod
+    def _init_session_grouping_state(conn, session_id, reviews, media):
+        session = conn.execute("SELECT * FROM init_sessions WHERE session_id = ?", (session_id,)).fetchone()
+        reason = ""
+        if session["target_observation_id"] or any(review["target_observation_id"] for review in reviews):
+            reason = "These photographs belong to an Attach Media draft."
+        elif session["status"] == "closed" or any(review["status"] != "IN_PROGRESS" or review["observation_id"] for review in reviews):
+            reason = "Grouping is read-only because an Event in this batch has been finalized or closed."
+        elif any(face["decision"] is not None for review in reviews for face in review["faces"]) or conn.execute(
+            "SELECT 1 FROM photo_review_faces f JOIN photo_reviews r ON r.review_id=f.review_id "
+            "WHERE r.session_id=? AND f.decision IS NOT NULL", (session_id,),
+        ).fetchone() or conn.execute(
+            "SELECT 1 FROM encounter_relation_decisions d JOIN photo_reviews r ON r.review_id=d.review_id "
+            "WHERE r.session_id=?", (session_id,),
+        ).fetchone() or conn.execute(
+            "SELECT 1 FROM person_operations WHERE operation_id=?", (f"grouping-locked:{session_id}",),
+        ).fetchone() or conn.execute(
+            "SELECT 1 FROM init_face_person_exclusions WHERE session_id=?", (session_id,),
+        ).fetchone():
+            reason = "Grouping is read-only because face review has started in this batch."
+        elif any(review["phase"] not in {"EVENT", "IDENTITIES", "WAITING"} for review in reviews):
+            reason = "Grouping is read-only because this batch has advanced beyond Event details."
+        elif conn.execute("SELECT 1 FROM init_groups WHERE session_id=? AND status != 'pending'", (session_id,)).fetchone():
+            reason = "Grouping is read-only because face review has started in this batch."
+        # Include the last regroup receipt to prevent an A → B → A revision replay.
+        receipt = conn.execute(
+            "SELECT MAX(rowid) FROM person_operations WHERE operation_type=?",
+            (f"regroup:{session_id}",),
+        ).fetchone()[0]
+        revision = hashlib.sha256(json.dumps({
+            "reviews": {review["review_id"]: review["revision"] for review in reviews},
+            "media": media, "receipt": receipt, "reason": reason, "quality_only": session["quality_only"],
+        }, sort_keys=True).encode()).hexdigest()
+        return {"editable": not reason, "reason": reason, "revision": revision}
+
+    def replan_init_session_encounters(
+        self, session_id, media_groups, *, expected_grouping_revision, operation_id,
+        detail_sources, cluster_faces,
+    ):
+        """Reconcile unfinished drafts and stored-vector groups in one write transaction."""
+        request_hash = hashlib.sha256(json.dumps(
+            [session_id, media_groups, expected_grouping_revision, detail_sources], sort_keys=True,
+        ).encode()).hexdigest()
+        operation_type = f"regroup:{session_id}"
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            previous = _existing_person_operation(conn, operation_id, operation_type)
+            if previous:
+                if previous["request_hash"] != request_hash:
+                    raise ValueError("This regrouping operation ID was already used for another request")
+                return _list_init_session_encounter_reviews(conn, session_id)
+            reviews = _list_init_session_encounter_reviews(conn, session_id)
+            if not reviews:
+                raise ValueError("Confirm the initial Event grouping first")
+            media = self._init_session_media(conn, session_id)
+            state = self._init_session_grouping_state(conn, session_id, reviews, media)
+            if not state["editable"]:
+                raise ValueError(state["reason"])
+            if not expected_grouping_revision or state["revision"] != expected_grouping_revision:
+                raise ValueError("This batch changed. Reload its grouping before confirming again.")
+            known = {item["media_id"]: item for item in media}
+            supplied = [item for group in media_groups for item in group]
+            if (not media_groups or any(not group for group in media_groups)
+                    or any(not isinstance(item, str) for item in supplied)
+                    or len(set(supplied)) != len(supplied) or not set(supplied).issubset(known)):
+                raise ValueError("Every selected media item must belong to exactly one Event")
+            if any(known[item]["finalized_encounter"] for item in supplied):
+                raise ValueError("A photograph already belongs to a finalized Event")
+            if (not isinstance(detail_sources, list) or len(detail_sources) != len(media_groups)
+                    or any(source is not None and not isinstance(source, str) for source in detail_sources)):
+                raise ValueError("Confirm the Event detail source for each allocation")
+            by_id = {review["review_id"]: review for review in reviews}
+            used = set()
+            planned = []
+            for group, source in zip(media_groups, detail_sources):
+                members = set(group)
+                exact = next((review for review in reviews if {item["media_id"] for item in review["media"]} == members), None)
+                if exact and source != exact["review_id"]:
+                    raise ValueError("An unchanged Event must retain its own draft and details")
+                original = by_id.get(source) if source else None
+                if source and (original is None or source in used or not members.intersection(item["media_id"] for item in original["media"])):
+                    raise ValueError("Event details must come from a distinct overlapping Event")
+                if original:
+                    used.add(source)
+                paths = [known[item]["media_path"] for item in group]
+                placeholders = ",".join("?" for _ in paths)
+                faces = [_init_face_from_row(row) for row in conn.execute(
+                    f"SELECT * FROM init_faces WHERE session_id=? AND source_image IN ({placeholders}) ORDER BY created_at, init_face_id",
+                    (session_id, *paths),
+                )]
+                if not faces:
+                    raise ValueError("Each Event needs at least one detected face")
+                planned.append((group, original, exact is not None, faces))
+            now = utc_now()
+            # Temporary sequence numbers permit exact drafts to follow their photographs.
+            conn.execute("UPDATE photo_reviews SET sequence_number=-sequence_number-1 WHERE session_id=?", (session_id,))
+            changed_ids = [review["review_id"] for review in reviews if not any(
+                exact and original["review_id"] == review["review_id"] for _, original, exact, _ in planned
+            )]
+            for review_id in changed_ids:
+                conn.execute("DELETE FROM photo_review_faces WHERE review_id=?", (review_id,))
+                conn.execute("DELETE FROM photo_review_media WHERE review_id=?", (review_id,))
+                conn.execute("DELETE FROM photo_reviews WHERE review_id=?", (review_id,))
+            for sequence, (group, original, exact, faces) in enumerate(planned):
+                # A changed draft gets a new ID so older decision/detail requests cannot address it.
+                review_id = original["review_id"] if exact else str(uuid.uuid4())
+                complete = bool(exact and original["event_details_complete"])
+                phase = ("IDENTITIES" if complete else "EVENT") if sequence == 0 else "WAITING"
+                if exact:
+                    conn.execute("UPDATE photo_reviews SET sequence_number=?, review_phase=?, event_details_complete=?, media_id=?, media_path=? WHERE review_id=?",
+                                 (sequence, phase, int(complete), group[0], known[group[0]]["media_path"], review_id))
+                else:
+                    conn.execute("INSERT INTO photo_reviews(review_id, media_id, media_path, source, status, created_at, session_id, sequence_number, review_phase, event_details) "
+                                 "VALUES (?, ?, ?, 'queue', 'IN_PROGRESS', ?, ?, ?, ?, ?)",
+                                 (review_id, group[0], known[group[0]]["media_path"], now, session_id, sequence, phase,
+                                  json.dumps(original["event_details"] if original else {})))
+                if exact:
+                    continue
+                for ordinal, media_id in enumerate(group):
+                    conn.execute("INSERT INTO photo_review_media VALUES (?, ?, ?, ?)", (review_id, media_id, known[media_id]["media_path"], ordinal))
+                for face in faces:
+                    conn.execute("INSERT INTO photo_review_faces(review_id, face_id, staged_face_type, staged_face_id, created_at, updated_at) "
+                                 "VALUES (?, ?, 'INIT_FACE', ?, ?, ?)", (review_id, face.init_face_id, face.init_face_id, now, now))
+                # Clustering consumes the original stored vectors. Namespacing keeps every group Event-local.
+                for face in cluster_faces(faces):
+                    group_id = f"event_{review_id}_{face.group_id}"
+                    conn.execute("UPDATE init_faces SET group_id=? WHERE init_face_id=?", (group_id, face.init_face_id))
+                    conn.execute("INSERT OR IGNORE INTO init_groups VALUES (?, ?, 'pending', ?)", (session_id, group_id, now))
+            conn.executemany("UPDATE init_session_media SET excluded=? WHERE session_id=? AND media_id=?",
+                             [(int(item not in supplied), session_id, item) for item in known])
+            result = _list_init_session_encounter_reviews(conn, session_id)
+            _record_person_operation(conn, operation_id, operation_type, {"request_hash": request_hash})
+            return result
+
+    def get_encounter_review(self, review_id: str) -> dict:
+        with self._connect() as conn:
+            review = _encounter_review_read(conn, review_id)
+            if review["status"] == "COMPLETED" and review["observation_id"]:
+                review["participant_ids"] = _effective_observation_person_ids(conn, review["observation_id"])
+            return review
+
+    def list_encounter_draft_references(self, review_id: str) -> list[dict]:
+        """Read accepted draft faces for transient in-session matching only."""
+        with self._connect() as conn:
+            return _encounter_draft_references(conn, review_id)
+
+    def save_encounter_review_event(self, review_id: str, event_details: dict, *, expected_review_revision=None, session_id=None) -> dict:
+        """Save shared Event details on the active draft without creating an Observation."""
+        if not isinstance(event_details, dict):
+            raise ValueError("Event details must be an object")
+        _review_encounter_metadata([event_details])
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            review = conn.execute("SELECT * FROM photo_reviews WHERE review_id = ?", (review_id,)).fetchone()
+            legacy_check = review and review["source"] == "check-photo" and review["session_id"] is None and review["review_phase"] == "LEGACY"
+            if review is None or review["status"] != "IN_PROGRESS" or (not legacy_check and review["review_phase"] not in {"EVENT", "IDENTITIES"}):
+                raise ValueError("Event details can only be saved for the active Event review")
+            if review["target_observation_id"]:
+                raise ValueError("Use Correct Event to change finalized Event details")
+            previous = json.loads(review["event_details"] or "{}")
+            if expected_review_revision is not None or (review["event_details_complete"] and event_details != previous):
+                self._editable_event_review(conn, review_id, session_id, expected_review_revision, review["review_phase"])
+            context_fields = ("event_occasion", "place_seen", "date", "time", "end_time", "time_precision", "event_context")
+            if review["event_details_complete"] and any(previous.get(k) != event_details.get(k) for k in context_fields):
+                conn.execute("UPDATE encounter_relation_decisions SET active=0 WHERE review_id=? AND observation_id IS NULL",
+                             (review_id,))
+            for person_id in event_details.get("event_mentioned_person_ids", []):
+                if conn.execute("SELECT 1 FROM persons WHERE person_id = ?", (person_id,)).fetchone() is None:
+                    raise ValueError(f"Unknown Event Note mentioned person: {person_id}")
+            conn.execute(
+                "UPDATE photo_reviews SET event_details = ?, event_details_complete = 1, review_phase = 'IDENTITIES' "
+                "WHERE review_id = ?",
+                (json.dumps(event_details, separators=(",", ":")), review_id),
+            )
+            return _encounter_review_read(conn, review_id)
+
+    def complete_encounter_identity_review(self, review_id: str) -> dict:
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            review = conn.execute("SELECT * FROM photo_reviews WHERE review_id = ?", (review_id,)).fetchone()
+            if review is None or review["status"] != "IN_PROGRESS" or review["review_phase"] != "IDENTITIES" or not review["event_details_complete"]:
+                raise ValueError("Complete Event details and identity review first")
+            rows = conn.execute("SELECT * FROM photo_review_faces WHERE review_id = ?", (review_id,)).fetchall()
+            if (not rows and not review["target_observation_id"]) or any(row["decision"] in (None, "SKIP") for row in rows):
+                raise ValueError("Every detected face needs a final identity decision")
+            candidates = _review_relation_candidates(conn, review_id)
+            valid = {(p["first_ref"], p["second_ref"], p["support"]) for p in candidates}
+            for old in conn.execute(
+                "SELECT decision_id, first_ref, second_ref, support FROM encounter_relation_decisions "
+                "WHERE review_id=? AND active=1 AND observation_id IS NULL", (review_id,),
+            ).fetchall():
+                if (old["first_ref"], old["second_ref"], old["support"]) not in valid:
+                    conn.execute("UPDATE encounter_relation_decisions SET active=0 WHERE decision_id=?", (old["decision_id"],))
+            conn.execute("UPDATE photo_reviews SET review_phase = 'RELATIONS' WHERE review_id = ?", (review_id,))
+            result = _encounter_review_read(conn, review_id)
+            result["relation_candidates"] = candidates
+            return result
+
+    def reopen_check_identities(self, review_id: str) -> dict:
+        """Reopen only a single-photo registration and require fresh pair confirmation."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            updated = conn.execute(
+                "UPDATE photo_reviews SET review_phase='IDENTITIES' WHERE review_id=? "
+                "AND source='check-photo' AND session_id IS NULL AND status='IN_PROGRESS' AND review_phase='RELATIONS'",
+                (review_id,),
+            )
+            if not updated.rowcount:
+                raise ValueError("Only an active Check a photo relationship review can be reopened")
+            conn.execute("UPDATE encounter_relation_decisions SET active=0 WHERE review_id=? AND observation_id IS NULL", (review_id,))
+            return _encounter_review_read(conn, review_id)
+
+    @staticmethod
+    def _editable_event_review(conn, review_id, session_id, revision, phase):
+        row = conn.execute("SELECT * FROM photo_reviews WHERE review_id=?", (review_id,)).fetchone()
+        if (row is None or row["session_id"] != session_id or row["review_phase"] != phase
+                or row["status"] != "IN_PROGRESS" or row["source"] != ("queue" if session_id else "check-photo")):
+            raise ValueError("Only the active Event review can be edited")
+        review = _encounter_review_read(conn, review_id)
+        if revision != review["revision"]:
+            raise ValueError("This review changed. Reload the draft before editing.")
+        if row["target_observation_id"]:
+            _require_encounter_revision(conn, row["target_observation_id"], row["expected_encounter_revision"])
+        return review
+
+    def reopen_event_faces(self, review_id, session_id, revision):
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            self._editable_event_review(conn, review_id, session_id, revision, "RELATIONS")
+            conn.execute("UPDATE photo_reviews SET review_phase='IDENTITIES' WHERE review_id=?", (review_id,))
+            return _encounter_review_read(conn, review_id)
+
+    def revise_event_face(
+        self, review_id, session_id, revision, face_id, edit, *, duplicate_threshold, rank_country=None,
+    ):
+        """Replace one staged decision using the same writer, under the snapshot shown to the operator."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            review = self._editable_event_review(conn, review_id, session_id, revision, "IDENTITIES")
+            face = next((f for f in review["faces"] if f["face_id"] == face_id), None)
+            if not face or face["decision"] not in {"ACCEPT_EXISTING_PERSON", "ACCEPT_NEW_PERSON", "EXCLUDE"}:
+                raise ValueError("Select a decided face in this Event")
+            choice = str(edit.get("choice") or "")
+            old_ref = _review_identity_ref(conn, face) or "exclude"
+            if old_ref != choice and edit.get("identity_confirmed") is not True:
+                raise ValueError("Review the new identity and its sighting information first")
+            values = {}
+            metadata = {}
+            shared_fields = None
+            if choice == "exclude":
+                decision = "EXCLUDE"
+            elif choice.startswith("person:"):
+                decision = "ACCEPT_EXISTING_PERSON"
+                pid = _require_active_review_person(conn, choice[7:])
+                person = conn.execute("SELECT name, metadata FROM persons WHERE person_id=?", (pid,)).fetchone()
+                name, metadata = person["name"], json.loads(person["metadata"] or "{}")
+                values["person_id"] = pid
+            elif choice == "new" or choice.startswith("draft:"):
+                decision = "ACCEPT_NEW_PERSON"
+                key = choice[6:] if choice.startswith("draft:") else str(uuid.uuid4())
+                linked = [f for f in review["faces"] if f["decision"] == decision and f["new_person_key"] == key]
+                if choice != "new" and not linked:
+                    raise ValueError("This draft Person is no longer in the review")
+                if any(f["face_id"] != face_id for f in linked):
+                    other = next(f for f in linked if f["face_id"] != face_id)
+                    name, metadata = other["new_person_name"], other["new_person_metadata"]
+                    if old_ref == choice and rank_country is not False and RANK_COUNTRY_FIELDS.intersection(edit):
+                        require_defence_fields(edit)
+                        shared_fields = {field: edit[field].strip() for field in RANK_COUNTRY_FIELDS}
+                        metadata = {**metadata, **shared_fields}
+                else:
+                    name = str(edit.get("name") or "").strip()
+                    metadata = dict(face["new_person_metadata"]) if old_ref == choice else {}
+                    for field in ("importance", "added_by"):
+                        metadata[field] = str(edit.get(field) or "").strip()
+                    if rank_country is not False:
+                        require_defence_fields(edit)
+                        for field in RANK_COUNTRY_FIELDS:
+                            metadata[field] = edit[field].strip()
+                    if not name or not metadata["importance"]:
+                        raise ValueError("Name and tag are required")
+                values.update(new_person_key=key, new_person_name=name, new_person_metadata=metadata)
+            else:
+                raise ValueError("Choose an identity or exclude this face")
+            if decision != "EXCLUDE":
+                detail = dict(face["recognition_detail"])
+                if old_ref != choice:
+                    detail = {field: detail[field] for field in ("image_id", "image_path") if field in detail}
+                    detail.update(review["event_details"], image_path=face["source_image"],
+                                  decision="new" if decision == "ACCEPT_NEW_PERSON" else "existing")
+                if old_ref != choice or decision == "ACCEPT_NEW_PERSON":
+                    detail["name"] = name
+                    for field in ("importance", "added_by"):
+                        detail[field] = metadata.get(field, "")
+                    if rank_country is not False:
+                        for field in RANK_COUNTRY_FIELDS:
+                            detail[field] = metadata.get(field, "")
+                quality = edit.get("quality", face["recognition_detail"].get("embedding_state"))
+                detail["embedding_state"] = _review_face_recognition_state(face, {"embedding_state": quality})
+                if decision == "ACCEPT_NEW_PERSON" and not detail.get("proof_only_duplicate_override"):
+                    row = conn.execute("SELECT staged_face_type, staged_face_id FROM photo_review_faces "
+                                       "WHERE review_id=? AND face_id=?", (review_id, face_id)).fetchone()
+                    staged = _staged_review_face_row(conn, row["staged_face_type"], row["staged_face_id"])
+                    hints = _proof_only_duplicate_matches(conn, [_unpack_embedding(staged["vector"])],
+                        duplicate_threshold, review_id=review_id, excluded_draft_key=key)
+                    if hints and edit.get("create_anyway") is not True:
+                        return {"duplicate_candidates": hints}
+                    detail["proof_only_duplicate_override"] = bool(hints)
+                same_identity = old_ref == choice
+                values.update(
+                    notes=edit.get("notes", face["notes"] if same_identity else ""),
+                    mentioned_person_ids=edit.get("mentions", face["mentioned_person_ids"] if same_identity else []),
+                    recognition_detail=detail,
+                )
+            self.set_photo_review_face_decision(review_id, face_id, decision, **values,
+                proof_only_duplicate_threshold=duplicate_threshold, rank_country=rank_country, _conn=conn)
+            if shared_fields:
+                # Each linked face carries its own snapshot. Change just these identity
+                # fields after duplicate checks, in the same revision-checked transaction.
+                patch = json.dumps(shared_fields)
+                conn.execute(
+                    """UPDATE photo_review_faces
+                       SET new_person_metadata=json_patch(new_person_metadata, ?),
+                           recognition_detail=json_patch(recognition_detail, ?), updated_at=?
+                       WHERE review_id=? AND decision='ACCEPT_NEW_PERSON' AND new_person_key=? AND face_id<>?""",
+                    (patch, patch, utc_now(), review_id, key, face_id),
+                )
+            if old_ref != choice:
+                conn.execute("UPDATE encounter_relation_decisions SET active=0 WHERE review_id=? "
+                             "AND observation_id IS NULL AND (first_ref IN (?,?) OR second_ref IN (?,?))",
+                             (review_id, old_ref, choice, old_ref, choice))
+            return {"review": _encounter_review_read(conn, review_id)}
+
+    def set_encounter_relation_decision(
+        self, review_id: str, first_ref: str, second_ref: str, disposition: str,
+    ) -> dict:
+        normalized_disposition = str(disposition).upper()
+        if normalized_disposition not in {"INCLUDE", "EXCLUDE"}:
+            raise ValueError("Relation decision must be INCLUDE or EXCLUDE")
+        pair = tuple(sorted((first_ref, second_ref)))
+        if pair[0] == pair[1]:
+            raise ValueError("A Person cannot have a Relation to themselves")
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            review = conn.execute("SELECT * FROM photo_reviews WHERE review_id = ?", (review_id,)).fetchone()
+            if review is None or review["status"] != "IN_PROGRESS" or review["review_phase"] != "RELATIONS":
+                raise ValueError("Relations can only be decided after identity review")
+            candidates = {(item["first_ref"], item["second_ref"]): item for item in _review_relation_candidates(conn, review_id)}
+            candidate = candidates.get(pair)
+            if candidate is None:
+                raise ValueError("Relation pair is not a final participant candidate")
+            previous = conn.execute(
+                "SELECT decision_id, disposition, support FROM encounter_relation_decisions "
+                "WHERE review_id = ? AND first_ref = ? AND second_ref = ? AND active = 1",
+                (review_id, *pair),
+            ).fetchone()
+            if previous is not None and previous["disposition"] == normalized_disposition and previous["support"] == candidate["support"]:
+                return _encounter_review_read(conn, review_id)
+            if previous is not None:
+                conn.execute("UPDATE encounter_relation_decisions SET active = 0 WHERE decision_id = ?", (previous["decision_id"],))
+            conn.execute(
+                "INSERT INTO encounter_relation_decisions(decision_id, review_id, first_ref, second_ref, "
+                "disposition, support, supersedes_decision_id, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (str(uuid.uuid4()), review_id, *pair, normalized_disposition,
+                 candidate["support"], previous["decision_id"] if previous else None, utc_now()),
+            )
+            return _encounter_review_read(conn, review_id)
 
     def set_photo_review_face_decision(
         self,
@@ -1815,26 +2831,32 @@ class SQLiteIdentityStore:
         notes: str = "",
         mentioned_person_ids: list[str] | None = None,
         recognition_detail: dict | None = None,
+        proof_only_duplicate_threshold: float = 0.5,
+        rank_country: bool | None = None,
+        _conn=None,
     ) -> PhotoReview:
         normalized_decision = str(decision).strip().upper()
         if normalized_decision not in REVIEW_DECISIONS:
             raise ValueError(f"Unsupported review decision: {decision}")
-        metadata, metadata_payload = _journal_json_object(
-            new_person_metadata, "new person metadata",
-        )
-        del metadata
-        _, recognition_detail_payload = _journal_json_object(
-            recognition_detail, "recognition detail",
+        metadata, metadata_payload = _journal_json_object(new_person_metadata, "new person metadata")
+        detail, recognition_detail_payload = _journal_json_object(
+            public_review_metadata(recognition_detail), "recognition detail",
         )
         mention_ids = sorted({str(item).strip() for item in (mentioned_person_ids or []) if str(item).strip()})
-        with self._connect() as conn:
+        with self._connect() if _conn is None else nullcontext(_conn) as conn:
+            if _conn is None:
+                conn.execute("BEGIN IMMEDIATE")
             review = conn.execute(
-                "SELECT status FROM photo_reviews WHERE review_id = ?", (review_id,),
+                "SELECT status, review_phase, session_id FROM photo_reviews WHERE review_id = ?", (review_id,),
             ).fetchone()
             if review is None:
                 raise KeyError(f"Unknown photo review: {review_id}")
             if review["status"] != "IN_PROGRESS":
                 raise ValueError("Only an in-progress review can be changed")
+            if review["review_phase"] != "LEGACY" and review["review_phase"] != "IDENTITIES":
+                raise ValueError("Complete Event details before deciding identities")
+            if review["session_id"] is not None and review["review_phase"] == "IDENTITIES" and normalized_decision == "SKIP":
+                raise ValueError("Skip for now postpones an identity group; it is not a final decision")
             if normalized_decision == "ACCEPT_EXISTING_PERSON":
                 _require_active_review_person(conn, person_id)
                 new_person_key = new_person_name = None
@@ -1843,12 +2865,42 @@ class SQLiteIdentityStore:
                     raise ValueError("A name is required for a new person decision")
                 person_id = None
                 new_person_key = str(new_person_key or face_id).strip()
+                if review["review_phase"] == "IDENTITIES" and (recognition_detail or {}).get("proof_only_duplicate_override") is not True:
+                    staged = conn.execute(
+                        "SELECT i.vector FROM init_faces i JOIN photo_review_faces f ON f.staged_face_id = i.init_face_id "
+                        "WHERE f.review_id = ? AND f.face_id = ? AND f.staged_face_type = 'INIT_FACE'", (review_id, face_id),
+                    ).fetchone()
+                    if staged and _proof_only_duplicate_matches(
+                        conn, [_unpack_embedding(staged["vector"])], proof_only_duplicate_threshold,
+                        review_id=review_id, excluded_draft_key=new_person_key,
+                    ):
+                        raise ValueError("A proof-only Person may already match this face; choose existing or explicitly create anyway")
             else:
                 person_id = new_person_key = new_person_name = None
                 metadata_payload = "{}"
                 notes = ""
                 mention_ids = []
                 recognition_detail_payload = "{}"
+            if rank_country is False and normalized_decision.startswith("ACCEPT_"):
+                prior = conn.execute(
+                    """SELECT new_person_metadata, recognition_detail FROM photo_review_faces
+                       WHERE review_id = ? AND decision = ? AND
+                         ((new_person_key = ?) OR (face_id = ? AND person_id = ?))
+                       ORDER BY face_id = ? DESC, face_id LIMIT 1""",
+                    (review_id, normalized_decision, new_person_key, face_id, person_id, face_id),
+                ).fetchone()
+                if prior and new_person_key:
+                    fields = preserve_fields(metadata, json.loads(prior["new_person_metadata"] or "{}"))
+                    _, metadata_payload = _journal_json_object(fields, "new person metadata")
+                prior_face = conn.execute(
+                    """SELECT recognition_detail FROM photo_review_faces
+                       WHERE review_id = ? AND face_id = ? AND decision = ?
+                         AND new_person_key IS ? AND person_id IS ?""",
+                    (review_id, face_id, normalized_decision, new_person_key, person_id),
+                ).fetchone()
+                if prior_face:
+                    fields = preserve_fields(detail, json.loads(prior_face["recognition_detail"] or "{}"))
+                    _, recognition_detail_payload = _journal_json_object(fields, "recognition detail")
             cursor = conn.execute(
                 """
                 UPDATE photo_review_faces
@@ -1868,6 +2920,14 @@ class SQLiteIdentityStore:
                 raise KeyError(f"Unknown review face: {face_id}")
             return _photo_review_from_conn(conn, review_id)
 
+    def set_photo_review_face_decisions(self, review_id: str, decisions: list[dict], **values) -> PhotoReview:
+        """Commit a selected-face draft action and its duplicate guards together."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            for item in decisions:
+                self.set_photo_review_face_decision(review_id, **values, **item, _conn=conn)
+            return _photo_review_from_conn(conn, review_id)
+
     def get_photo_review(self, review_id: str) -> PhotoReview | None:
         with self._connect() as conn:
             if conn.execute(
@@ -1879,7 +2939,7 @@ class SQLiteIdentityStore:
     def cancel_photo_review(self, review_id: str) -> PhotoReview:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT status FROM photo_reviews WHERE review_id = ?", (review_id,),
+                "SELECT status, session_id, review_phase FROM photo_reviews WHERE review_id = ?", (review_id,),
             ).fetchone()
             if row is None:
                 raise KeyError(f"Unknown photo review: {review_id}")
@@ -1889,7 +2949,25 @@ class SQLiteIdentityStore:
                 "UPDATE photo_reviews SET status = 'CANCELLED' WHERE review_id = ?",
                 (review_id,),
             )
+            conn.execute(
+                "DELETE FROM encounter_relation_decisions WHERE review_id = ? AND observation_id IS NULL",
+                (review_id,),
+            )
             _remove_review_staging(conn, review_id)
+            if row["session_id"] is not None and row["review_phase"] != "WAITING":
+                next_review = conn.execute(
+                    "SELECT review_id FROM photo_reviews WHERE session_id = ? AND status = 'IN_PROGRESS' "
+                    "AND review_phase = 'WAITING' ORDER BY sequence_number LIMIT 1",
+                    (row["session_id"],),
+                ).fetchone()
+                if next_review is not None:
+                    conn.execute("UPDATE photo_reviews SET review_phase = CASE WHEN event_details_complete THEN 'IDENTITIES' ELSE 'EVENT' END "
+                                 "WHERE review_id = ?", (next_review["review_id"],))
+            if row["session_id"] is not None and conn.execute(
+                "SELECT 1 FROM photo_reviews WHERE session_id = ? AND status = 'IN_PROGRESS' LIMIT 1",
+                (row["session_id"],),
+            ).fetchone() is None:
+                conn.execute("UPDATE init_sessions SET status = 'closed' WHERE session_id = ?", (row["session_id"],))
             return _photo_review_from_conn(conn, review_id)
 
     def complete_photo_review(
@@ -1899,9 +2977,16 @@ class SQLiteIdentityStore:
         *,
         actor: dict | None = None,
         source: str | None = None,
+        proof_only_duplicate_threshold: float = 0.5,
+        expected_review_revision: str | None = None,
+        rank_country: bool | None = None,
     ) -> dict:
         """Commit a complete review and all authoritative consequences atomically."""
         with self._connect() as conn:
+            # Decode once per source, before taking the writer lock. The staging
+            # path is checked again inside the atomic assignment write below.
+            frames = _review_source_frames(conn, review_id, self.database_key)
+            conn.execute("BEGIN IMMEDIATE")
             existing = _existing_committed_operation_result(
                 conn, operation_id, "review.complete",
             )
@@ -1916,12 +3001,56 @@ class SQLiteIdentityStore:
                 raise KeyError(f"Unknown photo review: {review_id}")
             if review["status"] != "IN_PROGRESS":
                 raise ValueError("Only an in-progress review can be completed")
+            if review["source"] == "reference-only":
+                raise ValueError("Confirm Reference Only without creating an Event")
+            target_observation_id = review["target_observation_id"]
+            original_participant_ids = []
+            if target_observation_id:
+                _require_encounter_revision(conn, target_observation_id, review["expected_encounter_revision"])
+                original_participant_ids = _effective_observation_person_ids(conn, target_observation_id)
             face_rows = conn.execute(
                 "SELECT * FROM photo_review_faces WHERE review_id = ? ORDER BY face_id",
                 (review_id,),
             ).fetchall()
-            if not face_rows or any(row["decision"] is None for row in face_rows):
+            if (not face_rows and not target_observation_id) or any(row["decision"] is None or row["decision"] == "SKIP" for row in face_rows):
                 raise ValueError("Every detected face requires a final decision before completion")
+            encounter_review = review["review_phase"] == "RELATIONS"
+            if expected_review_revision is not None and expected_review_revision != _encounter_review_read(conn, review_id)["revision"]:
+                raise ValueError("This review changed. Reload the staged review before finishing.")
+            if review["review_phase"] not in {"LEGACY", "RELATIONS"}:
+                raise ValueError("Complete Event details, identity review, and Relations first")
+            for media in conn.execute("SELECT media_id, media_path FROM photo_review_media WHERE review_id=?", (review_id,)).fetchall():
+                _require_encounter_media_role(conn, media_content_identity(media["media_path"]))
+            if review["media_path"]:
+                _require_encounter_media_role(conn, media_content_identity(review["media_path"]))
+            if encounter_review:
+                for media_row in conn.execute(
+                    "SELECT media_id, media_path FROM photo_review_media WHERE review_id = ?", (review_id,),
+                ).fetchall():
+                    previous = conn.execute(
+                        "SELECT om.observation_id FROM observation_media om "
+                        "JOIN effective_observations o ON o.observation_id = om.observation_id "
+                        "WHERE (om.media_id = ? OR om.media_path = ?) AND o.status = 'FINALIZED' LIMIT 1",
+                        (media_row["media_id"], media_row["media_path"]),
+                    ).fetchone()
+                    if previous is not None:
+                        raise ValueError(
+                            f"This media already belongs to finalized Event {previous['observation_id']}"
+                        )
+            relation_rows: list[sqlite3.Row] = []
+            if encounter_review:
+                candidates = {
+                    (item["first_ref"], item["second_ref"]): item
+                    for item in _review_relation_candidates(conn, review_id)
+                }
+                relation_rows = conn.execute(
+                    "SELECT * FROM encounter_relation_decisions WHERE review_id = ? AND active = 1 "
+                    "ORDER BY first_ref, second_ref", (review_id,),
+                ).fetchall()
+                if {(item["first_ref"], item["second_ref"]) for item in relation_rows} != set(candidates):
+                    raise ValueError("Every candidate Relation requires INCLUDE or EXCLUDE")
+                if any(item["support"] != candidates[(item["first_ref"], item["second_ref"])]["support"] for item in relation_rows):
+                    raise ValueError("Relation support changed; review the draft again")
             _begin_journal_operation(
                 conn,
                 "review.complete",
@@ -1932,7 +3061,7 @@ class SQLiteIdentityStore:
                     {"entity_type": "review", "entity_id": review_id},
                     {"entity_type": "media", "entity_id": review["media_id"]},
                 ],
-                details={"face_count": len(face_rows)},
+                details={"face_count": len(face_rows), "event_geometry_writer": 1},
             )
             assigned_by_face: dict[str, str] = {}
             created_by_key: dict[str, str] = {}
@@ -1943,7 +3072,8 @@ class SQLiteIdentityStore:
             created_note_keys: set[tuple[str, str, tuple[str, ...]]] = set()
             staged_media_paths: set[str] = set()
             media_by_face: dict[str, str] = {}
-            detail_inputs: list[tuple[str, str, str, dict, str]] = []
+            staged_by_face = {}
+            detail_inputs: list[tuple[str, str, str, dict, str, list[str], str]] = []
             for row in face_rows:
                 decision = str(row["decision"])
                 if decision in {"EXCLUDE", "SKIP"}:
@@ -1951,14 +3081,26 @@ class SQLiteIdentityStore:
                 staged = _staged_review_face_row(conn, row["staged_face_type"], row["staged_face_id"])
                 staged_media_paths.add(str(staged["source_image"]))
                 media_by_face[str(row["face_id"])] = str(staged["source_image"])
+                staged_by_face[str(row["face_id"])] = staged
                 if decision == "ACCEPT_EXISTING_PERSON":
                     person_id = _require_active_review_person(conn, row["person_id"])
                 else:
                     key = str(row["new_person_key"] or row["face_id"])
                     person_id = created_by_key.get(key)
                     if person_id is None:
+                        duplicate_detail = json.loads(row["recognition_detail"] or "{}")
+                        if duplicate_detail.get("proof_only_duplicate_override") is not True and _proof_only_duplicate_matches(
+                            conn, [_unpack_embedding(staged["vector"])],
+                            proof_only_duplicate_threshold,
+                        ):
+                            raise ValueError(
+                                "Proof-only duplicate check requires an explicit existing-person "
+                                "choice or create-new override"
+                            )
                         name = str(row["new_person_name"] or "").strip()
                         metadata = json.loads(row["new_person_metadata"] or "{}")
+                        if rank_country is True:
+                            require_defence_fields(metadata)
                         if not _has_meaningful_identity_context(name, metadata, str(row["notes"] or "")):
                             raise ValueError("A new person requires meaningful identity or context")
                         person_id = str(uuid.uuid4())
@@ -1972,8 +3114,10 @@ class SQLiteIdentityStore:
                         created_by_key[key] = person_id
                         created_person_ids.append(person_id)
                 assigned_by_face[str(row["face_id"])] = person_id
+                detail_payload = public_review_metadata(json.loads(row["recognition_detail"] or "{}"))
+                recognition_state = _review_face_recognition_state(staged, detail_payload)
                 duplicate = conn.execute(
-                    "SELECT embedding_id FROM embeddings WHERE person_id = ? AND vector = ? AND deleted_at IS NULL",
+                    "SELECT embedding_id, recognition_state FROM embeddings WHERE person_id = ? AND vector = ? AND deleted_at IS NULL",
                     (person_id, staged["vector"]),
                 ).fetchone()
                 if duplicate is None:
@@ -1982,55 +3126,90 @@ class SQLiteIdentityStore:
                         """
                         INSERT INTO embeddings(
                             embedding_id, person_id, vector, quality_score,
-                            source_image, crop_path, created_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                            source_image, crop_path, created_at, recognition_state
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             embedding_id, person_id, staged["vector"], staged["quality_score"],
                             staged["source_image"], staged["crop_path"], utc_now(),
+                            recognition_state,
                         ),
                     )
                     embedding_ids.append(embedding_id)
                 else:
                     embedding_id = str(duplicate["embedding_id"])
+                    if recognition_state == "POOR_ACCEPTED" and duplicate["recognition_state"] == "PROOF_ONLY":
+                        conn.execute(
+                            "UPDATE embeddings SET recognition_state = 'POOR_ACCEPTED' WHERE embedding_id = ?",
+                            (embedding_id,),
+                        )
                 _mark_person_enrolled(conn, person_id)
                 embedding_by_face[str(row["face_id"])] = embedding_id
                 content = str(row["notes"] or "").strip()
                 mention_ids = json.loads(row["mentioned_person_ids"] or "[]")
                 note_key = (person_id, content, tuple(sorted(mention_ids)))
-                if (content or mention_ids) and note_key not in created_note_keys:
+                if detail_payload:
+                    detail_inputs.append((
+                        str(row["face_id"]), person_id, embedding_id,
+                        detail_payload, content, mention_ids, decision,
+                    ))
+                elif (content or mention_ids) and note_key not in created_note_keys:
                     note_ids.append(_create_review_person_note(
                         conn, person_id, content, mention_ids, operation_id, actor,
                         _optional_text(source) or str(review["source"]),
                     ))
                     created_note_keys.add(note_key)
-                detail_payload = json.loads(row["recognition_detail"] or "{}")
-                if detail_payload:
-                    detail_inputs.append((
-                        str(row["face_id"]), person_id, embedding_id,
-                        detail_payload, content,
-                    ))
-            if not assigned_by_face:
+            if not assigned_by_face and not target_observation_id:
                 raise ValueError("A completed review requires at least one accepted person")
             canonical_participants: dict[str, str] = {}
             for face_id in sorted(assigned_by_face):
                 raw_id = assigned_by_face[face_id]
                 canonical_participants.setdefault(_resolve_canonical_person_id(conn, raw_id), raw_id)
-            observation_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"sentriface:review:{review_id}"))
+            observed_at, location, encounter_context = _review_encounter_metadata(
+                [json.loads(review["event_details"] or "{}")] if encounter_review
+                else [detail for _, _, _, detail, _, _, _ in detail_inputs]
+            )
+            event_mentions = encounter_context.get("event_mentioned_person_ids") or []
+            for mentioned_id in event_mentions:
+                if conn.execute(
+                    "SELECT 1 FROM persons WHERE person_id = ?", (mentioned_id,),
+                ).fetchone() is None:
+                    raise ValueError(f"Unknown Event Note mentioned person: {mentioned_id}")
+            encounter_context["added_by"] = (
+                (actor or {}).get("display_name")
+                or (actor or {}).get("username")
+                or encounter_context["added_by"]
+            )
+            observation_id = target_observation_id or str(uuid.uuid5(uuid.NAMESPACE_URL, f"sentriface:review:{review_id}"))
             now = utc_now()
-            conn.execute(
-                """
-                INSERT INTO observations(
-                    observation_id, status, source, created_operation_id,
-                    created_at, updated_at
-                ) VALUES (?, 'DRAFT', ?, ?, ?, ?)
-                """,
-                (observation_id, str(review["source"]), operation_id, now, now),
-            )
-            _attach_observation_media(
-                conn, observation_id, review["media_id"], review["media_path"],
-                str(review["source"]), operation_id,
-            )
+            if not target_observation_id:
+                conn.execute(
+                    """
+                    INSERT INTO observations(
+                        observation_id, status, observed_at, location, context,
+                        source, created_operation_id, created_at, updated_at
+                    ) VALUES (?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        observation_id, observed_at, location,
+                        json.dumps(encounter_context, separators=(",", ":")),
+                        str(review["source"]), operation_id, now, now,
+                    ),
+                )
+            staged_review_media = conn.execute(
+                "SELECT media_id, media_path FROM photo_review_media WHERE review_id = ? ORDER BY ordinal, media_id",
+                (review_id,),
+            ).fetchall()
+            for media_row in staged_review_media:
+                _attach_observation_media(
+                    conn, observation_id, media_row["media_id"], media_row["media_path"],
+                    str(review["source"]), operation_id,
+                )
+            if not staged_review_media:
+                _attach_observation_media(
+                    conn, observation_id, review["media_id"], review["media_path"],
+                    str(review["source"]), operation_id,
+                )
             for face_id in sorted(assigned_by_face):
                 assignment_id = str(uuid.uuid5(
                     uuid.NAMESPACE_URL,
@@ -2051,7 +3230,7 @@ class SQLiteIdentityStore:
                 )
             primary_path = str(review["media_path"] or "")
             for media_path in sorted(staged_media_paths):
-                if media_path == primary_path:
+                if media_path == primary_path or (encounter_review and any(item["media_path"] == media_path for item in staged_review_media)):
                     continue
                 _attach_observation_media(
                     conn, observation_id, media_path, media_path,
@@ -2061,17 +3240,48 @@ class SQLiteIdentityStore:
                 _add_observation_participant(
                     conn, observation_id, canonical_id, str(review["source"]), operation_id,
                 )
+            # A reused embedding retains its original enrollment image. Preserve
+            # this face's actual Encounter media on its immutable review decision.
+            for face_id, media_path in media_by_face.items():
+                media = conn.execute(
+                    "SELECT media_id FROM observation_media WHERE observation_id = ? AND media_path = ? ORDER BY media_id LIMIT 1",
+                    (observation_id, media_path),
+                ).fetchone()
+                if media is None:
+                    raise ValueError("Accepted face has no attached Event media")
+                decision = conn.execute(
+                    "SELECT recognition_detail FROM photo_review_faces WHERE review_id = ? AND face_id = ?",
+                    (review_id, face_id),
+                ).fetchone()
+                detail = public_review_metadata(json.loads(decision[0] or "{}"))
+                detail["encounter_media_id"] = str(media[0])
+                staged = staged_by_face[face_id]
+                geometry = finalized_geometry(staged, frames.get(media_path), str(media[0]))
+                if geometry is not None:
+                    detail["face_geometry"] = geometry
+                detail["source_recognition_state"] = _review_face_recognition_state(staged, detail)
+                conn.execute(
+                    "UPDATE photo_review_faces SET recognition_detail = ? WHERE review_id = ? AND face_id = ?",
+                    (json.dumps(detail), review_id, face_id),
+                )
             finalized_at = utc_now()
-            conn.execute(
-                """
-                UPDATE observations SET status = 'FINALIZED', finalized_at = ?, updated_at = ?
-                WHERE observation_id = ?
-                """,
-                (finalized_at, finalized_at, observation_id),
-            )
+            if not target_observation_id:
+                conn.execute("UPDATE observations SET status = 'FINALIZED', finalized_at = ?, updated_at = ? WHERE observation_id = ?",
+                             (finalized_at, finalized_at, observation_id))
+            else:
+                for person_id in canonical_participants:
+                    if person_id not in _effective_observation_person_ids(conn, observation_id):
+                        _append_participant_revision(conn, observation_id, person_id, "PRESENT", operation_id)
+                canonical_participants.update({pid: pid for pid in _effective_observation_person_ids(conn, observation_id)})
+                conn.execute("UPDATE observations SET updated_at = ? WHERE observation_id = ?", (finalized_at, observation_id))
             participant_ids = sorted(canonical_participants)
+            # individual_count is a finalization fact: accepted faces in the same
+            # photograph, never a client value or the Event participant total.
+            accepted_faces_by_media: dict[str, int] = {}
+            for media_path in media_by_face.values():
+                accepted_faces_by_media[media_path] = accepted_faces_by_media.get(media_path, 0) + 1
             detail_ids: list[str] = []
-            for face_id, person_id, embedding_id, detail, detail_notes in detail_inputs:
+            for face_id, person_id, embedding_id, detail, detail_notes, mention_ids, decision in detail_inputs:
                 detail_id = str(uuid.uuid4())
                 person_name = str(conn.execute(
                     "SELECT name FROM persons WHERE person_id = ?", (person_id,),
@@ -2091,11 +3301,11 @@ class SQLiteIdentityStore:
                         str(detail.get("image_path") or review["media_path"] or ""),
                         str(detail.get("name") or person_name),
                         str(detail.get("decision") or "accepted"),
-                        str(detail.get("date") or detail.get("seen_date") or ""),
-                        str(detail.get("time") or detail.get("seen_time") or ""),
-                        str(detail.get("place_seen") or ""),
-                        int(detail.get("individual_count") or len(participant_ids)),
-                        str(detail.get("event_occasion") or ""),
+                        str(observed_at or "").split("T", 1)[0],
+                        str(encounter_context.get("start_time") or ""),
+                        str(location or ""),
+                        accepted_faces_by_media[media_by_face[face_id]],
+                        str(encounter_context.get("occasion") or ""),
                         _optional_text(detail.get("rank")),
                         _optional_text(detail.get("country")),
                         _optional_text(detail.get("importance")),
@@ -2104,9 +3314,62 @@ class SQLiteIdentityStore:
                     ),
                 )
                 detail_ids.append(detail_id)
+                note_key = (person_id, detail_notes, tuple(sorted(mention_ids)))
+                if (detail_notes or mention_ids) and note_key not in created_note_keys:
+                    note_ids.append(_create_review_person_note(
+                        conn, person_id, detail_notes, mention_ids, operation_id, actor,
+                        _optional_text(source) or str(review["source"]),
+                        subject_type="RECOGNITION_DETAIL", subject_id=detail_id,
+                    ))
+                    created_note_keys.add(note_key)
             evidence_ids: list[str] = []
-            for index, first_id in enumerate(participant_ids):
-                for second_id in participant_ids[index + 1:]:
+            included_pairs: list[tuple[str, str]] = []
+            if encounter_review:
+                ref_to_person = {
+                    **{f"person:{person_id}": person_id for person_id in participant_ids},
+                    **{f"draft:{key}": person_id for key, person_id in created_by_key.items()},
+                }
+                resolved_pairs: set[tuple[str, str]] = set()
+                for relation in relation_rows:
+                    first_id = ref_to_person.get(str(relation["first_ref"]))
+                    second_id = ref_to_person.get(str(relation["second_ref"]))
+                    if first_id is None or second_id is None:
+                        raise ValueError("A Relation identity changed before finalization")
+                    effective_pair = tuple(sorted((
+                        _resolve_canonical_person_id(conn, first_id),
+                        _resolve_canonical_person_id(conn, second_id),
+                    )))
+                    if effective_pair[0] == effective_pair[1] or effective_pair in resolved_pairs:
+                        raise ValueError("Relations collapsed to an ambiguous canonical pair")
+                    resolved_pairs.add(effective_pair)
+                    conn.execute(
+                        "UPDATE encounter_relation_decisions SET observation_id = ?, first_person_id = ?, "
+                        "second_person_id = ?, operation_id = ?, support = ? WHERE decision_id = ?",
+                        (observation_id, effective_pair[0], effective_pair[1], operation_id,
+                         _encounter_pair_support(conn, observation_id, *effective_pair), relation["decision_id"]),
+                    )
+                    if relation["disposition"] == "INCLUDE":
+                        included_pairs.append(effective_pair)
+            else:
+                included_pairs = [
+                    (first_id, second_id)
+                    for index, first_id in enumerate(participant_ids)
+                    for second_id in participant_ids[index + 1:]
+                ]
+            if target_observation_id:
+                if not conn.execute("SELECT 1 FROM encounter_relation_decisions WHERE observation_id = ? AND review_id <> ?", (observation_id, review_id)).fetchone():
+                    original_participants = _effective_observation_person_ids(conn, observation_id)
+                    # Newly accepted participants are already present: only pre-amendment pairs were settled.
+                    original_participants = [pid for pid in original_participants if pid in original_participant_ids]
+                    desired = _effective_encounter_relations(conn, observation_id)
+                    for index, first in enumerate(original_participants):
+                        for second in original_participants[index+1:]:
+                            desired.setdefault((first, second), {"disposition": "INCLUDE", "support": _encounter_pair_support(conn, observation_id, first, second)})
+                    _write_encounter_relation_revisions(conn, observation_id, desired, operation_id)
+                _refresh_encounter_relation_support(conn, observation_id, operation_id)
+                _, evidence_ids = _recalculate_observation_evidence(conn, observation_id, operation_id, source or "encounter-attachment")
+                included_pairs = []
+            for first_id, second_id in included_pairs:
                     evidence_ids.append(_insert_relationship_evidence(
                         conn,
                         evidence_type="CO_OBSERVED",
@@ -2136,6 +3399,17 @@ class SQLiteIdentityStore:
                 (observation_id, operation_id, finalized_at, review_id),
             )
             _remove_review_staging(conn, review_id)
+            if encounter_review and review["session_id"] is not None:
+                next_review = conn.execute(
+                    "SELECT review_id FROM photo_reviews WHERE session_id = ? AND status = 'IN_PROGRESS' "
+                    "AND review_phase = 'WAITING' ORDER BY sequence_number LIMIT 1",
+                    (review["session_id"],),
+                ).fetchone()
+                if next_review is not None:
+                    conn.execute("UPDATE photo_reviews SET review_phase = CASE WHEN event_details_complete THEN 'IDENTITIES' ELSE 'EVENT' END "
+                                 "WHERE review_id = ?", (next_review["review_id"],))
+                else:
+                    conn.execute("UPDATE init_sessions SET status = 'closed' WHERE session_id = ?", (review["session_id"],))
             result = {
                 "review_id": review_id,
                 "media_id": str(review["media_id"]),
@@ -2170,6 +3444,7 @@ class SQLiteIdentityStore:
                 "graph_evidence_count": len(evidence_ids),
                 "face_assignments": assigned_by_face,
             }
+            _refresh_source_biometric_status(conn)
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)
             return result
 
@@ -2194,6 +3469,7 @@ class SQLiteIdentityStore:
             observation = _require_observation(conn, observation_id)
             if observation["status"] != "FINALIZED":
                 raise ValueError("Only a finalized observation can be corrected")
+            _require_no_encounter_amendment(conn, observation_id)
             canonical_from_person_id = _resolve_canonical_person_id(conn, from_person_id)
             canonical_to_person_id = _resolve_canonical_person_id(conn, to_person_id)
             _require_active_review_person(conn, canonical_to_person_id)
@@ -2265,6 +3541,12 @@ class SQLiteIdentityStore:
                     to_person_id=canonical_to_person_id,
                     operation_id=operation_id,
                 ))
+            _revise_encounter_relations_for_identity_correction(
+                conn, observation_id, canonical_from_person_id,
+                canonical_to_person_id, operation_id,
+            )
+            _append_participant_revision(conn, observation_id, canonical_from_person_id, "REMOVED", operation_id)
+            _append_participant_revision(conn, observation_id, canonical_to_person_id, "PRESENT", operation_id)
             effective_after, evidence_ids = _recalculate_observation_evidence(
                 conn, observation_id, operation_id,
                 _optional_text(source) or "identity-correction-service",
@@ -2280,8 +3562,42 @@ class SQLiteIdentityStore:
                 "graph_evidence_ids": evidence_ids,
                 "graph_evidence_count": len(evidence_ids),
             }
+            _refresh_source_biometric_status(conn)
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)
             return result
+
+    def preview_move_face(self, embedding_id: str, to_person_id: str) -> dict:
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            _, source_id, target_id = _face_move_identities(conn, embedding_id, to_person_id)
+            plans = _face_move_event_plans(conn, embedding_id, source_id, target_id)
+            person_ids = {person_id for plan in plans for pair in plan["unresolved"] for person_id in pair}
+            names = {
+                person_id: conn.execute("SELECT name FROM persons WHERE person_id = ?", (person_id,)).fetchone()[0]
+                for person_id in person_ids
+            }
+            affected_events = []
+            for plan in plans:
+                event = _require_observation(conn, plan["observation_id"])
+                affected_events.append({
+                    "observation_id": plan["observation_id"],
+                    "event_details": {
+                        key: value for key, value in _encounter_event_details(event).items()
+                        if key in {"date", "time", "end_time", "time_precision", "event_occasion", "place_seen"}
+                    },
+                    "unresolved_pairs": [
+                        {
+                            "first_person_id": pair[0], "first_person_name": names[pair[0]],
+                            "second_person_id": pair[1], "second_person_name": names[pair[1]],
+                            **choices,
+                        }
+                        for pair, choices in plan["unresolved"].items()
+                    ],
+                })
+            return {
+                "revision": _face_move_revision(embedding_id, to_person_id, source_id, target_id, plans),
+                "affected_events": affected_events,
+            }
 
     def move_face(
         self,
@@ -2291,47 +3607,49 @@ class SQLiteIdentityStore:
         *,
         actor: dict | None = None,
         source: str | None = None,
+        relation_resolution: dict | None = None,
     ) -> dict:
+        revision, decisions = _face_move_resolution(relation_resolution)
+        intent = {
+            "embedding_id": embedding_id,
+            "requested_target_person_id": to_person_id,
+            "revision": revision,
+            "decisions": [[*key, value] for key, value in sorted(decisions.items())],
+        }
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             existing = _existing_committed_operation_result(
                 conn, operation_id, "identity.face.move",
             )
             if existing is not None:
-                if existing.get("embedding_id") != embedding_id:
+                saved = _get_journal_operation(conn, operation_id)["details"].get("move_intent")
+                if saved is None:
+                    # Old operations retained only the resolved target.
+                    saved = {
+                        "embedding_id": existing["embedding_id"],
+                        "requested_target_person_id": existing["target_person_id"],
+                        "revision": None,
+                        "decisions": [],
+                    }
+                if saved != intent:
                     raise KeyError(f"Operation ID already exists: {operation_id}")
                 return existing
-            target_person_id = _require_active_review_person(
-                conn, _resolve_canonical_person_id(conn, to_person_id),
-            )
-            embedding = conn.execute(
-                """
-                SELECT e.embedding_id, e.person_id, e.deleted_at
-                FROM embeddings e
-                WHERE e.embedding_id = ?
-                  AND e.deleted_at IS NULL
-                """,
-                (embedding_id,),
-            ).fetchone()
-            if embedding is None:
-                raise KeyError(f"Unknown active embedding: {embedding_id}")
+            embedding, from_person_id, target_person_id = _face_move_identities(conn, embedding_id, to_person_id)
+            plans = _face_move_event_plans(conn, embedding_id, from_person_id, target_person_id)
+            if revision is not None and revision != _face_move_revision(
+                embedding_id, to_person_id, from_person_id, target_person_id, plans,
+            ):
+                raise FaceMoveReviewRequired(stale=True)
+            unresolved = {(plan["observation_id"], *pair) for plan in plans for pair in plan["unresolved"]}
+            if set(decisions) - unresolved:
+                raise ValueError("Only unresolved Event relation pairs can be decided for this photo move")
+            if unresolved - set(decisions):
+                raise FaceMoveReviewRequired()
             raw_from_person_id = _raw_embedding_owner_person_id(conn, embedding)
-            from_person_id = _effective_embedding_owner_person_id(conn, embedding)
-            if from_person_id == target_person_id:
-                raise ValueError("Face already belongs to the selected person")
-            source = conn.execute(
-                "SELECT metadata FROM persons WHERE person_id = ?",
-                (from_person_id,),
+            affected_observation_ids = [plan["observation_id"] for plan in plans]
+            source_person = conn.execute(
+                "SELECT metadata FROM persons WHERE person_id = ?", (from_person_id,),
             ).fetchone()
-            if source is None:
-                raise KeyError(f"Unknown current embedding owner: {from_person_id}")
-            assignments = conn.execute(
-                """
-                SELECT observation_id FROM observation_face_assignments
-                WHERE embedding_id = ? ORDER BY observation_id
-                """,
-                (embedding_id,),
-            ).fetchall()
-            affected_observation_ids = sorted({str(row["observation_id"]) for row in assignments})
             _begin_journal_operation(
                 conn,
                 "identity.face.move",
@@ -2348,6 +3666,7 @@ class SQLiteIdentityStore:
                     ],
                 ],
                 details={
+                    "move_intent": intent,
                     "raw_owner_person_id": raw_from_person_id,
                     "from_person_id": from_person_id,
                     "to_person_id": target_person_id,
@@ -2363,25 +3682,19 @@ class SQLiteIdentityStore:
                 to_person_id=target_person_id,
                 operation_id=operation_id,
             )]
-            for observation_id in affected_observation_ids:
-                for assignment in _effective_face_assignments(conn, observation_id):
-                    if (
-                        assignment["embedding_id"] == embedding_id
-                        and _resolve_canonical_person_id(
-                            conn, assignment["current_person_id"],
-                        ) == from_person_id
-                    ):
-                        correction_ids.append(_insert_identity_correction(
-                            conn,
-                            correction_type="FACE_ASSIGNMENT",
-                            observation_id=observation_id,
-                            face_assignment_id=assignment["assignment_id"],
-                            embedding_id=embedding_id,
-                            from_person_id=assignment["current_person_id"],
-                            to_person_id=target_person_id,
-                            operation_id=operation_id,
-                        ))
-            source_metadata = json.loads(source["metadata"] or "{}")
+            for plan in plans:
+                for assignment in plan["moved_assignments"]:
+                    correction_ids.append(_insert_identity_correction(
+                        conn,
+                        correction_type="FACE_ASSIGNMENT",
+                        observation_id=plan["observation_id"],
+                        face_assignment_id=assignment["assignment_id"],
+                        embedding_id=embedding_id,
+                        from_person_id=assignment["current_person_id"],
+                        to_person_id=target_person_id,
+                        operation_id=operation_id,
+                    ))
+            source_metadata = json.loads(source_person["metadata"] or "{}")
             if source_metadata.get("representative_embedding_id") == embedding_id:
                 source_metadata.pop("representative_embedding_id", None)
                 conn.execute(
@@ -2406,15 +3719,30 @@ class SQLiteIdentityStore:
             _mark_person_enrolled(conn, target_person_id)
             graph_evidence_ids: list[str] = []
             participants_by_observation: dict[str, list[str]] = {}
-            for observation_id in affected_observation_ids:
+            for plan in plans:
+                observation_id = plan["observation_id"]
+                if _effective_observation_person_ids(conn, observation_id) != plan["after"]:
+                    raise RuntimeError("Effective Event participants changed during the photo move")
+                desired = plan["desired"]
+                for pair in plan["unresolved"]:
+                    desired[pair]["disposition"] = decisions[(observation_id, *pair)]
+                media_by_person = {}
+                for pair, value in desired.items():
+                    value["support"] = _encounter_pair_support(
+                        conn, observation_id, *pair, media_by_person=media_by_person,
+                    )
+                if plan["has_relation_history"] or desired:
+                    _write_encounter_relation_revisions(conn, observation_id, desired, operation_id)
                 participants, evidence_ids = _recalculate_observation_evidence(
                     conn, observation_id, operation_id,
                     _optional_text(source) or "identity-correction-service",
+                    rebuild_graph=False,
                 )
                 participants_by_observation[observation_id] = participants
                 graph_evidence_ids.extend(evidence_ids)
-            if not affected_observation_ids:
-                _replace_graph_projection(conn)
+            # All assignment corrections are already applied. Rebuild only after
+            # every affected Event has retired its previous evidence.
+            _replace_graph_projection(conn)
             validation = _validate_graph_projection(conn)
             if not validation["valid"]:
                 raise RuntimeError(
@@ -2433,6 +3761,7 @@ class SQLiteIdentityStore:
                 "graph_evidence_ids": graph_evidence_ids,
                 "graph_evidence_count": len(graph_evidence_ids),
             }
+            _refresh_source_biometric_status(conn)
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)
             return result
 
@@ -2444,18 +3773,24 @@ class SQLiteIdentityStore:
         *,
         actor: dict | None = None,
         source: str | None = None,
+        no_context_acknowledged: bool = False,
     ) -> dict:
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             existing = _existing_committed_operation_result(
                 conn, operation_id, "identity.face.add",
             )
             if existing is not None:
-                if existing.get("review_id") != review_id or existing.get("person_id") != person_id:
+                if existing.get("review_id") != review_id or existing.get("person_id") != person_id or no_context_acknowledged is not True:
                     raise KeyError(f"Operation ID already exists: {operation_id}")
                 return existing
+            _require_reference_mutation_person(conn, person_id)
             person_id = _require_active_review_person(
                 conn, _resolve_canonical_person_id(conn, person_id),
             )
+            _require_reference_mutation_person(conn, person_id)
+            if no_context_acknowledged is not True:
+                raise ValueError("Confirm that no reliable Event context is available")
             review = conn.execute(
                 "SELECT * FROM photo_reviews WHERE review_id = ?", (review_id,),
             ).fetchone()
@@ -2463,11 +3798,15 @@ class SQLiteIdentityStore:
                 raise KeyError(f"Unknown photo review: {review_id}")
             if review["status"] != "IN_PROGRESS":
                 raise ValueError("Only an in-progress review can add a face")
+            if review["source"] != "reference-only":
+                raise ValueError("Use the cropped single-face Reference Only admission flow")
             faces = conn.execute(
                 "SELECT * FROM photo_review_faces WHERE review_id = ? ORDER BY face_id",
                 (review_id,),
             ).fetchall()
-            if not faces or any(row["decision"] is None for row in faces):
+            if len(faces) != 1:
+                raise ValueError("Reference Only requires exactly one detected face; crop the image and upload again")
+            if not faces or any(row["decision"] in {None, "SKIP"} for row in faces):
                 raise ValueError("Every detected face requires a final decision before completion")
             accepted = [row for row in faces if row["decision"] == "ACCEPT_EXISTING_PERSON"]
             if not accepted:
@@ -2497,13 +3836,37 @@ class SQLiteIdentityStore:
             )
             embedding_ids: list[str] = []
             created_embedding_ids: list[str] = []
+            created_reference_ids: list[str] = []
             for row in accepted:
                 staged = _staged_review_face_row(
                     conn, row["staged_face_type"], row["staged_face_id"],
                 )
+                recognition_state = _review_face_recognition_state(
+                    staged, json.loads(row["recognition_detail"] or "{}"),
+                )
+                media_id = media_content_identity(staged["source_image"])
+                _require_reference_media_role(conn, media_id, person_id, self.database_key)
+                references = _reference_records(conn, person_id)
+                duplicate_reference = next((r for r in references if r["media_id"] == media_id), None)
+                if duplicate_reference is None:
+                    duplicate_reference = next((r for r in references if r["active"] and conn.execute(
+                        "SELECT vector FROM embeddings WHERE embedding_id = ?", (r["embedding_id"],)
+                    ).fetchone()[0] == staged["vector"]), None)
+                if duplicate_reference is not None:
+                    if not duplicate_reference["active"]:
+                        raise ValueError("This Reference is retired; restore the existing Reference instead")
+                    embedding_ids.append(duplicate_reference["embedding_id"])
+                    continue
+                if _active_reference_count(conn, person_id) >= 4:
+                    raise ValueError("Four active Recognition References are already present; retire one before adding another")
+                for reference in _reference_records(conn):
+                    if reference["active"] and reference["canonical_person_id"] != person_id and conn.execute(
+                        "SELECT vector FROM embeddings WHERE embedding_id = ?", (reference["embedding_id"],)
+                    ).fetchone()[0] == staged["vector"]:
+                        raise ValueError("This exact biometric sample is already an active Reference for another Person")
                 duplicate = conn.execute(
                     """
-                    SELECT embedding_id FROM embeddings
+                    SELECT embedding_id, recognition_state FROM embeddings
                     WHERE person_id = ? AND vector = ? AND deleted_at IS NULL
                     """,
                     (person_id, staged["vector"]),
@@ -2514,30 +3877,43 @@ class SQLiteIdentityStore:
                         """
                         INSERT INTO embeddings(
                             embedding_id, person_id, vector, quality_score,
-                            source_image, crop_path, created_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                            source_image, crop_path, created_at, recognition_state
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             embedding_id, person_id, staged["vector"], staged["quality_score"],
                             staged["source_image"], staged["crop_path"], utc_now(),
+                            recognition_state,
                         ),
                     )
                     created_embedding_ids.append(embedding_id)
                 else:
                     embedding_id = str(duplicate["embedding_id"])
+                    if recognition_state == "POOR_ACCEPTED" and duplicate["recognition_state"] == "PROOF_ONLY":
+                        conn.execute(
+                            "UPDATE embeddings SET recognition_state = 'POOR_ACCEPTED' WHERE embedding_id = ?",
+                            (embedding_id,),
+                        )
                 embedding_ids.append(embedding_id)
+                reference_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"sentriface:enrollment:{operation_id}:{embedding_id}"))
                 conn.execute(
                     """
                     INSERT OR IGNORE INTO biometric_enrollment_history(
-                        enrollment_id, embedding_id, person_id, review_id, operation_id, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?)
+                        enrollment_id, embedding_id, person_id, review_id, operation_id, created_at,
+                        source_media_id, source_image, crop_path, recognition_state, no_context_declared
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
-                        str(uuid.uuid5(uuid.NAMESPACE_URL, f"sentriface:enrollment:{operation_id}:{embedding_id}")),
+                        reference_id,
                         embedding_id, person_id, review_id, operation_id, utc_now(),
+                        media_id, staged["source_image"], staged["crop_path"], recognition_state, 1,
                     ),
                 )
+                created_reference_ids.append(reference_id)
             _mark_person_enrolled(conn, person_id)
+            if not created_reference_ids:
+                conn.execute("DELETE FROM photo_review_media WHERE review_id=?", (review_id,))
+                conn.execute("UPDATE photo_reviews SET media_path=NULL WHERE review_id=?", (review_id,))
             completed_at = utc_now()
             conn.execute(
                 """
@@ -2553,13 +3929,91 @@ class SQLiteIdentityStore:
                 "person_id": person_id,
                 "embedding_ids": embedding_ids,
                 "created_embedding_ids": created_embedding_ids,
+                "created_reference_ids": created_reference_ids,
                 "created_person_ids": [],
                 "observation_id": None,
                 "graph_evidence_ids": [],
                 "graph_evidence_count": 0,
             }
+            _refresh_source_biometric_status(conn)
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)
             return result
+
+    def list_recognition_references(self, person_id: str) -> dict:
+        with self._connect() as conn:
+            records = _reference_records(conn, person_id)
+            authority = _source_sample_authority(conn)
+            for record in records:
+                sample = authority[record["embedding_id"]]
+                record["recognition_conflict"] = sample["conflict"]
+                person = conn.execute("SELECT lifecycle_status FROM persons WHERE person_id = ?", (record["canonical_person_id"],)).fetchone()
+                available = conn.execute("SELECT deleted_at FROM embeddings WHERE embedding_id=?", (record["embedding_id"],)).fetchone()[0] is None
+                record["recognition_eligible"] = bool(available and record["active"] and person[0] == "ACTIVE"
+                    and not sample["conflict"] and record["recognition_state"] != "PROOF_ONLY")
+            drafts = [dict(row) for row in conn.execute("""SELECT r.review_id, p.quality_status AS quality, r.media_path AS image_path
+                FROM photo_reviews r JOIN photo_review_faces f ON f.review_id=r.review_id
+                JOIN pending_additions p ON p.pending_id=f.staged_face_id
+                WHERE r.source='reference-only' AND r.status='IN_PROGRESS' AND f.person_id=? ORDER BY r.created_at""", (person_id,))]
+            canonical = _resolve_canonical_person_id(conn, person_id)
+            encounter_coverage = any(
+                authority[a["embedding_id"]]["owner"] == canonical
+                and authority[a["embedding_id"]]["state"] != "PROOF_ONLY"
+                for row in conn.execute("SELECT observation_id FROM observations WHERE status='FINALIZED'").fetchall()
+                for a in _effective_face_assignments(conn, row[0])
+                if _resolve_canonical_person_id(conn, a["current_person_id"]) == canonical)
+            return {"references": records, "drafts": drafts, "active_count": _active_reference_count(conn, person_id), "limit": 4,
+                    "has_encounter_coverage": encounter_coverage}
+
+    def set_reference_active(self, reference_id: str, person_id: str, active: bool, operation_id: str,
+                             *, actor: dict | None = None, failure_injector=None) -> dict:
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            existing = _existing_committed_operation_result(conn, operation_id, "identity.reference.lifecycle")
+            if existing is not None:
+                if existing.get("reference_id") != reference_id or existing.get("active") != active or existing.get("person_id") != person_id:
+                    raise ValueError("Operation ID already used with another Reference command")
+                return existing
+            _require_reference_mutation_person(conn, person_id)
+            reference = next((r for r in _reference_records(conn, person_id) if r["reference_id"] == reference_id), None)
+            if reference is None:
+                raise ValueError("Reference does not belong to this canonical Person")
+            if active and not reference["active"]:
+                already_counted = any(r["active"] and r["media_id"] == reference["media_id"]
+                                      for r in _reference_records(conn, person_id))
+                if not already_counted and _active_reference_count(conn, person_id) >= 4:
+                    raise ValueError("Retire a Reference before restoring: maximum four active sources")
+                if conn.execute("SELECT 1 FROM embeddings WHERE embedding_id=? AND deleted_at IS NULL", (reference["embedding_id"],)).fetchone() is None:
+                    raise ValueError("This Reference sample is unavailable")
+            _begin_journal_operation(conn, "identity.reference.lifecycle", operation_id=operation_id, actor=actor,
+                source="recognition-reference-management", affected_entities=[{"entity_type":"person","entity_id":person_id}],
+                details={"reference_id": reference_id, "active": active})
+            if reference["active"] != active:
+                conn.execute("INSERT INTO recognition_reference_revisions VALUES (?, ?, ?, ?, ?)",
+                             (str(uuid.uuid4()), reference_id, int(active), operation_id, utc_now()))
+            if failure_injector:
+                failure_injector("reference_lifecycle")
+            result = {"reference_id": reference_id, "active": active, "person_id": person_id}
+            _refresh_source_biometric_status(conn)
+            _transition_journal_operation(conn, operation_id, "COMMITTED", result)
+            return result
+
+    def validate_reference_media(self, media_path: str, person_id: str) -> None:
+        with self._connect() as conn:
+            _require_reference_mutation_person(conn, person_id)
+            _require_reference_media_role(conn, media_content_identity(media_path, self.database_key), person_id, self.database_key)
+
+    def validate_encounter_media(self, media_path: str) -> None:
+        with self._connect() as conn:
+            _require_encounter_media_role(conn, media_content_identity(media_path, self.database_key))
+
+    def cancel_reference_review(self, review_id: str) -> None:
+        with self._connect() as conn:
+            review = conn.execute("SELECT source, status FROM photo_reviews WHERE review_id=?", (review_id,)).fetchone()
+            if review is None or review["source"] != "reference-only" or review["status"] == "COMPLETED":
+                raise ValueError("Only an uncommitted Reference draft can be cancelled")
+            _remove_review_staging(conn, review_id)
+            conn.execute("DELETE FROM photo_review_media WHERE review_id=?", (review_id,))
+            conn.execute("UPDATE photo_reviews SET status='CANCELLED', media_path=NULL WHERE review_id=?", (review_id,))
 
     def list_corrections_for_observation(
         self, observation_id: str,
@@ -2590,7 +4044,7 @@ class SQLiteIdentityStore:
     def get_observation(self, observation_id: str) -> Observation | None:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT * FROM observations WHERE observation_id = ?",
+                "SELECT * FROM effective_observations WHERE observation_id = ?",
                 (observation_id,),
             ).fetchone()
         return _observation_from_row(row) if row else None
@@ -2649,7 +4103,7 @@ class SQLiteIdentityStore:
             result = {"observation_id": observation_id, "updated": True}
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)
             updated = conn.execute(
-                "SELECT * FROM observations WHERE observation_id = ?",
+                "SELECT * FROM effective_observations WHERE observation_id = ?",
                 (observation_id,),
             ).fetchone()
             return _observation_from_row(updated)
@@ -2831,6 +4285,425 @@ class SQLiteIdentityStore:
             _require_observation(conn, observation_id)
             return _list_observation_media(conn, observation_id)
 
+    def correct_encounter(self, observation_id: str, operation_id: str, *, expected_revision: str,
+                          event_details: dict | None = None, participant_correction: dict | None = None,
+                          relations: list[dict] | None = None, actor: dict | None = None, source: str | None = None) -> dict:
+        """Apply reviewed forward corrections, evidence and journal in one transaction."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            existing = _existing_committed_operation_result(conn, operation_id, "encounter.correct")
+            if existing is not None:
+                if existing["observation_id"] != observation_id:
+                    raise KeyError("Operation ID belongs to another Event")
+                return existing
+            _require_encounter_revision(conn, observation_id, expected_revision)
+            _require_no_encounter_amendment(conn, observation_id)
+            observation = _require_observation(conn, observation_id)
+            before = _encounter_read_record(conn, observation)
+            historical_relations = [{"first_person_id": pair[0], "second_person_id": pair[1],
+                "disposition": value["disposition"], "support": value["support"]}
+                for pair, value in _effective_encounter_relations(conn, observation_id).items()]
+            _begin_journal_operation(conn, "encounter.correct", operation_id=operation_id, actor=actor,
+                                     source=source or "encounter-management", affected_entities=[
+                                         {"entity_type": "observation", "entity_id": observation_id},
+                                         *[{"entity_type": "person", "entity_id": person_id} for person_id in sorted(set(before["participant_ids"] + before["mentioned_person_ids"] +
+                                             [value for key, value in (participant_correction or {}).items() if key in {"person_id", "to_person_id"}]) )]],
+                                     details={"historical_value": before})
+            if event_details is not None:
+                allowed = {"date", "time", "end_time", "time_precision", "place_seen", "event_occasion", "event_context", "event_notes", "event_mentioned_person_ids"}
+                if not isinstance(event_details, dict) or set(event_details) - allowed:
+                    raise ValueError("Unknown Event detail field")
+                merged_details = {**_encounter_event_details(observation), **event_details}
+                observed_at, location, context = _review_encounter_metadata([merged_details])
+                for pid in context["event_mentioned_person_ids"]:
+                    _resolve_canonical_person_id(conn, pid)
+                context["added_by"] = json.loads(observation["context"]).get("added_by")
+                conn.execute("INSERT INTO encounter_metadata_revisions VALUES (?, ?, ?, ?, ?, ?, ?)",
+                             (str(uuid.uuid4()), observation_id, observed_at, location, json.dumps(context), operation_id, utc_now()))
+            if participant_correction:
+                if set(participant_correction) - {"action", "person_id", "to_person_id"}:
+                    raise ValueError("Unknown participant correction field")
+                action = str(participant_correction.get("action", "")).upper()
+                pid = _resolve_canonical_person_id(conn, str(participant_correction.get("person_id", "")))
+                participants = _effective_observation_person_ids(conn, observation_id)
+                if action == "REASSIGN":
+                    target = _require_active_review_person(conn, str(participant_correction.get("to_person_id", "")))
+                    target = _resolve_canonical_person_id(conn, target)
+                    if pid not in participants or target == pid:
+                        raise ValueError("Select a current participant and a different active Person")
+                    assignments = [a for a in _effective_face_assignments(conn, observation_id)
+                                   if _resolve_canonical_person_id(conn, a["current_person_id"]) == pid]
+                    for assignment in assignments:
+                        _insert_identity_correction(conn, correction_type="FACE_ASSIGNMENT", observation_id=observation_id,
+                            face_assignment_id=assignment["assignment_id"], embedding_id=assignment["embedding_id"],
+                            from_person_id=assignment["current_person_id"], to_person_id=target, operation_id=operation_id)
+                    for raw in _corrected_observation_person_ids(conn, observation_id):
+                        if _resolve_canonical_person_id(conn, raw) == pid:
+                            _insert_identity_correction(conn, correction_type="OBSERVATION_IDENTITY", observation_id=observation_id,
+                                face_assignment_id=None, embedding_id=None, from_person_id=raw, to_person_id=target, operation_id=operation_id)
+                    # A prior explicit presence revision needs a forward removal/presence revision too.
+                    _add_observation_participant(conn, observation_id, target, "identity-correction", operation_id)
+                    for person, disposition in ((pid, "REMOVED"), (target, "PRESENT")):
+                        _append_participant_revision(conn, observation_id, person, disposition, operation_id)
+                    _revise_encounter_relations_for_identity_correction(conn, observation_id, pid, target, operation_id)
+                elif action in {"ADD", "REMOVE"}:
+                    if action == "ADD":
+                        _require_active_review_person(conn, pid)
+                        if pid in participants:
+                            raise ValueError("Person is already a participant")
+                        _add_observation_participant(conn, observation_id, pid, "encounter-correction", operation_id)
+                    elif pid not in participants or len(participants) <= 1:
+                        raise ValueError("Cannot remove the last or an absent participant")
+                    _append_participant_revision(conn, observation_id, pid, "PRESENT" if action == "ADD" else "REMOVED", operation_id)
+                else:
+                    raise ValueError("Participant correction must be ADD, REMOVE or REASSIGN")
+            if participant_correction and participant_correction.get("action", "").upper() == "REASSIGN":
+                for affected in (pid, target):
+                    owns_faces = any(_effective_embedding_owner_person_id(conn, e) == affected for e in conn.execute("SELECT embedding_id, person_id FROM embeddings WHERE deleted_at IS NULL"))
+                    if owns_faces:
+                        _mark_person_enrolled(conn, affected)
+                    else:
+                        conn.execute("UPDATE persons SET biometric_status = 'NO_FACE', enrollment_status = 'placeholder' WHERE person_id = ?", (affected,))
+            participants = _effective_observation_person_ids(conn, observation_id)
+            if not participants:
+                raise ValueError("An Event needs at least one participant")
+            desired = _effective_encounter_relations(conn, observation_id)
+            # Legacy finalized reviews have implicit positive pair authority; materialize it on first correction.
+            if not conn.execute("SELECT 1 FROM encounter_relation_decisions WHERE observation_id = ?", (observation_id,)).fetchone():
+                desired = {tuple(sorted((a, b))): {"disposition": "INCLUDE", "support": _encounter_pair_support(conn, observation_id, a, b)}
+                           for index, a in enumerate(before["participant_ids"]) for b in before["participant_ids"][index+1:]}
+                if participant_correction and participant_correction.get("action", "").upper() == "REASSIGN":
+                    desired = {tuple(sorted(target if member == pid else member for member in pair)): value
+                               for pair, value in desired.items() if len({target if member == pid else member for member in pair}) == 2}
+            desired = {pair: value for pair, value in desired.items() if set(pair).issubset(participants)}
+            supplied_pairs = set()
+            for relation in relations or []:
+                if set(relation) != {"first_person_id", "second_person_id", "disposition"}:
+                    raise ValueError("Invalid Relation correction")
+                pair = tuple(sorted(_resolve_canonical_person_id(conn, relation[key]) for key in ("first_person_id", "second_person_id")))
+                disposition = str(relation["disposition"]).upper()
+                if pair[0] == pair[1] or not set(pair).issubset(participants) or disposition not in {"INCLUDE", "EXCLUDE"} or pair in supplied_pairs:
+                    raise ValueError("Invalid or duplicate effective Relation pair")
+                supplied_pairs.add(pair)
+                desired[pair] = {"disposition": disposition, "support": _encounter_pair_support(conn, observation_id, *pair)}
+            candidates = {(a, b) for index, a in enumerate(participants) for b in participants[index+1:]}
+            if set(desired) != candidates:
+                raise ValueError("Every new participant pair requires an explicit INCLUDE or EXCLUDE decision")
+            _write_encounter_relation_revisions(conn, observation_id, desired, operation_id)
+            _refresh_encounter_relation_support(conn, observation_id, operation_id)
+            _, evidence_ids = _recalculate_observation_evidence(conn, observation_id, operation_id, source or "encounter-management")
+            conn.execute("UPDATE observations SET updated_at = ? WHERE observation_id = ?", (utc_now(), observation_id))
+            after = _encounter_read_record(conn, _require_observation(conn, observation_id))
+            result = {"observation_id": observation_id, "historical_value": before, "effective_value": after,
+                      "participant_correction": participant_correction, "graph_evidence_ids": evidence_ids,
+                      "historical_relations": historical_relations,
+                      "effective_relations": [{"first_person_id": pair[0], "second_person_id": pair[1], "disposition": row["disposition"], "support": row["support"]}
+                          for pair, row in _effective_encounter_relations(conn, observation_id).items()]}
+            _refresh_source_biometric_status(conn)
+            _transition_journal_operation(conn, operation_id, "COMMITTED", result)
+            return result
+
+    def create_manual_association(self, first_person_id: str, second_person_id: str, operation_id: str,
+                                  *, actor: dict | None = None, source: str | None = None) -> dict:
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            existing = _existing_committed_operation_result(conn, operation_id, "manual_association.create")
+            pair = tuple(sorted(_resolve_canonical_person_id(conn, pid) for pid in (first_person_id, second_person_id)))
+            if existing is not None:
+                committed_pair = tuple(sorted(_resolve_canonical_person_id(conn, pid) for pid in existing["person_ids"]))
+                if committed_pair != pair:
+                    raise KeyError("Operation ID belongs to another association")
+                return existing
+            if pair[0] == pair[1]:
+                raise ValueError("A Person cannot be associated with themselves")
+            for pid in pair:
+                _require_active_review_person(conn, pid)
+            _begin_journal_operation(conn, "manual_association.create", operation_id=operation_id, actor=actor,
+                source=source or "manual-association", affected_entities=[{"entity_type": "person", "entity_id": pid} for pid in pair], details={})
+            # Different requests for the same canonical pair are one standing
+            # assertion. Keep historical rows and journal the reconciled result.
+            for assertion in conn.execute(
+                "SELECT evidence_id, source_person_id, target_person_id FROM relationship_evidence "
+                "WHERE evidence_type = 'MANUAL_ASSOCIATION' AND source_entity_type = 'MANUAL_ASSERTION' "
+                "AND directionality = 'UNDIRECTED' AND active = 1 ORDER BY created_at, evidence_id"
+            ):
+                existing_pair = tuple(sorted(_resolve_canonical_person_id(conn, str(assertion[key]))
+                    for key in ("source_person_id", "target_person_id")))
+                if existing_pair == pair:
+                    result = {"evidence_id": str(assertion["evidence_id"]), "person_ids": list(pair)}
+                    _transition_journal_operation(conn, operation_id, "COMMITTED", result)
+                    return result
+            evidence_id = _insert_relationship_evidence(conn, evidence_type="MANUAL_ASSOCIATION", source_entity_type="MANUAL_ASSERTION",
+                source_entity_id=operation_id, source_person_id=pair[0], target_person_id=pair[1], relationship_type="ASSOCIATED_WITH",
+                directionality="UNDIRECTED", source=source or "manual-association", created_operation_id=operation_id, created_at=utc_now())
+            _replace_graph_projection(conn)
+            result = {"evidence_id": evidence_id, "person_ids": list(pair)}
+            _transition_journal_operation(conn, operation_id, "COMMITTED", result)
+            return result
+
+    def retire_manual_association(self, evidence_id: str, operation_id: str, *, actor: dict | None = None, source: str | None = None) -> dict:
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            existing = _existing_committed_operation_result(conn, operation_id, "manual_association.retire")
+            if existing is not None:
+                if existing["evidence_id"] != evidence_id:
+                    raise KeyError("Operation ID belongs to another association")
+                return existing
+            row = conn.execute("SELECT * FROM relationship_evidence WHERE evidence_id = ? AND evidence_type = 'MANUAL_ASSOCIATION'", (evidence_id,)).fetchone()
+            if row is None or not row["active"]:
+                raise ValueError("Select an active Manual Association")
+            _begin_journal_operation(conn, "manual_association.retire", operation_id=operation_id, actor=actor,
+                source=source or "manual-association", affected_entities=[
+                    {"entity_type": "evidence", "entity_id": evidence_id},
+                    *[{"entity_type": "person", "entity_id": pid} for pid in sorted({
+                        str(row["source_person_id"]), str(row["target_person_id"]),
+                        _resolve_canonical_person_id(conn, str(row["source_person_id"])),
+                        _resolve_canonical_person_id(conn, str(row["target_person_id"])),
+                    })]], details={})
+            conn.execute("UPDATE relationship_evidence SET active = 0, deactivated_operation_id = ?, deactivated_at = ? WHERE evidence_id = ?",
+                         (operation_id, utc_now(), evidence_id))
+            _replace_graph_projection(conn)
+            result = {"evidence_id": evidence_id, "retired": True}
+            _transition_journal_operation(conn, operation_id, "COMMITTED", result)
+            return result
+
+    def list_person_encounter_media(self, person_id: str) -> list[dict]:
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            canonical = _resolve_canonical_person_id(conn, person_id)
+            items = {}
+            candidates = {
+                row["observation_id"] for row in _person_observation_candidates(conn, canonical, finalized_only=True)
+            }
+            # Keep the existing media presentation order from the finalized ID scan.
+            for observation in conn.execute("SELECT observation_id FROM effective_observations WHERE status = 'FINALIZED'"):
+                oid = str(observation[0])
+                if oid not in candidates:
+                    continue
+                for path in _encounter_person_media(conn, oid, canonical):
+                    item = items.setdefault(path, {"media_path": path, "observation_ids": []})
+                    item["observation_ids"].append(oid)
+            return list(items.values())
+
+    def find(self, query: str, *, cancelled=None, rank_country: bool = True) -> dict:
+        needle = query.strip().casefold()
+        if len(needle) > 160:
+            raise ValueError("Search is too long.")
+        if not needle:
+            return {"people": [], "events": [], "places": []}
+        with self._connect() as conn:
+            if cancelled:
+                conn.set_progress_handler(cancelled, 1000)
+            conn.create_function("find_text", 1, lambda value: str(value or "").casefold(), deterministic=True)
+            try:
+                conn.execute("BEGIN")
+                people_rows = conn.execute("""
+                    SELECT person_id, name, metadata FROM persons
+                    WHERE lifecycle_status = 'ACTIVE' AND deleted_at IS NULL
+                      AND (INSTR(find_text(name), ?) > 0
+                        OR (? AND (INSTR(find_text(json_extract(metadata, '$.rank')), ?) > 0
+                          OR INSTR(find_text(json_extract(metadata, '$.country')), ?) > 0)))
+                    ORDER BY INSTR(find_text(name), ?) != 1, name COLLATE NOCASE, person_id
+                    LIMIT 7
+                """, (needle, rank_country, needle, needle, needle)).fetchall()
+                portraits = _world_representative_portraits(
+                    conn, [row["person_id"] for row in people_rows], _world_canonical_map(conn),
+                ) if people_rows else {}
+                people = []
+                for row in people_rows:
+                    metadata = json.loads(row["metadata"] or "{}")
+                    portrait = _representative_portrait(
+                        portraits.get(row["person_id"], {}), metadata.get("representative_embedding_id"), "ACTIVE",
+                    )
+                    people.append({
+                        "person_id": row["person_id"], "name": row["name"], "rank": metadata.get("rank"),
+                        "country": metadata.get("country"), "portrait": portrait["media_reference"],
+                    })
+                events = conn.execute("""
+                    SELECT o.observation_id, o.observed_at, o.context, o.location,
+                           (SELECT m.media_path FROM observation_media m WHERE m.observation_id = o.observation_id
+                            ORDER BY m.media_id LIMIT 1) AS cover
+                    FROM effective_observations o
+                    WHERE o.status = 'FINALIZED' AND (
+                        INSTR(find_text(json_extract(o.context, '$.occasion')), ?) > 0
+                        OR INSTR(find_text(o.location), ?) > 0)
+                    ORDER BY COALESCE(o.observed_at, o.created_at) DESC, o.observation_id DESC
+                    LIMIT 6
+                """, (needle, needle)).fetchall()
+                places = conn.execute("""
+                    SELECT DISTINCT location FROM effective_observations
+                    WHERE status = 'FINALIZED' AND INSTR(find_text(location), ?) > 0
+                    ORDER BY location COLLATE NOCASE, location LIMIT 3
+                """, (needle,)).fetchall()
+            except sqlite3.OperationalError as error:
+                if cancelled and cancelled():
+                    raise InterruptedError("Find was cancelled") from error
+                raise
+        return {
+            "people": people,
+            "events": [{
+                "observation_id": row["observation_id"], "location": row["location"], "cover": row["cover"],
+                "occasion": json.loads(row["context"] or "{}").get("occasion"),
+                "event_time": _world_event_time(row["observed_at"], row["context"]),
+            } for row in events],
+            "places": [row["location"] for row in places],
+        }
+
+    def query_encounters(
+        self, *, limit: int = 25, cursor: str = "", search: str = "",
+        date_from: str = "", date_to: str = "", location: str = "",
+        context: str = "", participant_id: str = "", mentioned_person_id: str = "",
+        person_id: str = "", person_status: str = "",
+        events_mode: bool = False,
+    ) -> dict:
+        """Bounded read of finalized observations; mentions never become participants."""
+        page_size = max(1, min(int(limit), 50))
+        if context and context not in {"ordinary", "public", "unknown"}:
+            raise ValueError("Unknown Event context")
+        if person_status and person_status not in {"PRESENT", "MENTIONED", "BOTH"}:
+            raise ValueError("Unknown Person Event status")
+        if events_mode and not person_id:
+            with self._connect() as conn:
+                conn.execute("BEGIN")
+                return _events_library_query(conn, limit=page_size, cursor=cursor, search=search,
+                    date_from=date_from, date_to=date_to, location=location, context=context,
+                    participant_id=participant_id, mentioned_person_id=mentioned_person_id)
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            requested = {
+                name: _resolve_canonical_person_id(conn, value) if value else ""
+                for name, value in (
+                    ("participant", participant_id),
+                    ("mentioned", mentioned_person_id),
+                    ("person", person_id),
+                )
+            }
+            conditions = ["status = 'FINALIZED'"]
+            arguments: list[str] = []
+            if search.strip():
+                conditions.append("(LOWER(COALESCE(location, '')) LIKE ? OR LOWER(COALESCE(json_extract(context, '$.occasion'), '')) LIKE ?)")
+                needle = f"%{search.strip().lower()}%"
+                arguments.extend((needle, needle))
+            if location.strip():
+                conditions.append("LOWER(COALESCE(location, '')) LIKE ?")
+                arguments.append(f"%{location.strip().lower()}%")
+            if date_from:
+                conditions.append("SUBSTR(COALESCE(observed_at, created_at), 1, 10) >= ?")
+                arguments.append(date_from)
+            if date_to:
+                conditions.append("SUBSTR(COALESCE(observed_at, created_at), 1, 10) <= ?")
+                arguments.append(date_to)
+            if context:
+                conditions.append("COALESCE(json_extract(context, '$.category'), 'unknown') = ?")
+                arguments.append(context)
+            if cursor:
+                try:
+                    cursor_time, cursor_id = cursor.rsplit("|", 1)
+                except ValueError as exc:
+                    raise ValueError("Invalid Events page; reload the Events list") from exc
+                conditions.append("(COALESCE(observed_at, created_at), observation_id) < (?, ?)")
+                arguments.extend((cursor_time, cursor_id))
+            items: list[dict] = []
+            last_scanned: tuple[str, str] | None = None
+            while len(items) <= page_size:
+                where = " AND ".join(conditions)
+                rows = conn.execute(
+                    f"SELECT * FROM effective_observations WHERE {where} "
+                    "ORDER BY COALESCE(observed_at, created_at) DESC, observation_id DESC LIMIT 100",
+                    arguments,
+                ).fetchall()
+                if not rows:
+                    break
+                for row in rows:
+                    last_scanned = (str(row["observed_at"] or row["created_at"]), str(row["observation_id"]))
+                    record = _encounter_read_record(conn, row)
+                    participant_ids = set(record["participant_ids"])
+                    mention_ids = set(record["mentioned_person_ids"])
+                    if requested["participant"] and requested["participant"] not in participant_ids:
+                        continue
+                    if requested["mentioned"] and requested["mentioned"] not in mention_ids:
+                        continue
+                    if requested["person"]:
+                        selected = requested["person"]
+                        record["person_status"] = (
+                            "BOTH" if selected in participant_ids and selected in mention_ids else
+                            "PRESENT" if selected in participant_ids else
+                            "MENTIONED" if selected in mention_ids else ""
+                        )
+                        if not record["person_status"] or (person_status and record["person_status"] != person_status):
+                            continue
+                        record["person_media"] = []
+                        record["sighting_notes"] = []
+                        record["sighting_note_details"] = []
+                        if selected in participant_ids:
+                            record["person_media"] = _encounter_person_media(conn, record["observation_id"], selected)
+                            if record["person_media"]:
+                                # Show the stored count for the displayed frame only. An
+                                # ambiguous legacy frame has no reliable count to display.
+                                counts = conn.execute(
+                                    "SELECT DISTINCT individual_count FROM recognition_details "
+                                    "WHERE observation_id = ? AND image_path = ?",
+                                    (record["observation_id"], record["person_media"][0]),
+                                ).fetchall()
+                                if len(counts) == 1:
+                                    record["person_media_individual_count"] = counts[0][0]
+                            notes = _encounter_sighting_notes(conn, record["observation_id"], person_id=selected)
+                            record["sighting_note_details"] = notes
+                            record["sighting_notes"] = [note["content"] for note in notes]
+                    items.append(record)
+                    if len(items) > page_size:
+                        break
+                if len(items) > page_size or len(rows) < 100 or last_scanned is None:
+                    break
+                conditions = [item for item in conditions if "COALESCE(observed_at, created_at), observation_id" not in item]
+                if cursor:
+                    arguments = arguments[:-2]
+                conditions.append("(COALESCE(observed_at, created_at), observation_id) < (?, ?)")
+                arguments.extend(last_scanned)
+                cursor = "continued"
+            has_more = len(items) > page_size
+            items = items[:page_size]
+            next_cursor = (
+                f"{items[-1]['sort_at']}|{items[-1]['observation_id']}" if has_more and items else None
+            )
+            return {"events": items, "next_cursor": next_cursor}
+
+    def get_encounter_read(self, observation_id: str, *, history_cursor: str = "") -> dict:
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            row = _require_observation(conn, observation_id)
+            if row["status"] != "FINALIZED":
+                raise KeyError(f"Unknown finalized Event: {observation_id}")
+            if history_cursor:
+                return _encounter_history_page(conn, observation_id, history_cursor)
+            record = _encounter_read_record(conn, row)
+            record["revision"] = _encounter_revision(conn, observation_id)
+            record["event_details"] = _encounter_event_details(row)
+            record["removed_face_count"] = int(conn.execute(
+                "SELECT COUNT(*) FROM observation_face_assignments a "
+                "JOIN embeddings e ON e.embedding_id = a.embedding_id "
+                "WHERE a.observation_id = ? AND e.erased_at IS NOT NULL",
+                (observation_id,),
+            ).fetchone()[0])
+            record["historical_people"] = [{"person_id": str(person[0]), "name": str(person[1]), "lifecycle_status": str(person[2])}
+                for person in conn.execute("SELECT person_id, name, lifecycle_status FROM persons WHERE person_id IN ("
+                    "SELECT person_id FROM observation_participants WHERE observation_id = ? UNION SELECT from_person_id FROM identity_corrections WHERE observation_id = ? "
+                    "UNION SELECT to_person_id FROM identity_corrections WHERE observation_id = ?)", (observation_id, observation_id, observation_id))]
+            for collection in (record["participants"], record["mentioned_people"]):
+                for person in collection:
+                    person["lifecycle_status"] = str(conn.execute("SELECT lifecycle_status FROM persons WHERE person_id = ?", (person["person_id"],)).fetchone()[0])
+            record["relations"] = [{"first_person_id": pair[0], "second_person_id": pair[1],
+                "disposition": relation["disposition"], "support": relation["support"]}
+                for pair, relation in sorted(_effective_encounter_relations(conn, observation_id).items())]
+            record.update(_encounter_history_page(conn, observation_id))
+            record["media"] = [
+                {"media_id": item.media_id, "media_path": item.media_path}
+                for item in _list_observation_media(conn, observation_id)
+            ]
+            record["sighting_notes"] = _encounter_sighting_notes(conn, observation_id)
+            record["faces"] = _encounter_display_faces(conn, observation_id, self.database_key)
+            return record
+
     def _finalize_observation_without_graph_evidence(
         self,
         observation_id: str,
@@ -2886,21 +4759,17 @@ class SQLiteIdentityStore:
             }
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)
             row = conn.execute(
-                "SELECT * FROM observations WHERE observation_id = ?",
+                "SELECT * FROM effective_observations WHERE observation_id = ?",
                 (observation_id,),
             ).fetchone()
             return _observation_from_row(row)
 
     def list_observations_for_person(self, person_id: str) -> list[Observation]:
         with self._connect() as conn:
+            conn.execute("BEGIN")
             canonical_person_id = _resolve_canonical_person_id(conn, person_id)
             rows = [
-                row for row in conn.execute(
-                    """
-                    SELECT o.* FROM observations o
-                    ORDER BY COALESCE(o.observed_at, o.created_at) DESC, o.observation_id
-                    """
-                ).fetchall()
+                row for row in _person_observation_candidates(conn, canonical_person_id)
                 if canonical_person_id
                 in _effective_observation_person_ids(conn, str(row["observation_id"]))
             ]
@@ -2914,7 +4783,7 @@ class SQLiteIdentityStore:
                 raise KeyError(f"Unknown person: {person_id}")
             rows = conn.execute(
                 """
-                SELECT o.* FROM observations o
+                SELECT o.* FROM effective_observations o
                 JOIN observation_participants p ON p.observation_id = o.observation_id
                 WHERE p.person_id = ?
                 ORDER BY COALESCE(o.observed_at, o.created_at) DESC, o.observation_id
@@ -2925,11 +4794,31 @@ class SQLiteIdentityStore:
 
     def list_person_sightings(self, person_id: str) -> list[Sighting]:
         with self._connect() as conn:
+            conn.execute("BEGIN")
             canonical_person_id = _resolve_canonical_person_id(conn, person_id)
             return _list_person_sightings(conn, canonical_person_id)
 
+    # The profile's Recent sightings show at most this many Events, so the read stays bounded.
+    RECENT_SIGHTING_NOTE_LIMIT = 3
+
+    def list_person_sighting_notes(self, person_id: str, observation_ids) -> dict[str, list[dict]]:
+        """Read-only: the Person's own active Sighting Notes for a few Events.
+
+        Ownership uses the same effective face assignment and canonical resolution as the Event
+        page, so a corrected or merged identity sees exactly the notes the Event shows for it.
+        Event notes and profile notes are different subjects and are never returned here.
+        """
+        selected = list(dict.fromkeys(str(item) for item in observation_ids if item))[:self.RECENT_SIGHTING_NOTE_LIMIT]
+        with self._connect() as conn:
+            canonical_person_id = _resolve_canonical_person_id(conn, person_id)
+            return {
+                observation_id: _encounter_sighting_notes(conn, observation_id, person_id=canonical_person_id)
+                for observation_id in selected
+            }
+
     def get_person_intelligence(self, person_id: str) -> PersonIntelligence:
         with self._connect() as conn:
+            conn.execute("BEGIN")
             requested = conn.execute(
                 "SELECT * FROM persons WHERE person_id = ?", (person_id,),
             ).fetchone()
@@ -2987,7 +4876,7 @@ class SQLiteIdentityStore:
             rows = conn.execute(
                 """
                 SELECT o.*
-                FROM observations o
+                FROM effective_observations o
                 JOIN observation_media m ON m.observation_id = o.observation_id
                 WHERE m.media_id = ?
                 ORDER BY COALESCE(o.observed_at, o.created_at) DESC, o.observation_id
@@ -3398,9 +5287,23 @@ class SQLiteIdentityStore:
 
     def get_world_graph_v2_read(
         self, request: WorldGraphRequest | None = None,
+        *, cancelled: Callable[[], bool] | None = None,
     ) -> WorldGraphV2ReadModel:
         with self._connect() as conn:
-            return _world_graph_v2_read(conn, request or WorldGraphRequest())
+            if cancelled is None:
+                return _world_graph_v2_read(conn, request or WorldGraphRequest())
+            # A queued encrypted read may already be obsolete on lock acquisition.
+            if cancelled():
+                raise InterruptedError("World read cancelled")
+            conn.set_progress_handler(cancelled, 10_000)
+            try:
+                return _world_graph_v2_read(conn, request or WorldGraphRequest())
+            except Exception as exc:
+                if cancelled():
+                    raise InterruptedError("World read cancelled") from exc
+                raise
+            finally:
+                conn.set_progress_handler(None, 0)
 
     def rebuild_graph_projection(
         self,
@@ -3638,7 +5541,8 @@ class SQLiteIdentityStore:
         with self._connect() as conn:
             row = conn.execute(
                 """
-                SELECT e.embedding_id, e.person_id, e.deleted_at, e.purge_after,
+                SELECT e.embedding_id, e.person_id, e.deleted_at, e.purge_after, e.erased_at,
+                       e.source_image, e.crop_path,
                        p.name AS person_name, p.deleted_at AS person_deleted_at
                 FROM embeddings e
                 JOIN persons p ON p.person_id = e.person_id
@@ -3696,6 +5600,7 @@ class SQLiteIdentityStore:
         target_person_id: str,
         operation_id: str,
         *,
+        preserve_rank_country: bool = False,
         conflict_resolutions: list[dict] | dict[str, dict | str] | None = None,
         actor: dict | None = None,
         source: str | None = None,
@@ -3759,13 +5664,21 @@ class SQLiteIdentityStore:
                 current = _get_journal_operation(conn, normalized_operation_id)
                 if current is None or current["status"] != "STARTED":
                     raise RuntimeError("Merge journal is not in STARTED state")
+                combined = {r["media_id"] or r["reference_id"] for r in _reference_records(conn)
+                            if r["active"] and r["canonical_person_id"] in {
+                                _resolve_canonical_person_id(conn, source_person_id),
+                                _resolve_canonical_person_id(conn, target_person_id)}}
+                if len(combined) > 4:
+                    raise ValueError("This merge would produce more than four active Recognition References; reduce the combined sources to four or fewer and retry")
                 preview = _preview_identity_merge(
                     conn, source_person_id, target_person_id,
                     exclude_operation_id=normalized_operation_id,
                 )
-                conflicts = _resolve_merge_conflicts(
-                    preview["conflicts"], conflict_resolutions,
-                )
+                proposed = preview["conflicts"]
+                if preserve_rank_country:
+                    # A Civilian merge leaves the survivor's exact field presence and values intact.
+                    proposed = [item for item in proposed if item["field_name"] not in RANK_COUNTRY_FIELDS]
+                conflicts = _resolve_merge_conflicts(proposed, conflict_resolutions)
                 affected_items = _merge_inventory_with_profile_changes(
                     preview["affected_items"], conflicts,
                     preview["source_person_id"], preview["target_person_id"],
@@ -3801,6 +5714,15 @@ class SQLiteIdentityStore:
                 if failure_injector is not None:
                     failure_injector("after_canonical_update")
                 _synchronize_survivor_biometric_state(conn, preview["target_person_id"])
+                _retire_canonical_manual_collisions(conn, normalized_operation_id, preview["target_person_id"])
+                for encounter in conn.execute("SELECT DISTINCT observation_id FROM encounter_relation_decisions WHERE active = 1 AND observation_id IS NOT NULL").fetchall():
+                    oid = str(encounter[0])
+                    rows = conn.execute("SELECT first_person_id, second_person_id FROM encounter_relation_decisions WHERE observation_id = ? AND active = 1", (oid,)).fetchall()
+                    canonical_pairs = [tuple(sorted(_resolve_canonical_person_id(conn, str(member)) for member in pair)) for pair in rows]
+                    if len(set(canonical_pairs)) < len(rows) or any(pair[0] == pair[1] for pair in canonical_pairs):
+                        desired = _effective_encounter_relations(conn, oid)
+                        _write_encounter_relation_revisions(conn, oid, desired, normalized_operation_id)
+                        _recalculate_observation_evidence(conn, oid, normalized_operation_id, source or "identity-merge-service")
                 _replace_graph_projection(conn)
                 if failure_injector is not None:
                     failure_injector("after_graph_rebuild")
@@ -3811,6 +5733,7 @@ class SQLiteIdentityStore:
                     raise RuntimeError(
                         "Merge validation failed: " + "; ".join(validation["errors"])
                     )
+                _refresh_source_biometric_status(conn)
                 embeddings = _list_embeddings_in_transaction(conn)
                 if publish_index is not None:
                     publish_index(embeddings)
@@ -3853,6 +5776,13 @@ class SQLiteIdentityStore:
     def list_historical_persons(self) -> list[PersonSummary]:
         return self.list_persons(archived=True)
 
+    def validate_person_lifecycle_operation(self, person_id: str, operation_id: str, operation_type: str) -> None:
+        """Read-only early admission; mutations revalidate under their transaction."""
+        with self._connect() as conn:
+            if _existing_person_operation(conn, operation_id, operation_type) is not None:
+                return
+            _require_person_lifecycle_preconditions(conn, person_id, operation_type)
+
     def archive_person(
         self,
         person_id: str,
@@ -3864,14 +5794,7 @@ class SQLiteIdentityStore:
             existing = _begin_person_operation(conn, operation_id, "archive-person")
             if existing:
                 return existing
-            row = conn.execute(
-                "SELECT lifecycle_status, deleted_at FROM persons WHERE person_id = ?",
-                (person_id,),
-            ).fetchone()
-            if row is None:
-                raise KeyError(f"Unknown person: {person_id}")
-            if row["lifecycle_status"] not in {"ACTIVE", "ARCHIVED"}:
-                raise KeyError(f"Only active or archived people can be archived: {person_id}")
+            row = _require_person_lifecycle_preconditions(conn, person_id, "archive-person")
             _begin_journal_operation(
                 conn,
                 "identity.archive",
@@ -3898,6 +5821,7 @@ class SQLiteIdentityStore:
                 "changed": bool(cursor.rowcount),
             }
             _record_person_operation(conn, operation_id, "archive-person", result)
+            _refresh_source_biometric_status(conn)
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)
             return result
 
@@ -3910,16 +5834,28 @@ class SQLiteIdentityStore:
     ) -> dict:
         with self._connect() as conn:
             existing = _begin_person_operation(conn, operation_id, "restore-person")
-            if existing:
-                return existing
+            if existing and existing["person_id"] != person_id:
+                raise ValueError("Restore operation ID belongs to a different person")
             row = conn.execute(
-                "SELECT lifecycle_status, deleted_at, metadata FROM persons WHERE person_id = ?",
+                "SELECT lifecycle_status, restore_until FROM persons WHERE person_id = ?",
                 (person_id,),
             ).fetchone()
             if row is None:
                 raise KeyError(f"Unknown person: {person_id}")
-            if row["lifecycle_status"] != "ARCHIVED":
-                raise KeyError(f"Only archived people can be restored: {person_id}")
+            previous_status = row["lifecycle_status"]
+            if previous_status == "DELETED" and person_recovery_status(row["restore_until"], utc_now()) == "EXPIRED":
+                raise InputValidationError(
+                    "Non-recoverable — this profile cannot be restored.", reason="person_recovery_expired",
+                )
+            if existing:
+                if previous_status != "ACTIVE":
+                    raise InputValidationError(
+                        "This profile changed since the original Restore. Refresh and try again.",
+                        reason="person_restore_stale",
+                    )
+                return existing
+            if previous_status not in RESTORABLE_PERSON_LIFECYCLE_STATUSES:
+                raise KeyError(f"Only archived or deleted people can be restored: {person_id}")
             _begin_journal_operation(
                 conn,
                 "identity.restore",
@@ -3927,16 +5863,20 @@ class SQLiteIdentityStore:
                 actor=actor,
                 source=source or "identity-lifecycle",
                 affected_entities=[{"entity_type": "person", "entity_id": person_id}],
-                details={"previous_status": "ARCHIVED"},
+                details={"previous_status": previous_status},
             )
-            cursor = _restore_archived_person_in_transaction(conn, person_id)
+            cursor = _restore_archived_person_in_transaction(
+                conn, person_id, RESTORABLE_PERSON_LIFECYCLE_STATUSES,
+            )
             result = {
                 "person_id": person_id,
                 "restored": True,
+                "previous_lifecycle_status": previous_status,
                 "lifecycle_status": "ACTIVE",
                 "changed": bool(cursor.rowcount),
             }
             _record_person_operation(conn, operation_id, "restore-person", result)
+            _refresh_source_biometric_status(conn)
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)
             return result
 
@@ -4574,14 +6514,7 @@ class SQLiteIdentityStore:
             existing = _begin_person_operation(conn, operation_id, legacy_operation_type)
             if existing:
                 return existing
-            person = conn.execute(
-                "SELECT name, lifecycle_status, deleted_at FROM persons WHERE person_id = ?",
-                (person_id,),
-            ).fetchone()
-            if person is None:
-                raise KeyError(f"Unknown person: {person_id}")
-            if person["lifecycle_status"] == "MERGED":
-                raise KeyError("Merged source identities cannot be deleted independently")
+            person = _require_person_lifecycle_preconditions(conn, person_id, legacy_operation_type)
             _begin_journal_operation(
                 conn,
                 "identity.delete",
@@ -4591,14 +6524,16 @@ class SQLiteIdentityStore:
                 affected_entities=[{"entity_type": "person", "entity_id": person_id}],
                 details={"previous_status": person["lifecycle_status"]},
             )
-            deleted_at = person["deleted_at"] or utc_now()
+            now = utc_now()
+            deleted_at = person["deleted_at"] or now
+            restore_until = (datetime.fromisoformat(now) + timedelta(days=DELETED_PERSON_RECOVERY_DAYS)).isoformat()
             cursor = conn.execute(
                 """
                 UPDATE persons
-                SET lifecycle_status = 'DELETED', deleted_at = ?, lifecycle_changed_at = ?
+                SET lifecycle_status = 'DELETED', deleted_at = ?, lifecycle_changed_at = ?, restore_until = ?
                 WHERE person_id = ? AND lifecycle_status <> 'DELETED'
                 """,
-                (deleted_at, deleted_at, person_id),
+                (deleted_at, deleted_at, restore_until, person_id),
             )
             counts = _person_historical_counts(conn, person_id)
             result = {
@@ -4737,6 +6672,8 @@ class SQLiteIdentityStore:
     ) -> dict:
         """Soft-delete a face for 30 days while retaining its linked sightings."""
         with self._connect() as conn:
+            if conn.execute("SELECT 1 FROM biometric_enrollment_history WHERE embedding_id=?", (embedding_id,)).fetchone():
+                raise ValueError("Reference Only history cannot enter timed Deleted Faces; retire the Reference instead")
             existing = _begin_person_operation(conn, operation_id, "soft-delete-embedding")
             if existing:
                 return existing
@@ -4788,7 +6725,8 @@ class SQLiteIdentityStore:
                 (deleted_at, purge_after, embedding_id),
             )
             metadata = json.loads(effective_person["metadata"])
-            if metadata.get("representative_embedding_id") == embedding_id:
+            was_representative = metadata.get("representative_embedding_id") == embedding_id
+            if was_representative:
                 metadata.pop("representative_embedding_id", None)
                 conn.execute(
                     "UPDATE persons SET metadata = ? WHERE person_id = ?",
@@ -4803,10 +6741,12 @@ class SQLiteIdentityStore:
                 "retained_sightings": detail_count,
                 "deleted_at": deleted_at,
                 "purge_after": purge_after,
+                "was_representative": was_representative,
                 "source_image": row["source_image"],
                 "crop_path": row["crop_path"],
             }
             _record_person_operation(conn, operation_id, "soft-delete-embedding", result)
+            _refresh_source_biometric_status(conn)
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)
             return result
 
@@ -4824,7 +6764,7 @@ class SQLiteIdentityStore:
                 FROM embeddings e
                 JOIN persons p ON p.person_id = e.person_id
                 LEFT JOIN recognition_details d ON d.embedding_id = e.embedding_id
-                WHERE e.deleted_at IS NOT NULL
+                WHERE e.deleted_at IS NOT NULL AND e.erased_at IS NULL
                 GROUP BY e.embedding_id
                 ORDER BY e.deleted_at DESC
                 """
@@ -4851,6 +6791,7 @@ class SQLiteIdentityStore:
     def restore_deleted_embedding(
         self, embedding_id: str, operation_id: str,
         actor: dict | None = None, source: str | None = None,
+        *, undo_delete_operation_id: str | None = None,
     ) -> dict:
         with self._connect() as conn:
             existing = _begin_person_operation(conn, operation_id, "restore-deleted-embedding")
@@ -4858,7 +6799,7 @@ class SQLiteIdentityStore:
                 return existing
             row = conn.execute(
                 """
-                SELECT e.embedding_id, e.person_id, e.deleted_at, e.purge_after
+                SELECT e.embedding_id, e.person_id, e.deleted_at, e.purge_after, e.erased_at
                 FROM embeddings e
                 WHERE e.embedding_id = ?
                 """,
@@ -4868,6 +6809,8 @@ class SQLiteIdentityStore:
                 raise KeyError(f"Unknown deleted face: {embedding_id}")
             if row["deleted_at"] is None:
                 raise KeyError("Face is not deleted")
+            if row["erased_at"] is not None:
+                raise KeyError("This face was erased and can't be restored")
             raw_person_id = _raw_embedding_owner_person_id(conn, row)
             effective_person_id = _effective_embedding_owner_person_id(conn, row)
             effective_person = conn.execute(
@@ -4880,6 +6823,16 @@ class SQLiteIdentityStore:
                 or effective_person["deleted_at"] is not None
             ):
                 raise KeyError("Only an active identity can receive a restored face")
+            undo = None
+            if undo_delete_operation_id is not None:
+                undo = _existing_person_operation(conn, undo_delete_operation_id, "soft-delete-embedding")
+                if (
+                    not undo
+                    or undo["embedding_id"] != embedding_id
+                    or undo["person_id"] != effective_person_id
+                    or undo["deleted_at"] != row["deleted_at"]
+                ):
+                    raise KeyError("The face removal has changed. Open Removed faces to review it.")
             _begin_journal_operation(
                 conn, "biometric.face.restore", operation_id=operation_id,
                 actor=actor, source=_optional_text(source) or "identity-service",
@@ -4897,7 +6850,7 @@ class SQLiteIdentityStore:
                 (embedding_id,),
             )
             metadata = json.loads(effective_person["metadata"])
-            if not metadata.get("representative_embedding_id"):
+            if not metadata.get("representative_embedding_id") and (undo is None or undo.get("was_representative")):
                 metadata["representative_embedding_id"] = embedding_id
                 conn.execute(
                     "UPDATE persons SET metadata = ? WHERE person_id = ?",
@@ -4910,7 +6863,10 @@ class SQLiteIdentityStore:
                 "restored": True,
                 "previously_deleted_at": row["deleted_at"],
             }
+            if undo_delete_operation_id is not None:
+                result["undo_delete_operation_id"] = undo_delete_operation_id
             _record_person_operation(conn, operation_id, "restore-deleted-embedding", result)
+            _refresh_source_biometric_status(conn)
             _transition_journal_operation(conn, operation_id, "COMMITTED", result)
             return result
 
@@ -4924,7 +6880,7 @@ class SQLiteIdentityStore:
                 return existing
             row = conn.execute(
                 """
-                SELECT person_id, source_image, crop_path, deleted_at, purge_after
+                SELECT embedding_id, person_id, source_image, crop_path, deleted_at, purge_after, erased_at
                 FROM embeddings
                 WHERE embedding_id = ?
                 """,
@@ -4934,6 +6890,10 @@ class SQLiteIdentityStore:
                 raise KeyError(f"Unknown deleted face: {embedding_id}")
             if row["deleted_at"] is None:
                 raise KeyError("Move the face to Deleted Faces before deleting it permanently")
+            if row["erased_at"] is not None:
+                raise KeyError("This face has already been erased")
+            if conn.execute("SELECT 1 FROM biometric_enrollment_history WHERE embedding_id=?", (embedding_id,)).fetchone():
+                raise ValueError("Reference history is retained; retire the source instead of purging it")
             _begin_journal_operation(
                 conn, "biometric.face.purge", operation_id=operation_id,
                 actor=actor, source=_optional_text(source) or "identity-service",
@@ -4946,13 +6906,13 @@ class SQLiteIdentityStore:
                 "SELECT COUNT(*) FROM recognition_details WHERE embedding_id = ?",
                 (embedding_id,),
             ).fetchone()[0]
-            conn.execute("DELETE FROM recognition_details WHERE embedding_id = ?", (embedding_id,))
-            conn.execute("DELETE FROM embeddings WHERE embedding_id = ?", (embedding_id,))
+            stub_retained = _erase_deleted_face_in_transaction(conn, row, utc_now())
             result = {
                 "embedding_id": embedding_id,
                 "person_id": row["person_id"],
                 "deleted": True,
                 "permanent": True,
+                "stub_retained": stub_retained,
                 "deleted_sightings": detail_count,
                 "source_image": row["source_image"],
                 "crop_path": row["crop_path"],
@@ -4971,8 +6931,10 @@ class SQLiteIdentityStore:
                 SELECT embedding_id
                 FROM embeddings
                 WHERE deleted_at IS NOT NULL
+                  AND erased_at IS NULL
                   AND purge_after IS NOT NULL
                   AND purge_after <= ?
+                  AND NOT EXISTS (SELECT 1 FROM biometric_enrollment_history h WHERE h.embedding_id=embeddings.embedding_id)
                 ORDER BY purge_after ASC
                 """,
                 (cutoff,),
@@ -5026,8 +6988,10 @@ class SQLiteIdentityStore:
                 FROM embeddings
                 WHERE embedding_id IN ({placeholders})
                   AND deleted_at IS NOT NULL
+                  AND erased_at IS NULL
                   AND purge_after IS NOT NULL
                   AND purge_after <= ?
+                  AND NOT EXISTS (SELECT 1 FROM biometric_enrollment_history h WHERE h.embedding_id=embeddings.embedding_id)
                 ORDER BY embedding_id
                 """,
                 (*unique_ids, now or utc_now()),
@@ -5043,18 +7007,17 @@ class SQLiteIdentityStore:
                     """,
                     eligible_ids,
                 ).fetchone()[0]
-                conn.execute(
-                    f"DELETE FROM recognition_details WHERE embedding_id IN ({eligible_placeholders})",
-                    eligible_ids,
-                )
-                conn.execute(
-                    f"DELETE FROM embeddings WHERE embedding_id IN ({eligible_placeholders})",
-                    eligible_ids,
-                )
+            erased_at = utc_now()
+            stub_ids = [
+                row["embedding_id"]
+                for row in rows
+                if _erase_deleted_face_in_transaction(conn, row, erased_at)
+            ]
             result = {
                 "embedding_ids": eligible_ids,
                 "person_ids": sorted({row["person_id"] for row in rows}),
                 "purged": len(eligible_ids),
+                "stub_embedding_ids": stub_ids,
                 "deleted_sightings": detail_count,
                 "paths": [
                     {
@@ -5748,65 +7711,16 @@ class SQLiteIdentityStore:
 
     def list_embeddings(self) -> list[EmbeddingRecord]:
         with self._connect() as conn:
-            rows = conn.execute(
-                """
-                SELECT e.embedding_id, e.person_id, e.vector, e.quality_score,
-                       e.source_image, e.crop_path, e.created_at
-                FROM embeddings e
-                WHERE e.deleted_at IS NULL
-                """
-            ).fetchall()
-            records: list[EmbeddingRecord] = []
-            for row in rows:
-                canonical_person_id = _effective_embedding_owner_person_id(conn, row)
-                canonical = conn.execute(
-                    "SELECT lifecycle_status, deleted_at FROM persons WHERE person_id = ?",
-                    (canonical_person_id,),
-                ).fetchone()
-                if (
-                    canonical is not None
-                    and canonical["lifecycle_status"] == "ACTIVE"
-                    and canonical["deleted_at"] is None
-                ):
-                    records.append(_embedding_from_row(
-                        row,
-                        raw_person_id=_raw_embedding_owner_person_id(conn, row),
-                        canonical_person_id=canonical_person_id,
-                    ))
-            return records
+            return _eligible_source_samples(conn)
 
-    def current_embedding_person_ids(self, embedding_ids: list[str]) -> dict[str, str]:
-        normalized_ids = list(dict.fromkeys(
-            str(embedding_id).strip() for embedding_id in embedding_ids
-            if str(embedding_id).strip()
-        ))
-        if not normalized_ids:
-            return {}
-        placeholders = ", ".join("?" for _ in normalized_ids)
+    def current_embedding_person_ids(self, embedding_ids: list[str], *, quality_only: bool = True) -> dict[str, str]:
+        selected = set(embedding_ids)
         with self._connect() as conn:
-            rows = conn.execute(
-                f"""
-                SELECT e.embedding_id, e.person_id
-                FROM embeddings e
-                WHERE e.embedding_id IN ({placeholders})
-                  AND e.deleted_at IS NULL
-                """,
-                normalized_ids,
-            ).fetchall()
-            result: dict[str, str] = {}
-            for row in rows:
-                canonical_person_id = _effective_embedding_owner_person_id(conn, row)
-                canonical = conn.execute(
-                    "SELECT lifecycle_status, deleted_at FROM persons WHERE person_id = ?",
-                    (canonical_person_id,),
-                ).fetchone()
-                if (
-                    canonical is not None
-                    and canonical["lifecycle_status"] == "ACTIVE"
-                    and canonical["deleted_at"] is None
-                ):
-                    result[str(row["embedding_id"])] = canonical_person_id
-            return result
+            samples = _eligible_source_samples(conn)
+            good_people = {r.person_id for r in samples if r.recognition_state == "GOOD"}
+            return {r.embedding_id: r.person_id for r in samples if r.embedding_id in selected
+                    and r.recognition_state != "PROOF_ONLY"
+                    and (not quality_only or r.recognition_state == "GOOD" or r.person_id not in good_people)}
 
     def save_pending_addition(self, pending: PendingAddition) -> None:
         if len(pending.vector) != self.embedding_dim:
@@ -5887,10 +7801,14 @@ class SQLiteIdentityStore:
         queries = (
             "SELECT source_image AS path FROM embeddings WHERE source_image IS NOT NULL",
             "SELECT crop_path AS path FROM embeddings WHERE crop_path IS NOT NULL",
+            "SELECT source_image AS path FROM biometric_enrollment_history WHERE source_image IS NOT NULL",
+            "SELECT crop_path AS path FROM biometric_enrollment_history WHERE crop_path IS NOT NULL",
             "SELECT image_path AS path FROM recognition_details WHERE image_path IS NOT NULL",
+            "SELECT media_path AS path FROM observation_media WHERE media_path IS NOT NULL",
             "SELECT source_image AS path FROM pending_additions WHERE source_image IS NOT NULL",
             "SELECT crop_path AS path FROM pending_additions WHERE crop_path IS NOT NULL",
             "SELECT source_path AS path FROM init_sessions WHERE source_path IS NOT NULL",
+            "SELECT media_path AS path FROM init_session_media",
             "SELECT source_image AS path FROM init_faces WHERE source_image IS NOT NULL",
             "SELECT crop_path AS path FROM init_faces WHERE crop_path IS NOT NULL",
         )
@@ -6032,7 +7950,7 @@ class SQLiteIdentityStore:
         embedding_row = conn.execute(
             """
             SELECT embedding_id, person_id, vector, quality_score,
-                   source_image, crop_path, created_at
+                   source_image, crop_path, created_at, recognition_state
             FROM embeddings WHERE embedding_id = ?
             """,
             (embedding_id,),
@@ -6045,21 +7963,86 @@ class SQLiteIdentityStore:
         with self._connect() as conn:
             conn.execute("DELETE FROM pending_additions WHERE pending_id = ?", (pending_id,))
 
-    def create_init_session(self, source_path: str) -> InitSession:
+    def bind_init_session_attachment(self, session_id: str, observation_id: str,
+                                     expected_revision: str | None) -> None:
+        """Retain workflow ownership even when subsequent planning is rejected."""
+        if not isinstance(expected_revision, str) or not expected_revision.strip():
+            raise ValueError("Attach Media requires an Event revision")
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            session = conn.execute("SELECT * FROM init_sessions WHERE session_id = ?", (session_id,)).fetchone()
+            if session is None:
+                raise KeyError(f"Unknown init session: {session_id}")
+            if session["status"] == "closed":
+                raise ValueError("This draft is closed")
+            observation = _require_observation(conn, observation_id)
+            if observation["status"] != "FINALIZED":
+                raise ValueError("Attach Media requires a finalized Event")
+            if session["target_observation_id"] not in (None, observation_id):
+                raise ValueError("An Attach Media draft cannot change its target Event")
+            reviews = conn.execute("SELECT target_observation_id FROM photo_reviews WHERE session_id = ?", (session_id,)).fetchall()
+            if any(row["target_observation_id"] != observation_id for row in reviews):
+                raise ValueError("Event grouping has already been confirmed for this session")
+            # A materialized review owns its original revision precondition. A
+            # pre-plan Retry may explicitly admit a fresh revision of this target.
+            if not reviews:
+                conn.execute("UPDATE init_sessions SET target_observation_id = ?, expected_encounter_revision = ? WHERE session_id = ?",
+                             (observation_id, expected_revision, session_id))
+
+    def create_init_session(self, source_path: str, *, quality_only: bool = True,
+                            target_observation_id: str | None = None,
+                            expected_revision: str | None = None) -> InitSession:
+        if target_observation_id and (not isinstance(expected_revision, str) or not expected_revision.strip()):
+            raise ValueError("Attach Media requires an Event revision")
         session = InitSession(
             session_id=str(uuid.uuid4()),
             source_path=source_path,
             status="pending",
+            quality_only=quality_only,
+            target_observation_id=target_observation_id,
+            expected_encounter_revision=expected_revision,
         )
         with self._connect() as conn:
+            if target_observation_id:
+                observation = _require_observation(conn, target_observation_id)
+                if observation["status"] != "FINALIZED":
+                    raise ValueError("Attach Media requires a finalized Event")
             conn.execute(
                 """
-                INSERT INTO init_sessions(session_id, source_path, status, created_at)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO init_sessions(session_id, source_path, status, created_at, quality_only,
+                                         target_observation_id, expected_encounter_revision)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (session.session_id, session.source_path, session.status, session.created_at),
+                (session.session_id, session.source_path, session.status, session.created_at, int(quality_only),
+                 target_observation_id, expected_revision),
             )
         return session
+
+    def retry_targeted_scan(self, session_id: str) -> InitSession:
+        """Retry processing in the same unplanned, targeted staging authority."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            session = conn.execute("SELECT * FROM init_sessions WHERE session_id = ?", (session_id,)).fetchone()
+            if session is None or not session["target_observation_id"] or session["status"] != "processing_failed":
+                raise ValueError("Only a failed targeted scan can be retried")
+            if conn.execute("SELECT 1 FROM photo_reviews WHERE session_id = ?", (session_id,)).fetchone():
+                raise ValueError("A planned review cannot be rescanned")
+            conn.execute("DELETE FROM init_face_person_exclusions WHERE session_id = ?", (session_id,))
+            conn.execute("DELETE FROM init_groups WHERE session_id = ?", (session_id,))
+            conn.execute("DELETE FROM init_faces WHERE session_id = ?", (session_id,))
+            conn.execute("UPDATE init_sessions SET status = 'pending' WHERE session_id = ?", (session_id,))
+        return self.get_init_session(session_id)
+
+    def finish_targeted_scan(self, session_id: str, media_paths: list[str]) -> None:
+        with self._connect() as conn:
+            retained = set(media_paths)
+            for row in conn.execute("SELECT media_id, media_path FROM init_session_media WHERE session_id = ?", (session_id,)):
+                if row["media_path"] not in retained:
+                    conn.execute("DELETE FROM init_session_media WHERE session_id = ? AND media_id = ?", (session_id, row["media_id"]))
+
+    def mark_targeted_scan_failed(self, session_id: str) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE init_sessions SET status = 'processing_failed' WHERE session_id = ? AND target_observation_id IS NOT NULL", (session_id,))
 
     def save_init_faces(self, faces: list[InitFace]) -> None:
         if not faces:
@@ -6099,11 +8082,127 @@ class SQLiteIdentityStore:
                 ],
             )
 
+    def save_init_session_media(self, session_id: str, media_paths: list[str]) -> None:
+        """Persist every distinct scanned image, including images without a detected face."""
+        with self._connect() as conn:
+            if conn.execute("SELECT 1 FROM init_sessions WHERE session_id = ?", (session_id,)).fetchone() is None:
+                raise KeyError(f"Unknown init session: {session_id}")
+            for media_path in dict.fromkeys(media_paths):
+                normalized_path = str(media_path).strip()
+                if not normalized_path:
+                    raise ValueError("Queue media path is required")
+                media_id = media_content_identity(normalized_path)
+                _require_encounter_media_role(conn, media_id)
+                conn.execute(
+                    "INSERT OR IGNORE INTO init_session_media(session_id, media_id, media_path, created_at) "
+                    "VALUES (?, ?, ?, ?)",
+                    (session_id, media_id, normalized_path, utc_now()),
+                )
+
+    def list_init_session_media(self, session_id: str) -> list[dict]:
+        with self._connect() as conn:
+            if conn.execute("SELECT 1 FROM init_sessions WHERE session_id = ?", (session_id,)).fetchone() is None:
+                raise KeyError(f"Unknown init session: {session_id}")
+            return self._init_session_media(conn, session_id)
+
+    def get_init_session_queue(self, session_id: str, *, scanning: bool) -> tuple[dict, str]:
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            session = conn.execute("SELECT * FROM init_sessions WHERE session_id = ?", (session_id,)).fetchone()
+            if session is None:
+                raise KeyError(f"Unknown init session: {session_id}")
+            media = self._init_session_media(conn, session_id)
+            reviews = _list_init_session_encounter_reviews(conn, session_id)
+            attachment = None
+            if session["target_observation_id"] and session["status"] != "closed":
+                state = _attachment_recovery_state(session, media, reviews, scanning=scanning)
+                target = conn.execute(
+                    "SELECT * FROM effective_observations WHERE observation_id = ? AND status = 'FINALIZED'",
+                    (session["target_observation_id"],),
+                ).fetchone()
+                details = _encounter_event_details(target) if target else {}
+                attachment = {
+                    "observation_id": session["target_observation_id"],
+                    "expected_revision": session["expected_encounter_revision"],
+                    "event_occasion": details.get("event_occasion"), "date": details.get("date"),
+                    "place_seen": details.get("place_seen"),
+                    "processing_failed": state == "preparation_failed",
+                    "source_path": session["source_path"],
+                    "recovery_state": state,
+                }
+            queue = {"session_id": session_id, "media": media, "reviews": reviews, "attachment": attachment,
+                     "grouping": self._init_session_grouping_state(conn, session_id, reviews, media)}
+            return queue, session["source_path"]
+
+    @staticmethod
+    def _init_session_media(conn, session_id: str) -> list[dict]:
+        # Match by stored ID or historical path, then keep the earliest finalized
+        # Event. The remaining ordering follows the finalized observation scan.
+        rows = conn.execute("""
+            WITH queued AS MATERIALIZED (
+                SELECT media_id, media_path, excluded, created_at FROM init_session_media WHERE session_id = ?
+            ), face_counts AS (
+                SELECT source_image, COUNT(*) AS total FROM init_faces WHERE session_id = ? GROUP BY source_image
+            ), matches AS (
+                SELECT q.media_id AS queued_id, m.observation_id FROM queued q
+                JOIN observation_media m ON m.media_id = q.media_id
+                UNION
+                SELECT q.media_id, m.observation_id FROM queued q
+                JOIN observation_media m ON m.media_path = q.media_path
+            ), finalized AS (
+                SELECT m.queued_id, o.observation_id, ROW_NUMBER() OVER (
+                    PARTITION BY m.queued_id ORDER BY o.finalized_at, o.observed_at, o.location, o.rowid
+                ) AS ordinal
+                FROM matches m JOIN observations o USING (observation_id)
+                WHERE o.status = 'FINALIZED'
+            )
+            SELECT q.media_id, q.media_path, q.excluded, COALESCE(f.total, 0) AS face_count,
+                   o.observation_id, o.observed_at, o.context
+            FROM queued q LEFT JOIN face_counts f ON f.source_image = q.media_path
+            LEFT JOIN finalized p ON p.queued_id = q.media_id AND p.ordinal = 1
+            LEFT JOIN effective_observations o ON o.observation_id = p.observation_id
+            ORDER BY q.created_at, q.media_id
+        """, (session_id, session_id))
+        media = []
+        for row in rows:
+            context = json.loads(row["context"] or "{}")
+            media.append({
+                "media_id": str(row["media_id"]), "media_path": str(row["media_path"]),
+                "excluded": bool(row["excluded"]),
+                "face_count": row["face_count"],
+                "finalized_encounter": {
+                    "observation_id": str(row["observation_id"]),
+                    "observed_at": row["observed_at"],
+                    "occasion": context.get("occasion"),
+                    "event_time": _world_event_time(row["observed_at"], context),
+                } if row["observation_id"] is not None else None,
+            })
+        return media
+
+    def set_init_media_excluded(self, session_id: str, media_id: str, excluded: bool) -> None:
+        """Selection only: never remove managed media or historical authority."""
+        with self._connect() as conn:
+            if conn.execute("SELECT 1 FROM photo_reviews WHERE session_id = ?", (session_id,)).fetchone():
+                raise ValueError("Media selection is locked after Event grouping")
+            cursor = conn.execute(
+                "UPDATE init_session_media SET excluded = ? WHERE session_id = ? AND media_id = ?",
+                (int(excluded), session_id, media_id),
+            )
+            if not cursor.rowcount:
+                raise KeyError(f"Unknown queued media: {media_id}")
+
+    def set_init_session_quality_policy(self, session_id: str, quality_only: bool) -> None:
+        with self._connect() as conn:
+            cursor = conn.execute("UPDATE init_sessions SET quality_only = ? WHERE session_id = ?", (int(quality_only), session_id))
+            if not cursor.rowcount:
+                raise KeyError(f"Unknown init session: {session_id}")
+
     def get_init_session(self, session_id: str) -> InitSession | None:
         with self._connect() as conn:
             row = conn.execute(
                 """
-                SELECT session_id, source_path, status, created_at
+                SELECT session_id, source_path, status, created_at, quality_only,
+                       target_observation_id, expected_encounter_revision
                 FROM init_sessions
                 WHERE session_id = ?
                 """,
@@ -6116,14 +8215,57 @@ class SQLiteIdentityStore:
             source_path=row["source_path"],
             status=row["status"],
             created_at=row["created_at"],
+            quality_only=bool(row["quality_only"]),
+            target_observation_id=row["target_observation_id"],
+            expected_encounter_revision=row["expected_encounter_revision"],
         )
+
+    def unresolved_queue_faces(self) -> dict[str, int]:
+        """Count each staged face once in its current planning or identity-review state."""
+        with self._connect() as conn:
+            return dict(conn.execute("""
+                SELECT s.session_id, COUNT(*) FROM init_sessions s
+                JOIN init_faces f ON f.session_id=s.session_id
+                LEFT JOIN init_groups g ON g.session_id=f.session_id AND g.group_id=f.group_id
+                WHERE s.status='pending' AND COALESCE(g.status,'pending')='pending'
+                AND EXISTS (
+                    SELECT 1 FROM init_session_media m WHERE m.session_id=s.session_id
+                    AND m.media_path=f.source_image AND m.excluded=0 AND NOT EXISTS (
+                        SELECT 1 FROM observation_media om JOIN effective_observations o USING (observation_id)
+                        WHERE o.status='FINALIZED' AND (om.media_id=m.media_id OR om.media_path=m.media_path)
+                    )
+                )
+                AND (
+                    (s.target_observation_id IS NULL AND NOT EXISTS (
+                        SELECT 1 FROM photo_reviews r WHERE r.session_id=s.session_id
+                    )) OR EXISTS (
+                        SELECT 1 FROM photo_review_faces rf JOIN photo_reviews r USING (review_id)
+                        WHERE r.session_id=s.session_id AND r.status='IN_PROGRESS'
+                        AND rf.staged_face_type='INIT_FACE' AND rf.staged_face_id=f.init_face_id
+                        AND (rf.decision IS NULL OR rf.decision='SKIP')
+                    )
+                )
+                GROUP BY s.session_id
+            """).fetchall())
+
+    def recently_finished_queue_reviews(self) -> list[dict]:
+        with self._connect() as conn:
+            return [dict(row) for row in conn.execute("""
+                SELECT r.review_id, r.completed_at, r.target_observation_id, r.observation_id,
+                       json_extract(o.context, '$.occasion') AS occasion, o.location
+                FROM photo_reviews r JOIN effective_observations o USING (observation_id)
+                WHERE r.session_id IS NOT NULL AND r.status='COMPLETED' AND o.status='FINALIZED'
+                ORDER BY r.completed_at DESC, r.review_id LIMIT 6
+            """)]
 
     def list_init_sessions(self) -> list[InitSession]:
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT session_id, source_path, status, created_at
+                SELECT session_id, source_path, status, created_at, quality_only,
+                       target_observation_id, expected_encounter_revision
                 FROM init_sessions
+                WHERE status <> 'closed'
                 ORDER BY created_at DESC
                 """
             ).fetchall()
@@ -6133,16 +8275,44 @@ class SQLiteIdentityStore:
                 source_path=row["source_path"],
                 status=row["status"],
                 created_at=row["created_at"],
+                quality_only=bool(row["quality_only"]),
+                target_observation_id=row["target_observation_id"],
+                expected_encounter_revision=row["expected_encounter_revision"],
             )
             for row in rows
         ]
 
-    def delete_init_session(self, session_id: str) -> None:
+    def delete_init_session(self, session_id: str, *, dismiss_attachment: bool = False) -> None:
         with self._connect() as conn:
+            if dismiss_attachment:
+                conn.execute("BEGIN IMMEDIATE")
+                session = conn.execute("SELECT * FROM init_sessions WHERE session_id = ?", (session_id,)).fetchone()
+                if session is None:
+                    raise KeyError(f"Unknown init session: {session_id}")
+                media = self._init_session_media(conn, session_id)
+                reviews = _list_init_session_encounter_reviews(conn, session_id)
+                if _attachment_recovery_state(session, media, reviews, scanning=False) != "already_attached":
+                    raise ValueError("This draft no longer qualifies for dismissal. Refresh Review Photos.")
+            reviews = conn.execute(
+                "SELECT review_id, status FROM photo_reviews WHERE session_id = ?",
+                (session_id,),
+            ).fetchall()
+            for review in reviews:
+                if review["status"] == "IN_PROGRESS":
+                    conn.execute("UPDATE photo_reviews SET status = 'CANCELLED' WHERE review_id = ?", (review["review_id"],))
+                    conn.execute(
+                        "DELETE FROM encounter_relation_decisions WHERE review_id = ? AND observation_id IS NULL",
+                        (review["review_id"],),
+                    )
+                    _remove_review_staging(conn, str(review["review_id"]))
             conn.execute("DELETE FROM init_face_person_exclusions WHERE session_id = ?", (session_id,))
             conn.execute("DELETE FROM init_groups WHERE session_id = ?", (session_id,))
             conn.execute("DELETE FROM init_faces WHERE session_id = ?", (session_id,))
-            conn.execute("DELETE FROM init_sessions WHERE session_id = ?", (session_id,))
+            conn.execute("DELETE FROM init_session_media WHERE session_id = ?", (session_id,))
+            if reviews:
+                conn.execute("UPDATE init_sessions SET status = 'closed' WHERE session_id = ?", (session_id,))
+            else:
+                conn.execute("DELETE FROM init_sessions WHERE session_id = ?", (session_id,))
 
     def list_init_groups(self, session_id: str) -> list[InitGroup]:
         with self._connect() as conn:
@@ -6170,8 +8340,16 @@ class SQLiteIdentityStore:
             groups[group_id].faces.append(_init_face_from_row(row))
         return list(groups.values())
 
-    def mark_init_group_status(self, session_id: str, group_id: str, status: str) -> None:
+    def mark_init_group_status(self, session_id: str, group_id: str, status: str, *, review_id=None, expected_review_revision=None) -> None:
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if review_id:
+                current = self._editable_event_review(conn, review_id, session_id, expected_review_revision, "IDENTITIES")
+                if not any(face["group_id"] == group_id and face["decision"] in (None, "SKIP") for face in current["faces"]):
+                    raise ValueError("This identity group is no longer pending")
+            if status != "pending" and conn.execute("SELECT 1 FROM photo_reviews WHERE session_id=?", (session_id,)).fetchone():
+                conn.execute("INSERT OR IGNORE INTO person_operations(operation_id, operation_type, result, created_at) VALUES (?, 'grouping-lock', '{}', ?)",
+                             (f"grouping-locked:{session_id}", utc_now()))
             conn.execute(
                 """
                 INSERT INTO init_groups(session_id, group_id, status, updated_at)
@@ -6340,13 +8518,26 @@ class SQLiteIdentityStore:
         with self._connect() as conn:
             conn.executemany("DELETE FROM init_faces WHERE init_face_id = ?", [(face_id,) for face_id in init_face_ids])
 
-    def update_init_face_groups(self, assignments: dict[str, str]) -> None:
+    def update_init_face_groups(self, assignments: dict[str, str], *, review_id=None, expected_review_revision=None, unplanned_session_id=None) -> None:
         if not assignments:
             return
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if unplanned_session_id and conn.execute("SELECT 1 FROM photo_reviews WHERE session_id=?", (unplanned_session_id,)).fetchone():
+                return
+            if review_id:
+                row = conn.execute("SELECT 1 FROM photo_reviews WHERE review_id=?", (review_id,)).fetchone()
+                if row is None or _encounter_review_read(conn, review_id)["revision"] != expected_review_revision:
+                    return
             conn.executemany(
                 "UPDATE init_faces SET group_id = ? WHERE init_face_id = ?",
                 [(group_id, face_id) for face_id, group_id in assignments.items()],
+            )
+            conn.executemany(
+                "INSERT INTO init_groups(session_id, group_id, status, updated_at) "
+                "SELECT session_id, ?, 'pending', ? FROM init_faces WHERE init_face_id=? "
+                "ON CONFLICT(session_id, group_id) DO UPDATE SET status='pending', updated_at=excluded.updated_at",
+                [(group_id, utc_now(), face_id) for face_id, group_id in assignments.items()],
             )
 
     def add_init_face_person_exclusions(
@@ -6405,1695 +8596,6 @@ class SQLiteIdentityStore:
             raise
         finally:
             conn.close()
-def _pack_embedding(vector: Embedding) -> bytes:
-    return struct.pack(f"{len(vector)}f", *vector)
-
-
-def _unpack_embedding(payload: bytes) -> Embedding:
-    count = len(payload) // 4
-    return struct.unpack(f"{count}f", payload)
-
-
-def _execute_migration_script(conn: sqlite3.Connection, script: str) -> None:
-    """Execute a SQL script without sqlite3.executescript's implicit commit."""
-    statement = ""
-    for line in script.splitlines(keepends=True):
-        statement += line
-        if not sqlite3.complete_statement(statement):
-            continue
-        sql = statement.strip()
-        if sql:
-            conn.execute(sql)
-        statement = ""
-    if statement.strip():
-        raise SchemaMigrationError("Migration contains an incomplete SQL statement")
-
-
-def _migrate_0_to_1(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE IF NOT EXISTS persons (
-            person_id TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            metadata TEXT NOT NULL DEFAULT '{}',
-            created_at TEXT NOT NULL,
-            deleted_at TEXT
-        );
-
-        CREATE TABLE IF NOT EXISTS embeddings (
-            embedding_id TEXT PRIMARY KEY,
-            person_id TEXT NOT NULL,
-            vector BLOB NOT NULL,
-            quality_score REAL NOT NULL,
-            source_image TEXT,
-            crop_path TEXT,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY(person_id) REFERENCES persons(person_id)
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_embeddings_person
-        ON embeddings(person_id);
-
-        CREATE TABLE IF NOT EXISTS pending_additions (
-            pending_id TEXT PRIMARY KEY,
-            source_image TEXT NOT NULL,
-            box_x INTEGER NOT NULL,
-            box_y INTEGER NOT NULL,
-            box_width INTEGER NOT NULL,
-            box_height INTEGER NOT NULL,
-            box_confidence REAL NOT NULL,
-            quality_score REAL NOT NULL,
-            landmarks TEXT,
-            crop_path TEXT,
-            vector BLOB NOT NULL,
-            matches TEXT NOT NULL,
-            decision TEXT NOT NULL,
-            quality_status TEXT NOT NULL DEFAULT 'warn',
-            pending_quality_score REAL NOT NULL DEFAULT 0,
-            quality_reasons TEXT NOT NULL DEFAULT '[]',
-            created_at TEXT NOT NULL
-        );
-
-        PRAGMA user_version = 1;
-        """
-    )
-
-
-def _migrate_1_to_2(conn: sqlite3.Connection) -> None:
-    columns = {
-        row["name"]
-        for row in conn.execute("PRAGMA table_info(pending_additions)").fetchall()
-    }
-    if "quality_status" not in columns:
-        conn.execute("ALTER TABLE pending_additions ADD COLUMN quality_status TEXT NOT NULL DEFAULT 'warn'")
-    if "pending_quality_score" not in columns:
-        conn.execute(
-            "ALTER TABLE pending_additions ADD COLUMN pending_quality_score REAL NOT NULL DEFAULT 0"
-        )
-    if "quality_reasons" not in columns:
-        conn.execute("ALTER TABLE pending_additions ADD COLUMN quality_reasons TEXT NOT NULL DEFAULT '[]'")
-    conn.execute("PRAGMA user_version = 2")
-
-
-def _migrate_2_to_3(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE IF NOT EXISTS init_sessions (
-            session_id TEXT PRIMARY KEY,
-            source_path TEXT NOT NULL,
-            status TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS init_faces (
-            init_face_id TEXT PRIMARY KEY,
-            session_id TEXT NOT NULL,
-            group_id TEXT NOT NULL,
-            source_image TEXT NOT NULL,
-            box_x INTEGER NOT NULL,
-            box_y INTEGER NOT NULL,
-            box_width INTEGER NOT NULL,
-            box_height INTEGER NOT NULL,
-            box_confidence REAL NOT NULL,
-            face_quality_score REAL NOT NULL,
-            landmarks TEXT,
-            crop_path TEXT,
-            vector BLOB NOT NULL,
-            quality_status TEXT NOT NULL,
-            quality_score REAL NOT NULL,
-            quality_reasons TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY(session_id) REFERENCES init_sessions(session_id)
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_init_faces_session_group
-        ON init_faces(session_id, group_id);
-
-        CREATE TABLE IF NOT EXISTS init_groups (
-            session_id TEXT NOT NULL,
-            group_id TEXT NOT NULL,
-            status TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            PRIMARY KEY(session_id, group_id),
-            FOREIGN KEY(session_id) REFERENCES init_sessions(session_id)
-        );
-
-        PRAGMA user_version = 3;
-        """
-    )
-
-
-def _migrate_3_to_4(conn: sqlite3.Connection) -> None:
-    columns = {
-        row["name"]
-        for row in conn.execute("PRAGMA table_info(persons)").fetchall()
-    }
-    if "deleted_at" not in columns:
-        conn.execute("ALTER TABLE persons ADD COLUMN deleted_at TEXT")
-    conn.execute("PRAGMA user_version = 4")
-
-
-def _migrate_4_to_5(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE IF NOT EXISTS recognition_details (
-            detail_id TEXT PRIMARY KEY,
-            embedding_id TEXT NOT NULL,
-            person_id TEXT NOT NULL,
-            image_id TEXT NOT NULL,
-            image_path TEXT,
-            name TEXT NOT NULL,
-            decision TEXT NOT NULL,
-            seen_date TEXT NOT NULL,
-            seen_time TEXT NOT NULL,
-            place_seen TEXT NOT NULL,
-            individual_count INTEGER NOT NULL,
-            event_occasion TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY(embedding_id) REFERENCES embeddings(embedding_id),
-            FOREIGN KEY(person_id) REFERENCES persons(person_id)
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_recognition_details_embedding
-        ON recognition_details(embedding_id);
-
-        CREATE INDEX IF NOT EXISTS idx_recognition_details_person
-        ON recognition_details(person_id);
-
-        CREATE INDEX IF NOT EXISTS idx_recognition_details_image
-        ON recognition_details(image_id);
-
-        PRAGMA user_version = 5;
-        """
-    )
-
-
-def _migrate_5_to_6(conn: sqlite3.Connection) -> None:
-    columns = {row[1] for row in conn.execute("PRAGMA table_info(recognition_details)").fetchall()}
-    additions = {
-        "rank": "ALTER TABLE recognition_details ADD COLUMN rank TEXT",
-        "country": "ALTER TABLE recognition_details ADD COLUMN country TEXT",
-        "importance": "ALTER TABLE recognition_details ADD COLUMN importance TEXT",
-        "added_by": "ALTER TABLE recognition_details ADD COLUMN added_by TEXT",
-    }
-    for column, statement in additions.items():
-        if column not in columns:
-            conn.execute(statement)
-    conn.execute("PRAGMA user_version = 6")
-
-
-def _migrate_6_to_7(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE IF NOT EXISTS person_change_history (
-            change_id TEXT PRIMARY KEY,
-            person_id TEXT NOT NULL,
-            previous_name TEXT NOT NULL,
-            new_name TEXT NOT NULL,
-            previous_rank TEXT,
-            new_rank TEXT,
-            previous_country TEXT,
-            new_country TEXT,
-            previous_importance TEXT,
-            new_importance TEXT,
-            editor_name TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY(person_id) REFERENCES persons(person_id)
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_person_change_history_person
-        ON person_change_history(person_id);
-
-        PRAGMA user_version = 7;
-        """
-    )
-
-
-def _migrate_7_to_8(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE IF NOT EXISTS init_face_person_exclusions (
-            session_id TEXT NOT NULL,
-            init_face_id TEXT NOT NULL,
-            person_id TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            PRIMARY KEY(session_id, init_face_id, person_id),
-            FOREIGN KEY(session_id) REFERENCES init_sessions(session_id),
-            FOREIGN KEY(init_face_id) REFERENCES init_faces(init_face_id) ON DELETE CASCADE,
-            FOREIGN KEY(person_id) REFERENCES persons(person_id)
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_init_face_person_exclusions_face
-        ON init_face_person_exclusions(init_face_id);
-
-        PRAGMA user_version = 8;
-        """
-    )
-
-
-def _migrate_8_to_9(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE IF NOT EXISTS person_operations (
-            operation_id TEXT PRIMARY KEY,
-            operation_type TEXT NOT NULL,
-            result TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_person_operations_created
-        ON person_operations(created_at);
-
-        PRAGMA user_version = 9;
-        """
-    )
-
-
-def _migrate_9_to_10(conn: sqlite3.Connection) -> None:
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS embeddings (
-            embedding_id TEXT PRIMARY KEY,
-            person_id TEXT NOT NULL,
-            vector BLOB NOT NULL,
-            quality_score REAL NOT NULL,
-            source_image TEXT,
-            crop_path TEXT,
-            created_at TEXT NOT NULL,
-            deleted_at TEXT,
-            purge_after TEXT,
-            FOREIGN KEY(person_id) REFERENCES persons(person_id)
-        )
-        """
-    )
-    columns = {row[1] for row in conn.execute("PRAGMA table_info(embeddings)").fetchall()}
-    if "deleted_at" not in columns:
-        conn.execute("ALTER TABLE embeddings ADD COLUMN deleted_at TEXT")
-    if "purge_after" not in columns:
-        conn.execute("ALTER TABLE embeddings ADD COLUMN purge_after TEXT")
-    _execute_migration_script(
-        conn,
-        """
-        CREATE INDEX IF NOT EXISTS idx_embeddings_deleted
-        ON embeddings(deleted_at, purge_after);
-
-        PRAGMA user_version = 10;
-        """
-    )
-
-
-def _migrate_10_to_11(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE IF NOT EXISTS app_users (
-            user_id TEXT PRIMARY KEY,
-            username TEXT NOT NULL,
-            username_norm TEXT NOT NULL UNIQUE,
-            display_name TEXT NOT NULL,
-            password_hash TEXT NOT NULL,
-            roles TEXT NOT NULL,
-            disabled INTEGER NOT NULL DEFAULT 0,
-            failed_attempts INTEGER NOT NULL DEFAULT 0,
-            locked_until TEXT,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            last_login_at TEXT
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_app_users_enabled
-        ON app_users(disabled, username_norm);
-
-        CREATE TABLE IF NOT EXISTS auth_audit (
-            audit_id TEXT PRIMARY KEY,
-            actor_user_id TEXT,
-            target_user_id TEXT,
-            action TEXT NOT NULL,
-            details TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_auth_audit_created
-        ON auth_audit(created_at);
-
-        PRAGMA user_version = 11;
-        """
-    )
-
-
-def _migrate_11_to_12(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE IF NOT EXISTS app_settings (
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            updated_by_user_id TEXT,
-            FOREIGN KEY(updated_by_user_id) REFERENCES app_users(user_id)
-        );
-
-        PRAGMA user_version = 12;
-        """
-    )
-
-
-def _migrate_12_to_13(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE IF NOT EXISTS persons (
-            person_id TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            metadata TEXT NOT NULL DEFAULT '{}',
-            created_at TEXT NOT NULL,
-            deleted_at TEXT,
-            enrollment_status TEXT NOT NULL DEFAULT 'enrolled'
-        );
-
-        CREATE TABLE IF NOT EXISTS person_change_history (
-            change_id TEXT PRIMARY KEY,
-            person_id TEXT NOT NULL,
-            previous_name TEXT NOT NULL,
-            new_name TEXT NOT NULL,
-            previous_rank TEXT,
-            new_rank TEXT,
-            previous_country TEXT,
-            new_country TEXT,
-            previous_importance TEXT,
-            new_importance TEXT,
-            previous_status TEXT,
-            new_status TEXT,
-            editor_name TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY(person_id) REFERENCES persons(person_id)
-        );
-        """
-    )
-    person_columns = {
-        row[1] for row in conn.execute("PRAGMA table_info(persons)").fetchall()
-    }
-    if "enrollment_status" not in person_columns:
-        conn.execute(
-            "ALTER TABLE persons ADD COLUMN enrollment_status TEXT NOT NULL DEFAULT 'enrolled'"
-        )
-    history_columns = {
-        row[1]
-        for row in conn.execute("PRAGMA table_info(person_change_history)").fetchall()
-    }
-    if "previous_status" not in history_columns:
-        conn.execute("ALTER TABLE person_change_history ADD COLUMN previous_status TEXT")
-    if "new_status" not in history_columns:
-        conn.execute("ALTER TABLE person_change_history ADD COLUMN new_status TEXT")
-    _execute_migration_script(
-        conn,
-        """
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_active_placeholder_name
-        ON persons(lower(trim(name)))
-        WHERE enrollment_status = 'placeholder' AND deleted_at IS NULL;
-
-        PRAGMA user_version = 13;
-        """
-    )
-
-
-def _migrate_13_to_14(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE IF NOT EXISTS person_associations (
-            association_id TEXT PRIMARY KEY,
-            source_person_id TEXT NOT NULL,
-            target_person_id TEXT NOT NULL,
-            relationship_type TEXT NOT NULL DEFAULT 'ASSOCIATED_WITH',
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            created_by TEXT NOT NULL,
-            CHECK(source_person_id < target_person_id),
-            CHECK(relationship_type = 'ASSOCIATED_WITH'),
-            UNIQUE(source_person_id, target_person_id, relationship_type),
-            FOREIGN KEY(source_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(target_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_person_associations_source
-        ON person_associations(source_person_id, updated_at DESC);
-
-        CREATE INDEX IF NOT EXISTS idx_person_associations_target
-        ON person_associations(target_person_id, updated_at DESC);
-
-        PRAGMA user_version = 14;
-        """
-    )
-
-
-def _migrate_14_to_15(conn: sqlite3.Connection) -> None:
-    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    person_columns = {row[1] for row in conn.execute("PRAGMA table_info(persons)")}
-    detail_columns = {row[1] for row in conn.execute("PRAGMA table_info(recognition_details)")}
-    history_columns = {row[1] for row in conn.execute("PRAGMA table_info(person_change_history)")}
-    if "persons" in tables and "notes" not in person_columns:
-        conn.execute("ALTER TABLE persons ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
-    if "recognition_details" in tables and "notes" not in detail_columns:
-        conn.execute("ALTER TABLE recognition_details ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
-    if "person_change_history" in tables and "previous_notes" not in history_columns:
-        conn.execute("ALTER TABLE person_change_history ADD COLUMN previous_notes TEXT")
-    if "person_change_history" in tables and "new_notes" not in history_columns:
-        conn.execute("ALTER TABLE person_change_history ADD COLUMN new_notes TEXT")
-    conn.execute("PRAGMA user_version = 15")
-
-
-def _migrate_15_to_16(conn: sqlite3.Connection) -> None:
-    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    columns = {row[1] for row in conn.execute("PRAGMA table_info(person_associations)")}
-    person_columns = {row[1] for row in conn.execute("PRAGMA table_info(persons)")}
-    detail_columns = {row[1] for row in conn.execute("PRAGMA table_info(recognition_details)")}
-    if "person_associations" in tables and "association_origin" not in columns:
-        conn.execute(
-            "ALTER TABLE person_associations ADD COLUMN association_origin TEXT NOT NULL DEFAULT 'manual'"
-        )
-    if "notes" in person_columns and "person_associations" in tables:
-        for row in conn.execute(
-            "SELECT person_id, notes FROM persons WHERE deleted_at IS NULL AND notes LIKE '%@%'"
-        ).fetchall():
-            _legacy_create_note_associations(conn, row["person_id"], row["notes"] or "", "SentriFace migration", [])
-    if "notes" in detail_columns and "person_associations" in tables:
-        for row in conn.execute(
-            "SELECT person_id, notes FROM recognition_details WHERE notes LIKE '%@%'"
-        ).fetchall():
-            _legacy_create_note_associations(conn, row["person_id"], row["notes"] or "", "SentriFace migration", [])
-    conn.execute("PRAGMA user_version = 16")
-
-
-def _migrate_16_to_17(conn: sqlite3.Connection) -> None:
-    # `person_operations` remains the legacy idempotency/result store. Its rows
-    # lack reliable actor and lifecycle data, so backfilling would invent audit
-    # history. New journal-aware work uses these dedicated tables instead.
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE operation_journal (
-            operation_id TEXT PRIMARY KEY,
-            operation_type TEXT NOT NULL,
-            status TEXT NOT NULL CHECK(status IN ('STARTED', 'COMMITTED', 'FAILED', 'ROLLED_BACK', 'REVERTED')),
-            actor_user_id TEXT,
-            actor TEXT NOT NULL DEFAULT '{}',
-            source TEXT,
-            context TEXT NOT NULL DEFAULT '{}',
-            affected_entities TEXT NOT NULL DEFAULT '[]',
-            details TEXT NOT NULL DEFAULT '{}',
-            created_at TEXT NOT NULL,
-            completed_at TEXT
-        );
-
-        CREATE INDEX idx_operation_journal_created
-        ON operation_journal(created_at DESC);
-
-        CREATE INDEX idx_operation_journal_status
-        ON operation_journal(status, created_at DESC);
-
-        CREATE INDEX idx_operation_journal_actor
-        ON operation_journal(actor_user_id, created_at DESC);
-
-        CREATE TABLE operation_journal_status_history (
-            transition_id TEXT PRIMARY KEY,
-            operation_id TEXT NOT NULL,
-            from_status TEXT,
-            to_status TEXT NOT NULL CHECK(to_status IN ('STARTED', 'COMMITTED', 'FAILED', 'ROLLED_BACK', 'REVERTED')),
-            details TEXT NOT NULL DEFAULT '{}',
-            created_at TEXT NOT NULL,
-            FOREIGN KEY(operation_id) REFERENCES operation_journal(operation_id) ON DELETE RESTRICT
-        );
-
-        CREATE INDEX idx_operation_journal_history_operation
-        ON operation_journal_status_history(operation_id, created_at, transition_id);
-
-        CREATE TRIGGER operation_journal_no_delete
-        BEFORE DELETE ON operation_journal
-        BEGIN
-            SELECT RAISE(ABORT, 'operation journal records cannot be deleted');
-        END;
-
-        CREATE TRIGGER operation_journal_identity_immutable
-        BEFORE UPDATE OF operation_id, operation_type, actor_user_id, actor, source,
-                         context, affected_entities, details, created_at
-        ON operation_journal
-        BEGIN
-            SELECT RAISE(ABORT, 'operation journal identity and details are immutable');
-        END;
-
-        CREATE TRIGGER operation_journal_history_no_update
-        BEFORE UPDATE ON operation_journal_status_history
-        BEGIN
-            SELECT RAISE(ABORT, 'operation journal history is append-only');
-        END;
-
-        CREATE TRIGGER operation_journal_history_no_delete
-        BEFORE DELETE ON operation_journal_status_history
-        BEGIN
-            SELECT RAISE(ABORT, 'operation journal history cannot be deleted');
-        END;
-
-        PRAGMA user_version = 17;
-        """,
-    )
-
-
-def _migrate_17_to_18(conn: sqlite3.Connection) -> None:
-    conn.execute(
-        "ALTER TABLE persons ADD COLUMN lifecycle_status TEXT NOT NULL DEFAULT 'ACTIVE' "
-        "CHECK(lifecycle_status IN ('ACTIVE', 'ARCHIVED', 'DELETED', 'MERGED'))"
-    )
-    conn.execute(
-        "ALTER TABLE persons ADD COLUMN canonical_person_id TEXT REFERENCES persons(person_id) "
-        "ON DELETE RESTRICT CHECK(canonical_person_id IS NULL OR canonical_person_id <> person_id)"
-    )
-    conn.execute(
-        "ALTER TABLE persons ADD COLUMN identity_status TEXT NOT NULL DEFAULT 'IDENTIFIED' "
-        "CHECK(identity_status IN ('IDENTIFIED', 'UNIDENTIFIED'))"
-    )
-    conn.execute(
-        "ALTER TABLE persons ADD COLUMN biometric_status TEXT NOT NULL DEFAULT 'NO_FACE' "
-        "CHECK(biometric_status IN ('NO_FACE', 'ENROLLED'))"
-    )
-    conn.execute("ALTER TABLE persons ADD COLUMN lifecycle_changed_at TEXT")
-
-    rows = conn.execute(
-        "SELECT person_id, metadata, deleted_at, enrollment_status "
-        "FROM persons ORDER BY person_id"
-    ).fetchall()
-    has_embeddings_table = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'embeddings'"
-    ).fetchone() is not None
-    person_ids = {str(row["person_id"]) for row in rows}
-    legacy_canonical_mappings: dict[str, str] = {}
-    for row in rows:
-        if not row["deleted_at"]:
-            continue
-        person_id = str(row["person_id"])
-        metadata = json.loads(row["metadata"] or "{}")
-        legacy_target = str(metadata.get("merged_into") or "").strip()
-        if not legacy_target:
-            continue
-        if legacy_target == person_id:
-            raise SchemaMigrationError(
-                f"Invalid legacy canonical mapping for {person_id}: self-reference"
-            )
-        if legacy_target not in person_ids:
-            raise SchemaMigrationError(
-                f"Invalid legacy canonical mapping for {person_id}: "
-                f"target {legacy_target} does not exist"
-            )
-        legacy_canonical_mappings[person_id] = legacy_target
-    for source_person_id in sorted(legacy_canonical_mappings):
-        visited: set[str] = set()
-        current_person_id = source_person_id
-        while current_person_id in legacy_canonical_mappings:
-            if current_person_id in visited:
-                raise SchemaMigrationError(
-                    f"Invalid legacy canonical mapping for {source_person_id}: cycle detected"
-                )
-            visited.add(current_person_id)
-            current_person_id = legacy_canonical_mappings[current_person_id]
-    for row in rows:
-        person_id = str(row["person_id"])
-        legacy_target = legacy_canonical_mappings.get(person_id)
-        if legacy_target is not None:
-            lifecycle_status = "MERGED"
-            canonical_person_id = legacy_target
-        elif row["deleted_at"]:
-            lifecycle_status = "ARCHIVED"
-            canonical_person_id = None
-        else:
-            lifecycle_status = "ACTIVE"
-            canonical_person_id = None
-        if has_embeddings_table:
-            has_embedding = conn.execute(
-                "SELECT 1 FROM embeddings WHERE person_id = ? LIMIT 1",
-                (person_id,),
-            ).fetchone() is not None
-        else:
-            has_embedding = row["enrollment_status"] == "enrolled"
-        biometric_status = "ENROLLED" if has_embedding else "NO_FACE"
-        conn.execute(
-            """
-            UPDATE persons
-            SET lifecycle_status = ?, canonical_person_id = ?, identity_status = 'IDENTIFIED',
-                biometric_status = ?, lifecycle_changed_at = COALESCE(deleted_at, created_at)
-            WHERE person_id = ?
-            """,
-            (lifecycle_status, canonical_person_id, biometric_status, person_id),
-        )
-
-    _execute_migration_script(
-        conn,
-        """
-        CREATE INDEX idx_persons_lifecycle
-        ON persons(lifecycle_status, name COLLATE NOCASE);
-
-        CREATE INDEX idx_persons_canonical
-        ON persons(canonical_person_id);
-
-        CREATE TRIGGER persons_identity_biometric_insert
-        BEFORE INSERT ON persons
-        WHEN NEW.identity_status = 'UNIDENTIFIED'
-         AND NEW.biometric_status = 'NO_FACE'
-         AND trim(NEW.name) = ''
-         AND trim(NEW.notes) = ''
-         AND trim(NEW.metadata) IN ('', '{}')
-        BEGIN
-            SELECT RAISE(ABORT, 'an unidentified person without a face or context is invalid');
-        END;
-
-        CREATE TRIGGER persons_identity_biometric_update
-        BEFORE UPDATE OF identity_status, biometric_status ON persons
-        WHEN NEW.identity_status = 'UNIDENTIFIED'
-         AND NEW.biometric_status = 'NO_FACE'
-         AND trim(NEW.name) = ''
-         AND trim(NEW.notes) = ''
-         AND trim(NEW.metadata) IN ('', '{}')
-        BEGIN
-            SELECT RAISE(ABORT, 'an unidentified person without a face or context is invalid');
-        END;
-
-        CREATE TRIGGER persons_canonical_insert
-        BEFORE INSERT ON persons
-        WHEN NEW.canonical_person_id IS NOT NULL OR NEW.lifecycle_status = 'MERGED'
-        BEGIN
-            SELECT CASE
-                WHEN NEW.lifecycle_status <> 'MERGED' OR NEW.canonical_person_id IS NULL
-                THEN RAISE(ABORT, 'canonical mapping requires MERGED lifecycle status')
-            END;
-            SELECT CASE
-                WHEN NEW.canonical_person_id = NEW.person_id
-                THEN RAISE(ABORT, 'canonical identity cannot reference itself')
-            END;
-            SELECT CASE
-                WHEN NOT EXISTS(SELECT 1 FROM persons WHERE person_id = NEW.canonical_person_id)
-                THEN RAISE(ABORT, 'canonical identity target does not exist')
-            END;
-        END;
-
-        CREATE TRIGGER persons_canonical_update
-        BEFORE UPDATE OF canonical_person_id, lifecycle_status ON persons
-        WHEN NEW.canonical_person_id IS NOT NULL OR NEW.lifecycle_status = 'MERGED'
-        BEGIN
-            SELECT CASE
-                WHEN NEW.lifecycle_status <> 'MERGED' OR NEW.canonical_person_id IS NULL
-                THEN RAISE(ABORT, 'canonical mapping requires MERGED lifecycle status')
-            END;
-            SELECT CASE
-                WHEN NEW.canonical_person_id = NEW.person_id
-                THEN RAISE(ABORT, 'canonical identity cannot reference itself')
-            END;
-            SELECT CASE
-                WHEN NOT EXISTS(SELECT 1 FROM persons WHERE person_id = NEW.canonical_person_id)
-                THEN RAISE(ABORT, 'canonical identity target does not exist')
-            END;
-            WITH RECURSIVE canonical_chain(person_id, canonical_person_id) AS (
-                SELECT person_id, canonical_person_id
-                FROM persons WHERE person_id = NEW.canonical_person_id
-                UNION
-                SELECT p.person_id, p.canonical_person_id
-                FROM persons p
-                JOIN canonical_chain c ON p.person_id = c.canonical_person_id
-                WHERE c.canonical_person_id IS NOT NULL
-            )
-            SELECT CASE
-                WHEN EXISTS(SELECT 1 FROM canonical_chain WHERE person_id = NEW.person_id)
-                THEN RAISE(ABORT, 'canonical identity cycle detected')
-            END;
-        END;
-
-        PRAGMA user_version = 18;
-        """,
-    )
-
-
-def _migrate_18_to_19(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE observations (
-            observation_id TEXT PRIMARY KEY,
-            status TEXT NOT NULL DEFAULT 'DRAFT'
-                CHECK(status IN ('DRAFT', 'FINALIZED')),
-            observed_at TEXT,
-            location TEXT,
-            context TEXT NOT NULL DEFAULT '{}',
-            source TEXT,
-            created_operation_id TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            finalized_at TEXT,
-            FOREIGN KEY(created_operation_id)
-                REFERENCES operation_journal(operation_id) ON DELETE RESTRICT,
-            CHECK(
-                (status = 'DRAFT' AND finalized_at IS NULL)
-                OR (status = 'FINALIZED' AND finalized_at IS NOT NULL)
-            )
-        );
-
-        CREATE INDEX idx_observations_status_time
-        ON observations(status, observed_at, created_at);
-
-        CREATE TABLE observation_media (
-            observation_id TEXT NOT NULL,
-            media_id TEXT NOT NULL,
-            media_path TEXT,
-            source TEXT,
-            operation_id TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            PRIMARY KEY(observation_id, media_id),
-            FOREIGN KEY(observation_id)
-                REFERENCES observations(observation_id) ON DELETE RESTRICT,
-            FOREIGN KEY(operation_id)
-                REFERENCES operation_journal(operation_id) ON DELETE RESTRICT
-        );
-
-        CREATE INDEX idx_observation_media_media
-        ON observation_media(media_id, observation_id);
-
-        CREATE TABLE observation_participants (
-            observation_id TEXT NOT NULL,
-            person_id TEXT NOT NULL,
-            source TEXT,
-            operation_id TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            PRIMARY KEY(observation_id, person_id),
-            FOREIGN KEY(observation_id)
-                REFERENCES observations(observation_id) ON DELETE RESTRICT,
-            FOREIGN KEY(person_id)
-                REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(operation_id)
-                REFERENCES operation_journal(operation_id) ON DELETE RESTRICT
-        );
-
-        CREATE INDEX idx_observation_participants_person
-        ON observation_participants(person_id, observation_id);
-
-        CREATE TRIGGER observations_no_delete
-        BEFORE DELETE ON observations
-        BEGIN
-            SELECT RAISE(ABORT, 'observations cannot be deleted');
-        END;
-
-        CREATE TRIGGER observations_id_immutable
-        BEFORE UPDATE OF observation_id ON observations
-        BEGIN
-            SELECT RAISE(ABORT, 'observation IDs are immutable');
-        END;
-
-        CREATE TRIGGER observations_finalized_immutable
-        BEFORE UPDATE OF observed_at, location, context, source ON observations
-        WHEN OLD.status = 'FINALIZED'
-        BEGIN
-            SELECT RAISE(ABORT, 'finalized observations are immutable');
-        END;
-
-        CREATE TRIGGER observations_status_transition
-        BEFORE UPDATE OF status ON observations
-        BEGIN
-            SELECT CASE
-                WHEN OLD.status <> 'DRAFT' OR NEW.status <> 'FINALIZED'
-                THEN RAISE(ABORT, 'invalid observation status transition')
-            END;
-            SELECT CASE
-                WHEN NOT EXISTS(
-                    SELECT 1 FROM observation_participants p
-                    WHERE p.observation_id = OLD.observation_id
-                )
-                THEN RAISE(ABORT, 'a finalized observation requires a participant')
-            END;
-        END;
-
-        CREATE TRIGGER observation_media_draft_insert
-        BEFORE INSERT ON observation_media
-        WHEN NOT EXISTS(
-            SELECT 1 FROM observations o
-            WHERE o.observation_id = NEW.observation_id AND o.status = 'DRAFT'
-        )
-        BEGIN
-            SELECT RAISE(ABORT, 'observation media can change only while draft');
-        END;
-
-        CREATE TRIGGER observation_media_draft_delete
-        BEFORE DELETE ON observation_media
-        WHEN NOT EXISTS(
-            SELECT 1 FROM observations o
-            WHERE o.observation_id = OLD.observation_id AND o.status = 'DRAFT'
-        )
-        BEGIN
-            SELECT RAISE(ABORT, 'observation media can change only while draft');
-        END;
-
-        CREATE TRIGGER observation_participants_draft_insert
-        BEFORE INSERT ON observation_participants
-        WHEN NOT EXISTS(
-            SELECT 1 FROM observations o
-            WHERE o.observation_id = NEW.observation_id AND o.status = 'DRAFT'
-        )
-        BEGIN
-            SELECT RAISE(ABORT, 'observation participants can change only while draft');
-        END;
-
-        CREATE TRIGGER observation_participants_draft_delete
-        BEFORE DELETE ON observation_participants
-        WHEN NOT EXISTS(
-            SELECT 1 FROM observations o
-            WHERE o.observation_id = OLD.observation_id AND o.status = 'DRAFT'
-        )
-        BEGIN
-            SELECT RAISE(ABORT, 'observation participants can change only while draft');
-        END;
-
-        PRAGMA user_version = 19;
-        """,
-    )
-    tables = {
-        str(row[0])
-        for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
-    }
-    if "recognition_details" in tables:
-        detail_columns = {
-            str(row[1]) for row in conn.execute("PRAGMA table_info(recognition_details)")
-        }
-        if "observation_id" not in detail_columns:
-            conn.execute(
-                "ALTER TABLE recognition_details ADD COLUMN observation_id TEXT "
-                "REFERENCES observations(observation_id) ON DELETE RESTRICT"
-            )
-        conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_recognition_details_observation "
-            "ON recognition_details(observation_id)"
-        )
-
-
-def _migrate_19_to_20(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE relationship_evidence (
-            evidence_id TEXT PRIMARY KEY,
-            evidence_type TEXT NOT NULL
-                CHECK(evidence_type IN ('CO_OBSERVED', 'NOTE_REFERENCE', 'MANUAL_ASSOCIATION')),
-            source_entity_type TEXT NOT NULL
-                CHECK(source_entity_type IN ('OBSERVATION', 'NOTE', 'MANUAL_ASSERTION')),
-            source_entity_id TEXT NOT NULL,
-            source_person_id TEXT NOT NULL,
-            target_person_id TEXT NOT NULL,
-            relationship_type TEXT NOT NULL DEFAULT 'ASSOCIATED_WITH',
-            directionality TEXT NOT NULL DEFAULT 'UNDIRECTED'
-                CHECK(directionality IN ('UNDIRECTED', 'DIRECTED')),
-            active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
-            source TEXT,
-            created_operation_id TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            deactivated_operation_id TEXT,
-            deactivated_at TEXT,
-            FOREIGN KEY(source_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(target_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(created_operation_id)
-                REFERENCES operation_journal(operation_id) ON DELETE RESTRICT,
-            FOREIGN KEY(deactivated_operation_id)
-                REFERENCES operation_journal(operation_id) ON DELETE RESTRICT,
-            UNIQUE(
-                evidence_type, source_entity_type, source_entity_id,
-                source_person_id, target_person_id, relationship_type, directionality
-            ),
-            CHECK(source_person_id <> target_person_id),
-            CHECK(
-                (active = 1 AND deactivated_operation_id IS NULL AND deactivated_at IS NULL)
-                OR
-                (active = 0 AND deactivated_operation_id IS NOT NULL AND deactivated_at IS NOT NULL)
-            ),
-            CHECK(
-                (evidence_type = 'CO_OBSERVED' AND source_entity_type = 'OBSERVATION')
-                OR (evidence_type = 'NOTE_REFERENCE' AND source_entity_type = 'NOTE')
-                OR (evidence_type = 'MANUAL_ASSOCIATION' AND source_entity_type = 'MANUAL_ASSERTION')
-            )
-        );
-
-        CREATE INDEX idx_relationship_evidence_source
-        ON relationship_evidence(evidence_type, source_entity_id, active);
-
-        CREATE INDEX idx_relationship_evidence_people
-        ON relationship_evidence(source_person_id, target_person_id, active);
-
-        CREATE TABLE graph_connections (
-            source_person_id TEXT NOT NULL,
-            target_person_id TEXT NOT NULL,
-            relationship_type TEXT NOT NULL,
-            directionality TEXT NOT NULL
-                CHECK(directionality IN ('UNDIRECTED', 'DIRECTED')),
-            evidence_count INTEGER NOT NULL CHECK(evidence_count > 0),
-            evidence_types TEXT NOT NULL,
-            last_evidence_at TEXT NOT NULL,
-            PRIMARY KEY(
-                source_person_id, target_person_id, relationship_type, directionality
-            ),
-            FOREIGN KEY(source_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(target_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            CHECK(source_person_id <> target_person_id),
-            CHECK(directionality = 'DIRECTED' OR source_person_id < target_person_id)
-        );
-
-        CREATE INDEX idx_graph_connections_target
-        ON graph_connections(target_person_id, source_person_id);
-
-        CREATE TRIGGER relationship_evidence_no_delete
-        BEFORE DELETE ON relationship_evidence
-        BEGIN
-            SELECT RAISE(ABORT, 'relationship evidence cannot be deleted');
-        END;
-
-        CREATE TRIGGER relationship_evidence_identity_immutable
-        BEFORE UPDATE OF evidence_id, evidence_type, source_entity_type, source_entity_id,
-                         source_person_id, target_person_id, relationship_type, directionality,
-                         source, created_operation_id, created_at
-        ON relationship_evidence
-        BEGIN
-            SELECT RAISE(ABORT, 'relationship evidence provenance is immutable');
-        END;
-
-        CREATE TRIGGER relationship_evidence_deactivation_only
-        BEFORE UPDATE OF active, deactivated_operation_id, deactivated_at
-        ON relationship_evidence
-        WHEN OLD.active = 0 OR NEW.active <> 0
-        BEGIN
-            SELECT RAISE(ABORT, 'relationship evidence can only transition from active to inactive');
-        END;
-
-        PRAGMA user_version = 20;
-        """,
-    )
-
-
-def _migrate_20_to_21(conn: sqlite3.Connection) -> None:
-    invalid = conn.execute(
-        """
-        SELECT evidence_id
-        FROM relationship_evidence
-        WHERE directionality = 'UNDIRECTED'
-          AND source_person_id >= target_person_id
-        LIMIT 1
-        """
-    ).fetchone()
-    if invalid is not None:
-        raise SchemaMigrationError(
-            "Cannot enforce undirected evidence ordering: "
-            f"evidence {invalid['evidence_id']} has non-canonical raw endpoint order"
-        )
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TRIGGER relationship_evidence_undirected_order_insert
-        BEFORE INSERT ON relationship_evidence
-        WHEN NEW.directionality = 'UNDIRECTED'
-         AND NEW.source_person_id >= NEW.target_person_id
-        BEGIN
-            SELECT RAISE(ABORT, 'undirected evidence endpoints must be ordered');
-        END;
-
-        PRAGMA user_version = 21;
-        """,
-    )
-
-
-def _migrate_21_to_22(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE notes (
-            note_id TEXT PRIMARY KEY,
-            owner_person_id TEXT NOT NULL,
-            subject_type TEXT NOT NULL CHECK(subject_type IN ('PERSON', 'RECOGNITION_DETAIL')),
-            subject_id TEXT NOT NULL,
-            is_profile_note INTEGER NOT NULL DEFAULT 0 CHECK(is_profile_note IN (0, 1)),
-            status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE', 'RETIRED')),
-            created_operation_id TEXT,
-            retired_operation_id TEXT,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            retired_at TEXT,
-            FOREIGN KEY(owner_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(created_operation_id) REFERENCES operation_journal(operation_id) ON DELETE RESTRICT,
-            FOREIGN KEY(retired_operation_id) REFERENCES operation_journal(operation_id) ON DELETE RESTRICT,
-            CHECK(
-                (status = 'ACTIVE' AND retired_operation_id IS NULL AND retired_at IS NULL)
-                OR
-                (status = 'RETIRED' AND retired_operation_id IS NOT NULL AND retired_at IS NOT NULL)
-            )
-        );
-
-        CREATE UNIQUE INDEX idx_notes_active_profile
-        ON notes(owner_person_id)
-        WHERE is_profile_note = 1 AND status = 'ACTIVE';
-
-        CREATE INDEX idx_notes_subject
-        ON notes(subject_type, subject_id, status);
-
-        CREATE TABLE note_revisions (
-            revision_id TEXT PRIMARY KEY,
-            note_id TEXT NOT NULL,
-            revision_number INTEGER NOT NULL CHECK(revision_number > 0),
-            content TEXT NOT NULL,
-            actor TEXT NOT NULL DEFAULT '{}',
-            author_name TEXT NOT NULL DEFAULT '',
-            operation_id TEXT,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY(note_id) REFERENCES notes(note_id) ON DELETE RESTRICT,
-            FOREIGN KEY(operation_id) REFERENCES operation_journal(operation_id) ON DELETE RESTRICT,
-            UNIQUE(note_id, revision_number)
-        );
-
-        CREATE INDEX idx_note_revisions_note
-        ON note_revisions(note_id, revision_number);
-
-        CREATE TABLE note_revision_mentions (
-            revision_id TEXT NOT NULL,
-            referenced_person_id TEXT NOT NULL,
-            display_name TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            PRIMARY KEY(revision_id, referenced_person_id),
-            FOREIGN KEY(revision_id) REFERENCES note_revisions(revision_id) ON DELETE RESTRICT,
-            FOREIGN KEY(referenced_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT
-        );
-
-        CREATE TABLE note_mentions (
-            mention_id TEXT PRIMARY KEY,
-            note_id TEXT NOT NULL,
-            referenced_person_id TEXT NOT NULL,
-            active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
-            created_revision_id TEXT NOT NULL,
-            retired_revision_id TEXT,
-            created_operation_id TEXT NOT NULL,
-            retired_operation_id TEXT,
-            created_at TEXT NOT NULL,
-            retired_at TEXT,
-            FOREIGN KEY(note_id) REFERENCES notes(note_id) ON DELETE RESTRICT,
-            FOREIGN KEY(referenced_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(created_revision_id) REFERENCES note_revisions(revision_id) ON DELETE RESTRICT,
-            FOREIGN KEY(retired_revision_id) REFERENCES note_revisions(revision_id) ON DELETE RESTRICT,
-            FOREIGN KEY(created_operation_id) REFERENCES operation_journal(operation_id) ON DELETE RESTRICT,
-            FOREIGN KEY(retired_operation_id) REFERENCES operation_journal(operation_id) ON DELETE RESTRICT,
-            CHECK(
-                (active = 1 AND retired_revision_id IS NULL
-                 AND retired_operation_id IS NULL AND retired_at IS NULL)
-                OR
-                (active = 0 AND retired_operation_id IS NOT NULL AND retired_at IS NOT NULL)
-            )
-        );
-
-        CREATE UNIQUE INDEX idx_note_mentions_active_target
-        ON note_mentions(note_id, referenced_person_id)
-        WHERE active = 1;
-
-        CREATE TRIGGER notes_no_delete
-        BEFORE DELETE ON notes
-        BEGIN
-            SELECT RAISE(ABORT, 'notes cannot be deleted');
-        END;
-
-        CREATE TRIGGER notes_identity_immutable
-        BEFORE UPDATE OF note_id, owner_person_id, subject_type, subject_id,
-                         is_profile_note, created_operation_id, created_at
-        ON notes
-        BEGIN
-            SELECT RAISE(ABORT, 'note identity and provenance are immutable');
-        END;
-
-        CREATE TRIGGER notes_retirement_only
-        BEFORE UPDATE OF status, retired_operation_id, retired_at ON notes
-        WHEN OLD.status = 'RETIRED' OR NEW.status <> 'RETIRED'
-        BEGIN
-            SELECT RAISE(ABORT, 'notes can only transition from active to retired');
-        END;
-
-        CREATE TRIGGER note_revisions_no_update
-        BEFORE UPDATE ON note_revisions
-        BEGIN
-            SELECT RAISE(ABORT, 'note revisions are immutable');
-        END;
-
-        CREATE TRIGGER note_revisions_no_delete
-        BEFORE DELETE ON note_revisions
-        BEGIN
-            SELECT RAISE(ABORT, 'note revisions cannot be deleted');
-        END;
-
-        CREATE TRIGGER note_revision_mentions_no_update
-        BEFORE UPDATE ON note_revision_mentions
-        BEGIN
-            SELECT RAISE(ABORT, 'note revision mentions are immutable');
-        END;
-
-        CREATE TRIGGER note_revision_mentions_no_delete
-        BEFORE DELETE ON note_revision_mentions
-        BEGIN
-            SELECT RAISE(ABORT, 'note revision mentions cannot be deleted');
-        END;
-
-        CREATE TRIGGER note_mentions_no_delete
-        BEFORE DELETE ON note_mentions
-        BEGIN
-            SELECT RAISE(ABORT, 'note mentions cannot be deleted');
-        END;
-
-        CREATE TRIGGER note_mentions_identity_immutable
-        BEFORE UPDATE OF mention_id, note_id, referenced_person_id,
-                         created_revision_id, created_operation_id, created_at
-        ON note_mentions
-        BEGIN
-            SELECT RAISE(ABORT, 'note mention provenance is immutable');
-        END;
-
-        CREATE TRIGGER note_mentions_deactivation_only
-        BEFORE UPDATE OF active, retired_revision_id, retired_operation_id, retired_at
-        ON note_mentions
-        WHEN OLD.active = 0 OR NEW.active <> 0
-        BEGIN
-            SELECT RAISE(ABORT, 'note mentions can only transition from active to inactive');
-        END;
-        """,
-    )
-    actor_payload = json.dumps(
-        {"display_name": "Legacy migration", "roles": []}, separators=(",", ":"),
-    )
-    person_rows = conn.execute(
-        """
-        SELECT person_id, notes, created_at
-        FROM persons
-        WHERE trim(notes) <> ''
-        ORDER BY person_id
-        """
-    ).fetchall()
-    for row in person_rows:
-        note_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"sentriface:person-note:{row['person_id']}"))
-        revision_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{note_id}:revision:1"))
-        created_at = str(row["created_at"] or utc_now())
-        conn.execute(
-            """
-            INSERT INTO notes(
-                note_id, owner_person_id, subject_type, subject_id, is_profile_note,
-                status, created_at, updated_at
-            ) VALUES (?, ?, 'PERSON', ?, 1, 'ACTIVE', ?, ?)
-            """,
-            (note_id, row["person_id"], row["person_id"], created_at, created_at),
-        )
-        conn.execute(
-            """
-            INSERT INTO note_revisions(
-                revision_id, note_id, revision_number, content, actor,
-                author_name, operation_id, created_at
-            ) VALUES (?, ?, 1, ?, ?, 'Legacy migration', NULL, ?)
-            """,
-            (revision_id, note_id, row["notes"], actor_payload, created_at),
-        )
-    tables = {
-        str(row[0])
-        for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
-    }
-    if "recognition_details" in tables:
-        detail_rows = conn.execute(
-            """
-            SELECT detail_id, person_id, notes, created_at
-            FROM recognition_details
-            WHERE trim(notes) <> ''
-            ORDER BY detail_id
-            """
-        ).fetchall()
-        for row in detail_rows:
-            note_id = str(uuid.uuid5(
-                uuid.NAMESPACE_URL, f"sentriface:recognition-note:{row['detail_id']}",
-            ))
-            revision_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{note_id}:revision:1"))
-            created_at = str(row["created_at"] or utc_now())
-            conn.execute(
-                """
-                INSERT INTO notes(
-                    note_id, owner_person_id, subject_type, subject_id,
-                    is_profile_note, status, created_at, updated_at
-                ) VALUES (?, ?, 'RECOGNITION_DETAIL', ?, 0, 'ACTIVE', ?, ?)
-                """,
-                (note_id, row["person_id"], row["detail_id"], created_at, created_at),
-            )
-            conn.execute(
-                """
-                INSERT INTO note_revisions(
-                    revision_id, note_id, revision_number, content, actor,
-                    author_name, operation_id, created_at
-                ) VALUES (?, ?, 1, ?, ?, 'Legacy migration', NULL, ?)
-                """,
-                (revision_id, note_id, row["notes"], actor_payload, created_at),
-            )
-    conn.execute("PRAGMA user_version = 22")
-
-
-def _migrate_22_to_23(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE photo_reviews (
-            review_id TEXT PRIMARY KEY,
-            media_id TEXT NOT NULL,
-            media_path TEXT,
-            source TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'IN_PROGRESS'
-                CHECK(status IN ('IN_PROGRESS', 'COMPLETED', 'CANCELLED')),
-            observation_id TEXT,
-            completed_operation_id TEXT,
-            created_at TEXT NOT NULL,
-            completed_at TEXT,
-            FOREIGN KEY(observation_id) REFERENCES observations(observation_id),
-            FOREIGN KEY(completed_operation_id) REFERENCES operation_journal(operation_id)
-        );
-
-        CREATE TABLE photo_review_faces (
-            review_id TEXT NOT NULL,
-            face_id TEXT NOT NULL,
-            staged_face_type TEXT NOT NULL
-                CHECK(staged_face_type IN ('PENDING_ADDITION', 'INIT_FACE')),
-            staged_face_id TEXT NOT NULL,
-            decision TEXT
-                CHECK(decision IS NULL OR decision IN (
-                    'ACCEPT_EXISTING_PERSON', 'ACCEPT_NEW_PERSON', 'EXCLUDE', 'SKIP'
-                )),
-            person_id TEXT,
-            new_person_key TEXT,
-            new_person_name TEXT,
-            new_person_metadata TEXT NOT NULL DEFAULT '{}',
-            notes TEXT NOT NULL DEFAULT '',
-            mentioned_person_ids TEXT NOT NULL DEFAULT '[]',
-            recognition_detail TEXT NOT NULL DEFAULT '{}',
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            PRIMARY KEY(review_id, face_id),
-            UNIQUE(staged_face_type, staged_face_id),
-            FOREIGN KEY(review_id) REFERENCES photo_reviews(review_id),
-            FOREIGN KEY(person_id) REFERENCES persons(person_id)
-        );
-
-        CREATE INDEX idx_photo_reviews_status_created
-        ON photo_reviews(status, created_at);
-
-        CREATE TRIGGER completed_photo_reviews_immutable
-        BEFORE UPDATE ON photo_reviews
-        WHEN OLD.status = 'COMPLETED'
-        BEGIN
-            SELECT RAISE(ABORT, 'completed reviews are immutable');
-        END;
-
-        CREATE TRIGGER completed_photo_review_faces_immutable
-        BEFORE UPDATE ON photo_review_faces
-        WHEN EXISTS (
-            SELECT 1 FROM photo_reviews r
-            WHERE r.review_id = OLD.review_id AND r.status = 'COMPLETED'
-        )
-        BEGIN
-            SELECT RAISE(ABORT, 'completed review decisions are immutable');
-        END;
-
-        PRAGMA user_version = 23;
-        """,
-    )
-
-
-def _migrate_23_to_24(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE observation_face_assignments (
-            assignment_id TEXT PRIMARY KEY,
-            observation_id TEXT NOT NULL,
-            review_id TEXT NOT NULL,
-            face_id TEXT NOT NULL,
-            embedding_id TEXT NOT NULL,
-            original_person_id TEXT NOT NULL,
-            created_operation_id TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            UNIQUE(observation_id, face_id),
-            FOREIGN KEY(observation_id) REFERENCES observations(observation_id) ON DELETE RESTRICT,
-            FOREIGN KEY(review_id) REFERENCES photo_reviews(review_id) ON DELETE RESTRICT,
-            FOREIGN KEY(embedding_id) REFERENCES embeddings(embedding_id) ON DELETE RESTRICT,
-            FOREIGN KEY(original_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(created_operation_id) REFERENCES operation_journal(operation_id) ON DELETE RESTRICT
-        );
-
-        CREATE INDEX idx_observation_face_assignments_embedding
-        ON observation_face_assignments(embedding_id, observation_id);
-
-        CREATE TABLE identity_corrections (
-            correction_id TEXT PRIMARY KEY,
-            correction_type TEXT NOT NULL CHECK(correction_type IN (
-                'OBSERVATION_IDENTITY', 'FACE_ASSIGNMENT', 'FACE_OWNERSHIP'
-            )),
-            observation_id TEXT,
-            face_assignment_id TEXT,
-            embedding_id TEXT,
-            from_person_id TEXT NOT NULL,
-            to_person_id TEXT NOT NULL,
-            operation_id TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            CHECK(from_person_id <> to_person_id),
-            FOREIGN KEY(observation_id) REFERENCES observations(observation_id) ON DELETE RESTRICT,
-            FOREIGN KEY(face_assignment_id) REFERENCES observation_face_assignments(assignment_id) ON DELETE RESTRICT,
-            FOREIGN KEY(embedding_id) REFERENCES embeddings(embedding_id) ON DELETE RESTRICT,
-            FOREIGN KEY(from_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(to_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(operation_id) REFERENCES operation_journal(operation_id) ON DELETE RESTRICT
-        );
-
-        CREATE INDEX idx_identity_corrections_observation
-        ON identity_corrections(observation_id, created_at, correction_id);
-
-        CREATE INDEX idx_identity_corrections_embedding
-        ON identity_corrections(embedding_id, created_at, correction_id);
-
-        CREATE TABLE biometric_enrollment_history (
-            enrollment_id TEXT PRIMARY KEY,
-            embedding_id TEXT NOT NULL,
-            person_id TEXT NOT NULL,
-            review_id TEXT NOT NULL,
-            operation_id TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            UNIQUE(operation_id, embedding_id),
-            FOREIGN KEY(embedding_id) REFERENCES embeddings(embedding_id) ON DELETE RESTRICT,
-            FOREIGN KEY(person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(review_id) REFERENCES photo_reviews(review_id) ON DELETE RESTRICT,
-            FOREIGN KEY(operation_id) REFERENCES operation_journal(operation_id) ON DELETE RESTRICT
-        );
-
-        CREATE TRIGGER observation_face_assignments_no_update
-        BEFORE UPDATE ON observation_face_assignments
-        BEGIN
-            SELECT RAISE(ABORT, 'observation face assignments are immutable');
-        END;
-
-        CREATE TRIGGER observation_face_assignments_no_delete
-        BEFORE DELETE ON observation_face_assignments
-        BEGIN
-            SELECT RAISE(ABORT, 'observation face assignments cannot be deleted');
-        END;
-
-        CREATE TRIGGER identity_corrections_no_update
-        BEFORE UPDATE ON identity_corrections
-        BEGIN
-            SELECT RAISE(ABORT, 'identity corrections are immutable');
-        END;
-
-        CREATE TRIGGER identity_corrections_no_delete
-        BEFORE DELETE ON identity_corrections
-        BEGIN
-            SELECT RAISE(ABORT, 'identity corrections cannot be deleted');
-        END;
-
-        CREATE TRIGGER biometric_enrollment_history_no_update
-        BEFORE UPDATE ON biometric_enrollment_history
-        BEGIN
-            SELECT RAISE(ABORT, 'biometric enrollment history is immutable');
-        END;
-
-        CREATE TRIGGER biometric_enrollment_history_no_delete
-        BEFORE DELETE ON biometric_enrollment_history
-        BEGIN
-            SELECT RAISE(ABORT, 'biometric enrollment history cannot be deleted');
-        END;
-        """,
-    )
-
-
-    completed_reviews = conn.execute(
-        """
-        SELECT r.review_id, r.observation_id, r.completed_operation_id, h.details, r.completed_at
-        FROM photo_reviews r
-        JOIN operation_journal_status_history h
-          ON h.operation_id = r.completed_operation_id AND h.to_status = 'COMMITTED'
-        WHERE r.status = 'COMPLETED' AND r.observation_id IS NOT NULL
-        ORDER BY r.review_id
-        """
-    ).fetchall()
-    for review in completed_reviews:
-        result = json.loads(review["details"] or "{}")
-        face_assignments = result.get("face_assignments") or {}
-        embedding_assignments = result.get("embedding_assignments") or {}
-        for face_id in sorted(set(face_assignments) & set(embedding_assignments)):
-            assignment_id = str(uuid.uuid5(
-                uuid.NAMESPACE_URL,
-                f"sentriface:observation-face:{review['observation_id']}:{face_id}",
-            ))
-            conn.execute(
-                """
-                INSERT OR IGNORE INTO observation_face_assignments(
-                    assignment_id, observation_id, review_id, face_id, embedding_id,
-                    original_person_id, created_operation_id, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    assignment_id, review["observation_id"], review["review_id"], face_id,
-                    embedding_assignments[face_id], face_assignments[face_id],
-                    review["completed_operation_id"], review["completed_at"] or utc_now(),
-                ),
-            )
-
-    _execute_migration_script(
-        conn,
-        """
-        DROP TRIGGER relationship_evidence_no_delete;
-        DROP TRIGGER relationship_evidence_identity_immutable;
-        DROP TRIGGER relationship_evidence_deactivation_only;
-        DROP TRIGGER relationship_evidence_undirected_order_insert;
-        DROP INDEX idx_relationship_evidence_source;
-        DROP INDEX idx_relationship_evidence_people;
-        ALTER TABLE relationship_evidence RENAME TO relationship_evidence_v23;
-
-        CREATE TABLE relationship_evidence (
-            evidence_id TEXT PRIMARY KEY,
-            evidence_type TEXT NOT NULL CHECK(evidence_type IN ('CO_OBSERVED', 'NOTE_REFERENCE', 'MANUAL_ASSOCIATION')),
-            source_entity_type TEXT NOT NULL CHECK(source_entity_type IN ('OBSERVATION', 'NOTE', 'MANUAL_ASSERTION')),
-            source_entity_id TEXT NOT NULL,
-            evidence_revision_id TEXT NOT NULL,
-            source_person_id TEXT NOT NULL,
-            target_person_id TEXT NOT NULL,
-            relationship_type TEXT NOT NULL DEFAULT 'ASSOCIATED_WITH',
-            directionality TEXT NOT NULL DEFAULT 'UNDIRECTED' CHECK(directionality IN ('UNDIRECTED', 'DIRECTED')),
-            active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
-            source TEXT,
-            created_operation_id TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            deactivated_operation_id TEXT,
-            deactivated_at TEXT,
-            FOREIGN KEY(source_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(target_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(created_operation_id) REFERENCES operation_journal(operation_id) ON DELETE RESTRICT,
-            FOREIGN KEY(deactivated_operation_id) REFERENCES operation_journal(operation_id) ON DELETE RESTRICT,
-            UNIQUE(evidence_type, source_entity_type, source_entity_id, evidence_revision_id,
-                   source_person_id, target_person_id, relationship_type, directionality),
-            CHECK(source_person_id <> target_person_id),
-            CHECK((active = 1 AND deactivated_operation_id IS NULL AND deactivated_at IS NULL)
-               OR (active = 0 AND deactivated_operation_id IS NOT NULL AND deactivated_at IS NOT NULL)),
-            CHECK((evidence_type = 'CO_OBSERVED' AND source_entity_type = 'OBSERVATION')
-               OR (evidence_type = 'NOTE_REFERENCE' AND source_entity_type = 'NOTE')
-               OR (evidence_type = 'MANUAL_ASSOCIATION' AND source_entity_type = 'MANUAL_ASSERTION'))
-        );
-
-        INSERT INTO relationship_evidence(
-            evidence_id, evidence_type, source_entity_type, source_entity_id,
-            evidence_revision_id, source_person_id, target_person_id, relationship_type,
-            directionality, active, source, created_operation_id, created_at,
-            deactivated_operation_id, deactivated_at
-        )
-        SELECT evidence_id, evidence_type, source_entity_type, source_entity_id,
-               source_entity_id, source_person_id, target_person_id, relationship_type,
-               directionality, active, source, created_operation_id, created_at,
-               deactivated_operation_id, deactivated_at
-        FROM relationship_evidence_v23;
-        DROP TABLE relationship_evidence_v23;
-
-        CREATE INDEX idx_relationship_evidence_source
-        ON relationship_evidence(evidence_type, source_entity_id, active);
-        CREATE INDEX idx_relationship_evidence_people
-        ON relationship_evidence(source_person_id, target_person_id, active);
-
-        CREATE TRIGGER relationship_evidence_no_delete
-        BEFORE DELETE ON relationship_evidence
-        BEGIN SELECT RAISE(ABORT, 'relationship evidence cannot be deleted'); END;
-        CREATE TRIGGER relationship_evidence_identity_immutable
-        BEFORE UPDATE OF evidence_id, evidence_type, source_entity_type, source_entity_id,
-                         evidence_revision_id, source_person_id, target_person_id,
-                         relationship_type, directionality, source, created_operation_id, created_at
-        ON relationship_evidence
-        BEGIN SELECT RAISE(ABORT, 'relationship evidence provenance is immutable'); END;
-        CREATE TRIGGER relationship_evidence_deactivation_only
-        BEFORE UPDATE OF active, deactivated_operation_id, deactivated_at ON relationship_evidence
-        WHEN OLD.active = 0 OR NEW.active <> 0
-        BEGIN SELECT RAISE(ABORT, 'relationship evidence can only transition from active to inactive'); END;
-        CREATE TRIGGER relationship_evidence_undirected_order_insert
-        BEFORE INSERT ON relationship_evidence
-        WHEN NEW.directionality = 'UNDIRECTED' AND NEW.source_person_id >= NEW.target_person_id
-        BEGIN SELECT RAISE(ABORT, 'undirected evidence endpoints must be ordered'); END;
-
-        PRAGMA user_version = 24;
-        """,
-    )
-
-
-def _migrate_24_to_25(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        CREATE TABLE merge_operations (
-            merge_operation_id TEXT PRIMARY KEY,
-            source_person_id TEXT NOT NULL,
-            target_person_id TEXT NOT NULL,
-            actor TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            previous_source_lifecycle_status TEXT NOT NULL,
-            previous_target_lifecycle_status TEXT NOT NULL,
-            previous_source_canonical_person_id TEXT,
-            previous_target_canonical_person_id TEXT,
-            reason TEXT,
-            context TEXT NOT NULL DEFAULT '{}',
-            operation_journal_id TEXT NOT NULL UNIQUE,
-            CHECK(source_person_id <> target_person_id),
-            FOREIGN KEY(source_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(target_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(previous_source_canonical_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(previous_target_canonical_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(operation_journal_id) REFERENCES operation_journal(operation_id) ON DELETE RESTRICT
-        );
-
-        CREATE TABLE merge_affected_items (
-            merge_operation_id TEXT NOT NULL,
-            item_type TEXT NOT NULL,
-            item_id TEXT NOT NULL,
-            previous_person_id TEXT,
-            effective_person_id TEXT,
-            context TEXT NOT NULL DEFAULT '{}',
-            PRIMARY KEY(merge_operation_id, item_type, item_id),
-            FOREIGN KEY(merge_operation_id) REFERENCES merge_operations(merge_operation_id) ON DELETE RESTRICT,
-            FOREIGN KEY(previous_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT,
-            FOREIGN KEY(effective_person_id) REFERENCES persons(person_id) ON DELETE RESTRICT
-        );
-
-        CREATE INDEX idx_merge_operations_people
-        ON merge_operations(source_person_id, target_person_id, created_at);
-        CREATE INDEX idx_merge_affected_items_lookup
-        ON merge_affected_items(item_type, item_id);
-
-        CREATE TRIGGER merge_operations_no_update
-        BEFORE UPDATE ON merge_operations
-        BEGIN SELECT RAISE(ABORT, 'merge operations are immutable'); END;
-        CREATE TRIGGER merge_operations_no_delete
-        BEFORE DELETE ON merge_operations
-        BEGIN SELECT RAISE(ABORT, 'merge operations cannot be deleted'); END;
-        CREATE TRIGGER merge_affected_items_no_update
-        BEFORE UPDATE ON merge_affected_items
-        BEGIN SELECT RAISE(ABORT, 'merge affected items are immutable'); END;
-        CREATE TRIGGER merge_affected_items_no_delete
-        BEFORE DELETE ON merge_affected_items
-        BEGIN SELECT RAISE(ABORT, 'merge affected items cannot be deleted'); END;
-
-        PRAGMA user_version = 25;
-        """,
-    )
-
-
-def _migrate_25_to_26(conn: sqlite3.Connection) -> None:
-    _execute_migration_script(
-        conn,
-        """
-        DROP TRIGGER merge_affected_items_no_update;
-        ALTER TABLE merge_affected_items ADD COLUMN raw_owner_person_id TEXT REFERENCES persons(person_id) ON DELETE RESTRICT;
-        ALTER TABLE merge_affected_items ADD COLUMN effective_owner_person_id TEXT REFERENCES persons(person_id) ON DELETE RESTRICT;
-        ALTER TABLE merge_affected_items ADD COLUMN action TEXT NOT NULL DEFAULT 'PRESERVE'
-            CHECK(action IN ('PRESERVE', 'REINTERPRET_CANONICAL_OWNER', 'UNION_IN_CURRENT_VIEW', 'SELECT_VALUE'));
-        ALTER TABLE merge_affected_items ADD COLUMN before_state TEXT NOT NULL DEFAULT '{}';
-        ALTER TABLE merge_affected_items ADD COLUMN after_state TEXT NOT NULL DEFAULT '{}';
-        UPDATE merge_affected_items
-        SET raw_owner_person_id = previous_person_id,
-            effective_owner_person_id = effective_person_id;
-
-        CREATE TRIGGER merge_affected_items_no_update
-        BEFORE UPDATE ON merge_affected_items
-        BEGIN SELECT RAISE(ABORT, 'merge affected items are immutable'); END;
-
-        CREATE TABLE merge_conflict_resolutions (
-            conflict_id TEXT PRIMARY KEY,
-            merge_operation_id TEXT NOT NULL,
-            category TEXT NOT NULL,
-            field_name TEXT NOT NULL,
-            source_value TEXT NOT NULL,
-            target_value TEXT NOT NULL,
-            strategy TEXT NOT NULL CHECK(strategy IN (
-                'KEEP_SOURCE', 'KEEP_TARGET', 'COMBINE', 'USER_SELECTED'
-            )),
-            selected_value TEXT NOT NULL,
-            inverse_data TEXT NOT NULL,
-            UNIQUE(merge_operation_id, category, field_name),
-            FOREIGN KEY(merge_operation_id) REFERENCES merge_operations(merge_operation_id) ON DELETE RESTRICT
-        );
-
-        CREATE INDEX idx_merge_conflicts_operation
-        ON merge_conflict_resolutions(merge_operation_id, category, field_name);
-
-        CREATE TRIGGER merge_conflicts_no_update
-        BEFORE UPDATE ON merge_conflict_resolutions
-        BEGIN SELECT RAISE(ABORT, 'merge conflict resolutions are immutable'); END;
-        CREATE TRIGGER merge_conflicts_no_delete
-        BEFORE DELETE ON merge_conflict_resolutions
-        BEGIN SELECT RAISE(ABORT, 'merge conflict resolutions cannot be deleted'); END;
-
-        CREATE TRIGGER merge_operations_require_terminal_survivor
-        BEFORE INSERT ON merge_operations
-        WHEN NOT EXISTS (
-            SELECT 1 FROM persons p
-            WHERE p.person_id = NEW.target_person_id
-              AND p.lifecycle_status = 'ACTIVE'
-              AND p.deleted_at IS NULL
-              AND p.canonical_person_id IS NULL
-        )
-        BEGIN SELECT RAISE(ABORT, 'merge survivor must be the terminal active canonical identity'); END;
-
-        CREATE TRIGGER merge_operations_require_journal_identity
-        BEFORE INSERT ON merge_operations
-        WHEN NEW.merge_operation_id <> NEW.operation_journal_id
-          OR NOT EXISTS (
-              SELECT 1 FROM operation_journal j
-              WHERE j.operation_id = NEW.operation_journal_id
-                AND j.operation_type = 'identity.merge'
-                AND j.status = 'STARTED'
-                AND j.actor = NEW.actor
-          )
-        BEGIN SELECT RAISE(ABORT, 'merge manifest must match its started journal identity and actor'); END;
-
-        CREATE TRIGGER merge_affected_items_require_started_journal
-        BEFORE INSERT ON merge_affected_items
-        WHEN NOT EXISTS (
-            SELECT 1 FROM merge_operations m
-            JOIN operation_journal j ON j.operation_id = m.operation_journal_id
-            WHERE m.merge_operation_id = NEW.merge_operation_id AND j.status = 'STARTED'
-        )
-        BEGIN SELECT RAISE(ABORT, 'merge manifest is closed'); END;
-
-        CREATE TRIGGER merge_conflicts_require_started_journal
-        BEFORE INSERT ON merge_conflict_resolutions
-        WHEN NOT EXISTS (
-            SELECT 1 FROM merge_operations m
-            JOIN operation_journal j ON j.operation_id = m.operation_journal_id
-            WHERE m.merge_operation_id = NEW.merge_operation_id AND j.status = 'STARTED'
-        )
-        BEGIN SELECT RAISE(ABORT, 'merge manifest is closed'); END;
-
-        PRAGMA user_version = 26;
-        """,
-    )
 
 
 def _migrate_26_to_27(conn: sqlite3.Connection) -> None:
@@ -8148,37 +8650,135 @@ def _migrate_26_to_27(conn: sqlite3.Connection) -> None:
         _advance_graph_revision(conn)
 
 
-def _migrate_27_to_28(conn: sqlite3.Connection) -> None:
-    """Restrict the shared read revision to fields visible in graph/World contracts."""
-    _execute_migration_script(
-        conn,
-        """
-        DROP TRIGGER graph_revision_person_read_fields;
-        CREATE TRIGGER graph_revision_person_read_fields
-        AFTER UPDATE OF name, metadata, lifecycle_status, canonical_person_id,
-                        identity_status, biometric_status ON persons
-        WHEN OLD.name IS NOT NEW.name
-          OR OLD.lifecycle_status IS NOT NEW.lifecycle_status
-          OR OLD.canonical_person_id IS NOT NEW.canonical_person_id
-          OR OLD.identity_status IS NOT NEW.identity_status
-          OR OLD.biometric_status IS NOT NEW.biometric_status
-          OR COALESCE(json_extract(OLD.metadata, '$.country'), '')
-             IS NOT COALESCE(json_extract(NEW.metadata, '$.country'), '')
-          OR COALESCE(json_extract(OLD.metadata, '$.rank'), '')
-             IS NOT COALESCE(json_extract(NEW.metadata, '$.rank'), '')
-          OR COALESCE(json_extract(OLD.metadata, '$.importance'), '')
-             IS NOT COALESCE(json_extract(NEW.metadata, '$.importance'), '')
-          OR COALESCE(json_extract(OLD.metadata, '$.representative_embedding_id'), '')
-             IS NOT COALESCE(json_extract(NEW.metadata, '$.representative_embedding_id'), '')
-        BEGIN
-            UPDATE graph_state
-            SET revision = revision + 1, updated_at = CURRENT_TIMESTAMP
-            WHERE singleton_id = 1;
-        END;
+def _migrate_33_to_34(conn: sqlite3.Connection) -> None:
+    """Reference source authority extends immutable enrollment provenance."""
+    _execute_migration_script(conn, """
+        ALTER TABLE biometric_enrollment_history ADD COLUMN source_media_id TEXT;
+        ALTER TABLE biometric_enrollment_history ADD COLUMN source_image TEXT;
+        ALTER TABLE biometric_enrollment_history ADD COLUMN crop_path TEXT;
+        ALTER TABLE biometric_enrollment_history ADD COLUMN recognition_state TEXT
+            CHECK(recognition_state IN ('GOOD','POOR_ACCEPTED','PROOF_ONLY'));
+        ALTER TABLE biometric_enrollment_history ADD COLUMN no_context_declared INTEGER NOT NULL DEFAULT 0
+            CHECK(no_context_declared IN (0,1));
+        DROP TRIGGER biometric_enrollment_history_no_update;
+        UPDATE biometric_enrollment_history SET
+            source_image = COALESCE((SELECT media_path FROM photo_reviews r WHERE r.review_id = biometric_enrollment_history.review_id),
+                (SELECT source_image FROM embeddings e WHERE e.embedding_id = biometric_enrollment_history.embedding_id)),
+            crop_path = (SELECT crop_path FROM embeddings e WHERE e.embedding_id = biometric_enrollment_history.embedding_id),
+            recognition_state = (SELECT recognition_state FROM embeddings e WHERE e.embedding_id = biometric_enrollment_history.embedding_id);
+        CREATE TABLE recognition_reference_revisions (
+            revision_id TEXT PRIMARY KEY,
+            enrollment_id TEXT NOT NULL REFERENCES biometric_enrollment_history(enrollment_id) ON DELETE RESTRICT,
+            active INTEGER NOT NULL CHECK(active IN (0,1)),
+            operation_id TEXT NOT NULL REFERENCES operation_journal(operation_id) ON DELETE RESTRICT,
+            created_at TEXT NOT NULL,
+            UNIQUE(enrollment_id, operation_id)
+        );
+        CREATE INDEX reference_revision_source ON recognition_reference_revisions(enrollment_id, created_at);
+        CREATE TRIGGER reference_revision_no_update BEFORE UPDATE ON recognition_reference_revisions
+            BEGIN SELECT RAISE(ABORT, 'Reference lifecycle revisions are immutable'); END;
+        CREATE TRIGGER reference_revision_no_delete BEFORE DELETE ON recognition_reference_revisions
+            BEGIN SELECT RAISE(ABORT, 'Reference lifecycle history cannot be deleted'); END;
+    """)
+    for row in conn.execute("SELECT enrollment_id, source_image FROM biometric_enrollment_history").fetchall():
+        if row["source_image"]:
+            conn.execute("UPDATE biometric_enrollment_history SET source_media_id = ? WHERE enrollment_id = ?",
+                         (media_content_identity(row["source_image"]), row["enrollment_id"]))
+    _execute_migration_script(conn, """
+        CREATE TRIGGER biometric_enrollment_history_no_update BEFORE UPDATE ON biometric_enrollment_history
+            BEGIN SELECT RAISE(ABORT, 'Enrollment history is immutable'); END;
+        PRAGMA user_version = 34;
+    """)
 
-        PRAGMA user_version = 28;
-        """,
+
+def _migrate_35_to_36(conn: sqlite3.Connection) -> None:
+    """Accounts whose password an administrator set must choose their own at sign-in."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(app_users)").fetchall()}
+    _execute_migration_script(conn, ("" if not columns or "must_change_password" in columns else
+        "ALTER TABLE app_users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0\n"
+        "    CHECK(must_change_password IN (0,1));\n") + "PRAGMA user_version = 36;")
+
+
+def _migrate_36_to_37(conn: sqlite3.Connection) -> None:
+    """Give existing Person tombstones a fresh recovery window."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(persons)")}
+    if "restore_until" not in columns:
+        conn.execute("ALTER TABLE persons ADD COLUMN restore_until TEXT")
+    restore_until = (datetime.fromisoformat(utc_now()) + timedelta(days=DELETED_PERSON_RECOVERY_DAYS)).isoformat()
+    conn.execute(
+        "UPDATE persons SET restore_until = ? WHERE lifecycle_status = 'DELETED' AND restore_until IS NULL",
+        (restore_until,),
     )
+    conn.execute("PRAGMA user_version = 37")
+
+
+def _migrate_37_to_38(conn: sqlite3.Connection) -> None:
+    """Issue #122 B1: permanent "Somebody N" allocations, started after existing names."""
+    _execute_migration_script(conn, TEMPORARY_NAME_SCHEMA)
+    seed_temporary_name_baseline(conn)
+    conn.execute("PRAGMA user_version = 38")
+
+
+def _migrate_34_to_35(conn: sqlite3.Connection) -> None:
+    """Erased faces become retained stubs so Event and correction history stay valid."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(embeddings)").fetchall()}
+    _execute_migration_script(conn, ("" if "erased_at" in columns else
+        "ALTER TABLE embeddings ADD COLUMN erased_at TEXT;\n") + "PRAGMA user_version = 35;")
+    _refresh_source_biometric_status(conn)
+    # Physical relocation is not an Encounter change. Translate only still-valid
+    # legacy draft fingerprints; genuinely stale preconditions remain stale.
+    for row in conn.execute("SELECT observation_id FROM observations WHERE status='FINALIZED'").fetchall():
+        oid = row[0]
+        previous = _encounter_revision(conn, oid, include_media_locations=True)
+        current = _encounter_revision(conn, oid)
+        conn.execute("UPDATE init_sessions SET expected_encounter_revision=? WHERE target_observation_id=? AND expected_encounter_revision=?",
+                     (current, oid, previous))
+        conn.execute("UPDATE photo_reviews SET expected_encounter_revision=? WHERE target_observation_id=? AND status='IN_PROGRESS' AND expected_encounter_revision=?",
+                     (current, oid, previous))
+
+
+def _erase_deleted_face_in_transaction(conn: sqlite3.Connection, row: sqlite3.Row, erased_at: str) -> bool:
+    """Erase one deleted face; return True when a "face removed" stub is kept.
+
+    Event face lists and correction history reference faces with ON DELETE
+    RESTRICT. Such faces keep only their ID and owner; the biometric vector,
+    face crop and legacy sightings are removed. An Event photo stays because
+    the Event still uses it.
+    """
+    embedding_id = row["embedding_id"]
+    conn.execute("DELETE FROM recognition_details WHERE embedding_id = ?", (embedding_id,))
+    referenced = conn.execute(
+        """
+        SELECT 1 FROM observation_face_assignments WHERE embedding_id = ?
+        UNION ALL SELECT 1 FROM identity_corrections WHERE embedding_id = ?
+        LIMIT 1
+        """,
+        (embedding_id, embedding_id),
+    ).fetchone() is not None
+    if not referenced:
+        conn.execute("DELETE FROM embeddings WHERE embedding_id = ?", (embedding_id,))
+        return False
+    source_image = row["source_image"]
+    if source_image and conn.execute(
+        """
+        SELECT 1 FROM observation_media WHERE media_path = ?
+        UNION ALL SELECT 1 FROM photo_reviews WHERE media_path = ?
+        UNION ALL SELECT 1 FROM photo_review_media WHERE media_path = ?
+        LIMIT 1
+        """,
+        (source_image, source_image, source_image),
+    ).fetchone() is None:
+        source_image = None
+    conn.execute(
+        """
+        UPDATE embeddings
+        SET vector = X'', quality_score = 0, crop_path = NULL, source_image = ?,
+            purge_after = NULL, erased_at = ?
+        WHERE embedding_id = ? AND erased_at IS NULL
+        """,
+        (source_image, erased_at, embedding_id),
+    )
+    return True
 
 
 def _schema_migrations() -> tuple[SchemaMigration, ...]:
@@ -8217,17 +8817,17 @@ def _schema_migrations() -> tuple[SchemaMigration, ...]:
         SchemaMigration(25, 26, _migrate_25_to_26),
         SchemaMigration(26, 27, _migrate_26_to_27),
         SchemaMigration(27, 28, _migrate_27_to_28),
+        SchemaMigration(28, 29, _migrate_28_to_29),
+        SchemaMigration(29, 30, _migrate_29_to_30),
+        SchemaMigration(30, 31, _migrate_30_to_31),
+        SchemaMigration(31, 32, _migrate_31_to_32),
+        SchemaMigration(32, 33, _migrate_32_to_33),
+        SchemaMigration(33, 34, _migrate_33_to_34),
+        SchemaMigration(34, 35, _migrate_34_to_35),
+        SchemaMigration(35, 36, _migrate_35_to_36),
+        SchemaMigration(36, 37, _migrate_36_to_37),
+        SchemaMigration(37, 38, _migrate_37_to_38),
     )
-
-
-def _require_supported_schema_version(version: int) -> None:
-    if version > SCHEMA_VERSION:
-        raise RuntimeError(
-            f"Database schema version {version} is newer than this app supports "
-            f"({SCHEMA_VERSION}). Please update SentriFace."
-        )
-    if version < 0:
-        raise RuntimeError(f"Unsupported database schema version: {version}")
 
 
 def _validated_migration_registry() -> tuple[SchemaMigration, ...]:
@@ -8281,11 +8881,47 @@ def migrate_staged_database(
         return source_version, final_version
 
 
+def _migration_database_fingerprint(conn: sqlite3.Connection) -> bytes:
+    """Hash logical SQLite state without depending on journal mode or encryption layout."""
+    def quoted(identifier: str) -> str:
+        return '"' + identifier.replace('"', '""') + '"'
+
+    digest = hashlib.sha256()
+
+    def include(rows) -> None:
+        for row in rows:
+            digest.update(repr(tuple(row)).encode("utf-8"))
+            digest.update(b"\n")
+
+    include(conn.execute("PRAGMA user_version"))
+    include(conn.execute("SELECT type, name, tbl_name, sql FROM main.sqlite_schema ORDER BY type, name"))
+    tables = sorted(
+        (row[1], row[4]) for row in conn.execute("PRAGMA table_list")
+        if row[0] == "main" and row[2] in {"table", "virtual", "shadow"} and row[1] != "sqlite_schema"
+    )
+    for table, without_rowid in tables:
+        include([(table,)])
+        name = quoted(table)
+        columns = conn.execute(f"PRAGMA main.table_info({name})").fetchall()
+        if without_rowid:
+            keys = sorted((row[5], row[1]) for row in columns if row[5])
+            order = ", ".join(quoted(column) for _, column in keys)
+            include(conn.execute(f"SELECT * FROM main.{name} ORDER BY {order}"))
+        else:
+            names = {row[1].lower() for row in columns}
+            row_id = next((alias for alias in ("rowid", "_rowid_", "oid") if alias not in names), None)
+            if row_id is None:
+                raise SchemaMigrationError("Unable to identify row order in a pre-migration checkpoint")
+            include(conn.execute(f"SELECT {row_id}, * FROM main.{name} ORDER BY {row_id}"))
+    return digest.digest()
+
+
 def _apply_schema_migrations(
     conn: sqlite3.Connection,
     current_version: int,
     *,
     allow_graph_projection_drift: bool = False,
+    verify_source: Callable[[], None] | None = None,
 ) -> None:
     migrations = _validated_migration_registry()
     if current_version == SCHEMA_VERSION:
@@ -8297,6 +8933,8 @@ def _apply_schema_migrations(
     conn.execute("BEGIN IMMEDIATE")
     version = current_version
     try:
+        if verify_source:
+            verify_source()
         while version < SCHEMA_VERSION:
             migration = migrations_by_version.get(version)
             if migration is None:
@@ -8340,6 +8978,12 @@ def _validate_current_domain_state(
         raise SchemaMigrationError(
             "Database domain validation failed: dangling foreign-key references"
         )
+    attachment_errors = _attachment_ownership_errors(conn)
+    if attachment_errors:
+        raise SchemaMigrationError("Invalid Attach Media ownership: " + "; ".join(attachment_errors))
+    reference_errors = _reference_integrity_errors(conn)
+    if reference_errors:
+        raise SchemaMigrationError("Invalid Reference source authority: " + "; ".join(reference_errors))
 
     lifecycle_errors: list[str] = []
     people = conn.execute(
@@ -8402,986 +9046,332 @@ def _validate_current_domain_state(
         )
 
 
-def _insert_identified_person_record(
-    conn: sqlite3.Connection,
-    *,
-    person_id: str,
-    name: str,
-    metadata: dict,
-    enrollment_status: str,
-) -> Person:
-    normalized_name = str(name).strip()
-    normalized_metadata = dict(metadata or {})
-    if not _has_meaningful_identity_context(normalized_name, normalized_metadata, ""):
-        raise ValueError("A person without a face requires meaningful identity or context")
-    created_at = utc_now()
-    person = Person(
-        person_id=person_id,
-        name=normalized_name,
-        metadata=normalized_metadata,
-        created_at=created_at,
-        enrollment_status=enrollment_status,
-        lifecycle_status="ACTIVE",
-        identity_status="IDENTIFIED",
-        biometric_status="NO_FACE",
-    )
-    conn.execute(
-        """
-        INSERT INTO persons(
-            person_id, name, metadata, created_at, enrollment_status, notes,
-            lifecycle_status, identity_status, biometric_status, lifecycle_changed_at
-        ) VALUES (?, ?, ?, ?, ?, '', 'ACTIVE', 'IDENTIFIED', 'NO_FACE', ?)
-        """,
-        (
-            person.person_id,
-            person.name,
-            json.dumps(person.metadata, separators=(",", ":")),
-            person.created_at,
-            person.enrollment_status,
-            person.created_at,
-        ),
-    )
-    return person
-
-
-def _create_placeholder_record(
-    conn: sqlite3.Connection,
-    name: str,
-    metadata: dict | None,
-    editor_name: str,
-    notes: str = "",
-) -> Person:
-    duplicate = conn.execute(
-        """
-        SELECT 1 FROM persons
-        WHERE enrollment_status = 'placeholder'
-          AND lifecycle_status <> 'DELETED'
-          AND lower(trim(name)) = lower(trim(?))
-        LIMIT 1
-        """,
-        (name,),
-    ).fetchone()
-    if duplicate is not None:
-        raise _placeholder_name_conflict(
-            sqlite3.IntegrityError("duplicate placeholder name")
-        )
-    placeholder_metadata = dict(metadata or {})
-    placeholder_metadata["tags"] = _normalize_tags(
-        placeholder_metadata.get("tags", [])
-    )
-    person = Person(
-        person_id=str(uuid.uuid4()),
-        name=name,
-        metadata=placeholder_metadata,
-        enrollment_status="placeholder",
-        notes=notes.strip(),
-    )
-    try:
-        conn.execute(
-            """
-            INSERT INTO persons(
-                person_id, name, metadata, created_at, enrollment_status, notes
-            ) VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                person.person_id,
-                person.name,
-                json.dumps(person.metadata, separators=(",", ":")),
-                person.created_at,
-                person.enrollment_status,
-                person.notes,
-            ),
-        )
-    except sqlite3.IntegrityError as exc:
-        if "placeholder" in str(exc).lower() or "persons.name" in str(exc).lower():
-            raise _placeholder_name_conflict(exc) from exc
-        raise
-    _insert_person_change(
-        conn,
-        PersonChange(
-            change_id=str(uuid.uuid4()),
-            person_id=person.person_id,
-            previous_name="",
-            new_name=person.name,
-            previous_rank="",
-            new_rank=str(person.metadata.get("rank") or ""),
-            previous_country="",
-            new_country=str(person.metadata.get("country") or ""),
-            previous_importance="",
-            new_importance=str(person.metadata.get("importance") or ""),
-            previous_status=None,
-            new_status="placeholder",
-            previous_notes="",
-            new_notes=person.notes,
-            editor_name=editor_name,
-            created_at=person.created_at,
-        ),
-    )
-    _insert_unjournaled_profile_note(
-        conn, person.person_id, person.notes, person.created_at,
-    )
-    return person
-
-
-def _optional_text(value: object | None) -> str | None:
-    if value is None:
-        return None
-    normalized = str(value).strip()
-    return normalized or None
-
-
-def _require_staged_review_face(
-    conn: sqlite3.Connection, staged_type: str, staged_id: str,
-) -> None:
-    _staged_review_face_row(conn, staged_type, staged_id)
-
-
-def _staged_review_face_row(
-    conn: sqlite3.Connection, staged_type: str, staged_id: str,
-) -> sqlite3.Row:
-    normalized_type = str(staged_type).strip().upper()
-    normalized_id = str(staged_id).strip()
-    if normalized_type == "PENDING_ADDITION":
-        row = conn.execute(
-            """
-            SELECT pending_id AS staged_face_id, vector, quality_score,
-                   source_image, crop_path
-            FROM pending_additions WHERE pending_id = ?
-            """,
-            (normalized_id,),
-        ).fetchone()
-    elif normalized_type == "INIT_FACE":
-        row = conn.execute(
-            """
-            SELECT init_face_id AS staged_face_id, vector, quality_score,
-                   source_image, crop_path
-            FROM init_faces WHERE init_face_id = ?
-            """,
-            (normalized_id,),
-        ).fetchone()
-    else:
-        raise ValueError(f"Unsupported staged face type: {staged_type}")
-    if row is None:
-        raise KeyError(f"Unknown staged review face: {normalized_id}")
-    return row
-
-
-def _require_active_review_person(
-    conn: sqlite3.Connection, person_id: object | None,
-) -> str:
-    normalized_id = str(person_id or "").strip()
-    row = conn.execute(
-        """
-        SELECT 1 FROM persons
-        WHERE person_id = ? AND lifecycle_status = 'ACTIVE' AND deleted_at IS NULL
-        """,
-        (normalized_id,),
-    ).fetchone()
-    if row is None:
-        raise KeyError(f"Unknown active person: {normalized_id}")
-    return normalized_id
-
-
-def _photo_review_from_conn(conn: sqlite3.Connection, review_id: str) -> PhotoReview:
-    row = conn.execute(
-        "SELECT * FROM photo_reviews WHERE review_id = ?", (review_id,),
-    ).fetchone()
-    if row is None:
-        raise KeyError(f"Unknown photo review: {review_id}")
-    face_rows = conn.execute(
-        "SELECT * FROM photo_review_faces WHERE review_id = ? ORDER BY face_id",
-        (review_id,),
+def _review_relation_candidates(conn: sqlite3.Connection, review_id: str) -> list[dict]:
+    faces = conn.execute(
+        "SELECT * FROM photo_review_faces WHERE review_id = ? ORDER BY face_id", (review_id,),
     ).fetchall()
-    faces = tuple(
-        ReviewFaceDecision(
-            review_id=str(item["review_id"]),
-            face_id=str(item["face_id"]),
-            staged_face_type=str(item["staged_face_type"]),
-            staged_face_id=str(item["staged_face_id"]),
-            decision=item["decision"],
-            person_id=item["person_id"],
-            new_person_key=item["new_person_key"],
-            new_person_name=item["new_person_name"],
-            new_person_metadata=json.loads(item["new_person_metadata"] or "{}"),
-            notes=str(item["notes"] or ""),
-            mentioned_person_ids=tuple(json.loads(item["mentioned_person_ids"] or "[]")),
-            recognition_detail=json.loads(item["recognition_detail"] or "{}"),
-        )
-        for item in face_rows
-    )
-    return PhotoReview(
-        review_id=str(row["review_id"]),
-        media_id=str(row["media_id"]),
-        media_path=row["media_path"],
-        source=str(row["source"]),
-        status=str(row["status"]),
-        faces=faces,
-        created_at=str(row["created_at"]),
-        observation_id=row["observation_id"],
-        completed_operation_id=row["completed_operation_id"],
-        completed_at=row["completed_at"],
-    )
-
-
-def _remove_review_staging(conn: sqlite3.Connection, review_id: str) -> None:
-    rows = conn.execute(
-        "SELECT staged_face_type, staged_face_id FROM photo_review_faces WHERE review_id = ?",
-        (review_id,),
-    ).fetchall()
-    conn.executemany(
-        "DELETE FROM pending_additions WHERE pending_id = ?",
-        [(row["staged_face_id"],) for row in rows if row["staged_face_type"] == "PENDING_ADDITION"],
-    )
-    conn.executemany(
-        "DELETE FROM init_faces WHERE init_face_id = ?",
-        [(row["staged_face_id"],) for row in rows if row["staged_face_type"] == "INIT_FACE"],
-    )
-
-
-def _create_review_person_note(
-    conn: sqlite3.Connection,
-    owner_person_id: str,
-    content: str,
-    mentioned_person_ids: list[str],
-    operation_id: str,
-    actor: dict | None,
-    source: str,
-) -> str:
-    mentions = _normalize_note_mentions(conn, owner_person_id, mentioned_person_ids)
-    note_id = str(uuid.uuid4())
-    created_at = utc_now()
-    conn.execute(
-        """
-        INSERT INTO notes(
-            note_id, owner_person_id, subject_type, subject_id,
-            is_profile_note, status, created_operation_id, created_at, updated_at
-        ) VALUES (?, ?, 'PERSON', ?, 0, 'ACTIVE', ?, ?, ?)
-        """,
-        (note_id, owner_person_id, owner_person_id, operation_id, created_at, created_at),
-    )
-    revision_id = _insert_note_revision(
-        conn,
-        note_id=note_id,
-        revision_number=1,
-        content=content,
-        mentions=mentions,
-        actor=actor,
-        author_name="",
-        operation_id=operation_id,
-        created_at=created_at,
-    )
-    _sync_note_reference_evidence(
-        conn,
-        note_id=note_id,
-        owner_person_id=owner_person_id,
-        revision_id=revision_id,
-        mentions=mentions,
-        operation_id=operation_id,
-        source=source,
-        created_at=created_at,
-    )
-    return note_id
-
-
-def _normalize_note_mentions(
-    conn: sqlite3.Connection,
-    owner_person_id: str,
-    mentioned_person_ids: list[str] | None,
-    historical_person_ids: set[str] | None = None,
-) -> list[tuple[str, str]]:
-    normalized_ids = sorted({
-        str(person_id).strip()
-        for person_id in (mentioned_person_ids or [])
-        if str(person_id).strip()
-    })
-    mentions: list[tuple[str, str]] = []
-    for person_id in normalized_ids:
-        row = conn.execute(
-            """
-            SELECT name, lifecycle_status, deleted_at
-            FROM persons WHERE person_id = ?
-            """,
-            (person_id,),
-        ).fetchone()
-        if row is None:
-            raise KeyError(f"Unknown mentioned person: {person_id}")
-        if person_id != owner_person_id and person_id not in (historical_person_ids or set()) and (
-            row["lifecycle_status"] != "ACTIVE" or row["deleted_at"] is not None
-        ):
-            raise KeyError(f"Mentioned person is not active: {person_id}")
-        mentions.append((person_id, str(row["name"])))
-    return mentions
-
-
-def _note_row(conn: sqlite3.Connection, note_id: str) -> sqlite3.Row | None:
-    return conn.execute(
-        """
-        SELECT n.*, r.revision_id, r.revision_number, r.content,
-               r.actor, r.author_name, r.operation_id AS revision_operation_id,
-               r.created_at AS revision_created_at
-        FROM notes n
-        JOIN note_revisions r ON r.note_id = n.note_id
-        WHERE n.note_id = ?
-          AND r.revision_number = (
-              SELECT MAX(latest.revision_number)
-              FROM note_revisions latest WHERE latest.note_id = n.note_id
-          )
-        """,
-        (note_id,),
-    ).fetchone()
-
-
-def _note_from_row(conn: sqlite3.Connection, row: sqlite3.Row) -> Note:
-    mention_rows = conn.execute(
-        """
-        SELECT referenced_person_id
-        FROM note_revision_mentions
-        WHERE revision_id = ?
-        ORDER BY referenced_person_id
-        """,
-        (row["revision_id"],),
-    ).fetchall()
-    raw_mentioned_person_ids = tuple(str(item[0]) for item in mention_rows)
-    effective_mentioned_person_ids = tuple(sorted({
-        _resolve_canonical_person_id(conn, person_id)
-        for person_id in raw_mentioned_person_ids
-    }))
-    return Note(
-        note_id=str(row["note_id"]),
-        owner_person_id=str(row["owner_person_id"]),
-        status=str(row["status"]),
-        content=str(row["content"]),
-        revision_number=int(row["revision_number"]),
-        mentioned_person_ids=raw_mentioned_person_ids,
-        subject_type=str(row["subject_type"]),
-        subject_id=str(row["subject_id"]),
-        created_at=str(row["created_at"]),
-        updated_at=str(row["updated_at"]),
-        retired_at=row["retired_at"],
-        canonical_owner_person_id=_resolve_canonical_person_id(conn, row["owner_person_id"]),
-        effective_mentioned_person_ids=effective_mentioned_person_ids,
-    )
-
-
-def _insert_note_revision(
-    conn: sqlite3.Connection,
-    *,
-    note_id: str,
-    revision_number: int,
-    content: str,
-    mentions: list[tuple[str, str]],
-    actor: dict | None,
-    author_name: str,
-    operation_id: str | None,
-    created_at: str,
-) -> str:
-    actor_snapshot, actor_payload, _ = _operation_actor_snapshot(actor)
-    resolved_author = (
-        author_name.strip()
-        or str(actor_snapshot.get("display_name") or actor_snapshot.get("username") or "")
-        or "SentriFace"
-    )
-    revision_id = str(uuid.uuid4())
-    conn.execute(
-        """
-        INSERT INTO note_revisions(
-            revision_id, note_id, revision_number, content, actor,
-            author_name, operation_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            revision_id,
-            note_id,
-            revision_number,
-            content,
-            actor_payload,
-            resolved_author,
-            operation_id,
-            created_at,
-        ),
-    )
-    conn.executemany(
-        """
-        INSERT INTO note_revision_mentions(
-            revision_id, referenced_person_id, display_name, created_at
-        ) VALUES (?, ?, ?, ?)
-        """,
-        [
-            (revision_id, person_id, display_name, created_at)
-            for person_id, display_name in mentions
-        ],
-    )
-    return revision_id
-
-
-def _sync_note_reference_evidence(
-    conn: sqlite3.Connection,
-    *,
-    note_id: str,
-    owner_person_id: str,
-    revision_id: str,
-    mentions: list[tuple[str, str]],
-    operation_id: str,
-    source: str | None,
-    created_at: str,
-) -> None:
-    desired_ids = {
-        person_id for person_id, _ in mentions if person_id != owner_person_id
-    }
-    active_rows = conn.execute(
-        """
-        SELECT mention_id, referenced_person_id
-        FROM note_mentions
-        WHERE note_id = ? AND active = 1
-        ORDER BY referenced_person_id
-        """,
-        (note_id,),
-    ).fetchall()
-    active_by_person = {
-        str(row["referenced_person_id"]): str(row["mention_id"])
-        for row in active_rows
-    }
-    removed_ids = sorted(set(active_by_person) - desired_ids)
-    for person_id in removed_ids:
-        mention_id = active_by_person[person_id]
-        conn.execute(
-            """
-            UPDATE note_mentions
-            SET active = 0, retired_revision_id = ?, retired_operation_id = ?,
-                retired_at = ?
-            WHERE mention_id = ? AND active = 1
-            """,
-            (revision_id, operation_id, created_at, mention_id),
-        )
-        conn.execute(
-            """
-            UPDATE relationship_evidence
-            SET active = 0, deactivated_operation_id = ?, deactivated_at = ?
-            WHERE evidence_type = 'NOTE_REFERENCE'
-              AND source_entity_type = 'NOTE'
-              AND source_entity_id = ? AND active = 1
-            """,
-            (operation_id, created_at, mention_id),
-        )
-    for person_id in sorted(desired_ids - set(active_by_person)):
-        mention_id = str(uuid.uuid4())
-        conn.execute(
-            """
-            INSERT INTO note_mentions(
-                mention_id, note_id, referenced_person_id, active,
-                created_revision_id, created_operation_id, created_at
-            ) VALUES (?, ?, ?, 1, ?, ?, ?)
-            """,
-            (
-                mention_id,
-                note_id,
-                person_id,
-                revision_id,
-                operation_id,
-                created_at,
-            ),
-        )
-        _insert_relationship_evidence(
-            conn,
-            evidence_type="NOTE_REFERENCE",
-            source_entity_type="NOTE",
-            source_entity_id=mention_id,
-            source_person_id=owner_person_id,
-            target_person_id=person_id,
-            relationship_type="REFERENCES",
-            directionality="DIRECTED",
-            source=source,
-            created_operation_id=operation_id,
-            created_at=created_at,
-        )
-
-
-def _insert_unjournaled_profile_note(
-    conn: sqlite3.Connection,
-    person_id: str,
-    content: str,
-    created_at: str,
-) -> None:
-    if not content or conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'notes'"
-    ).fetchone() is None:
-        return
-    note_id = str(uuid.uuid4())
-    conn.execute(
-        """
-        INSERT INTO notes(
-            note_id, owner_person_id, subject_type, subject_id, is_profile_note,
-            status, created_at, updated_at
-        ) VALUES (?, ?, 'PERSON', ?, 1, 'ACTIVE', ?, ?)
-        """,
-        (note_id, person_id, person_id, created_at, created_at),
-    )
-    _insert_note_revision(
-        conn,
-        note_id=note_id,
-        revision_number=1,
-        content=content,
-        mentions=[],
-        actor={"display_name": "SentriFace", "roles": []},
-        author_name="SentriFace",
-        operation_id=None,
-        created_at=created_at,
-    )
-
-
-def _normalize_evidence_endpoints(
-    source_person_id: str,
-    target_person_id: str,
-    directionality: str,
-) -> tuple[str, str]:
-    source = str(source_person_id).strip()
-    target = str(target_person_id).strip()
-    if not source or not target:
-        raise ValueError("Relationship evidence requires two person IDs")
-    if source == target:
-        raise ValueError("Relationship evidence cannot reference the same raw person twice")
-    if directionality == "UNDIRECTED":
-        return tuple(sorted((source, target)))
-    if directionality == "DIRECTED":
-        return source, target
-    raise ValueError(f"Unsupported evidence directionality: {directionality}")
-
-
-def _insert_relationship_evidence(
-    conn: sqlite3.Connection,
-    *,
-    evidence_type: str,
-    source_entity_type: str,
-    source_entity_id: str,
-    source_person_id: str,
-    target_person_id: str,
-    relationship_type: str,
-    directionality: str,
-    source: str | None,
-    created_operation_id: str,
-    created_at: str,
-    evidence_revision_id: str | None = None,
-) -> str:
-    normalized_source, normalized_target = _normalize_evidence_endpoints(
-        source_person_id, target_person_id, directionality,
-    )
-    evidence_id = str(uuid.uuid5(
-        uuid.NAMESPACE_URL,
-        "|".join((
-            "sentriface",
-            evidence_type,
-            source_entity_id,
-            evidence_revision_id or source_entity_id,
-            normalized_source,
-            normalized_target,
-            relationship_type,
-            directionality,
-        )),
-    ))
-    conn.execute(
-        """
-        INSERT OR IGNORE INTO relationship_evidence(
-            evidence_id, evidence_type, source_entity_type, source_entity_id,
-            evidence_revision_id, source_person_id, target_person_id, relationship_type,
-            directionality, active, source, created_operation_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
-        """,
-        (
-            evidence_id,
-            evidence_type,
-            source_entity_type,
-            source_entity_id,
-            evidence_revision_id or source_entity_id,
-            normalized_source,
-            normalized_target,
-            relationship_type,
-            directionality,
-            source,
-            created_operation_id,
-            created_at,
-        ),
-    )
-    return evidence_id
-
-
-def _relationship_evidence_from_row(row: sqlite3.Row) -> RelationshipEvidence:
-    return RelationshipEvidence(
-        evidence_id=row["evidence_id"],
-        evidence_type=row["evidence_type"],
-        source_entity_type=row["source_entity_type"],
-        source_entity_id=row["source_entity_id"],
-        evidence_revision_id=row["evidence_revision_id"],
-        source_person_id=row["source_person_id"],
-        target_person_id=row["target_person_id"],
-        relationship_type=row["relationship_type"],
-        directionality=row["directionality"],
-        active=bool(row["active"]),
-        source=row["source"],
-        created_operation_id=row["created_operation_id"],
-        created_at=row["created_at"],
-        deactivated_operation_id=row["deactivated_operation_id"],
-        deactivated_at=row["deactivated_at"],
-    )
-
-
-def _graph_connection_from_row(row: sqlite3.Row) -> GraphConnection:
-    return GraphConnection(
-        source_person_id=row["source_person_id"],
-        target_person_id=row["target_person_id"],
-        relationship_type=row["relationship_type"],
-        directionality=row["directionality"],
-        evidence_count=int(row["evidence_count"]),
-        evidence_types=tuple(json.loads(row["evidence_types"])),
-        last_evidence_at=row["last_evidence_at"],
-    )
-
-
-def _list_relationship_evidence_for_source(
-    conn: sqlite3.Connection,
-    evidence_type: str,
-    source_entity_id: str,
-) -> list[RelationshipEvidence]:
-    rows = conn.execute(
-        """
-        SELECT * FROM relationship_evidence
-        WHERE evidence_type = ? AND source_entity_id = ?
-        ORDER BY source_person_id, target_person_id, evidence_id
-        """,
-        (evidence_type, source_entity_id),
-    ).fetchall()
-    return [_relationship_evidence_from_row(row) for row in rows]
-
-
-def _expected_graph_connections(
-    conn: sqlite3.Connection,
-) -> tuple[list[GraphConnection], list[str], int]:
-    errors: list[str] = []
-    aggregates: dict[tuple[str, str, str, str], dict] = {}
-    resolve_canonical = _batch_canonical_resolver(conn)
-    co_observation_ids = {
-        str(row[0]) for row in conn.execute(
-            """
-            SELECT DISTINCT source_entity_id
-            FROM relationship_evidence
-            WHERE evidence_type = 'CO_OBSERVED'
-            """
-        )
-    }
-    observation_statuses = {
-        str(row["observation_id"]): str(row["status"])
-        for row in conn.execute(
-            "SELECT observation_id, status FROM observations ORDER BY observation_id"
-        )
-        if str(row["observation_id"]) in co_observation_ids
-    }
-    raw_participants: dict[str, set[str]] = {
-        observation_id: set() for observation_id in co_observation_ids
-    }
-    for row in conn.execute(
-        """
-        SELECT observation_id, person_id
-        FROM observation_participants
-        ORDER BY observation_id, person_id
-        """
-    ):
-        observation_id = str(row["observation_id"])
-        if observation_id in raw_participants:
-            raw_participants[observation_id].add(str(row["person_id"]))
-    effective_participants, participant_errors = (
-        _batch_effective_observation_person_ids(
-            conn, co_observation_ids, raw_participants, resolve_canonical,
-        )
-    )
-    errors.extend(participant_errors)
-    note_mentions = {
-        str(row["mention_id"]): row
-        for row in conn.execute(
-            """
-            SELECT m.mention_id, m.referenced_person_id, m.active,
-                   n.owner_person_id, n.status
-            FROM note_mentions m
-            JOIN notes n ON n.note_id = m.note_id
-            ORDER BY m.mention_id
-            """
-        )
-    }
-    note_reference_state: dict[str, dict[str, int]] = {
-        mention_id: {"active": 0, "matching_active": 0}
-        for mention_id in note_mentions
-    }
-    active_evidence_count = 0
-    for row in conn.execute(
-        "SELECT * FROM relationship_evidence ORDER BY created_at, evidence_id"
-    ):
-        evidence_id = str(row["evidence_id"])
-        active_shape = (
-            bool(row["active"])
-            and row["deactivated_operation_id"] is None
-            and row["deactivated_at"] is None
-        )
-        retired_shape = (
-            not bool(row["active"])
-            and row["deactivated_operation_id"] is not None
-            and row["deactivated_at"] is not None
-        )
-        if not (active_shape or retired_shape):
-            errors.append(
-                f"Evidence {evidence_id} has invalid active/deactivation provenance"
-            )
-        if row["evidence_type"] == "CO_OBSERVED":
-            observation_id = str(row["source_entity_id"])
-            observation_status = observation_statuses.get(observation_id)
-            if observation_status is None:
-                errors.append(f"Evidence {evidence_id} has a missing observation source")
-            elif observation_status != "FINALIZED":
-                errors.append(f"Evidence {evidence_id} references a non-finalized observation")
-            raw_participant_ids = raw_participants.get(observation_id, set())
-            effective_participant_ids = effective_participants.get(observation_id, set())
-            endpoints_valid = True
-            for endpoint in (row["source_person_id"], row["target_person_id"]):
-                endpoint_id = str(endpoint)
-                if endpoint_id in raw_participant_ids:
-                    continue
-                try:
-                    effective_endpoint = resolve_canonical(endpoint_id)
-                except (KeyError, RuntimeError, ValueError):
-                    endpoints_valid = False
-                    break
-                if effective_endpoint not in effective_participant_ids:
-                    endpoints_valid = False
-                    break
-            if not endpoints_valid:
-                errors.append(f"Evidence {evidence_id} endpoints are not observation participants")
-        elif row["evidence_type"] == "NOTE_REFERENCE":
-            mention_id = str(row["source_entity_id"])
-            mention = note_mentions.get(mention_id)
-            if mention is None:
-                errors.append(f"Evidence {evidence_id} has a missing note mention source")
-            else:
-                state = note_reference_state[mention_id]
-                if bool(row["active"]):
-                    state["active"] = int(state["active"]) + 1
-                if (
-                    row["source_person_id"] != mention["owner_person_id"]
-                    or row["target_person_id"] != mention["referenced_person_id"]
-                ):
-                    errors.append(f"Evidence {evidence_id} endpoints do not match its note mention")
-                matching_shape = (
-                    row["source_person_id"] == mention["owner_person_id"]
-                    and row["target_person_id"] == mention["referenced_person_id"]
-                    and row["relationship_type"] == "REFERENCES"
-                    and row["directionality"] == "DIRECTED"
-                )
-                if bool(row["active"]) and matching_shape:
-                    state["matching_active"] = int(state["matching_active"]) + 1
-                if row["relationship_type"] != "REFERENCES":
-                    errors.append(
-                        f"Evidence {evidence_id} has an invalid NOTE_REFERENCE relationship type"
-                    )
-                if row["directionality"] != "DIRECTED":
-                    errors.append(
-                        f"Evidence {evidence_id} has invalid NOTE_REFERENCE directionality"
-                    )
-                if bool(row["active"]) and not (
-                    bool(mention["active"])
-                    and mention["status"] == "ACTIVE"
-                ):
-                    errors.append(
-                        f"Evidence {evidence_id} has no current active note mention source"
-                    )
-        if not bool(row["active"]):
+    media_by_ref: dict[str, set[str]] = {}
+    name_by_ref: dict[str, str] = {}
+    for face in faces:
+        identity_ref = _review_identity_ref(conn, face)
+        if identity_ref is None:
             continue
-        active_evidence_count += 1
-        try:
-            source_person_id = resolve_canonical(str(row["source_person_id"]))
-            target_person_id = resolve_canonical(str(row["target_person_id"]))
-        except (KeyError, RuntimeError, ValueError) as exc:
-            errors.append(f"Evidence {evidence_id} has invalid canonical endpoints: {exc}")
-            continue
-        if source_person_id == target_person_id:
-            continue
-        if row["directionality"] == "UNDIRECTED":
-            source_person_id, target_person_id = sorted((source_person_id, target_person_id))
-        key = (
-            source_person_id,
-            target_person_id,
-            str(row["relationship_type"]),
-            str(row["directionality"]),
-        )
-        aggregate = aggregates.setdefault(key, {
-            "count": 0,
-            "types": set(),
-            "last": str(row["created_at"]),
-        })
-        aggregate["count"] += 1
-        aggregate["types"].add(str(row["evidence_type"]))
-        aggregate["last"] = max(aggregate["last"], str(row["created_at"]))
-    for mention_id, mention in sorted(note_mentions.items()):
-        state = note_reference_state[mention_id]
-        expected_active = 1 if (
-            bool(mention["active"])
-            and mention["status"] == "ACTIVE"
-            and mention["owner_person_id"] != mention["referenced_person_id"]
-        ) else 0
-        actual_active = int(state["active"])
-        matching_active = int(state["matching_active"])
-        if actual_active != expected_active or matching_active != expected_active:
-            errors.append(
-                "NOTE_REFERENCE current active cardinality disagrees for mention "
-                f"{mention_id}: expected {expected_active}, matching {matching_active}, "
-                f"all active {actual_active}"
-            )
-    connections = [
-        GraphConnection(
-            source_person_id=key[0],
-            target_person_id=key[1],
-            relationship_type=key[2],
-            directionality=key[3],
-            evidence_count=int(value["count"]),
-            evidence_types=tuple(sorted(value["types"])),
-            last_evidence_at=str(value["last"]),
-        )
-        for key, value in sorted(aggregates.items())
+        staged = _staged_review_face_row(conn, face["staged_face_type"], face["staged_face_id"])
+        media_by_ref.setdefault(identity_ref, set()).add(str(staged["source_image"]))
+        if identity_ref.startswith("draft:"):
+            name_by_ref[identity_ref] = str(face["new_person_name"] or "New Person")
+        else:
+            person = conn.execute("SELECT name FROM persons WHERE person_id = ?", (identity_ref[7:],)).fetchone()
+            name_by_ref[identity_ref] = str(person["name"]) if person else "Historical Person"
+    review = conn.execute("SELECT target_observation_id FROM photo_reviews WHERE review_id = ?", (review_id,)).fetchone()
+    settled_pairs = set()
+    if review and review["target_observation_id"]:
+        target = str(review["target_observation_id"])
+        for pid in _effective_observation_person_ids(conn, target):
+            ref = f"person:{pid}"
+            media_by_ref.setdefault(ref, set()).update(_encounter_person_media(conn, target, pid))
+            name_by_ref[ref] = str(conn.execute("SELECT name FROM persons WHERE person_id = ?", (pid,)).fetchone()[0])
+        settled_pairs = {tuple(f"person:{pid}" for pid in pair) for pair in _effective_encounter_relations(conn, target)}
+        if not conn.execute("SELECT 1 FROM encounter_relation_decisions WHERE observation_id = ?", (target,)).fetchone():
+            original = _effective_observation_person_ids(conn, target)
+            settled_pairs = {(f"person:{a}", f"person:{b}") for index, a in enumerate(original) for b in original[index+1:]}
+    refs = sorted(media_by_ref)
+    return [
+        {
+            "first_ref": first_ref, "second_ref": second_ref,
+            "first_name": name_by_ref[first_ref], "second_name": name_by_ref[second_ref],
+            "support": _media_pair_support(media_by_ref[first_ref], media_by_ref[second_ref]),
+        }
+        for index, first_ref in enumerate(refs)
+        for second_ref in refs[index + 1:]
+        if (first_ref, second_ref) not in settled_pairs
     ]
-    return connections, errors, active_evidence_count
 
 
-def _batch_canonical_resolver(conn: sqlite3.Connection) -> Callable[[str], str]:
-    people = {
-        str(row["person_id"]): (
-            str(row["lifecycle_status"]),
-            str(row["canonical_person_id"]) if row["canonical_person_id"] else None,
-        )
-        for row in conn.execute(
-            """
-            SELECT person_id, lifecycle_status, canonical_person_id
-            FROM persons ORDER BY person_id
-            """
-        )
-    }
-    cache: dict[str, str] = {}
+def _events_library_query(conn, *, limit, cursor, search, date_from, date_to, location,
+                          context, participant_id, mentioned_person_id):
+    """Exact library totals from lean candidates, enrich only one bounded page.
 
-    def resolve(person_id: str) -> str:
-        normalized_id = str(person_id).strip()
-        if not normalized_id:
-            raise ValueError("Person ID is required")
-        cached = cache.get(normalized_id)
-        if cached is not None:
-            return cached
-        current_id = normalized_id
-        path: list[str] = []
-        visited: set[str] = set()
-        while True:
-            if current_id in visited:
-                raise RuntimeError("Canonical identity cycle detected")
-            visited.add(current_id)
-            path.append(current_id)
-            person = people.get(current_id)
-            if person is None:
-                if len(path) == 1:
-                    raise KeyError(f"Unknown person: {current_id}")
-                raise RuntimeError(
-                    f"Canonical identity target does not exist: {current_id}"
-                )
-            lifecycle_status, target_id = person
-            if lifecycle_status != "MERGED":
-                if target_id is not None:
-                    raise RuntimeError(
-                        "Non-merged identity has an invalid canonical mapping"
-                    )
-                for path_id in path:
-                    cache[path_id] = current_id
-                return current_id
-            if target_id is None:
-                raise RuntimeError("Merged identity has no canonical target")
-            current_id = target_id
-
-    return resolve
-
-
-def _batch_effective_observation_person_ids(
-    conn: sqlite3.Connection,
-    observation_ids: set[str],
-    raw_participants: dict[str, set[str]],
-    resolve_canonical: Callable[[str], str],
-) -> tuple[dict[str, set[str]], list[str]]:
-    if not observation_ids:
-        return {}, []
-    assignment_current: dict[str, str] = {}
-    assignment_originals: dict[str, set[str]] = {
-        observation_id: set() for observation_id in observation_ids
-    }
-    assignment_observation: dict[str, str] = {}
-    for row in conn.execute(
-        """
-        SELECT assignment_id, observation_id, original_person_id
-        FROM observation_face_assignments
-        ORDER BY observation_id, assignment_id
-        """
-    ):
-        observation_id = str(row["observation_id"])
-        if observation_id not in observation_ids:
+    Identity interpretation remains with the existing effective participant
+    authority. A reference superset narrows that work without guessing current
+    attendance from historical rows. Cursors affect the page, never totals.
+    """
+    conditions = ["status='FINALIZED'"]
+    arguments = []
+    for value, predicate in ((date_from, "SUBSTR(COALESCE(observed_at,created_at),1,10)>=?"),
+                             (date_to, "SUBSTR(COALESCE(observed_at,created_at),1,10)<=?"),
+                             (context, "COALESCE(json_extract(context,'$.category'),'unknown')=?")):
+        if value:
+            conditions.append(predicate)
+            arguments.append(value)
+    if location.strip():
+        conditions.append("location=?")
+        arguments.append(location)
+    where = " AND ".join(conditions)
+    needle = search.strip().casefold()
+    people = {}
+    matching_people = set()
+    if needle or participant_id or mentioned_person_id:
+        for row in conn.execute("SELECT person_id,name,lifecycle_status FROM persons"):
+            pid = str(row["person_id"])
+            people[pid] = _resolve_canonical_person_id(conn, pid) if row["lifecycle_status"] == "MERGED" else pid
+            if needle and people[pid] == pid and needle in str(row["name"]).casefold():
+                matching_people.add(pid)
+    participant = _resolve_canonical_person_id(conn, participant_id) if participant_id else ""
+    mentioned = _resolve_canonical_person_id(conn, mentioned_person_id) if mentioned_person_id else ""
+    relevant_people = matching_people | ({participant} if participant else set())
+    raw_ids = [pid for pid, canonical in people.items() if canonical in relevant_people]
+    candidates = set()
+    # json_each avoids SQLite's parameter limit for broad names / many aliases.
+    if raw_ids:
+        ids = json.dumps(raw_ids)
+        for table, columns in (("observation_participants", ("person_id",)),
+                               ("observation_face_assignments", ("original_person_id",)),
+                               ("identity_corrections", ("from_person_id", "to_person_id")),
+                               ("encounter_participant_revisions", ("person_id",))):
+            predicate = " OR ".join(f"{column} IN (SELECT value FROM json_each(?))" for column in columns)
+            candidates.update(str(row[0]) for row in conn.execute(
+                f"SELECT DISTINCT observation_id FROM {table} WHERE {predicate}", [ids] * len(columns)))
+    rows = conn.execute(
+        f"SELECT observation_id,observed_at,COALESCE(observed_at,created_at) AS sort_at,location,context "
+        f"FROM effective_observations WHERE {where} "
+        "ORDER BY COALESCE(observed_at,created_at) DESC,observation_id DESC", arguments)
+    boundary = tuple(cursor.rsplit("|", 1)) if cursor else None
+    if boundary and (len(boundary) != 2 or not all(boundary)):
+        raise ValueError("Invalid Events page; reload the Events list")
+    selected = []
+    total = 0
+    has_more = False
+    months = {}
+    for row in rows:
+        oid = str(row["observation_id"])
+        details = json.loads(row["context"] or "{}") if needle or mentioned else {}
+        metadata_match = needle in str(row["location"] or "").casefold() or needle in str(details.get("occasion") or "").casefold()
+        if (participant or (needle and not metadata_match)) and oid not in candidates:
             continue
-        assignment_id = str(row["assignment_id"])
-        original_person_id = str(row["original_person_id"])
-        assignment_observation[assignment_id] = observation_id
-        assignment_current[assignment_id] = original_person_id
-        assignment_originals[observation_id].add(original_person_id)
-    observation_corrections: dict[str, list[tuple[str, str]]] = {
-        observation_id: [] for observation_id in observation_ids
-    }
-    for row in conn.execute(
-        """
-        SELECT correction_type, observation_id, face_assignment_id,
-               from_person_id, to_person_id
-        FROM identity_corrections
-        ORDER BY created_at, rowid, correction_id
-        """
-    ):
-        correction_type = str(row["correction_type"])
-        if correction_type == "FACE_ASSIGNMENT" and row["face_assignment_id"]:
-            assignment_id = str(row["face_assignment_id"])
-            if assignment_id in assignment_current:
-                assignment_current[assignment_id] = str(row["to_person_id"])
-        elif correction_type == "OBSERVATION_IDENTITY" and row["observation_id"]:
-            observation_id = str(row["observation_id"])
-            if observation_id in observation_corrections:
-                observation_corrections[observation_id].append((
-                    str(row["from_person_id"]), str(row["to_person_id"]),
-                ))
-    assignment_effective: dict[str, set[str]] = {
-        observation_id: set() for observation_id in observation_ids
-    }
-    for assignment_id, person_id in assignment_current.items():
-        assignment_effective[assignment_observation[assignment_id]].add(person_id)
-    result: dict[str, set[str]] = {}
-    errors: list[str] = []
-    for observation_id in sorted(observation_ids):
-        current = (
-            set(raw_participants.get(observation_id, set()))
-            - assignment_originals[observation_id]
-        )
-        current.update(assignment_effective[observation_id])
-        for from_person_id, to_person_id in observation_corrections[observation_id]:
-            if from_person_id not in current:
-                errors.append(
-                    f"Observation {observation_id} correction source "
-                    f"{from_person_id} is not a current participant"
-                )
+        if participant or (needle and not metadata_match):
+            effective = set(_effective_observation_person_ids(conn, oid))
+            if participant and participant not in effective:
                 continue
-            current.remove(from_person_id)
-            current.add(to_person_id)
-        effective: set[str] = set()
-        for person_id in sorted(current):
-            try:
-                effective.add(resolve_canonical(person_id))
-            except (KeyError, RuntimeError, ValueError) as exc:
-                errors.append(
-                    f"Observation {observation_id} participant {person_id} "
-                    f"cannot resolve: {exc}"
-                )
-        result[observation_id] = effective
-    return result, errors
+            if needle and not metadata_match and not effective.intersection(matching_people):
+                continue
+        if mentioned and mentioned not in {people.get(pid, pid) for pid in details.get("event_mentioned_person_ids", [])}:
+            continue
+        sort_at = str(row["sort_at"])
+        total += 1
+        if boundary is None or (sort_at, oid) < boundary:
+            if len(selected) < limit:
+                selected.append((sort_at, oid))
+            else:
+                has_more = True
+        month = str(row["observed_at"])[:7] if row["observed_at"] else "Unknown"
+        months[month] = months.get(month, 0) + 1
+    records = []
+    for _sort_at, oid in selected:
+        row = conn.execute("SELECT * FROM effective_observations WHERE observation_id=?", (oid,)).fetchone()
+        record = _encounter_read_record(conn, row)
+        for person in record["mentioned_people"]:
+            person["lifecycle_status"] = conn.execute("SELECT lifecycle_status FROM persons WHERE person_id=?",
+                                                     (person["person_id"],)).fetchone()[0]
+        cover = conn.execute("SELECT media_id,media_path FROM observation_media WHERE observation_id=? ORDER BY media_id LIMIT 1", (oid,)).fetchone()
+        record["cover"] = dict(cover) if cover else None
+        record["corrected"] = bool(conn.execute(
+            "SELECT 1 FROM operation_journal WHERE operation_type='encounter.correct' AND status='COMMITTED' "
+            "AND operation_id IN (SELECT operation_id FROM encounter_metadata_revisions WHERE observation_id=? "
+            "UNION ALL SELECT operation_id FROM encounter_participant_revisions WHERE observation_id=? "
+            "UNION ALL SELECT operation_id FROM identity_corrections WHERE observation_id=? "
+            "UNION ALL SELECT operation_id FROM encounter_relation_decisions WHERE observation_id=?) LIMIT 1",
+            (oid, oid, oid, oid)).fetchone())
+        records.append(record)
+    overall = int(conn.execute("SELECT COUNT(*) FROM observations WHERE status='FINALIZED'").fetchone()[0])
+    locations = [str(row[0]) for row in conn.execute(
+        "SELECT DISTINCT location FROM effective_observations WHERE status='FINALIZED' AND TRIM(COALESCE(location,''))<>'' ORDER BY location COLLATE NOCASE")]
+    return {"events": records, "next_cursor": "|".join(selected[-1]) if has_more else None,
+            "matching_total": total, "collection_total": overall, "page_count": len(records),
+            "month_counts": months, "locations": locations}
+
+
+def _review_source_frames(conn, review_id, storage_key):
+    """Bind pixels to the server's admission digest, including after a restart."""
+    rows = conn.execute("""
+        SELECT DISTINCT COALESCE(i.source_image, p.source_image) AS path, s.media_id
+        FROM photo_review_faces f
+        JOIN photo_reviews r ON r.review_id=f.review_id AND r.status='IN_PROGRESS'
+        LEFT JOIN init_faces i ON f.staged_face_type='INIT_FACE' AND i.init_face_id=f.staged_face_id
+        LEFT JOIN pending_additions p ON f.staged_face_type='PENDING_ADDITION' AND p.pending_id=f.staged_face_id
+        LEFT JOIN init_session_media s ON s.session_id=i.session_id AND s.media_path=i.source_image
+        WHERE f.review_id=? AND f.decision IN ('ACCEPT_EXISTING_PERSON','ACCEPT_NEW_PERSON')
+    """, (review_id,)).fetchall()
+    frames = {}
+    for row in rows:
+        if not row["path"]:
+            continue
+        path = Path(row["path"])
+        digest = row["media_id"]
+        if path.parent.name == "objects" and path.parent.parent.name == "uploads":
+            digest = path.stem
+        if not digest or len(digest) != 64:
+            continue
+        frame = retained_frame(str(path), storage_key)
+        if frame and frame["sha256"] == digest:
+            frames[str(path)] = frame
+    return frames
+
+
+def _encounter_display_faces(conn, observation_id, storage_key):
+    """The sole finalized-geometry disclosure projection.
+
+    A server-owned immutable journal marker distinguishes prospective capture
+    from arbitrary legacy JSON. Finalization replaces every accepted face's
+    geometry from its staged detection before writing that marker and decision
+    in one transaction. Content is revalidated against actual decrypted bytes.
+    """
+    participants = set(_effective_observation_person_ids(conn, observation_id))
+    effective = {item["assignment_id"]: item for item in _effective_face_assignments(conn, observation_id)}
+    frames = {}
+    faces = []
+    rows = conn.execute(
+        "SELECT a.assignment_id, a.review_id, a.face_id, f.recognition_detail, "
+        "e.deleted_at, e.erased_at, r.media_path AS review_path, r.review_phase, "
+        "j.operation_type, j.status AS operation_status, j.details AS operation_details, "
+        "m.media_id, m.media_path "
+        "FROM observation_face_assignments a "
+        "JOIN embeddings e ON e.embedding_id=a.embedding_id "
+        "JOIN photo_reviews r ON r.review_id=a.review_id AND r.status='COMPLETED' "
+        "AND r.observation_id=a.observation_id AND r.completed_operation_id=a.created_operation_id "
+        "JOIN photo_review_faces f ON f.review_id=a.review_id AND f.face_id=a.face_id "
+        "JOIN operation_journal j ON j.operation_id=a.created_operation_id "
+        "LEFT JOIN observation_media m ON m.observation_id=a.observation_id "
+        "AND m.media_id=json_extract(f.recognition_detail,'$.encounter_media_id') "
+        "WHERE a.observation_id=? ORDER BY a.review_id, a.face_id", (observation_id,),
+    ).fetchall()
+    for row in rows:
+        assignment = effective[str(row["assignment_id"])]
+        person_id = _resolve_canonical_person_id(conn, assignment["current_person_id"])
+        person = conn.execute("SELECT name,lifecycle_status FROM persons WHERE person_id=?", (person_id,)).fetchone()
+        media_id, media_path = row["media_id"], row["media_path"]
+        if media_id is None and row["review_phase"] == "LEGACY":
+            legacy = conn.execute("SELECT media_id,media_path FROM observation_media WHERE observation_id=? LIMIT 2",
+                                  (observation_id,)).fetchall()
+            if len(legacy) == 1 and legacy[0]["media_path"] == row["review_path"]:
+                media_id, media_path = legacy[0]
+        state = "present" if person_id in participants else "removed_attendance"
+        if row["deleted_at"]:
+            state = "removed_sample"
+        if row["erased_at"]:
+            state = "erased_sample"
+        geometry = None
+        writer = json.loads(row["operation_details"] or "{}").get("event_geometry_writer")
+        detail = json.loads(row["recognition_detail"] or "{}")
+        if (media_id is not None and media_path and detail.get("face_geometry") and state not in {"removed_sample", "erased_sample"}
+                and writer == 1 and row["operation_type"] == "review.complete" and row["operation_status"] == "COMMITTED"):
+            if media_path not in frames:
+                frames[media_path] = retained_frame(media_path, storage_key)
+            geometry = display_geometry(detail.get("face_geometry"), frames[media_path], str(media_id))
+        faces.append({"assignment_id": str(row["assignment_id"]), "face_id": str(row["face_id"]),
+                      "media_id": str(media_id) if media_id is not None else None,
+                      "person_id": person_id, "name": str(person["name"]) if person else "Historical Person",
+                      "lifecycle_status": str(person["lifecycle_status"]) if person else "DELETED",
+                      "state": state, "geometry": geometry})
+    return faces
+
+
+def _encounter_review_read(conn: sqlite3.Connection, review_id: str) -> dict:
+    row = conn.execute("SELECT * FROM photo_reviews WHERE review_id = ?", (review_id,)).fetchone()
+    if row is None:
+        raise KeyError(f"Unknown Event review: {review_id}")
+    media = [
+        {"media_id": str(item["media_id"]), "media_path": str(item["media_path"])}
+        for item in conn.execute(
+            "SELECT media_id, media_path FROM photo_review_media WHERE review_id = ? ORDER BY ordinal, media_id",
+            (review_id,),
+        )
+    ]
+    faces = [
+        {
+            "face_id": str(item["face_id"]), "group_id": str(item["group_id"] or item["face_id"]),
+            "source_image": str(item["source_image"]) if item["source_image"] else None,
+            "decision": None if row["session_id"] and row["review_phase"] != "LEGACY" and item["decision"] == "SKIP" else item["decision"],
+            "person_id": item["person_id"], "new_person_key": item["new_person_key"],
+            "new_person_name": item["new_person_name"],
+            "new_person_metadata": json.loads(item["new_person_metadata"] or "{}"),
+            "notes": str(item["notes"] or ""),
+            "mentioned_person_ids": json.loads(item["mentioned_person_ids"] or "[]"),
+            "recognition_detail": public_review_metadata(json.loads(item["recognition_detail"] or "{}")),
+            "quality_status": item["quality_status"], "crop_path": item["crop_path"],
+            "box": {key: item["box_" + key] for key in ("x", "y", "width", "height")} if item["box_width"] else None,
+            "skipped": item["group_status"] == "skipped" and item["decision"] in (None, "SKIP"),
+            "face_erased": item["face_erased_at"] is not None,
+        }
+        for item in conn.execute(
+            "SELECT f.*, i.group_id, COALESCE(i.source_image, p.source_image, om.media_path, e.source_image) AS source_image, "
+            "COALESCE(i.quality_status, p.quality_status) AS quality_status, e.erased_at AS face_erased_at, "
+            "COALESCE(i.crop_path, p.crop_path, e.crop_path) AS crop_path, g.status AS group_status, "
+            "COALESCE(i.box_x,p.box_x) AS box_x, COALESCE(i.box_y,p.box_y) AS box_y, "
+            "COALESCE(i.box_width,p.box_width) AS box_width, COALESCE(i.box_height,p.box_height) AS box_height "
+            "FROM photo_review_faces f LEFT JOIN init_faces i "
+            "ON f.staged_face_type = 'INIT_FACE' AND i.init_face_id = f.staged_face_id "
+            "LEFT JOIN init_groups g ON g.session_id=i.session_id AND g.group_id=i.group_id "
+            "LEFT JOIN pending_additions p ON f.staged_face_type = 'PENDING_ADDITION' AND p.pending_id = f.staged_face_id "
+            "LEFT JOIN observation_face_assignments a ON a.review_id = f.review_id AND a.face_id = f.face_id "
+            "LEFT JOIN observation_media om ON om.observation_id=a.observation_id "
+            "AND om.media_id=json_extract(f.recognition_detail, '$.encounter_media_id') "
+            "LEFT JOIN embeddings e ON e.embedding_id = a.embedding_id "
+            "WHERE f.review_id = ? ORDER BY f.face_id",
+            (review_id,),
+        )
+    ]
+    relations = [dict(item) for item in conn.execute(
+        "SELECT first_ref, second_ref, disposition, support FROM encounter_relation_decisions "
+        "WHERE review_id = ? AND active = 1 ORDER BY first_ref, second_ref",
+        (review_id,),
+    )]
+    result = {
+        "review_id": review_id, "session_id": row["session_id"], "sequence_number": row["sequence_number"],
+        "status": str(row["status"]), "phase": str(row["review_phase"]),
+        "observation_id": row["observation_id"],
+        "target_observation_id": row["target_observation_id"],
+        "event_details_complete": bool(row["event_details_complete"]),
+        "event_details": json.loads(row["event_details"] or "{}"),
+        "media": media, "faces": faces,
+        "identity_resolved": sum(face["decision"] not in (None, "SKIP") for face in faces),
+        "identity_total": len(faces),
+        "relation_candidates": _review_relation_candidates(conn, review_id)
+            if row["status"] == "IN_PROGRESS" and row["review_phase"] == "RELATIONS" else [],
+        "relations": relations,
+    }
+    result["revision"] = hashlib.sha256(json.dumps(result, sort_keys=True).encode()).hexdigest()
+    return result
+
+
+def _attachment_recovery_state(session: sqlite3.Row, media: list[dict], reviews: list[dict], *, scanning: bool) -> str:
+    target = session["target_observation_id"]
+    if not target or session["status"] == "closed":
+        return "unknown"
+    if scanning:
+        return "scanning"
+    if any(review["status"] == "IN_PROGRESS" for review in reviews):
+        return "active_review"
+    if session["status"] == "processing_failed":
+        return "preparation_failed"
+    if reviews or not media:
+        return "unknown"
+    selected = [item for item in media if not item["excluded"]]
+    if any(not item["finalized_encounter"] for item in selected):
+        return "retryable"
+    if any(item["finalized_encounter"]["observation_id"] != target for item in selected):
+        return "other_event"
+    if len(selected) != len(media):
+        return "excluded"
+    return "already_attached"
+
+
+def _list_init_session_encounter_reviews(conn: sqlite3.Connection, session_id: str) -> list[dict]:
+    reviews = conn.execute(
+        "SELECT review_id FROM photo_reviews WHERE session_id = ? ORDER BY sequence_number",
+        (session_id,),
+    ).fetchall()
+    return [_encounter_review_read(conn, str(item["review_id"])) for item in reviews]
 
 
 def _replace_graph_projection(conn: sqlite3.Connection) -> None:
@@ -9392,421 +9382,11 @@ def _replace_graph_projection(conn: sqlite3.Connection) -> None:
     _advance_graph_revision(conn)
 
 
-def _graph_connection_signature(item: GraphConnection) -> tuple:
-    return (
-        item.source_person_id,
-        item.target_person_id,
-        item.relationship_type,
-        item.directionality,
-        item.evidence_count,
-        tuple(sorted(item.evidence_types)),
-        item.last_evidence_at,
-    )
-
-
-def _graph_connection_row_signature(row: sqlite3.Row) -> tuple:
-    try:
-        evidence_types_value = json.loads(row["evidence_types"])
-        if not isinstance(evidence_types_value, list):
-            raise ValueError("evidence_types must be a JSON list")
-        evidence_types = tuple(sorted(str(item) for item in evidence_types_value))
-    except (TypeError, ValueError, json.JSONDecodeError):
-        evidence_types = ("<invalid-json>", str(row["evidence_types"]))
-    return (
-        str(row["source_person_id"]),
-        str(row["target_person_id"]),
-        str(row["relationship_type"]),
-        str(row["directionality"]),
-        row["evidence_count"],
-        evidence_types,
-        str(row["last_evidence_at"]),
-    )
-
-
 def _write_graph_projection(
     conn: sqlite3.Connection, connections: list[GraphConnection],
 ) -> None:
     conn.execute("DELETE FROM graph_connections")
     _insert_graph_projection_rows(conn, connections)
-
-
-def _insert_graph_projection_rows(
-    conn: sqlite3.Connection, connections: list[GraphConnection],
-) -> None:
-    conn.executemany(
-        """
-        INSERT INTO graph_connections(
-            source_person_id, target_person_id, relationship_type, directionality,
-            evidence_count, evidence_types, last_evidence_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        [
-            (
-                item.source_person_id,
-                item.target_person_id,
-                item.relationship_type,
-                item.directionality,
-                item.evidence_count,
-                json.dumps(item.evidence_types, separators=(",", ":")),
-                item.last_evidence_at,
-            )
-            for item in connections
-        ],
-    )
-
-
-def _graph_revision_token(conn: sqlite3.Connection) -> str:
-    row = conn.execute(
-        "SELECT revision FROM graph_state WHERE singleton_id = 1"
-    ).fetchone()
-    if row is None:
-        raise RuntimeError("Graph revision state is unavailable")
-    return f"g{int(row['revision'])}"
-
-
-def _advance_graph_revision(conn: sqlite3.Connection) -> None:
-    table_exists = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'graph_state'"
-    ).fetchone()
-    if table_exists is None:
-        return
-    cursor = conn.execute(
-        """
-        UPDATE graph_state
-        SET revision = revision + 1, updated_at = ?
-        WHERE singleton_id = 1
-        """,
-        (utc_now(),),
-    )
-    if cursor.rowcount != 1:
-        raise RuntimeError("Graph revision state is unavailable")
-
-
-def _normalize_graph_filters(filters: GraphReadFilter | None) -> GraphReadFilter:
-    value = filters or GraphReadFilter()
-
-    def choices(items: tuple[str, ...], *, upper: bool = False) -> tuple[str, ...]:
-        normalized = {
-            (str(item).strip().upper() if upper else str(item).strip())
-            for item in items
-            if str(item).strip()
-        }
-        return tuple(sorted(normalized, key=str.casefold))
-
-    date_from = _optional_text(value.date_from)
-    date_to = _optional_text(value.date_to)
-    start = _graph_filter_datetime(date_from, end_of_day=False) if date_from else None
-    end = _graph_filter_datetime(date_to, end_of_day=True) if date_to else None
-    if start and end and start > end:
-        raise ValueError("Graph date_from must be earlier than or equal to date_to")
-    lifecycle = choices(value.lifecycle, upper=True)
-    unsupported = set(lifecycle) - PERSON_LIFECYCLE_STATUSES
-    if unsupported:
-        raise ValueError(f"Unsupported graph lifecycle filter: {sorted(unsupported)[0]}")
-    min_frequency = value.min_frequency
-    if min_frequency is not None and float(min_frequency) < 0:
-        raise ValueError("Graph minimum frequency cannot be negative")
-    min_strength = value.min_relationship_strength
-    if min_strength is not None and int(min_strength) < 1:
-        raise ValueError("Graph minimum relationship strength must be at least 1")
-    return GraphReadFilter(
-        date_from=date_from,
-        date_to=date_to,
-        location=_optional_text(value.location),
-        lifecycle=lifecycle,
-        country=choices(value.country),
-        rank=choices(value.rank),
-        priority=choices(value.priority),
-        min_frequency=float(min_frequency) if min_frequency is not None else None,
-        min_relationship_strength=int(min_strength) if min_strength is not None else None,
-    )
-
-
-def _graph_filter_datetime(value: str, *, end_of_day: bool) -> datetime:
-    text = value.strip()
-    try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise ValueError(f"Invalid graph date/time: {value}") from exc
-    if len(text) == 10 and end_of_day:
-        parsed = parsed.replace(hour=23, minute=59, second=59, microsecond=999999)
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
-
-
-def _graph_occurrence_datetime(value: str) -> datetime:
-    try:
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except ValueError:
-        return datetime.min.replace(tzinfo=timezone.utc)
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
-
-
-def _graph_read_components(
-    conn: sqlite3.Connection,
-    filters: GraphReadFilter,
-    *,
-    always_include_person_id: str | None = None,
-) -> tuple[dict[str, GraphReadNode], tuple[GraphReadEdge, ...]]:
-    canonical_ids: set[str] = set()
-    aliases: dict[str, list[str]] = {}
-    for row in conn.execute("SELECT person_id FROM persons ORDER BY person_id").fetchall():
-        raw_id = str(row["person_id"])
-        canonical_id = _resolve_canonical_person_id(conn, raw_id)
-        canonical_ids.add(canonical_id)
-        if raw_id != canonical_id:
-            aliases.setdefault(canonical_id, []).append(raw_id)
-
-    all_nodes = {
-        person_id: _graph_read_node(
-            conn, person_id, historical_person_ids=tuple(sorted(aliases.get(person_id, []))),
-        )
-        for person_id in sorted(canonical_ids)
-    }
-    nodes = {
-        person_id: node
-        for person_id, node in all_nodes.items()
-        if person_id == always_include_person_id or _graph_node_matches(node, filters)
-    }
-
-    start = (
-        _graph_filter_datetime(filters.date_from, end_of_day=False)
-        if filters.date_from else None
-    )
-    end = (
-        _graph_filter_datetime(filters.date_to, end_of_day=True)
-        if filters.date_to else None
-    )
-    observations = {
-        str(row["observation_id"]): row
-        for row in conn.execute(
-            "SELECT observation_id, status, observed_at, created_at, location FROM observations"
-        ).fetchall()
-    }
-    scoped_people: set[str] = set()
-    if start or end or filters.location:
-        for observation_id, observation in observations.items():
-            if observation["status"] != "FINALIZED":
-                continue
-            occurrence_at = str(observation["observed_at"] or observation["created_at"])
-            if not _graph_time_matches(occurrence_at, start, end):
-                continue
-            if filters.location and str(observation["location"] or "").casefold() != filters.location.casefold():
-                continue
-            scoped_people.update(_effective_observation_person_ids(conn, observation_id))
-
-    aggregates: dict[tuple[str, str], dict[str, object]] = {}
-    evidence_rows = conn.execute(
-        "SELECT * FROM relationship_evidence WHERE active = 1 ORDER BY created_at, evidence_id"
-    ).fetchall()
-    for row in evidence_rows:
-        observation = (
-            observations.get(str(row["source_entity_id"]))
-            if row["evidence_type"] == "CO_OBSERVED"
-            and row["source_entity_type"] == "OBSERVATION"
-            else None
-        )
-        occurrence_at = str(
-            (observation["observed_at"] or observation["created_at"])
-            if observation is not None else row["created_at"]
-        )
-        if not _graph_time_matches(occurrence_at, start, end):
-            continue
-        if filters.location:
-            if observation is None:
-                continue
-            if str(observation["location"] or "").casefold() != filters.location.casefold():
-                continue
-        source_id = _resolve_canonical_person_id(conn, str(row["source_person_id"]))
-        target_id = _resolve_canonical_person_id(conn, str(row["target_person_id"]))
-        if source_id == target_id:
-            continue
-        pair = tuple(sorted((source_id, target_id)))
-        aggregate = aggregates.setdefault(pair, {
-            "items": [], "types": {}, "relationships": {}, "sources": set(),
-            "directions": {}, "first": occurrence_at, "last": occurrence_at,
-        })
-        aggregate["items"].append(row)
-        evidence_type = str(row["evidence_type"])
-        aggregate["types"][evidence_type] = aggregate["types"].get(evidence_type, 0) + 1
-        relationship_type = str(row["relationship_type"])
-        aggregate["relationships"][relationship_type] = (
-            aggregate["relationships"].get(relationship_type, 0) + 1
-        )
-        aggregate["sources"].add((str(row["source_entity_type"]), str(row["source_entity_id"])))
-        direction_key = (
-            "UNDIRECTED" if row["directionality"] == "UNDIRECTED"
-            else f"{source_id}->{target_id}"
-        )
-        aggregate["directions"][direction_key] = aggregate["directions"].get(direction_key, 0) + 1
-        if _graph_occurrence_datetime(occurrence_at) < _graph_occurrence_datetime(str(aggregate["first"])):
-            aggregate["first"] = occurrence_at
-        if _graph_occurrence_datetime(occurrence_at) > _graph_occurrence_datetime(str(aggregate["last"])):
-            aggregate["last"] = occurrence_at
-        scoped_people.update((source_id, target_id))
-
-    if start or end or filters.location:
-        nodes = {
-            person_id: node for person_id, node in nodes.items()
-            if person_id == always_include_person_id or person_id in scoped_people
-        }
-
-    edges: list[GraphReadEdge] = []
-    for pair, aggregate in sorted(aggregates.items()):
-        if pair[0] not in nodes or pair[1] not in nodes:
-            continue
-        evidence_count = len(aggregate["items"])
-        if (
-            filters.min_relationship_strength is not None
-            and evidence_count < filters.min_relationship_strength
-        ):
-            continue
-        directions = aggregate["directions"]
-        if set(directions) == {"UNDIRECTED"}:
-            source_id, target_id = pair
-            directionality = "UNDIRECTED"
-        elif len(directions) == 1 and "UNDIRECTED" not in directions:
-            source_id, target_id = next(iter(directions)).split("->", 1)
-            directionality = "DIRECTED"
-        else:
-            source_id, target_id = pair
-            directionality = "MIXED"
-        evidence_types = tuple(sorted(aggregate["types"]))
-        relationship_types = tuple(sorted(aggregate["relationships"]))
-        edges.append(GraphReadEdge(
-            source_person_id=source_id,
-            target_person_id=target_id,
-            connected_person_id=None,
-            canonical_source_person_id=source_id,
-            canonical_target_person_id=target_id,
-            relationship_strength=evidence_count,
-            evidence_count=evidence_count,
-            evidence_types=evidence_types,
-            first_occurrence_at=str(aggregate["first"]),
-            last_occurrence_at=str(aggregate["last"]),
-            directionality=directionality,
-            relationship_types=relationship_types,
-            relationship_type_summary=(
-                relationship_types[0] if len(relationship_types) == 1 else "MULTIPLE"
-            ),
-            strength_basis="active_authoritative_evidence_count",
-            provenance_summary={
-                "evidence_type_counts": dict(sorted(aggregate["types"].items())),
-                "relationship_type_counts": dict(sorted(aggregate["relationships"].items())),
-                "source_record_count": len(aggregate["sources"]),
-                "direction_counts": dict(sorted(directions.items())),
-            },
-        ))
-    return nodes, tuple(edges)
-
-
-def _graph_time_matches(
-    value: str, start: datetime | None, end: datetime | None,
-) -> bool:
-    occurrence = _graph_occurrence_datetime(value)
-    return not ((start and occurrence < start) or (end and occurrence > end))
-
-
-def _graph_read_node(
-    conn: sqlite3.Connection,
-    person_id: str,
-    *,
-    historical_person_ids: tuple[str, ...] = (),
-) -> GraphReadNode:
-    row = conn.execute("SELECT * FROM persons WHERE person_id = ?", (person_id,)).fetchone()
-    if row is None:
-        raise RuntimeError(f"Canonical graph person is unavailable: {person_id}")
-    metadata = json.loads(row["metadata"] or "{}")
-    sightings = _list_person_sightings(conn, person_id)
-    presence = _presence_analytics(sightings)
-    embedding_rows = conn.execute(
-        "SELECT embedding_id, person_id, crop_path, source_image FROM embeddings WHERE deleted_at IS NULL"
-    ).fetchall()
-    effective_embeddings = [
-        item for item in embedding_rows
-        if _effective_embedding_owner_person_id(conn, item) == person_id
-    ]
-    representative_id = metadata.get("representative_embedding_id")
-    representative = next((
-        str(item["crop_path"] or item["source_image"])
-        for item in effective_embeddings
-        if item["embedding_id"] == representative_id and (item["crop_path"] or item["source_image"])
-    ), None)
-    if representative is None:
-        representative = next((
-            str(item["crop_path"] or item["source_image"])
-            for item in effective_embeddings if item["crop_path"] or item["source_image"]
-        ), None)
-    lifecycle = str(row["lifecycle_status"])
-    return GraphReadNode(
-        person_id=person_id,
-        canonical_person_id=person_id,
-        display_name=str(row["name"]),
-        lifecycle_status=lifecycle,
-        biometric_status=str(row["biometric_status"]),
-        representative_media_reference=representative,
-        allowed_actions=_graph_allowed_actions(lifecycle),
-        state_indicator="CURRENT" if lifecycle == "ACTIVE" else "HISTORICAL",
-        historical_person_ids=historical_person_ids,
-        summary_intelligence={
-            "observation_count": presence.observation_count,
-            "first_seen_at": presence.first_seen_at,
-            "last_seen_at": presence.last_seen_at,
-            "frequency_per_30_days": presence.frequency_per_30_days,
-            "frequency_label": presence.frequency_label,
-            "locations": [
-                {"location": item.location, "count": item.count, "last_observed_at": item.last_observed_at}
-                for item in presence.locations
-            ],
-            "country": metadata.get("country"),
-            "rank": metadata.get("rank"),
-            "priority": metadata.get("importance"),
-        },
-    )
-
-
-def _graph_node_matches(node: GraphReadNode, filters: GraphReadFilter) -> bool:
-    summary = node.summary_intelligence
-
-    def matches(value: object, choices: tuple[str, ...]) -> bool:
-        return not choices or str(value or "").casefold() in {item.casefold() for item in choices}
-
-    return (
-        (not filters.lifecycle or node.lifecycle_status in filters.lifecycle)
-        and matches(summary.get("country"), filters.country)
-        and matches(summary.get("rank"), filters.rank)
-        and matches(summary.get("priority"), filters.priority)
-        and (
-            filters.min_frequency is None
-            or float(summary.get("frequency_per_30_days") or 0) >= filters.min_frequency
-        )
-    )
-
-
-def _graph_allowed_actions(lifecycle_status: str) -> tuple[str, ...]:
-    return {
-        "ACTIVE": (
-            "OPEN", "EDIT", "EDIT_NOTES", "FAVORITE", "MANAGE_FACES",
-            "ARCHIVE", "DELETE", "MERGE",
-        ),
-        "ARCHIVED": ("VIEW_HISTORY", "RESTORE", "DELETE"),
-        "DELETED": ("VIEW_HISTORY",),
-        "MERGED": ("VIEW_HISTORY", "OPEN_CANONICAL"),
-    }.get(lifecycle_status, ("VIEW_HISTORY",))
-
-
-_WORLD_FILTERS_VERSION = "world-filters-v1"
-_WORLD_CLUSTER_VERSION = "connected-evidence-components-v1"
-_WORLD_RANKING_VERSION = "descriptive-salience-v1"
-_WORLD_CALCULATION_VERSION = "world-descriptive-v1"
-_WORLD_RECENT_WINDOWS = {"LAST_7_DAYS": 7, "LAST_30_DAYS": 30, "LAST_90_DAYS": 90}
-_WORLD_MAX_LIMITS = WorldReadLimits(
-    people=100, clusters=50, events=100, evidence=100, media=100,
-    relationships=200, patterns=25, provenance=200, facets=200,
-)
 
 
 def _world_graph_v2_read(
@@ -9832,6 +9412,31 @@ def _world_graph_v2_read(
 def _world_graph_v2_read_snapshot(
     conn: sqlite3.Connection, request: WorldGraphRequest,
 ) -> WorldGraphV2ReadModel:
+    # Request-local, bounded memoization: repeated evidence/participant joins and
+    # subsequent collection queries reuse parsed instants without retaining a DB cache.
+    instant = lru_cache(maxsize=4096)(_world_stored_datetime)
+    @lru_cache(maxsize=4096)
+    def time_key(value):
+        dt = instant(value)
+        if dt is None:
+            return None
+        return ((dt.toordinal() * 86400 + dt.hour * 3600 + dt.minute * 60 + dt.second)
+                * 1000000 + dt.microsecond)
+    conn.create_function("world_time", 1, time_key, deterministic=True)
+    location_text = lru_cache(maxsize=4096)(_world_location_text)
+    conn.create_function("world_location_text", 1, location_text, deterministic=True)
+    conn.create_function("world_location_key", 1, lambda value: location_text(value).casefold(), deterministic=True)
+    # NULL instants fail date predicates and sort after known instants in DESC
+    # pages. Extrema ignore unknowns while retaining raw source strings.
+    conn.create_function("world_occurrence", 1, lambda value: value if instant(value) is not None else None, deterministic=True)
+    def compare_instants(first, second):
+        first_key, second_key = time_key(first), time_key(second)
+        # Exact keys are positive ordinal microseconds. Unknowns compare equal
+        # here; paginated collections use their stable source ID as the tie-break.
+        first_key = first_key if first_key is not None else -1
+        second_key = second_key if second_key is not None else -1
+        return (first_key > second_key) - (first_key < second_key)
+    conn.create_collation("world_instant", compare_instants)
     revision = _graph_revision_token(conn)
     if request.revision is not None and request.revision != revision:
         raise ValueError("World revision is stale; request a new snapshot")
@@ -9840,7 +9445,22 @@ def _world_graph_v2_read_snapshot(
         raise ValueError("World cursor does not match the requested as_of")
     as_of_dt = _world_datetime(request.as_of or cursor_as_of or utc_now(), "as_of")
     as_of = as_of_dt.isoformat()
-    filters = _normalize_world_filters(request.filters, as_of_dt)
+    view = str(request.view).strip().upper()
+    if view not in {"CURRENT", "EXPLORE"}:
+        raise ValueError("Unsupported World view")
+    filter_intent = request.filters
+    if view == "EXPLORE":
+        if not filter_intent.evidence_type:
+            raise ValueError("Explore requires at least one evidence type")
+        if filter_intent.min_relationship_strength is None:
+            filter_intent = replace(filter_intent, min_relationship_strength=2)
+    filters = _normalize_world_filters(filter_intent, as_of_dt)
+    if view == "EXPLORE" and not filters.evidence_type:
+        raise ValueError("Explore requires at least one evidence type")
+    if type(request.include_below_threshold) is not bool:
+        raise ValueError("World include_below_threshold must be a boolean")
+    if type(request.discovery_period_days) is not int or request.discovery_period_days not in {7, 30, 90}:
+        raise ValueError("World discovery period must be 7, 30 or 90 days")
     limits = _normalize_world_limits(request.limits)
     level = WorldDetailLevel(request.detail_level)
     focus_type, focus_id = _normalize_world_focus(level, request.focus_type, request.focus_id)
@@ -9850,7 +9470,18 @@ def _world_graph_v2_read_snapshot(
     if ranking == "RECENT_ACTIVITY" and not (filters.recent_activity or filters.date_from or filters.date_to):
         raise ValueError("RECENT_ACTIVITY ranking requires an explicit recent or date scope")
     collection = _normalize_world_collection(level, request.collection)
+    if request.include_cluster_projection and (
+        view != "EXPLORE" or request.cursor or (level, collection) not in {
+            (WorldDetailLevel.WORLD_SCOPE, WorldCollection.CLUSTERS),
+            (WorldDetailLevel.CLUSTER, WorldCollection.MEMBERS),
+        }
+    ):
+        raise ValueError("A cluster projection requires the first Explore cluster or member page")
     scope_fingerprint = _world_scope_fingerprint(filters, ranking, limits)
+    scope_fingerprint = hashlib.sha256(json.dumps([
+        scope_fingerprint, view, request.include_below_threshold,
+        request.discovery_period_days, _world_location_text(request.location_query),
+    ]).encode()).hexdigest()[:24]
     offset = _world_decode_cursor(
         request.cursor, revision, level, focus_type, focus_id, collection,
         as_of, scope_fingerprint,
@@ -9870,156 +9501,23 @@ def _world_graph_v2_read_snapshot(
     }[level](conn, context)
 
 
-@dataclass(frozen=True)
-class _WorldReadContext:
-    request: WorldGraphRequest
-    revision: str
-    as_of: str
-    filters: WorldReadFilter
-    limits: WorldReadLimits
-    level: WorldDetailLevel
-    focus_type: str | None
-    focus_id: str | None
-    collection: WorldCollection
-    ranking: str
-    scope_fingerprint: str
-    offset: int
-
-
-def _normalize_world_collection(
-    level: WorldDetailLevel, collection: WorldCollection | None,
-) -> WorldCollection:
-    defaults = {
-        WorldDetailLevel.WORLD_SCOPE: WorldCollection.PEOPLE,
-        WorldDetailLevel.CLUSTER: WorldCollection.MEMBERS,
-        WorldDetailLevel.PERSON: WorldCollection.RELATIONSHIPS,
-        WorldDetailLevel.EVENT: WorldCollection.PARTICIPANTS,
-        WorldDetailLevel.EVIDENCE: WorldCollection.EVIDENCE,
-    }
-    allowed = {
-        WorldDetailLevel.WORLD_SCOPE: {
-            WorldCollection.PEOPLE, WorldCollection.CLUSTERS,
-            WorldCollection.RELATIONSHIPS, WorldCollection.PATTERNS,
-            WorldCollection.LOCATION_FACETS,
-        },
-        WorldDetailLevel.CLUSTER: {WorldCollection.MEMBERS, WorldCollection.RELATIONSHIPS},
-        WorldDetailLevel.PERSON: {WorldCollection.RELATIONSHIPS, WorldCollection.EVENTS},
-        WorldDetailLevel.EVENT: {
-            WorldCollection.PARTICIPANTS, WorldCollection.PROVENANCE,
-            WorldCollection.EVIDENCE, WorldCollection.MEDIA,
-        },
-        WorldDetailLevel.EVIDENCE: {WorldCollection.EVIDENCE, WorldCollection.MEDIA},
-    }
-    value = collection or defaults[level]
-    if value not in allowed[level]:
-        raise ValueError(f"Unsupported World collection {value.value} for {level.value}")
-    return value
-
-
-def _world_page_state(
-    context: _WorldReadContext,
-    collection: WorldCollection,
-    total_count: int,
-    returned_count: int,
-    limit: int,
-    *,
-    offset: int | None = None,
-) -> WorldPageState:
-    page_offset = context.offset if offset is None else offset
-    if collection != context.collection and returned_count == 0:
-        return WorldPageState(
-            collection=collection.value,
-            total_count=total_count,
-            returned_count=0,
-            has_more=total_count > 0,
-            next_cursor=None,
-            truncated=total_count > 0,
-            truncation_reason="collection_not_requested",
-        )
-    has_more = page_offset + returned_count < total_count
-    truncation_reason = None
-    if has_more:
-        truncation_reason = f"backend_limit:{limit}"
-    cursor = _world_token(
-        "CURSOR", context.revision, context.level.value,
-        context.focus_type, context.focus_id, page_offset + returned_count,
-        collection=collection.value, as_of=context.as_of,
-        scope=context.scope_fingerprint,
-    ) if has_more else None
-    return WorldPageState(
-        collection=collection.value,
-        total_count=total_count,
-        returned_count=returned_count,
-        has_more=has_more,
-        next_cursor=cursor,
-        truncated=has_more,
-        truncation_reason=truncation_reason,
-    )
-
-
-def _world_result(
-    context: _WorldReadContext,
-    *,
-    scope_totals: dict[str, int],
-    pagination: dict[str, WorldPageState],
-    available_facets: dict[str, object] | None = None,
-    people: tuple[WorldPerson, ...] = (),
-    clusters: tuple[WorldCluster, ...] = (),
-    events: tuple[WorldEvent, ...] = (),
-    evidence: tuple[WorldEvidence, ...] = (),
-    relationships: tuple[WorldRelationship, ...] = (),
-    patterns: tuple[WorldPattern, ...] = (),
-    media: tuple[WorldMediaReference, ...] = (),
-) -> WorldGraphV2ReadModel:
-    primary = pagination.get(context.collection.value)
-    returned_counts = {
-        "people": len(people), "clusters": len(clusters), "events": len(events),
-        "evidence": len(evidence), "relationships": len(relationships),
-        "patterns": len(patterns), "media": len(media),
-    }
-    facets = {
-        "filter_semantics_version": _WORLD_FILTERS_VERSION,
-        "ranking_version": _WORLD_RANKING_VERSION,
-        "clustering_version": _WORLD_CLUSTER_VERSION,
-        "calculation_version": _WORLD_CALCULATION_VERSION,
-        **(available_facets or {}),
-    }
-    return WorldGraphV2ReadModel(
-        graph_revision=context.revision,
-        as_of=context.as_of,
-        generated_at=utc_now(),
-        requested_detail_level=context.level,
-        returned_detail_level=context.level,
-        focus=(
-            {"type": context.focus_type, "id": context.focus_id}
-            if context.focus_type else None
-        ),
-        requested_filters=context.request.filters,
-        effective_filters=context.filters,
-        ranking=context.ranking,
-        limits=context.limits,
-        scope_totals=scope_totals,
-        available_facets=facets,
-        returned_counts=returned_counts,
-        pagination=pagination,
-        truncated=any(page.truncated for page in pagination.values()),
-        has_more=primary.has_more if primary else False,
-        next_cursor=primary.next_cursor if primary else None,
-        expansion_tokens=(),
-        people=people, clusters=clusters, events=events, evidence=evidence,
-        relationships=relationships, patterns=patterns, media=media,
-    )
-
-
 def _world_scope_read(
     conn: sqlite3.Connection, context: _WorldReadContext,
 ) -> WorldGraphV2ReadModel:
     if context.collection == WorldCollection.LOCATION_FACETS:
         return _world_location_facets_read(conn, context)
+    if context.collection == WorldCollection.LOCATION_SUGGESTIONS:
+        return _world_location_suggestions_read(conn, context)
+    if context.collection in {
+        WorldCollection.MOST_FREQUENTLY_SEEN, WorldCollection.MOST_RECENTLY_SEEN,
+        WorldCollection.MULTIPLE_LOCATIONS,
+    }:
+        return _world_discoveries_read(conn, context)
     facet_offset = context.offset if context.collection == WorldCollection.LOCATION_FACETS else 0
     people_rows, aliases, canonical_map = _world_people_scope(conn, context.filters)
     relationships = _world_relationship_scope(
         conn, context.filters, set(people_rows), canonical_map=canonical_map,
+        include_below_threshold=context.request.include_below_threshold,
     )
     statistics = _world_event_statistics(
         conn, context.filters, set(people_rows), canonical_map=canonical_map,
@@ -10065,28 +9563,31 @@ def _world_scope_read(
     relationship_models: tuple[WorldRelationship, ...] = ()
     people_offset = context.offset if context.collection == WorldCollection.PEOPLE else 0
     cluster_offset = context.offset if context.collection == WorldCollection.CLUSTERS else 0
+    page_ids = ordered_ids[people_offset:people_offset + context.limits.people] if context.collection == WorldCollection.PEOPLE else []
+    page_clusters = clusters_all[cluster_offset:cluster_offset + context.limits.clusters] if (
+        context.collection == WorldCollection.CLUSTERS or (context.collection == WorldCollection.PEOPLE and not context.offset)
+    ) else ()
+    preview_ids = {member["canonical_person_id"] for cluster in page_clusters for member in cluster.member_preview}
+    portraits = _world_representative_portraits(conn, sorted(preview_ids.union(page_ids)), canonical_map)
     if context.collection == WorldCollection.PEOPLE:
-        page_ids = ordered_ids[people_offset:people_offset + context.limits.people]
         rank_positions = {person_id: index + 1 for index, person_id in enumerate(ordered_ids)}
-        people = tuple(
+        people = _world_apply_portraits(tuple(
             _world_person(
                 person_id, people_rows[person_id], aliases.get(person_id, ()),
                 activity.get(person_id, 0), degree.get(person_id, {}),
                 context, rank_position=rank_positions[person_id],
             ) for person_id in page_ids
-        )
-    if context.collection == WorldCollection.CLUSTERS or (
-        context.collection == WorldCollection.PEOPLE and context.offset == 0
-    ):
-        clusters = tuple(replace(item, member_ids=()) for item in clusters_all[
-            cluster_offset:cluster_offset + context.limits.clusters
-        ])
+        ), portraits)
+    clusters = tuple(replace(item, member_ids=(), member_preview=tuple({
+        **member, "display": _world_preview_display(
+            people_rows[member["canonical_person_id"]], portraits.get(member["canonical_person_id"], {}),
+        ),
+    } for member in item.member_preview)) for item in page_clusters)
     relationship_offset = context.offset if context.collection == WorldCollection.RELATIONSHIPS else 0
     if context.collection == WorldCollection.RELATIONSHIPS:
-        relationship_models = tuple(
-            _world_relationship(item, context) for item in relationships[
-                relationship_offset:relationship_offset + context.limits.relationships
-            ]
+        relationship_models = _world_relationship_models(
+            conn, relationships[relationship_offset:relationship_offset + context.limits.relationships],
+            context, canonical_map, people_rows,
         )
     pagination = {
         WorldCollection.PEOPLE.value: _world_page_state(
@@ -10128,7 +9629,7 @@ def _world_scope_read(
         context.limits.patterns,
         offset=(context.offset if context.collection == WorldCollection.PATTERNS else 0),
     )
-    return _world_result(
+    result = _world_result(
         context,
         scope_totals={
             "people": len(people_rows), "relationships": len(relationships),
@@ -10138,6 +9639,154 @@ def _world_scope_read(
         available_facets=facets,
         people=people, clusters=clusters, patterns=patterns,
         relationships=relationship_models,
+    )
+    if clusters_all and context.request.include_cluster_projection:
+        first = clusters_all[0]
+        child = replace(context, level=WorldDetailLevel.CLUSTER, focus_type="CLUSTER",
+                        focus_id=first.cluster_id, collection=WorldCollection.MEMBERS)
+        projection = _world_cluster_pages(conn, child, first, relationships, people_rows, aliases, activity, canonical_map)
+        return replace(result, cluster_projection=projection)
+    return result
+
+
+def _world_discoveries_read(
+    conn: sqlite3.Connection, context: _WorldReadContext,
+) -> WorldGraphV2ReadModel:
+    """Bounded discoveries over the same corrected/canonical Encounter presence."""
+    sources = _world_participant_sources(conn)
+    people, _, canonical_map = _world_people_scope(conn, context.filters)
+    if context.filters.activity:
+        activity = _world_event_statistics(
+            conn, context.filters, set(people), canonical_map=canonical_map,
+            location_limit=1,
+        )["activity"]
+        people = {pid: row for pid, row in people.items()
+                  if _world_activity_bucket(activity.get(pid, 0)) in context.filters.activity}
+    _world_register_effective_person_function(conn, canonical_map)
+    conn.create_function("world_discovery_eligible", 1, lambda pid: int(pid in people), deterministic=True)
+    filters = context.filters
+    end = _world_datetime(context.as_of, "as_of")
+    period = None if context.collection == WorldCollection.MOST_RECENTLY_SEEN else (
+        context.request.discovery_period_days
+    )
+    start = (end - timedelta(days=period)).isoformat() if period else None
+    scoped = replace(
+        filters, date_from=max(filter(None, (filters.date_from, start)), default=None),
+        date_to=min(filter(None, (filters.date_to, context.as_of))),
+    )
+    # Normalize once per Encounter before participant joins. Keep location/status
+    # predicates ahead of normalization; SQL integer division gives the exact UTC
+    # ordinal day, including the final microsecond before midnight.
+    event_scope, event_params = _world_scope_sql(
+        replace(scoped, date_from=None, date_to=None), evidence=False,
+    )
+    scope_sql, time_params = _world_scope_sql(
+        replace(scoped, locations=(), missing_location="INCLUDE"), evidence=False,
+    )
+    scope_sql = scope_sql.replace("world_time(COALESCE(o.observed_at, o.created_at))", "o.instant_key")
+    params = [*event_params, *(time_params * len(sources))]
+    appearances = " UNION ALL ".join(f"""
+        SELECT DISTINCT o.observation_id AS event_id,
+               world_effective_person(p.observation_id, p.person_id) AS person_id,
+               COALESCE(o.observed_at, o.created_at) AS occurred_at,
+               o.observed_at AS recorded_at, o.context AS event_context,
+               o.instant_key AS time_key,
+               o.instant_key / 86400000000 AS day,
+               world_location_text(o.location) AS location,
+               world_location_key(o.location) AS location_key
+        FROM normalized_events o JOIN {source} p USING(observation_id)
+        WHERE {scope_sql} AND o.instant_key IS NOT NULL
+          AND world_discovery_eligible(world_effective_person(p.observation_id, p.person_id)) = 1
+""" for source in sources)
+    cte = f"""WITH normalized_events AS MATERIALIZED (
+        SELECT o.observation_id, o.observed_at, o.created_at, o.location, o.status, o.context,
+               world_time(COALESCE(o.observed_at, o.created_at)) AS instant_key
+        FROM effective_observations o WHERE {event_scope}
+    ), appearances AS MATERIALIZED ({appearances}
+    )"""
+    latest_day = None
+    if context.collection == WorldCollection.MOST_RECENTLY_SEEN:
+        latest_day = conn.execute(f"{cte} SELECT MAX(day) FROM appearances", params).fetchone()[0]
+    selection = "day = ?" if context.collection == WorldCollection.MOST_RECENTLY_SEEN else "1 = 1"
+    selected_params = [*params, latest_day] if context.collection == WorldCollection.MOST_RECENTLY_SEEN else params
+    cte += f", selected AS MATERIALIZED (SELECT * FROM appearances WHERE {selection})"
+    multiple = context.collection == WorldCollection.MULTIPLE_LOCATIONS
+    measure = "COUNT(DISTINCT NULLIF(location_key, ''))" if multiple else "COUNT(*)"
+    having = f"HAVING {measure} >= 2" if multiple else ""
+    aggregate = f""", results AS (
+        SELECT person_id, {measure} AS value, COUNT(*) AS event_count,
+               SUM(CASE WHEN location_key = '' THEN 1 ELSE 0 END) AS missing
+        FROM selected GROUP BY person_id {having}
+    )"""
+    total = int(conn.execute(f"{cte}{aggregate} SELECT COUNT(*) FROM results", selected_params).fetchone()[0])
+    rows = conn.execute(
+        f"{cte}{aggregate} SELECT * FROM results ORDER BY value DESC, person_id LIMIT ? OFFSET ?",
+        [*selected_params, context.limits.people, context.offset],
+    ).fetchall()
+    ids = [str(row["person_id"]) for row in rows]
+    supports: dict[str, list[dict]] = {pid: [] for pid in ids}
+    locations: dict[str, list[str]] = {pid: [] for pid in ids}
+    location_totals: dict[str, int] = {}
+    if ids:
+        placeholders = ",".join("?" for _ in ids)
+        support_rows = conn.execute(
+            f"""{cte}, numbered AS (
+                SELECT *, ROW_NUMBER() OVER (PARTITION BY person_id ORDER BY time_key DESC, event_id) AS position
+                FROM selected WHERE person_id IN ({placeholders})
+            ) SELECT * FROM numbered WHERE position <= ? ORDER BY person_id, position""",
+            [*selected_params, *ids, context.limits.events],
+        ).fetchall()
+        for row in support_rows:
+            supports[str(row["person_id"])].append({
+                "event_id": str(row["event_id"]), "occurred_at": str(row["occurred_at"]),
+                "location": row["location"] or None,
+                "event_time": _world_event_time(row["recorded_at"], row["event_context"]),
+            })
+        if multiple:
+            location_rows = conn.execute(
+                f"""{cte}, places AS (
+                    SELECT person_id, location_key, MIN(location) AS location FROM selected
+                    WHERE person_id IN ({placeholders}) AND location_key <> '' GROUP BY person_id, location_key
+                ), numbered AS (
+                    SELECT *, ROW_NUMBER() OVER (PARTITION BY person_id ORDER BY location_key) AS position,
+                           COUNT(*) OVER (PARTITION BY person_id) AS total FROM places
+                ) SELECT * FROM numbered WHERE position <= ? ORDER BY person_id, position""",
+                [*selected_params, *ids, context.limits.facets],
+            ).fetchall()
+            for row in location_rows:
+                pid = str(row["person_id"])
+                locations[pid].append(str(row["location"]))
+                location_totals[pid] = int(row["total"])
+    portraits = _world_representative_portraits(conn, ids, canonical_map)
+    discoveries = tuple(WorldDiscovery(
+        canonical_person_id=str(row["person_id"]), display_name=str(people[str(row["person_id"])]["name"]),
+        discovery_type=context.collection.value, count=int(row["value"]),
+        supporting_encounters=tuple(supports[str(row["person_id"])]),
+        supporting_encounters_state=_world_bounded_state(
+            int(row["event_count"]), len(supports[str(row["person_id"])]), "PERSON_EVENTS_COLLECTION",
+        ),
+        locations=tuple(locations[str(row["person_id"])]),
+        locations_state=_world_bounded_state(
+            location_totals.get(str(row["person_id"]), 0), len(locations[str(row["person_id"])]),
+            "PERSON_EVENTS_COLLECTION",
+        ),
+        missing_location_count=int(row["missing"]),
+        display=_world_preview_display(people[str(row["person_id"])], portraits.get(str(row["person_id"]), {})),
+    ) for row in rows)
+    return _world_result(
+        context, scope_totals={"discoveries": total}, discoveries=discoveries,
+        discovery_context={
+            "type": context.collection.value, "period_days": period,
+            "date_from": scoped.date_from, "date_to": scoped.date_to,
+            "latest_observed_day": datetime.fromordinal(int(latest_day)).date().isoformat() if latest_day is not None else None, "calendar_timezone": "UTC",
+            "measurement": ("distinct_normalized_known_locations" if multiple
+                            else "distinct_finalized_person_encounter_appearances"),
+            "cluster_navigation": "PERSON.cluster_memberships_with_same_filters_and_revision",
+            "missing_locations": "Excluded from distinct known location counts; reported separately.",
+        },
+        pagination={context.collection.value: _world_page_state(
+            context, context.collection, total, len(discoveries), context.limits.people,
+        )},
     )
 
 
@@ -10201,10 +9850,9 @@ def _world_location_facet_statistics(
     scope_sql, params = _world_scope_sql(filters, evidence=False)
     rows = conn.execute(
         f"""WITH scoped_events AS (
-                SELECT LOWER(TRIM(COALESCE(o.location, ''))) AS location_key,
-                       TRIM(COALESCE(o.location, '')) AS display_location
-                FROM observations o
-                     INDEXED BY idx_observations_finalized_time_location
+                SELECT world_location_key(o.location) AS location_key,
+                       world_location_text(o.location) AS display_location
+                FROM effective_observations o
                 WHERE {scope_sql}
                   AND EXISTS (
                       SELECT 1 FROM observation_participants p
@@ -10244,11 +9892,17 @@ def _world_cluster_read(
     people_rows, aliases, canonical_map = _world_people_scope(conn, context.filters)
     relationships = _world_relationship_scope(
         conn, context.filters, set(people_rows), canonical_map=canonical_map,
+        include_below_threshold=context.request.include_below_threshold,
     )
     activity = _world_event_statistics(
         conn, context.filters, set(people_rows), canonical_map=canonical_map,
         location_limit=1,
     )["activity"]
+    if context.filters.activity:
+        people_rows = {pid: row for pid, row in people_rows.items()
+                       if _world_activity_bucket(activity.get(pid, 0)) in context.filters.activity}
+        relationships = [item for item in relationships
+                         if item["source_person_id"] in people_rows and item["target_person_id"] in people_rows]
     clusters = _world_clusters(
         context.revision, _world_filter_fingerprint(context.filters), relationships,
         people_rows, activity, min(context.limits.people, 10), context,
@@ -10256,6 +9910,76 @@ def _world_cluster_read(
     cluster = next((item for item in clusters if item.cluster_id == context.focus_id), None)
     if cluster is None:
         raise KeyError("World cluster is unavailable in this revision and scope")
+    projection = _world_cluster_pages(conn, context, cluster, relationships, people_rows, aliases, activity, canonical_map)
+    contributions, evidence, events = _world_cluster_contributions(conn, context, cluster, relationships, canonical_map)
+    return _world_result(
+        context,
+        scope_totals={
+            "people": cluster.member_count,
+            "relationships": projection.pagination["RELATIONSHIPS"].total_count, "clusters": 1,
+            "finalized_events": _world_scoped_event_count(
+                conn, context.filters, set(cluster.member_ids), canonical_map=canonical_map,
+            ),
+        },
+        pagination={**projection.pagination, **contributions},
+        people=projection.people, clusters=(projection.cluster,), relationships=projection.relationships,
+        evidence=evidence, events=events,
+    )
+
+
+def _world_cluster_contributions(conn, context, cluster, relationships, canonical_map):
+    """Issue #122 A14: bounded Evidence and Event contributions pages for one cluster.
+
+    Both come from the current evidence of the cluster-forming member relationships, the same
+    records whose count is the cluster's evidence basis. Below-threshold pairs that a request
+    asks to list are not cluster evidence, so they are excluded here as in `_world_clusters`.
+    Nothing is stored or inferred.
+    """
+    member_set = set(cluster.member_ids)
+    forming = [
+        item for item in relationships
+        if item["source_person_id"] in member_set and item["target_person_id"] in member_set
+        and item.get("qualifies_for_cluster", True)
+    ]
+    pairs = sorted({"|".join(sorted((item["source_person_id"], item["target_person_id"]))) for item in forming})
+    evidence: tuple[WorldEvidence, ...] = ()
+    events: tuple[WorldEvent, ...] = ()
+    if context.collection == WorldCollection.EVIDENCE:
+        evidence_total, items = _world_evidence_page(
+            conn, context.filters, "CLUSTER_PAIRS", pairs, context.offset, context.limits.evidence,
+        )
+        if context.request.view.strip().upper() == "EXPLORE":
+            items = _world_evidence_encounter_support(conn, items)
+        evidence = tuple(items)
+    else:
+        evidence_total = sum(int(item["evidence_count"]) for item in forming)
+    requested_events = context.collection == WorldCollection.EVENTS
+    event_total, rows = _world_cluster_event_page(
+        conn, context.filters, pairs, context.offset if requested_events else 0,
+        context.limits.events if requested_events else 0, canonical_map,
+    )
+    if rows:
+        batch = _world_event_batch_data(conn, rows, canonical_map)
+        events = tuple(_world_event_from_row(
+            conn, row, participant_offset=0, participant_limit=0,
+            provenance_offset=0, provenance_limit=0, context=context,
+            prepared=batch[str(row["observation_id"])],
+        ) for row in rows)
+    pagination = {
+        WorldCollection.EVIDENCE.value: _world_page_state(
+            context, WorldCollection.EVIDENCE, evidence_total, len(evidence), context.limits.evidence,
+            offset=(context.offset if context.collection == WorldCollection.EVIDENCE else 0),
+        ),
+        WorldCollection.EVENTS.value: _world_page_state(
+            context, WorldCollection.EVENTS, event_total, len(events), context.limits.events,
+            offset=(context.offset if requested_events else 0),
+        ),
+    }
+    return pagination, evidence, events
+
+
+def _world_cluster_pages(conn, context, cluster, relationships, people_rows, aliases, activity, canonical_map):
+    """Construct requested bounded pages from the current request's authoritative aggregates."""
     members = tuple(cluster.member_ids)
     member_set = set(members)
     member_relationships = [
@@ -10267,26 +9991,28 @@ def _world_cluster_read(
     if context.collection == WorldCollection.MEMBERS:
         ids = members[context.offset:context.offset + context.limits.people]
         degree = _world_degree(people_rows, member_relationships)
-        people = tuple(
+        people = _world_apply_portraits(tuple(
             _world_person(
                 person_id, people_rows[person_id], aliases.get(person_id, ()),
                 activity.get(person_id, 0), degree.get(person_id, {}), context,
                 selected_by_focus=True,
             ) for person_id in ids
-        )
+        ), _world_representative_portraits(conn, ids, canonical_map))
         cluster_out = replace(
             cluster, member_ids=ids,
             member_preview=tuple({
-                "canonical_person_id": person_id,
-                "display_name": str(people_rows[person_id]["name"]),
-            } for person_id in ids),
+                "canonical_person_id": person.canonical_person_id,
+                "display_name": person.display_name,
+                "display": person.display,
+            } for person in people),
         )
     else:
+        cluster_out = replace(cluster, member_ids=())
+    if context.collection == WorldCollection.RELATIONSHIPS or context.request.include_cluster_projection:
         rows = member_relationships[
             context.offset:context.offset + context.limits.relationships
         ]
-        relationship_models = tuple(_world_relationship(item, context) for item in rows)
-        cluster_out = replace(cluster, member_ids=())
+        relationship_models = _world_relationship_models(conn, rows, context, canonical_map, people_rows)
     pagination = {
         WorldCollection.MEMBERS.value: _world_page_state(
             context, WorldCollection.MEMBERS, len(members), len(people),
@@ -10299,37 +10025,40 @@ def _world_cluster_read(
             offset=(context.offset if context.collection == WorldCollection.RELATIONSHIPS else 0),
         ),
     }
-    return _world_result(
-        context,
-        scope_totals={
-            "people": cluster.member_count,
-            "relationships": len(member_relationships), "clusters": 1,
-            "finalized_events": _world_scoped_event_count(
-                conn, context.filters, member_set, canonical_map=canonical_map,
-            ),
-        },
-        pagination=pagination,
-        people=people, clusters=(cluster_out,), relationships=relationship_models,
-    )
+    return WorldClusterProjection(cluster_out, people, relationship_models, pagination)
 
 
 def _world_person_read(
     conn: sqlite3.Connection, context: _WorldReadContext,
 ) -> WorldGraphV2ReadModel:
     people_rows, aliases, canonical_map = _world_people_scope(conn, context.filters)
+    if context.filters.activity:
+        activity = _world_event_statistics(
+            conn, context.filters, set(people_rows), canonical_map=canonical_map,
+            location_limit=1,
+        )["activity"]
+        people_rows = {pid: row for pid, row in people_rows.items()
+                       if _world_activity_bucket(activity.get(pid, 0)) in context.filters.activity}
     canonical_id = canonical_map.get(str(context.focus_id))
     if canonical_id not in people_rows:
         raise KeyError("World person is unavailable in the effective scope")
-    relationships = _world_relationship_scope(
-        conn, context.filters, set(people_rows), canonical_map=canonical_map,
-        focus_person_id=canonical_id,
-    )
+    explore = context.request.view.strip().upper() == "EXPLORE"
     all_relationships = _world_relationship_scope(
         conn, context.filters, set(people_rows), canonical_map=canonical_map,
+        include_below_threshold=explore or context.request.include_below_threshold,
     )
+    selected_scope_relationships = [
+        edge for edge in all_relationships
+        if canonical_id in (edge["source_person_id"], edge["target_person_id"])
+    ]
+    relationships = [
+        edge for edge in selected_scope_relationships
+        if context.request.include_below_threshold or edge["qualifies_for_cluster"]
+    ]
     memberships = tuple({
         "cluster_id": cluster.cluster_id,
         "graph_revision": cluster.graph_revision,
+        "membership_digest": cluster.membership_digest,
         "member_count": cluster.member_count,
         "grouping_algorithm": cluster.grouping_algorithm,
         "algorithm_version": cluster.algorithm_version,
@@ -10343,11 +10072,35 @@ def _world_person_read(
     )
     activity = {canonical_id: event_total}
     degree = _world_degree({canonical_id: people_rows[canonical_id]}, relationships)
-    root = replace(_world_person(
+    root = replace(_world_apply_portraits((_world_person(
         canonical_id, people_rows[canonical_id], aliases.get(canonical_id, ()),
         activity.get(canonical_id, 0), degree.get(canonical_id, {}), context,
         selected_by_focus=True,
-    ), cluster_memberships=memberships)
+    ),), _world_representative_portraits(conn, (canonical_id,), canonical_map))[0], cluster_memberships=memberships)
+    if explore:
+        selected_ids = {item["relationship_id"] for item in selected_scope_relationships}
+        all_ids = selected_ids.copy()
+        excluded_types = set(RELATIONSHIP_EVIDENCE_TYPES) - set(context.filters.evidence_type or RELATIONSHIP_EVIDENCE_TYPES)
+        if excluded_types:
+            other_edges = _world_relationship_scope(
+                conn, replace(context.filters, evidence_type=tuple(sorted(excluded_types))), set(people_rows),
+                canonical_map=canonical_map, focus_person_id=canonical_id,
+                include_below_threshold=True,
+            )
+            all_ids.update(edge["relationship_id"] for edge in other_edges)
+        qualifying_count = sum(1 for item in selected_scope_relationships if item["qualifies_for_cluster"])
+        visibility = {
+            "selected_relationship_count": len(selected_scope_relationships),
+            "qualifying_relationship_count": qualifying_count,
+            "below_minimum_count": len(selected_scope_relationships) - qualifying_count,
+            "evidence_type_excluded_count": len(all_ids - selected_ids),
+            "all_evidence_relationship_count": len(all_ids),
+            "semantics": "ACTIVE_AUTHORITATIVE_RELATIONSHIPS_IN_EFFECTIVE_SCOPE",
+        }
+        root = replace(root, intelligence_summary={
+            **root.intelligence_summary,
+            "relationship_visibility": visibility,
+        })
     relationship_models: tuple[WorldRelationship, ...] = ()
     events: tuple[WorldEvent, ...] = ()
     people = (root,)
@@ -10355,16 +10108,22 @@ def _world_person_read(
         page_rows = relationships[
             context.offset:context.offset + context.limits.relationships
         ]
-        relationship_models = tuple(_world_relationship(item, context) for item in page_rows)
+        relationship_models = _world_relationship_models(conn, page_rows, context, canonical_map, people_rows)
         neighbor_ids = {
             item["target_person_id"] if item["source_person_id"] == canonical_id
             else item["source_person_id"] for item in page_rows
         }
-        people += tuple(
+        neighbors = tuple(
             _world_person(
                 person_id, people_rows[person_id], aliases.get(person_id, ()), None,
                 None, context, selected_by_focus=True,
             ) for person_id in sorted(neighbor_ids) if person_id in people_rows
+        )
+        people += _world_apply_portraits(
+            neighbors,
+            _world_representative_portraits(
+                conn, tuple(person.canonical_person_id for person in neighbors), canonical_map,
+            ),
         )
     else:
         _, event_rows = _world_person_events(
@@ -10409,7 +10168,7 @@ def _world_event_read(
     participant_total = len(participant_mapping[0])
     provenance_total = len(participant_mapping[1])
     evidence_summary = _world_event_evidence_summary(conn, str(context.focus_id))
-    evidence_total = _world_event_evidence_count(conn, str(context.focus_id), context.filters)
+    evidence_total = None
     media_total = _world_event_media_count(conn, str(context.focus_id))
     participant_offset = context.offset if context.collection == WorldCollection.PARTICIPANTS else 0
     provenance_offset = context.offset if context.collection == WorldCollection.PROVENANCE else 0
@@ -10424,15 +10183,19 @@ def _world_event_read(
     evidence: tuple[WorldEvidence, ...] = ()
     media: tuple[WorldMediaReference, ...] = ()
     if context.collection == WorldCollection.EVIDENCE:
-        _, items = _world_evidence_page(
+        evidence_total, items = _world_evidence_page(
             conn, context.filters, "EVENT", context.focus_id,
             context.offset, context.limits.evidence,
         )
+        if context.request.view.strip().upper() == "EXPLORE":
+            items = _world_evidence_encounter_support(conn, items)
         evidence = tuple(items)
     elif context.collection == WorldCollection.MEDIA:
         _, media = _world_event_media_page(
             conn, str(context.focus_id), context.offset, context.limits.media,
         )
+    if evidence_total is None:
+        evidence_total = _world_event_evidence_count(conn, str(context.focus_id), context.filters)
     pagination = {
         WorldCollection.PARTICIPANTS.value: _world_page_state(
             context, WorldCollection.PARTICIPANTS, participant_total,
@@ -10494,6 +10257,8 @@ def _world_evidence_read(
             conn, context.filters, context.focus_type, context.focus_id,
             context.offset, context.limits.evidence,
         )
+        if context.request.view.strip().upper() == "EXPLORE":
+            items = _world_evidence_encounter_support(conn, items)
         evidence = tuple(items)
         media_total = 0
     pagination = {
@@ -10514,464 +10279,6 @@ def _world_evidence_read(
     )
 
 
-def _world_has_event_scope(filters: WorldReadFilter) -> bool:
-    return bool(
-        filters.date_from or filters.date_to or filters.locations
-        or filters.missing_location != "INCLUDE"
-    )
-
-
-def _world_degree(
-    people_rows: dict[str, sqlite3.Row], relationships: list[dict],
-) -> dict[str, dict[str, int]]:
-    degree = {
-        person_id: {"relationships": 0, "evidence": 0} for person_id in people_rows
-    }
-    for item in relationships:
-        for person_id in (item["source_person_id"], item["target_person_id"]):
-            if person_id in degree:
-                degree[person_id]["relationships"] += 1
-                degree[person_id]["evidence"] += int(item["evidence_count"])
-    return degree
-
-
-def _world_explanation_scope(context: _WorldReadContext) -> dict[str, object]:
-    return {
-        "as_of": context.as_of,
-        "date_from": context.filters.date_from,
-        "date_to": context.filters.date_to,
-        "recent_activity": context.filters.recent_activity,
-        "locations": list(context.filters.locations),
-        "missing_location": context.filters.missing_location,
-        "filter_semantics_version": _WORLD_FILTERS_VERSION,
-    }
-
-
-def _normalize_world_limits(value: WorldReadLimits) -> WorldReadLimits:
-    values = {}
-    for name in WorldReadLimits.__dataclass_fields__:
-        requested = int(getattr(value, name))
-        if requested < 1:
-            raise ValueError(f"World {name} limit must be at least 1")
-        values[name] = min(requested, int(getattr(_WORLD_MAX_LIMITS, name)))
-    return WorldReadLimits(**values)
-
-
-def _world_datetime(value: str, label: str) -> datetime:
-    try:
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise ValueError(f"Invalid World {label}: {value}") from exc
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
-
-
-def _normalize_world_filters(value: WorldReadFilter, as_of: datetime) -> WorldReadFilter:
-    def choices(items: tuple[str, ...], *, upper: bool = False) -> tuple[str, ...]:
-        result = {(str(item).strip().upper() if upper else str(item).strip()) for item in items if str(item).strip()}
-        return tuple(sorted(result, key=str.casefold))
-
-    recent = _optional_text(value.recent_activity)
-    if recent:
-        recent = recent.upper()
-        if recent not in _WORLD_RECENT_WINDOWS:
-            raise ValueError(f"Unsupported recent activity preset: {recent}")
-        if value.date_from or value.date_to:
-            raise ValueError("Recent activity cannot be combined with absolute World dates")
-        date_from = (as_of - timedelta(days=_WORLD_RECENT_WINDOWS[recent])).isoformat()
-        date_to = as_of.isoformat()
-    else:
-        date_from, date_to = _optional_text(value.date_from), _optional_text(value.date_to)
-        if date_from:
-            start = _world_datetime(date_from, "date_from")
-            date_from = start.isoformat()
-        if date_to:
-            end = _world_datetime(date_to, "date_to")
-            if len(str(value.date_to).strip()) == 10:
-                end = end.replace(hour=23, minute=59, second=59, microsecond=999999)
-            date_to = end.isoformat()
-    if date_from and date_to and _world_datetime(date_from, "date_from") > _world_datetime(date_to, "date_to"):
-        raise ValueError("World date_from must be earlier than or equal to date_to")
-    missing = str(value.missing_location or "INCLUDE").strip().upper()
-    if missing not in {"INCLUDE", "EXCLUDE", "ONLY"}:
-        raise ValueError(f"Unsupported missing-location behavior: {missing}")
-    lifecycle = choices(value.lifecycle, upper=True)
-    identity = choices(value.identity_state, upper=True)
-    biometric = choices(value.biometric_state, upper=True)
-    evidence = choices(value.evidence_type, upper=True)
-    unsupported = set(lifecycle) - PERSON_LIFECYCLE_STATUSES
-    if unsupported:
-        raise ValueError(f"Unsupported World lifecycle filter: {sorted(unsupported)[0]}")
-    if set(identity) - PERSON_IDENTITY_STATUSES:
-        raise ValueError("Unsupported World identity-state filter")
-    if set(biometric) - PERSON_BIOMETRIC_STATUSES:
-        raise ValueError("Unsupported World biometric-state filter")
-    if set(evidence) - RELATIONSHIP_EVIDENCE_TYPES:
-        raise ValueError("Unsupported World evidence-type filter")
-    if value.min_relationship_strength is not None and int(value.min_relationship_strength) < 1:
-        raise ValueError("World minimum relationship strength must be at least 1")
-    activity = choices(value.activity, upper=True)
-    if set(activity) - {"NONE", "LOW", "MEDIUM", "HIGH"}:
-        raise ValueError("Unsupported World activity filter")
-    pattern_type = choices(value.pattern_type, upper=True)
-    if set(pattern_type) - {"DATA_QUALITY"}:
-        raise ValueError("Unsupported World pattern-type filter")
-    return WorldReadFilter(
-        date_from=date_from, date_to=date_to, recent_activity=recent,
-        locations=choices(value.locations), missing_location=missing,
-        lifecycle=lifecycle, identity_state=identity, biometric_state=biometric,
-        country=choices(value.country), rank=choices(value.rank), priority=choices(value.priority),
-        evidence_type=evidence, relationship_type=choices(value.relationship_type, upper=True),
-        min_relationship_strength=(int(value.min_relationship_strength) if value.min_relationship_strength is not None else None),
-        activity=activity, pattern_type=pattern_type,
-    )
-
-
-def _normalize_world_focus(
-    level: WorldDetailLevel, focus_type: str | None, focus_id: str | None,
-) -> tuple[str | None, str | None]:
-    if level == WorldDetailLevel.WORLD_SCOPE:
-        if focus_type or focus_id:
-            raise ValueError("WORLD_SCOPE does not accept focus")
-        return None, None
-    expected = {
-        WorldDetailLevel.CLUSTER: {"CLUSTER"},
-        WorldDetailLevel.PERSON: {"PERSON"},
-        WorldDetailLevel.EVENT: {"EVENT"},
-        WorldDetailLevel.EVIDENCE: {"RELATIONSHIP", "EVENT", "PERSON", "EVIDENCE"},
-    }[level]
-    normalized_type = str(focus_type or "").strip().upper()
-    normalized_id = str(focus_id or "").strip()
-    if normalized_type not in expected or not normalized_id:
-        raise ValueError(f"{level.value} requires a typed focus")
-    return normalized_type, normalized_id
-
-
-def _world_people_scope(
-    conn: sqlite3.Connection,
-    filters: WorldReadFilter,
-    canonical_map: dict[str, str] | None = None,
-) -> tuple[
-    dict[str, sqlite3.Row], dict[str, tuple[str, ...]], dict[str, str],
-]:
-    rows = conn.execute(
-        """SELECT person_id, name, metadata, lifecycle_status,
-                  canonical_person_id, identity_status, biometric_status
-           FROM persons ORDER BY person_id"""
-    ).fetchall()
-    resolved = canonical_map or _world_canonical_map(conn, rows)
-    aliases: dict[str, list[str]] = {}
-    canonical_rows: dict[str, sqlite3.Row] = {}
-    for row in rows:
-        raw_id = str(row["person_id"])
-        canonical_id = resolved[raw_id]
-        if raw_id != canonical_id:
-            aliases.setdefault(canonical_id, []).append(raw_id)
-            continue
-        metadata = json.loads(row["metadata"] or "{}")
-        def match(field: str, choices: tuple[str, ...]) -> bool:
-            return not choices or str(metadata.get(field) or "").casefold() in {item.casefold() for item in choices}
-        if filters.lifecycle and str(row["lifecycle_status"]) not in filters.lifecycle:
-            continue
-        if filters.identity_state and str(row["identity_status"]) not in filters.identity_state:
-            continue
-        if filters.biometric_state and str(row["biometric_status"]) not in filters.biometric_state:
-            continue
-        if not (match("country", filters.country) and match("rank", filters.rank) and match("importance", filters.priority)):
-            continue
-        canonical_rows[canonical_id] = row
-    return (
-        canonical_rows,
-        {key: tuple(sorted(value)) for key, value in aliases.items()},
-        resolved,
-    )
-
-
-def _world_canonical_map(
-    conn: sqlite3.Connection, rows: list[sqlite3.Row] | None = None,
-) -> dict[str, str]:
-    person_rows = rows or conn.execute(
-        "SELECT person_id, canonical_person_id FROM persons ORDER BY person_id"
-    ).fetchall()
-    parent = {
-        str(row["person_id"]): (
-            str(row["canonical_person_id"]) if row["canonical_person_id"] else None
-        ) for row in person_rows
-    }
-    resolved: dict[str, str] = {}
-    for person_id in parent:
-        chain: list[str] = []
-        current = person_id
-        while parent.get(current):
-            if current in chain:
-                raise RuntimeError(f"Canonical identity cycle detected: {person_id}")
-            chain.append(current)
-            current = str(parent[current])
-        if current not in parent:
-            raise RuntimeError(f"Canonical identity target is unavailable: {current}")
-        resolved[person_id] = current
-        for alias in chain:
-            resolved[alias] = current
-    return resolved
-
-
-def _world_scope_sql(filters: WorldReadFilter, *, evidence: bool) -> tuple[str, list[object]]:
-    clauses = ["o.status = 'FINALIZED'"]
-    params: list[object] = []
-    occurrence = "COALESCE(o.observed_at, o.created_at)"
-    if filters.date_from:
-        clauses.append(f"{occurrence} >= ?")
-        params.append(filters.date_from)
-    if filters.date_to:
-        clauses.append(f"{occurrence} <= ?")
-        params.append(filters.date_to)
-    if filters.locations:
-        clauses.append("LOWER(TRIM(COALESCE(o.location, ''))) IN (%s)" % ",".join("?" for _ in filters.locations))
-        params.extend(item.casefold() for item in filters.locations)
-    if filters.missing_location == "EXCLUDE":
-        clauses.append("TRIM(COALESCE(o.location, '')) <> ''")
-    elif filters.missing_location == "ONLY":
-        clauses.append("TRIM(COALESCE(o.location, '')) = ''")
-    if evidence and filters.evidence_type:
-        clauses.append("e.evidence_type IN (%s)" % ",".join("?" for _ in filters.evidence_type))
-        params.extend(filters.evidence_type)
-    if evidence and filters.relationship_type:
-        clauses.append("e.relationship_type IN (%s)" % ",".join("?" for _ in filters.relationship_type))
-        params.extend(filters.relationship_type)
-    return " AND ".join(clauses), params
-
-
-def _world_register_effective_evidence_function(
-    conn: sqlite3.Connection,
-    canonical_map: dict[str, str],
-):
-    """Register correction-before-canonical endpoint resolution for one read."""
-    corrections = {
-        (str(row["observation_id"]), str(row["from_person_id"])):
-            str(row["to_person_id"])
-        for row in conn.execute(
-            """SELECT observation_id, from_person_id, to_person_id
-               FROM identity_corrections
-               WHERE correction_type = 'OBSERVATION_IDENTITY'
-               ORDER BY created_at, correction_id"""
-        ).fetchall()
-    }
-
-    def effective_person(
-        evidence_type: object,
-        source_entity_type: object,
-        source_entity_id: object,
-        raw_person_id: object,
-    ) -> str:
-        current = str(raw_person_id)
-        if str(evidence_type) == "CO_OBSERVED" and str(source_entity_type) == "OBSERVATION":
-            seen: set[str] = set()
-            key = (str(source_entity_id), current)
-            while key in corrections:
-                if current in seen:
-                    raise RuntimeError("Observation identity correction cycle detected")
-                seen.add(current)
-                current = corrections[key]
-                key = (str(source_entity_id), current)
-        return canonical_map[current]
-
-    conn.create_function(
-        "world_effective_evidence_person", 4, effective_person, deterministic=True,
-    )
-    return effective_person
-
-
-def _world_relationship_scope(
-    conn: sqlite3.Connection,
-    filters: WorldReadFilter,
-    eligible_ids: set[str],
-    *,
-    canonical_map: dict[str, str] | None = None,
-    focus_person_id: str | None = None,
-) -> list[dict]:
-    resolved = canonical_map or _world_canonical_map(conn)
-    evidence_person = _world_register_effective_evidence_function(conn, resolved)
-    scope_sql, scope_params = _world_scope_sql(filters, evidence=False)
-    evidence_clauses: list[str] = []
-    evidence_params: list[object] = []
-    if filters.evidence_type:
-        evidence_clauses.append("e.evidence_type IN (%s)" % ",".join("?" for _ in filters.evidence_type))
-        evidence_params.extend(filters.evidence_type)
-    if filters.relationship_type:
-        evidence_clauses.append("e.relationship_type IN (%s)" % ",".join("?" for _ in filters.relationship_type))
-        evidence_params.extend(filters.relationship_type)
-    if focus_person_id:
-        evidence_clauses.append(
-            "(world_effective_evidence_person(e.evidence_type, e.source_entity_type, "
-            "e.source_entity_id, e.source_person_id) = ? OR "
-            "world_effective_evidence_person(e.evidence_type, e.source_entity_type, "
-            "e.source_entity_id, e.target_person_id) = ?)"
-        )
-        evidence_params.extend([focus_person_id, focus_person_id])
-    non_observation_clauses = ["e.evidence_type <> 'CO_OBSERVED'"]
-    non_observation_params: list[object] = []
-    if filters.date_from:
-        non_observation_clauses.append("e.created_at >= ?")
-        non_observation_params.append(filters.date_from)
-    if filters.date_to:
-        non_observation_clauses.append("e.created_at <= ?")
-        non_observation_params.append(filters.date_to)
-    non_observation_allowed = not filters.locations and filters.missing_location != "EXCLUDE"
-    evidence_prefix = (" AND " + " AND ".join(evidence_clauses)) if evidence_clauses else ""
-    rows = conn.execute(
-        f"""
-        SELECT e.source_person_id, e.target_person_id, e.evidence_type,
-               e.source_entity_type, e.source_entity_id,
-               e.relationship_type, e.directionality, COUNT(*) AS evidence_count,
-               MIN(CASE WHEN e.evidence_type = 'CO_OBSERVED' THEN COALESCE(o.observed_at, o.created_at) ELSE e.created_at END) AS first_at,
-               MAX(CASE WHEN e.evidence_type = 'CO_OBSERVED' THEN COALESCE(o.observed_at, o.created_at) ELSE e.created_at END) AS last_at
-        FROM relationship_evidence e
-        LEFT JOIN observations o ON e.evidence_type = 'CO_OBSERVED'
-             AND e.source_entity_type = 'OBSERVATION' AND o.observation_id = e.source_entity_id
-        WHERE e.active = 1{evidence_prefix} AND (
-            (e.evidence_type = 'CO_OBSERVED' AND {scope_sql})
-            OR ({' AND '.join(non_observation_clauses)} AND ? = 1)
-        )
-        GROUP BY e.source_person_id, e.target_person_id, e.evidence_type,
-                 e.source_entity_type, e.source_entity_id,
-                 e.relationship_type, e.directionality
-        """,
-        [*evidence_params, *scope_params, *non_observation_params, int(non_observation_allowed)],
-    ).fetchall()
-    aggregates: dict[tuple[str, str], dict] = {}
-    for row in rows:
-        source = evidence_person(
-            row["evidence_type"], row["source_entity_type"],
-            row["source_entity_id"], row["source_person_id"],
-        )
-        target = evidence_person(
-            row["evidence_type"], row["source_entity_type"],
-            row["source_entity_id"], row["target_person_id"],
-        )
-        if source == target or source not in eligible_ids or target not in eligible_ids:
-            continue
-        pair = tuple(sorted((source, target)))
-        item = aggregates.setdefault(pair, {
-            "relationship_id": f"relationship:{pair[0]}:{pair[1]}",
-            "source_person_id": pair[0], "target_person_id": pair[1],
-            "directionality": "UNDIRECTED", "directions": {}, "relationship_types": set(),
-            "evidence_type_counts": {}, "evidence_count": 0,
-            "first_occurrence_at": str(row["first_at"]), "last_occurrence_at": str(row["last_at"]),
-        })
-        count = int(row["evidence_count"])
-        item["evidence_count"] += count
-        item["evidence_type_counts"][str(row["evidence_type"])] = item["evidence_type_counts"].get(str(row["evidence_type"]), 0) + count
-        item["relationship_types"].add(str(row["relationship_type"]))
-        direction_key = (
-            "UNDIRECTED" if str(row["directionality"]) == "UNDIRECTED"
-            else f"{source}->{target}"
-        )
-        item["directions"][direction_key] = (
-            item["directions"].get(direction_key, 0) + count
-        )
-        item["first_occurrence_at"] = min(item["first_occurrence_at"], str(row["first_at"]))
-        item["last_occurrence_at"] = max(item["last_occurrence_at"], str(row["last_at"]))
-    result = []
-    for item in aggregates.values():
-        if filters.min_relationship_strength and item["evidence_count"] < filters.min_relationship_strength:
-            continue
-        item["relationship_types"] = tuple(sorted(item["relationship_types"]))
-        directions = item.pop("directions")
-        if set(directions) == {"UNDIRECTED"}:
-            item["directionality"] = "UNDIRECTED"
-        elif "UNDIRECTED" not in directions and len(directions) == 1:
-            item["source_person_id"], item["target_person_id"] = next(iter(directions)).split("->", 1)
-            item["directionality"] = "DIRECTED"
-        else:
-            item["directionality"] = "MIXED"
-        item["direction_counts"] = dict(sorted(directions.items()))
-        result.append(item)
-    return sorted(result, key=lambda item: (-item["evidence_count"], item["relationship_id"]))
-
-
-def _world_scoped_event_people(conn: sqlite3.Connection, filters: WorldReadFilter) -> set[str]:
-    scope_sql, params = _world_scope_sql(filters, evidence=False)
-    rows = conn.execute(
-        f"""
-        WITH RECURSIVE corrected(observation_id, person_id) AS (
-            SELECT p.observation_id, p.person_id
-            FROM observations o JOIN observation_participants p USING(observation_id)
-            WHERE {scope_sql}
-            UNION
-            SELECT r.observation_id, c.to_person_id
-            FROM corrected r JOIN identity_corrections c
-              ON c.observation_id = r.observation_id
-             AND c.correction_type = 'OBSERVATION_IDENTITY'
-             AND c.from_person_id = r.person_id
-        ), correction_terminal(observation_id, person_id) AS (
-            SELECT r.observation_id, r.person_id FROM corrected r
-            WHERE NOT EXISTS (
-                SELECT 1 FROM identity_corrections c
-                WHERE c.observation_id = r.observation_id
-                  AND c.correction_type = 'OBSERVATION_IDENTITY'
-                  AND c.from_person_id = r.person_id
-            )
-        ), canonical(observation_id, person_id) AS (
-            SELECT observation_id, person_id FROM correction_terminal
-            UNION
-            SELECT c.observation_id, p.canonical_person_id
-            FROM canonical c JOIN persons p ON p.person_id = c.person_id
-            WHERE p.canonical_person_id IS NOT NULL
-        )
-        SELECT DISTINCT c.person_id FROM canonical c
-        JOIN persons p ON p.person_id = c.person_id
-        WHERE p.canonical_person_id IS NULL
-        """, params,
-    ).fetchall()
-    return {str(row["person_id"]) for row in rows}
-
-
-def _world_activity_counts(
-    conn: sqlite3.Connection, eligible_ids: set[str], filters: WorldReadFilter,
-) -> dict[str, int]:
-    scope_sql, params = _world_scope_sql(filters, evidence=False)
-    rows = conn.execute(
-        f"""
-        WITH RECURSIVE corrected(observation_id, person_id) AS (
-            SELECT p.observation_id, p.person_id
-            FROM observations o JOIN observation_participants p USING(observation_id)
-            WHERE {scope_sql}
-            UNION
-            SELECT r.observation_id, c.to_person_id
-            FROM corrected r JOIN identity_corrections c
-              ON c.observation_id = r.observation_id
-             AND c.correction_type = 'OBSERVATION_IDENTITY'
-             AND c.from_person_id = r.person_id
-        ), correction_terminal(observation_id, person_id) AS (
-            SELECT r.observation_id, r.person_id FROM corrected r
-            WHERE NOT EXISTS (
-                SELECT 1 FROM identity_corrections c
-                WHERE c.observation_id = r.observation_id
-                  AND c.correction_type = 'OBSERVATION_IDENTITY'
-                  AND c.from_person_id = r.person_id
-            )
-        ), canonical(observation_id, person_id) AS (
-            SELECT observation_id, person_id FROM correction_terminal
-            UNION
-            SELECT c.observation_id, p.canonical_person_id
-            FROM canonical c JOIN persons p ON p.person_id = c.person_id
-            WHERE p.canonical_person_id IS NOT NULL
-        ), effective(observation_id, person_id) AS (
-            SELECT DISTINCT c.observation_id, c.person_id FROM canonical c
-            JOIN persons p ON p.person_id = c.person_id
-            WHERE p.canonical_person_id IS NULL
-        )
-        SELECT person_id, COUNT(*) AS event_count
-        FROM effective GROUP BY person_id
-        """, params,
-    ).fetchall()
-    return {
-        str(row["person_id"]): int(row["event_count"])
-        for row in rows if str(row["person_id"]) in eligible_ids
-    }
-
-
 def _world_event_statistics(
     conn: sqlite3.Connection,
     filters: WorldReadFilter,
@@ -10990,14 +10297,13 @@ def _world_event_statistics(
             location_offset=location_offset, location_limit=location_limit,
         )
     scope_sql, params = _world_scope_sql(filters, evidence=False)
-    cte = _world_effective_participant_cte(scope_sql)
+    cte = _world_effective_participant_cte(conn, scope_sql)
     placeholders = ",".join("?" for _ in eligible_ids)
     rows = conn.execute(
         f"""{cte}, eligible AS (
                 SELECT e.observation_id, e.person_id,
-                       CASE WHEN TRIM(COALESCE(o.location, '')) = '' THEN 'MISSING'
-                            ELSE TRIM(o.location) END AS location
-                FROM effective e JOIN observations o USING(observation_id)
+                       world_location_text(o.location) AS location
+                FROM effective e JOIN effective_observations o USING(observation_id)
                 WHERE e.person_id IN ({placeholders})
             ), event_set AS (
                 SELECT DISTINCT observation_id, location FROM eligible
@@ -11006,11 +10312,12 @@ def _world_event_statistics(
                    COUNT(DISTINCT observation_id) AS value
             FROM eligible GROUP BY person_id
             UNION ALL
-            SELECT 'LOCATION', location, COUNT(*) FROM event_set GROUP BY LOWER(location)
+            SELECT 'LOCATION', COALESCE(NULLIF(MIN(location), ''), 'MISSING'), COUNT(*)
+            FROM event_set GROUP BY world_location_key(location)
             UNION ALL
             SELECT 'TOTAL', '', COUNT(*) FROM event_set
             UNION ALL
-            SELECT 'MISSING', '', COUNT(*) FROM event_set WHERE location = 'MISSING'""",
+            SELECT 'MISSING', '', COUNT(*) FROM event_set WHERE location = ''""",
         [*params, *sorted(eligible_ids)],
     ).fetchall()
     activity: dict[str, int] = {}
@@ -11035,1119 +10342,25 @@ def _world_event_statistics(
     }
 
 
-def _world_full_scope_event_statistics(
-    conn: sqlite3.Connection,
-    filters: WorldReadFilter,
-    canonical_map: dict[str, str],
-    *,
-    location_offset: int = 0,
-    location_limit: int = 100,
-) -> dict[str, object]:
-    """Fast exact aggregation when every terminal canonical identity is eligible."""
-    scope_sql, params = _world_scope_sql(filters, evidence=False)
-    conn.create_aggregate(
-        "world_overview_statistics", 3, _WorldOverviewStatisticsAggregate,
-    )
-    if not _world_use_participant_first_overview(conn, filters):
-        aggregate_from = """observations o
-                 INDEXED BY idx_observations_finalized_time_location
-            CROSS JOIN observation_participants p"""
-    else:
-        aggregate_from = """observation_participants p
-                 INDEXED BY sqlite_autoindex_observation_participants_1
-            CROSS JOIN observations o"""
-    row = conn.execute(
-        f"""SELECT world_overview_statistics(
-                       p.person_id, o.observation_id, o.location
-                   ) AS payload
-            FROM {aggregate_from}
-            WHERE {scope_sql} AND p.observation_id = o.observation_id""",
-        params,
-    ).fetchone()
-    payload = json.loads(str(row["payload"] or "{}"))
-    activity: dict[str, int] = {}
-    for raw_person_id, count in payload.get("activity", {}).items():
-        canonical_id = canonical_map[str(raw_person_id)]
-        activity[canonical_id] = (
-            activity.get(canonical_id, 0) + int(count)
-        )
-    location_counts: dict[str, dict[str, object]] = {}
-    for stored_location, event_count in payload.get("locations", {}).items():
-        raw_location = str(stored_location or "").strip()
-        location_key = raw_location.casefold()
-        item = location_counts.setdefault(
-            location_key,
-            {"value": raw_location or "MISSING", "count": 0},
-        )
-        item["count"] = int(item["count"]) + int(event_count)
-        if raw_location and raw_location < str(item["value"]):
-            item["value"] = raw_location
-    locations = sorted(
-        location_counts.values(),
-        key=lambda item: (-int(item["count"]), str(item["value"]).casefold()),
-    )
-    total = sum(int(item["count"]) for item in locations)
-    missing = next(
-        (int(item["count"]) for item in locations if item["value"] == "MISSING"), 0,
-    )
-
-    correction_sources = {
-        str(row[0]) for row in conn.execute(
-            """SELECT DISTINCT from_person_id FROM identity_corrections
-               WHERE correction_type = 'OBSERVATION_IDENTITY'"""
-        ).fetchall()
-    }
-    affected_ids = {
-        raw_id for raw_id, canonical_id in canonical_map.items()
-        if raw_id != canonical_id
-    } | correction_sources
-    if not affected_ids:
-        return {
-            "activity": activity,
-            "locations": locations[location_offset:location_offset + location_limit],
-            "location_total_count": len(locations),
-            "total": total, "missing": missing,
-        }
-
-    candidates = _world_register_effective_person_function(conn, canonical_map)
-    del candidates
-    conn.create_function(
-        "world_canonical_person", 1,
-        lambda person_id: canonical_map[str(person_id)], deterministic=True,
-    )
-    placeholders = ",".join("?" for _ in affected_ids)
-    adjustments = conn.execute(
-        f"""WITH affected_events AS MATERIALIZED (
-                SELECT DISTINCT p.observation_id
-                FROM observation_participants p
-                     INDEXED BY idx_observation_participants_person
-                CROSS JOIN observations o
-                WHERE p.person_id IN ({placeholders})
-                  AND o.observation_id = p.observation_id
-                  AND {scope_sql}
-            )
-            SELECT 'NAIVE' AS kind, world_canonical_person(p.person_id) AS person_id,
-                   COUNT(*) AS count
-            FROM observation_participants p JOIN affected_events a USING(observation_id)
-            GROUP BY world_canonical_person(p.person_id)
-            UNION ALL
-            SELECT 'EFFECTIVE', world_effective_person(p.observation_id, p.person_id),
-                   COUNT(DISTINCT p.observation_id)
-            FROM observation_participants p JOIN affected_events a USING(observation_id)
-            GROUP BY world_effective_person(p.observation_id, p.person_id)""",
-        [*sorted(affected_ids), *params],
-    ).fetchall()
-    for row in adjustments:
-        person_id, count = str(row["person_id"]), int(row["count"])
-        activity[person_id] = activity.get(person_id, 0) + (
-            count if str(row["kind"]) == "EFFECTIVE" else -count
-        )
-    return {
-        "activity": activity,
-        "locations": locations[location_offset:location_offset + location_limit],
-        "location_total_count": len(locations),
-        "total": total, "missing": missing,
-    }
-
-
-def _world_use_participant_first_overview(
-    conn: sqlite3.Connection, filters: WorldReadFilter,
-) -> bool:
-    """Use the sequential participant scan only for an unrestricted sparse scope."""
-    if _world_has_event_scope(filters):
-        return False
-    multi_participant = conn.execute(
-        """SELECT 1
-           FROM observation_participants
-                INDEXED BY sqlite_autoindex_observation_participants_1
-           GROUP BY observation_id
-           HAVING COUNT(*) > 1
-           LIMIT 1"""
-    ).fetchone()
-    return multi_participant is None
-
-
-class _WorldOverviewStatisticsAggregate:
-    """One-pass activity/location aggregation over observation-grouped input."""
-
-    def __init__(self) -> None:
-        self.activity: dict[str, int] = {}
-        self.locations: dict[str, int] = {}
-        self.last_observation_id: str | None = None
-
-    def step(
-        self, person_id: object, observation_id: object, location: object,
-    ) -> None:
-        raw_person_id = str(person_id)
-        self.activity[raw_person_id] = self.activity.get(raw_person_id, 0) + 1
-        current_observation_id = str(observation_id)
-        # Both supported plans keep all participants for an observation
-        # consecutive: observations are the outer loop for filtered scopes,
-        # while the unfiltered plan scans the (observation_id, person_id)
-        # participant primary-key index in order.
-        if current_observation_id != self.last_observation_id:
-            stored_location = "" if location is None else str(location)
-            self.locations[stored_location] = self.locations.get(stored_location, 0) + 1
-            self.last_observation_id = current_observation_id
-
-    def finalize(self) -> str:
-        return json.dumps(
-            {"activity": self.activity, "locations": self.locations},
-            sort_keys=True, separators=(",", ":"),
-        )
-
-
-def _world_activity_bucket(count: int) -> str:
-    if count == 0:
-        return "NONE"
-    if count <= 2:
-        return "LOW"
-    if count <= 9:
-        return "MEDIUM"
-    return "HIGH"
-
-
-def _world_rank_people(
-    rows: dict[str, sqlite3.Row], activity: dict[str, int], degree: dict[str, dict[str, int]], ranking: str,
-) -> list[str]:
-    def priority_value(row: sqlite3.Row) -> int:
-        metadata = json.loads(row["metadata"] or "{}")
-        return {"critical": 4, "high": 3, "medium": 2, "low": 1}.get(
-            str(metadata.get("importance") or "").casefold(), 0,
-        )
-    def key(person_id: str):
-        row = rows[person_id]
-        if ranking == "DISPLAY_NAME":
-            return (str(row["name"]).casefold(), person_id)
-        if ranking == "RECENT_ACTIVITY":
-            return (-activity.get(person_id, 0), str(row["name"]).casefold(), person_id)
-        if ranking == "EVIDENCE_COUNT":
-            return (-degree.get(person_id, {}).get("evidence", 0), str(row["name"]).casefold(), person_id)
-        return (
-            -priority_value(row), -activity.get(person_id, 0),
-            -degree.get(person_id, {}).get("evidence", 0),
-            str(row["name"]).casefold(), person_id,
-        )
-    return sorted(rows, key=key)
-
-
-def _world_person(
-    person_id: str,
-    row: sqlite3.Row,
-    aliases: tuple[str, ...],
-    event_count: int | None,
-    degree: dict[str, int] | None,
-    context: _WorldReadContext,
-    *,
-    rank_position: int | None = None,
-    selected_by_focus: bool = False,
-) -> WorldPerson:
-    metadata = json.loads(row["metadata"] or "{}")
-    priority = metadata.get("importance")
-    analytics_loaded = event_count is not None and degree is not None
-    relationships = degree.get("relationships", 0) if degree is not None else None
-    evidence_records = degree.get("evidence", 0) if degree is not None else None
-    factors = (
-        {"factor": "explicit_priority", "value": priority, "kind": "OPERATOR_ASSERTED"},
-        {"factor": "finalized_event_count", "value": event_count, "kind": "MEASURED" if analytics_loaded else "NOT_LOADED"},
-        {"factor": "relationship_count", "value": relationships, "kind": "MEASURED" if analytics_loaded else "NOT_LOADED"},
-        {"factor": "evidence_count", "value": evidence_records, "kind": "MEASURED" if analytics_loaded else "NOT_LOADED"},
-    )
-    ranking_reasons = {
-        "SALIENCE": "Ordered by operator priority, finalized events, evidence count, then display name.",
-        "RECENT_ACTIVITY": "Ordered by finalized-event count in the explicit effective time window.",
-        "EVIDENCE_COUNT": "Ordered by active authoritative relationship-evidence count in scope.",
-        "DISPLAY_NAME": "Ordered by normalized display name.",
-    }
-    ranking_reason = (
-        "Requested person focus; global ranking was not used to select this object."
-        if selected_by_focus else ranking_reasons[context.ranking]
-    )
-    ranking_payload = {
-        "applied": not selected_by_focus,
-        "intent": context.ranking,
-        "rank_position": rank_position,
-        "ranking_reason": ranking_reason,
-        "metrics": {
-            "finalized_events": event_count,
-            "relationships": relationships,
-            "evidence_records": evidence_records,
-            "operator_priority": priority,
-        },
-        "metrics_state": "LOADED" if analytics_loaded else "NOT_LOADED",
-        "deterministic_tie_break": (
-            ["operator_priority", "finalized_events", "evidence_records", "display_name", "canonical_person_id"]
-            if context.ranking == "SALIENCE" else
-            ["finalized_events", "display_name", "canonical_person_id"]
-            if context.ranking == "RECENT_ACTIVITY" else
-            ["evidence_records", "display_name", "canonical_person_id"]
-            if context.ranking == "EVIDENCE_COUNT" else
-            ["display_name", "canonical_person_id"]
-        ),
-        "value_semantics": "deterministic_ordering_not_confidence",
-    }
-    return WorldPerson(
-        canonical_person_id=person_id,
-        historical_person_ids=aliases,
-        display_name=str(row["name"]),
-        lifecycle_state=str(row["lifecycle_status"]),
-        identity_state=str(row["identity_status"]),
-        biometric_state=str(row["biometric_status"]),
-        display={"country": metadata.get("country"), "rank": metadata.get("rank")},
-        intelligence_summary={
-            "relationship_count": relationships,
-            "relationship_evidence_count": evidence_records,
-            "activity_bucket": (_world_activity_bucket(event_count) if event_count is not None else None),
-        },
-        importance_indicators=factors,
-        activity_summary={
-            "finalized_event_count": event_count,
-            "activity_bucket": (_world_activity_bucket(event_count) if event_count is not None else None),
-            "state": "LOADED" if analytics_loaded else "NOT_LOADED",
-        },
-        ranking=ranking_payload,
-        allowed_actions=_graph_allowed_actions(str(row["lifecycle_status"])),
-        explanation=WorldExplanation(
-            summary=ranking_reason,
-            basis_type="PERSON_RANKING",
-            factual_factors=factors,
-            derived_factors=({"factor": "ranking_intent", "value": context.ranking},),
-            calculation_version=_WORLD_RANKING_VERSION,
-            evidence_count=(evidence_records if analytics_loaded else None),
-            evidence_expansion_token=None,
-            calculation_scope=_world_explanation_scope(context),
-            strongest_factors=factors[:3],
-            method="deterministic_lexicographic_ordering",
-            limitations=("No probabilistic importance or identity confidence is calculated.",),
-        ),
-        analytics_state="LOADED" if analytics_loaded else "NOT_LOADED",
-    )
-
-
-def _world_clusters(
-    revision: str,
-    scope_fingerprint: str,
-    relationships: list[dict],
-    people_rows: dict[str, sqlite3.Row],
-    activity: dict[str, int],
-    preview_limit: int,
-    context: _WorldReadContext,
-) -> list[WorldCluster]:
-    adjacency: dict[str, set[str]] = {}
-    by_pair = {}
-    for item in relationships:
-        source, target = item["source_person_id"], item["target_person_id"]
-        adjacency.setdefault(source, set()).add(target)
-        adjacency.setdefault(target, set()).add(source)
-        by_pair[tuple(sorted((source, target)))] = item
-    components: list[set[str]] = []
-    remaining = set(adjacency)
-    while remaining:
-        seed = min(remaining)
-        component, frontier = set(), [seed]
-        while frontier:
-            current = frontier.pop()
-            if current in component:
-                continue
-            component.add(current)
-            frontier.extend(sorted(adjacency.get(current, set()) - component, reverse=True))
-        remaining -= component
-        if len(component) >= 2:
-            components.append(component)
+def _world_evidence_encounter_support(
+    conn: sqlite3.Connection, items: list[WorldEvidence],
+) -> list[WorldEvidence]:
+    """Exact current frame support only on bounded Explore proof expansions."""
+    cache: dict[tuple[str, str], list[str]] = {}
     result = []
-    for members in components:
-        ordered = tuple(sorted(members))
-        member_edges = [item for pair, item in by_pair.items() if set(pair) <= members]
-        evidence_count = sum(int(item["evidence_count"]) for item in member_edges)
-        type_counts: dict[str, int] = {}
-        for item in member_edges:
-            for evidence_type, count in item["evidence_type_counts"].items():
-                type_counts[evidence_type] = type_counts.get(evidence_type, 0) + int(count)
-        digest = hashlib.sha256(
-            json.dumps(
-                [revision, scope_fingerprint, _WORLD_CLUSTER_VERSION, ordered],
-                separators=(",", ":"),
-            ).encode()
-        ).hexdigest()[:20]
-        cluster_id = f"cluster:{digest}"
-        preview_ids = sorted(
-            ordered, key=lambda person_id: (-activity.get(person_id, 0), str(people_rows[person_id]["name"]).casefold(), person_id),
-        )[:preview_limit]
-        strongest = tuple({
-            "relationship_id": item["relationship_id"],
-            "source_person_id": item["source_person_id"],
-            "target_person_id": item["target_person_id"],
-            "evidence_count": item["evidence_count"],
-            "evidence_types": sorted(item["evidence_type_counts"]),
-        } for item in member_edges[:3])
-        location_factor = {
-            "factor": "location_context_role",
-            "value": {
-                "locations": list(context.filters.locations),
-                "missing_location": context.filters.missing_location,
-                "membership_basis": False,
-            },
-            "kind": "SCOPE_LIMITATION",
-        }
-        explanation = WorldExplanation(
-            summary=f"{len(ordered)} people are connected by {evidence_count} scoped evidence records.",
-            basis_type="EVIDENCE_CONNECTED_COMPONENT",
-            factual_factors=(
-                {"factor": "member_count", "value": len(ordered)},
-                {"factor": "qualifying_relationship_count", "value": len(member_edges)},
-                {"factor": "evidence_count", "value": evidence_count},
-            ),
-            derived_factors=(
-                {"factor": "algorithm", "value": _WORLD_CLUSTER_VERSION},
-                location_factor,
-            ),
-            calculation_version=_WORLD_CLUSTER_VERSION,
-            evidence_types=tuple(sorted(type_counts)),
-            evidence_count=evidence_count,
-            first_occurrence_at=min((item["first_occurrence_at"] for item in member_edges), default=None),
-            last_occurrence_at=max((item["last_occurrence_at"] for item in member_edges), default=None),
-            evidence_expansion_token=None,
-            calculation_scope=_world_explanation_scope(context),
-            strongest_factors=strongest,
-            method="connected_components_over_scoped_evidence_relationships",
-            threshold={"minimum_members": 2, "minimum_relationship_strength": context.filters.min_relationship_strength or 1},
-            sample={"member_count": len(ordered), "qualifying_relationship_count": len(member_edges)},
-            limitations=(
-                "Location and context restrict or describe scope but never create membership.",
-                "A cluster is a revision-bound read object, not an organization or affiliation.",
-            ),
-        )
-        result.append(WorldCluster(
-            cluster_id=cluster_id, graph_revision=revision, member_ids=ordered,
-            member_count=len(ordered),
-            member_preview=tuple({"canonical_person_id": person_id, "display_name": str(people_rows[person_id]["name"])} for person_id in preview_ids),
-            grouping_algorithm="EVIDENCE_CONNECTED_COMPONENT",
-            algorithm_version=_WORLD_CLUSTER_VERSION,
-            parameters={"minimum_members": 2, "qualifying_edge": "relationship_after_effective_filters"},
-            evidence_basis={
-                "relationship_count": len(member_edges),
-                "evidence_count": evidence_count,
-                "evidence_type_counts": dict(sorted(type_counts.items())),
-                "strongest_relationships": list(strongest),
-                "strongest_relationships_total_count": len(member_edges),
-                "strongest_relationships_returned_count": len(strongest),
-                "strongest_relationships_truncated": len(strongest) < len(member_edges),
-                "location_context_role": "scope_only_not_membership",
-            },
-            explanation=explanation,
-            activity_summary={
-                "member_event_contributions": sum(activity.get(person_id, 0) for person_id in ordered),
-                "active_member_count": sum(1 for person_id in ordered if activity.get(person_id, 0) > 0),
-                "measurement": "deduplicated_person_event_contributions",
-            },
-            member_preview_state={
-                "total_count": len(ordered),
-                "returned_count": len(preview_ids),
-                "has_more": len(preview_ids) < len(ordered),
-                "truncated": len(preview_ids) < len(ordered),
-                "truncation_reason": (
-                    f"backend_preview_limit:{preview_limit}"
-                    if len(preview_ids) < len(ordered) else None
-                ),
-            },
-            expansion_token=None,
-        ))
-    ordered_result = sorted(
-        result,
-        key=lambda item: (
-            -item.member_count,
-            -int(item.evidence_basis["evidence_count"]),
-            -int(item.activity_summary["member_event_contributions"]),
-            item.cluster_id,
-        ),
-    )
-    return [replace(item, ranking={
-        "intent": "CLUSTER_SCOPE_SALIENCE",
-        "rank_position": index + 1,
-        "measurements": {
-            "member_count": item.member_count,
-            "evidence_count": item.evidence_basis["evidence_count"],
-            "member_event_contributions": item.activity_summary["member_event_contributions"],
-        },
-        "deterministic_tie_break": [
-            "member_count", "evidence_count", "member_event_contributions", "cluster_id",
-        ],
-        "reason": "Ordered by member count, evidence count, member event contributions, then cluster ID.",
-        "value_semantics": "deterministic_ordering_not_confidence",
-    }) for index, item in enumerate(ordered_result)]
-
-
-def _world_relationship(
-    item: dict, context: _WorldReadContext,
-) -> WorldRelationship:
-    explanation = WorldExplanation(
-        summary=f"Supported by {item['evidence_count']} active authoritative evidence records in scope.",
-        basis_type="EVIDENCE_COUNT_IN_SCOPE",
-        factual_factors=(
-            {"factor": "canonical_endpoints", "value": [item["source_person_id"], item["target_person_id"]]},
-            {"factor": "evidence_type_counts", "value": dict(sorted(item["evidence_type_counts"].items()))},
-            {"factor": "directionality", "value": item["directionality"]},
-        ),
-        calculation_version=_WORLD_CALCULATION_VERSION,
-        evidence_types=tuple(sorted(item["evidence_type_counts"])), evidence_count=item["evidence_count"],
-        first_occurrence_at=item["first_occurrence_at"], last_occurrence_at=item["last_occurrence_at"],
-        evidence_expansion_token=None,
-        calculation_scope=_world_explanation_scope(context),
-        strongest_factors=(
-            {"factor": "evidence_type_counts", "value": dict(sorted(item["evidence_type_counts"].items()))},
-            {"factor": "occurrence_window", "value": {"first": item["first_occurrence_at"], "last": item["last_occurrence_at"]}},
-        ),
-        method="active_authoritative_evidence_count_after_scope",
-        threshold={"minimum_evidence_count": context.filters.min_relationship_strength or 1},
-        sample={"evidence_count": item["evidence_count"]},
-        limitations=("Strength is a descriptive evidence count, not confidence or risk.",),
-    )
-    return WorldRelationship(
-        relationship_id=item["relationship_id"], source_person_id=item["source_person_id"],
-        target_person_id=item["target_person_id"], directionality=item["directionality"],
-        relationship_types=item["relationship_types"], evidence_count=item["evidence_count"],
-        evidence_type_counts=dict(sorted(item["evidence_type_counts"].items())),
-        first_occurrence_at=item["first_occurrence_at"], last_occurrence_at=item["last_occurrence_at"],
-        strength_basis="EVIDENCE_COUNT_IN_SCOPE", explanation=explanation,
-        evidence_expansion_token=None,
-    )
-
-
-def _world_effective_participant_cte(scope_sql: str) -> str:
-    return f"""
-        WITH RECURSIVE identity_map(person_id, canonical_person_id) AS (
-            SELECT person_id, person_id FROM persons WHERE canonical_person_id IS NULL
-            UNION ALL
-            SELECT p.person_id, m.canonical_person_id
-            FROM persons p JOIN identity_map m ON p.canonical_person_id = m.person_id
-        ), correction_chain(observation_id, raw_person_id, person_id) AS (
-            SELECT observation_id, from_person_id, to_person_id
-            FROM identity_corrections
-            WHERE correction_type = 'OBSERVATION_IDENTITY'
-            UNION ALL
-            SELECT r.observation_id, r.raw_person_id, c.to_person_id
-            FROM correction_chain r JOIN identity_corrections c
-              ON c.observation_id = r.observation_id
-             AND c.correction_type = 'OBSERVATION_IDENTITY'
-             AND c.from_person_id = r.person_id
-        ), correction_terminal(observation_id, raw_person_id, person_id) AS (
-            SELECT r.observation_id, r.raw_person_id, r.person_id FROM correction_chain r
-            WHERE NOT EXISTS (
-                SELECT 1 FROM identity_corrections c
-                WHERE c.observation_id = r.observation_id
-                  AND c.correction_type = 'OBSERVATION_IDENTITY'
-                  AND c.from_person_id = r.person_id
-            )
-        ), effective(observation_id, person_id) AS (
-            SELECT DISTINCT p.observation_id, m.canonical_person_id
-            FROM observations o JOIN observation_participants p USING(observation_id)
-            LEFT JOIN correction_terminal c
-              ON c.observation_id = p.observation_id AND c.raw_person_id = p.person_id
-            JOIN identity_map m ON m.person_id = COALESCE(c.person_id, p.person_id)
-            WHERE {scope_sql}
-        )
-    """
-
-
-def _world_scoped_event_count(
-    conn: sqlite3.Connection,
-    filters: WorldReadFilter,
-    eligible_person_ids: set[str],
-    *,
-    canonical_map: dict[str, str] | None = None,
-) -> int:
-    if not eligible_person_ids:
-        return 0
-    resolved = canonical_map or _world_canonical_map(conn)
-    candidates = _world_register_effective_person_function(
-        conn, resolved, focus_person_ids=eligible_person_ids,
-    )
-    if not candidates:
-        return 0
-    scope_sql, params = _world_scope_sql(filters, evidence=False)
-    placeholders = ",".join("?" for _ in candidates)
-    return int(conn.execute(
-        f"""SELECT COUNT(DISTINCT p.observation_id)
-            FROM observation_participants p
-                 INDEXED BY idx_observation_participants_person
-            CROSS JOIN observations o
-            WHERE p.person_id IN ({placeholders})
-              AND o.observation_id = p.observation_id
-              AND {scope_sql}
-              AND world_effective_person_in_scope(
-                      p.observation_id, p.person_id
-                  ) = 1""",
-        [*sorted(candidates), *params],
-    ).fetchone()[0])
-
-
-def _world_person_event_count(
-    conn: sqlite3.Connection,
-    person_id: str,
-    filters: WorldReadFilter,
-    *,
-    canonical_map: dict[str, str] | None = None,
-) -> int:
-    resolved = canonical_map or _world_canonical_map(conn)
-    candidates = _world_register_effective_person_function(conn, resolved, person_id)
-    if not candidates:
-        return 0
-    membership_sql, params = _world_person_event_membership_sql(
-        filters, candidates, person_id,
-    )
-    return int(conn.execute(
-        f"SELECT COUNT(DISTINCT p.observation_id) {membership_sql}", params,
-    ).fetchone()[0])
-
-
-def _world_person_events(
-    conn: sqlite3.Connection,
-    person_id: str,
-    filters: WorldReadFilter,
-    offset: int,
-    limit: int,
-    *,
-    canonical_map: dict[str, str] | None = None,
-    known_total: int | None = None,
-) -> tuple[int, list[sqlite3.Row]]:
-    resolved = canonical_map or _world_canonical_map(conn)
-    candidates = _world_register_effective_person_function(conn, resolved, person_id)
-    if not candidates:
-        return 0, []
-    membership_sql, params = _world_person_event_membership_sql(
-        filters, candidates, person_id,
-    )
-    total = known_total if known_total is not None else _world_person_event_count(
-        conn, person_id, filters, canonical_map=resolved,
-    )
-    rows = conn.execute(
-        f"""SELECT DISTINCT o.* {membership_sql}
-            ORDER BY COALESCE(o.observed_at, o.created_at) DESC, o.observation_id
-            LIMIT ? OFFSET ?""",
-        [*params, limit, offset],
-    ).fetchall()
-    return total, rows
-
-
-def _world_person_event_membership_sql(
-    filters: WorldReadFilter,
-    candidates: set[str],
-    person_id: str,
-) -> tuple[str, list[object]]:
-    """Return the shared participant-first focused-event membership predicate."""
-    scope_sql, scope_params = _world_scope_sql(filters, evidence=False)
-    placeholders = ",".join("?" for _ in candidates)
-    return (
-        f"""FROM observation_participants p
-               INDEXED BY idx_observation_participants_person
-            CROSS JOIN observations o
-            WHERE p.person_id IN ({placeholders})
-              AND o.observation_id = p.observation_id
-              AND {scope_sql}
-              AND world_effective_person(p.observation_id, p.person_id) = ?""",
-        [*sorted(candidates), *scope_params, person_id],
-    )
-
-
-def _world_register_effective_person_function(
-    conn: sqlite3.Connection,
-    canonical_map: dict[str, str],
-    focus_person_id: str | None = None,
-    *,
-    focus_person_ids: set[str] | None = None,
-) -> set[str]:
-    corrections = {
-        (str(row["observation_id"]), str(row["from_person_id"])):
-            str(row["to_person_id"])
-        for row in conn.execute(
-            """SELECT observation_id, from_person_id, to_person_id
-               FROM identity_corrections
-               WHERE correction_type = 'OBSERVATION_IDENTITY'
-               ORDER BY created_at, correction_id"""
-        ).fetchall()
-    }
-
-    def effective_person(observation_id: object, raw_person_id: object) -> str:
-        current = str(raw_person_id)
-        seen: set[str] = set()
-        while (str(observation_id), current) in corrections:
-            if current in seen:
-                raise RuntimeError("Observation identity correction cycle detected")
-            seen.add(current)
-            current = corrections[(str(observation_id), current)]
-        return canonical_map[current]
-
-    conn.create_function("world_effective_person", 2, effective_person, deterministic=True)
-    if focus_person_id is not None and focus_person_ids is not None:
-        raise ValueError("World effective-person focus must be singular or a set")
-    target_ids = (
-        set(focus_person_ids) if focus_person_ids is not None
-        else {focus_person_id} if focus_person_id is not None
-        else None
-    )
-    if target_ids is None:
-        return set(canonical_map)
-    candidates = {
-        raw_id for raw_id, canonical_id in canonical_map.items()
-        if canonical_id in target_ids
-    }
-    changed = True
-    while changed:
-        changed = False
-        for (_, source), target in corrections.items():
-            if target in candidates and source not in candidates:
-                candidates.add(source)
-                changed = True
-    if focus_person_ids is not None:
-        conn.create_function(
-            "world_effective_person_in_scope", 2,
-            lambda observation_id, raw_person_id: int(
-                effective_person(observation_id, raw_person_id) in target_ids
-            ),
-            deterministic=True,
-        )
-    return candidates
-
-
-def _world_event_row(
-    conn: sqlite3.Connection, event_id: str, filters: WorldReadFilter,
-) -> sqlite3.Row:
-    scope_sql, params = _world_scope_sql(filters, evidence=False)
-    row = conn.execute(
-        f"SELECT o.* FROM observations o WHERE {scope_sql} AND o.observation_id = ?",
-        [*params, event_id],
-    ).fetchone()
-    if row is None:
-        raise KeyError("World event is unavailable in the effective scope")
-    return row
-
-
-def _world_event_participant_mapping(
-    conn: sqlite3.Connection, event_id: str,
-) -> tuple[tuple[dict[str, object], ...], tuple[dict[str, object], ...]]:
-    raw_rows = conn.execute(
-        "SELECT person_id FROM observation_participants WHERE observation_id = ? ORDER BY person_id",
-        (event_id,),
-    ).fetchall()
-    corrections = conn.execute(
-        """SELECT from_person_id, to_person_id, operation_id
-           FROM identity_corrections
-           WHERE observation_id = ? AND correction_type = 'OBSERVATION_IDENTITY'
-           ORDER BY created_at, correction_id""",
-        (event_id,),
-    ).fetchall()
-    canonical_map = _world_canonical_map(conn)
-    return _world_participant_mapping(
-        [str(row["person_id"]) for row in raw_rows], corrections, canonical_map,
-    )
-
-
-def _world_participant_mapping(
-    raw_ids: list[str],
-    corrections: list[sqlite3.Row],
-    canonical_map: dict[str, str],
-) -> tuple[tuple[dict[str, object], ...], tuple[dict[str, object], ...]]:
-    effective_ids: set[str] = set()
-    provenance: list[dict[str, object]] = []
-    for raw_id in sorted(raw_ids):
-        current = raw_id
-        correction_ids: list[str] = []
-        changed = True
-        while changed:
-            changed = False
-            for correction in corrections:
-                if str(correction["from_person_id"]) == current:
-                    current = str(correction["to_person_id"])
-                    correction_ids.append(str(correction["operation_id"]))
-                    changed = True
-                    break
-        effective_id = canonical_map[current]
-        effective_ids.add(effective_id)
-        relationship = (
-            "CORRECTED_PARTICIPANT" if correction_ids else
-            "MERGED_SOURCE" if raw_id != effective_id else
-            "ORIGINAL_IDENTITY"
-        )
-        provenance.append({
-            "raw_person_id": raw_id,
-            "effective_person_id": effective_id,
-            "relationship_to_effective_identity": relationship,
-            "correction_operation_ids": correction_ids,
-        })
-    participants = tuple({"person_id": person_id} for person_id in sorted(effective_ids))
-    return participants, tuple(provenance)
-
-
-def _world_event_batch_data(
-    conn: sqlite3.Connection,
-    event_rows: list[sqlite3.Row],
-    canonical_map: dict[str, str],
-) -> dict[str, tuple[
-    tuple[tuple[dict[str, object], ...], tuple[dict[str, object], ...]],
-    dict[str, object],
-    int,
-]]:
-    event_ids = [str(row["observation_id"]) for row in event_rows]
-    if not event_ids:
-        return {}
-    placeholders = ",".join("?" for _ in event_ids)
-    raw_by_event: dict[str, list[str]] = {event_id: [] for event_id in event_ids}
-    for row in conn.execute(
-        f"""SELECT observation_id, person_id FROM observation_participants
-            WHERE observation_id IN ({placeholders}) ORDER BY observation_id, person_id""",
-        event_ids,
-    ).fetchall():
-        raw_by_event[str(row["observation_id"])].append(str(row["person_id"]))
-    corrections_by_event: dict[str, list[sqlite3.Row]] = {
-        event_id: [] for event_id in event_ids
-    }
-    for row in conn.execute(
-        f"""SELECT observation_id, from_person_id, to_person_id, operation_id
-            FROM identity_corrections
-            WHERE correction_type = 'OBSERVATION_IDENTITY'
-              AND observation_id IN ({placeholders})
-            ORDER BY observation_id, created_at, correction_id""",
-        event_ids,
-    ).fetchall():
-        corrections_by_event[str(row["observation_id"])].append(row)
-    evidence_by_event: dict[str, dict[str, int]] = {event_id: {} for event_id in event_ids}
-    for row in conn.execute(
-        f"""SELECT source_entity_id, evidence_type, COUNT(*) AS count
-            FROM relationship_evidence
-            WHERE active = 1 AND source_entity_type = 'OBSERVATION'
-              AND source_entity_id IN ({placeholders})
-            GROUP BY source_entity_id, evidence_type""",
-        event_ids,
-    ).fetchall():
-        evidence_by_event[str(row["source_entity_id"])][str(row["evidence_type"])] = int(row["count"])
-    media_by_event = {event_id: 0 for event_id in event_ids}
-    for row in conn.execute(
-        f"""SELECT observation_id, COUNT(*) AS count FROM observation_media
-            WHERE observation_id IN ({placeholders}) GROUP BY observation_id""",
-        event_ids,
-    ).fetchall():
-        media_by_event[str(row["observation_id"])] = int(row["count"])
-    return {
-        event_id: (
-            _world_participant_mapping(
-                raw_by_event[event_id], corrections_by_event[event_id], canonical_map,
-            ),
-            {
-                "total_count": sum(evidence_by_event[event_id].values()),
-                "evidence_type_counts": dict(sorted(evidence_by_event[event_id].items())),
-            },
-            media_by_event[event_id],
-        )
-        for event_id in event_ids
-    }
-
-
-def _world_context_summary(payload: str) -> dict[str, object]:
-    context = json.loads(payload or "{}")
-    allowed = ("occasion", "event_type", "description")
-    values = {
-        key: str(context[key]) for key in allowed
-        if context.get(key) is not None and str(context[key]).strip()
-    }
-    return {"available": bool(values), **values}
-
-
-def _world_event_evidence_summary(
-    conn: sqlite3.Connection, event_id: str,
-) -> dict[str, object]:
-    rows = conn.execute(
-        """SELECT evidence_type, COUNT(*) AS count
-           FROM relationship_evidence
-           WHERE active = 1 AND source_entity_type = 'OBSERVATION'
-             AND source_entity_id = ?
-           GROUP BY evidence_type ORDER BY evidence_type""",
-        (event_id,),
-    ).fetchall()
-    counts = {str(row["evidence_type"]): int(row["count"]) for row in rows}
-    return {"total_count": sum(counts.values()), "evidence_type_counts": counts}
-
-
-def _world_event_evidence_count(
-    conn: sqlite3.Connection, event_id: str, filters: WorldReadFilter,
-) -> int:
-    total, _ = _world_evidence_page(conn, filters, "EVENT", event_id, 0, 1)
-    return total
-
-
-def _world_event_media_count(conn: sqlite3.Connection, event_id: str) -> int:
-    return int(conn.execute(
-        "SELECT COUNT(*) FROM observation_media WHERE observation_id = ?", (event_id,),
-    ).fetchone()[0])
-
-
-def _world_event_media_page(
-    conn: sqlite3.Connection, event_id: str, offset: int, limit: int,
-    *, supporting_evidence_id: str | None = None,
-) -> tuple[int, tuple[WorldMediaReference, ...]]:
-    total = _world_event_media_count(conn, event_id)
-    event = conn.execute(
-        "SELECT COALESCE(observed_at, created_at) AS occurred_at FROM observations WHERE observation_id = ? AND status = 'FINALIZED'",
-        (event_id,),
-    ).fetchone()
-    if event is None:
-        raise KeyError("World event is unavailable")
-    rows = conn.execute(
-        """SELECT media_id, media_path, source FROM observation_media
-           WHERE observation_id = ? ORDER BY created_at, media_id LIMIT ? OFFSET ?""",
-        (event_id, limit, offset),
-    ).fetchall()
-    return total, tuple(WorldMediaReference(
-        media_id=str(row["media_id"]),
-        media_reference=_optional_text(row["media_path"]),
-        source=_optional_text(row["source"]),
-        occurred_at=str(event["occurred_at"]),
-        supporting_event_id=event_id,
-        supporting_evidence_id=supporting_evidence_id,
-    ) for row in rows)
-
-
-def _world_event_from_row(
-    conn: sqlite3.Connection,
-    row: sqlite3.Row,
-    *,
-    participant_offset: int,
-    participant_limit: int,
-    provenance_offset: int,
-    provenance_limit: int,
-    context: _WorldReadContext,
-    prepared: tuple[
-        tuple[tuple[dict[str, object], ...], tuple[dict[str, object], ...]],
-        dict[str, object],
-        int,
-    ] | None = None,
-) -> WorldEvent:
-    event_id = str(row["observation_id"])
-    if prepared is None:
-        all_participants, provenance = _world_event_participant_mapping(conn, event_id)
-        evidence_summary = _world_event_evidence_summary(conn, event_id)
-        media_count = _world_event_media_count(conn, event_id)
-    else:
-        (all_participants, provenance), evidence_summary, media_count = prepared
-    participants = all_participants[
-        participant_offset:participant_offset + participant_limit
-    ]
-    page_provenance = provenance[
-        provenance_offset:provenance_offset + provenance_limit
-    ]
-    occurred_at = str(row["observed_at"] or row["created_at"])
-    return WorldEvent(
-        event_id=event_id,
-        finalized_at=str(row["finalized_at"]),
-        occurred_at=occurred_at,
-        location=_optional_text(row["location"]),
-        context_summary=_world_context_summary(str(row["context"] or "{}")),
-        source=_optional_text(row["source"]),
-        participants=participants,
-        participant_provenance=page_provenance,
-        participant_summary={
-            "total_count": len(all_participants), "returned_count": len(participants),
-            "has_more": participant_offset + len(participants) < len(all_participants),
-            "provenance_total_count": len(provenance),
-            "provenance_returned_count": len(page_provenance),
-            "participants_state": "LOADED" if participant_limit else "NOT_REQUESTED",
-            "provenance_state": "LOADED" if provenance_limit else "NOT_REQUESTED",
-        },
-        evidence_summary=evidence_summary,
-        media_summary={"total_count": media_count, "retrieval": "EVENT_MEDIA_COLLECTION"},
-        explanation=WorldExplanation(
-            summary=f"Finalized event with {len(all_participants)} effective canonical participants.",
-            basis_type="FINALIZED_OBSERVATION",
-            factual_factors=(
-                {"factor": "finalization_state", "value": "FINALIZED"},
-                {"factor": "participant_count", "value": len(all_participants)},
-                {"factor": "evidence_count", "value": evidence_summary["total_count"]},
-                {"factor": "media_count", "value": media_count},
-                {"factor": "location", "value": _optional_text(row["location"])},
-            ),
-            calculation_version=_WORLD_CALCULATION_VERSION,
-            evidence_types=tuple(sorted(evidence_summary["evidence_type_counts"])),
-            evidence_count=int(evidence_summary["total_count"]),
-            first_occurrence_at=occurred_at,
-            last_occurrence_at=occurred_at,
-            calculation_scope=_world_explanation_scope(context),
-            strongest_factors=(
-                {"factor": "participant_count", "value": len(all_participants)},
-                {"factor": "evidence_count", "value": evidence_summary["total_count"]},
-            ),
-            method="finalized_observation_summary",
-            sample={"participant_count": len(all_participants)},
-            limitations=("Media and evidence details are retrieved through separate bounded collections.",),
-        ),
-    )
-
-
-def _world_evidence_page(
-    conn: sqlite3.Connection,
-    filters: WorldReadFilter,
-    focus_type: str | None,
-    focus_id: str | None,
-    offset: int,
-    limit: int,
-) -> tuple[int, list[WorldEvidence]]:
-    canonical_map = _world_canonical_map(conn)
-    effective_person = _world_register_effective_evidence_function(conn, canonical_map)
-    effective_source = (
-        "world_effective_evidence_person(e.evidence_type, e.source_entity_type, "
-        "e.source_entity_id, e.source_person_id)"
-    )
-    effective_target = (
-        "world_effective_evidence_person(e.evidence_type, e.source_entity_type, "
-        "e.source_entity_id, e.target_person_id)"
-    )
-    clauses = [
-        "e.active = 1",
-        "(e.evidence_type <> 'CO_OBSERVED' OR o.status = 'FINALIZED')",
-    ]
-    params: list[object] = []
-    if focus_type == "RELATIONSHIP":
-        parts = str(focus_id).split(":")
-        if len(parts) != 3 or parts[0] != "relationship":
-            raise ValueError("Invalid World relationship focus")
-        first, second = sorted(parts[1:])
-        if first == second or first not in canonical_map.values() or second not in canonical_map.values():
-            raise ValueError("Invalid World relationship focus")
-        clauses.append(
-            f"(({effective_source} = ? AND {effective_target} = ?) OR "
-            f"({effective_source} = ? AND {effective_target} = ?))"
-        )
-        params.extend([first, second, second, first])
-    elif focus_type == "EVENT":
-        clauses.append("e.source_entity_type = 'OBSERVATION' AND e.source_entity_id = ?")
-        params.append(focus_id)
-    elif focus_type == "PERSON":
-        canonical_id = canonical_map.get(str(focus_id))
-        if canonical_id is None:
-            raise KeyError("World person is unavailable")
-        clauses.append(f"({effective_source} = ? OR {effective_target} = ?)")
-        params.extend([canonical_id, canonical_id])
-    elif focus_type == "EVIDENCE":
-        clauses.append("e.evidence_id = ?")
-        params.append(focus_id)
-    if filters.evidence_type:
-        clauses.append("e.evidence_type IN (%s)" % ",".join("?" for _ in filters.evidence_type))
-        params.extend(filters.evidence_type)
-    if filters.relationship_type:
-        clauses.append("e.relationship_type IN (%s)" % ",".join("?" for _ in filters.relationship_type))
-        params.extend(filters.relationship_type)
-    occurrence = "CASE WHEN e.evidence_type = 'CO_OBSERVED' THEN COALESCE(o.observed_at, o.created_at) ELSE e.created_at END"
-    if filters.date_from:
-        clauses.append(f"{occurrence} >= ?")
-        params.append(filters.date_from)
-    if filters.date_to:
-        clauses.append(f"{occurrence} <= ?")
-        params.append(filters.date_to)
-    if filters.locations:
-        clauses.append("e.evidence_type = 'CO_OBSERVED'")
-        clauses.append("LOWER(TRIM(COALESCE(o.location, ''))) IN (%s)" % ",".join("?" for _ in filters.locations))
-        params.extend(item.casefold() for item in filters.locations)
-    if filters.missing_location == "EXCLUDE":
-        clauses.append("e.evidence_type = 'CO_OBSERVED' AND TRIM(COALESCE(o.location, '')) <> ''")
-    elif filters.missing_location == "ONLY":
-        clauses.append("(e.evidence_type <> 'CO_OBSERVED' OR TRIM(COALESCE(o.location, '')) = '')")
-    where = " AND ".join(clauses)
-    joined = "relationship_evidence e LEFT JOIN observations o ON e.evidence_type = 'CO_OBSERVED' AND o.observation_id = e.source_entity_id"
-    total = int(conn.execute(f"SELECT COUNT(*) FROM {joined} WHERE {where}", params).fetchone()[0])
-    rows = conn.execute(
-        f"SELECT e.*, {occurrence} AS effective_occurred_at FROM {joined} "
-        f"WHERE {where} ORDER BY {occurrence} DESC, e.evidence_id LIMIT ? OFFSET ?",
-        [*params, limit, offset],
-    ).fetchall()
-    observation_ids = sorted({
-        str(row["source_entity_id"]) for row in rows
-        if str(row["evidence_type"]) == "CO_OBSERVED"
-        and str(row["source_entity_type"]) == "OBSERVATION"
-    })
-    media_counts: dict[str, int] = {}
-    if observation_ids:
-        placeholders = ",".join("?" for _ in observation_ids)
-        media_counts = {
-            str(row["observation_id"]): int(row["count"])
-            for row in conn.execute(
-                f"""SELECT observation_id, COUNT(*) AS count FROM observation_media
-                    WHERE observation_id IN ({placeholders}) GROUP BY observation_id""",
-                observation_ids,
-            ).fetchall()
-        }
-    result = []
-    for row in rows:
-        source = effective_person(
-            row["evidence_type"], row["source_entity_type"],
-            row["source_entity_id"], row["source_person_id"],
-        )
-        target = effective_person(
-            row["evidence_type"], row["source_entity_type"],
-            row["source_entity_id"], row["target_person_id"],
-        )
-        occurred_at = str(row["effective_occurred_at"])
-        supporting = ({
-            "source_entity_type": str(row["source_entity_type"]),
-            "source_entity_id": str(row["source_entity_id"]),
-            "evidence_revision_id": str(row["evidence_revision_id"]),
-        },)
-        raw_endpoints = (str(row["source_person_id"]), str(row["target_person_id"]))
-        effective_endpoints = (source, target)
-        is_observation = (
-            str(row["evidence_type"]) == "CO_OBSERVED"
-            and str(row["source_entity_type"]) == "OBSERVATION"
-        )
-        media_count = media_counts.get(str(row["source_entity_id"]), 0) if is_observation else 0
-        directionality = str(row["directionality"])
-        explanation = WorldExplanation(
-            summary=(
-                f"{row['evidence_type']} evidence records an authoritative "
-                f"{directionality.lower()} relationship fact from {row['source_entity_type']}."
-            ),
-            basis_type="AUTHORITATIVE_EVIDENCE_PROVENANCE",
-            factual_factors=(
-                {"factor": "raw_endpoints", "value": list(raw_endpoints)},
-                {"factor": "effective_endpoints", "value": list(effective_endpoints)},
-                {"factor": "directionality", "value": directionality},
-                {"factor": "authoritative_source", "value": {
-                    "type": str(row["source_entity_type"]),
-                    "id": str(row["source_entity_id"]),
-                }},
-            ),
-            calculation_version=_WORLD_CALCULATION_VERSION,
-            evidence_types=(str(row["evidence_type"]),), evidence_count=1,
-            first_occurrence_at=occurred_at, last_occurrence_at=occurred_at,
-            method="correction_before_terminal_canonical_resolution",
-            sample={"evidence_items": 1},
-            limitations=(
-                "This evidence is descriptive provenance, not confidence, risk, or inferred intent.",
-            ),
-        )
-        result.append(WorldEvidence(
-            evidence_id=str(row["evidence_id"]),
-            provenance={
-                "created_operation_id": str(row["created_operation_id"]),
-                "source": row["source"],
-                "canonical_endpoints": [source, target],
-                "raw_endpoints": list(raw_endpoints),
-            },
-            evidence_type=str(row["evidence_type"]), supporting_references=supporting,
-            occurred_at=occurred_at,
-            explanation_links=(
-                (f"relationship:{min(source, target)}:{max(source, target)}",)
-                if source != target else ()
-            ),
-            active=bool(row["active"]),
-            directionality=directionality,
-            effective_endpoints=effective_endpoints, raw_endpoints=raw_endpoints,
-            occurrence_bounds={"first": occurred_at, "last": occurred_at},
-            explanation=explanation,
-            media_summary={
-                "total_count": media_count,
-                "availability": "AVAILABLE" if is_observation else "UNAVAILABLE",
-                "retrieval": "EVIDENCE_MEDIA_COLLECTION",
-                "reason": None if is_observation else "evidence_source_has_no_authoritative_media",
-            },
-        ))
-    return total, result
+    for item in items:
+        if item.evidence_type != "CO_OBSERVED":
+            result.append(item)
+            continue
+        event_id = str(item.supporting_references[0]["source_entity_id"])
+        source, target = item.effective_endpoints
+        for person_id in (source, target):
+            key = (event_id, person_id)
+            if key not in cache:
+                cache[key] = _encounter_person_media(conn, event_id, person_id)
+        support = "SHARED_FRAME" if set(cache[event_id, source]) & set(cache[event_id, target]) else "SAME_ENCOUNTER_ONLY"
+        result.append(replace(item, provenance={**item.provenance, "encounter_support": support}))
+    return result
 
 
 def _world_patterns(
@@ -12200,686 +10413,207 @@ def _world_patterns(
     )]
 
 
-def _world_facets(
-    conn: sqlite3.Connection,
-    filters: WorldReadFilter,
-    people_rows: dict[str, sqlite3.Row],
-    relationships: list[dict],
-    activity: dict[str, int],
-    eligible_person_ids: set[str],
-    *,
-    location_facets: list[dict[str, object]] | None = None,
-    pattern_count: int = 0,
-) -> dict[str, object]:
-    def facet(values: list[str]) -> list[dict[str, object]]:
-        counts: dict[str, int] = {}
-        for value in values:
-            normalized = value.strip() or "MISSING"
-            counts[normalized] = counts.get(normalized, 0) + 1
-        return [
-            {"value": value, "count": count}
-            for value, count in sorted(counts.items(), key=lambda item: (-item[1], item[0].casefold()))
-        ]
-
-    metadata = {
-        person_id: json.loads(row["metadata"] or "{}")
-        for person_id, row in people_rows.items()
-    }
-    evidence_counts: dict[str, int] = {}
-    for relationship in relationships:
-        for evidence_type, count in relationship["evidence_type_counts"].items():
-            evidence_counts[evidence_type] = evidence_counts.get(evidence_type, 0) + int(count)
-    return {
-        "locations": (
-            location_facets if location_facets is not None
-            else _world_location_facets_effective(conn, filters, eligible_person_ids)
-        ),
-        "lifecycle": facet([str(row["lifecycle_status"]) for row in people_rows.values()]),
-        "identity_state": facet([str(row["identity_status"]) for row in people_rows.values()]),
-        "biometric_state": facet([str(row["biometric_status"]) for row in people_rows.values()]),
-        "country": facet([str(value.get("country") or "") for value in metadata.values()]),
-        "rank": facet([str(value.get("rank") or "") for value in metadata.values()]),
-        "priority": facet([str(value.get("importance") or "") for value in metadata.values()]),
-        "activity": facet([_world_activity_bucket(activity.get(person_id, 0)) for person_id in people_rows]),
-        "evidence_type": [
-            {"value": value, "count": count}
-            for value, count in sorted(evidence_counts.items())
-        ],
-        "pattern_type": (
-            [{"value": "DATA_QUALITY", "count": pattern_count}]
-            if pattern_count else []
-        ),
-    }
+def _encounter_pair_support(conn, observation_id, first_id, second_id, *, media_by_person=None):
+    # Reuse frame sets only within the caller's one-Encounter read snapshot.
+    # This is not a durable cache or another source of pair support.
+    if media_by_person is None:
+        media_by_person = {}
+    for person_id in (first_id, second_id):
+        if person_id not in media_by_person:
+            media_by_person[person_id] = _encounter_person_media(conn, observation_id, person_id)
+    return _media_pair_support(media_by_person[first_id], media_by_person[second_id])
 
 
-def _world_location_facets_effective(
-    conn: sqlite3.Connection,
-    filters: WorldReadFilter,
-    eligible_person_ids: set[str],
-) -> list[dict]:
-    if not eligible_person_ids:
-        return []
-    location_filters = WorldReadFilter(
-        date_from=filters.date_from, date_to=filters.date_to,
-        recent_activity=filters.recent_activity, missing_location="INCLUDE",
-    )
-    scope_sql, params = _world_scope_sql(location_filters, evidence=False)
-    cte = _world_effective_participant_cte(scope_sql)
-    placeholders = ",".join("?" for _ in eligible_person_ids)
-    rows = conn.execute(
-        f"""{cte}, eligible_events AS (
-                SELECT DISTINCT observation_id FROM effective
-                WHERE person_id IN ({placeholders})
-            )
-            SELECT CASE WHEN TRIM(COALESCE(o.location, '')) = '' THEN 'MISSING'
-                         ELSE TRIM(o.location) END AS value, COUNT(*) AS count
-            FROM eligible_events e JOIN observations o USING(observation_id)
-            GROUP BY LOWER(TRIM(COALESCE(o.location, '')))
-            ORDER BY count DESC, value LIMIT 100""",
-        [*params, *sorted(eligible_person_ids)],
-    ).fetchall()
-    return [{"value": str(row["value"]), "count": int(row["count"])} for row in rows]
-
-
-def _world_token(
-    kind: str, revision: str, level: str, focus_type: str | None, focus_id: str | None, offset: int,
-    *, collection: str | None = None, as_of: str | None = None, scope: str | None = None,
-) -> str:
-    payload = json.dumps({
-        "kind": kind, "revision": revision, "level": level,
-        "focus_type": focus_type, "focus_id": focus_id, "offset": offset,
-        "collection": collection, "as_of": as_of, "scope": scope,
-    }, sort_keys=True, separators=(",", ":")).encode()
-    return base64.urlsafe_b64encode(payload).decode().rstrip("=")
-
-
-def _world_decode_cursor(
-    token: str | None, revision: str, level: WorldDetailLevel,
-    focus_type: str | None, focus_id: str | None, collection: WorldCollection,
-    as_of: str, scope: str,
-) -> int:
-    if not token:
-        return 0
-    try:
-        padded = token + "=" * (-len(token) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(padded.encode()).decode())
-    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("Invalid World cursor") from exc
-    expected = {
-        "kind": "CURSOR", "revision": revision, "level": level.value,
-        "focus_type": focus_type, "focus_id": focus_id,
-        "collection": collection.value, "as_of": as_of, "scope": scope,
-    }
-    if any(payload.get(key) != value for key, value in expected.items()):
-        raise ValueError("World cursor does not match the current revision, level, focus, collection, as_of, or scope")
-    offset = payload.get("offset")
-    if not isinstance(offset, int) or offset < 0:
-        raise ValueError("Invalid World cursor offset")
-    return offset
-
-
-def _world_cursor_as_of(token: str | None) -> str | None:
-    if not token:
-        return None
-    try:
-        padded = token + "=" * (-len(token) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(padded.encode()).decode())
-    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("Invalid World cursor") from exc
-    if payload.get("kind") != "CURSOR":
-        raise ValueError("Invalid World cursor")
-    return _optional_text(payload.get("as_of"))
-
-
-def _world_scope_fingerprint(
-    filters: WorldReadFilter, ranking: str, limits: WorldReadLimits,
-) -> str:
-    payload = json.dumps(
-        {"filters": asdict(filters), "ranking": ranking, "limits": asdict(limits)},
-        sort_keys=True, separators=(",", ":"),
-    ).encode()
-    return hashlib.sha256(payload).hexdigest()[:24]
-
-
-def _world_filter_fingerprint(filters: WorldReadFilter) -> str:
-    payload = json.dumps(asdict(filters), sort_keys=True, separators=(",", ":")).encode()
-    return hashlib.sha256(payload).hexdigest()[:24]
-
-
-def _validate_graph_projection(conn: sqlite3.Connection) -> dict:
-    expected, errors, active_evidence_count = _expected_graph_connections(conn)
-    actual_rows = conn.execute(
-        """
-        SELECT * FROM graph_connections
-        ORDER BY source_person_id, target_person_id, relationship_type, directionality
-        """
-    ).fetchall()
-    actual: list[GraphConnection] = []
-    for row in actual_rows:
-        try:
-            actual.append(_graph_connection_from_row(row))
-        except (TypeError, ValueError, json.JSONDecodeError) as exc:
-            errors.append(
-                "Invalid projected connection payload for "
-                f"{row['source_person_id']} -> {row['target_person_id']}: {exc}"
-            )
-    expected_map = {
-        (
-            item.source_person_id,
-            item.target_person_id,
-            item.relationship_type,
-            item.directionality,
-        ): item
-        for item in expected
-    }
-    actual_map = {
-        (
-            item.source_person_id,
-            item.target_person_id,
-            item.relationship_type,
-            item.directionality,
-        ): item
-        for item in actual
-    }
-    for key in sorted(expected_map.keys() - actual_map.keys()):
-        errors.append(f"Missing projected connection: {key}")
-    for key in sorted(actual_map.keys() - expected_map.keys()):
-        errors.append(f"Unexpected projected connection: {key}")
-    for key in sorted(expected_map.keys() & actual_map.keys()):
-        if expected_map[key] != actual_map[key]:
-            errors.append(f"Projected connection does not match evidence: {key}")
-    dangling = conn.execute(
-        """
-        SELECT g.source_person_id, g.target_person_id
-        FROM graph_connections g
-        LEFT JOIN persons source ON source.person_id = g.source_person_id
-        LEFT JOIN persons target ON target.person_id = g.target_person_id
-        WHERE source.person_id IS NULL OR target.person_id IS NULL
-        """
-    ).fetchall()
-    for row in dangling:
-        errors.append(
-            f"Dangling projected connection: {row['source_person_id']} -> {row['target_person_id']}"
-        )
-    self_edges = conn.execute(
-        "SELECT source_person_id FROM graph_connections WHERE source_person_id = target_person_id"
-    ).fetchall()
-    for row in self_edges:
-        errors.append(f"Illegal projected self-edge: {row['source_person_id']}")
-    return {
-        "valid": not errors,
-        "errors": errors,
-        "active_evidence_count": active_evidence_count,
-        "expected_connection_count": len(expected),
-        "actual_connection_count": len(actual),
-    }
-
-
-def _require_observation(conn: sqlite3.Connection, observation_id: str) -> sqlite3.Row:
-    normalized_id = str(observation_id).strip()
-    if not normalized_id:
-        raise ValueError("Observation ID is required")
-    row = conn.execute(
-        "SELECT * FROM observations WHERE observation_id = ?", (normalized_id,),
-    ).fetchone()
-    if row is None:
-        raise KeyError(f"Unknown observation: {normalized_id}")
-    return row
-
-
-def _require_draft_observation(conn: sqlite3.Connection, observation_id: str) -> sqlite3.Row:
-    row = _require_observation(conn, observation_id)
-    if row["status"] != "DRAFT":
-        raise ValueError("Finalized observations cannot be changed")
-    return row
-
-
-def _require_existing_media(
-    conn: sqlite3.Connection,
-    media_id: str,
-    media_path: str | None,
-) -> None:
-    candidates = {media_id}
-    if media_path:
-        candidates.add(media_path)
-    tables = {
-        str(row[0])
-        for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
-    }
-    references = (
-        ("recognition_details", "image_id"),
-        ("recognition_details", "image_path"),
-        ("embeddings", "source_image"),
-        ("embeddings", "crop_path"),
-        ("pending_additions", "source_image"),
-        ("init_faces", "source_image"),
-        ("init_faces", "crop_path"),
-    )
-    for table, column in references:
-        if table not in tables:
+def _effective_encounter_relations(conn, observation_id):
+    result = {}
+    media_by_person = {}
+    for row in conn.execute("SELECT * FROM encounter_relation_decisions WHERE observation_id = ? AND active = 1 ORDER BY decided_at, rowid", (observation_id,)):
+        pair = tuple(sorted(_resolve_canonical_person_id(conn, str(row[key])) for key in ("first_person_id", "second_person_id")))
+        if pair[0] == pair[1]:
             continue
-        columns = {str(row[1]) for row in conn.execute(f"PRAGMA table_info({table})")}
-        if column not in columns:
-            continue
-        for value in candidates:
-            if conn.execute(
-                f"SELECT 1 FROM {table} WHERE {column} = ? LIMIT 1", (value,),
-            ).fetchone() is not None:
-                return
-    raise KeyError(f"Unknown existing media: {media_id}")
-
-
-def _attach_observation_media(
-    conn: sqlite3.Connection,
-    observation_id: str,
-    media_id: str,
-    media_path: str | None,
-    source: str | None,
-    operation_id: str,
-) -> tuple[ObservationMedia, bool]:
-    normalized_media_id = str(media_id).strip()
-    if not normalized_media_id:
-        raise ValueError("Media ID is required")
-    normalized_media_path = _optional_text(media_path)
-    existing = conn.execute(
-        """
-        SELECT observation_id, media_id, media_path, source, operation_id, created_at
-        FROM observation_media WHERE observation_id = ? AND media_id = ?
-        """,
-        (observation_id, normalized_media_id),
-    ).fetchone()
-    if existing is not None:
-        return _observation_media_from_row(existing), False
-    _require_existing_media(conn, normalized_media_id, normalized_media_path)
-    created_at = utc_now()
-    conn.execute(
-        """
-        INSERT INTO observation_media(
-            observation_id, media_id, media_path, source, operation_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (
-            observation_id,
-            normalized_media_id,
-            normalized_media_path,
-            _optional_text(source),
-            operation_id,
-            created_at,
-        ),
-    )
-    row = conn.execute(
-        """
-        SELECT observation_id, media_id, media_path, source, operation_id, created_at
-        FROM observation_media WHERE observation_id = ? AND media_id = ?
-        """,
-        (observation_id, normalized_media_id),
-    ).fetchone()
-    return _observation_media_from_row(row), True
-
-
-def _add_observation_participant(
-    conn: sqlite3.Connection,
-    observation_id: str,
-    person_id: str,
-    source: str | None,
-    operation_id: str,
-) -> tuple[ObservationParticipant, bool]:
-    normalized_person_id = str(person_id).strip()
-    if not normalized_person_id:
-        raise ValueError("Person ID is required")
-    if conn.execute(
-        "SELECT 1 FROM persons WHERE person_id = ?", (normalized_person_id,),
-    ).fetchone() is None:
-        raise KeyError(f"Unknown person: {normalized_person_id}")
-    canonical_person_id = _resolve_canonical_person_id(conn, normalized_person_id)
-    existing_rows = conn.execute(
-        """
-        SELECT p.observation_id, p.person_id, p.source, p.operation_id, p.created_at,
-               person.lifecycle_status
-        FROM observation_participants p
-        JOIN persons person ON person.person_id = p.person_id
-        WHERE p.observation_id = ?
-        ORDER BY p.created_at, p.person_id
-        """,
-        (observation_id,),
-    ).fetchall()
-    for row in existing_rows:
-        existing = _observation_participant_from_row(conn, row)
-        if existing.person_id == normalized_person_id:
-            return existing, False
-        if existing.canonical_person_id == canonical_person_id:
-            return existing, False
-    created_at = utc_now()
-    conn.execute(
-        """
-        INSERT INTO observation_participants(
-            observation_id, person_id, source, operation_id, created_at
-        ) VALUES (?, ?, ?, ?, ?)
-        """,
-        (
-            observation_id,
-            normalized_person_id,
-            _optional_text(source),
-            operation_id,
-            created_at,
-        ),
-    )
-    row = conn.execute(
-        """
-        SELECT p.observation_id, p.person_id, p.source, p.operation_id, p.created_at,
-               person.lifecycle_status
-        FROM observation_participants p
-        JOIN persons person ON person.person_id = p.person_id
-        WHERE p.observation_id = ? AND p.person_id = ?
-        """,
-        (observation_id, normalized_person_id),
-    ).fetchone()
-    return _observation_participant_from_row(conn, row), True
-
-
-def _list_observation_media(
-    conn: sqlite3.Connection, observation_id: str,
-) -> list[ObservationMedia]:
-    rows = conn.execute(
-        """
-        SELECT observation_id, media_id, media_path, source, operation_id, created_at
-        FROM observation_media
-        WHERE observation_id = ?
-        ORDER BY created_at, media_id
-        """,
-        (observation_id,),
-    ).fetchall()
-    return [_observation_media_from_row(row) for row in rows]
-
-
-def _insert_identity_correction(
-    conn: sqlite3.Connection,
-    *,
-    correction_type: str,
-    observation_id: str | None,
-    face_assignment_id: str | None,
-    embedding_id: str | None,
-    from_person_id: str,
-    to_person_id: str,
-    operation_id: str,
-) -> str:
-    correction_id = str(uuid.uuid5(
-        uuid.NAMESPACE_URL,
-        "|".join((
-            "sentriface-correction", operation_id, correction_type,
-            observation_id or "", face_assignment_id or "", embedding_id or "",
-            from_person_id, to_person_id,
-        )),
-    ))
-    conn.execute(
-        """
-        INSERT INTO identity_corrections(
-            correction_id, correction_type, observation_id, face_assignment_id,
-            embedding_id, from_person_id, to_person_id, operation_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            correction_id, correction_type, observation_id, face_assignment_id,
-            embedding_id, from_person_id, to_person_id, operation_id, utc_now(),
-        ),
-    )
-    return correction_id
-
-
-def _identity_correction_from_row(row: sqlite3.Row) -> IdentityCorrection:
-    return IdentityCorrection(
-        correction_id=str(row["correction_id"]),
-        correction_type=str(row["correction_type"]),
-        observation_id=row["observation_id"],
-        face_assignment_id=row["face_assignment_id"],
-        embedding_id=row["embedding_id"],
-        from_person_id=str(row["from_person_id"]),
-        to_person_id=str(row["to_person_id"]),
-        operation_id=str(row["operation_id"]),
-        created_at=str(row["created_at"]),
-    )
-
-
-def _effective_face_assignments(
-    conn: sqlite3.Connection, observation_id: str,
-) -> list[dict]:
-    rows = conn.execute(
-        """
-        SELECT assignment_id, observation_id, face_id, embedding_id, original_person_id
-        FROM observation_face_assignments
-        WHERE observation_id = ? ORDER BY face_id, assignment_id
-        """,
-        (observation_id,),
-    ).fetchall()
-    result: list[dict] = []
-    for row in rows:
-        correction = conn.execute(
-            """
-            SELECT to_person_id FROM identity_corrections
-            WHERE face_assignment_id = ? AND correction_type = 'FACE_ASSIGNMENT'
-            ORDER BY created_at DESC, rowid DESC LIMIT 1
-            """,
-            (row["assignment_id"],),
-        ).fetchone()
-        result.append({
-            "assignment_id": str(row["assignment_id"]),
-            "observation_id": str(row["observation_id"]),
-            "face_id": str(row["face_id"]),
-            "embedding_id": str(row["embedding_id"]),
-            "original_person_id": str(row["original_person_id"]),
-            "current_person_id": str(
-                correction["to_person_id"] if correction else row["original_person_id"]
-            ),
-        })
+        if pair in result and result[pair]["disposition"] != row["disposition"]:
+            raise ValueError(f"Event {observation_id} has conflicting Relations")
+        # Row ordering chooses a provenance predecessor, never current support.
+        result[pair] = {**dict(row), "support": _encounter_pair_support(conn, observation_id, *pair, media_by_person=media_by_person)}
     return result
 
 
-def _corrected_observation_person_ids(
-    conn: sqlite3.Connection, observation_id: str,
-) -> list[str]:
-    base_ids = {
-        str(row["person_id"])
-        for row in conn.execute(
-            "SELECT person_id FROM observation_participants WHERE observation_id = ?",
-            (observation_id,),
-        ).fetchall()
+def _encounter_history_page(conn, observation_id: str, cursor: str = "") -> dict:
+    conditions = [
+        "j.status = 'COMMITTED'",
+        "(EXISTS(SELECT 1 FROM json_each(j.affected_entities) e "
+        "WHERE json_extract(e.value, '$.entity_type') = 'observation' "
+        "AND json_extract(e.value, '$.entity_id') = ?) "
+        "OR EXISTS(SELECT 1 FROM operation_journal_status_history h "
+        "WHERE h.operation_id = j.operation_id AND h.to_status = 'COMMITTED' "
+        "AND json_extract(h.details, '$.observation_id') = ?))",
+    ]
+    parameters = [observation_id, observation_id]
+    if cursor:
+        conditions.append("(j.created_at, j.rowid) < (SELECT created_at, rowid FROM operation_journal WHERE operation_id = ?)")
+        parameters.append(cursor)
+    where = " AND ".join(conditions)
+    page_size = 100
+    rows = conn.execute(
+        f"SELECT j.operation_id FROM operation_journal j WHERE {where} "
+        "ORDER BY j.created_at DESC, j.rowid DESC LIMIT ?",
+        (*parameters, page_size + 1),
+    ).fetchall()
+    has_more = len(rows) > page_size
+    history = []
+    for row in rows[:page_size]:
+        entry = _get_journal_operation(conn, str(row[0]))
+        history.append({
+            **{key: entry.get(key) for key in ("operation_id", "operation_type", "actor", "created_at", "details")},
+            "result": entry["status_history"][-1]["details"] if entry["status_history"] else {},
+        })
+    return {
+        "history": history,
+        "history_has_more": has_more,
+        "history_next_cursor": history[-1]["operation_id"] if has_more else None,
     }
-    assignments = _effective_face_assignments(conn, observation_id)
-    represented_original_ids = {item["original_person_id"] for item in assignments}
-    effective_ids = base_ids - represented_original_ids
-    effective_ids.update(item["current_person_id"] for item in assignments)
-    participant_corrections = conn.execute(
-        """
-        SELECT from_person_id, to_person_id
-        FROM identity_corrections
-        WHERE observation_id = ? AND correction_type = 'OBSERVATION_IDENTITY'
-        ORDER BY created_at, rowid
-        """,
-        (observation_id,),
-    ).fetchall()
-    for correction in participant_corrections:
-        from_person_id = str(correction["from_person_id"])
-        if from_person_id in effective_ids:
-            effective_ids.remove(from_person_id)
-            effective_ids.add(str(correction["to_person_id"]))
-    return sorted(effective_ids)
 
 
-def _effective_observation_person_ids(
-    conn: sqlite3.Connection, observation_id: str,
-) -> list[str]:
-    corrected_ids = _corrected_observation_person_ids(conn, observation_id)
-    return sorted({
-        _resolve_canonical_person_id(conn, raw_person_id)
-        for raw_person_id in corrected_ids
-    })
-
-
-def _list_person_sightings(
-    conn: sqlite3.Connection, canonical_person_id: str,
-) -> list[Sighting]:
-    sightings: list[Sighting] = []
-    rows = conn.execute(
-        """
-        SELECT * FROM observations
-        WHERE status = 'FINALIZED'
-        ORDER BY COALESCE(observed_at, created_at) DESC, observation_id
-        """
-    ).fetchall()
-    for row in rows:
-        observation_id = str(row["observation_id"])
-        effective_ids = tuple(_effective_observation_person_ids(conn, observation_id))
-        if canonical_person_id not in effective_ids:
+def _write_encounter_relation_revisions(conn, observation_id, desired, operation_id):
+    existing = _effective_encounter_relations(conn, observation_id)
+    review = conn.execute("SELECT review_id FROM photo_reviews WHERE observation_id = ? AND status = 'COMPLETED' ORDER BY completed_at LIMIT 1", (observation_id,)).fetchone()
+    if not review:
+        raise ValueError("Event has no completed review")
+    for row in conn.execute("SELECT * FROM encounter_relation_decisions WHERE observation_id = ? AND active = 1", (observation_id,)).fetchall():
+        pair = tuple(sorted(_resolve_canonical_person_id(conn, str(row[key])) for key in ("first_person_id", "second_person_id")))
+        if pair not in desired or (existing.get(pair, {}).get("decision_id") != row["decision_id"]) or any(row[key] != desired[pair][key] for key in ("disposition", "support")):
+            conn.execute("UPDATE encounter_relation_decisions SET active = 0 WHERE decision_id = ?", (row["decision_id"],))
+    for pair, value in desired.items():
+        previous = existing.get(pair)
+        # Compare persisted history, not its derived effective support. A row
+        # retired above must never be mistaken for an unchanged current row.
+        stored = conn.execute("SELECT * FROM encounter_relation_decisions WHERE decision_id = ? AND active = 1", (previous["decision_id"],)).fetchone() if previous else None
+        if stored and all(stored[key] == value[key] for key in ("disposition", "support")):
             continue
-        raw_ids = tuple(sorted({
-            str(item["person_id"])
-            for item in conn.execute(
-                "SELECT person_id FROM observation_participants WHERE observation_id = ?",
-                (observation_id,),
-            ).fetchall()
-        }))
-        correction_ids = tuple(
-            str(item["operation_id"])
-            for item in conn.execute(
-                """
-                SELECT DISTINCT operation_id FROM identity_corrections
-                WHERE observation_id = ?
-                ORDER BY created_at, operation_id
-                """,
-                (observation_id,),
-            ).fetchall()
-        )
-        sightings.append(Sighting(
-            sighting_id=f"{observation_id}:{canonical_person_id}",
-            observation_id=observation_id,
-            canonical_person_id=canonical_person_id,
-            observed_at=str(row["observed_at"] or row["created_at"]),
-            location=_optional_text(row["location"]),
-            context=json.loads(row["context"] or "{}"),
-            source=_optional_text(row["source"]),
-            finalized_at=_optional_text(row["finalized_at"]),
-            media=tuple(_list_observation_media(conn, observation_id)),
-            raw_participant_person_ids=raw_ids,
-            effective_participant_person_ids=effective_ids,
-            correction_operation_ids=correction_ids,
-        ))
-    return sightings
+        conn.execute("INSERT INTO encounter_relation_decisions(decision_id, review_id, observation_id, first_ref, second_ref, first_person_id, second_person_id, disposition, support, supersedes_decision_id, operation_id, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (str(uuid.uuid4()), review[0], observation_id, f"person:{pair[0]}", f"person:{pair[1]}", *pair, value["disposition"], value["support"], previous["decision_id"] if previous else value.get("predecessor_decision_id"), operation_id, utc_now()))
 
 
-def _presence_analytics(sightings: list[Sighting]) -> PresenceAnalytics:
-    if not sightings:
-        return PresenceAnalytics(
-            observation_count=0,
-            first_seen_at=None,
-            last_seen_at=None,
-            frequency_per_30_days=0.0,
-            frequency_label="Never Seen",
-            provenance=(
-                "observations.status=FINALIZED",
-                "effective corrected/canonical observation participants",
-            ),
-        )
-    ordered = sorted(sightings, key=lambda item: (item.observed_at, item.observation_id))
-    first_seen_at = ordered[0].observed_at
-    last_seen_at = ordered[-1].observed_at
-    try:
-        first = datetime.fromisoformat(first_seen_at.replace("Z", "+00:00"))
-        last = datetime.fromisoformat(last_seen_at.replace("Z", "+00:00"))
-        active_days = max(1.0, (last - first).total_seconds() / 86_400 + 1)
-    except (TypeError, ValueError):
-        active_days = 30.0
-    frequency = round(len(ordered) / max(1.0, active_days / 30.0), 3)
-    if frequency >= 8:
-        frequency_label = "Very Frequent"
-    elif frequency >= 3:
-        frequency_label = "Frequent"
-    elif frequency >= 1:
-        frequency_label = "Occasional"
-    else:
-        frequency_label = "Rare"
-    periods: dict[str, int] = {}
-    locations: dict[str, dict[str, object]] = {}
-    for sighting in ordered:
-        period = sighting.observed_at[:7]
-        periods[period] = periods.get(period, 0) + 1
-        if sighting.location:
-            item = locations.setdefault(sighting.location, {
-                "count": 0, "last_observed_at": sighting.observed_at,
-            })
-            item["count"] = int(item["count"]) + 1
-            item["last_observed_at"] = max(
-                str(item["last_observed_at"]), sighting.observed_at,
-            )
-    return PresenceAnalytics(
-        observation_count=len(ordered),
-        first_seen_at=first_seen_at,
-        last_seen_at=last_seen_at,
-        frequency_per_30_days=frequency,
-        frequency_label=frequency_label,
-        timeline=tuple(TemporalCount(period=period, count=count)
-                       for period, count in sorted(periods.items())),
-        locations=tuple(sorted((
-            LocationCount(
-                location=location,
-                count=int(values["count"]),
-                last_observed_at=str(values["last_observed_at"]),
-            )
-            for location, values in locations.items()
-        ), key=lambda item: (-item.count, item.location.casefold()))),
-        provenance=(
-            "observations.status=FINALIZED",
-            "observations.observed_at (created_at fallback)",
-            "effective corrected/canonical observation participants",
-        ),
+def _refresh_encounter_relation_support(conn, observation_id, operation_id):
+    desired = {pair: {**row, "support": _encounter_pair_support(conn, observation_id, *pair)}
+               for pair, row in _effective_encounter_relations(conn, observation_id).items()}
+    _write_encounter_relation_revisions(conn, observation_id, desired, operation_id)
+
+
+def _face_move_identities(conn, embedding_id, requested_target):
+    target = _require_active_review_person(
+        conn, _resolve_canonical_person_id(conn, requested_target),
     )
+    embedding = conn.execute(
+        "SELECT embedding_id, person_id FROM embeddings WHERE embedding_id = ? AND deleted_at IS NULL",
+        (embedding_id,),
+    ).fetchone()
+    if embedding is None:
+        raise KeyError(f"Unknown active embedding: {embedding_id}")
+    if conn.execute(
+        "SELECT 1 FROM biometric_enrollment_history WHERE embedding_id = ?", (embedding_id,),
+    ).fetchone():
+        raise ValueError("Reference Only ownership cannot be moved; correct the Event or retire and deliberately add a Reference")
+    source = _effective_embedding_owner_person_id(conn, embedding)
+    if source == target:
+        raise ValueError("Face already belongs to the selected person")
+    return embedding, source, target
 
 
-def _person_relationship_analytics(
-    conn: sqlite3.Connection, canonical_person_id: str,
-) -> tuple[RelationshipAnalytics, ...]:
-    aggregates: dict[tuple[str, str, str, str], list[RelationshipEvidence]] = {}
-    rows = conn.execute(
-        "SELECT * FROM relationship_evidence WHERE active = 1 ORDER BY created_at, evidence_id"
-    ).fetchall()
-    for row in rows:
-        source_id = _resolve_canonical_person_id(conn, str(row["source_person_id"]))
-        target_id = _resolve_canonical_person_id(conn, str(row["target_person_id"]))
-        if source_id == target_id:
+def _face_move_event_plans(conn, embedding_id, source, target):
+    plans = []
+    for row in conn.execute(
+        "SELECT DISTINCT observation_id FROM observation_face_assignments WHERE embedding_id = ? ORDER BY observation_id",
+        (embedding_id,),
+    ):
+        observation_id = str(row["observation_id"])
+        _require_no_encounter_amendment(conn, observation_id)
+        assignments = _effective_face_assignments(conn, observation_id)
+        moved = [
+            assignment for assignment in assignments
+            if assignment["embedding_id"] == embedding_id
+            and _resolve_canonical_person_id(conn, assignment["current_person_id"]) == source
+        ]
+        if not moved:
             continue
-        if row["directionality"] == "UNDIRECTED":
-            source_id, target_id = sorted((source_id, target_id))
-        if canonical_person_id not in {source_id, target_id}:
-            continue
-        other_id = target_id if source_id == canonical_person_id else source_id
-        key = (
-            other_id,
-            source_id,
-            target_id,
-            f"{row['relationship_type']}|{row['directionality']}",
-        )
-        aggregates.setdefault(key, []).append(_relationship_evidence_from_row(row))
-    results: list[RelationshipAnalytics] = []
-    for (other_id, source_id, target_id, relationship_key), evidence in aggregates.items():
-        relationship_type, directionality = relationship_key.split("|", 1)
-        type_counts: dict[str, int] = {}
-        for item in evidence:
-            type_counts[item.evidence_type] = type_counts.get(item.evidence_type, 0) + 1
-        results.append(RelationshipAnalytics(
-            person_id=other_id,
-            source_person_id=source_id,
-            target_person_id=target_id,
-            relationship_type=relationship_type,
-            directionality=directionality,
-            evidence_count=len(evidence),
-            evidence_type_counts=dict(sorted(type_counts.items())),
-            first_evidence_at=min(item.created_at for item in evidence),
-            last_evidence_at=max(item.created_at for item in evidence),
-            co_observation_count=type_counts.get("CO_OBSERVED", 0),
-            evidence=tuple(evidence),
-        ))
-    results.sort(key=lambda item: (item.last_evidence_at, item.person_id), reverse=True)
-    results.sort(key=lambda item: item.evidence_count, reverse=True)
-    return tuple(results)
+        moved_ids = {item["assignment_id"] for item in moved}
+        proposed = [
+            {**item, "current_person_id": target} if item["assignment_id"] in moved_ids else item
+            for item in assignments
+        ]
+        before = _effective_observation_person_ids(conn, observation_id, assignments=assignments)
+        after = _effective_observation_person_ids(conn, observation_id, assignments=proposed)
+        if not after:
+            raise ValueError("An Event needs at least one participant")
+        saved = _effective_encounter_relations(conn, observation_id)
+        has_history = conn.execute(
+            "SELECT 1 FROM encounter_relation_decisions WHERE observation_id = ? LIMIT 1",
+            (observation_id,),
+        ).fetchone() is not None
+        # Only legacy completed reviews used implicit positive pair authority.
+        if not has_history and not conn.execute(
+            "SELECT 1 FROM photo_reviews WHERE observation_id = ? AND status = 'COMPLETED' AND review_phase <> 'LEGACY'",
+            (observation_id,),
+        ).fetchone():
+            saved = {(first, second): {"disposition": "INCLUDE"}
+                     for i, first in enumerate(before) for second in before[i + 1:]}
+        # Ignore stale endpoints from earlier moves. They supply no current pair authority.
+        current = {pair: decision for pair, decision in saved.items() if set(pair).issubset(before)}
+        inherited = {
+            tuple(sorted((target, other))): decision
+            for pair, decision in current.items() if source in pair
+            for other in pair if other != source and other != target
+        }
+        desired, unresolved = {}, {}
+        for i, first in enumerate(after):
+            for second in after[i + 1:]:
+                pair = (first, second)
+                existing, incoming = current.get(pair, {}), inherited.get(pair, {})
+                existing_value, incoming_value = existing.get("disposition"), incoming.get("disposition")
+                desired[pair] = {
+                    "disposition": existing_value or incoming_value,
+                    "predecessor_decision_id": incoming.get("decision_id") if not existing else None,
+                }
+                if (existing_value and incoming_value and existing_value != incoming_value) or not desired[pair]["disposition"]:
+                    unresolved[pair] = {"existing_disposition": existing_value, "inherited_disposition": incoming_value}
+        plans.append({
+            "observation_id": observation_id, "revision": _encounter_revision(conn, observation_id),
+            "before": before, "after": after, "moved_assignments": moved,
+            "desired": desired, "unresolved": unresolved, "has_relation_history": has_history,
+        })
+    return plans
+
+
+def _face_move_revision(embedding_id, requested_target, source, target, plans):
+    events = [
+        [plan["observation_id"], plan["revision"], plan["before"], plan["after"], plan["moved_assignments"],
+         [[*pair, choices] for pair, choices in plan["unresolved"].items()]]
+        for plan in plans
+    ]
+    authority = [embedding_id, requested_target, source, target, events]
+    return hashlib.sha256(json.dumps(authority, sort_keys=True).encode()).hexdigest()
+
+
+def _face_move_resolution(resolution):
+    if resolution is None:
+        return None, {}
+    if not isinstance(resolution, dict) or set(resolution) != {"revision", "decisions"}:
+        raise ValueError("Invalid Event relation review")
+    revision, supplied = resolution["revision"], resolution["decisions"]
+    if not isinstance(revision, str) or not revision or not isinstance(supplied, list):
+        raise ValueError("Invalid Event relation review")
+    fields = {"observation_id", "first_person_id", "second_person_id", "disposition"}
+    decisions = {}
+    for decision in supplied:
+        if (not isinstance(decision, dict) or set(decision) != fields
+                or any(not isinstance(value, str) or not value for value in decision.values())):
+            raise ValueError("Invalid Event relation decision")
+        pair = sorted((decision["first_person_id"], decision["second_person_id"]))
+        key = (decision["observation_id"], *pair)
+        if pair[0] == pair[1] or key in decisions or decision["disposition"] not in {"INCLUDE", "EXCLUDE"}:
+            raise ValueError("Invalid or duplicate Event relation decision")
+        decisions[key] = decision["disposition"]
+    return revision, decisions
 
 
 def _recalculate_observation_evidence(
@@ -12887,6 +10621,8 @@ def _recalculate_observation_evidence(
     observation_id: str,
     operation_id: str,
     source: str,
+    *,
+    rebuild_graph: bool = True,
 ) -> tuple[list[str], list[str]]:
     deactivated_at = utc_now()
     conn.execute(
@@ -12902,9 +10638,25 @@ def _recalculate_observation_evidence(
     participant_ids = _effective_observation_person_ids(conn, observation_id)
     evidence_ids: list[str] = []
     created_at = utc_now()
-    for index, first_person_id in enumerate(participant_ids):
-        for second_person_id in participant_ids[index + 1:]:
-            evidence_ids.append(_insert_relationship_evidence(
+    has_relation_authority = conn.execute(
+        "SELECT 1 FROM encounter_relation_decisions WHERE observation_id = ? LIMIT 1",
+        (observation_id,),
+    ).fetchone() is not None
+    if has_relation_authority:
+        included_pairs = sorted(pair for pair, row in _effective_encounter_relations(conn, observation_id).items()
+                                if row["disposition"] == "INCLUDE")
+    else:
+        included_pairs = [
+            (first_person_id, second_person_id)
+            for index, first_person_id in enumerate(participant_ids)
+            for second_person_id in participant_ids[index + 1:]
+        ]
+    for first_person_id, second_person_id in included_pairs:
+        if first_person_id == second_person_id:
+            continue
+        if first_person_id not in participant_ids or second_person_id not in participant_ids:
+            raise ValueError("Event Relation no longer matches its participants")
+        evidence_ids.append(_insert_relationship_evidence(
                 conn,
                 evidence_type="CO_OBSERVED",
                 source_entity_type="OBSERVATION",
@@ -12917,689 +10669,69 @@ def _recalculate_observation_evidence(
                 source=source,
                 created_operation_id=operation_id,
                 created_at=created_at,
-            ))
-    _replace_graph_projection(conn)
-    validation = _validate_graph_projection(conn)
-    if not validation["valid"]:
-        raise RuntimeError(
-            "Graph projection validation failed: " + "; ".join(validation["errors"])
-        )
+        ))
+    if rebuild_graph:
+        _replace_graph_projection(conn)
+        validation = _validate_graph_projection(conn)
+        if not validation["valid"]:
+            raise RuntimeError(
+                "Graph projection validation failed: " + "; ".join(validation["errors"])
+            )
     return participant_ids, evidence_ids
 
 
-def _list_observation_participants(
-    conn: sqlite3.Connection, observation_id: str,
-) -> list[ObservationParticipant]:
-    correction = conn.execute(
-        """
-        SELECT operation_id, created_at FROM identity_corrections
-        WHERE observation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1
-        """,
-        (observation_id,),
-    ).fetchone()
-    participants: list[ObservationParticipant] = []
-    for person_id in _effective_observation_person_ids(conn, observation_id):
-        person = conn.execute(
-            "SELECT lifecycle_status FROM persons WHERE person_id = ?", (person_id,),
-        ).fetchone()
-        participants.append(ObservationParticipant(
-            observation_id=observation_id,
-            person_id=person_id,
-            canonical_person_id=person_id,
-            person_lifecycle_status=str(person["lifecycle_status"]),
-            source="identity-correction" if correction is not None else "canonical-resolution",
-            operation_id=str(correction["operation_id"]) if correction is not None else "",
-            created_at=str(correction["created_at"]) if correction is not None else "",
-        ))
-    return participants
-
-
-def _list_raw_observation_participants(
-    conn: sqlite3.Connection, observation_id: str,
-) -> list[ObservationParticipant]:
+def _revise_encounter_relations_for_identity_correction(
+    conn: sqlite3.Connection, observation_id: str, from_person_id: str,
+    to_person_id: str, operation_id: str,
+) -> None:
+    """Append effective pair revisions; preserve retired decisions as history."""
     rows = conn.execute(
-        """
-        SELECT p.observation_id, p.person_id, p.source, p.operation_id, p.created_at,
-               person.lifecycle_status
-        FROM observation_participants p
-        JOIN persons person ON person.person_id = p.person_id
-        WHERE p.observation_id = ?
-        ORDER BY p.created_at, p.person_id
-        """,
-        (observation_id,),
+        "SELECT * FROM encounter_relation_decisions WHERE observation_id = ? AND active = 1 "
+        "ORDER BY decided_at, decision_id", (observation_id,),
     ).fetchall()
-    return [_observation_participant_from_row(conn, row) for row in rows]
-
-
-def _observation_from_row(row: sqlite3.Row) -> Observation:
-    return Observation(
-        observation_id=row["observation_id"],
-        status=row["status"],
-        observed_at=row["observed_at"],
-        location=row["location"],
-        context=json.loads(row["context"]),
-        source=row["source"],
-        created_operation_id=row["created_operation_id"],
-        created_at=row["created_at"],
-        updated_at=row["updated_at"],
-        finalized_at=row["finalized_at"],
-    )
-
-
-def _observation_media_from_row(row: sqlite3.Row) -> ObservationMedia:
-    return ObservationMedia(
-        observation_id=row["observation_id"],
-        media_id=row["media_id"],
-        media_path=row["media_path"],
-        source=row["source"],
-        operation_id=row["operation_id"],
-        created_at=row["created_at"],
-    )
-
-
-def _observation_participant_from_row(
-    conn: sqlite3.Connection, row: sqlite3.Row,
-) -> ObservationParticipant:
-    return ObservationParticipant(
-        observation_id=row["observation_id"],
-        person_id=row["person_id"],
-        canonical_person_id=_resolve_canonical_person_id(conn, row["person_id"]),
-        person_lifecycle_status=row["lifecycle_status"],
-        source=row["source"],
-        operation_id=row["operation_id"],
-        created_at=row["created_at"],
-    )
-
-
-def _has_meaningful_identity_context(name: str, metadata: dict, notes: str) -> bool:
-    if name.strip() or notes.strip():
-        return True
-    return any(value not in (None, "", [], {}, ()) for value in metadata.values())
-
-
-def _profile_note_snapshot(conn: sqlite3.Connection, person_id: str) -> dict:
-    row = conn.execute(
-        """
-        SELECT note_id FROM notes
-        WHERE owner_person_id = ? AND is_profile_note = 1 AND status = 'ACTIVE'
-        ORDER BY updated_at DESC, note_id LIMIT 1
-        """,
-        (person_id,),
-    ).fetchone()
-    if row is None:
-        return {"note_id": None, "content": "", "revision_number": 0, "mentions": ()}
-    note = _note_from_row(conn, _note_row(conn, str(row["note_id"])))
-    return {
-        "note_id": note.note_id,
-        "content": note.content,
-        "revision_number": note.revision_number,
-        "mentions": note.mentioned_person_ids,
-    }
-
-
-def _write_merge_profile_note_revision(
-    conn: sqlite3.Connection,
-    source_person_id: str,
-    target_person_id: str,
-    content: str,
-    strategy: str,
-    *,
-    operation_id: str,
-    actor: dict | None,
-    source: str | None,
-) -> None:
-    source_note = _profile_note_snapshot(conn, source_person_id)
-    target_note = _profile_note_snapshot(conn, target_person_id)
-    if strategy == MergeConflictStrategy.KEEP_SOURCE.value:
-        mention_ids = source_note["mentions"]
-    elif strategy == MergeConflictStrategy.COMBINE.value:
-        mention_ids = tuple(dict.fromkeys([
-            *target_note["mentions"], *source_note["mentions"],
-        ]))
-    else:
-        # USER_SELECTED content has no reliable parsed mention provenance.
-        mention_ids = target_note["mentions"]
-    mentions = _normalize_note_mentions(
-        conn,
-        target_person_id,
-        list(mention_ids),
-        historical_person_ids=set(mention_ids),
-    )
-    created_at = utc_now()
-    note_id = target_note["note_id"] or str(uuid.uuid4())
-    if target_note["note_id"] is None:
-        conn.execute(
-            """
-            INSERT INTO notes(
-                note_id, owner_person_id, subject_type, subject_id,
-                is_profile_note, status, created_operation_id, created_at, updated_at
-            ) VALUES (?, ?, 'PERSON', ?, 1, 'ACTIVE', ?, ?, ?)
-            """,
-            (note_id, target_person_id, target_person_id, operation_id, created_at, created_at),
-        )
-    revision_number = int(target_note["revision_number"]) + 1
-    revision_id = _insert_note_revision(
-        conn,
-        note_id=note_id,
-        revision_number=revision_number,
-        content=content,
-        mentions=mentions,
-        actor=actor,
-        author_name=str((actor or {}).get("display_name") or ""),
-        operation_id=operation_id,
-        created_at=created_at,
-    )
-    _sync_note_reference_evidence(
-        conn,
-        note_id=note_id,
-        owner_person_id=target_person_id,
-        revision_id=revision_id,
-        mentions=mentions,
-        operation_id=operation_id,
-        source=source,
-        created_at=created_at,
-    )
-    conn.execute("UPDATE notes SET updated_at = ? WHERE note_id = ?", (created_at, note_id))
-    # Compatibility mirror is deliberately last: normalized revision is current truth.
-    conn.execute("UPDATE persons SET notes = ? WHERE person_id = ?", (content, target_person_id))
-
-
-def _preview_identity_merge(
-    conn: sqlite3.Connection,
-    source_person_id: str,
-    target_person_id: str,
-    *,
-    exclude_operation_id: str | None = None,
-) -> dict:
-    source_id = str(source_person_id).strip()
-    requested_target_id = str(target_person_id).strip()
-    if not source_id or not requested_target_id:
-        raise ValueError("Merge source and target IDs are required")
-    source_row = conn.execute(
-        "SELECT * FROM persons WHERE person_id = ?", (source_id,),
-    ).fetchone()
-    if source_row is None:
-        raise KeyError(f"Unknown source person: {source_id}")
-    if source_row["lifecycle_status"] not in {"ACTIVE", "ARCHIVED"}:
-        raise KeyError("Merge source must be an active or archived identity")
-    if source_row["deleted_at"] is not None and source_row["lifecycle_status"] != "ARCHIVED":
-        raise KeyError("Deleted identities cannot be merged")
-    try:
-        terminal_target_id = _resolve_canonical_person_id(conn, requested_target_id)
-    except KeyError as exc:
-        raise KeyError(f"Unknown target person: {requested_target_id}") from exc
-    if terminal_target_id == source_id:
-        raise ValueError("Merge source and survivor must be different; cycle/self merge rejected")
-    target_row = conn.execute(
-        "SELECT * FROM persons WHERE person_id = ?", (terminal_target_id,),
-    ).fetchone()
-    if (
-        target_row is None
-        or target_row["lifecycle_status"] != "ACTIVE"
-        or target_row["deleted_at"] is not None
-        or target_row["canonical_person_id"] is not None
-    ):
-        raise KeyError("Merge target must resolve to a terminal active canonical survivor")
-    component_ids = sorted(
-        str(row["person_id"])
-        for row in conn.execute("SELECT person_id FROM persons ORDER BY person_id").fetchall()
-        if _resolve_canonical_person_id(conn, str(row["person_id"])) == source_id
-    )
-    if source_id not in component_ids:
-        component_ids.append(source_id)
-        component_ids.sort()
-    conflicts = _proposed_merge_conflicts(conn, source_row, target_row)
-    affected_items = _discover_merge_affected_items(
-        conn, component_ids, source_id, terminal_target_id,
-        exclude_operation_id=exclude_operation_id,
-    )
-    return {
-        "source_person_id": source_id,
-        "requested_target_person_id": requested_target_id,
-        "target_person_id": terminal_target_id,
-        "canonical_person_id": terminal_target_id,
-        "source_lifecycle_status": str(source_row["lifecycle_status"]),
-        "target_lifecycle_status": str(target_row["lifecycle_status"]),
-        "source_component_person_ids": component_ids,
-        "conflicts": conflicts,
-        "proposed_conflict_resolutions": conflicts,
-        "affected_items": affected_items,
-        "affected_item_count": len(affected_items),
-        "will_mutate": False,
-    }
-
-
-def _proposed_merge_conflicts(
-    conn: sqlite3.Connection, source_row: sqlite3.Row, target_row: sqlite3.Row,
-) -> list[dict]:
-    source_metadata = json.loads(source_row["metadata"] or "{}")
-    target_metadata = json.loads(target_row["metadata"] or "{}")
-    ignored_metadata = {"merged_into", "merged_at"}
-    source_note = _profile_note_snapshot(conn, str(source_row["person_id"]))
-    target_note = _profile_note_snapshot(conn, str(target_row["person_id"]))
-    fields: dict[str, tuple[object, object]] = {
-        "name": (str(source_row["name"]), str(target_row["name"])),
-        "notes": (source_note["content"], target_note["content"]),
-    }
-    for key in sorted((set(source_metadata) | set(target_metadata)) - ignored_metadata):
-        fields[key] = (source_metadata.get(key), target_metadata.get(key))
-    conflicts: list[dict] = []
-    for field_name, (source_value, target_value) in fields.items():
-        if source_value == target_value:
+    if not rows:
+        return
+    mapped: dict[tuple[str, str], list[sqlite3.Row]] = {}
+    changed: set[str] = set()
+    self_rows: list[sqlite3.Row] = []
+    for row in rows:
+        before = tuple(sorted((
+            _resolve_canonical_person_id(conn, str(row["first_person_id"])),
+            _resolve_canonical_person_id(conn, str(row["second_person_id"])),
+        )))
+        after = tuple(sorted(to_person_id if person_id == from_person_id else person_id for person_id in before))
+        if after[0] == after[1]:
+            self_rows.append(row)
             continue
-        combine_valid = field_name in {"tags", "favorite", "notes"}
-        if field_name == "tags":
-            strategy = MergeConflictStrategy.COMBINE.value
-            selected_value = _normalize_tags([
-                *(target_value or []), *(source_value or []),
-            ])
-        elif field_name == "favorite":
-            strategy = MergeConflictStrategy.COMBINE.value
-            selected_value = bool(source_value or target_value)
-        elif field_name == "notes" and source_value and target_value:
-            strategy = MergeConflictStrategy.COMBINE.value
-            selected_value = (
-                target_value if source_value == target_value
-                else f"{target_value}\n\n{source_value}"
-            )
-        elif target_value in (None, "", [], {}):
-            strategy = MergeConflictStrategy.KEEP_SOURCE.value
-            selected_value = source_value
-        else:
-            strategy = MergeConflictStrategy.KEEP_TARGET.value
-            selected_value = target_value
-        conflicts.append({
-            "conflict_id": str(uuid.uuid5(
-                uuid.NAMESPACE_URL,
-                f"sentriface:merge-preview:{source_row['person_id']}:{target_row['person_id']}:{field_name}",
-            )),
-            "category": "PROFILE",
-            "field_name": field_name,
-            "source_value": source_value,
-            "target_value": target_value,
-            "strategy": strategy,
-            "selected_value": selected_value,
-            "combine_valid": combine_valid,
-            "inverse_data": {
-                "source_value": source_value,
-                "target_value": target_value,
-                "target_field_existed": (
-                    field_name in {"name", "notes"} or field_name in target_metadata
-                ),
-            },
-        })
-    return conflicts
-
-
-def _discover_merge_affected_items(
-    conn: sqlite3.Connection,
-    source_component_ids: list[str],
-    source_person_id: str,
-    target_person_id: str,
-    *,
-    exclude_operation_id: str | None = None,
-) -> list[dict]:
-    component = set(source_component_ids)
-    items: dict[tuple[str, str], dict] = {}
-
-    def add(
-        item_type: str,
-        item_id: object,
-        raw_owner: str | None = None,
-        *,
-        action: str = MergeAffectedAction.UNION_IN_CURRENT_VIEW.value,
-        before: dict | None = None,
-        after: dict | None = None,
-        context: dict | None = None,
-    ) -> None:
-        normalized_id = str(item_id)
-        key = (item_type, normalized_id)
-        items[key] = {
-            "item_type": item_type,
-            "item_id": normalized_id,
-            "raw_owner_person_id": raw_owner,
-            "effective_owner_person_id": target_person_id,
-            "action": action,
-            "before_state": before or ({"raw_owner_person_id": raw_owner} if raw_owner else {}),
-            "after_state": after or {"canonical_person_id": target_person_id},
-            "context": {"raw_provenance_retained": True, **(context or {})},
-        }
-
-    source = conn.execute(
-        "SELECT lifecycle_status, canonical_person_id FROM persons WHERE person_id = ?",
-        (source_person_id,),
-    ).fetchone()
-    add(
-        "PERSON", source_person_id, source_person_id,
-        action=MergeAffectedAction.REINTERPRET_CANONICAL_OWNER.value,
-        before={
-            "lifecycle_status": source["lifecycle_status"],
-            "canonical_person_id": source["canonical_person_id"],
-        },
-        after={"lifecycle_status": "MERGED", "canonical_person_id": target_person_id},
-    )
-    placeholders = ",".join("?" for _ in source_component_ids)
-    args = tuple(source_component_ids)
-
-    for row in conn.execute(
-        f"SELECT * FROM embeddings WHERE person_id IN ({placeholders}) ORDER BY embedding_id", args,
-    ).fetchall():
-        owner = _raw_embedding_owner_person_id(conn, row)
-        add("EMBEDDING", row["embedding_id"], owner, context={"deleted_at": row["deleted_at"]})
-        for path_kind in ("source_image", "crop_path"):
-            if row[path_kind]:
-                add(
-                    "PHOTO", f"{row['embedding_id']}:{path_kind}", owner,
-                    context={"path_kind": path_kind, "path": row[path_kind]},
-                )
-    target_state = conn.execute(
-        "SELECT biometric_status, enrollment_status FROM persons WHERE person_id = ?",
-        (target_person_id,),
-    ).fetchone()
-    component_has_active_embedding = conn.execute(
-        f"SELECT 1 FROM embeddings WHERE person_id IN ({placeholders}) AND deleted_at IS NULL LIMIT 1",
-        args,
-    ).fetchone() is not None
-    if component_has_active_embedding and target_state["biometric_status"] != "ENROLLED":
-        add(
-            "CURRENT_STATE", "survivor-biometric-status", target_person_id,
-            action=MergeAffectedAction.SELECT_VALUE.value,
-            before={
-                "biometric_status": target_state["biometric_status"],
-                "enrollment_status": target_state["enrollment_status"],
-            },
-            after={"biometric_status": "ENROLLED", "enrollment_status": "enrolled"},
-            context={"derived_from_preserved_embeddings": True},
-        )
-    for row in conn.execute(
-        f"SELECT * FROM init_face_person_exclusions WHERE person_id IN ({placeholders}) ORDER BY session_id, init_face_id, person_id",
-        args,
-    ).fetchall():
-        add(
-            "RECOGNITION_EXCLUSION",
-            f"{row['session_id']}:{row['init_face_id']}:{row['person_id']}",
-            str(row["person_id"]), action=MergeAffectedAction.REINTERPRET_CANONICAL_OWNER.value,
-        )
-    for row in conn.execute(
-        f"SELECT * FROM recognition_details WHERE person_id IN ({placeholders}) ORDER BY detail_id", args,
-    ).fetchall():
-        add("RECOGNITION_HISTORY", row["detail_id"], str(row["person_id"]))
-    for row in conn.execute(
-        f"SELECT * FROM person_change_history WHERE person_id IN ({placeholders}) ORDER BY change_id", args,
-    ).fetchall():
-        add("PROFILE_HISTORY", row["change_id"], str(row["person_id"]), action=MergeAffectedAction.PRESERVE.value)
-    for row in conn.execute(
-        f"SELECT * FROM biometric_enrollment_history WHERE person_id IN ({placeholders}) ORDER BY enrollment_id", args,
-    ).fetchall():
-        add("ENROLLMENT_HISTORY", row["enrollment_id"], str(row["person_id"]), action=MergeAffectedAction.PRESERVE.value)
-    affected_observation_ids: set[str] = set()
-    for row in conn.execute("SELECT * FROM observations ORDER BY observation_id").fetchall():
-        corrected = _corrected_observation_person_ids(conn, str(row["observation_id"]))
-        if any(person_id in component for person_id in corrected):
-            affected_observation_ids.add(str(row["observation_id"]))
-            add("OBSERVATION", row["observation_id"], context={"corrected_person_ids": corrected})
-    for row in conn.execute("SELECT * FROM observation_media ORDER BY observation_id, media_id").fetchall():
-        if str(row["observation_id"]) in affected_observation_ids:
-            add(
-                "OBSERVATION_MEDIA", f"{row['observation_id']}:{row['media_id']}",
-                action=MergeAffectedAction.PRESERVE.value,
-            )
-    for row in conn.execute(
-        f"SELECT * FROM observation_participants WHERE person_id IN ({placeholders}) ORDER BY observation_id, person_id",
-        args,
-    ).fetchall():
-        add(
-            "OBSERVATION_PARTICIPANT",
-            f"{row['observation_id']}:{row['person_id']}",
-            str(row["person_id"]),
-            context={"observation_id": row["observation_id"]},
-        )
-    for row in conn.execute("SELECT * FROM identity_corrections ORDER BY correction_id").fetchall():
-        if str(row["from_person_id"]) in component or str(row["to_person_id"]) in component:
-            add("CORRECTION", row["correction_id"], action=MergeAffectedAction.PRESERVE.value)
-    for row in conn.execute("SELECT * FROM observation_face_assignments ORDER BY assignment_id").fetchall():
-        if str(row["original_person_id"]) in component:
-            add(
-                "OBSERVATION_FACE_ASSIGNMENT", row["assignment_id"],
-                str(row["original_person_id"]), action=MergeAffectedAction.PRESERVE.value,
-            )
-    for row in conn.execute("SELECT * FROM photo_review_faces ORDER BY review_id, face_id").fetchall():
-        if row["person_id"] is not None and str(row["person_id"]) in component:
-            add(
-                "PHOTO_REVIEW_DECISION", f"{row['review_id']}:{row['face_id']}",
-                str(row["person_id"]), action=MergeAffectedAction.PRESERVE.value,
-            )
-    note_ids: set[str] = set()
-    for row in conn.execute("SELECT * FROM notes ORDER BY note_id").fetchall():
-        owner = str(row["owner_person_id"])
-        if owner in component or (row["subject_type"] == "PERSON" and str(row["subject_id"]) in component):
-            note_ids.add(str(row["note_id"]))
-            add("NOTE", row["note_id"], owner)
-    for row in conn.execute("SELECT * FROM note_mentions ORDER BY mention_id").fetchall():
-        if str(row["referenced_person_id"]) in component or str(row["note_id"]) in note_ids:
-            note_id = str(row["note_id"])
-            if note_id not in note_ids:
-                note = conn.execute(
-                    "SELECT owner_person_id FROM notes WHERE note_id = ?", (note_id,),
-                ).fetchone()
-                if note is not None:
-                    note_ids.add(note_id)
-                    add("NOTE", note_id, str(note["owner_person_id"]))
-            add("NOTE_MENTION", row["mention_id"], str(row["referenced_person_id"]))
-    if note_ids:
-        note_placeholders = ",".join("?" for _ in note_ids)
-        for row in conn.execute(
-            f"SELECT * FROM note_revisions WHERE note_id IN ({note_placeholders}) ORDER BY revision_id",
-            tuple(sorted(note_ids)),
-        ).fetchall():
-            add("NOTE_REVISION", row["revision_id"], action=MergeAffectedAction.PRESERVE.value)
-    for row in conn.execute("SELECT * FROM note_revision_mentions ORDER BY revision_id, referenced_person_id").fetchall():
-        if str(row["referenced_person_id"]) in component:
-            add(
-                "NOTE_REVISION_MENTION",
-                f"{row['revision_id']}:{row['referenced_person_id']}",
-                str(row["referenced_person_id"]), action=MergeAffectedAction.PRESERVE.value,
-            )
-    affected_graph_people = component | {target_person_id}
-    for row in conn.execute("SELECT * FROM relationship_evidence ORDER BY evidence_id").fetchall():
-        if str(row["source_person_id"]) in affected_graph_people or str(row["target_person_id"]) in affected_graph_people:
-            add("GRAPH_EVIDENCE", row["evidence_id"], action=MergeAffectedAction.PRESERVE.value)
-    for row in conn.execute("SELECT * FROM person_associations ORDER BY association_id").fetchall():
-        if str(row["source_person_id"]) in component or str(row["target_person_id"]) in component:
-            add("MANUAL_ASSOCIATION", row["association_id"], action=MergeAffectedAction.PRESERVE.value)
-    for row in conn.execute("SELECT * FROM merge_operations ORDER BY merge_operation_id").fetchall():
-        if str(row["source_person_id"]) in component or str(row["target_person_id"]) in component:
-            add("MERGE_HISTORY", row["merge_operation_id"], action=MergeAffectedAction.PRESERVE.value)
-    for row in conn.execute("SELECT operation_id, affected_entities FROM operation_journal ORDER BY operation_id").fetchall():
-        if str(row["operation_id"]) == exclude_operation_id:
+        mapped.setdefault(after, []).append(row)
+        if after != before:
+            changed.add(str(row["decision_id"]))
+    for pair, pair_rows in mapped.items():
+        if len({str(row["disposition"]) for row in pair_rows}) > 1:
+            raise ValueError(f"Event Relation conflict after identity correction for {pair[0]} and {pair[1]}")
+    for row in self_rows:
+        conn.execute("UPDATE encounter_relation_decisions SET active = 0 WHERE decision_id = ?", (row["decision_id"],))
+    for pair, pair_rows in mapped.items():
+        if not any(str(row["decision_id"]) in changed for row in pair_rows) and len(pair_rows) == 1:
             continue
-        entities = json.loads(row["affected_entities"] or "[]")
-        if any(str(item.get("entity_id")) in component for item in entities if isinstance(item, dict)):
-            add("OPERATION_HISTORY", row["operation_id"], action=MergeAffectedAction.PRESERVE.value)
-    for row in conn.execute("SELECT operation_id, result FROM person_operations ORDER BY operation_id").fetchall():
-        payload = json.loads(row["result"] or "{}")
-        if any(
-            value in component
-            for key, value in payload.items()
-            if key.endswith("person_id") and isinstance(value, str)
-        ):
-            add("LEGACY_OPERATION_HISTORY", row["operation_id"], action=MergeAffectedAction.PRESERVE.value)
-    return [items[key] for key in sorted(items)]
-
-
-def _resolve_merge_conflicts(
-    proposed: list[dict],
-    requested: list[dict] | dict[str, dict | str] | None,
-) -> list[dict]:
-    overrides: dict[str, dict] = {}
-    if isinstance(requested, dict):
-        for field_name, value in requested.items():
-            overrides[str(field_name)] = (
-                dict(value) if isinstance(value, dict) else {"strategy": str(value)}
-            )
-    elif requested is not None:
-        if not isinstance(requested, list):
-            raise ValueError("Conflict resolutions must be a list or field mapping")
-        for item in requested:
-            if not isinstance(item, dict) or not str(item.get("field_name") or "").strip():
-                raise ValueError("Each conflict resolution requires field_name")
-            overrides[str(item["field_name"])] = dict(item)
-    result: list[dict] = []
-    known_fields = {str(item["field_name"]) for item in proposed}
-    unknown_fields = set(overrides) - known_fields
-    if unknown_fields:
-        raise ValueError("Unknown merge conflict fields: " + ", ".join(sorted(unknown_fields)))
-    for conflict in proposed:
-        resolved = dict(conflict)
-        override = overrides.get(str(conflict["field_name"]), {})
-        strategy = str(override.get("strategy") or resolved["strategy"]).strip().upper()
-        try:
-            typed_strategy = MergeConflictStrategy(strategy)
-        except ValueError as exc:
-            raise ValueError(f"Unsupported merge conflict strategy: {strategy}") from exc
-        if typed_strategy is MergeConflictStrategy.KEEP_SOURCE:
-            selected = conflict["source_value"]
-        elif typed_strategy is MergeConflictStrategy.KEEP_TARGET:
-            selected = conflict["target_value"]
-        elif typed_strategy is MergeConflictStrategy.COMBINE:
-            if not conflict.get("combine_valid"):
-                raise ValueError(f"COMBINE is not valid for profile field {conflict['field_name']}")
-            selected = _combine_merge_value(
-                str(conflict["field_name"]), conflict["source_value"], conflict["target_value"],
-            )
-        else:
-            if "selected_value" not in override:
-                raise ValueError(
-                    f"USER_SELECTED requires selected_value for {conflict['field_name']}"
-                )
-            selected = override["selected_value"]
-        resolved["strategy"] = typed_strategy.value
-        resolved["selected_value"] = selected
-        resolved.pop("combine_valid", None)
-        result.append(resolved)
-    return result
-
-
-def _combine_merge_value(field_name: str, source_value, target_value):
-    if field_name == "tags":
-        return _normalize_tags([*(target_value or []), *(source_value or [])])
-    if field_name == "favorite":
-        return bool(source_value or target_value)
-    if field_name == "notes":
-        parts = [str(value).strip() for value in (target_value, source_value) if str(value or "").strip()]
-        return "\n\n".join(dict.fromkeys(parts))
-    raise ValueError(f"COMBINE is not valid for profile field {field_name}")
-
-
-def _merge_inventory_with_profile_changes(
-    inventory: list[dict], conflicts: list[dict], source_person_id: str, target_person_id: str,
-) -> list[dict]:
-    result = [dict(item) for item in inventory]
-    for conflict in conflicts:
-        result.append({
-            "item_type": "PROFILE_FIELD",
-            "item_id": str(conflict["field_name"]),
-            "raw_owner_person_id": source_person_id,
-            "effective_owner_person_id": target_person_id,
-            "action": MergeAffectedAction.SELECT_VALUE.value,
-            "before_state": {
-                "source_value": conflict["source_value"],
-                "target_value": conflict["target_value"],
-            },
-            "after_state": {"resulting_value": conflict["selected_value"]},
-            "context": {"strategy": conflict["strategy"], "raw_provenance_retained": True},
-        })
-    return sorted(result, key=lambda item: (item["item_type"], item["item_id"]))
-
-
-def _apply_merge_profile_resolutions(
-    conn: sqlite3.Connection,
-    source_person_id: str,
-    target_person_id: str,
-    conflicts: list[dict],
-    *,
-    operation_id: str,
-    actor: dict | None,
-    source: str | None,
-) -> None:
-    row = conn.execute(
-        "SELECT name, notes, metadata FROM persons WHERE person_id = ?", (target_person_id,),
-    ).fetchone()
-    if row is None:
-        raise KeyError(f"Unknown merge survivor: {target_person_id}")
-    name = str(row["name"])
-    metadata = json.loads(row["metadata"] or "{}")
-    selected_notes: str | None = None
-    note_strategy: str | None = None
-    for conflict in conflicts:
-        field_name = str(conflict["field_name"])
-        selected = conflict["selected_value"]
-        if field_name == "name":
-            name = str(selected or "").strip()
-            if not name:
-                raise ValueError("Merge survivor name cannot be empty")
-        elif field_name == "notes":
-            selected_notes = str(selected or "").strip()
-            note_strategy = str(conflict["strategy"])
-        else:
-            if selected is None and not conflict["inverse_data"].get("target_field_existed"):
-                metadata.pop(field_name, None)
-            else:
-                metadata[field_name] = selected
-    conn.execute(
-        "UPDATE persons SET name = ?, metadata = ? WHERE person_id = ?",
-        (name, json.dumps(metadata, separators=(",", ":"), sort_keys=True), target_person_id),
-    )
-    if selected_notes is not None and note_strategy is not None:
-        _write_merge_profile_note_revision(
-            conn,
-            source_person_id,
-            target_person_id,
-            selected_notes,
-            note_strategy,
-            operation_id=operation_id,
-            actor=actor,
-            source=source,
+        conn.executemany(
+            "UPDATE encounter_relation_decisions SET active = 0 WHERE decision_id = ?",
+            [(row["decision_id"],) for row in pair_rows],
         )
-
-
-def _synchronize_survivor_biometric_state(
-    conn: sqlite3.Connection, target_person_id: str,
-) -> None:
-    has_embedding = any(
-        _effective_embedding_owner_person_id(conn, row) == target_person_id
-        for row in conn.execute(
-            "SELECT embedding_id, person_id FROM embeddings WHERE deleted_at IS NULL"
-        ).fetchall()
-    )
-    if has_embedding:
+        predecessor = pair_rows[-1]
         conn.execute(
-            "UPDATE persons SET biometric_status = 'ENROLLED', enrollment_status = 'enrolled' WHERE person_id = ?",
-            (target_person_id,),
+            "INSERT INTO encounter_relation_decisions(decision_id, review_id, observation_id, "
+            "first_ref, second_ref, first_person_id, second_person_id, disposition, "
+            "support, supersedes_decision_id, operation_id, decided_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                str(uuid.uuid4()), predecessor["review_id"], observation_id,
+                f"person:{pair[0]}", f"person:{pair[1]}", *pair,
+                predecessor["disposition"],
+                _encounter_pair_support(conn, observation_id, *pair),
+                predecessor["decision_id"], operation_id, utc_now(),
+            ),
         )
-
-
-def _list_embeddings_in_transaction(conn: sqlite3.Connection) -> list[EmbeddingRecord]:
-    records: list[EmbeddingRecord] = []
-    for row in conn.execute(
-        """
-        SELECT embedding_id, person_id, vector, quality_score,
-               source_image, crop_path, created_at
-        FROM embeddings WHERE deleted_at IS NULL ORDER BY embedding_id
-        """
-    ).fetchall():
-        canonical_person_id = _effective_embedding_owner_person_id(conn, row)
-        canonical = conn.execute(
-            "SELECT lifecycle_status, deleted_at FROM persons WHERE person_id = ?",
-            (canonical_person_id,),
-        ).fetchone()
-        if canonical and canonical["lifecycle_status"] == "ACTIVE" and canonical["deleted_at"] is None:
-            records.append(_embedding_from_row(
-                row,
-                raw_person_id=_raw_embedding_owner_person_id(conn, row),
-                canonical_person_id=canonical_person_id,
-            ))
-    return records
 
 
 def _validate_merge_state(
@@ -13629,1096 +10761,6 @@ def _validate_merge_state(
     if foreign_keys:
         errors.append("Foreign key validation failed")
     return {"valid": not errors, "errors": errors, "graph": graph}
-
-
-def _set_canonical_person_id_in_transaction(
-    conn: sqlite3.Connection,
-    person_id: str,
-    canonical_person_id: str,
-) -> dict:
-    """Update canonical state on the caller's connection without journaling or committing."""
-    normalized_person_id = str(person_id).strip()
-    normalized_target_id = str(canonical_person_id).strip()
-    if not normalized_person_id or not normalized_target_id:
-        raise ValueError("Source and canonical person IDs are required")
-    source_row = conn.execute(
-        "SELECT lifecycle_status FROM persons WHERE person_id = ?",
-        (normalized_person_id,),
-    ).fetchone()
-    if source_row is None:
-        raise KeyError(f"Unknown person: {normalized_person_id}")
-    if source_row["lifecycle_status"] not in {"ACTIVE", "ARCHIVED"}:
-        raise KeyError("Only active or archived identities can receive a canonical mapping")
-    resolved_target = _resolve_canonical_person_id(conn, normalized_target_id)
-    if resolved_target == normalized_person_id:
-        raise ValueError("Canonical identity cannot reference itself or create a cycle")
-    target_row = conn.execute(
-        "SELECT lifecycle_status, deleted_at FROM persons WHERE person_id = ?",
-        (resolved_target,),
-    ).fetchone()
-    if target_row is None:
-        raise KeyError(f"Unknown canonical person: {normalized_target_id}")
-    if target_row["lifecycle_status"] != "ACTIVE" or target_row["deleted_at"] is not None:
-        raise KeyError("Canonical identity must resolve to an active person")
-    changed_at = utc_now()
-    try:
-        conn.execute(
-            """
-            UPDATE persons
-            SET lifecycle_status = 'MERGED', canonical_person_id = ?,
-                deleted_at = COALESCE(deleted_at, ?), lifecycle_changed_at = ?
-            WHERE person_id = ?
-            """,
-            (resolved_target, changed_at, changed_at, normalized_person_id),
-        )
-    except sqlite3.IntegrityError as exc:
-        if "cycle" in str(exc).lower() or "check constraint" in str(exc).lower():
-            raise ValueError(
-                "Canonical identity cannot reference itself or create a cycle"
-            ) from exc
-        raise
-    return {
-        "person_id": normalized_person_id,
-        "canonical_person_id": resolved_target,
-        "lifecycle_status": "MERGED",
-        "mapped": True,
-    }
-
-
-def _insert_merge_manifest_in_transaction(
-    conn: sqlite3.Connection,
-    *,
-    merge_operation_id: str,
-    source_person_id: str,
-    target_person_id: str,
-    operation_journal_id: str,
-    actor: dict | None = None,
-    reason: str | None = None,
-    context: dict | None = None,
-    affected_items: list[dict] | None = None,
-    conflicts: list[dict] | None = None,
-    created_at: str | None = None,
-) -> MergeOperation:
-    """Persist immutable merge provenance on the caller-owned transaction."""
-    normalized_merge_id = str(merge_operation_id).strip()
-    normalized_source_id = str(source_person_id).strip()
-    normalized_target_id = str(target_person_id).strip()
-    normalized_journal_id = str(operation_journal_id).strip()
-    if not all((normalized_merge_id, normalized_source_id, normalized_target_id,
-                normalized_journal_id)):
-        raise ValueError("Merge, source, target, and journal IDs are required")
-    if normalized_merge_id != normalized_journal_id:
-        raise ValueError("Merge operation ID must match its journal operation ID")
-    terminal_target_id = _resolve_canonical_person_id(conn, normalized_target_id)
-    if normalized_source_id == terminal_target_id:
-        raise ValueError("Merge source and survivor must be different")
-    source_row = conn.execute(
-        "SELECT lifecycle_status, canonical_person_id FROM persons WHERE person_id = ?",
-        (normalized_source_id,),
-    ).fetchone()
-    target_row = conn.execute(
-        "SELECT lifecycle_status, canonical_person_id FROM persons WHERE person_id = ?",
-        (terminal_target_id,),
-    ).fetchone()
-    if source_row is None or target_row is None:
-        raise KeyError("Merge source and target must both exist")
-    journal = conn.execute(
-        "SELECT operation_type, status, actor FROM operation_journal WHERE operation_id = ?",
-        (normalized_journal_id,),
-    ).fetchone()
-    if journal is None:
-        raise KeyError(f"Unknown operation journal entry: {normalized_journal_id}")
-    if journal["status"] != "STARTED":
-        raise ValueError("Merge manifest must be recorded while its journal is STARTED")
-    if journal["operation_type"] != "identity.merge":
-        raise ValueError("Merge manifest requires an identity.merge journal operation")
-    _, actor_payload, _ = _operation_actor_snapshot(actor)
-    if actor_payload != journal["actor"]:
-        raise ValueError("Merge manifest actor must match its operation journal actor")
-    if target_row["lifecycle_status"] != "ACTIVE" or target_row["canonical_person_id"] is not None:
-        raise ValueError("Merge survivor must be the terminal active canonical identity")
-    target_deleted = conn.execute(
-        "SELECT deleted_at FROM persons WHERE person_id = ?", (terminal_target_id,),
-    ).fetchone()[0]
-    if target_deleted is not None:
-        raise ValueError("Merge survivor must be the terminal active canonical identity")
-    _, context_payload = _journal_json_object(context, "merge context")
-    timestamp = created_at or utc_now()
-    conn.execute(
-        """
-        INSERT INTO merge_operations(
-            merge_operation_id, source_person_id, target_person_id, actor, created_at,
-            previous_source_lifecycle_status, previous_target_lifecycle_status,
-            previous_source_canonical_person_id, previous_target_canonical_person_id,
-            reason, context, operation_journal_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            normalized_merge_id, normalized_source_id, terminal_target_id,
-            actor_payload, timestamp, source_row["lifecycle_status"],
-            target_row["lifecycle_status"], source_row["canonical_person_id"],
-            target_row["canonical_person_id"], _optional_text(reason),
-            context_payload, normalized_journal_id,
-        ),
-    )
-    for item in affected_items or []:
-        item_type = str(item.get("item_type") or "").strip().upper()
-        item_id = str(item.get("item_id") or "").strip()
-        if not item_type or not item_id:
-            raise ValueError("Affected merge items require item_type and item_id")
-        raw_owner_person_id = _optional_text(
-            item.get("raw_owner_person_id", item.get("previous_person_id")),
-        )
-        effective_owner_person_id = _optional_text(
-            item.get("effective_owner_person_id", item.get("effective_person_id")),
-        )
-        default_action = (
-            MergeAffectedAction.UNION_IN_CURRENT_VIEW.value
-            if item_type in MERGE_COLLECTION_ITEM_TYPES
-            else MergeAffectedAction.REINTERPRET_CANONICAL_OWNER.value
-        )
-        action = str(item.get("action") or default_action).strip().upper()
-        try:
-            MergeAffectedAction(action)
-        except ValueError as exc:
-            raise ValueError(f"Unsupported merge affected-item action: {action}") from exc
-        _, item_context = _journal_json_object(item.get("context"), "affected item context")
-        _, before_state = _journal_json_object(item.get("before_state"), "affected item before state")
-        _, after_state = _journal_json_object(item.get("after_state"), "affected item after state")
-        conn.execute(
-            """
-            INSERT INTO merge_affected_items(
-                merge_operation_id, item_type, item_id, previous_person_id,
-                effective_person_id, context, raw_owner_person_id,
-                effective_owner_person_id, action, before_state, after_state
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                normalized_merge_id, item_type, item_id,
-                raw_owner_person_id, effective_owner_person_id, item_context,
-                raw_owner_person_id, effective_owner_person_id, action,
-                before_state, after_state,
-            ),
-        )
-    for conflict in conflicts or []:
-        category = str(conflict.get("category") or "").strip().upper()
-        field_name = str(conflict.get("field_name") or conflict.get("field") or "").strip()
-        if not category or not field_name:
-            raise ValueError("Merge conflicts require category and field_name")
-        strategy_value = str(conflict.get("strategy") or "").strip().upper()
-        try:
-            strategy = MergeConflictStrategy(strategy_value)
-        except ValueError as exc:
-            raise ValueError(f"Unsupported merge conflict strategy: {strategy_value}") from exc
-        source_value = conflict.get("source_value")
-        target_value = conflict.get("target_value")
-        selected_value = conflict.get("selected_value")
-        if strategy is MergeConflictStrategy.KEEP_SOURCE and selected_value != source_value:
-            raise ValueError("KEEP_SOURCE must select the source value")
-        if strategy is MergeConflictStrategy.KEEP_TARGET and selected_value != target_value:
-            raise ValueError("KEEP_TARGET must select the target value")
-        inverse_data = conflict.get("inverse_data")
-        if inverse_data is None:
-            inverse_data = {
-                "source_value": source_value,
-                "target_value": target_value,
-            }
-        _, inverse_payload = _journal_json_object(inverse_data, "merge conflict inverse data")
-        conn.execute(
-            """
-            INSERT INTO merge_conflict_resolutions(
-                conflict_id, merge_operation_id, category, field_name,
-                source_value, target_value, strategy, selected_value, inverse_data
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                str(conflict.get("conflict_id") or uuid.uuid4()), normalized_merge_id,
-                category, field_name, _json_value_payload(source_value, "source value"),
-                _json_value_payload(target_value, "target value"), strategy.value,
-                _json_value_payload(selected_value, "selected value"), inverse_payload,
-            ),
-        )
-    operation = _get_merge_operation(conn, normalized_merge_id)
-    if operation is None:
-        raise RuntimeError("Stored merge manifest could not be read")
-    return operation
-
-
-def _get_merge_operation(
-    conn: sqlite3.Connection, merge_operation_id: str,
-) -> MergeOperation | None:
-    row = conn.execute(
-        "SELECT * FROM merge_operations WHERE merge_operation_id = ?",
-        (str(merge_operation_id).strip(),),
-    ).fetchone()
-    if row is None:
-        return None
-    item_rows = conn.execute(
-        """
-        SELECT * FROM merge_affected_items
-        WHERE merge_operation_id = ? ORDER BY item_type, item_id
-        """,
-        (row["merge_operation_id"],),
-    ).fetchall()
-    conflict_rows = conn.execute(
-        """
-        SELECT * FROM merge_conflict_resolutions
-        WHERE merge_operation_id = ? ORDER BY category, field_name, conflict_id
-        """,
-        (row["merge_operation_id"],),
-    ).fetchall()
-    return MergeOperation(
-        merge_operation_id=str(row["merge_operation_id"]),
-        source_person_id=str(row["source_person_id"]),
-        target_person_id=str(row["target_person_id"]),
-        actor=json.loads(row["actor"]),
-        created_at=str(row["created_at"]),
-        previous_source_lifecycle_status=str(row["previous_source_lifecycle_status"]),
-        previous_target_lifecycle_status=str(row["previous_target_lifecycle_status"]),
-        previous_source_canonical_person_id=row["previous_source_canonical_person_id"],
-        previous_target_canonical_person_id=row["previous_target_canonical_person_id"],
-        reason=row["reason"],
-        context=json.loads(row["context"]),
-        operation_journal_id=str(row["operation_journal_id"]),
-        affected_items=tuple(MergeAffectedItem(
-            item_type=str(item["item_type"]),
-            item_id=str(item["item_id"]),
-            raw_owner_person_id=item["raw_owner_person_id"],
-            effective_owner_person_id=item["effective_owner_person_id"],
-            action=MergeAffectedAction(str(item["action"])),
-            before_state=json.loads(item["before_state"]),
-            after_state=json.loads(item["after_state"]),
-            context=json.loads(item["context"]),
-        ) for item in item_rows),
-        conflicts=tuple(MergeConflictResolution(
-            conflict_id=str(item["conflict_id"]),
-            category=str(item["category"]),
-            field_name=str(item["field_name"]),
-            source_value=json.loads(item["source_value"]),
-            target_value=json.loads(item["target_value"]),
-            strategy=MergeConflictStrategy(str(item["strategy"])),
-            selected_value=json.loads(item["selected_value"]),
-            inverse_data=json.loads(item["inverse_data"]),
-        ) for item in conflict_rows),
-    )
-
-
-def _resolve_canonical_person_id(conn: sqlite3.Connection, person_id: str) -> str:
-    current_id = str(person_id).strip()
-    if not current_id:
-        raise ValueError("Person ID is required")
-    visited: set[str] = set()
-    while True:
-        if current_id in visited:
-            raise RuntimeError("Canonical identity cycle detected")
-        visited.add(current_id)
-        row = conn.execute(
-            "SELECT lifecycle_status, canonical_person_id FROM persons WHERE person_id = ?",
-            (current_id,),
-        ).fetchone()
-        if row is None:
-            if len(visited) == 1:
-                raise KeyError(f"Unknown person: {current_id}")
-            raise RuntimeError(f"Canonical identity target does not exist: {current_id}")
-        canonical_person_id = row["canonical_person_id"]
-        if row["lifecycle_status"] != "MERGED":
-            if canonical_person_id is not None:
-                raise RuntimeError("Non-merged identity has an invalid canonical mapping")
-            return current_id
-        if not canonical_person_id:
-            raise RuntimeError("Merged identity has no canonical target")
-        current_id = str(canonical_person_id)
-
-
-def _person_historical_counts(conn: sqlite3.Connection, person_id: str) -> dict:
-    return {
-        "retained_embeddings": int(conn.execute(
-            "SELECT COUNT(*) FROM embeddings WHERE person_id = ?", (person_id,),
-        ).fetchone()[0]),
-        "retained_sightings": int(conn.execute(
-            "SELECT COUNT(*) FROM recognition_details WHERE person_id = ?", (person_id,),
-        ).fetchone()[0]),
-        "retained_profile_changes": int(conn.execute(
-            "SELECT COUNT(*) FROM person_change_history WHERE person_id = ?", (person_id,),
-        ).fetchone()[0]),
-        "retained_associations": int(conn.execute(
-            """
-            SELECT COUNT(*) FROM person_associations
-            WHERE source_person_id = ? OR target_person_id = ?
-            """,
-            (person_id, person_id),
-        ).fetchone()[0]),
-    }
-
-
-def _canonical_person_pair(source_person_id: str, target_person_id: str) -> tuple[str, str]:
-    source = source_person_id.strip()
-    target = target_person_id.strip()
-    if not source or not target:
-        raise KeyError("Choose two people to associate")
-    if source == target:
-        raise KeyError("A person cannot be associated with themselves")
-    return tuple(sorted((source, target)))
-
-
-def _require_active_people(conn: sqlite3.Connection, *person_ids: str) -> None:
-    for person_id in person_ids:
-        row = conn.execute(
-            """
-            SELECT 1 FROM persons
-            WHERE person_id = ? AND lifecycle_status = 'ACTIVE' AND deleted_at IS NULL
-            """,
-            (person_id,),
-        ).fetchone()
-        if row is None:
-            raise KeyError(f"Unknown active person: {person_id}")
-
-
-def _new_person_association(
-    person_a_id: str,
-    person_b_id: str,
-    actor_name: str,
-    association_origin: str = "manual",
-) -> PersonAssociation:
-    created_at = utc_now()
-    return PersonAssociation(
-        association_id=str(uuid.uuid4()),
-        source_person_id=person_a_id,
-        target_person_id=person_b_id,
-        created_at=created_at,
-        updated_at=created_at,
-        created_by=actor_name,
-        association_origin=association_origin,
-    )
-
-
-def _insert_person_association(
-    conn: sqlite3.Connection,
-    association: PersonAssociation,
-) -> None:
-    conn.execute(
-        """
-        INSERT INTO person_associations(
-            association_id, source_person_id, target_person_id,
-            relationship_type, created_at, updated_at, created_by, association_origin
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            association.association_id,
-            association.source_person_id,
-            association.target_person_id,
-            association.relationship_type,
-            association.created_at,
-            association.updated_at,
-            association.created_by,
-            association.association_origin,
-        ),
-    )
-
-
-def _person_association_from_row(row: sqlite3.Row) -> PersonAssociation:
-    return PersonAssociation(
-        association_id=row["association_id"],
-        source_person_id=row["source_person_id"],
-        target_person_id=row["target_person_id"],
-        relationship_type=row["relationship_type"],
-        created_at=row["created_at"],
-        updated_at=row["updated_at"],
-        created_by=row["created_by"],
-        association_origin=row["association_origin"] if "association_origin" in row.keys() else "manual",
-    )
-
-
-def _legacy_create_note_associations(
-    conn: sqlite3.Connection,
-    owner_person_id: str,
-    notes: str,
-    actor_name: str,
-    explicit_person_ids: list[str],
-) -> list[PersonAssociation]:
-    if not explicit_person_ids:
-        return []
-    active_rows = conn.execute(
-        """
-        SELECT person_id, name FROM persons
-        WHERE lifecycle_status = 'ACTIVE' AND deleted_at IS NULL AND person_id <> ?
-        """,
-        (owner_person_id,),
-    ).fetchall()
-    rows_by_id = {row["person_id"]: row for row in active_rows}
-    mentioned_ids = {
-        str(person_id)
-        for person_id in explicit_person_ids
-        if str(person_id) in rows_by_id
-    }
-    created: list[PersonAssociation] = []
-    for mentioned_id in sorted(mentioned_ids):
-        person_a_id, person_b_id = _canonical_person_pair(owner_person_id, mentioned_id)
-        existing = conn.execute(
-            "SELECT 1 FROM person_associations WHERE source_person_id = ? AND target_person_id = ? AND relationship_type = 'ASSOCIATED_WITH'",
-            (person_a_id, person_b_id),
-        ).fetchone()
-        if existing is not None:
-            continue
-        association = _new_person_association(
-            person_a_id, person_b_id, actor_name or "SentriFace", "automatic_mention",
-        )
-        _insert_person_association(conn, association)
-        created.append(association)
-    return created
-
-
-def _person_from_row(row: sqlite3.Row) -> Person:
-    return Person(
-        person_id=row["person_id"],
-        name=row["name"],
-        metadata=json.loads(row["metadata"]),
-        created_at=row["created_at"],
-        deleted_at=row["deleted_at"],
-        enrollment_status=row["enrollment_status"],
-        notes=row["notes"] if "notes" in row.keys() else "",
-        lifecycle_status=row["lifecycle_status"] if "lifecycle_status" in row.keys() else (
-            "ARCHIVED" if row["deleted_at"] else "ACTIVE"
-        ),
-        canonical_person_id=(
-            row["canonical_person_id"] if "canonical_person_id" in row.keys() else None
-        ),
-        identity_status=(row["identity_status"] if "identity_status" in row.keys() else "IDENTIFIED"),
-        biometric_status=(row["biometric_status"] if "biometric_status" in row.keys() else "NO_FACE"),
-    )
-
-
-def _insert_person_change(conn: sqlite3.Connection, change: PersonChange) -> None:
-    conn.execute(
-        """
-        INSERT INTO person_change_history(
-            change_id, person_id, previous_name, new_name,
-            previous_rank, new_rank, previous_country, new_country,
-            previous_importance, new_importance, previous_status, new_status,
-            previous_notes, new_notes, editor_name, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            change.change_id,
-            change.person_id,
-            change.previous_name,
-            change.new_name,
-            change.previous_rank,
-            change.new_rank,
-            change.previous_country,
-            change.new_country,
-            change.previous_importance,
-            change.new_importance,
-            change.previous_status,
-            change.new_status,
-            change.previous_notes,
-            change.new_notes,
-            change.editor_name,
-            change.created_at,
-        ),
-    )
-
-
-def _mark_person_enrolled(conn: sqlite3.Connection, person_id: str) -> None:
-    row = conn.execute(
-        """
-        SELECT name, metadata, enrollment_status, notes
-        FROM persons
-        WHERE person_id = ? AND lifecycle_status = 'ACTIVE' AND deleted_at IS NULL
-        """,
-        (person_id,),
-    ).fetchone()
-    if row is None:
-        raise KeyError(f"Unknown person: {person_id}")
-    conn.execute(
-        "UPDATE persons SET biometric_status = 'ENROLLED' WHERE person_id = ?",
-        (person_id,),
-    )
-    if row["enrollment_status"] != "placeholder":
-        return
-    conn.execute(
-        "UPDATE persons SET enrollment_status = 'enrolled' WHERE person_id = ?",
-        (person_id,),
-    )
-    metadata = json.loads(row["metadata"])
-    _insert_person_change(
-        conn,
-        PersonChange(
-            change_id=str(uuid.uuid4()),
-            person_id=person_id,
-            previous_name=row["name"],
-            new_name=row["name"],
-            previous_rank=metadata.get("rank") or "",
-            new_rank=metadata.get("rank") or "",
-            previous_country=metadata.get("country") or "",
-            new_country=metadata.get("country") or "",
-            previous_importance=metadata.get("importance") or "",
-            new_importance=metadata.get("importance") or "",
-            previous_status="placeholder",
-            new_status="enrolled",
-            previous_notes=row["notes"],
-            new_notes=row["notes"],
-            editor_name="SentriFace",
-        ),
-    )
-
-
-def _placeholder_name_conflict(exc: sqlite3.IntegrityError) -> KeyError:
-    return KeyError(
-        "A placeholder with this name already exists. Add a photograph to that profile or choose a different name."
-    )
-
-
-def _journal_json_object(value: dict | None, label: str) -> tuple[dict, str]:
-    normalized = value or {}
-    if not isinstance(normalized, dict):
-        raise ValueError(f"Operation {label} must be an object")
-    try:
-        payload = json.dumps(normalized, separators=(",", ":"), sort_keys=True, allow_nan=False)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"Operation {label} must contain JSON-compatible values") from exc
-    return normalized, payload
-
-
-def _journal_json_array(value: list[dict] | None, label: str) -> tuple[list[dict], str]:
-    normalized = value or []
-    if not isinstance(normalized, list) or any(not isinstance(item, dict) for item in normalized):
-        raise ValueError(f"Operation {label} must be a list of objects")
-    try:
-        payload = json.dumps(normalized, separators=(",", ":"), sort_keys=True, allow_nan=False)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"Operation {label} must contain JSON-compatible values") from exc
-    return normalized, payload
-
-
-def _json_value_payload(value, label: str) -> str:
-    try:
-        return json.dumps(value, separators=(",", ":"), sort_keys=True, allow_nan=False)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"Merge {label} must be JSON-compatible") from exc
-
-
-def _operation_actor_snapshot(actor: dict | None) -> tuple[dict, str, str | None]:
-    if actor is not None and not isinstance(actor, dict):
-        raise ValueError("Operation actor must be an AuthUser-compatible object")
-    source = actor or {}
-    roles = source.get("roles") or []
-    if not isinstance(roles, (list, tuple)):
-        raise ValueError("Operation actor roles must be a list")
-    snapshot = {
-        key: str(source[key])
-        for key in ("user_id", "username", "display_name")
-        if source.get(key) is not None
-    }
-    snapshot["roles"] = [str(role) for role in roles]
-    _, payload = _journal_json_object(snapshot, "actor")
-    return snapshot, payload, snapshot.get("user_id")
-
-
-def _begin_journal_operation(
-    conn: sqlite3.Connection,
-    operation_type: str,
-    *,
-    operation_id: str | None = None,
-    actor: dict | None = None,
-    source: str | None = None,
-    context: dict | None = None,
-    affected_entities: list[dict] | None = None,
-    details: dict | None = None,
-) -> dict:
-    normalized_type = str(operation_type).strip()
-    if not normalized_type:
-        raise ValueError("Operation type is required")
-    normalized_id = str(operation_id or uuid.uuid4()).strip()
-    if not normalized_id:
-        raise ValueError("Operation ID is required")
-    _, actor_payload, actor_user_id = _operation_actor_snapshot(actor)
-    _, context_payload = _journal_json_object(context, "context")
-    _, entities_payload = _journal_json_array(affected_entities, "affected entities")
-    _, details_payload = _journal_json_object(details, "details")
-    normalized_source = str(source).strip() if source is not None else None
-    normalized_source = normalized_source or None
-    created_at = utc_now()
-    try:
-        conn.execute(
-            """
-            INSERT INTO operation_journal(
-                operation_id, operation_type, status, actor_user_id, actor,
-                source, context, affected_entities, details, created_at
-            ) VALUES (?, ?, 'STARTED', ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                normalized_id,
-                normalized_type,
-                actor_user_id,
-                actor_payload,
-                normalized_source,
-                context_payload,
-                entities_payload,
-                details_payload,
-                created_at,
-            ),
-        )
-    except sqlite3.IntegrityError as exc:
-        if conn.execute(
-            "SELECT 1 FROM operation_journal WHERE operation_id = ?",
-            (normalized_id,),
-        ).fetchone():
-            raise KeyError(f"Operation ID already exists: {normalized_id}") from exc
-        raise
-    conn.execute(
-        """
-        INSERT INTO operation_journal_status_history(
-            transition_id, operation_id, from_status, to_status, details, created_at
-        ) VALUES (?, ?, NULL, 'STARTED', '{}', ?)
-        """,
-        (str(uuid.uuid4()), normalized_id, created_at),
-    )
-    return _get_journal_operation(conn, normalized_id)
-
-
-def _transition_journal_operation(
-    conn: sqlite3.Connection,
-    operation_id: str,
-    target_status: str,
-    details: dict | None = None,
-) -> dict:
-    normalized_id = str(operation_id).strip()
-    if not normalized_id:
-        raise ValueError("Operation ID is required")
-    if target_status not in OPERATION_STATUSES or target_status == "STARTED":
-        raise ValueError(f"Unsupported operation status: {target_status}")
-    row = conn.execute(
-        "SELECT status FROM operation_journal WHERE operation_id = ?",
-        (normalized_id,),
-    ).fetchone()
-    if row is None:
-        raise KeyError(f"Unknown operation: {normalized_id}")
-    current_status = str(row["status"])
-    if target_status not in OPERATION_STATUS_TRANSITIONS[current_status]:
-        raise ValueError(
-            f"Invalid operation status transition: {current_status} -> {target_status}"
-        )
-    _, details_payload = _journal_json_object(details, "transition details")
-    transitioned_at = utc_now()
-    cursor = conn.execute(
-        """
-        UPDATE operation_journal
-        SET status = ?, completed_at = ?
-        WHERE operation_id = ? AND status = ?
-        """,
-        (target_status, transitioned_at, normalized_id, current_status),
-    )
-    if cursor.rowcount != 1:
-        raise RuntimeError("Operation status changed concurrently; transition was not applied")
-    conn.execute(
-        """
-        INSERT INTO operation_journal_status_history(
-            transition_id, operation_id, from_status, to_status, details, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (
-            str(uuid.uuid4()),
-            normalized_id,
-            current_status,
-            target_status,
-            details_payload,
-            transitioned_at,
-        ),
-    )
-    return _get_journal_operation(conn, normalized_id)
-
-
-def _get_journal_operation(conn: sqlite3.Connection, operation_id: str) -> dict | None:
-    normalized_id = str(operation_id).strip()
-    if not normalized_id:
-        raise ValueError("Operation ID is required")
-    row = conn.execute(
-        "SELECT * FROM operation_journal WHERE operation_id = ?",
-        (normalized_id,),
-    ).fetchone()
-    if row is None:
-        return None
-    history = conn.execute(
-        """
-        SELECT transition_id, from_status, to_status, details, created_at
-        FROM operation_journal_status_history
-        WHERE operation_id = ?
-        ORDER BY created_at, rowid
-        """,
-        (normalized_id,),
-    ).fetchall()
-    return {
-        "operation_id": row["operation_id"],
-        "operation_type": row["operation_type"],
-        "status": row["status"],
-        "actor": json.loads(row["actor"]),
-        "source": row["source"],
-        "context": json.loads(row["context"]),
-        "affected_entities": json.loads(row["affected_entities"]),
-        "details": json.loads(row["details"]),
-        "created_at": row["created_at"],
-        "completed_at": row["completed_at"],
-        "status_history": [
-            {
-                "transition_id": item["transition_id"],
-                "from_status": item["from_status"],
-                "to_status": item["to_status"],
-                "details": json.loads(item["details"]),
-                "created_at": item["created_at"],
-            }
-            for item in history
-        ],
-    }
-
-
-def _existing_committed_operation_result(
-    conn: sqlite3.Connection,
-    operation_id: str,
-    operation_type: str,
-) -> dict | None:
-    operation = _get_journal_operation(conn, operation_id)
-    if operation is None:
-        return None
-    if operation["operation_type"] != operation_type:
-        raise KeyError(f"Operation ID already exists: {operation_id}")
-    if operation["status"] != "COMMITTED":
-        raise RuntimeError(
-            f"Operation {operation_id} is {operation['status']} and cannot be retried"
-        )
-    history = operation["status_history"]
-    return dict(history[-1]["details"]) if history else {}
-
-
-_R01_REPAIR_ID = "P11C-R01-RESTORE-ARCHIVED-CANONICAL-SURVIVOR"
-_R01_SPEC_VERSION = 1
-_R01_INVARIANT_ID = "P11-IDENTITY-003"
-_R01_FINGERPRINT_VERSION = "p11-a-schema28-repair-fingerprint-v1"
-_R01_OPERATION_TYPE = "integrity.repair.canonical-survivor.restore"
-
-
-def _r01_hash(value: object) -> str:
-    payload = json.dumps(
-        value, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
-        default=str,
-    ).encode("utf-8")
-    return hashlib.sha256(payload).hexdigest()
-
-
-def _r01_table_fingerprint(conn: sqlite3.Connection, table: str) -> str:
-    allowed = {
-        "graph_connections", "merge_operations", "merge_affected_items",
-        "merge_conflict_resolutions",
-    }
-    if table not in allowed:
-        raise ValueError("Unsupported R01 fingerprint table")
-    rows = conn.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall()
-    return _r01_hash([dict(row) for row in rows])
-
-
-def _r01_canonical_fingerprint(conn: sqlite3.Connection) -> str:
-    rows = conn.execute(
-        "SELECT person_id, canonical_person_id FROM persons ORDER BY person_id"
-    ).fetchall()
-    return _r01_hash([tuple(row) for row in rows])
-
-
-def _r01_resolve_paths(
-    conn: sqlite3.Connection, survivor_person_id: str,
-) -> tuple[tuple[str, ...], tuple[tuple[str, ...], ...]]:
-    people = {
-        str(row["person_id"]): (str(row["lifecycle_status"]), row["canonical_person_id"])
-        for row in conn.execute(
-            "SELECT person_id, lifecycle_status, canonical_person_id FROM persons"
-        )
-    }
-    paths: list[tuple[str, ...]] = []
-    sources: list[str] = []
-    for source_id, (lifecycle, target) in sorted(people.items()):
-        if lifecycle != "MERGED":
-            continue
-        if not target:
-            raise StructuredRepairRefused("R01 refused because a merged identity has no target")
-        current = source_id
-        path: list[str] = []
-        seen: set[str] = set()
-        while True:
-            if current in seen:
-                raise StructuredRepairRefused("R01 refused because a canonical cycle exists")
-            seen.add(current)
-            path.append(current)
-            state = people.get(current)
-            if state is None:
-                raise StructuredRepairRefused("R01 refused because a canonical target is dangling")
-            current_lifecycle, current_target = state
-            if current_lifecycle != "MERGED":
-                if current_target is not None:
-                    raise StructuredRepairRefused(
-                        "R01 refused because a non-merged identity has a canonical target"
-                    )
-                break
-            if not current_target:
-                raise StructuredRepairRefused("R01 refused because a canonical path is malformed")
-            current = str(current_target)
-        if current == survivor_person_id:
-            sources.append(source_id)
-            paths.append(tuple(path))
-    return tuple(sources), tuple(paths)
-
-
-def _r01_merge_snapshot(
-    conn: sqlite3.Connection,
-    sources: tuple[str, ...],
-) -> tuple[tuple[str, ...], str]:
-    operation_ids: list[str] = []
-    for source_id in sources:
-        direct_target = conn.execute(
-            "SELECT canonical_person_id FROM persons WHERE person_id = ?",
-            (source_id,),
-        ).fetchone()[0]
-        rows = conn.execute(
-            """
-            SELECT m.*, j.operation_type, j.status, j.actor AS journal_actor
-            FROM merge_operations m
-            JOIN operation_journal j ON j.operation_id = m.operation_journal_id
-            WHERE m.source_person_id = ? AND m.target_person_id = ?
-            ORDER BY m.created_at, m.merge_operation_id
-            """,
-            (source_id, direct_target),
-        ).fetchall()
-        if len(rows) != 1:
-            raise StructuredRepairRefused(
-                "R01 refused because merge history does not uniquely support the path"
-            )
-        row = rows[0]
-        if (
-            row["operation_type"] != "identity.merge"
-            or row["status"] != "COMMITTED"
-            or row["actor"] != row["journal_actor"]
-            or row["operation_journal_id"] != row["merge_operation_id"]
-        ):
-            raise StructuredRepairRefused(
-                "R01 refused because merge manifest and journal history disagree"
-            )
-        operation_ids.append(str(row["merge_operation_id"]))
-    ids = tuple(sorted(operation_ids))
-    if not ids:
-        raise StructuredRepairRefused("R01 requires at least one preserved merge manifest")
-    placeholders = ",".join("?" for _ in ids)
-    snapshot = {
-        "operations": [dict(row) for row in conn.execute(
-            f"SELECT * FROM merge_operations WHERE merge_operation_id IN ({placeholders}) ORDER BY merge_operation_id",
-            ids,
-        )],
-        "items": [dict(row) for row in conn.execute(
-            f"SELECT * FROM merge_affected_items WHERE merge_operation_id IN ({placeholders}) ORDER BY merge_operation_id, item_type, item_id",
-            ids,
-        )],
-        "conflicts": [dict(row) for row in conn.execute(
-            f"SELECT * FROM merge_conflict_resolutions WHERE merge_operation_id IN ({placeholders}) ORDER BY merge_operation_id, conflict_id",
-            ids,
-        )],
-    }
-    return ids, _r01_hash(snapshot)
-
-
-def _r01_relevant_operation_fingerprint(
-    conn: sqlite3.Connection, entity_ids: tuple[str, ...],
-) -> str:
-    selected: list[dict] = []
-    wanted = set(entity_ids)
-    for row in conn.execute(
-        "SELECT operation_id, operation_type, status, affected_entities, created_at, completed_at FROM operation_journal ORDER BY rowid"
-    ):
-        try:
-            affected = json.loads(row["affected_entities"])
-        except (TypeError, json.JSONDecodeError) as exc:
-            raise StructuredRepairRefused("R01 refused because journal metadata is malformed") from exc
-        if any(
-            isinstance(item, dict) and str(item.get("entity_id")) in wanted
-            for item in affected
-        ):
-            selected.append(dict(row))
-    return _r01_hash(selected)
-
-
-def _r01_precondition_from_report(
-    conn: sqlite3.Connection,
-    report: object,
-    survivor_person_id: str,
-) -> ArchivedCanonicalSurvivorRepairPrecondition:
-    if report.schema_version != SCHEMA_VERSION or SCHEMA_VERSION != 28:
-        raise StructuredRepairRefused("R01 requires schema version 28", report=report)
-    if report.findings_truncated:
-        raise StructuredRepairRefused("R01 requires an untruncated P11-A report", report=report)
-    blocking = [
-        item for item in report.findings
-        if item.severity.value in {"CRITICAL", "ERROR"}
-    ]
-    selected = []
-    for item in blocking:
-        entities = dict(item.entity_ids)
-        if (
-            item.invariant_id != _R01_INVARIANT_ID
-            or entities.get("terminal_person_id") != survivor_person_id
-        ):
-            raise StructuredRepairRefused(
-                "R01 refused because another critical/error finding makes identity interpretation ambiguous",
-                report=report,
-            )
-        selected.append(item)
-    if not selected:
-        raise StructuredRepairRefused(
-            "R01 refused because the selected P11-IDENTITY-003 finding is absent",
-            report=report,
-        )
-    graph_revision = _graph_revision_token(conn)
-    if graph_revision != report.graph_revision:
-        raise StructuredRepairRefused(
-            "R01 refused because the graph revision changed after diagnosis", report=report,
-        )
-    row = conn.execute(
-        """
-        SELECT lifecycle_status, deleted_at, lifecycle_changed_at, canonical_person_id
-        FROM persons WHERE person_id = ?
-        """,
-        (survivor_person_id,),
-    ).fetchone()
-    if row is None:
-        raise StructuredRepairRefused("R01 survivor no longer exists", report=report)
-    if (
-        row["lifecycle_status"] != "ARCHIVED"
-        or row["deleted_at"] is None
-        or row["lifecycle_changed_at"] is None
-        or row["canonical_person_id"] is not None
-    ):
-        raise StructuredRepairRefused(
-            "R01 survivor is not the exact supported archived terminal state", report=report,
-        )
-    sources, paths = _r01_resolve_paths(conn, survivor_person_id)
-    selected_sources = tuple(sorted(dict(item.entity_ids)["person_id"] for item in selected))
-    if sources != selected_sources:
-        raise StructuredRepairRefused(
-            "R01 finding set does not cover every canonical path to the survivor", report=report,
-        )
-    merge_ids, merge_fingerprint = _r01_merge_snapshot(conn, sources)
-    affected = tuple(sorted({survivor_person_id, *sources}))
-    relevant_fingerprint = _r01_relevant_operation_fingerprint(conn, affected)
-    finding_payload = [
-        {
-            "invariant_id": item.invariant_id,
-            "message": item.message,
-            "entity_ids": list(item.entity_ids),
-            "evidence": list(item.evidence),
-        }
-        for item in sorted(selected, key=lambda value: value.entity_ids)
-    ]
-    state = {
-        "survivor_person_id": survivor_person_id,
-        "lifecycle_status": row["lifecycle_status"],
-        "deleted_at": row["deleted_at"],
-        "lifecycle_changed_at": row["lifecycle_changed_at"],
-        "canonical_person_id": row["canonical_person_id"],
-        "merge_sources": sources,
-        "merge_paths": paths,
-        "merge_operation_ids": merge_ids,
-        "merge_state_fingerprint": merge_fingerprint,
-        "relevant_operation_fingerprint": relevant_fingerprint,
-    }
-    fingerprint = _r01_hash({
-        "checker_contract": _R01_FINGERPRINT_VERSION,
-        "repair_id": _R01_REPAIR_ID,
-        "repair_spec_version": _R01_SPEC_VERSION,
-        "findings": finding_payload,
-        "schema_version": report.schema_version,
-        "graph_revision": graph_revision,
-        "state": state,
-    })
-    return ArchivedCanonicalSurvivorRepairPrecondition(
-        repair_id=_R01_REPAIR_ID,
-        repair_spec_version=_R01_SPEC_VERSION,
-        invariant_ids=(_R01_INVARIANT_ID,),
-        affected_entity_ids=affected,
-        survivor_person_id=survivor_person_id,
-        finding_fingerprint_version=_R01_FINGERPRINT_VERSION,
-        finding_fingerprint=fingerprint,
-        schema_version=SCHEMA_VERSION,
-        graph_revision=graph_revision,
-        expected_lifecycle_status=str(row["lifecycle_status"]),
-        expected_deleted_at=str(row["deleted_at"]),
-        expected_lifecycle_changed_at=str(row["lifecycle_changed_at"]),
-        expected_canonical_person_id=row["canonical_person_id"],
-        merge_source_person_ids=sources,
-        merge_paths=paths,
-        merge_operation_ids=merge_ids,
-        merge_state_fingerprint=merge_fingerprint,
-        relevant_operation_fingerprint=relevant_fingerprint,
-    )
-
-
-def _validate_r01_request_shape(
-    precondition: ArchivedCanonicalSurvivorRepairPrecondition,
-) -> None:
-    if not isinstance(precondition, ArchivedCanonicalSurvivorRepairPrecondition):
-        raise ValueError("R01 requires its typed finding precondition")
-    if (
-        precondition.repair_id != _R01_REPAIR_ID
-        or precondition.repair_spec_version != _R01_SPEC_VERSION
-        or precondition.invariant_ids != (_R01_INVARIANT_ID,)
-        or precondition.finding_fingerprint_version != _R01_FINGERPRINT_VERSION
-        or precondition.schema_version != SCHEMA_VERSION
-    ):
-        raise StructuredRepairRefused("R01 request does not match the frozen repair specification")
-
-
-def _r01_existing_result(
-    conn: sqlite3.Connection,
-    operation_id: str,
-    precondition: ArchivedCanonicalSurvivorRepairPrecondition,
-) -> dict | None:
-    operation = _get_journal_operation(conn, operation_id)
-    if operation is None:
-        return None
-    if operation["operation_type"] != _R01_OPERATION_TYPE:
-        raise KeyError(f"Operation ID already exists: {operation_id}")
-    details = operation["details"]
-    if (
-        details.get("finding_fingerprint") != precondition.finding_fingerprint
-        or details.get("repair_id") != precondition.repair_id
-        or details.get("survivor_person_id") != precondition.survivor_person_id
-    ):
-        raise KeyError("Operation ID was already used for a different R01 diagnosis")
-    if operation["status"] != "COMMITTED":
-        raise RuntimeError(
-            f"Operation {operation_id} is {operation['status']} and cannot be retried"
-        )
-    return dict(operation["status_history"][-1]["details"])
-
-
-def _restore_archived_person_in_transaction(
-    conn: sqlite3.Connection, person_id: str,
-) -> sqlite3.Cursor:
-    row = conn.execute(
-        "SELECT lifecycle_status FROM persons WHERE person_id = ?", (person_id,),
-    ).fetchone()
-    if row is None:
-        raise KeyError(f"Unknown person: {person_id}")
-    if row["lifecycle_status"] != "ARCHIVED":
-        raise KeyError(f"Only archived people can be restored: {person_id}")
-    try:
-        cursor = conn.execute(
-            """
-            UPDATE persons
-            SET lifecycle_status = 'ACTIVE', deleted_at = NULL, lifecycle_changed_at = ?
-            WHERE person_id = ? AND lifecycle_status = 'ARCHIVED'
-            """,
-            (utc_now(), person_id),
-        )
-    except sqlite3.IntegrityError as exc:
-        raise _placeholder_name_conflict(exc) from exc
-    if cursor.rowcount != 1:
-        raise RuntimeError("Archived person lifecycle changed concurrently")
-    return cursor
 
 
 def _validate_r01_postconditions(
@@ -14758,787 +10800,6 @@ def _validate_r01_postconditions(
     if revision_after != f"g{before_number + 1}":
         raise RuntimeError("R01 must advance graph revision exactly once")
     return {"graph_revision_after": revision_after, "projection": projection}
-
-
-_R02_REPAIR_ID = "P11C-R02-RECONCILE-NOTE-REFERENCE-STATE"
-_R02_SPEC_VERSION = 1
-_R02_FINGERPRINT_VERSION = "p11-a-schema28-repair-fingerprint-v1"
-_R02_OPERATION_TYPE = "integrity.repair.note-reference.reconcile"
-_R02_ALLOWED_INVARIANTS = {
-    "P11-NOTE-002", "P11-NOTE-003", "P11-EVIDENCE-001", "P11-GRAPH-001",
-}
-_R02_STALE_EVIDENCE_MESSAGE = (
-    "active evidence has no current active note mention source"
-)
-
-
-def _r02_failure_checkpoint(_phase: str) -> None:
-    """Patchable transaction checkpoint used only by focused rollback tests."""
-
-
-def _r02_rows_fingerprint(rows: list[sqlite3.Row]) -> str:
-    return _r01_hash([dict(row) for row in rows])
-
-
-def _r02_revision_snapshot(
-    conn: sqlite3.Connection, note_id: str,
-) -> tuple[sqlite3.Row, tuple[str, ...], str]:
-    note = conn.execute(
-        "SELECT * FROM notes WHERE note_id = ?", (note_id,),
-    ).fetchone()
-    if note is None:
-        raise StructuredRepairRefused("R02 refused because the selected note does not exist")
-    revisions = conn.execute(
-        "SELECT * FROM note_revisions WHERE note_id = ? ORDER BY revision_number",
-        (note_id,),
-    ).fetchall()
-    if not revisions or tuple(int(row["revision_number"]) for row in revisions) != tuple(
-        range(1, len(revisions) + 1)
-    ):
-        raise StructuredRepairRefused(
-            "R02 refused because immutable note revision history is malformed"
-        )
-    latest = revisions[-1]
-    mentions = tuple(str(row["referenced_person_id"]) for row in conn.execute(
-        """
-        SELECT referenced_person_id FROM note_revision_mentions
-        WHERE revision_id = ? ORDER BY referenced_person_id
-        """,
-        (latest["revision_id"],),
-    ))
-    all_mentions = conn.execute(
-        """
-        SELECT rm.* FROM note_revision_mentions rm
-        JOIN note_revisions r ON r.revision_id = rm.revision_id
-        WHERE r.note_id = ? ORDER BY r.revision_number, rm.referenced_person_id
-        """,
-        (note_id,),
-    ).fetchall()
-    fingerprint = _r01_hash({
-        "note": dict(note),
-        "revisions": [dict(row) for row in revisions],
-        "mentions": [dict(row) for row in all_mentions],
-    })
-    return latest, mentions, fingerprint
-
-
-def _r02_group_rows(
-    conn: sqlite3.Connection, note_id: str, referenced_person_id: str,
-) -> tuple[list[sqlite3.Row], list[sqlite3.Row]]:
-    occurrences = conn.execute(
-        """
-        SELECT m.*, created.note_id AS created_note_id,
-               created.revision_number AS created_revision_number,
-               retired.note_id AS retired_note_id,
-               retired.revision_number AS retired_revision_number
-        FROM note_mentions m
-        LEFT JOIN note_revisions created ON created.revision_id=m.created_revision_id
-        LEFT JOIN note_revisions retired ON retired.revision_id=m.retired_revision_id
-        WHERE m.note_id=? AND m.referenced_person_id=?
-        ORDER BY m.created_at, m.mention_id
-        """,
-        (note_id, referenced_person_id),
-    ).fetchall()
-    if not occurrences:
-        raise StructuredRepairRefused(
-            "R02 refused because a wholly missing occurrence group is outside P11-A coverage"
-        )
-    occurrence_ids = tuple(str(row["mention_id"]) for row in occurrences)
-    placeholders = ",".join("?" for _ in occurrence_ids)
-    evidence = conn.execute(
-        f"""
-        SELECT * FROM relationship_evidence
-        WHERE evidence_type='NOTE_REFERENCE'
-          AND source_entity_id IN ({placeholders})
-        ORDER BY created_at, evidence_id
-        """,
-        occurrence_ids,
-    ).fetchall()
-    return occurrences, evidence
-
-
-def _r02_validate_history(
-    conn: sqlite3.Connection,
-    note: sqlite3.Row,
-    occurrences: list[sqlite3.Row],
-    evidence: list[sqlite3.Row],
-    *,
-    allowed_started_operation_id: str | None = None,
-) -> tuple[str, str, tuple[str, ...]]:
-    operation_ids: set[str] = set()
-    note_active_shape = (
-        note["status"] == "ACTIVE"
-        and note["retired_operation_id"] is None
-        and note["retired_at"] is None
-    )
-    note_retired_shape = (
-        note["status"] == "RETIRED"
-        and note["retired_operation_id"] is not None
-        and note["retired_at"] is not None
-    )
-    if not (note_active_shape or note_retired_shape):
-        raise StructuredRepairRefused(
-            "R02 refused because note retirement provenance is malformed"
-        )
-    if note["created_operation_id"]:
-        operation_ids.add(str(note["created_operation_id"]))
-    if note["retired_operation_id"]:
-        operation_ids.add(str(note["retired_operation_id"]))
-    operation_ids.update(
-        str(row["operation_id"])
-        for row in conn.execute(
-            """
-            SELECT operation_id FROM note_revisions
-            WHERE note_id=? AND operation_id IS NOT NULL
-            """,
-            (note["note_id"],),
-        )
-    )
-    for row in occurrences:
-        active_shape = (
-            bool(row["active"])
-            and row["retired_revision_id"] is None
-            and row["retired_operation_id"] is None
-            and row["retired_at"] is None
-        )
-        retired_shape = (
-            not bool(row["active"])
-            and row["retired_revision_id"] is not None
-            and row["retired_operation_id"] is not None
-            and row["retired_at"] is not None
-            and row["created_note_id"] == row["note_id"]
-            and row["retired_note_id"] == row["note_id"]
-            and int(row["retired_revision_number"] or 0)
-                >= int(row["created_revision_number"] or 0)
-        )
-        if not (active_shape or retired_shape):
-            raise StructuredRepairRefused(
-                "R02 refused because occurrence retirement provenance is malformed"
-            )
-        operation_ids.add(str(row["created_operation_id"]))
-        if row["retired_operation_id"]:
-            operation_ids.add(str(row["retired_operation_id"]))
-    occurrence_by_id = {
-        str(row["mention_id"]): row for row in occurrences
-    }
-    for row in evidence:
-        source_occurrence = occurrence_by_id.get(str(row["source_entity_id"]))
-        active_shape = (
-            bool(row["active"])
-            and row["deactivated_operation_id"] is None
-            and row["deactivated_at"] is None
-        )
-        retired_shape = (
-            not bool(row["active"])
-            and row["deactivated_operation_id"] is not None
-            and row["deactivated_at"] is not None
-        )
-        coherent = (
-            source_occurrence is not None
-            and row["evidence_type"] == "NOTE_REFERENCE"
-            and row["source_entity_type"] == "NOTE"
-            and row["source_person_id"] == note["owner_person_id"]
-            and row["target_person_id"] == source_occurrence["referenced_person_id"]
-            and row["relationship_type"] == "REFERENCES"
-            and row["directionality"] == "DIRECTED"
-            and row["source_person_id"] != row["target_person_id"]
-        )
-        if not coherent:
-            raise StructuredRepairRefused(
-                "R02 refused because NOTE_REFERENCE provenance, endpoints, or direction are malformed"
-            )
-        if not (active_shape or retired_shape):
-            raise StructuredRepairRefused(
-                "R02 refused because evidence retirement provenance is malformed"
-            )
-        operation_ids.add(str(row["created_operation_id"]))
-        if row["deactivated_operation_id"]:
-            operation_ids.add(str(row["deactivated_operation_id"]))
-    linked_operation_ids = set(operation_ids)
-    relevant_entity_ids = {
-        str(note["note_id"]),
-        str(note["owner_person_id"]),
-        *[str(row["referenced_person_id"]) for row in occurrences],
-        *[str(row["mention_id"]) for row in occurrences],
-        *[str(row["evidence_id"]) for row in evidence],
-    }
-    for row in conn.execute(
-        "SELECT operation_id, affected_entities FROM operation_journal ORDER BY rowid"
-    ):
-        try:
-            affected_entities = json.loads(row["affected_entities"])
-        except (TypeError, json.JSONDecodeError) as exc:
-            raise StructuredRepairRefused(
-                "R02 refused because relevant journal metadata is malformed"
-            ) from exc
-        if any(
-            isinstance(item, dict)
-            and str(item.get("entity_id")) in relevant_entity_ids
-            for item in affected_entities
-        ):
-            operation_ids.add(str(row["operation_id"]))
-    operation_snapshot: list[dict] = []
-    for operation_id in sorted(operation_ids):
-        operation = _get_journal_operation(conn, operation_id)
-        allowed_statuses = (
-            {"COMMITTED", "REVERTED"}
-            if operation_id in linked_operation_ids
-            else {"COMMITTED", "REVERTED", "FAILED", "ROLLED_BACK"}
-        )
-        if operation_id == allowed_started_operation_id:
-            allowed_statuses.add("STARTED")
-        if operation is None or operation["status"] not in allowed_statuses:
-            raise StructuredRepairRefused(
-                "R02 refused because occurrence/evidence operation history is incomplete"
-            )
-        operation_snapshot.append(operation)
-    retirement = {
-        "occurrences": [
-            {
-                key: row[key] for key in (
-                    "mention_id", "active", "retired_revision_id",
-                    "retired_operation_id", "retired_at",
-                )
-            }
-            for row in occurrences
-        ],
-        "evidence": [
-            {
-                key: row[key] for key in (
-                    "evidence_id", "active", "deactivated_operation_id",
-                    "deactivated_at",
-                )
-            }
-            for row in evidence
-        ],
-    }
-    return (
-        _r01_hash(retirement),
-        _r01_hash(operation_snapshot),
-        tuple(sorted(operation_ids)),
-    )
-
-
-def _r02_canonical_snapshot(
-    conn: sqlite3.Connection, person_ids: tuple[str, ...],
-) -> tuple[str, dict[str, str]]:
-    people = {
-        str(row["person_id"]): {
-            "lifecycle_status": str(row["lifecycle_status"]),
-            "deleted_at": row["deleted_at"],
-            "canonical_person_id": (
-                str(row["canonical_person_id"])
-                if row["canonical_person_id"] is not None else None
-            ),
-        }
-        for row in conn.execute(
-            """
-            SELECT person_id, lifecycle_status, deleted_at, canonical_person_id
-            FROM persons ORDER BY person_id
-            """
-        )
-    }
-    paths: dict[str, tuple[str, ...]] = {}
-    terminals: dict[str, str] = {}
-    relevant: set[str] = set()
-    for person_id in person_ids:
-        current = person_id
-        path: list[str] = []
-        seen: set[str] = set()
-        while True:
-            if current in seen:
-                raise StructuredRepairRefused(
-                    "R02 refused because a canonical cycle exists"
-                )
-            seen.add(current)
-            path.append(current)
-            relevant.add(current)
-            row = people.get(current)
-            if row is None:
-                raise StructuredRepairRefused(
-                    "R02 refused because a canonical target is dangling"
-                )
-            target = row["canonical_person_id"]
-            if row["lifecycle_status"] != "MERGED":
-                if target is not None:
-                    raise StructuredRepairRefused(
-                        "R02 refused because a correction/canonical chain is invalid"
-                    )
-                terminals[person_id] = current
-                paths[person_id] = tuple(path)
-                break
-            if target is None:
-                raise StructuredRepairRefused(
-                    "R02 refused because a merged canonical chain is incomplete"
-                )
-            current = str(target)
-    snapshot = {
-        "paths": paths,
-        "people": {person_id: people[person_id] for person_id in sorted(relevant)},
-    }
-    return _r01_hash(snapshot), terminals
-
-
-def _r02_plan_for_state(
-    *,
-    note: sqlite3.Row,
-    latest_mentions: tuple[str, ...],
-    referenced_person_id: str,
-    occurrences: list[sqlite3.Row],
-    evidence: list[sqlite3.Row],
-) -> NoteReferenceRepairPlan:
-    expected_occurrence = (
-        note["status"] == "ACTIVE"
-        and referenced_person_id in latest_mentions
-        and referenced_person_id != note["owner_person_id"]
-    )
-    active_occurrences = [row for row in occurrences if bool(row["active"])]
-    if len(active_occurrences) > 1:
-        raise StructuredRepairRefused(
-            "R02 refused because duplicate active occurrences make the plan ambiguous"
-        )
-    active_evidence = [row for row in evidence if bool(row["active"])]
-    active_occurrence_ids = {
-        str(row["mention_id"]) for row in active_occurrences
-    }
-    active_on_current = [
-        row for row in active_evidence
-        if str(row["source_entity_id"]) in active_occurrence_ids
-    ]
-    active_on_inactive = [
-        row for row in active_evidence
-        if str(row["source_entity_id"]) not in active_occurrence_ids
-    ]
-    if expected_occurrence:
-        if not active_occurrences:
-            if active_evidence:
-                raise StructuredRepairRefused(
-                    "R02 refused because occurrence append and stale-evidence retirement are both required"
-                )
-            return NoteReferenceRepairPlan.APPEND_OCCURRENCE_AND_EVIDENCE
-        if active_on_inactive:
-            raise StructuredRepairRefused(
-                "R02 refused because more than one repair plan applies"
-            )
-        if not active_on_current:
-            return NoteReferenceRepairPlan.APPEND_EVIDENCE
-        if len(active_on_current) > 1:
-            return NoteReferenceRepairPlan.REPLACE_DUPLICATE_ACTIVE_EVIDENCE
-        raise StructuredRepairRefused(
-            "R02 refused because the selected occurrence/evidence state is already healthy"
-        )
-    if active_occurrences:
-        if active_on_inactive:
-            raise StructuredRepairRefused(
-                "R02 refused because occurrence and unrelated stale-evidence plans conflict"
-            )
-        return NoteReferenceRepairPlan.RETIRE_OCCURRENCE_AND_EVIDENCE
-    if active_evidence:
-        return NoteReferenceRepairPlan.RETIRE_STALE_EVIDENCE
-    raise StructuredRepairRefused(
-        "R02 refused because the selected occurrence/evidence state is already healthy"
-    )
-
-
-def _r02_graph_key(
-    terminals: dict[str, str], owner_person_id: str, referenced_person_id: str,
-) -> tuple[str, str, str, str] | None:
-    source = terminals[owner_person_id]
-    target = terminals[referenced_person_id]
-    if source == target:
-        return None
-    return (source, target, "REFERENCES", "DIRECTED")
-
-
-def _r02_classify_findings(
-    report: object,
-    *,
-    note_id: str,
-    referenced_person_id: str,
-    occurrence_ids: tuple[str, ...],
-    evidence_ids: tuple[str, ...],
-    plan: NoteReferenceRepairPlan,
-    graph_key: tuple[str, str, str, str] | None,
-    active_evidence_changes: bool,
-) -> tuple[object, ...]:
-    selected: list[object] = []
-    saw_note002 = False
-    saw_note003 = False
-    saw_stale_evidence = False
-    for item in report.findings:
-        if item.severity.value not in {"CRITICAL", "ERROR"}:
-            continue
-        entities = dict(item.entity_ids)
-        if item.invariant_id not in _R02_ALLOWED_INVARIANTS:
-            raise StructuredRepairRefused(
-                "R02 refused because an unrelated critical/error finding blocks deterministic repair",
-                report=report,
-            )
-        if item.invariant_id == "P11-NOTE-002":
-            if (
-                item.message
-                != "Current note mention occurrence cardinality disagrees with the latest authoritative revision"
-                or entities.get("note_id") != note_id
-                or entities.get("person_id") != referenced_person_id
-            ):
-                raise StructuredRepairRefused(
-                    "R02 refused because P11-NOTE-002 is not the admitted current-cardinality shape",
-                    report=report,
-                )
-            saw_note002 = True
-        elif item.invariant_id == "P11-NOTE-003":
-            if (
-                item.message
-                != "NOTE_REFERENCE active evidence does not match authoritative mention state"
-                or entities.get("note_id") != note_id
-                or entities.get("person_id") != referenced_person_id
-                or entities.get("mention_id") not in occurrence_ids
-            ):
-                raise StructuredRepairRefused(
-                    "R02 refused because P11-NOTE-003 is outside the selected occurrence group",
-                    report=report,
-                )
-            saw_note003 = True
-        elif item.invariant_id == "P11-EVIDENCE-001":
-            if (
-                item.message != _R02_STALE_EVIDENCE_MESSAGE
-                or entities.get("evidence_id") not in evidence_ids
-            ):
-                raise StructuredRepairRefused(
-                    "R02 refused because P11-EVIDENCE-001 is not the exact admitted stale-active-source shape",
-                    report=report,
-                )
-            saw_stale_evidence = True
-        else:
-            evidence = dict(item.evidence)
-            finding_key = (
-                entities.get("source_person_id"),
-                entities.get("target_person_id"),
-                evidence.get("relationship_type"),
-                evidence.get("directionality"),
-            )
-            if not active_evidence_changes or graph_key is None or finding_key != graph_key:
-                raise StructuredRepairRefused(
-                    "R02 refused because graph drift is not caused by the selected note-reference scope",
-                    report=report,
-                )
-        selected.append(item)
-    if plan in {
-        NoteReferenceRepairPlan.APPEND_OCCURRENCE_AND_EVIDENCE,
-        NoteReferenceRepairPlan.RETIRE_OCCURRENCE_AND_EVIDENCE,
-    } and not saw_note002:
-        raise StructuredRepairRefused(
-            "R02 refused because the required P11-NOTE-002 finding is absent",
-            report=report,
-        )
-    if plan in {
-        NoteReferenceRepairPlan.APPEND_EVIDENCE,
-        NoteReferenceRepairPlan.REPLACE_DUPLICATE_ACTIVE_EVIDENCE,
-    } and not saw_note003:
-        raise StructuredRepairRefused(
-            "R02 refused because the required P11-NOTE-003 finding is absent",
-            report=report,
-        )
-    if plan is NoteReferenceRepairPlan.RETIRE_STALE_EVIDENCE and not (
-        saw_note003 and saw_stale_evidence
-    ):
-        raise StructuredRepairRefused(
-            "R02 refused because the exact stale active evidence findings are absent",
-            report=report,
-        )
-    return tuple(selected)
-
-
-def _r02_precondition_from_report(
-    conn: sqlite3.Connection,
-    report: object,
-    note_id: str,
-    referenced_person_id: str,
-) -> NoteReferenceReconciliationPrecondition:
-    if report.schema_version != SCHEMA_VERSION or SCHEMA_VERSION != 28:
-        raise StructuredRepairRefused("R02 requires schema version 28", report=report)
-    if report.findings_truncated:
-        raise StructuredRepairRefused("R02 requires an untruncated P11-A report", report=report)
-    graph_revision = _graph_revision_token(conn)
-    if graph_revision != report.graph_revision:
-        raise StructuredRepairRefused(
-            "R02 refused because graph authority changed after diagnosis", report=report,
-        )
-    note = conn.execute(
-        "SELECT * FROM notes WHERE note_id=?", (note_id,),
-    ).fetchone()
-    if note is None:
-        raise StructuredRepairRefused("R02 selected note no longer exists", report=report)
-    latest, latest_mentions, revision_fingerprint = _r02_revision_snapshot(conn, note_id)
-    occurrences, evidence = _r02_group_rows(conn, note_id, referenced_person_id)
-    retirement_fingerprint, operation_fingerprint, _operation_ids = _r02_validate_history(
-        conn, note, occurrences, evidence,
-    )
-    canonical_fingerprint, terminals = _r02_canonical_snapshot(
-        conn, (str(note["owner_person_id"]), referenced_person_id),
-    )
-    plan = _r02_plan_for_state(
-        note=note,
-        latest_mentions=latest_mentions,
-        referenced_person_id=referenced_person_id,
-        occurrences=occurrences,
-        evidence=evidence,
-    )
-    active_evidence_changes = (
-        plan is not NoteReferenceRepairPlan.RETIRE_OCCURRENCE_AND_EVIDENCE
-        or any(bool(row["active"]) for row in evidence)
-    )
-    occurrence_ids = tuple(str(row["mention_id"]) for row in occurrences)
-    evidence_ids = tuple(str(row["evidence_id"]) for row in evidence)
-    selected = _r02_classify_findings(
-        report,
-        note_id=note_id,
-        referenced_person_id=referenced_person_id,
-        occurrence_ids=occurrence_ids,
-        evidence_ids=evidence_ids,
-        plan=plan,
-        graph_key=_r02_graph_key(
-            terminals, str(note["owner_person_id"]), referenced_person_id,
-        ),
-        active_evidence_changes=active_evidence_changes,
-    )
-    finding_payload = [
-        {
-            "invariant_id": item.invariant_id,
-            "message": item.message,
-            "entity_ids": list(item.entity_ids),
-            "evidence": list(item.evidence),
-        }
-        for item in sorted(
-            selected,
-            key=lambda item: (item.invariant_id, item.entity_ids, item.message),
-        )
-    ]
-    occurrence_fingerprint = _r02_rows_fingerprint(occurrences)
-    evidence_fingerprint = _r02_rows_fingerprint(evidence)
-    graph_projection_fingerprint = _r01_hash([
-        dict(row) for row in conn.execute(
-            "SELECT * FROM graph_connections ORDER BY rowid"
-        )
-    ])
-    active_occurrence_ids = tuple(
-        str(row["mention_id"]) for row in occurrences if bool(row["active"])
-    )
-    active_evidence_ids = tuple(
-        str(row["evidence_id"]) for row in evidence if bool(row["active"])
-    )
-    affected = tuple(sorted({
-        note_id,
-        str(note["owner_person_id"]),
-        referenced_person_id,
-        *occurrence_ids,
-        *evidence_ids,
-    }))
-    state = {
-        "plan": plan.value,
-        "note_id": note_id,
-        "referenced_person_id": referenced_person_id,
-        "owner_person_id": note["owner_person_id"],
-        "note_status": note["status"],
-        "latest_revision_id": latest["revision_id"],
-        "latest_revision_number": latest["revision_number"],
-        "latest_revision_mentions": latest_mentions,
-        "revision_history_fingerprint": revision_fingerprint,
-        "occurrence_group_fingerprint": occurrence_fingerprint,
-        "evidence_history_fingerprint": evidence_fingerprint,
-        "retirement_provenance_fingerprint": retirement_fingerprint,
-        "canonical_state_fingerprint": canonical_fingerprint,
-        "graph_projection_fingerprint": graph_projection_fingerprint,
-        "relevant_operation_fingerprint": operation_fingerprint,
-    }
-    fingerprint = _r01_hash({
-        "checker_contract": _R02_FINGERPRINT_VERSION,
-        "repair_id": _R02_REPAIR_ID,
-        "repair_spec_version": _R02_SPEC_VERSION,
-        "findings": finding_payload,
-        "schema_version": report.schema_version,
-        "graph_revision": graph_revision,
-        "state": state,
-    })
-    return NoteReferenceReconciliationPrecondition(
-        repair_id=_R02_REPAIR_ID,
-        repair_spec_version=_R02_SPEC_VERSION,
-        invariant_ids=tuple(sorted({item.invariant_id for item in selected})),
-        affected_entity_ids=affected,
-        finding_entity_ids=tuple(sorted({
-            value for item in selected for _key, value in item.entity_ids
-        })),
-        plan=plan,
-        finding_fingerprint_version=_R02_FINGERPRINT_VERSION,
-        finding_fingerprint=fingerprint,
-        schema_version=SCHEMA_VERSION,
-        graph_revision=graph_revision,
-        note_id=note_id,
-        referenced_person_id=referenced_person_id,
-        owner_person_id=str(note["owner_person_id"]),
-        note_status=str(note["status"]),
-        latest_revision_id=str(latest["revision_id"]),
-        latest_revision_number=int(latest["revision_number"]),
-        latest_revision_mentions=latest_mentions,
-        revision_history_fingerprint=revision_fingerprint,
-        occurrence_ids=occurrence_ids,
-        active_occurrence_ids=active_occurrence_ids,
-        occurrence_group_fingerprint=occurrence_fingerprint,
-        evidence_ids=evidence_ids,
-        active_evidence_ids=active_evidence_ids,
-        evidence_history_fingerprint=evidence_fingerprint,
-        retirement_provenance_fingerprint=retirement_fingerprint,
-        canonical_state_fingerprint=canonical_fingerprint,
-        graph_projection_fingerprint=graph_projection_fingerprint,
-        relevant_operation_fingerprint=operation_fingerprint,
-    )
-
-
-def _validate_r02_request_shape(
-    precondition: NoteReferenceReconciliationPrecondition,
-) -> None:
-    if not isinstance(precondition, NoteReferenceReconciliationPrecondition):
-        raise ValueError("R02 requires its typed finding precondition")
-    if (
-        precondition.repair_id != _R02_REPAIR_ID
-        or precondition.repair_spec_version != _R02_SPEC_VERSION
-        or precondition.finding_fingerprint_version != _R02_FINGERPRINT_VERSION
-        or precondition.schema_version != SCHEMA_VERSION
-        or not isinstance(precondition.plan, NoteReferenceRepairPlan)
-        or not precondition.invariant_ids
-        or not set(precondition.invariant_ids).issubset(_R02_ALLOWED_INVARIANTS)
-    ):
-        raise StructuredRepairRefused(
-            "R02 request does not match the frozen repair specification"
-        )
-
-
-def _r02_existing_result(
-    conn: sqlite3.Connection,
-    operation_id: str,
-    precondition: NoteReferenceReconciliationPrecondition,
-) -> dict | None:
-    operation = _get_journal_operation(conn, operation_id)
-    if operation is None:
-        return None
-    if operation["operation_type"] != _R02_OPERATION_TYPE:
-        raise KeyError(f"Operation ID already exists: {operation_id}")
-    details = operation["details"]
-    if (
-        details.get("finding_fingerprint") != precondition.finding_fingerprint
-        or details.get("repair_id") != precondition.repair_id
-        or details.get("note_id") != precondition.note_id
-        or details.get("referenced_person_id") != precondition.referenced_person_id
-        or details.get("plan_type") != precondition.plan.value
-    ):
-        raise KeyError("Operation ID was already used for a different R02 diagnosis")
-    if operation["status"] != "COMMITTED":
-        raise RuntimeError(
-            f"Operation {operation_id} is {operation['status']} and cannot be retried"
-        )
-    return dict(operation["status_history"][-1]["details"])
-
-
-def _r02_affected_entities(
-    precondition: NoteReferenceReconciliationPrecondition,
-    *,
-    planned_occurrence_id: str | None,
-    planned_evidence_id: str | None,
-) -> list[dict]:
-    entities = [
-        {"entity_type": "note", "entity_id": precondition.note_id},
-        {"entity_type": "person", "entity_id": precondition.owner_person_id},
-        {"entity_type": "person", "entity_id": precondition.referenced_person_id},
-    ]
-    if planned_occurrence_id is not None:
-        entities.append({
-            "entity_type": "note_mention", "entity_id": planned_occurrence_id,
-        })
-    if planned_evidence_id is not None:
-        entities.append({
-            "entity_type": "relationship_evidence", "entity_id": planned_evidence_id,
-        })
-    entities.extend(
-        {"entity_type": "note_mention", "entity_id": item}
-        for item in precondition.occurrence_ids[:24]
-    )
-    entities.extend(
-        {"entity_type": "relationship_evidence", "entity_id": item}
-        for item in precondition.evidence_ids[:23]
-    )
-    return entities[:50]
-
-
-def _r02_planned_append_ids(
-    precondition: NoteReferenceReconciliationPrecondition,
-    operation_id: str,
-) -> tuple[str | None, str | None]:
-    occurrence_id: str | None = None
-    if precondition.plan is NoteReferenceRepairPlan.APPEND_OCCURRENCE_AND_EVIDENCE:
-        occurrence_id = str(uuid.uuid5(
-            uuid.NAMESPACE_URL,
-            "|".join((
-                "sentriface", _R02_REPAIR_ID, operation_id, "note-mention",
-                precondition.note_id, precondition.referenced_person_id,
-            )),
-        ))
-    source_occurrence_id = occurrence_id
-    if precondition.plan in {
-        NoteReferenceRepairPlan.APPEND_EVIDENCE,
-        NoteReferenceRepairPlan.REPLACE_DUPLICATE_ACTIVE_EVIDENCE,
-    }:
-        source_occurrence_id = precondition.active_occurrence_ids[0]
-    evidence_id: str | None = None
-    if source_occurrence_id is not None:
-        normalized_source, normalized_target = _normalize_evidence_endpoints(
-            precondition.owner_person_id,
-            precondition.referenced_person_id,
-            "DIRECTED",
-        )
-        evidence_id = str(uuid.uuid5(
-            uuid.NAMESPACE_URL,
-            "|".join((
-                "sentriface", "NOTE_REFERENCE", source_occurrence_id, operation_id,
-                normalized_source, normalized_target, "REFERENCES", "DIRECTED",
-            )),
-        ))
-    return occurrence_id, evidence_id
-
-
-def _r02_append_evidence(
-    conn: sqlite3.Connection,
-    *,
-    mention_id: str,
-    owner_person_id: str,
-    referenced_person_id: str,
-    operation_id: str,
-    source: str | None,
-    created_at: str,
-) -> str:
-    evidence_id = _insert_relationship_evidence(
-        conn,
-        evidence_type="NOTE_REFERENCE",
-        source_entity_type="NOTE",
-        source_entity_id=mention_id,
-        evidence_revision_id=operation_id,
-        source_person_id=owner_person_id,
-        target_person_id=referenced_person_id,
-        relationship_type="REFERENCES",
-        directionality="DIRECTED",
-        source=source,
-        created_operation_id=operation_id,
-        created_at=created_at,
-    )
-    row = conn.execute(
-        """
-        SELECT active, created_operation_id FROM relationship_evidence
-        WHERE evidence_id=?
-        """,
-        (evidence_id,),
-    ).fetchone()
-    if row is None or not bool(row["active"]) or row["created_operation_id"] != operation_id:
-        raise RuntimeError("R02 failed to append a repair-owned evidence revision")
-    return evidence_id
 
 
 def _apply_r02_plan(
@@ -15762,94 +11023,6 @@ def _r02_maintain_affected_projection(
     _insert_graph_projection_rows(conn, expected)
 
 
-def _r02_immutable_fingerprint(conn: sqlite3.Connection) -> str:
-    tables = ("notes", "note_revisions", "note_revision_mentions")
-    return _r01_hash({
-        table: [dict(row) for row in conn.execute(
-            f"SELECT * FROM {table} ORDER BY rowid"
-        )]
-        for table in tables
-    })
-
-
-def _r02_unrelated_fingerprint(
-    conn: sqlite3.Connection,
-    precondition: NoteReferenceReconciliationPrecondition,
-    operation_id: str,
-) -> str:
-    tables = (
-        "persons", "embeddings", "biometric_enrollment_history", "observations",
-        "observation_media", "observation_participants", "observation_face_assignments",
-        "identity_corrections", "merge_operations", "merge_affected_items",
-        "merge_conflict_resolutions",
-    )
-    snapshot: dict[str, object] = {
-        table: [dict(row) for row in conn.execute(f"SELECT * FROM {table} ORDER BY rowid")]
-        for table in tables
-    }
-    snapshot["unrelated_occurrences"] = [dict(row) for row in conn.execute(
-        """
-        SELECT * FROM note_mentions
-        WHERE NOT (note_id=? AND referenced_person_id=?) ORDER BY rowid
-        """,
-        (precondition.note_id, precondition.referenced_person_id),
-    )]
-    snapshot["unrelated_evidence"] = [dict(row) for row in conn.execute(
-        """
-        SELECT e.* FROM relationship_evidence e
-        WHERE NOT (
-          e.evidence_type='NOTE_REFERENCE' AND EXISTS (
-            SELECT 1 FROM note_mentions m
-            WHERE m.mention_id=e.source_entity_id
-              AND m.note_id=? AND m.referenced_person_id=?
-          )
-        )
-        ORDER BY e.rowid
-        """,
-        (precondition.note_id, precondition.referenced_person_id),
-    )]
-    snapshot["prior_journal"] = [dict(row) for row in conn.execute(
-        "SELECT * FROM operation_journal WHERE operation_id<>? ORDER BY rowid",
-        (operation_id,),
-    )]
-    snapshot["prior_journal_history"] = [dict(row) for row in conn.execute(
-        """
-        SELECT * FROM operation_journal_status_history
-        WHERE operation_id<>? ORDER BY rowid
-        """,
-        (operation_id,),
-    )]
-    return _r01_hash(snapshot)
-
-
-def _r02_retired_history_fingerprint(
-    conn: sqlite3.Connection,
-    precondition: NoteReferenceReconciliationPrecondition,
-) -> str:
-    retired_occurrence_ids = tuple(
-        item for item in precondition.occurrence_ids
-        if item not in precondition.active_occurrence_ids
-    )
-    retired_evidence_ids = tuple(
-        item for item in precondition.evidence_ids
-        if item not in precondition.active_evidence_ids
-    )
-
-    def selected(table: str, column: str, ids: tuple[str, ...]) -> list[dict]:
-        if not ids:
-            return []
-        placeholders = ",".join("?" for _ in ids)
-        return [dict(row) for row in conn.execute(
-            f"SELECT * FROM {table} WHERE {column} IN ({placeholders}) ORDER BY rowid",
-            ids,
-        )]
-
-    return _r01_hash({
-        "occurrences": selected("note_mentions", "mention_id", retired_occurrence_ids),
-        "evidence": selected("relationship_evidence", "evidence_id", retired_evidence_ids),
-    })
-
-
 def _validate_r02_postconditions(
     conn: sqlite3.Connection,
     precondition: NoteReferenceReconciliationPrecondition,
@@ -15940,310 +11113,6 @@ def _validate_r02_postconditions(
     }
 
 
-_P11D_REVERT_SPEC_VERSION = 1
-_P11D_FINGERPRINT_VERSION = "p11-d-schema28-merge-revert-v1"
-_P11D_REVERT_OPERATION_TYPE = "identity.merge.revert"
-
-
-def _p11d_checkpoint(
-    failure_injector: Callable[[str], None] | None, seam: str,
-) -> None:
-    if failure_injector is not None:
-        failure_injector(seam)
-
-
-def _p11d_person_fingerprint(conn: sqlite3.Connection, person_id: str) -> str:
-    row = conn.execute(
-        "SELECT * FROM persons WHERE person_id=?", (person_id,),
-    ).fetchone()
-    if row is None:
-        raise OperationRevertRefused(f"Affected person is missing: {person_id}")
-    return _r01_hash(dict(row))
-
-
-def _p11d_person_stable_fingerprint(conn: sqlite3.Connection, person_id: str) -> str:
-    row = conn.execute(
-        "SELECT * FROM persons WHERE person_id=?", (person_id,),
-    ).fetchone()
-    if row is None:
-        raise OperationRevertRefused(f"Affected person is missing: {person_id}")
-    value = dict(row)
-    for field in (
-        "lifecycle_status", "canonical_person_id", "deleted_at",
-        "lifecycle_changed_at",
-    ):
-        value.pop(field, None)
-    return _r01_hash(value)
-
-
-def _p11d_merge_state_fingerprint(
-    conn: sqlite3.Connection, merge_operation_id: str,
-) -> str:
-    return _r01_hash({
-        "operation": [dict(row) for row in conn.execute(
-            "SELECT * FROM merge_operations WHERE merge_operation_id=?",
-            (merge_operation_id,),
-        )],
-        "items": [dict(row) for row in conn.execute(
-            """
-            SELECT * FROM merge_affected_items
-            WHERE merge_operation_id=? ORDER BY item_type, item_id
-            """,
-            (merge_operation_id,),
-        )],
-        "conflicts": [dict(row) for row in conn.execute(
-            """
-            SELECT * FROM merge_conflict_resolutions
-            WHERE merge_operation_id=? ORDER BY category, field_name, conflict_id
-            """,
-            (merge_operation_id,),
-        )],
-    })
-
-
-def _p11d_immutable_fingerprint(
-    conn: sqlite3.Connection, merge_operation_id: str,
-) -> str:
-    return _p11d_merge_state_fingerprint(conn, merge_operation_id)
-
-
-def _p11d_affected_entities(
-    operation: dict, manifest: MergeOperation,
-) -> tuple[tuple[str, str], ...]:
-    entities: set[tuple[str, str]] = {
-        ("person", manifest.source_person_id),
-        ("person", manifest.target_person_id),
-        ("operation", manifest.merge_operation_id),
-    }
-    for item in operation.get("affected_entities") or []:
-        if isinstance(item, dict) and str(item.get("entity_id") or "").strip():
-            entities.add((
-                str(item.get("entity_type") or "entity").strip().lower(),
-                str(item["entity_id"]),
-            ))
-    for item in manifest.affected_items:
-        entities.add((item.item_type.lower(), item.item_id))
-    return tuple(sorted(entities))
-
-
-def _p11d_later_dependencies(
-    conn: sqlite3.Connection,
-    operation_id: str,
-    affected_entities: tuple[tuple[str, str], ...],
-) -> tuple[str, ...]:
-    original = conn.execute(
-        "SELECT rowid FROM operation_journal WHERE operation_id=?", (operation_id,),
-    ).fetchone()
-    if original is None:
-        raise OperationRevertRefused("Operation history is incomplete")
-    affected_ids = {entity_id for _, entity_id in affected_entities}
-    dependencies: list[str] = []
-    rows = conn.execute(
-        """
-        SELECT operation_id, operation_type, status, affected_entities
-        FROM operation_journal
-        WHERE rowid>? AND status IN ('STARTED','COMMITTED','REVERTED')
-        ORDER BY rowid
-        """,
-        (original["rowid"],),
-    ).fetchall()
-    for row in rows:
-        if row["operation_type"] == "graph.projection.rebuild":
-            continue
-        try:
-            entities = json.loads(row["affected_entities"] or "[]")
-        except (TypeError, ValueError, json.JSONDecodeError) as exc:
-            raise OperationRevertRefused("Later operation history is malformed") from exc
-        later_ids = {
-            str(item.get("entity_id"))
-            for item in entities if isinstance(item, dict) and item.get("entity_id") is not None
-        }
-        if affected_ids & later_ids:
-            dependencies.append(str(row["operation_id"]))
-    return tuple(dependencies)
-
-
-def _p11d_precondition_from_report(
-    conn: sqlite3.Connection,
-    report: object,
-    operation_id: str,
-) -> OperationRevertPrecondition:
-    if getattr(report, "schema_version", None) != SCHEMA_VERSION:
-        raise OperationRevertRefused("Revert requires the current schema")
-    if getattr(report, "findings_truncated", True):
-        raise OperationRevertRefused("Revert requires an untruncated P11-A report", report=report)
-    blocking = tuple(
-        finding for finding in getattr(report, "findings", ())
-        if finding.severity.value in {"CRITICAL", "ERROR"}
-    )
-    if blocking:
-        raise OperationRevertRefused(
-            "Revert requires a clean authoritative P11-A preflight", report=report,
-        )
-    operation = _get_journal_operation(conn, operation_id)
-    if operation is None:
-        raise OperationRevertRefused("Operation history is incomplete")
-    if operation["operation_type"] != "identity.merge":
-        raise OperationRevertRefused(
-            f"Operation type is not in the revert whitelist: {operation['operation_type']}"
-        )
-    if operation["status"] == "REVERTED":
-        raise OperationRevertRefused("Operation has already been reverted")
-    if operation["status"] != "COMMITTED":
-        raise OperationRevertRefused("Only a committed operation can be reverted")
-    statuses = tuple(item["to_status"] for item in operation["status_history"])
-    if statuses != ("STARTED", "COMMITTED"):
-        raise OperationRevertRefused("Operation journal history is incomplete or ambiguous")
-    manifest = _get_merge_operation(conn, operation_id)
-    if manifest is None or manifest.operation_journal_id != operation_id:
-        raise OperationRevertRefused("Merge manifest history is incomplete")
-    if (
-        manifest.previous_source_lifecycle_status != "ACTIVE"
-        or manifest.previous_source_canonical_person_id is not None
-        or manifest.previous_target_lifecycle_status != "ACTIVE"
-        or manifest.previous_target_canonical_person_id is not None
-    ):
-        raise OperationRevertRefused(
-            "Merge previous lifecycle/canonical state is not safely reversible"
-        )
-    if manifest.conflicts:
-        raise OperationRevertRefused(
-            "Merge changed survivor profile or note state and is not safely reversible"
-        )
-    if any(
-        item.item_type in {"CURRENT_STATE", "PROFILE_FIELD"}
-        for item in manifest.affected_items
-    ):
-        raise OperationRevertRefused(
-            "Merge changed survivor current state and is not safely reversible"
-        )
-    person_items = tuple(
-        item for item in manifest.affected_items
-        if item.item_type == "PERSON" and item.item_id == manifest.source_person_id
-    )
-    if len(person_items) != 1 or person_items[0].before_state != {
-        "lifecycle_status": "ACTIVE", "canonical_person_id": None,
-    } or person_items[0].after_state != {
-        "lifecycle_status": "MERGED", "canonical_person_id": manifest.target_person_id,
-    }:
-        raise OperationRevertRefused("Merge inverse manifest is incomplete or ambiguous")
-    source_row = conn.execute(
-        """
-        SELECT lifecycle_status, canonical_person_id, deleted_at, lifecycle_changed_at
-        FROM persons WHERE person_id=?
-        """,
-        (manifest.source_person_id,),
-    ).fetchone()
-    target_row = conn.execute(
-        """
-        SELECT lifecycle_status, canonical_person_id, deleted_at, lifecycle_changed_at
-        FROM persons WHERE person_id=?
-        """,
-        (manifest.target_person_id,),
-    ).fetchone()
-    if (
-        source_row is None
-        or source_row["lifecycle_status"] != "MERGED"
-        or source_row["canonical_person_id"] != manifest.target_person_id
-        or source_row["deleted_at"] is None
-        or not source_row["lifecycle_changed_at"]
-    ):
-        raise OperationRevertRefused("Current merge source state differs from the expected result")
-    if (
-        target_row is None
-        or target_row["lifecycle_status"] != "ACTIVE"
-        or target_row["canonical_person_id"] is not None
-        or target_row["deleted_at"] is not None
-    ):
-        raise OperationRevertRefused("Merge survivor is no longer terminal and active")
-    affected_entities = _p11d_affected_entities(operation, manifest)
-    dependencies = _p11d_later_dependencies(conn, operation_id, affected_entities)
-    dependency_state_fingerprint = _r01_hash({
-        "operation_id": operation_id,
-        "affected_entities": affected_entities,
-        "later_dependency_operation_ids": dependencies,
-    })
-    if dependencies:
-        raise OperationRevertRefused(
-            "Later dependent operations prevent safe revert: " + ", ".join(dependencies)
-        )
-    graph_revision = _graph_revision_token(conn)
-    if getattr(report, "graph_revision", None) != graph_revision:
-        raise OperationRevertRefused("P11-A preflight is stale")
-    journal_history_fingerprint = _r01_hash(operation)
-    merge_state_fingerprint = _p11d_merge_state_fingerprint(conn, operation_id)
-    graph_projection_fingerprint = _r01_table_fingerprint(conn, "graph_connections")
-    target_state_fingerprint = _p11d_person_fingerprint(conn, manifest.target_person_id)
-    relevant_revisions = (
-        ("graph_revision", graph_revision),
-        ("source_lifecycle_changed_at", str(source_row["lifecycle_changed_at"])),
-        ("target_lifecycle_changed_at", str(target_row["lifecycle_changed_at"] or "")),
-        ("operation_completed_at", str(operation["completed_at"] or "")),
-    )
-    payload = {
-        "revert_spec_version": _P11D_REVERT_SPEC_VERSION,
-        "fingerprint_version": _P11D_FINGERPRINT_VERSION,
-        "operation_id": operation_id,
-        "operation_type": operation["operation_type"],
-        "journal_state": operation["status"],
-        "journal_history_fingerprint": journal_history_fingerprint,
-        "affected_entities": affected_entities,
-        "relevant_revisions": relevant_revisions,
-        "graph_revision": graph_revision,
-        "graph_projection_fingerprint": graph_projection_fingerprint,
-        "dependency_operation_ids": dependencies,
-        "dependency_state_fingerprint": dependency_state_fingerprint,
-        "merge_state_fingerprint": merge_state_fingerprint,
-        "source_person_id": manifest.source_person_id,
-        "target_person_id": manifest.target_person_id,
-        "expected_source_lifecycle_status": "MERGED",
-        "expected_source_canonical_person_id": manifest.target_person_id,
-        "expected_source_lifecycle_changed_at": str(source_row["lifecycle_changed_at"]),
-        "expected_target_state_fingerprint": target_state_fingerprint,
-    }
-    return OperationRevertPrecondition(
-        **payload,
-        fingerprint=_r01_hash(payload),
-    )
-
-
-def _validate_p11d_request_shape(precondition: OperationRevertPrecondition) -> None:
-    if not isinstance(precondition, OperationRevertPrecondition):
-        raise OperationRevertRefused("A typed P11-D revert precondition is required")
-    if (
-        precondition.revert_spec_version != _P11D_REVERT_SPEC_VERSION
-        or precondition.fingerprint_version != _P11D_FINGERPRINT_VERSION
-        or precondition.operation_type != "identity.merge"
-        or precondition.journal_state != "COMMITTED"
-        or precondition.dependency_operation_ids
-    ):
-        raise OperationRevertRefused("Unsupported or unsafe revert precondition")
-    payload = asdict(precondition)
-    fingerprint = payload.pop("fingerprint")
-    if _r01_hash(payload) != fingerprint:
-        raise OperationRevertRefused("Revert precondition fingerprint is invalid")
-
-
-def _p11d_existing_result(
-    conn: sqlite3.Connection,
-    operation_id: str,
-    precondition: OperationRevertPrecondition,
-) -> dict | None:
-    operation = _get_journal_operation(conn, operation_id)
-    if operation is None:
-        return None
-    if operation["operation_type"] != _P11D_REVERT_OPERATION_TYPE:
-        raise KeyError(f"Operation ID already exists: {operation_id}")
-    if operation.get("details", {}).get("fingerprint") != precondition.fingerprint:
-        raise ValueError("Revert operation ID belongs to a different request")
-    if operation["status"] != "COMMITTED":
-        raise ValueError(
-            "A failed or incomplete revert operation ID cannot be reused"
-        )
-    history = operation.get("status_history") or []
-    return dict(history[-1]["details"]) if history else {}
-
-
 def _validate_p11d_postconditions(
     conn: sqlite3.Connection,
     precondition: OperationRevertPrecondition,
@@ -16294,254 +11163,3 @@ def _validate_p11d_postconditions(
         "graph_revision_after": revision_after,
         "connection_count_after": projection["actual_connection_count"],
     }
-
-
-def _existing_person_operation(
-    conn: sqlite3.Connection,
-    operation_id: str,
-    operation_type: str,
-) -> dict | None:
-    if not operation_id.strip():
-        raise KeyError("operation_id is required")
-    row = conn.execute(
-        """
-        SELECT operation_type, result
-        FROM person_operations
-        WHERE operation_id = ?
-        """,
-        (operation_id,),
-    ).fetchone()
-    if row is None:
-        return None
-    if row["operation_type"] != operation_type:
-        raise KeyError("operation_id was already used for a different operation")
-    return json.loads(row["result"])
-
-
-def _begin_person_operation(
-    conn: sqlite3.Connection,
-    operation_id: str,
-    operation_type: str,
-) -> dict | None:
-    conn.execute("BEGIN IMMEDIATE")
-    return _existing_person_operation(conn, operation_id, operation_type)
-
-
-def _record_person_operation(
-    conn: sqlite3.Connection,
-    operation_id: str,
-    operation_type: str,
-    result: dict,
-) -> None:
-    conn.execute(
-        """
-        INSERT INTO person_operations(operation_id, operation_type, result, created_at)
-        VALUES (?, ?, ?, ?)
-        """,
-        (
-            operation_id,
-            operation_type,
-            json.dumps(result, separators=(",", ":")),
-            utc_now(),
-        ),
-    )
-
-
-def _normalize_tags(values: list | tuple | None) -> list[str]:
-    normalized: list[str] = []
-    seen: set[str] = set()
-    for value in values or []:
-        tag = str(value).strip()
-        key = tag.casefold()
-        if not tag or key in seen:
-            continue
-        normalized.append(tag[:48])
-        seen.add(key)
-        if len(normalized) == 20:
-            break
-    return normalized
-
-
-def _pending_from_row(row: sqlite3.Row) -> PendingAddition:
-    raw_landmarks = json.loads(row["landmarks"]) if row["landmarks"] else None
-    landmarks = tuple(tuple(point) for point in raw_landmarks) if raw_landmarks else None
-    matches = [_person_match_from_json(item) for item in json.loads(row["matches"])]
-    return PendingAddition(
-        pending_id=row["pending_id"],
-        source_image=row["source_image"],
-        face=DetectedFace(
-            box=FaceBox(
-                x=row["box_x"],
-                y=row["box_y"],
-                width=row["box_width"],
-                height=row["box_height"],
-                confidence=row["box_confidence"],
-            ),
-            quality_score=row["quality_score"],
-            landmarks=landmarks,
-            crop_path=row["crop_path"],
-        ),
-        vector=_unpack_embedding(row["vector"]),
-        matches=matches,
-        decision=MatchDecision(row["decision"]),
-        quality=QualityReport(
-            status=QualityStatus(row["quality_status"]),
-            score=row["pending_quality_score"],
-            reasons=tuple(json.loads(row["quality_reasons"])),
-        ),
-        created_at=row["created_at"],
-    )
-
-
-def _person_match_from_json(item: dict) -> PersonMatch:
-    if "embedding_ids" in item:
-        embedding_ids = tuple(item["embedding_ids"])
-    else:
-        embedding_ids = (item["embedding_id"],)
-    return PersonMatch(
-        person_id=item["person_id"],
-        score=item["score"],
-        embedding_ids=embedding_ids,
-        embeddings_matched=item.get("embeddings_matched", len(embedding_ids)),
-    )
-
-
-def _embedding_from_row(
-    row: sqlite3.Row, *, raw_person_id: str | None = None,
-    canonical_person_id: str | None = None,
-) -> EmbeddingRecord:
-    return EmbeddingRecord(
-        embedding_id=row["embedding_id"],
-        person_id=raw_person_id or row["person_id"],
-        vector=_unpack_embedding(row["vector"]),
-        quality_score=row["quality_score"],
-        source_image=row["source_image"],
-        crop_path=row["crop_path"],
-        created_at=row["created_at"],
-        canonical_person_id=canonical_person_id,
-    )
-
-
-def _raw_embedding_owner_person_id(
-    conn: sqlite3.Connection, row: sqlite3.Row,
-) -> str:
-    """Return immutable enrollment ownership, including pre-P8-C moved faces."""
-    embedding_id = str(row["embedding_id"])
-    latest = conn.execute(
-        """
-        SELECT to_person_id FROM identity_corrections
-        WHERE embedding_id = ? AND correction_type = 'FACE_OWNERSHIP'
-        ORDER BY created_at DESC, correction_id DESC LIMIT 1
-        """,
-        (embedding_id,),
-    ).fetchone()
-    stored_owner = str(row["person_id"])
-    if latest is None or stored_owner != str(latest["to_person_id"]):
-        return stored_owner
-    correction = conn.execute(
-        """
-        SELECT from_person_id FROM identity_corrections
-        WHERE embedding_id = ? AND correction_type = 'FACE_OWNERSHIP'
-        ORDER BY created_at ASC, correction_id ASC LIMIT 1
-        """,
-        (embedding_id,),
-    ).fetchone()
-    return str(correction["from_person_id"] if correction is not None else stored_owner)
-
-
-def _current_embedding_owner_person_id(
-    conn: sqlite3.Connection, row: sqlite3.Row,
-) -> str:
-    """Return the latest corrected owner without rewriting raw ownership."""
-    embedding_id = str(row["embedding_id"])
-    correction = conn.execute(
-        """
-        SELECT to_person_id FROM identity_corrections
-        WHERE embedding_id = ? AND correction_type = 'FACE_OWNERSHIP'
-        ORDER BY created_at DESC, correction_id DESC LIMIT 1
-        """,
-        (embedding_id,),
-    ).fetchone()
-    return str(correction["to_person_id"] if correction is not None else row["person_id"])
-
-
-def _effective_embedding_owner_person_id(
-    conn: sqlite3.Connection, row: sqlite3.Row,
-) -> str:
-    return _resolve_canonical_person_id(
-        conn, _current_embedding_owner_person_id(conn, row),
-    )
-
-
-def _recognition_detail_from_row(row: sqlite3.Row) -> RecognitionDetail:
-    return RecognitionDetail(
-        detail_id=row["detail_id"],
-        embedding_id=row["embedding_id"],
-        person_id=row["person_id"],
-        image_id=row["image_id"],
-        image_path=row["image_path"],
-        name=row["name"],
-        decision=row["decision"],
-        seen_date=row["seen_date"],
-        seen_time=row["seen_time"],
-        place_seen=row["place_seen"],
-        individual_count=row["individual_count"],
-        event_occasion=row["event_occasion"],
-        rank=row["rank"],
-        country=row["country"],
-        importance=row["importance"],
-        added_by=row["added_by"],
-        notes=row["notes"] if "notes" in row.keys() else "",
-        created_at=row["created_at"],
-    )
-
-
-def _person_change_from_row(row: sqlite3.Row) -> PersonChange:
-    return PersonChange(
-        change_id=row["change_id"],
-        person_id=row["person_id"],
-        previous_name=row["previous_name"],
-        new_name=row["new_name"],
-        previous_rank=row["previous_rank"],
-        new_rank=row["new_rank"],
-        previous_country=row["previous_country"],
-        new_country=row["new_country"],
-        previous_importance=row["previous_importance"],
-        new_importance=row["new_importance"],
-        previous_status=row["previous_status"],
-        new_status=row["new_status"],
-        previous_notes=row["previous_notes"] if "previous_notes" in row.keys() else None,
-        new_notes=row["new_notes"] if "new_notes" in row.keys() else None,
-        editor_name=row["editor_name"],
-        created_at=row["created_at"],
-    )
-
-
-def _init_face_from_row(row: sqlite3.Row) -> InitFace:
-    raw_landmarks = json.loads(row["landmarks"]) if row["landmarks"] else None
-    landmarks = tuple(tuple(point) for point in raw_landmarks) if raw_landmarks else None
-    return InitFace(
-        init_face_id=row["init_face_id"],
-        session_id=row["session_id"],
-        group_id=row["group_id"],
-        source_image=row["source_image"],
-        face=DetectedFace(
-            box=FaceBox(
-                x=row["box_x"],
-                y=row["box_y"],
-                width=row["box_width"],
-                height=row["box_height"],
-                confidence=row["box_confidence"],
-            ),
-            quality_score=row["face_quality_score"],
-            landmarks=landmarks,
-            crop_path=row["crop_path"],
-        ),
-        vector=_unpack_embedding(row["vector"]),
-        quality=QualityReport(
-            status=QualityStatus(row["quality_status"]),
-            score=row["quality_score"],
-            reasons=tuple(json.loads(row["quality_reasons"])),
-        ),
-        created_at=row["created_at"],
-    )

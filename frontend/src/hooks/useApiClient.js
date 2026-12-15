@@ -1,21 +1,71 @@
-import { useCallback } from "react";
+import { createElement, useCallback } from "react";
+import { Button } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
+import { ToastContent } from "../components/ToastStack.jsx";
 
+// Semantic toast colors: red failed, orange caution, teal done, gray neutral.
+const TOAST_COLORS = { red: "red", orange: "orange", yellow: "orange", teal: "teal", gray: "gray" };
 const DEFAULT_TIMEOUT_MS = 60_000;
-const SESSION_TOKEN = document.querySelector('meta[name="sentriface-session-token"]')?.content || "";
+const SESSION_TOKEN = typeof document === "undefined" ? "" : document.querySelector('meta[name="sentriface-session-token"]')?.content || "";
 const GET_REQUESTS_IN_FLIGHT = new Map();
+export const invalidateApiReads = () => GET_REQUESTS_IN_FLIGHT.clear();
+// One operator uses one window; the server accepts changes only from the active window.
+export const WINDOW_ID = typeof crypto !== "undefined" && crypto.randomUUID
+  ? crypto.randomUUID()
+  : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+const RELOADED_FROM_KEY = "sentriface.window.reloadedFrom";
+// Written only while this page unloads, so a duplicated tab never inherits it.
+export const RELOADED_FROM_WINDOW_ID = readReloadedFrom();
+export const WINDOW_CODES = ["window_in_use", "window_replaced"];
+export const SESSION_ENDED_CODES = ["authentication_required", "setup_required", "page_session_expired", "password_change_required", ...WINDOW_CODES];
 
 function authorizedHeaders(headers = {}) {
-  return { ...headers, "X-SentriFace-Session": SESSION_TOKEN };
+  return { ...headers, "X-SentriFace-Session": SESSION_TOKEN, "X-SentriFace-Window": WINDOW_ID };
+}
+
+function readReloadedFrom() {
+  try {
+    const value = window.sessionStorage.getItem(RELOADED_FROM_KEY);
+    window.sessionStorage.removeItem(RELOADED_FROM_KEY);
+    return value || "";
+  } catch (_) {
+    return "";
+  }
+}
+
+export function rememberWindowForReload() {
+  try { window.sessionStorage.setItem(RELOADED_FROM_KEY, WINDOW_ID); } catch (_) { /* Reload then waits for the release. */ }
+}
+
+export function releaseWindow() {
+  // keepalive lets the request finish while the page unloads, so a reload is not blocked.
+  fetch("/api/auth/window", {
+    method: "POST",
+    keepalive: true,
+    headers: authorizedHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ action: "release" }),
+  }).catch(() => {});
 }
 
 export function useApiClient() {
   const showToast = useCallback((message, color = "teal", options = {}) => {
-    notifications.show({
-      message,
-      color,
+    const id = notifications.show({
+      id: options.id,
+      message: createElement(ToastContent, {
+        autoClose: options.autoClose ?? 4500,
+        onExpire: () => notifications.hide(id),
+        action: options.action && createElement(Button, {
+          size: "compact-xs",
+          variant: "subtle",
+          ml: "xs",
+          onClick: () => {
+            notifications.hide(id);
+            options.action.run();
+          },
+        }, options.action.label),
+      }, message),
+      color: TOAST_COLORS[color] || "gray",
       title: options.title,
-      autoClose: options.autoClose ?? 2400,
     });
   }, []);
 
@@ -33,8 +83,18 @@ export function useApiClient() {
       error.operationResult = payload.operation_result;
       error.integrityReport = payload.integrity_report;
       error.payload = payload;
-      if (["authentication_required", "setup_required"].includes(error.code)) {
-        window.dispatchEvent(new CustomEvent("sentriface-auth-required"));
+      if (error.code === "page_session_expired") {
+        window.dispatchEvent(new CustomEvent("sentriface-reload-required"));
+      } else if (["authentication_required", "setup_required", "password_change_required", ...WINDOW_CODES].includes(error.code)) {
+        window.dispatchEvent(new CustomEvent("sentriface-auth-required", { detail: payload.session_ended || null }));
+      }
+      if (SESSION_ENDED_CODES.includes(error.code)) {
+        // The sign-in or reload screen explains this; a generic error toast would not.
+        error.notified = true;
+        throw error;
+      }
+      if (error.code === "license_required") {
+        window.dispatchEvent(new CustomEvent("sentriface-license-required"));
       }
       if (error.code === "models_required") {
         window.dispatchEvent(new CustomEvent("sentriface-models-required"));
@@ -54,7 +114,8 @@ export function useApiClient() {
     const controller = new AbortController();
     let timedOut = false;
     const forwardAbort = () => controller.abort();
-    options.signal?.addEventListener("abort", forwardAbort, { once: true });
+    if (options.signal?.aborted) controller.abort();
+    else options.signal?.addEventListener("abort", forwardAbort, { once: true });
     const timeoutId = window.setTimeout(() => {
       timedOut = true;
       controller.abort();
@@ -79,7 +140,10 @@ export function useApiClient() {
   }, [readResponse]);
 
   const apiGet = useCallback((path, options = {}) => {
-    if (options.signal || options.dedupe === false) return request(path, {}, options);
+    if (options.signal && (path.startsWith("/api/world-graph?") || path.startsWith("/api/find?"))) {
+      return request(path, { headers: { ...options.headers, "X-SentriFace-Cancel-On-Disconnect": "1" } }, options);
+    }
+    if (options.signal || options.dedupe === false) return request(path, { headers: options.headers }, options);
     const existing = GET_REQUESTS_IN_FLIGHT.get(path);
     if (existing) return existing;
     const pending = request(path, {}, options).finally(() => {
@@ -152,7 +216,7 @@ export function useApiClient() {
       if (error?.name !== "AbortError" && !error?.notified) {
         showToast(error?.message || "The operation failed", "red", {
           title: error?.code === "request_timeout" ? "Server timeout" : "Connection or operation error",
-          autoClose: 6000,
+          autoClose: 4500,
         });
       }
     }

@@ -340,19 +340,11 @@ class IntegrityRecoveryApplication:
                 "graph_revision": report.graph_revision,
                 "report_fingerprint": _report_fingerprint(report),
             }
+        # R01 is retired from the active catalog (#114): archived and deleted
+        # canonical survivors are legal, so no P11-IDENTITY-003 finding is a
+        # repair candidate. Committed R01 operations remain replayable.
         for finding in report.findings:
             entities = dict(finding.entity_ids)
-            if finding.invariant_id == "P11-IDENTITY-003" and entities.get("terminal_person_id"):
-                survivor_id = str(entities["terminal_person_id"])
-                action_id = _action_id("R01", survivor_id)
-                action = actions.setdefault(action_id, {
-                    "action_id": action_id,
-                    "action_type": "R01",
-                    "label": "Prepare survivor restoration",
-                    "finding_ids": [],
-                    "survivor_person_id": survivor_id,
-                })
-                action["finding_ids"].append(_finding_id(finding))
             if finding.invariant_id in {"P11-NOTE-002", "P11-NOTE-003"}:
                 note_id = entities.get("note_id")
                 person_id = entities.get("person_id") or entities.get("referenced_person_id")

@@ -9,7 +9,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from sentriface.errors import StructuredRepairPostcheckError, StructuredRepairRefused
-from sentriface.integrity import ReadOnlyIntegrityChecker
+from sentriface.integrity import (
+    LEGACY_CANONICAL_SURVIVOR_CONTRACT,
+    ReadOnlyIntegrityChecker,
+)
 from sentriface.storage.sqlite_store import SQLiteIdentityStore
 from sentriface.storage import sqlite_store as sqlite_store_module
 from sentriface.structured_repair_service import StructuredRepairService
@@ -18,8 +21,25 @@ from sentriface.structured_repair_service import StructuredRepairService
 ACTOR = {"user_id": "operator-1", "display_name": "Operator"}
 
 
+def legacy_survivor_contract():
+    """Simulate a pre-#114 runtime, whose active-only rule produced R01 findings."""
+    return patch.dict(
+        ReadOnlyIntegrityChecker.__init__.__kwdefaults__,
+        {"canonical_survivor_contract": LEGACY_CANONICAL_SURVIVOR_CONTRACT},
+    )
+
+
 class StructuredRepairR01Test(unittest.TestCase):
+    """Frozen R01 command behaviour, retained only for historical replay (#114).
+
+    R01 findings can no longer arise under the current contract, so these
+    regressions run under the legacy active-only rule that produced them.
+    """
+
     def setUp(self) -> None:
+        legacy = legacy_survivor_contract()
+        legacy.start()
+        self.addCleanup(legacy.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.store = SQLiteIdentityStore(Path(self.temp.name) / "sentriface.db", embedding_dim=2)
         self.store.initialize()
@@ -340,6 +360,73 @@ class StructuredRepairR01Test(unittest.TestCase):
         )
         self.assertEqual(len(self._rows("operation_journal")), journal_count + 1)
         self.assertEqual(self.store.get_operation("repair-postcheck")["status"], "COMMITTED")
+
+
+class R01RetirementTest(unittest.TestCase):
+    """#114: archived/deleted canonical survivors are legal; R01 is retired."""
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.store = SQLiteIdentityStore(Path(self.temp.name) / "sentriface.db", embedding_dim=2)
+        self.store.initialize()
+        self.service = StructuredRepairService(self.store)
+
+    def _journal(self):
+        with sqlite3.connect(self.store.db_path) as conn:
+            return conn.execute("SELECT COUNT(*) FROM operation_journal").fetchone()[0]
+
+    def _survivor(self, transitive: bool):
+        source = self.store.create_person("Source")
+        survivor = self.store.create_person("Survivor")
+        if transitive:
+            middle = self.store.create_person("Middle")
+            self.store.execute_identity_merge(source.person_id, middle.person_id, "m1", actor=ACTOR)
+            self.store.execute_identity_merge(middle.person_id, survivor.person_id, "m2", actor=ACTOR)
+        else:
+            self.store.execute_identity_merge(source.person_id, survivor.person_id, "m1", actor=ACTOR)
+        return source, survivor
+
+    def test_inactive_survivor_states_are_clean_and_r01_refuses_without_mutation(self) -> None:
+        for transitive in (False, True):
+            for state in ("archived", "deleted", "archived-then-deleted"):
+                with self.subTest(transitive=transitive, state=state):
+                    self.setUp()
+                    source, survivor = self._survivor(transitive)
+                    if state.startswith("archived"):
+                        self.store.archive_person(survivor.person_id, "archive", ACTOR)
+                    if state.endswith("deleted"):
+                        self.store.soft_delete_person(survivor.person_id, "delete", ACTOR)
+                    report = ReadOnlyIntegrityChecker(self.store.db_path).run()
+                    self.assertEqual(report.status, "PASS", report.findings)
+                    before = self._journal()
+                    with self.assertRaisesRegex(StructuredRepairRefused, "absent"):
+                        self.service.prepare_restore_archived_canonical_survivor(survivor.person_id)
+                    self.assertEqual(self._journal(), before)
+                    lifecycle = self.store.get_person_lifecycle(survivor.person_id)
+                    self.assertEqual(lifecycle["lifecycle_status"], "DELETED" if state.endswith("deleted") else "ARCHIVED")
+                    self.assertEqual(self.store.resolve_canonical_person_id(source.person_id), survivor.person_id)
+
+    def test_historical_r01_operation_stays_valid_and_replays_exactly(self) -> None:
+        _source, survivor = self._survivor(False)
+        self.store.archive_person(survivor.person_id, "archive", ACTOR)
+        with legacy_survivor_contract():
+            pre = self.service.prepare_restore_archived_canonical_survivor(survivor.person_id)
+            first = self.service.restore_archived_canonical_survivor(
+                pre, "repair-historical", actor=ACTOR, reason="Pre-#114 repair",
+            )
+        report = ReadOnlyIntegrityChecker(self.store.db_path).run()
+        self.assertEqual(report.status, "PASS", report.findings)
+        replay = self.service.restore_archived_canonical_survivor(
+            pre, "repair-historical", actor=ACTOR, reason="Replay",
+        )
+        self.assertEqual(replay, first)
+        self.assertEqual(self.store.get_operation("repair-historical")["status"], "COMMITTED")
+        with self.assertRaises(StructuredRepairRefused):
+            self.service.restore_archived_canonical_survivor(
+                pre, "repair-new", actor=ACTOR, reason="New attempt",
+            )
+        self.assertIsNone(self.store.get_operation("repair-new"))
 
 
 if __name__ == "__main__":

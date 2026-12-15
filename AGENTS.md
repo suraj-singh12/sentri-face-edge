@@ -1,5 +1,95 @@
 # SentriFace Edge contributor guidance
 
+## Implementation and Acceptance Discipline
+
+You are responsible for delivering a complete, production-quality milestone, not merely implementing individual instructions.
+
+### Before implementation
+
+Perform a comprehensive comparison of the approved design, production architecture, existing workflows and applicable tests.
+
+Identify all missing capabilities, implementation constraints, architectural risks and required operator decisions.
+
+Consolidate material questions into one approval request. Do not discover foreseeable design-to-production discrepancies incrementally during implementation.
+
+### During implementation
+
+Work autonomously within the approved scope.
+
+Identify and resolve implementation deficiencies, visual inconsistencies, interaction problems and related regressions without requiring repeated operator instructions.
+
+The frozen approved design is the visual and interaction authority.
+
+Do not substitute generic functional layouts for the approved experience.
+
+Do not silently omit approved capabilities.
+
+### Before submission
+
+Act as your own independent reviewer.
+
+Inspect the actual running application.
+
+Compare every affected screen and workflow with its approved counterpart.
+
+Verify functional correctness, visual quality, responsive behaviour, accessibility, permissions, persistence, failure recovery and architectural integrity.
+
+Investigate problems by their underlying cause, not merely their individual symptoms.
+
+Resolve material deficiencies before presenting the milestone.
+
+Passing automated tests alone does not establish completion.
+
+### Decision boundaries
+
+Routine implementation decisions, visual refinements, necessary refactoring and regression fixes do not require separate approval.
+
+Seek approval for material design deviations, changes to product behaviour, schema changes, significant architectural changes or scope expansion.
+
+Batch related questions together.
+
+### Resource efficiency
+
+Use focused local verification during development.
+
+Consolidate implementation changes before publication.
+
+Avoid redundant CI runs, repeated full-suite execution without justification and unnecessary regeneration of evidence.
+
+### Submission
+
+Provide one comprehensive acceptance report containing the exact revision, design coverage, implementation details, test results, visual comparisons, remaining limitations and any explicitly approved deviations.
+
+Do not submit work as complete when known material deficiencies remain.
+
+The objective is to minimize operator intervention while maintaining the highest engineering and design standards.
+
+## Current baseline and implementation workflow
+
+World Explore (#13 / merged PR #26) and the original World view are implemented. Following merged [PR #32](https://github.com/suraj-singh12/sentri-face-edge/pull/32), the World selector is **Explore | Connections**: Explore opens by default and Connections is the original user-facing Current view. Internal `CURRENT`/`EXPLORE` identifiers, API defaults and graph authority are unchanged. The current schema is v38 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`, v38 `temporary_name_allocations`). Normal QA #19 (PR #28), Moderate QA #20 (PR #29) and Advanced QA #21 (PR #30) have been operator-accepted, merged into `release-v2.0.0-hardening` and closed, along with Foundation #17; #22 was fixed by PR #24. **PR #32/#31 is merged/closed** and release readiness, signing and current-artifact Windows lifecycle are separate gates. See [documentation map](docs/README.md) and GitHub Issues for live state.
+
+GitHub Issues are the durable source for approved implementation work ([roadmap](https://github.com/suraj-singh12/sentri-face-edge/issues/3)); issue priority labels in titles P0/P1/P2/etc. are roadmap priorities, not the repository's historical P0–P14 engineering phases. Before **each feature**, inspect the current code and docs, present a bounded issue review of exact scope, reuse opportunities, tests and material unanswered decisions, then obtain operator agreement. Recommend defaults and resolve the important decisions in one focused review round when practical; do not endlessly reopen trivial implementation choices. If product truth/authority cannot safely be inferred, ask rather than invent.
+
+Once an issue is approved, create a dedicated issue-linked branch (`fix/issue-N-...`, `feature/issue-N-...`, `docs/issue-N-...`) from the current `v2-hardening-followups` head and target that integration branch unless the operator explicitly authorizes another target. Implement a coherent batch with tests, self-review and updates to existing canonical documentation; run relevant automated checks before merging, and do not call red CI green. **Do not merge a PR until the operator explicitly approves that exact merge.** Never modify, commit, push, merge, cherry-pick or retarget to `main` unless the operator gives separate **explicit permission for that action**. Neither feature completion nor release readiness implies permission to touch `main`. Do not install unattended auto-merge policies. Do not silently implement other open issues or commit/tag/push unless authorized.
+
+## Product Studio design operating charter (#6 / #4)
+
+**Before any UI-affecting change**, read [docs/UI_UX_DESIGN.md](docs/UI_UX_DESIGN.md), the canonical Product Studio charter and living UI design/coverage ledger, alongside [FEATURES_BY_TAB.md](docs/FEATURES_BY_TAB.md) and the domain model. Operate as coordinated **review disciplines**, not fictional Apple staff or autonomous agents: product/interaction, visual, accessibility, frontend/platform, domain, security and adversarial QA. The human operator owns final design approval and PR merge decisions.
+
+Audit **the real current application and all feature/role/state paths** before drafting designs. Reuse existing components, controllers, backend domain services, navigation and design tokens; preserve secondary/recovery routes. Make interactions calm, predictable, reachable and Apple-HIG-inspired while respecting Windows/macOS conventions. Record source-to-control coverage, accessibility/responsive states, cross-feature behavior, tradeoffs and independent red-team challenges. Present an **editable Figcraft-first** proposal and obtain explicit operator approval before implementing a new design or a material deviation from the approved UI or interaction design. Routine refinements within the approved design follow the decision boundaries above. Update the canonical design document, existing feature map and tests for UI changes. Keep this guidance in the existing documents.
+
+[#6 operator UI/UX](https://github.com/suraj-singh12/sentri-face-edge/issues/6) remains required for v2.0.0 before [#5 release acceptance](https://github.com/suraj-singh12/sentri-face-edge/issues/5). The operator accepted frozen r4 as the design gate for the approved #6 scope and authorizes implementation one milestone at a time. [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0 and requires separate operator authorization to resume its domain and design work.
+
+## Reference Only source authority (Batch 3.7, schema v34)
+
+An embedding is a biometric sample, not identity authority. Different genuine photos independently run inference; Person identity never borrows an earlier vector. Exact-equal serialized vectors may share a stored sample, but each Reference source and Encounter face assignment retains its own identity. Encounter corrections change only their assignments. A sample whose active sources resolve to different canonical Persons is excluded from ordinary recognition; this conflict is derived, not a persisted lifecycle. Reference ownership, active state and cap remain unchanged.
+
+NO_FACE **Add Face** and ENROLLED **Manage Recognition References → Add Reference Only** are two entry points into one operation. Require a cropped image, exactly one detected face and explicit no-reliable-Encounter-context acknowledgment. Preserve GOOD/POOR_ACCEPTED/PROOF_ONLY; proof is not ordinary recognition. Four active source assignments per canonical Person prevent a contextless gallery; retired sources and Encounter samples do not count. Retire/restore append immutable source lifecycle history and never purge media. Archive/delete gate Person eligibility without retiring references. Merge must block above four and preserve raw history. Exact Reference media and Encounter media cannot acquire the opposite role. Reference changes have no occurrence, relationship, recurrence, graph or World meaning. Preserve source authority and lifecycle through the existing encrypted backup/restore; recompute eligibility/conflicts after restore.
+
+## Attach Media draft ownership (Batch 3.7)
+
+Attach uploads belong to their finalized Encounter from scan-session admission, before review planning can succeed or fail. Rejected planning retains that target durably; only targeted Retry or explicit Cancel may continue it. Never turn the failed attachment into general new-Encounter grouping. Retry checks the current Encounter revision; materialized review completion retains its original revision/idempotency contract. Cancel uses existing reference-aware cleanup. Source ownership and P11/live validation share the same contract.
+
 ## Product invariants
 
 SentriFace Edge is completely offline. Preserve the loopback-only API, in-process socket guard, OS network policy checks, local model onboarding, encrypted SQLite storage, and local filesystem media model.
@@ -10,15 +100,19 @@ Authoritative identity data is limited to persons, observations/events, accepted
 
 For a multi-face observation/event, persist graph-affecting results only when every detected face has a final decision and the operator explicitly completes the review. The final write, its graph evidence, and its operation-journal entry must commit atomically.
 
-Relationships retain provenance. Co-observation, saved-note mention, and manual assertion are separate evidence types. Removing one evidence record must not remove a relationship supported by other evidence. Deduplicate event participants by canonical person and never create self-links.
+Media provenance uses the existing server-owned registry for independent source admission and P11 checks. Observation membership cannot prove itself. Retained review/session media are valid multi-photo provenance even when accepted vectors reuse earlier enrollment images; saved occurrence-media IDs must belong to the face's own observation. Backup file closure/authentication and restore path/immutability protection remain mandatory.
 
-Archive and delete are identity states, not historical erasure. Archived people remain graph nodes but are inactive/non-clickable. Deleted people are tombstoned and remain historically represented. A merge preserves both identities, all history and provenance; the source resolves to the surviving canonical identity.
+Standing Manual Associations are unique per effective canonical unordered pair. Merge retires redundant current assertions within its existing transaction/journal without deleting raw rows, rewriting endpoints or losing metadata. Accepted recognition identity must come from the saved operator decision, never an unrelated model proposal; refresh/resume must reload that same decision.
+
+Relationships retain provenance. `CO_OBSERVED`, Person/Sighting Note `NOTE_REFERENCE`, and `MANUAL_ASSOCIATION` are separate evidence types. Selected Event Note IDs are structured Encounter→Person mentions on the observation; they create no relationship evidence or World effect. Literal unselected `@Name` is inert in every note scope. Removing one evidence record must not remove a relationship supported by other evidence. Deduplicate event participants by canonical person and never create self-links.
+
+Archive and delete are identity states, not historical erasure. Archived people remain graph nodes but are inactive/non-clickable in graph projections. Their historical People profile remains reachable for authorized Restore. Deleted people are tombstoned and remain historically represented. A merge preserves both identities, all history and provenance; the source resolves to the surviving canonical identity.
 
 ## Existing architecture to preserve where reasonable
 
 - Domain dataclasses: `src/sentriface/models.py`
 - Storage protocol: `src/sentriface/contracts.py::IdentityStore`
-- SQLite implementation and inline schema migrations: `src/sentriface/storage/sqlite_store.py::SQLiteIdentityStore`
+- SQLite implementation and inline schema migrations: `src/sentriface/storage/sqlite_store.py::SQLiteIdentityStore` (module-level helpers split into `storage/sqlite_*.py` and re-exported from `sqlite_store`)
 - Application/service boundary: `src/sentriface/engine.py::FaceEngine`
 - Loopback HTTP API and authorization: `src/sentriface/api_server.py`
 - React application: `frontend/src/SentriFaceApp.jsx`, controllers in `frontend/src/hooks/`, views in `frontend/src/views/`
@@ -27,9 +121,9 @@ Archive and delete are identity states, not historical erasure. Archived people 
 
 Keep SQL writes behind the storage/service boundary. Do not let React components directly maintain durable association state. Prefer additive, versioned migrations and compatibility reads over broad rewrites.
 
-## Implementation sequence
+## Historical engineering sequence
 
-Follow `docs/IMPLEMENTATION_PLAN.md` in order. Do not build later-phase UI projections on temporary association state. P0 must establish the migration/version foundation before domain feature work; P1 journaling must precede new graph-affecting writes.
+Follow `docs/IMPLEMENTATION_PLAN.md` for original P0–P14 architectural prerequisites and current batch status, and GitHub Issues for newly planned work. Do not build later-phase UI projections on temporary association state. The original phase P0 migration/version foundation and P1 journaling prerequisite remain important historical dependencies, separate from the roadmap priority P0 CI repair completed in Issue #1.
 
 ## Transaction and journal rules
 
@@ -42,7 +136,7 @@ Follow `docs/IMPLEMENTATION_PLAN.md` in order. Do not build later-phase UI proje
 
 ## Verification
 
-Run focused tests while developing, then the full relevant suites:
+Run focused tests while developing. Run the relevant full suites when the change warrants broader verification:
 
 ```bash
 python -m pytest -q
@@ -53,3 +147,19 @@ npm --prefix frontend run build
 Migration work must test fresh databases, every supported upgrade path, rollback on failure, repeat startup/idempotence, foreign keys, backup-before-migration, and preservation of archived/tombstoned/merged history. Graph work must test evidence independence, canonical resolution, event participant deduplication, no self-links, atomic multi-face finalisation, rebuild equivalence, and offline operation.
 
 Do not edit generated `src/sentriface/ui_static/` assets by hand; rebuild them from `frontend/` only when a UI phase requires it.
+
+## Windows release boundary
+
+For the current 2.0.0 release state, read `docs/AGENT_HANDOFF.md` and
+`docs/p14/P14_RELEASE_ACCEPTANCE.md` before changing release tooling or claiming
+acceptance. The unsigned pre-tag installer is an engineering candidate. Historical
+installer lifecycle results belong to an earlier artifact and do not verify the
+current one. A canonical release requires the exact `rc-v<version>` or
+`release-v<version>` tag, verified executable and installer signatures, and the
+current artifact's lifecycle and model acceptance on a disposable Windows host.
+
+Windows source development uses `run.ps1` and `%LOCALAPPDATA%\SentriFace-Dev`.
+Preserve its separation from `%LOCALAPPDATA%\SentriFace` and the exact-scope
+development credential reset. Treat `tools/wipe_clean_this_machine_installation_and_data.py`
+as destructive. Never execute it on a machine with required product data; use
+a disposable fixture for release acceptance.

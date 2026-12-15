@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ConfirmDialog } from "../components/ConfirmDialog.jsx";
 import {
   Alert,
   Badge,
@@ -7,15 +8,11 @@ import {
   Card,
   Divider,
   Group,
-  Modal,
-  Paper,
   ScrollArea,
   SimpleGrid,
   Stack,
   Text,
-  TextInput,
   Textarea,
-  Title,
 } from "@mantine/core";
 import {
   IconAlertTriangle,
@@ -23,90 +20,82 @@ import {
   IconRefresh,
   IconShieldCheck,
 } from "@tabler/icons-react";
+import { SfNote, SfRow, SfRows, SfSection, SfStatusLine, SfTag } from "../components/R4Layout.jsx";
+import { formatSystemDate, formatSystemTime } from "../utils.js";
 
 export function RecoveryPanel({ state, actions }) {
+  const report = state.report;
+  const findings = report?.findings || [];
+  const checkButton = (
+    <Button
+      variant="default"
+      leftSection={<IconRefresh size={14} />}
+      loading={state.checking}
+      disabled={state.preparing || state.executing}
+      onClick={actions.checkIntegrity}
+    >
+      {report ? "Check again" : "Run integrity check"}
+    </Button>
+  );
   return (
-    <Stack gap="md" data-testid="recovery-panel">
-      <Group justify="space-between" align="flex-start" wrap="nowrap">
-        <Box>
-          <Title order={3} size="h4">Integrity & recovery</Title>
-          <Text size="sm" c="dimmed">Run a factual integrity check, then prepare one explicitly supported recovery action.</Text>
-        </Box>
-        <Button
-          leftSection={<IconRefresh size={16} />}
-          loading={state.checking}
-          disabled={state.preparing || state.executing}
-          onClick={actions.checkIntegrity}
-        >
-          Run integrity check
-        </Button>
-      </Group>
-
-      <Alert color="blue" icon={<IconShieldCheck size={18} />} title="Recovery is deliberate">
-        Nothing runs automatically. Every available action is prepared and revalidated by the server before it can execute.
-      </Alert>
-
-      {state.report ? <IntegritySummary report={state.report} /> : (
-        <Paper withBorder radius="md" p="xl">
-          <Text ta="center" c="dimmed">No integrity report has been requested in this session.</Text>
-        </Paper>
+    <div data-testid="recovery-panel" className="sf-integrity">
+      {report ? <IntegritySummary report={report} action={checkButton} /> : (
+        <SfStatusLine tone="neutral" icon={IconShieldCheck} title="Not checked in this session" action={checkButton}>
+          Run a factual check of the records. Nothing is changed by the check.
+        </SfStatusLine>
       )}
+      <p className="sf-cap sf-backups-lead">Nothing runs automatically. Every recovery action is prepared, shown to you, and checked again by SentriFace before it is applied.</p>
 
-      {state.report ? (
-        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-          <IntegrityFindingList
-            findings={state.report.findings || []}
-            selectedFindingId={state.selectedFindingId}
-            onSelect={actions.selectFinding}
-          />
-          <IntegrityFindingDetail
-            finding={state.selectedFinding}
-            preparing={state.preparing}
-            onPrepare={actions.prepareFindingAction}
-          />
-        </SimpleGrid>
+      {report ? (
+        <SfSection title={`Findings (${findings.length})`} aria-label="Findings">
+          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+            <IntegrityFindingList
+              findings={findings}
+              selectedFindingId={state.selectedFindingId}
+              onSelect={actions.selectFinding}
+            />
+            <IntegrityFindingDetail
+              finding={state.selectedFinding}
+              preparing={state.preparing}
+              onPrepare={actions.prepareFindingAction}
+            />
+          </SimpleGrid>
+        </SfSection>
       ) : null}
 
-      <Card withBorder radius="md" p="md">
-        <Group justify="space-between" align="flex-start">
-          <Box>
-            <Text fw={800}>Guarded merge revert</Text>
-            <Text size="sm" c="dimmed">Recent normalized merges are not assumed reversible. Select one and ask P11-D to prove eligibility.</Text>
-          </Box>
-          <Button
-            variant="default"
-            loading={state.loadingOperations}
-            disabled={state.preparing || state.executing}
-            onClick={actions.loadRevertOperations}
-          >
-            Load merge history
-          </Button>
-        </Group>
-        {state.revertOperations.length ? (
-          <Stack gap="xs" mt="md">
-            {state.revertOperations.map((operation) => (
-              <Paper key={operation.operation_id} withBorder radius="sm" p="sm">
-                <Group justify="space-between" wrap="nowrap">
-                  <Box miw={0}>
-                    <Group gap="xs"><Badge variant="light">{operation.status}</Badge><Text size="xs" c="dimmed">Preparation required</Text></Group>
-                    <Text mt={4} size="sm" fw={700} ff="monospace" truncate>{operation.operation_id}</Text>
-                    <Text size="xs" c="dimmed">{formatDate(operation.created_at)}</Text>
-                  </Box>
-                  <Button
-                    size="xs"
-                    variant="light"
-                    loading={state.preparing}
-                    disabled={state.executing}
-                    onClick={() => actions.prepareRevert(operation.operation_id)}
-                  >
-                    Check eligibility
-                  </Button>
-                </Group>
-              </Paper>
-            ))}
-          </Stack>
-        ) : null}
-      </Card>
+      <SfSection title="Merged people" aria-label="Merged people">
+        <SfRows>
+          <SfRow title="Undo a recent merge" description="A merge can be undone only when nothing since depends on it. Load the history to check each merge before anything changes.">
+            <Button
+              variant="default"
+              loading={state.loadingOperations}
+              disabled={state.preparing || state.executing}
+              onClick={actions.loadRevertOperations}
+            >
+              Load merge history
+            </Button>
+          </SfRow>
+          {state.revertOperations.map((operation) => (
+            <div key={operation.operation_id} className="sf-r">
+              <div className="sf-r-main">
+                <div className="sf-r-title">Merge recorded {formatDate(operation.created_at)}</div>
+                <div className="sf-r-desc"><SfTag>{humanize(operation.status)}</SfTag> <span className="num sf-op-id" title={operation.operation_id}>{operation.operation_id}</span></div>
+              </div>
+              <div className="sf-r-control">
+                <Button
+                  size="xs"
+                  variant="default"
+                  loading={state.preparing}
+                  disabled={state.executing}
+                  onClick={() => actions.prepareRevert(operation.operation_id)}
+                >
+                  Check eligibility
+                </Button>
+              </div>
+            </div>
+          ))}
+        </SfRows>
+      </SfSection>
 
       {state.result ? <RecoveryResultPanel result={state.result} onClose={actions.clearResult} /> : null}
       <RecoveryActionPlanModal
@@ -115,28 +104,26 @@ export function RecoveryPanel({ state, actions }) {
         onClose={actions.closePlan}
         onExecute={actions.executePrepared}
       />
-    </Stack>
+    </div>
   );
 }
 
-export function IntegritySummary({ report }) {
+export function IntegritySummary({ report, action }) {
   const counts = report.counts_by_severity || {};
-  const color = report.status === "PASS" ? "teal" : report.status === "CRITICAL" ? "red" : "orange";
+  const passed = report.status === "PASS";
+  const total = Object.values(counts).reduce((sum, value) => sum + Number(value || 0), 0);
   return (
-    <Card withBorder radius="md" p="md" data-testid="integrity-summary">
-      <Group justify="space-between" align="flex-start">
-        <Box>
-          <Group gap="xs"><Text fw={800}>Integrity status</Text><Badge color={color}>{report.status}</Badge></Group>
-          <Text size="xs" c="dimmed" mt={4}>Completed {formatDate(report.completed_at)} · schema {report.schema_version} · graph {report.graph_revision || "unavailable"}</Text>
-        </Box>
-        <Group gap="xs">
-          {Object.entries(counts).map(([severity, count]) => (
-            <Badge key={severity} variant="light" color={severityColor(severity)}>{severity} {count}</Badge>
-          ))}
-        </Group>
-      </Group>
-      {report.findings_truncated ? <Alert color="orange" mt="md" title="Report is bounded">Some findings were omitted. Recovery preparation is unavailable for a truncated authoritative report.</Alert> : null}
-    </Card>
+    <div data-testid="integrity-summary">
+      <SfStatusLine
+        tone={passed ? "ok" : report.status === "CRITICAL" ? "crit" : "warn"}
+        icon={passed ? IconShieldCheck : IconAlertTriangle}
+        title={passed ? "Records are consistent" : `${total || "Some"} problem${total === 1 ? "" : "s"} found`}
+        action={action}
+      >
+        Last full check {formatDate(report.completed_at)}{passed ? " · no problems found" : ` · ${Object.entries(counts).filter(([, count]) => count).map(([severity, count]) => `${count} ${humanize(severity).toLowerCase()}`).join(", ")}`}
+      </SfStatusLine>
+      {report.findings_truncated ? <SfNote tone="warn" className="sf-gap-bottom"><b>Report is bounded. </b>Some findings were omitted. Recovery preparation is unavailable for a truncated authoritative report.</SfNote> : null}
+    </div>
   );
 }
 
@@ -191,7 +178,7 @@ export function IntegrityFindingDetail({ finding, preparing, onPrepare }) {
           {finding.action_hint.label}
         </Button>
       ) : (
-        <Alert color="gray" mt="lg" title="No safe action is exposed">This finding requires manual review or a later recovery boundary. The UI cannot mutate it.</Alert>
+        <SfNote tone="info" className="sf-gap-top"><b>No safe action is available. </b>This finding needs manual review. Nothing here can change it.</SfNote>
       )}
     </Card>
   );
@@ -199,23 +186,28 @@ export function IntegrityFindingDetail({ finding, preparing, onPrepare }) {
 
 export function RecoveryActionPlanModal({ plan, executing, onClose, onExecute }) {
   const [reason, setReason] = useState("");
-  const [confirmation, setConfirmation] = useState("");
-  useEffect(() => { setReason(""); setConfirmation(""); }, [plan?.token]);
+  useEffect(() => { setReason(""); }, [plan?.token]);
   if (!plan) return null;
-  const confirmed = confirmation === plan.confirmation_phrase && reason.trim().length > 0;
   return (
-    <Modal opened onClose={onClose} title={plan.title} centered size="lg" closeOnClickOutside={!executing} closeOnEscape={!executing}>
-      <Stack gap="md">
-        <Text size="sm">{plan.summary}</Text>
-        <PlanList title="Expected changes" values={plan.expected_changes} />
-        <PlanList title="History preserved" values={plan.preserved_history} />
-        {plan.affected_entities?.length ? <PlanList title="Affected entities" values={plan.affected_entities.map((item) => `${humanize(item.type)}: ${item.id}`)} monospace /> : null}
-        <Textarea label="Reason" description="Stored as bounded operation context." value={reason} maxLength={500} minRows={2} onChange={(event) => setReason(event.currentTarget.value)} disabled={executing} required />
-        <TextInput label={`Type ${plan.confirmation_phrase} to continue`} value={confirmation} onChange={(event) => setConfirmation(event.currentTarget.value)} disabled={executing} autoComplete="off" />
-        <Alert color="orange" icon={<IconAlertTriangle size={18} />}>Execution revalidates the exact prepared token. A changed or ambiguous state will be refused without applying this plan.</Alert>
-        <Group justify="flex-end"><Button variant="default" onClick={onClose} disabled={executing}>Cancel</Button><Button color="orange" loading={executing} disabled={!confirmed} onClick={() => onExecute(reason.trim())}>Execute prepared action</Button></Group>
-      </Stack>
-    </Modal>
+    <ConfirmDialog
+      opened
+      tone="caution"
+      size="lg"
+      title={plan.title}
+      message={plan.summary}
+      note={{ tone: "neutral", text: "The plan is checked again first. If anything changed, nothing is applied." }}
+      typed={plan.confirmation_phrase}
+      actionLabel="Apply"
+      confirmDisabled={!reason.trim()}
+      busy={executing}
+      onClose={onClose}
+      onConfirm={() => onExecute(reason.trim())}
+    >
+      <PlanList title="Expected changes" values={plan.expected_changes} />
+      <PlanList title="History preserved" values={plan.preserved_history} />
+      {plan.affected_entities?.length ? <PlanList title="Affected entities" values={plan.affected_entities.map((item) => `${humanize(item.type)}: ${item.id}`)} monospace /> : null}
+      <Textarea label="Reason" description="Stored as bounded operation context." value={reason} maxLength={500} minRows={2} onChange={(event) => setReason(event.currentTarget.value)} disabled={executing} required />
+    </ConfirmDialog>
   );
 }
 
@@ -252,5 +244,5 @@ function humanize(value) {
 
 function formatDate(value) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? String(value || "Unknown") : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? String(value || "Unknown") : `${formatSystemDate(value)} · ${formatSystemTime(value)}`;
 }

@@ -11,8 +11,9 @@ from typing import Callable
 from urllib.parse import quote
 
 from sentriface.models import utc_now
-from sentriface.secure_storage import connect_database
-from sentriface.storage.sqlite_store import SCHEMA_VERSION, _expected_graph_connections
+from sentriface.media_registry import observation_media_provenance_issues
+from sentriface.secure_storage import DATABASE_ERRORS, connect_database
+from sentriface.storage.sqlite_store import SCHEMA_VERSION, _attachment_ownership_errors, _reference_integrity_errors, _expected_graph_connections
 
 
 class IntegritySeverity(str, Enum):
@@ -93,12 +94,12 @@ def _invariant(
 
 # This is the fixed P11-A registry. IDs are part of the diagnostic contract.
 INTEGRITY_INVARIANTS: tuple[IntegrityInvariant, ...] = (
-    _invariant("P11-SCHEMA-001", "SCHEMA", IntegritySeverity.CRITICAL, "SQLite schema and migration registry", "The database is structurally readable at schema v28 and required P11 tables/columns exist.", "schema version and missing object names", FutureIntegrityHandling.UNRECOVERABLE_FROM_LOCAL_STATE),
+    _invariant("P11-SCHEMA-001", "SCHEMA", IntegritySeverity.CRITICAL, "SQLite schema and migration registry", "The database is structurally readable at the current supported schema and required P11 tables/columns exist.", "schema version and missing object names", FutureIntegrityHandling.UNRECOVERABLE_FROM_LOCAL_STATE),
     _invariant("P11-SCHEMA-002", "SCHEMA", IntegritySeverity.CRITICAL, "All authoritative tables", "SQLite integrity_check succeeds.", "SQLite diagnostic text", FutureIntegrityHandling.UNRECOVERABLE_FROM_LOCAL_STATE),
     _invariant("P11-SCHEMA-003", "SCHEMA", IntegritySeverity.ERROR, "Declared foreign keys", "Authoritative records have no foreign-key violations; projection FK drift is reported separately.", "table, rowid, parent and FK index", FutureIntegrityHandling.MANUAL_REVIEW),
     _invariant("P11-IDENTITY-001", "IDENTITY", IntegritySeverity.CRITICAL, "persons", "Lifecycle, identity, biometric, timestamp and canonical-field combinations are legal.", "person ID and conflicting fields", FutureIntegrityHandling.STRUCTURED_REPAIR),
     _invariant("P11-IDENTITY-002", "IDENTITY", IntegritySeverity.CRITICAL, "persons.canonical_person_id", "Every canonical target exists and every chain terminates without a cycle.", "source ID, path and missing/cyclic target", FutureIntegrityHandling.MANUAL_REVIEW),
-    _invariant("P11-IDENTITY-003", "IDENTITY", IntegritySeverity.ERROR, "persons canonical mapping", "A merged chain terminates at an ACTIVE, non-deleted survivor with no canonical target.", "source ID and terminal ID/state", FutureIntegrityHandling.STRUCTURED_REPAIR),
+    _invariant("P11-IDENTITY-003", "IDENTITY", IntegritySeverity.ERROR, "persons canonical mapping", "A merged chain terminates at an unmapped canonical survivor in a legal lifecycle shape: ACTIVE without a lifecycle timestamp, or ARCHIVED/DELETED with one. Survivor lifecycle is independent of canonical identity.", "source ID and terminal ID/state", FutureIntegrityHandling.MANUAL_REVIEW),
     _invariant("P11-CORRECTION-001", "CORRECTION", IntegritySeverity.CRITICAL, "identity_corrections and original assignment/enrollment ownership", "Correction rows have the required typed scope and each ordered ownership/assignment chain is continuous.", "correction, subject and adjacent endpoint IDs", FutureIntegrityHandling.MANUAL_REVIEW),
     _invariant("P11-CORRECTION-002", "CORRECTION", IntegritySeverity.ERROR, "identity_corrections then persons canonical mapping", "Correction-before-canonical resolution yields existing legal effective identities and observation transformations remain applicable.", "correction/observation and effective IDs", FutureIntegrityHandling.MANUAL_REVIEW),
     _invariant("P11-OBSERVATION-001", "OBSERVATION", IntegritySeverity.ERROR, "observations and observation_participants", "Finalized observations have a finalization timestamp and at least one raw and effective participant; drafts have no finalization timestamp.", "observation ID, status and participant counts", FutureIntegrityHandling.MANUAL_REVIEW),
@@ -125,6 +126,26 @@ _SEVERITY_ORDER = {
     IntegritySeverity.ERROR: 2,
     IntegritySeverity.CRITICAL: 3,
 }
+
+# P11-IDENTITY-003 survivor contracts. The current contract (#114) accepts any
+# legally shaped terminal lifecycle. The legacy contract is the exact pre-#114
+# active-only rule; it exists solely so backup verification can authenticate
+# integrity metadata recorded by earlier builds. It never decides eligibility.
+CANONICAL_SURVIVOR_CONTRACT = "p11-identity-003-lifecycle-independent-v2"
+LEGACY_CANONICAL_SURVIVOR_CONTRACT = "p11-identity-003-active-only-v1"
+_CANONICAL_SURVIVOR_CONTRACTS = frozenset({
+    CANONICAL_SURVIVOR_CONTRACT, LEGACY_CANONICAL_SURVIVOR_CONTRACT,
+})
+
+
+def _legal_canonical_survivor(lifecycle: str, deleted_at: object, contract: str) -> bool:
+    if lifecycle == "ACTIVE":
+        return deleted_at is None
+    if contract == LEGACY_CANONICAL_SURVIVOR_CONTRACT:
+        return False
+    return lifecycle in {"ARCHIVED", "DELETED"} and deleted_at is not None
+
+
 _ALLOWED_TRANSITIONS = {
     "STARTED": {"COMMITTED", "FAILED", "ROLLED_BACK"},
     "FAILED": {"ROLLED_BACK"},
@@ -144,9 +165,13 @@ class ReadOnlyIntegrityChecker:
         database_key: bytes | None = None,
         max_findings: int = 10_000,
         clock: Callable[[], str] = utc_now,
+        canonical_survivor_contract: str = CANONICAL_SURVIVOR_CONTRACT,
     ) -> None:
         if max_findings < 1:
             raise ValueError("max_findings must be positive")
+        if canonical_survivor_contract not in _CANONICAL_SURVIVOR_CONTRACTS:
+            raise ValueError("Unknown canonical survivor contract")
+        self.canonical_survivor_contract = canonical_survivor_contract
         self.db_path = Path(db_path)
         self.database_key = database_key
         self.max_findings = max_findings
@@ -208,7 +233,7 @@ class ReadOnlyIntegrityChecker:
                 checks_run.append(invariant_id)
                 try:
                     check(conn)
-                except (sqlite3.DatabaseError, ValueError, TypeError, KeyError, AssertionError) as exc:
+                except (*DATABASE_ERRORS, ValueError, TypeError, KeyError, AssertionError) as exc:
                     self._add(
                         invariant_id,
                         "Check could not complete because required state was unreadable or malformed",
@@ -253,7 +278,7 @@ class ReadOnlyIntegrityChecker:
     def _safe_one(conn: sqlite3.Connection, sql: str):
         try:
             return conn.execute(sql).fetchone()
-        except sqlite3.DatabaseError:
+        except DATABASE_ERRORS:
             return None
 
     def _add(
@@ -411,8 +436,12 @@ class ReadOnlyIntegrityChecker:
             if error is not None or terminal is None:
                 continue
             terminal_state = self._people[terminal]
-            if terminal_state[0] != "ACTIVE" or terminal_state[2] is not None:
-                self._add("P11-IDENTITY-003", "Merged identity does not terminate at an active canonical survivor", entities={"person_id": pid, "terminal_person_id": terminal}, evidence={"terminal_lifecycle": terminal_state[0], "terminal_deleted_at": terminal_state[2]})
+            if not _legal_canonical_survivor(
+                terminal_state[0], terminal_state[2], self.canonical_survivor_contract,
+            ):
+                # Entity/evidence keys are part of recorded backup fingerprints;
+                # keep them identical across contracts.
+                self._add("P11-IDENTITY-003", "Merged identity does not terminate at a legally shaped canonical survivor", entities={"person_id": pid, "terminal_person_id": terminal}, evidence={"terminal_lifecycle": terminal_state[0], "terminal_deleted_at": terminal_state[2]})
 
     def _check_correction_shape_and_chains(self, conn: sqlite3.Connection) -> None:
         chains: dict[tuple[str, str], list[sqlite3.Row]] = defaultdict(list)
@@ -479,9 +508,17 @@ class ReadOnlyIntegrityChecker:
                 if error is not None or terminal is None:
                     problems.append(f"participant {pid} cannot resolve ({error})")
                 else:
-                    effective.add(terminal)
+                    effective.add(pid)
             result[oid] = (effective, problems)
-        return result
+        for revision in conn.execute("SELECT observation_id, person_id, disposition FROM encounter_participant_revisions ORDER BY created_at, rowid"):
+            oid = str(revision[0])
+            terminal, _, error = self._resolve(str(revision[1]))
+            if oid in result and terminal is not None and error is None:
+                if revision[2] == "PRESENT":
+                    result[oid][0].add(str(revision[1]))
+                else:
+                    result[oid][0].discard(str(revision[1]))
+        return {oid: ({self._resolve(pid)[0] for pid in values[0]}, values[1]) for oid, values in result.items()}
 
     def _check_correction_interpretation(self, conn: sqlite3.Connection) -> None:
         self._load_people(conn)
@@ -512,24 +549,19 @@ class ReadOnlyIntegrityChecker:
                 self._add("P11-OBSERVATION-002", "Effective participant does not exist", entities={"observation_id": oid})
 
     def _check_media_references(self, conn: sqlite3.Connection) -> None:
-        query = """
-        SELECT m.observation_id, m.media_id, m.media_path
-        FROM observation_media m
-        WHERE trim(m.media_id) = '' OR NOT EXISTS (
-            SELECT 1 FROM recognition_details r WHERE r.image_id = m.media_id OR r.image_path = m.media_id OR (m.media_path IS NOT NULL AND r.image_path = m.media_path)
-            UNION ALL SELECT 1 FROM embeddings e WHERE e.source_image = m.media_id OR e.crop_path = m.media_id OR (m.media_path IS NOT NULL AND (e.source_image = m.media_path OR e.crop_path = m.media_path))
-            UNION ALL SELECT 1 FROM pending_additions p WHERE p.source_image = m.media_id OR (m.media_path IS NOT NULL AND p.source_image = m.media_path)
-            UNION ALL SELECT 1 FROM init_faces i WHERE i.source_image = m.media_id OR i.crop_path = m.media_id OR (m.media_path IS NOT NULL AND (i.source_image = m.media_path OR i.crop_path = m.media_path))
-            UNION ALL SELECT 1 FROM photo_reviews pr WHERE pr.media_id = m.media_id OR (m.media_path IS NOT NULL AND pr.media_path = m.media_path)
-        ) ORDER BY m.observation_id, m.media_id
-        """
-        for row in conn.execute(query):
-            self._add("P11-OBSERVATION-003", "Observation media has no durable database provenance reference", entities={"observation_id": row[0], "media_id": row[1]}, evidence={"media_path": row[2]})
+        for oid, mid, path in observation_media_provenance_issues(conn):
+            self._add("P11-OBSERVATION-003", "Observation media has no durable provenance or valid face binding", entities={"observation_id": oid, "media_id": mid}, evidence={"media_path": path})
 
     def _check_reviews(self, conn: sqlite3.Connection) -> None:
+        if "source_media_id" in {r[1] for r in conn.execute("PRAGMA table_info(biometric_enrollment_history)")}:
+            for reference_id in _reference_integrity_errors(conn):
+                self._add("P11-REVIEW-001", "Invalid Reference source authority", entities={"reference_id": reference_id})
+        for session_id in _attachment_ownership_errors(conn):
+            self._add("P11-REVIEW-001", "Attach Media draft ownership disagrees with its Event or reviews",
+                      entities={"session_id": session_id})
         query = """
         SELECT r.review_id, r.status, r.observation_id, r.completed_operation_id, r.completed_at,
-               SUM(CASE WHEN f.decision IS NULL THEN 1 ELSE 0 END) undecided,
+               SUM(CASE WHEN f.face_id IS NOT NULL AND f.decision IS NULL THEN 1 ELSE 0 END) undecided,
                COUNT(f.face_id) face_count, o.status observation_status, j.status operation_status
         FROM photo_reviews r LEFT JOIN photo_review_faces f USING(review_id)
         LEFT JOIN observations o ON o.observation_id = r.observation_id
@@ -540,7 +572,7 @@ class ReadOnlyIntegrityChecker:
             completed = row[1] == "COMPLETED"
             invalid = False
             if completed:
-                invalid = row[3] is None or row[4] is None or int(row[5] or 0) > 0 or int(row[6]) < 1 or row[8] != "COMMITTED"
+                invalid = row[3] is None or row[4] is None or int(row[5] or 0) > 0 or (int(row[6]) < 1 and conn.execute("SELECT target_observation_id FROM photo_reviews WHERE review_id = ?", (row[0],)).fetchone()[0] is None) or row[8] != "COMMITTED"
                 if row[2] is not None and row[7] != "FINALIZED":
                     invalid = True
             elif row[3] is not None or row[4] is not None or row[2] is not None:
@@ -887,6 +919,8 @@ class ReadOnlyIntegrityChecker:
             ("observation_participants", "operation_id", "observation_id || ':' || person_id"),
             ("observation_face_assignments", "created_operation_id", "assignment_id"),
             ("identity_corrections", "operation_id", "correction_id"),
+            ("encounter_participant_revisions", "operation_id", "revision_id"),
+            ("encounter_metadata_revisions", "operation_id", "revision_id"),
             ("relationship_evidence", "created_operation_id", "evidence_id"),
             ("relationship_evidence", "deactivated_operation_id", "evidence_id"),
             ("notes", "created_operation_id", "note_id"),

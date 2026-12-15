@@ -1,0 +1,134 @@
+name: Commercial release
+
+on:
+  workflow_call:
+    secrets:
+      RELEASE_PUBLISH_TOKEN:
+        required: false
+  workflow_dispatch:
+    inputs:
+      qualification_run:
+        description: CI run ID for the successful push qualification of this release branch
+        required: true
+        type: string
+      approved_manifest_sha256:
+        description: SHA-256 of release-manifest.json after manual acceptance of those assets
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-publication
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.event_name == 'push' && github.repository == 'suraj-singh12/sentri-face-edge'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      commercial: ${{ steps.plan.outputs.commercial }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: version
+        run: python scripts/release_pipeline.py validate --ref "$GITHUB_REF"
+      - name: Check Commercial approvals, destinations and existing qualification
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+        run: python scripts/release_pipeline.py preflight --commit "$GITHUB_SHA" --source-repository "$GITHUB_REPOSITORY"
+
+  commercial:
+    needs: preflight
+    if: needs.preflight.outputs.commercial == 'build'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-acceptance
+        with:
+          commit: ${{ github.sha }}
+          scope: commercial
+          formal-commercial: "true"
+      - name: Qualify and assemble Commercial publication bytes
+        shell: powershell
+        env:
+          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dist = "dist\windows-x64\$env:RELEASE_VERSION"
+          python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc build\third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts\release_pipeline.py assemble --formal --commit "$env:GITHUB_SHA" --dist $dist --out release-assets
+          exit $LASTEXITCODE
+      - name: Checkpoint exact qualified assets before any release mutation
+        uses: actions/upload-artifact@v4
+        with:
+          name: commercial-release-assets
+          path: release-assets/
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'suraj-singh12/sentri-face-edge' &&
+      startsWith(github.ref, 'refs/heads/release-')
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify the release ref and select the approved qualification run
+        id: checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUALIFICATION_RUN: ${{ inputs.qualification_run }}
+        run: >-
+          python scripts/release_pipeline.py publication-checkpoint --ref "$GITHUB_REF"
+          --run-id "$QUALIFICATION_RUN" --commit "$GITHUB_SHA"
+      - name: Download the existing Commercial qualification artifact
+        if: steps.checkpoint.outputs.artifact != ''
+        uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.qualification_run }}
+          artifact-ids: ${{ steps.checkpoint.outputs.artifact }}
+          path: release-assets
+      - name: Recover originally qualified bytes from Commercial destinations
+        if: steps.checkpoint.outputs.artifact == ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+        run: python scripts/release_pipeline.py recover --commit "$GITHUB_SHA" --source-repository "$GITHUB_REPOSITORY" --commercial release-assets
+      - name: Verify both Commercial destinations and publish or resume
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+          APPROVED_MANIFEST_SHA256: ${{ inputs.approved_manifest_sha256 }}
+        run: >-
+          python scripts/release_pipeline.py publish --commit "$GITHUB_SHA" --source-repository "$GITHUB_REPOSITORY"
+          --commercial release-assets --approved-manifest-sha256 "$APPROVED_MANIFEST_SHA256"

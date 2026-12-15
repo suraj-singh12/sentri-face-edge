@@ -10,8 +10,10 @@ import json
 import os
 import platform
 import secrets
+import select
 import shutil
 import signal
+import socket
 import sys
 import threading
 import time
@@ -24,12 +26,14 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
 from loguru import logger
 
 from sentriface import __version__
+from sentriface.event_geometry import public_review_metadata
 from sentriface.api_serializers import embedding_record_payload
 from sentriface.auth import (
     AUTH_COOKIE_NAME,
@@ -38,8 +42,10 @@ from sentriface.auth import (
     AuthService,
     AuthUser,
     auth_status_payload,
+    session_ended_payload,
 )
 from sentriface.backup_service import (
+    BackupAlreadyPresent,
     BackupError,
     BackupRecord,
     BackupRestoreError,
@@ -51,8 +57,10 @@ from sentriface.cli import (
     build_onnx_recognition_runtime,
 )
 from sentriface.config import HardwareProfile, RuntimeConfig, config_for_hardware
-from sentriface.engine import DomainWorkflowUnavailableError, IMAGE_EXTENSIONS, FaceEngine
+from sentriface.engine import DomainWorkflowUnavailableError, IMAGE_EXTENSIONS, FaceEngine, _canonical_source_path
 from sentriface.errors import (
+    EncounterRelationConflict,
+    FaceMoveReviewRequired,
     GraphProjectionPostcheckError,
     GraphProjectionRebuildRefused,
     InputImageError,
@@ -71,12 +79,15 @@ from sentriface.integrity_recovery_service import (
     RecoveryPreparationRefused,
     RecoveryTokenError,
 )
-from sentriface.logging_config import sanitize_log_details
+from sentriface.logging_config import redact_log_text, sanitize_log_details
 from sentriface.licensing import LicenseAuthority
 from sentriface.licensing.authority import packaged_windows_license_enforced
+from sentriface.licensing.profile import civilian_projection, reject_civilian_input, require_defence_fields
+from sentriface.form_drafts import open_draft_fields
 from sentriface.paths import default_data_dir, default_log_dir
 from sentriface.recovery import RecoveryError, RecoveryService, available_recovery_destinations, recover_master_key
-from sentriface.secure_storage import StorageSecurityError, database_is_encrypted, load_or_create_master_key, protect_existing_managed_data, store_master_key, validate_recovered_master_key
+from sentriface.secure_storage import INTEGRITY_ERRORS, StorageSecurityError, database_is_encrypted, load_or_create_master_key, protect_existing_managed_data, store_master_key, validate_recovered_master_key
+from sentriface.secure_storage import load_linux_source_master_key
 from sentriface.secure_files import read_protected_bytes, write_protected_bytes
 from sentriface.offline_guard import install_offline_guard, offline_guard_installed, require_local_path
 from sentriface.os_network_policy import (
@@ -91,13 +102,17 @@ from sentriface.model_activation import (
     resolve_startup_model_bundle,
 )
 from sentriface.model_bundle import ModelBundleAuthority, _limit_for_kind
+from sentriface.model_errors import classify_model_failure, plain_model_message, sanitized_model_detail
+from sentriface.storage.sqlite_temporary_names import TemporaryNameChanged
 from sentriface.runtime_hardening import (
     InstanceLock,
     RuntimeReadinessError,
     WindowsShutdownSignal,
     cleanup_managed_temporaries,
+    is_restore_staging_name,
     validate_managed_storage,
 )
+from sentriface.model_provisioning import provision_bundled_research_models
 from sentriface.model_setup import MODEL_COMBINATIONS
 from sentriface.models import (
     EmbeddingRecord,
@@ -134,6 +149,54 @@ from sentriface.models import (
     WorldReadLimits,
 )
 from sentriface.storage.sqlite_store import SCHEMA_VERSION
+
+# Response payload builders live in api_payloads; re-exported for existing imports.
+from sentriface.api_payloads import (
+    _photo_review,
+    _rejected,
+    _person,
+    _person_summary,
+    _person_summary_from_embeddings,
+    _allowed_person_actions,
+    _priority_rank,
+    _priority_label,
+    _people_collection_payload,
+    _people_statistics,
+    _people_sort_orders,
+    _person_association,
+    _graph_connection_association,
+    _embedding,
+    _note_record,
+    _profile_note_record,
+    _person_relationships,
+    _relationship_label,
+    _graph_filters_from_query,
+    _graph_filter_payload,
+    _graph_read_node_payload,
+    _graph_read_edge_payload,
+    _person_graph_read_payload,
+    _world_graph_read_payload,
+    _world_graph_v2_request_from_query,
+    _world_graph_v2_payload,
+    _person_relationship_graph,
+    _observation_record,
+    _sighting_record,
+    _person_intelligence,
+    _deleted_embedding,
+    _recognition_detail,
+    _person_change,
+    _representative_init_face,
+    _init_session_summary,
+    _filtered_matches,
+    _group_matches_from_face_matches,
+    _representative_image,
+    _available_image_path,
+    _cosine,
+    _box,
+    _quality,
+    _sanitize_log_details,
+    _backup,
+)
 STATIC_DIR = Path(__file__).with_name("ui_static")
 UPLOAD_RESIZE_LIMIT_BYTES = 1_000_000
 UPLOAD_REQUEST_LIMIT_BYTES = 25_000_000
@@ -144,6 +207,7 @@ BACKUP_IMPORT_LIMIT_BYTES = 20_000_000_000
 MODEL_UPLOAD_LIMIT_BYTES = 2_000_000_000
 DUPLICATE_MATCH_SCORE = 0.9999
 INFERENCE_ENDPOINTS = {
+    "/api/reference-prepare",
     "/api/recognize",
     "/api/recognize-batch",
     "/api/recognition-person-candidates",
@@ -221,6 +285,15 @@ PUBLIC_AUTH_ENDPOINTS = {
     ("POST", "/api/auth/login"),
 }
 
+# Window check-ins and status checks are not operator activity for the idle timeout.
+PASSIVE_AUTH_ENDPOINTS = {"/api/auth/status", "/api/auth/window"}
+# What an account with an administrator-set password may still do.
+PASSWORD_CHANGE_ENDPOINTS = {"/api/auth/logout", "/api/auth/set-password", "/api/auth/window"}
+WINDOW_BLOCKED_MESSAGES = {
+    "in_use": "SentriFace is open in another window.",
+    "replaced": "SentriFace is now being used in another window.",
+}
+
 LICENSE_ENDPOINTS = {
     "/api/license/status",
     "/api/license/activate",
@@ -249,7 +322,7 @@ def _license_exempt_endpoint(method: str, path: str) -> bool:
 def _required_capability(method: str, path: str) -> str | None:
     if (method, path) in PUBLIC_AUTH_ENDPOINTS:
         return None
-    if path in {"/api/auth/logout", "/api/auth/change-password"}:
+    if path in {"/api/auth/logout", "/api/auth/change-password", "/api/auth/window", "/api/auth/set-password"}:
         return "view"
     if path == "/api/license/status":
         return "view"
@@ -270,14 +343,14 @@ def _required_capability(method: str, path: str) -> str | None:
             return "backups"
         if path in {"/api/deleted-faces"}:
             return "destroy"
-        if path in {"/api/pending", "/api/queue-progress", "/api/queue-sessions", "/api/queue-groups", "/api/queue-person-candidates"}:
+        if path in {"/api/photo-review", "/api/pending", "/api/queue-progress", "/api/queue-sessions", "/api/queue-groups", "/api/queue-person-candidates", "/api/queue-encounters", "/api/temporary-names/next"}:
             return "add"
         return "view"
     if method == "DELETE":
         return "backup_delete" if path.startswith("/api/backups/") else "add"
     if path in {"/api/backups/restore", "/api/backups/import"}:
         return "database_restore"
-    if path in {"/api/recovery/configure", "/api/recovery/acknowledge"}:
+    if path in {"/api/recovery/configure", "/api/recovery/acknowledge", "/api/recovery/code"}:
         return "recovery"
     if path.startswith("/api/backups/") and path.endswith("/encrypted-download"):
         return "backups"
@@ -287,7 +360,7 @@ def _required_capability(method: str, path: str) -> str | None:
         return "technical"
     if path in {
         "/api/person-archive", "/api/person-restore", "/api/person-merge-preview", "/api/person-merge", "/api/person-merge-undo", "/api/person-purge",
-        "/api/person-photo-move", "/api/observation-correct", "/api/person-photo-delete",
+        "/api/person-photo-move", "/api/person-photo-move-preview", "/api/observation-correct", "/api/encounter-correct", "/api/person-photo-delete",
         "/api/person-photo-restore", "/api/person-photo-purge",
     }:
         return "destroy"
@@ -299,15 +372,25 @@ def _required_capability(method: str, path: str) -> str | None:
         return "recognize"
     if path in {
         "/api/person-create", "/api/person-update", "/api/person-notes", "/api/person-preferences",
+        "/api/temporary-names/reserve",
+        "/api/form-draft/open",
         "/api/person-association", "/api/person-association-placeholder",
-        "/api/person-association-remove",
+        "/api/person-association-remove", "/api/encounter-attach-media",
         "/api/recognition-person-candidates",
+        "/api/proof-only-duplicate-check",
         "/api/recognition-accept-existing", "/api/recognition-new",
         "/api/placeholder-enroll",
         "/api/recognition-followup", "/api/queue-add", "/api/queue-cancel",
         "/api/photo-review", "/api/photo-review-decision",
-        "/api/photo-review-complete", "/api/photo-review-cancel",
+        "/api/photo-review-complete", "/api/photo-review-cancel", "/api/photo-review-reopen-identities",
+        "/api/review-faces-reopen", "/api/review-face-edit",
+        "/api/reference-prepare", "/api/reference-confirm", "/api/reference-lifecycle", "/api/reference-cancel",
         "/api/queue-scan", "/api/queue-confirm-new", "/api/queue-confirm-existing",
+        "/api/queue-encounters-plan", "/api/queue-encounter-event",
+        "/api/queue-encounter-decision", "/api/queue-encounter-identities-complete",
+        "/api/queue-encounter-relation", "/api/queue-encounter-complete",
+        "/api/queue-encounter-discard",
+        "/api/queue-media-selection", "/api/queue-quality-policy",
         "/api/queue-refresh-suggestions", "/api/queue-discard", "/api/queue-skip",
         "/api/queue-resume-skipped", "/api/queue-reject-match",
         "/api/confirm-new", "/api/confirm-existing", "/api/reject-pending",
@@ -399,10 +482,12 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         model_bundles: ModelBundleAuthority | None = None,
         instance_lock: InstanceLock | None = None,
         license_authority: LicenseAuthority | None = None,
+        linux_source_onnx: bool = False,
     ) -> None:
         super().__init__(server_address, SentriFaceApiHandler)
         self.engine = engine
         self.config = config
+        self.key_protection = "operating-system-vault" if config.storage_key else "none"
         self.hardware_profile = hardware_profile
         self.runtime = runtime
         self.model_ready = model_ready
@@ -458,13 +543,14 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         recovered_restores = self.backups.recover_interrupted_restores()
         for recovery_result in recovered_restores:
             self.log_event("backup-restore-interrupted-recovered", **recovery_result)
-        self.recovery = RecoveryService(config.data_dir, config.storage_key, self.backups)
+        self.recovery = RecoveryService(config.data_dir, config.storage_key, self.backups, linux_source_onnx=linux_source_onnx)
         self.auth = AuthService(config.db_path, config.storage_key)
         self.integrity_recovery = IntegrityRecoveryApplication(
             engine, token_secret=secrets.token_urlsafe(32),
         )
         self._scavenge_stale_files()
         self.maintenance_stop = threading.Event()
+        self.maintenance_wake = threading.Event()
         self.maintenance_thread = threading.Thread(
             target=self._maintenance_loop,
             name="sentriface-retention",
@@ -481,6 +567,11 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 daemon=True,
             )
             self.network_policy_thread.start()
+
+    def server_bind(self) -> None:
+        # HTTPServer resolves the bound host before listen; numeric loopback is enough.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def indexed_upload_objects(self) -> dict[str, Path]:
         """Build the legacy upload hash index once, then reuse it in memory."""
@@ -528,12 +619,17 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             return False
         try:
             for path in self._model_files():
-                stat = path.stat()
+                try:
+                    stat = path.stat()
+                except OSError as exc:
+                    raise OSError(
+                        f"Model setup file is missing or unreadable: {path.name}"
+                    ) from exc
                 if self.model_fingerprints.get(str(path.resolve())) != (stat.st_size, stat.st_mtime_ns):
                     raise OSError(f"Model setup file changed or was replaced: {path.name}")
         except OSError as exc:
             self.model_ready = False
-            self.model_error = str(exc)
+            self.model_error = redact_log_text(str(exc))
             self.log_event("model-setup-required", error=self.model_error)
             return False
         return True
@@ -550,10 +646,12 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 for bundle in self.model_bundles.list_bundles(limit=1)
                 if bundle.bundle_id != active_id
             ]
+        error_code, error = ("", "") if ready else plain_model_message(self.model_error)
         return {
             "ready": ready,
             "runtime": self.runtime,
-            "error": "" if ready else self.model_error or "Recognition models are required",
+            "error": error,
+            "error_code": error_code,
             "can_configure": can_configure,
             "combinations": MODEL_COMBINATIONS,
             "requirements": {
@@ -571,12 +669,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
     def recovery_readiness(self) -> dict[str, Any]:
         status = self.recovery.status()
         acknowledgement = self.auth.recovery_risk_acknowledgement() or {}
-        ready = bool(
-            status.get("configured")
-            and status.get("destination_available")
-            and status.get("recovery_kit_present")
-            and int(status.get("external_backup_count") or 0) > 0
-        )
+        ready = status.get("recoverability") == "usable"
         acknowledged = acknowledgement.get("version") == RECOVERY_RISK_ACKNOWLEDGEMENT_VERSION
         return {
             "ready": ready,
@@ -584,6 +677,10 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             "destination_available": bool(status.get("destination_available")),
             "recovery_kit_present": bool(status.get("recovery_kit_present")),
             "external_backup_present": int(status.get("external_backup_count") or 0) > 0,
+            "recoverability": status.get("recoverability", "no-proven-copy"),
+            "legacy_configuration": bool(status.get("legacy_configuration")),
+            "recovery_code_pending": bool(status.get("recovery_code_pending")),
+            "automatic_backup_status": status.get("automatic_backup_status", ""),
             "acknowledged": acknowledged,
             "acknowledged_at": acknowledgement.get("acknowledged_at", ""),
             "acknowledged_by": acknowledgement.get("acknowledged_by", ""),
@@ -642,7 +739,10 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 self.config.face_dir / "init",
                 self.config.data_dir / "restored-media",
             ):
-                if not root.exists():
+                if not root.exists() or (
+                    root.name == "restored-media"
+                    and any((self.config.data_dir / ".restore-intents").glob("*.json"))
+                ):
                     continue
                 stale_managed.extend(
                     item for item in root.iterdir() if item.stat().st_mtime < cutoff
@@ -656,7 +756,9 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 if not root.exists():
                     continue
                 for item in root.glob(pattern):
-                    if item.stat().st_mtime >= cutoff:
+                    if pattern == ".restore-*" and not is_restore_staging_name(item.name):
+                        continue
+                    if item.is_symlink() or item.stat().st_mtime >= cutoff:
                         continue
                     if item.is_dir():
                         shutil.rmtree(item)
@@ -749,11 +851,16 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             self.queue_progress[job_id] = current
             return True
 
-    def finish_queue_job(self, job_id: str) -> None:
+    def finish_queue_job(self, job_id: str, **terminal_progress: Any) -> None:
         with self.queue_progress_lock:
             self.queue_cancellations.pop(job_id, None)
             self.queue_cancellation_created.pop(job_id, None)
             self.active_queue_jobs.discard(job_id)
+            if terminal_progress:
+                current = dict(self.queue_progress.get(job_id, {"job_id": job_id}))
+                current.update(terminal_progress)
+                self.queue_progress[job_id] = current
+                self._prune_queue_progress_locked()
 
     def _prune_queue_cancellations_locked(self) -> None:
         cutoff = time.time() - 60
@@ -780,12 +887,16 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         operation_type: str,
         reason: str,
         action: Callable[[], dict],
+        *, person_id: str | None = None,
     ) -> dict:
         existing = self.engine.get_person_operation(operation_id, operation_type)
         if existing is not None:
             backup = self.backups.find_by_operation(operation_id)
             return {**existing, **({"backup": _backup(backup)} if backup else {})}
-        backup = self.backups.create_backup(reason=reason, operation_id=operation_id)
+        if operation_type in {"archive-person", "purge-person"}:
+            # API exclusive gate covers backup and mutation; store still rechecks.
+            self.engine.store.validate_person_lifecycle_operation(person_id, operation_id, operation_type)
+        backup = self.backups.create_backup(reason=reason, operation_id=operation_id, rotate=False)
         result = action()
         return {**result, "backup": _backup(backup)}
 
@@ -813,16 +924,24 @@ class SentriFaceApiServer(ThreadingHTTPServer):
 
     def _maintenance_loop(self) -> None:
         while not self.maintenance_stop.is_set():
+            self.maintenance_wake.clear()
             try:
                 with self.operation_gate.exclusive():
                     self.purge_expired_deleted_faces()
-                    automatic = self.recovery.automatic_backup_if_due(self.config.automatic_backup_interval_hours)
-                    if automatic is not None:
-                        self.log_event("automatic-recovery-backup", backup_id=automatic.backup_id)
-            except Exception as exc:  # noqa: BLE001 - maintenance must not terminate the UI server.
+            except Exception as exc:  # noqa: BLE001
                 self.log_event("deleted-face-retention-failed", error=str(exc).strip("'"))
-            if self.maintenance_stop.wait(3600):
-                break
+            try:
+                self.backups.clean_interrupted_backup_staging()
+                self.backups.reassess_recovery_anchor()
+                automatic = self.recovery.automatic_backup_if_due(
+                    self.config.automatic_backup_interval_hours, capture_gate=self.operation_gate.exclusive,
+                )
+                if automatic is not None:
+                    self.log_event("automatic-recovery-backup", backup_id=automatic.backup_id)
+            except Exception:  # noqa: BLE001
+                self.log_event("automatic-recovery-backup-failed", outcome=self.recovery.last_attempt)
+            if not self.maintenance_stop.is_set():
+                self.maintenance_wake.wait(3600)
 
     def _network_policy_loop(self) -> None:
         while not self.network_policy_stop.wait(30):
@@ -864,8 +983,11 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                     cancellation.set()
         maintenance_stop = getattr(self, "maintenance_stop", None)
         maintenance_thread = getattr(self, "maintenance_thread", None)
+        maintenance_wake = getattr(self, "maintenance_wake", None)
         if maintenance_stop is not None:
             maintenance_stop.set()
+        if maintenance_wake is not None:
+            maintenance_wake.set()
         if maintenance_thread is not None and maintenance_thread.is_alive():
             maintenance_thread.join(timeout=2)
         network_policy_stop = getattr(self, "network_policy_stop", None)
@@ -898,6 +1020,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             for cancellation in self.queue_cancellations.values():
                 cancellation.set()
         self.maintenance_stop.set()
+        self.maintenance_wake.set()
         self.network_policy_stop.set()
         drained = self.operation_gate.wait_for_idle(drain_timeout)
         self.shutdown()
@@ -905,8 +1028,11 @@ class SentriFaceApiServer(ThreadingHTTPServer):
 
 
 class SentriFaceApiHandler(SimpleHTTPRequestHandler):
+    server_version = "SentriFace"
+    sys_version = ""
     server: SentriFaceApiServer
     auth_user: AuthUser | None = None
+    window_state: str = "none"
     pending_auth_cookie: str | None = None
 
     def log_message(self, format: str, *args: object) -> None:
@@ -980,7 +1106,10 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         if self._valid_session():
             return False
         self._json(
-            {"error": "SentriFace session authorization is required"},
+            {
+                "error": "SentriFace was restarted. Reload this window to continue.",
+                "code": "page_session_expired",
+            },
             status=HTTPStatus.UNAUTHORIZED,
         )
         return True
@@ -997,6 +1126,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         morsel = cookies.get(AUTH_COOKIE_NAME)
         return morsel.value if morsel else ""
 
+    def _window_id(self) -> str:
+        return self.headers.get("X-SentriFace-Window", "")
+
     def _operation_actor(self) -> dict | None:
         if self.auth_user is None:
             return None
@@ -1009,8 +1141,13 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
 
     def _reject_user_authorization(self, method: str, path: str) -> bool:
         required = _required_capability(method, path)
-        user = self.server.auth.authenticate(self._auth_token())
+        token, window_id = self._auth_token(), self._window_id()
+        user = self.server.auth.authenticate(token, window_id, touch=path not in PASSIVE_AUTH_ENDPOINTS)
         self.auth_user = user
+        # Requests without a window ID (images, scripts) are not tied to a window.
+        # A reloaded tab names the window it replaces, so it is not blocked by its own unload.
+        reloaded_from = self.headers.get("X-SentriFace-Reloaded-From") if path == "/api/auth/status" else None
+        self.window_state = self.server.auth.use_window(token, window_id, reloaded_from=reloaded_from) if user is not None else "none"
         if required is None:
             return False
         if self.server.auth.setup_required():
@@ -1020,7 +1157,27 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             )
             return True
         if user is None:
-            self._json({"error": "Sign in to continue", "code": "authentication_required"}, status=HTTPStatus.UNAUTHORIZED)
+            ended = session_ended_payload(self.server.auth, token, window_id)
+            self._json(
+                {
+                    "error": ended["message"] if ended else "Sign in to continue",
+                    "code": "authentication_required",
+                    "session_ended": ended,
+                },
+                status=HTTPStatus.UNAUTHORIZED,
+            )
+            return True
+        if self.window_state in WINDOW_BLOCKED_MESSAGES and path != "/api/auth/window":
+            self._json(
+                {"error": WINDOW_BLOCKED_MESSAGES[self.window_state], "code": f"window_{self.window_state}"},
+                status=HTTPStatus.CONFLICT,
+            )
+            return True
+        if user.must_change_password and path not in PASSWORD_CHANGE_ENDPOINTS:
+            self._json(
+                {"error": "Choose a new password before you continue", "code": "password_change_required"},
+                status=HTTPStatus.FORBIDDEN,
+            )
             return True
         if not user.has(required):
             self.server.log_event("authorization-denied", username=user.username, capability=required, endpoint=path)
@@ -1044,20 +1201,24 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             return False
         if self.server.models_available():
             return False
+        reason, message = plain_model_message(self.server.model_error)
         self._json(
-            {
-                "error": self.server.model_error or "Recognition models must be configured before SentriFace can continue",
-                "code": "models_required",
-            },
+            {"error": message, "code": "models_required", "reason": reason},
             status=HTTPStatus.PRECONDITION_REQUIRED,
         )
         return True
 
+    _profile_rank_country: bool | None = None
+
     def _reject_license_policy(self, method: str, path: str) -> bool:
+        self._profile_rank_country = None
         if _license_exempt_endpoint(method, path):
             return False
         result = self.server.license.status()
-        if not self.server.license.enforced or result.licensed:
+        if not self.server.license.enforced:
+            return False
+        if result.licensed:
+            self._profile_rank_country = result.rank_country
             return False
         self._json(
             {
@@ -1094,14 +1255,16 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._reject_invalid_origin()
                 or self._reject_invalid_session()
                 or self._reject_user_authorization("GET", parsed.path)
-                or self._reject_license_policy("GET", parsed.path)
-                or self._reject_model_readiness(parsed.path)
             ):
                 return
+        is_api = parsed.path.startswith("/api/") or parsed.path == "/media"
         if parsed.path in {"/api/health", "/api/profile", "/api/queue-progress"}:
-            self._do_GET()
+            if not self._reject_license_policy("GET", parsed.path) and not self._reject_model_readiness(parsed.path):
+                self._do_GET()
             return
         with self.server.operation_gate.shared():
+            if is_api and (self._reject_license_policy("GET", parsed.path) or self._reject_model_readiness(parsed.path)):
+                return
             self._do_GET()
 
     def do_POST(self) -> None:
@@ -1114,12 +1277,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         if self._reject_user_authorization("POST", parsed.path):
             return
-        if self._reject_license_policy("POST", parsed.path):
-            return
-        if self._reject_model_readiness(parsed.path):
-            return
         if parsed.path == "/api/queue-cancel":
-            self._do_POST()
+            if not self._reject_license_policy("POST", parsed.path) and not self._reject_model_readiness(parsed.path):
+                self._do_POST()
             return
         exclusive_backup_paths = {
             "/api/backups",
@@ -1134,6 +1294,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             self.server.operation_gate.exclusive()
             if parsed.path in {
                 *exclusive_backup_paths,
+                "/api/recovery/configure",
+                "/api/license/activate",
                 "/api/models/install",
                 "/api/models/activation/prepare",
                 "/api/models/activation/execute",
@@ -1143,6 +1305,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             else self.server.operation_gate.shared()
         )
         with gate:
+            if self._reject_license_policy("POST", parsed.path) or self._reject_model_readiness(parsed.path):
+                return
             if parsed.path in INFERENCE_ENDPOINTS:
                 try:
                     with self.server.inference_slot():
@@ -1162,11 +1326,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         if self._reject_user_authorization("DELETE", parsed.path):
             return
-        if self._reject_license_policy("DELETE", parsed.path):
-            return
-        if self._reject_model_readiness(parsed.path):
-            return
         with self.server.operation_gate.shared():
+            if self._reject_license_policy("DELETE", parsed.path) or self._reject_model_readiness(parsed.path):
+                return
             self._do_DELETE()
     def _do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -1178,10 +1340,15 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json({"status": "ok", "runtime": self.server.runtime})
                 return
             if parsed.path == "/api/auth/status":
-                self._json(auth_status_payload(self.server.auth, self.auth_user))
+                self._json(auth_status_payload(self.server.auth, self.auth_user, self._auth_token(), self._window_id(), self.window_state))
                 return
             if parsed.path == "/api/license/status":
                 self._json(self.server.license.status().as_dict(enforced=self.server.license.enforced))
+                return
+            if parsed.path == "/api/temporary-names/next":
+                # Issue #122 B1: a preview for the Name placeholder; nothing is allocated.
+                request_id = parse_qs(parsed.query).get("request_id", [""])[0]
+                self._json(self.server.engine.store.preview_temporary_name(request_id or None))
                 return
             if parsed.path == "/api/models/status":
                 self._json(self.server.model_status(self.auth_user))
@@ -1204,8 +1371,54 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/integrity/revert-operations":
                 self._json(self.server.integrity_recovery.list_revert_operations())
                 return
+            if parsed.path == "/api/photo-review":
+                if parse_qs(parsed.query).get("view") == ["event"]:
+                    self._json(self.server.engine.get_encounter_review(_query_value(parsed.query, "review_id")))
+                    return
+                review = self.server.engine.store.get_photo_review(_query_value(parsed.query, "review_id"))
+                if review is None:
+                    raise KeyError("Unknown photo review")
+                self._json(_photo_review(review))
+                return
             if parsed.path == "/api/persons":
+                if parse_qs(parsed.query).get("view") == ["counts"]:
+                    self._json(self.server.engine.people_collection_counts())
+                    return
                 self._json(_people_collection_payload(self.server.engine))
+                return
+            if parsed.path == "/api/find":
+                cancelled = self._read_cancellation()
+                try:
+                    results = self.server.engine.find(
+                        _query_value(parsed.query, "q"), cancelled=cancelled,
+                        rank_country=self._profile_rank_country is not False,
+                    )
+                except InterruptedError:
+                    if cancelled is not None and cancelled():
+                        return
+                    raise
+                self._json(results)
+                return
+            if parsed.path == "/api/encounters":
+                query = parse_qs(parsed.query)
+                allowed = {
+                    "limit", "cursor", "search", "date_from", "date_to", "location",
+                    "context", "participant_id", "mentioned_person_id", "person_id", "person_status", "events_mode",
+                }
+                if set(query) - allowed:
+                    raise ValueError("Unknown Events filter")
+                filters = {key: values[0] for key, values in query.items() if values}
+                if "events_mode" in filters:
+                    if filters["events_mode"] not in {"0", "1"}:
+                        raise ValueError("Unknown Events display mode")
+                    filters["events_mode"] = filters["events_mode"] == "1"
+                self._json(self.server.engine.query_encounters(**filters))
+                return
+            if parsed.path == "/api/encounter":
+                self._json(self.server.engine.get_encounter_read(
+                    _query_value(parsed.query, "observation_id"),
+                    history_cursor=parse_qs(parsed.query).get("history_cursor", [""])[0],
+                ))
                 return
             if parsed.path == "/api/deleted-faces":
                 self.server.purge_expired_deleted_faces()
@@ -1221,7 +1434,12 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/person":
                 person_id = _query_value(parsed.query, "person_id")
                 include_archived = _query_bool(parsed.query, "include_archived")
-                raw_view = include_archived or _query_value(parsed.query, "view") == "raw"
+                # The normal profile is the effective canonical identity. Raw is
+                # an explicit history/archived inspection mode.
+                view = parse_qs(parsed.query).get("view", ["effective"])[0]
+                if view not in {"effective", "raw"}:
+                    raise KeyError(f"Unknown person view: {view}")
+                raw_view = include_archived or view == "raw"
                 person = (
                     self.server.engine.get_person(person_id, include_archived=True)
                     if raw_view else self.server.engine.get_effective_person(person_id)
@@ -1232,6 +1450,10 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     person_id,
                     include_archived=include_archived,
                     raw=raw_view,
+                )
+                face_origins = self.server.engine.face_origins_for_embeddings(
+                    [record.embedding_id for record in embeddings],
+                    person_id=None if raw_view else person.person_id,
                 )
                 details = self.server.engine.list_recognition_details_for_person(
                     person_id,
@@ -1285,7 +1507,17 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         },
                         "requested_person_id": person_id,
                         "view": "raw" if raw_view else "effective",
-                        "embeddings": [_embedding(record) for record in embeddings],
+                        "encounter_media": self.server.engine.list_person_encounter_media(person_id),
+                        "recognition_references": self.server.engine.store.list_recognition_references(person_id),
+                        # Issue #122 A2: each Recent sightings row shows the Person's own Sighting Note.
+                        "recent_sighting_notes": self.server.engine.store.list_person_sighting_notes(
+                            person_id,
+                            [item.observation_id for item in sightings[:self.server.engine.store.RECENT_SIGHTING_NOTE_LIMIT]],
+                        ),
+                        "embeddings": [
+                            {**_embedding(record), "face_origins": face_origins[record.embedding_id]}
+                            for record in embeddings
+                        ],
                         "details": [
                             _recognition_detail(
                                 detail,
@@ -1305,7 +1537,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         "relationships": _person_relationships(
                             intelligence, person_summaries, self.server.engine,
                         ),
-                        "relationship_count": len(intelligence.relationships),
+                        "relationship_count": len({item.person_id for item in intelligence.relationships}),
                         "activity": list(intelligence.activity),
                         "changes": [_person_change(change) for change in changes],
                         "management_events": management_events,
@@ -1354,6 +1586,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     "stale": current_revision is not None and current_revision != revision,
                 })
                 return
+            if parsed.path in {"/api/person-graph", "/api/world-graph"} and self._profile_rank_country is False:
+                reject_civilian_input(parse_qs(parsed.query))
             if parsed.path == "/api/person-graph":
                 person_id = _query_value(parsed.query, "person_id")
                 self._json(_person_graph_read_payload(
@@ -1365,11 +1599,16 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/world-graph":
                 version = parse_qs(parsed.query).get("version", ["1"])[0]
                 if version == "2":
-                    self._json(_world_graph_v2_payload(
-                        self.server.engine.get_world_graph_v2_read(
-                            _world_graph_v2_request_from_query(parsed.query),
+                    cancelled = self._read_cancellation()
+                    try:
+                        model = self.server.engine.get_world_graph_v2_read(
+                            _world_graph_v2_request_from_query(parsed.query), cancelled=cancelled,
                         )
-                    ))
+                    except InterruptedError:
+                        if cancelled is not None and cancelled():
+                            return
+                        raise
+                    self._json(_world_graph_v2_payload(model))
                     return
                 if version != "1":
                     raise ValueError("Unsupported World Graph API version")
@@ -1432,33 +1671,110 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/events":
                 with self.server.events_lock:
                     events = list(self.server.events[-80:])
-                self._json({"events": events})
+                self._json(civilian_projection({"events": events}))
                 return
             if parsed.path == "/api/backups":
-                self._json({"backups": [_backup(record) for record in self.server.backups.list_backups()]})
+                self._json({
+                    "backups": [_backup(record) for record in self.server.backups.list_backups()],
+                    "recovery": self.server.backups.managed_recovery_status(excluding=(parse_qs(parsed.query).get("excluding") or [""])[0]),
+                    "last_data_change": self.server.engine.store.latest_committed_operation_at(),
+                })
                 return
             if parsed.path == "/api/queue-progress":
                 job_id = _query_value(parsed.query, "job_id")
                 self._json(self.server.queue_progress_snapshot(job_id))
                 return
             if parsed.path == "/api/queue-sessions":
+                counts = self.server.engine.store.unresolved_queue_faces()
+                if parse_qs(parsed.query).get("view") == ["count"]:
+                    self._json({"unresolved_face_count": sum(counts.values()), "by_session": counts})
+                    return
                 sessions = []
                 for session in self.server.engine.list_init_sessions():
                     groups = self.server.engine.list_init_groups(session.session_id)
-                    if groups:
-                        sessions.append(_init_session_summary(session, groups))
-                self._json({"sessions": sessions})
+                    media = self.server.engine.list_init_session_media(session.session_id)
+                    reviews = self.server.engine.list_init_session_encounter_reviews(session.session_id)
+                    if groups or media or reviews or session.target_observation_id:
+                        summary = _init_session_summary(session, groups)
+                        eligible = [item for item in media if not item["excluded"] and not item["finalized_encounter"]]
+                        faces = [face for review in reviews if review["status"] != "CANCELLED" for face in review["faces"]]
+                        summary.update({
+                            "total_faces": len(faces) if reviews else sum(item["face_count"] for item in eligible),
+                            "decided_faces": sum(face["decision"] not in (None, "SKIP") for face in faces),
+                            "skipped_faces": sum(face["skipped"] for face in faces),
+                            "unresolved_face_count": counts.get(session.session_id, 0),
+                            "photo_count": len(media),
+                            "cover_photos": [item["media_path"] for item in media[:3]],
+                            "event_count": len(reviews),
+                            "finished_events": sum(item["status"] == "COMPLETED" for item in reviews),
+                        })
+                        sessions.append(summary)
+                self._json({"sessions": sessions, "recent_reviews": self.server.engine.store.recently_finished_queue_reviews()})
+                return
+            if parsed.path == "/api/queue-encounters":
+                session_id = _query_value(parsed.query, "session_id")
+                queue = self.server.engine.get_init_session_queue(session_id)
+                if parse_qs(parsed.query).get("view") == ["preview"] and not queue["reviews"]:
+                    queue["preview_faces"] = [
+                        {"face_id": face.init_face_id, "source_image": face.source_image,
+                         "crop_path": face.face.crop_path, "decision": None, "skipped": group.status == "skipped"}
+                        for group in self.server.engine.list_init_groups(session_id) for face in group.faces
+                    ]
+                self._json(queue)
                 return
             if parsed.path == "/api/queue-groups":
                 session_id = _query_value(parsed.query, "session_id")
                 groups = self.server.engine.refresh_init_groups(session_id)
-                self._json({"groups": [_init_group(self.server.engine, group) for group in groups]})
+                reviews = self.server.engine.list_init_session_encounter_reviews(session_id)
+                active_review = next((item for item in reviews if item["status"] == "IN_PROGRESS" and item["phase"] != "WAITING"), None)
+                if active_review is not None:
+                    active_ids = {face["face_id"] for face in active_review["faces"] if face["decision"] in (None, "SKIP")}
+                    groups = [InitGroup(
+                        group_id=group.group_id, session_id=group.session_id, status=group.status,
+                        faces=[face for face in group.faces if face.init_face_id in active_ids],
+                    ) for group in groups]
+                    groups = [group for group in groups if group.faces]
+                session = self.server.engine.store.get_init_session(session_id)
+                self._json({"quality_only": session.quality_only if session else True, "groups": [
+                    _init_group(self.server.engine, group, encounter_review_id=active_review["review_id"] if active_review else None)
+                    for group in groups
+                ]})
                 return
             if parsed.path == "/api/queue-person-candidates":
                 session_id = _query_value(parsed.query, "session_id")
                 group_id = _query_value(parsed.query, "group_id")
                 group = self.server.engine.get_init_group(session_id, group_id)
+                reviews = self.server.engine.list_init_session_encounter_reviews(session_id)
+                active_review = next((item for item in reviews if item["status"] == "IN_PROGRESS" and item["phase"] != "WAITING"), None)
+                if active_review is not None:
+                    active_ids = {face["face_id"] for face in active_review["faces"] if face["decision"] in (None, "SKIP")}
+                    group = InitGroup(
+                        group_id=group.group_id, session_id=group.session_id, status=group.status,
+                        faces=[face for face in group.faces if face.init_face_id in active_ids],
+                    )
+                    if not group.faces:
+                        raise KeyError("This identity group does not belong to the active Event")
                 candidates = self.server.engine.ranked_people_for_init_group(group)
+                if active_review:
+                    combined = self.server.engine.encounter_matches_for_init_group(group, active_review["review_id"], limit=False)
+                    by_id = {item["person_id"]: item for item in combined}
+                    people = [{**_person_summary_from_embeddings(candidate.summary, candidate.embeddings),
+                               "match": {**_match_policy(self.server.engine, by_id[candidate.summary.person.person_id]["score"]), "score": by_id[candidate.summary.person.person_id]["score"]} if candidate.summary.person.person_id in by_id else None}
+                              for candidate in candidates]
+                    for item in combined:
+                        if item["draft_created"]:
+                            people.append({**item, "biometric_status": "ENROLLED", "embedding_count": 1,
+                                           "match": {**_match_policy(self.server.engine, item["score"]), "score": item["score"]}})
+                        else:
+                            existing = next((person for person in people if person["person_id"] == item["person_id"]), None)
+                            if existing is not None:
+                                existing["representative_image"] = item["representative_image"]
+                    people.sort(key=lambda item: (-(item["match"]["score"] if item["match"] else -1), item["person_id"]))
+                    for rank, item in enumerate(people, 1):
+                        if item["match"]:
+                            item["match"]["rank"] = rank
+                    self._json({"candidates": people})
+                    return
                 self._json({
                     "candidates": [
                         {
@@ -1473,11 +1789,33 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 })
                 return
             if parsed.path == "/media":
-                self._media(_query_value(parsed.query, "path"))
+                self._media(_query_value(parsed.query, "path"), parse_qs(parsed.query).get("sha256", [None])[0])
                 return
             super().do_GET()
         except Exception as exc:  # noqa: BLE001 - local UI should surface errors clearly.
             self._error(exc)
+
+    def _read_cancellation(self):
+        # The app opts in. Other HTTP clients may half-close their write side
+        # after sending a request and still expect a complete response.
+        if self.headers.get("X-SentriFace-Cancel-On-Disconnect") != "1":
+            return None
+        next_probe = 0.0
+        disconnected = False
+
+        def cancelled():
+            nonlocal next_probe, disconnected
+            now = time.monotonic()
+            if not disconnected and now >= next_probe:
+                next_probe = now + 0.05
+                try:
+                    readable, _, _ = select.select([self.connection], [], [], 0)
+                    disconnected = bool(readable) and not self.connection.recv(1, socket.MSG_PEEK)
+                except (ConnectionError, OSError):
+                    disconnected = True
+            return disconnected
+
+        return cancelled
 
     def _do_POST(self) -> None:
         parsed = urlparse(self.path)
@@ -1545,8 +1883,21 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         import_path,
                         maximum_bytes=BACKUP_IMPORT_LIMIT_BYTES,
                     )
+                    import_query = parse_qs(parsed.query)
+                    allow_duplicate = import_query.get("allow_duplicate") == ["1"]
                     record = self.server.backups.import_encrypted_backup(
-                        import_path, passphrase
+                        import_path,
+                        passphrase,
+                        allow_duplicate=allow_duplicate,
+                        approved_removals={
+                            backup_id
+                            for value in import_query.get("approved_removals", [])
+                            for backup_id in value.split(",")
+                            if backup_id
+                        }
+                        if allow_duplicate
+                        else None,
+                        approval_token=(import_query.get("retention_approval") or [None])[0] if allow_duplicate else None,
                     )
                 finally:
                     import_path.unlink(missing_ok=True)
@@ -1583,10 +1934,20 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json({
                     "path": str(saved_dir),
                     "stored_path": str(saved_path),
+                    "media_path": _canonical_source_path(saved_path, self.server.config.data_dir),
                     "stored_size": saved_path.stat().st_size,
                 })
                 return
-            payload = self._read_json()
+            payload = _with_authenticated_attribution(self._read_json(), self._operation_actor())
+            if parsed.path == "/api/form-draft/open":
+                if self._profile_rank_country is False:
+                    self._json({"error": "Saved profile fields are unavailable.", "code": "rank_country_unavailable"},
+                               status=HTTPStatus.FORBIDDEN)
+                else:
+                    self._json(open_draft_fields(self.server.config.storage_key, payload))
+                return
+            if self._profile_rank_country is False:
+                reject_civilian_input(payload)
             if parsed.path == "/api/license/activate":
                 if set(payload) != {"token"}:
                     raise InputValidationError(
@@ -1732,6 +2093,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json({"restore": result})
                 return
             if parsed.path == "/api/photo-review":
+                if payload.get("source") == "reference-only":
+                    raise ValueError("Reference Only requires the single-face admission endpoint")
                 faces = payload.get("faces")
                 if not isinstance(faces, list):
                     raise KeyError("faces must be a list")
@@ -1756,8 +2119,10 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     notes=str(payload.get("notes") or ""),
                     mentioned_person_ids=list(payload.get("mentioned_person_ids") or []),
                     recognition_detail=payload.get("recognition_detail"),
+                    rank_country=self._profile_rank_country,
                 )
-                self._json(_photo_review(review))
+                self._json(self.server.engine.get_encounter_review(review.review_id)
+                           if payload.get("view") == "event" else _photo_review(review))
                 return
             if parsed.path == "/api/photo-review-complete":
                 target_person_id = str(payload.get("target_person_id") or "").strip()
@@ -1768,6 +2133,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         _operation_id(payload),
                         actor=self._operation_actor(),
                         source=str(payload.get("source") or "add-face-review"),
+                        no_context_acknowledged=payload.get("no_context_acknowledged") is True,
                     )
                 else:
                     result = self.server.engine.complete_photo_review(
@@ -1775,13 +2141,48 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         _operation_id(payload),
                         actor=self._operation_actor(),
                         source=str(payload.get("source") or "review-finalisation"),
+                        expected_review_revision=payload.get("expected_review_revision"),
+                        rank_country=self._profile_rank_country,
                     )
                 self.server.log_event("photo-review-completed", **result)
                 self._json(result)
                 return
+            if parsed.path in {"/api/review-faces-reopen", "/api/review-face-edit"}:
+                store = self.server.engine.store
+                args = (_required(payload, "review_id"), payload.get("session_id"), _required(payload, "expected_review_revision"))
+                if parsed.path == "/api/review-faces-reopen":
+                    self._json({"review": store.reopen_event_faces(*args)})
+                else:
+                    self._json(store.revise_event_face(*args, _required(payload, "face_id"), payload,
+                        duplicate_threshold=self.server.engine.config.medium_confidence,
+                        rank_country=self._profile_rank_country))
+                return
+            if parsed.path == "/api/photo-review-reopen-identities":
+                self._json({"review": self.server.engine.store.reopen_check_identities(_required(payload, "review_id"))})
+                return
             if parsed.path == "/api/photo-review-cancel":
                 review = self.server.engine.cancel_photo_review(_required(payload, "review_id"))
                 self._json(_photo_review(review))
+                return
+            if parsed.path == "/api/reference-prepare":
+                self._json(self.server.engine.prepare_reference_review(
+                    require_local_path(Path(_required(payload, "path"))), _required(payload, "person_id")))
+                return
+            if parsed.path == "/api/reference-confirm":
+                self._json(self.server.engine.confirm_reference(_required(payload, "review_id"),
+                    _required(payload, "person_id"), _operation_id(payload),
+                    no_context_acknowledged=payload.get("no_context_acknowledged") is True,
+                    recognition_state=_required(payload, "recognition_state"), actor=self._operation_actor()))
+                return
+            if parsed.path == "/api/reference-lifecycle":
+                if not isinstance(payload.get("active"), bool):
+                    raise ValueError("Reference active must be a boolean")
+                self._json(self.server.engine.set_reference_active(_required(payload, "reference_id"),
+                    _required(payload, "person_id"), payload["active"], _operation_id(payload), actor=self._operation_actor()))
+                return
+            if parsed.path == "/api/reference-cancel":
+                self.server.engine.cancel_reference_review(_required(payload, "review_id"))
+                self._json({"cancelled": True})
                 return
             if parsed.path in {
                 "/api/recognition-accept-existing", "/api/recognition-new",
@@ -1792,6 +2193,12 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 raise DomainWorkflowUnavailableError(
                     "Per-face confirmation is unavailable; complete the whole review atomically"
                 )
+            if parsed.path == "/api/person-photo-move-preview":
+                self._json(self.server.engine.preview_move_embedding(
+                    _required(payload, "embedding_id"),
+                    _required(payload, "target_person_id"),
+                ))
+                return
             if parsed.path == "/api/person-photo-move":
                 result = self.server.engine.move_embedding(
                     _required(payload, "embedding_id"),
@@ -1799,6 +2206,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     _operation_id(payload),
                     actor=self._operation_actor(),
                     source=parsed.path,
+                    relation_resolution=payload.get("relation_resolution"),
                 )
                 self.server.log_event("person-photo-move", **result)
                 self._json(result)
@@ -1831,6 +2239,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     _required(payload, "target_person_id"),
                     _operation_id(payload),
                     conflict_resolutions=resolutions,
+                    preserve_rank_country=self._profile_rank_country is False,
                     actor=self._operation_actor(),
                     source=parsed.path,
                     reason=str(payload.get("reason") or "").strip() or None,
@@ -1846,24 +2255,57 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 raise DomainWorkflowUnavailableError(
                     "Identity Merge undo is not exposed in P8-B"
                 )
-            if parsed.path in {
-                "/api/person-association", "/api/person-association-placeholder",
-                "/api/person-association-remove",
-            }:
-                raise DomainWorkflowUnavailableError(
-                    "Manual associations are temporarily unavailable until they use normalized graph evidence"
+            if parsed.path == "/api/encounter-correct":
+                allowed = {"observation_id", "operation_id", "expected_revision", "event_details", "participant_correction", "relations"}
+                if set(payload) - allowed:
+                    raise ValueError("Unknown Event correction field")
+                result = self.server.engine.correct_encounter(
+                    _required(payload, "observation_id"), _operation_id(payload),
+                    expected_revision=_required(payload, "expected_revision"),
+                    event_details=payload.get("event_details"), participant_correction=payload.get("participant_correction"),
+                    relations=payload.get("relations"), actor=self._operation_actor(), source=parsed.path,
                 )
+                self._json(result)
+                return
+            if parsed.path == "/api/encounter-attach-media":
+                if set(payload) - {"observation_id", "session_id", "expected_revision", "media_ids"}:
+                    raise ValueError("Unknown attachment draft field")
+                media_ids = payload.get("media_ids")
+                if not isinstance(media_ids, list) or not media_ids or any(not isinstance(item, str) for item in media_ids):
+                    raise ValueError("Select scanned media to attach")
+                self._json({"reviews": self.server.engine.plan_init_session_encounters(
+                    _required(payload, "session_id"), [media_ids],
+                    target_observation_id=_required(payload, "observation_id"), expected_revision=_required(payload, "expected_revision"),
+                )})
+                return
+            if parsed.path == "/api/person-association":
+                if set(payload) - {"first_person_id", "second_person_id", "operation_id"}:
+                    raise ValueError("Unknown Manual Association field")
+                self._json(self.server.engine.create_manual_association(
+                    _required(payload, "first_person_id"), _required(payload, "second_person_id"), _operation_id(payload),
+                    actor=self._operation_actor(), source=parsed.path,
+                ))
+                return
+            if parsed.path == "/api/person-association-remove":
+                if set(payload) - {"evidence_id", "operation_id"}:
+                    raise ValueError("Unknown Manual Association retirement field")
+                self._json(self.server.engine.retire_manual_association(
+                    _required(payload, "evidence_id"), _operation_id(payload), actor=self._operation_actor(), source=parsed.path,
+                ))
+                return
+            if parsed.path == "/api/person-association-placeholder":
+                raise DomainWorkflowUnavailableError("Create a Person first, then add a Manual Association")
             if parsed.path == "/api/auth/signup":
-                user, token = self.server.auth.signup_initial(_required(payload, "username"), str(payload.get("display_name") or ""), _required(payload, "password"))
+                user, token = self.server.auth.signup_initial(_required(payload, "username"), str(payload.get("display_name") or ""), _required(payload, "password"), self._window_id())
                 self._set_auth_cookie(token)
                 self.server.log_event("initial-admin-created", username=user.username)
-                self._json(auth_status_payload(self.server.auth, user), status=HTTPStatus.CREATED)
+                self._json(auth_status_payload(self.server.auth, user, token, self._window_id(), self.server.auth.use_window(token, self._window_id())), status=HTTPStatus.CREATED)
                 return
             if parsed.path == "/api/auth/login":
-                user, token = self.server.auth.login(_required(payload, "username"), _required(payload, "password"))
+                user, token = self.server.auth.login(_required(payload, "username"), _required(payload, "password"), self._window_id())
                 self._set_auth_cookie(token)
                 self.server.log_event("login", username=user.username)
-                self._json(auth_status_payload(self.server.auth, user))
+                self._json(auth_status_payload(self.server.auth, user, token, self._window_id(), self.server.auth.use_window(token, self._window_id())))
                 return
             if parsed.path == "/api/auth/logout":
                 username = self.auth_user.username if self.auth_user else "unknown"
@@ -1871,6 +2313,24 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._clear_auth_cookie()
                 self.server.log_event("logout", username=username)
                 self._json({"logged_out": True})
+                return
+            if parsed.path == "/api/auth/window":
+                action = str(payload.get("action") or "heartbeat")
+                if action not in {"heartbeat", "claim", "release"}:
+                    raise ValueError("Unknown window action")
+                if action == "release":
+                    self.server.auth.release_window(self._auth_token(), self._window_id())
+                    self._json({"window": "none"})
+                    return
+                if action == "claim":
+                    self.window_state = self.server.auth.use_window(self._auth_token(), self._window_id(), claim=True)
+                    self.server.log_event("window-claimed", username=self.auth_user.username)
+                self._json({"window": self.window_state})
+                return
+            if parsed.path == "/api/auth/set-password":
+                user = self.server.auth.set_required_password(self.auth_user, self._auth_token(), _required(payload, "new_password"))
+                self.server.log_event("required-password-set", username=user.username)
+                self._json(auth_status_payload(self.server.auth, user, self._auth_token(), self._window_id(), self.window_state))
                 return
             if parsed.path == "/api/auth/change-password":
                 self.server.auth.change_password(self.auth_user, _required(payload, "current_password"), _required(payload, "new_password"))
@@ -2013,18 +2473,25 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json({"logged": True})
                 return
             if parsed.path == "/api/recovery/configure":
-                result = self.server.recovery.configure(Path(_required(payload, "destination")))
+                # M8 restricted selector; #115 verifies the first copy in the background
+                # after the recovery code has been returned.
                 try:
-                    initial_backup = self.server.recovery.automatic_backup_if_due(self.server.config.automatic_backup_interval_hours)
-                    if initial_backup is not None:
-                        result["initial_backup_id"] = initial_backup.backup_id
-                        result.update(self.server.recovery.status())
-                except Exception as exc:  # Keep the one-time recovery code visible even if the first export fails.
-                    result["initial_backup_error"] = str(exc)
-                    self.server.log_event("automatic-recovery-backup-failed", error=str(exc))
+                    result = self.server.recovery.configure_selection(_required(payload, "selection_id"))
+                except (RecoveryError, OSError) as exc:
+                    raise InputValidationError(str(exc), "safety_copy_destination_unavailable") from exc
+                if result.get("recoverability") != "usable":
+                    self.server.recovery.last_attempt = "verification-pending"
+                    result["automatic_backup_status"] = "verification-pending"
                 result["readiness"] = self.server.recovery_readiness()
                 self.server.log_event("disaster-recovery-configured", destination=result["destination"])
                 self._json(result)
+                self.server.maintenance_wake.set()
+                return
+            if parsed.path == "/api/recovery/code":
+                if set(payload) != {"saved"} or type(payload["saved"]) is not bool:
+                    raise InputValidationError("Confirm whether the recovery code was saved")
+                result = self.server.recovery.confirm_recovery_code(saved=payload["saved"])
+                self._json({**result, "readiness": self.server.recovery_readiness()})
                 return
             if parsed.path == "/api/recovery/acknowledge":
                 if payload.get("acknowledge_risk") is not True:
@@ -2102,25 +2569,28 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 return
             if parsed.path == "/api/recognize":
                 image_path = require_local_path(Path(_required(payload, "path")))
+                quality_only = _recognition_quality_only(payload)
                 self.server.engine.reset_metrics()
-                review, pending_faces = self.server.engine.prepare_photo_review(image_path)
-                self.server.log_event("recognize", path=str(image_path), faces=len(pending_faces))
-                self._json(
-                    {
-                        "review_id": review.review_id if review else None,
-                        "faces": [
-                            {
-                                **_pending_recognition(self.server.engine, pending, index),
-                                "staged_face_id": pending.pending_id,
-                            }
-                            for index, pending in enumerate(pending_faces, 1)
-                        ],
-                        "metrics": self.server.engine.metrics_snapshot(),
-                    }
-                )
+                if self.auth_user.has("add"):
+                    review, pending = self.server.engine.prepare_photo_review(
+                        image_path, quality_only=quality_only, event_registration=True,
+                    )
+                    review_id = review.review_id if review else None
+                    faces = [
+                        {**_pending_recognition(self.server.engine, face, index), "staged_face_id": face.pending_id}
+                        for index, face in enumerate(pending, 1)
+                    ]
+                else:
+                    self.server.engine.store.validate_encounter_media(str(image_path))
+                    results = self.server.engine.recognize(image_path, quality_only=quality_only)
+                    review_id = None
+                    faces = [_recognition(self.server.engine, face, index) for index, face in enumerate(results, 1)]
+                self.server.log_event("recognize", path=str(image_path), faces=len(faces))
+                self._json({"review_id": review_id, "faces": faces, "metrics": self.server.engine.metrics_snapshot()})
                 return
             if parsed.path == "/api/recognize-batch":
                 source = require_local_path(Path(_required(payload, "path")))
+                quality_only = _recognition_quality_only(payload)
                 images = _image_paths(source)
                 if not images:
                     raise KeyError(f"No supported images found: {source}")
@@ -2130,7 +2600,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         "image": str(image_path),
                         "faces": [
                             _recognition(self.server.engine, result, index)
-                            for index, result in enumerate(self.server.engine.recognize(image_path), 1)
+                            for index, result in enumerate(
+                                self.server.engine.recognize(image_path, quality_only=quality_only), 1
+                            )
                         ],
                     }
                     for image_path in images
@@ -2140,10 +2612,12 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 return
             if parsed.path == "/api/recognition-person-candidates":
                 image_path = require_local_path(Path(_required(payload, "path")))
+                quality_only = _recognition_quality_only(payload)
                 candidates = self.server.engine.ranked_people_for_recognition_face(
                     image_path,
                     int(_required(payload, "face_index")),
                     expected_box=_face_box(payload),
+                    quality_only=quality_only,
                 )
                 self._json({
                     "candidates": [
@@ -2158,6 +2632,19 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     ]
                 })
                 return
+            if parsed.path == "/api/proof-only-duplicate-check":
+                if payload.get("review_id") and not payload.get("session_id"):
+                    candidates = self.server.engine.proof_only_duplicate_candidates_for_review_face(
+                        _required(payload, "review_id"), _required(payload, "face_id"),
+                    )
+                else:
+                    candidates = self.server.engine.proof_only_duplicate_candidates_for_init_faces(
+                        _required(payload, "session_id"), _required(payload, "group_id"),
+                        payload.get("face_ids") if payload.get("review_id") else _queue_face_ids(self.server.engine, payload),
+                        review_id=payload.get("review_id"),
+                    )
+                self._json({"candidates": candidates, "basis": "PROOF_ONLY_DUPLICATE_CHECK"})
+                return
             if parsed.path == "/api/person-update":
                 tags = payload.get("tags", [])
                 if not isinstance(tags, list):
@@ -2167,8 +2654,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     name=_required(payload, "name"),
                     rank=payload.get("rank"),
                     country=payload.get("country"),
+                    preserve_profile_fields=frozenset({"rank", "country"} - payload.keys()),
                     importance=payload.get("importance"),
-                    editor_name=_required(payload, "editor_name"),
+                    editor_name=self.auth_user.display_name or self.auth_user.username,
                     tags=[str(tag) for tag in tags],
                     operation_id=_operation_id(payload),
                     actor=self._operation_actor(),
@@ -2196,7 +2684,13 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     source=parsed.path,
                 )
                 associations = self.server.engine.get_person_graph_neighbors(person.person_id)
-                person_summaries = {item.person.person_id: item for item in self.server.engine.list_persons()}
+                person_summaries = {
+                    item.person.person_id: item
+                    for item in [
+                        *self.server.engine.list_persons(),
+                        *self.server.engine.list_persons(archived=True),
+                    ]
+                }
                 self.server.log_event("person-notes-update", person_id=person.person_id, changed=changed)
                 self._json({
                     "updated": changed,
@@ -2210,23 +2704,44 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     ],
                 })
                 return
+            if parsed.path == "/api/temporary-names/reserve":
+                # Issue #122 B1: allocate exactly the name the operator confirmed, or say which now applies.
+                if set(payload) - {"request_id", "expected_name"}:
+                    raise InputValidationError("Temporary names accept only a request ID and the confirmed name")
+                try:
+                    # The confirmed name is required: the server never allocates a name nobody saw.
+                    allocation = self.server.engine.store.reserve_temporary_name(
+                        _required(payload, "request_id"),
+                        expected_name=_required(payload, "expected_name"),
+                        created_by=_attribution_name(self._operation_actor()),
+                    )
+                except TemporaryNameChanged as changed:
+                    self._json({"error": f"This person would now be saved as {changed.proposed['name']}.",
+                                "code": "temporary_name_changed", "proposed": changed.proposed},
+                               status=HTTPStatus.CONFLICT)
+                    return
+                if not allocation["repeated"]:
+                    self.server.log_event("temporary-name-reserved", number=allocation["number"])
+                self._json(allocation)
+                return
             if parsed.path == "/api/person-create":
+                if self._profile_rank_country is True:
+                    require_defence_fields(payload)
                 tags = payload.get("tags", [])
                 if not isinstance(tags, list):
                     raise KeyError("tags must be a list")
                 person = self.server.engine.create_identified_person(
                     name=_required(payload, "name"),
                     metadata={
-                        "rank": _required(payload, "rank").strip(),
-                        "country": _required(payload, "country").strip(),
+                        **({field: _required(payload, field).strip() for field in ("rank", "country")}
+                           if self._profile_rank_country is not False else {}),
                         "importance": _required(payload, "importance").strip(),
                         "tags": [str(tag).strip() for tag in tags if str(tag).strip()],
-                        "added_by": _required(payload, "added_by"),
+                        "added_by": _attribution_name(self._operation_actor()) or _required(payload, "added_by"),
                         "initial_observation": {
                             "seen_date": _required(payload, "seen_date"),
                             "seen_time": _required(payload, "seen_time"),
                             "place_seen": _required(payload, "place_seen"),
-                            "individual_count": _safe_count(payload.get("individual_count"), "individual_count", allow_zero=True),
                             "event_occasion": _required(payload, "event_occasion"),
                         },
                     },
@@ -2276,6 +2791,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                         lambda: self.server.engine.archive_person(
                             person_id, operation_id, actor, parsed.path,
                         ),
+                        person_id=person_id,
                     )
                 self.server.log_event("person-archive", **result)
                 self._json(result)
@@ -2300,13 +2816,14 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 result = self.server.backed_up_people_deletion(
                     operation_id,
                     "purge-person",
-                    f"before-person-permanent-delete-{person.name if person else 'deleted'}-{person_id[:8]}",
+                    f"before-person-delete-{person.name if person else 'deleted'}-{person_id[:8]}",
                     lambda: self.server.engine.permanently_delete_person(
                         person_id,
                         operation_id,
                         self._operation_actor(),
                         parsed.path,
                     ),
+                    person_id=person_id,
                 )
                 self.server.log_event("person-purge", **result)
                 self._json(result)
@@ -2340,6 +2857,10 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     _operation_id(payload),
                     actor=self._operation_actor(),
                     source=parsed.path,
+                    undo_delete_operation_id=(
+                        _operation_id(payload, "undo_delete_operation_id")
+                        if "undo_delete_operation_id" in payload else None
+                    ),
                 )
                 self.server.log_event("person-photo-restore", **result)
                 self._json(result)
@@ -2352,6 +2873,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     raise KeyError(f"Unknown deleted face: {embedding_id}")
                 if not lifecycle["deleted_at"]:
                     raise KeyError("Move the face to Deleted Faces before erasing it from the live library")
+                if lifecycle.get("erased_at"):
+                    raise KeyError("This face has already been erased")
                 result = self.server.backed_up_people_deletion(
                     operation_id,
                     "purge-deleted-embedding",
@@ -2405,6 +2928,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 return
             if parsed.path == "/api/queue-scan":
                 source = require_local_path(Path(_required(payload, "path")))
+                quality_only = _recognition_quality_only(payload)
                 job_id = str(payload.get("job_id") or uuid.uuid4())
                 total_files = _safe_count(
                     payload.get("total_files", 0),
@@ -2417,6 +2941,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     allow_zero=True,
                 )
                 cancellation = self.server.register_queue_job(job_id)
+                job_finished = False
                 try:
                     self.server.update_queue_progress(
                         job_id,
@@ -2438,9 +2963,13 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                             bool(payload.get("force_bad_quality", False)),
                             progress_callback=lambda update: self.server.update_queue_progress(job_id, **update),
                             cancel_check=cancellation.is_set,
+                            quality_only=quality_only,
+                            target_observation_id=payload.get("target_observation_id"),
+                            expected_revision=payload.get("expected_revision"),
+                            session_id=payload.get("session_id"),
                         )
                     except QueueCancellationError as exc:
-                        self.server.update_queue_progress(
+                        self.server.finish_queue_job(
                             job_id,
                             phase="cancelled",
                             status="cancelled",
@@ -2448,6 +2977,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                             cancellation_phase=exc.phase,
                             finished_at=time.time(),
                         )
+                        job_finished = True
                         self.server.log_event(
                             "queue-cancelled",
                             path=str(source),
@@ -2464,14 +2994,6 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                             }
                         )
                         return
-                    self.server.update_queue_progress(
-                        job_id,
-                        phase="done",
-                        status="done",
-                        session_id=queue_result.session.session_id,
-                        groups=len(queue_result.groups),
-                        finished_at=time.time(),
-                    )
                     self.server.log_event(
                         "queue-scan",
                         path=str(source),
@@ -2493,9 +3015,14 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                             client_side=False,
                         )
                     session_id = queue_result.session.session_id
-                    if not queue_result.groups:
+                    if not queue_result.media_paths and not queue_result.session.target_observation_id:
                         self.server.engine.discard_init_session(session_id)
                         session_id = ""
+                    self.server.finish_queue_job(
+                        job_id, phase="done", status="done", session_id=session_id,
+                        groups=len(queue_result.groups), finished_at=time.time(),
+                    )
+                    job_finished = True
                     self._json(
                         {
                             "session_id": session_id,
@@ -2505,22 +3032,111 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                                 _init_group(self.server.engine, group, queue_result.matches_by_face_id)
                                 for group in queue_result.groups
                             ],
+                            "media": self.server.engine.list_init_session_media(session_id) if session_id else [],
                             "metrics": self.server.engine.metrics_snapshot(),
                         }
                     )
                     return
                 except Exception:
-                    self.server.update_queue_progress(
-                        job_id,
-                        phase="failed",
-                        status="failed",
-                        finished_at=time.time(),
-                    )
+                    if not job_finished:
+                        self.server.finish_queue_job(
+                            job_id, phase="failed", status="failed", finished_at=time.time(),
+                        )
+                        job_finished = True
                     raise
                 finally:
-                    self.server.finish_queue_job(job_id)
+                    if not job_finished:
+                        self.server.finish_queue_job(job_id)
+            if parsed.path == "/api/queue-media-selection":
+                if not isinstance(payload.get("excluded"), bool):
+                    raise ValueError("excluded must be a boolean")
+                self.server.engine.set_init_media_excluded(_required(payload, "session_id"), _required(payload, "media_id"), payload["excluded"])
+                self._json({"media": self.server.engine.list_init_session_media(payload["session_id"])})
+                return
+            if parsed.path == "/api/queue-quality-policy":
+                if not isinstance(payload.get("quality_only"), bool):
+                    raise ValueError("quality_only must be a boolean")
+                self.server.engine.set_init_session_quality_policy(_required(payload, "session_id"), payload["quality_only"])
+                self._json({"quality_only": payload["quality_only"]})
+                return
+            if parsed.path == "/api/queue-encounters-plan":
+                groups = payload.get("media_groups")
+                if not isinstance(groups, list) or any(not isinstance(group, list) for group in groups):
+                    raise ValueError("media_groups must be a list of media ID lists")
+                if "expected_grouping_revision" in payload:
+                    reviews = self.server.engine.replan_init_session_encounters(
+                        _required(payload, "session_id"), groups,
+                        expected_grouping_revision=payload.get("expected_grouping_revision"),
+                        operation_id=_required(payload, "operation_id"), detail_sources=payload.get("detail_sources"),
+                    )
+                else:
+                    reviews = self.server.engine.plan_init_session_encounters(_required(payload, "session_id"), groups)
+                self._json({"reviews": reviews})
+                return
+            if parsed.path == "/api/queue-encounter-event":
+                self._json({"review": self.server.engine.save_encounter_review_event(
+                    _required(payload, "review_id"), payload.get("event_details"),
+                    expected_review_revision=payload.get("expected_review_revision"), session_id=payload.get("session_id"),
+                )})
+                return
+            if parsed.path == "/api/queue-encounter-decision":
+                review_id = _required(payload, "review_id")
+                face_ids = payload.get("face_ids")
+                if not isinstance(face_ids, list) or not face_ids:
+                    raise ValueError("Select at least one face")
+                choices = payload.get("quality_choices") or {}
+                if not isinstance(choices, dict):
+                    raise ValueError("quality_choices must be an object")
+                decisions = []
+                for face_id in face_ids:
+                    detail = dict(payload.get("recognition_detail") or {})
+                    if str(face_id) in choices:
+                        detail["embedding_state"] = choices[str(face_id)]
+                    decisions.append({"face_id": str(face_id), "recognition_detail": detail})
+                self.server.engine.set_photo_review_face_decisions(
+                        review_id, decisions, decision=_required(payload, "decision"),
+                        person_id=payload.get("person_id"),
+                        new_person_key=payload.get("new_person_key"),
+                        new_person_name=payload.get("new_person_name"),
+                        new_person_metadata=payload.get("new_person_metadata"),
+                        notes=str(payload.get("notes") or ""),
+                        mentioned_person_ids=list(payload.get("mentioned_person_ids") or []),
+                        rank_country=self._profile_rank_country,
+                    )
+                self.server.engine.resume_deferred_encounter_groups(review_id)
+                self._json({"review": self.server.engine.get_encounter_review(review_id)})
+                return
+            if parsed.path == "/api/queue-encounter-identities-complete":
+                self._json({"review": self.server.engine.complete_encounter_identity_review(
+                    _required(payload, "review_id"),
+                )})
+                return
+            if parsed.path == "/api/queue-encounter-relation":
+                self._json({"review": self.server.engine.set_encounter_relation_decision(
+                    _required(payload, "review_id"), _required(payload, "first_ref"),
+                    _required(payload, "second_ref"), _required(payload, "disposition"),
+                )})
+                return
+            if parsed.path == "/api/queue-encounter-complete":
+                review_id = _required(payload, "review_id")
+                result = self.server.engine.complete_encounter_review(
+                    review_id, _operation_id(payload), actor=self._operation_actor(),
+                    source="queue-encounter-review",
+                    expected_review_revision=payload.get("expected_review_revision"),
+                    rank_country=self._profile_rank_country,
+                )
+                self.server.log_event("queue-encounter-completed", **result)
+                self._json({"result": result, "review": self.server.engine.get_encounter_review(review_id)})
+                return
+            if parsed.path == "/api/queue-encounter-discard":
+                review_id = _required(payload, "review_id")
+                self.server.engine.cancel_photo_review(review_id)
+                self._json({"review": self.server.engine.get_encounter_review(review_id)})
+                return
             if parsed.path == "/api/queue-confirm-new":
                 session_id = _required(payload, "session_id")
+                if self.server.engine.list_init_session_encounter_reviews(session_id):
+                    raise ValueError("This session uses Event review; complete the Event review first")
                 mentioned_person_ids = payload.get("mentioned_person_ids", [])
                 if not isinstance(mentioned_person_ids, list):
                     raise KeyError("mentioned_person_ids must be a list")
@@ -2533,6 +3149,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     notes=str(payload.get("notes") or ""),
                     mentioned_person_ids=[str(item) for item in mentioned_person_ids],
                     recognition_detail=_review_detail_payload(payload),
+                    quality_choices=_queue_quality_choices(payload),
+                    rank_country=self._profile_rank_country,
                     actor=self._operation_actor(),
                 )
                 try:
@@ -2560,6 +3178,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 return
             if parsed.path == "/api/queue-confirm-existing":
                 session_id = _required(payload, "session_id")
+                if self.server.engine.list_init_session_encounter_reviews(session_id):
+                    raise ValueError("This session uses Event review; complete the Event review first")
                 person_id = _required(payload, "person_id")
                 accepted = self.server.engine.confirm_init_faces_existing(
                     session_id,
@@ -2570,6 +3190,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     notes=str(payload.get("notes") or ""),
                     mentioned_person_ids=[str(item) for item in payload.get("mentioned_person_ids", [])],
                     recognition_detail=_review_detail_payload(payload),
+                    quality_choices=_queue_quality_choices(payload),
+                    rank_country=self._profile_rank_country,
                     actor=self._operation_actor(),
                 )
                 try:
@@ -2602,6 +3224,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 return
             if parsed.path == "/api/queue-discard":
                 session_id = _required(payload, "session_id")
+                if self.server.engine.list_init_session_encounter_reviews(session_id):
+                    raise ValueError("Use the Event review decision to exclude faces")
                 self.server.engine.discard_init_faces(
                     session_id,
                     _required(payload, "group_id"),
@@ -2621,6 +3245,15 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/queue-skip":
                 session_id = _required(payload, "session_id")
                 group_id = _required(payload, "group_id")
+                reviews = self.server.engine.list_init_session_encounter_reviews(session_id)
+                if reviews:
+                    active = next((item for item in reviews if item["status"] == "IN_PROGRESS" and item["phase"] == "IDENTITIES"), None)
+                    if active is None:
+                        raise ValueError("Only an active Event identity group can be skipped for now")
+                    resumed = self.server.engine.skip_encounter_identity_group(active["review_id"], group_id)
+                    self.server.log_event("queue-skip", session_id=session_id, group_id=group_id)
+                    self._json({"skipped": True, "resumed": resumed, "review": self.server.engine.get_encounter_review(active["review_id"])})
+                    return
                 self.server.engine.skip_init_group(session_id, group_id)
                 groups = self.server.engine.list_init_groups(session_id)
                 self.server.log_event("queue-skip", session_id=session_id, group_id=group_id)
@@ -2671,7 +3304,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 return
             if parsed.path == "/api/queue-session":
                 session_id = _query_value(parsed.query, "session_id")
-                self.server.engine.discard_init_session(session_id)
+                self.server.engine.discard_queue_session(
+                    session_id, dismiss_attachment=_query_bool(parsed.query, "dismiss_attachment"),
+                )
                 self.server.log_event("queue-session-discard", session_id=session_id)
                 self._json({"deleted": True, "session_id": session_id})
                 return
@@ -2708,12 +3343,11 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             "detector_input_size": config.detector_input_size,
             "batch_size": config.batch_size,
             "prefer_small_models": config.prefer_small_models,
-            "models": {
-                "detector": config.detector_model.name,
-                "recognizer": config.recognizer_model.name,
-            },
+            "models": _model_file_names(config, self.server.runtime),
             "offline_enforcement": {
                 "loopback_only": True,
+                "source_runtime_admitted": bool(getattr(self.server, "source_runtime_admitted", False)),
+                "real_model_running": self.server.runtime == "onnx" and self.server.models_available(),
                 "outbound_socket_guard": offline_guard_installed(),
                 "os_network_enforced": bool(
                     self.server.os_network_policy
@@ -2730,7 +3364,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 "managed_files_encrypted": bool(config.storage_key),
                 "managed_backups_encrypted": bool(config.storage_key),
                 "persistent_logs_encrypted": bool(config.storage_key),
-                "key_protection": "operating-system-vault" if config.storage_key else "none",
+                "key_protection": self.server.key_protection,
             },
             "recovery": self.server.recovery.status(),
             "recovery_readiness": self.server.recovery_readiness(),
@@ -2749,8 +3383,15 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             },
         }
         if not self.auth_user or not self.auth_user.has("technical"):
-            for sensitive in ("data_dir", "db_path", "models", "storage_security", "recovery"):
-                profile.pop(sensitive, None)
+            # Personal About and the shell status only need public product and readiness data.
+            return {
+                "application": profile["application"],
+                "runtime": profile["runtime"],
+                "hardware_tier": profile["hardware_tier"],
+                "recovery_readiness": profile["recovery_readiness"],
+                "index": {"degraded_reason": bool(profile["index"].get("degraded_reason"))},
+                "model_usage": {"research_only": profile["model_usage"]["research_only"]},
+            }
         return profile
 
     def _read_json(self) -> dict[str, Any]:
@@ -2790,7 +3431,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def _json(self, payload: dict[str, Any], status: int = 200) -> None:
-        body = json.dumps(payload, separators=(",", ":"), default=str).encode("utf-8")
+        if self._profile_rank_country is False:
+            payload = civilian_projection(payload)
+        body = json.dumps(public_review_metadata(payload), separators=(",", ":"), default=str).encode("utf-8")
         self.send_response(status)
         if self.pending_auth_cookie:
             self.send_header("Set-Cookie", self.pending_auth_cookie)
@@ -2929,6 +3572,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         self.wfile.write(content)
 
     def _error(self, exc: Exception) -> None:
+        if self._model_route_error(exc):
+            return
         message = str(exc).strip("'")
         recovery_refusal = isinstance(exc, (
             GraphProjectionRebuildRefused,
@@ -2971,7 +3616,21 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             status = exc.status
         if recovery_refusal:
             status = HTTPStatus.CONFLICT
+        if isinstance(exc, INTEGRITY_ERRORS):
+            # The technical text was logged above; it means nothing to an operator.
+            message = "This change conflicts with existing data. Nothing was saved."
+            status = HTTPStatus.CONFLICT
+        if isinstance(exc, BackupAlreadyPresent):
+            status = HTTPStatus.CONFLICT
         payload = {"error": message}
+        if isinstance(exc, INTEGRITY_ERRORS):
+            payload["code"] = "data_conflict"
+        if isinstance(exc, BackupAlreadyPresent):
+            payload["code"] = "backup_already_present"
+            payload["existing_backup"] = _backup(exc.existing)
+            payload["retention_removes"] = [_backup(record) for record in exc.retention_removes]
+            payload["retention_limit"] = exc.retention_limit
+            payload["retention_approval"] = exc.approval_token
         if isinstance(exc, EngineBusyError):
             payload["code"] = "engine_busy"
         if isinstance(exc, AuthError):
@@ -2983,6 +3642,13 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         if validation_error:
             payload["code"] = "invalid_input"
             payload["reason"] = getattr(exc, "reason", "invalid_request")
+        if isinstance(exc, EncounterRelationConflict):
+            status = HTTPStatus.CONFLICT
+            payload["code"] = "encounter_relation_conflict"
+            payload["observation_id"] = exc.observation_id
+        if isinstance(exc, FaceMoveReviewRequired):
+            status = HTTPStatus.CONFLICT
+            payload["code"] = "face_move_review_stale" if exc.stale else "face_move_review_required"
         if recovery_refusal:
             stale_terms = ("stale", "fingerprint", "changed", "token")
             payload["code"] = (
@@ -2998,16 +3664,33 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             payload["committed"] = exc.committed
         self._json(payload, status=status)
 
-    def _media(self, raw_path: str) -> None:
+    def _model_route_error(self, exc: Exception) -> bool:
+        """Issue #122 A12: model setup failures return a stable code, never runtime text or paths."""
+        endpoint = urlparse(self.path).path
+        if not endpoint.startswith("/api/models/") or isinstance(
+            exc, (InputValidationError, KeyError, AuthError, EngineBusyError),
+        ):
+            return False
+        failure = classify_model_failure(exc)
+        self.server.log_event(
+            "model-setup-refused", endpoint=endpoint, code=failure.code,
+            detail=sanitized_model_detail(exc),
+        )
+        payload = failure.payload()
+        if endpoint.endswith("/execute"):
+            payload["committed"] = False
+        status = HTTPStatus.CONFLICT if failure.conflict else HTTPStatus.UNPROCESSABLE_ENTITY
+        self._json(payload, status=status)
+        return True
+
+    def _media(self, raw_path: str, expected_sha256: str | None = None) -> None:
         path = Path(raw_path).resolve()
         data_root = self.server.config.data_dir.resolve()
-        referenced = {
-            Path(item).resolve()
-            for item in self.server.engine.store.list_all_file_references()
-            if item
-        }
         managed = path == data_root or data_root in path.parents
-        if not managed and path not in referenced:
+        if not managed and not any(
+            Path(item).resolve() == path
+            for item in self.server.engine.store.list_all_file_references() if item
+        ):
             self.send_response(HTTPStatus.FORBIDDEN)
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -3027,6 +3710,11 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             ".webp": "image/webp",
         }.get(path.suffix.lower(), "application/octet-stream")
         data = read_protected_bytes(path, self.server.config.storage_key)
+        if expected_sha256 and hashlib.sha256(data).hexdigest() != expected_sha256:
+            self.send_response(HTTPStatus.PRECONDITION_FAILED)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
@@ -3043,6 +3731,8 @@ def create_server(
     debug: bool = False,
     os_network_policy: OsNetworkPolicyStatus | None = None,
     instance_lock: InstanceLock | None = None,
+    linux_source_onnx: bool = False,
+    source_runtime_admitted: bool = False,
 ) -> SentriFaceApiServer:
     install_offline_guard()
     normalized_host = host.strip().casefold()
@@ -3057,6 +3747,10 @@ def create_server(
             raise ValueError("Server may bind only to an IPv4 loopback address")
     if runtime not in {"dev", "onnx"}:
         raise ValueError("Runtime must be dev or onnx")
+    if linux_source_onnx and runtime != "onnx":
+        raise ValueError("Linux source custody requires ONNX source runtime")
+    if linux_source_onnx or source_runtime_admitted:
+        _startup_network_policy(runtime, allow_unpacked_source=True)
     data_dir = require_local_path(data_dir or default_data_dir()).expanduser().absolute()
     owned_lock = instance_lock is None
     runtime_lock = instance_lock or InstanceLock(data_dir).acquire()
@@ -3068,6 +3762,10 @@ def create_server(
             detector_model=data_dir / "models" / "detector.onnx",
             recognizer_model=data_dir / "models" / "recognizer.onnx",
         )
+        if not config.db_path.is_file() and any((data_dir / ".restore-intents").glob("*.json")):
+            raise RuntimeReadinessError(
+                "A pending restore has no live database. Recovery evidence has been retained."
+            )
         require_local_path(config.detector_model)
         require_local_path(config.recognizer_model)
         validate_managed_storage(
@@ -3081,8 +3779,12 @@ def create_server(
             ),
         )
         cleanup_managed_temporaries((data_dir, config.backup_dir, data_dir / "models"))
-        config = replace(config, storage_key=load_or_create_master_key(data_dir))
-        protect_existing_managed_data(data_dir, config.storage_key)
+        config = replace(config, storage_key=(
+            load_linux_source_master_key(data_dir, explicit_source_onnx=True)
+            if linux_source_onnx and runtime == "onnx"
+            else load_or_create_master_key(data_dir)
+        ))
+        protect_existing_managed_data(data_dir, config.storage_key, backup_dir=config.backup_dir)
         authority = ModelBundleAuthority(data_dir / "models")
         authority.cleanup_stale_uploads()
         startup_bundle = resolve_startup_model_bundle(authority) if runtime == "onnx" else None
@@ -3101,7 +3803,7 @@ def create_server(
                 engine = build_onnx_engine(config)
             except Exception as exc:
                 model_ready = False
-                model_error = str(exc).strip("'") or "Recognition models are missing or invalid"
+                model_error = redact_log_text(str(exc).strip("'")) or "Recognition models are missing or invalid"
                 engine = build_dev_engine(data_dir, config)
         config = engine.config
         engine.initialize()
@@ -3117,10 +3819,23 @@ def create_server(
             os_network_policy=os_network_policy,
             model_bundles=authority,
             instance_lock=runtime_lock,
+            linux_source_onnx=linux_source_onnx,
         )
+        server.source_runtime_admitted = runtime == "onnx" and (source_runtime_admitted or linux_source_onnx) and not getattr(sys, "frozen", False)
+        if linux_source_onnx:
+            server.key_protection = "linux-source-development-file"
         server.log_event("startup", runtime=runtime, port=server.server_port)
         if not model_ready:
-            server.log_event("model-setup-required", error=model_error)
+            try:
+                if provision_bundled_research_models(server):
+                    model_ready = True
+                    model_error = ""
+            except Exception as exc:
+                server.model_ready = False
+                server.model_error = redact_log_text(str(exc).strip("'")) or "Bundled Research model provisioning failed"
+                server.log_event("bundled-research-model-provisioning-failed", error=server.model_error)
+        if not server.model_ready:
+            server.log_event("model-setup-required", error=server.model_error)
         return server
     except Exception:
         if owned_lock:
@@ -3151,6 +3866,41 @@ def _install_shutdown_signal_handlers(
     return previous_handlers
 
 
+def _read_recovery_code() -> str:
+    """Prompt on a terminal; otherwise read one line from redirected standard input.
+
+    The installed Windows application has no console, so the recovery code is
+    piped to it. It is never accepted as a command-line argument.
+    """
+    stream = sys.stdin
+    if stream is not None and stream.isatty():
+        from getpass import getpass
+
+        return getpass("SentriFace recovery code: ")
+    code = stream.readline(4096).strip() if stream is not None else ""
+    if not code:
+        raise RecoveryError("Supply the recovery code on standard input to use --recover-kit")
+    return code
+
+
+def _show_packaged_startup_error(message: str) -> None:
+    """Make fail-closed startup errors visible for a windowed Windows build."""
+    if os.name != "nt" or not getattr(sys, "frozen", False):
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(
+            None,
+            message,
+            "SentriFace Edge could not start",
+            0x10,
+        )
+    except Exception:
+        # The console error remains the fallback for diagnostic launches.
+        pass
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="SentriFace Edge local UI")
     parser.add_argument("--version", action="version", version=f"SentriFace Edge {__version__}")
@@ -3162,8 +3912,9 @@ def main() -> int:
         "--allow-unpackaged-source-onnx",
         action="store_true",
         help=(
-            "Allow real ONNX inference from a macOS Git checkout without the "
-            "packaged App Sandbox boundary; unavailable in packaged builds"
+            "Allow real ONNX inference from a Windows, macOS, or Linux Git checkout "
+            "with the application socket guard but without the packaged OS-policy "
+            "boundary; unavailable in packaged builds"
         ),
     )
     parser.add_argument("--quiet-debug", action="store_true", help="Disable verbose UI debug logs")
@@ -3174,10 +3925,47 @@ def main() -> int:
         action="store_true",
         help=argparse.SUPPRESS,
     )
+    parser.add_argument(
+        "--release-self-test",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "--self-test-report",
+        type=Path,
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "--self-test-detector",
+        type=Path,
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "--self-test-recognizer",
+        type=Path,
+        help=argparse.SUPPRESS,
+    )
     args = parser.parse_args()
 
     if args.request_shutdown:
         return 0 if WindowsShutdownSignal.request(args.data_dir) else 3
+    if args.release_self_test:
+        if args.self_test_report is None:
+            parser.error("--self-test-report is required with --release-self-test")
+        from sentriface.release_self_test import run_release_self_test
+
+        try:
+            run_release_self_test(
+                args.data_dir,
+                args.self_test_report,
+                detector_model=args.self_test_detector,
+                recognizer_model=args.self_test_recognizer,
+            )
+        except Exception as exc:
+            print(f"SentriFace packaged runtime self-test failed: {exc}")
+            return 4
+        print("SentriFace packaged runtime self-test passed")
+        return 0
 
     from sentriface.logging_config import setup_logging
 
@@ -3187,12 +3975,12 @@ def main() -> int:
     try:
         os_network_policy = _startup_network_policy(
             args.runtime,
-            allow_unpacked_macos_source=args.allow_unpackaged_source_onnx,
+            allow_unpacked_source=args.allow_unpackaged_source_onnx,
         )
         if args.allow_unpackaged_source_onnx and os_network_policy is None:
             print(
-                "WARNING: macOS source ONNX mode uses the loopback listener and "
-                "application socket guard, but not the packaged App Sandbox boundary."
+                "WARNING: source ONNX mode uses the loopback listener and "
+                "application socket guard, but not the packaged OS-policy boundary."
             )
         require_local_path(args.data_dir)
         startup_data_dir = args.data_dir.expanduser().absolute()
@@ -3207,13 +3995,19 @@ def main() -> int:
                 startup_data_dir / "models",
             ),
         )
+        linux_source_onnx = sys.platform == "linux" and args.allow_unpackaged_source_onnx
         if args.recover_kit:
             require_local_path(args.recover_kit)
-            from getpass import getpass
-            recovered_key = recover_master_key(args.recover_kit, getpass("SentriFace recovery code: "))
+            recovered_key = recover_master_key(args.recover_kit, _read_recovery_code())
             validate_recovered_master_key(args.data_dir, recovered_key)
-            store_master_key(args.data_dir, recovered_key)
-        storage_key = load_or_create_master_key(args.data_dir)
+            if linux_source_onnx:
+                load_linux_source_master_key(args.data_dir, explicit_source_onnx=True, recovered_key=recovered_key)
+            else:
+                store_master_key(args.data_dir, recovered_key)
+        storage_key = (
+            load_linux_source_master_key(args.data_dir, explicit_source_onnx=True)
+            if linux_source_onnx else load_or_create_master_key(args.data_dir)
+        )
         setup_logging(
             debug=debug_enabled,
             log_dir=default_log_dir(args.data_dir),
@@ -3228,11 +4022,15 @@ def main() -> int:
             debug=debug_enabled,
             os_network_policy=os_network_policy,
             instance_lock=runtime_lock,
+            linux_source_onnx=linux_source_onnx,
+            source_runtime_admitted=args.allow_unpackaged_source_onnx,
         )
     except ModelSetupError as exc:
         if runtime_lock is not None and server is None:
             runtime_lock.release()
-        print(f"SentriFace could not start: {exc}")
+        message = f"SentriFace could not start: {exc}"
+        print(message)
+        _show_packaged_startup_error(message)
         print("Install verified models with: sentriface-models")
         return 2
     except (
@@ -3246,7 +4044,9 @@ def main() -> int:
     ) as exc:
         if runtime_lock is not None and server is None:
             runtime_lock.release()
-        print(f"SentriFace could not start safely: {exc}")
+        message = f"SentriFace could not start safely: {exc}"
+        print(message)
+        _show_packaged_startup_error(message)
         return 2
     print(f"SentriFace UI running at http://{args.host}:{server.server_port}")
     previous_handlers = _install_shutdown_signal_handlers(server)
@@ -3273,20 +4073,24 @@ def main() -> int:
 def _startup_network_policy(
     runtime: str,
     *,
-    allow_unpacked_macos_source: bool = False,
+    allow_unpacked_source: bool = False,
     source_root: Path | None = None,
 ) -> OsNetworkPolicyStatus | None:
     if runtime != "onnx":
-        if allow_unpacked_macos_source:
+        if allow_unpacked_source:
             raise ValueError(
                 "--allow-unpackaged-source-onnx requires --runtime onnx"
             )
         return None
-    if not allow_unpacked_macos_source:
+    if not allow_unpacked_source:
         return require_os_network_policy()
-    if sys.platform != "darwin":
+    if sys.platform not in {"darwin", "win32", "linux"}:
         raise ValueError(
-            "--allow-unpackaged-source-onnx is available only on macOS"
+            "--allow-unpackaged-source-onnx is available only on Windows, macOS, and Linux"
+        )
+    if sys.platform == "linux" and "__compiled__" in globals():
+        raise ValueError(
+            "--allow-unpackaged-source-onnx requires an unpackaged Git checkout"
         )
     checkout = source_root or Path(__file__).resolve().parents[2]
     if getattr(sys, "frozen", False) or not (checkout / ".git").exists():
@@ -3316,6 +4120,13 @@ def _decode_backup_passphrase(value: str) -> str:
             "invalid_backup_passphrase",
         ) from exc
 
+def _recognition_quality_only(payload: dict[str, Any]) -> bool:
+    value = payload.get("quality_only", True)
+    if not isinstance(value, bool):
+        raise InputValidationError("quality_only must be a boolean", "invalid_quality_policy")
+    return value
+
+
 def _required(payload: dict[str, Any], key: str) -> str:
     value = payload.get(key)
     if value is None or str(value).strip() == "":
@@ -3323,16 +4134,52 @@ def _required(payload: dict[str, Any], key: str) -> str:
     return str(value)
 
 
+SYNTHETIC_MODEL_LABEL = "None (synthetic development mode)"
+
+
+def _model_file_names(config: Any, runtime: str) -> dict[str, str]:
+    if runtime != "onnx":
+        return {"detector": SYNTHETIC_MODEL_LABEL, "recognizer": SYNTHETIC_MODEL_LABEL}
+    return {"detector": config.detector_model.name, "recognizer": config.recognizer_model.name}
+
+
+def _attribution_name(actor: dict | None) -> str:
+    return str((actor or {}).get("display_name") or (actor or {}).get("username") or "")
+
+
+def _with_authenticated_attribution(payload: Any, actor: dict | None) -> Any:
+    """"Added by" always names the signed-in account, never a client-typed value."""
+    name = _attribution_name(actor)
+    if not name or not isinstance(payload, dict):
+        return payload
+    if "added_by" in payload:
+        payload["added_by"] = name
+    for nested in payload.values():
+        if isinstance(nested, dict) and "added_by" in nested:
+            nested["added_by"] = name
+    return payload
+
+
 def _review_detail_payload(payload: dict[str, Any]) -> dict[str, Any]:
     return {
         key: payload.get(key)
         for key in (
             "name", "decision", "date", "time", "rank", "country",
-            "importance", "place_seen", "individual_count",
-            "event_occasion", "added_by",
+            "importance", "place_seen",
+            "event_occasion", "event_context", "event_notes", "event_mentioned_person_ids", "end_time", "time_precision", "added_by", "proof_only_duplicate_override",
         )
         if payload.get(key) is not None
     }
+
+
+def _queue_quality_choices(payload: dict[str, Any]) -> dict[str, str]:
+    choices = payload.get("quality_choices") or {}
+    if not isinstance(choices, dict) or len(choices) > 1000:
+        raise InputValidationError("quality_choices must be a face map", "invalid_quality_choices")
+    result = {str(key): str(value) for key, value in choices.items()}
+    if any(value not in {"POOR_ACCEPTED", "PROOF_ONLY"} for value in result.values()):
+        raise InputValidationError("Invalid poor-face choice", "invalid_quality_choices")
+    return result
 
 
 def _safe_count(value: Any, field: str, allow_zero: bool = False) -> int:
@@ -3363,12 +4210,12 @@ def _safe_rejection_reasons(value: Any) -> dict[str, int]:
     return reasons or {"invalid_input": 1}
 
 
-def _operation_id(payload: dict[str, Any]) -> str:
-    value = _required(payload, "operation_id")
+def _operation_id(payload: dict[str, Any], field: str = "operation_id") -> str:
+    value = _required(payload, field)
     try:
         return str(uuid.UUID(value))
     except ValueError as exc:
-        raise KeyError("operation_id must be a UUID") from exc
+        raise KeyError(f"{field} must be a UUID") from exc
 
 
 def _integrity_reason(payload: dict[str, Any]) -> str:
@@ -3862,893 +4709,14 @@ def _pending_recognition(
     }
 
 
-def _photo_review(review: PhotoReview) -> dict[str, Any]:
-    return {
-        "review_id": review.review_id,
-        "media_id": review.media_id,
-        "media_path": review.media_path,
-        "source": review.source,
-        "status": review.status,
-        "observation_id": review.observation_id,
-        "completed_operation_id": review.completed_operation_id,
-        "created_at": review.created_at,
-        "completed_at": review.completed_at,
-        "faces": [
-            {
-                "face_id": face.face_id,
-                "staged_face_type": face.staged_face_type,
-                "staged_face_id": face.staged_face_id,
-                "decision": face.decision,
-                "person_id": face.person_id,
-                "new_person_key": face.new_person_key,
-                "new_person_name": face.new_person_name,
-                "new_person_metadata": face.new_person_metadata,
-                "notes": face.notes,
-                "mentioned_person_ids": list(face.mentioned_person_ids),
-                "recognition_detail": face.recognition_detail,
-            }
-            for face in review.faces
-        ],
-    }
-
-
-def _rejected(rejected: RejectedFace, index: int) -> dict[str, Any]:
-    return {
-        "index": index,
-        "source_image": rejected.source_image,
-        "box": _box(rejected.face),
-        "quality": _quality(rejected.quality),
-    }
-
-
-def _person(person: Person) -> dict[str, Any]:
-    lifecycle_status = person.lifecycle_status
-    effective_person_id = person.canonical_person_id or person.person_id
-    return {
-        "person_id": person.person_id,
-        "name": person.name,
-        "metadata": person.metadata,
-        "created_at": person.created_at,
-        "deleted_at": person.deleted_at,
-        "lifecycle_status": lifecycle_status,
-        "canonical_person_id": person.canonical_person_id,
-        "effective_person_id": effective_person_id,
-        "identity_status": person.identity_status,
-        "biometric_status": person.biometric_status,
-        "archived": lifecycle_status == "ARCHIVED",
-        "deleted": lifecycle_status == "DELETED",
-        "merged": lifecycle_status == "MERGED",
-        "active": lifecycle_status == "ACTIVE" and person.deleted_at is None,
-        "enrollment_status": person.enrollment_status,
-        "is_placeholder": person.enrollment_status == "placeholder",
-        "notes": person.notes,
-        "allowed_actions": _allowed_person_actions(lifecycle_status),
-    }
-
-
-def _person_summary(summary: PersonSummary, engine: FaceEngine | None = None) -> dict[str, Any]:
-    embeddings = (
-        engine.list_person_embeddings(
-            summary.person.person_id,
-            include_archived=summary.person.deleted_at is not None,
-        )
-        if engine
-        else []
-    )
-    return _person_summary_from_embeddings(summary, embeddings)
-
-
-def _person_summary_from_embeddings(
-    summary: PersonSummary,
-    embeddings: list[EmbeddingRecord] | tuple[EmbeddingRecord, ...],
-) -> dict[str, Any]:
-    payload = {
-        **_person(summary.person),
-        "embedding_count": summary.embedding_count,
-        "sighting_count": summary.sighting_count,
-        "last_seen_at": summary.last_seen_at,
-        "first_seen_at": summary.first_seen_at,
-        "frequency_per_30_days": summary.frequency_per_30_days,
-        "frequency_label": summary.frequency_label,
-        "favorite": bool(summary.person.metadata.get("favorite")),
-        "tags": list(summary.person.metadata.get("tags", [])),
-        "representative_image": _representative_image(
-            embeddings,
-            summary.person.metadata.get("representative_embedding_id"),
-        ),
-    }
-    payload["presentation"] = {
-        "priority_rank": _priority_rank(summary.person.metadata.get("importance")),
-        "priority_label": _priority_label(summary.person.metadata.get("importance")),
-        "group_labels": {
-            "country": str(summary.person.metadata.get("country") or "Unknown Country"),
-            "rank": str(summary.person.metadata.get("rank") or "Unspecified Rank"),
-            "priority": f"{_priority_label(summary.person.metadata.get('importance'), long=True)} Priority",
-            "frequency": summary.frequency_label,
-            "frequent": (
-                "Not Seen Yet" if summary.sighting_count == 0
-                else "Frequently Seen" if summary.frequency_label in {"Very Frequent", "Frequent"}
-                else "Seen Occasionally"
-            ),
-        },
-    }
-    return payload
-
-
-def _allowed_person_actions(lifecycle_status: str) -> list[str]:
-    return {
-        "ACTIVE": [
-            "OPEN", "EDIT", "EDIT_NOTES", "FAVORITE", "MANAGE_FACES",
-            "ARCHIVE", "DELETE", "MERGE",
-        ],
-        "ARCHIVED": ["VIEW_HISTORY", "RESTORE", "DELETE"],
-        "DELETED": ["VIEW_HISTORY"],
-        "MERGED": ["VIEW_HISTORY", "OPEN_CANONICAL"],
-    }.get(lifecycle_status, [])
-
-
-def _priority_rank(value: Any) -> int:
-    normalized = str(value or "").strip().lower()
-    if normalized in {"important", "high"}:
-        return 3
-    if normalized in {"suspicious", "watch"}:
-        return 2
-    if normalized in {"regular", "medium"}:
-        return 1
-    return 0
-
-
-def _priority_label(value: Any, *, long: bool = False) -> str:
-    rank = _priority_rank(value)
-    labels = {
-        3: ("HIGH", "High"),
-        2: ("WATCH", "Watch"),
-        1: ("REGULAR", "Regular"),
-        0: ("UNSPECIFIED", "Unspecified"),
-    }
-    return labels[rank][1 if long else 0]
-
-
-def _people_collection_payload(engine: FaceEngine) -> dict[str, Any]:
-    active_summaries = engine.list_persons()
-    historical_summaries = engine.list_persons(archived=True)
-    active = [_person_summary(item, engine) for item in active_summaries]
-    historical = [_person_summary(item, engine) for item in historical_summaries]
-    return {
-        "contract_version": 1,
-        "persons": active,
-        "archived_persons": historical,
-        "statistics": {
-            "active": _people_statistics(active),
-            "historical": _people_statistics(historical),
-        },
-        "sort_orders": {
-            "active": _people_sort_orders(active),
-            "historical": _people_sort_orders(historical),
-        },
-    }
-
-
-def _people_statistics(people: list[dict[str, Any]]) -> dict[str, int]:
-    now = datetime.now(timezone.utc)
-
-    def parsed(value: Any) -> datetime | None:
-        try:
-            result = datetime.fromisoformat(str(value or "").replace("Z", "+00:00"))
-            return result.replace(tzinfo=result.tzinfo or timezone.utc)
-        except ValueError:
-            return None
-
-    def today(value: Any) -> bool:
-        result = parsed(value)
-        return bool(result and result.astimezone(timezone.utc).date() == now.date())
-
-    def recent(value: Any) -> bool:
-        result = parsed(value)
-        return bool(result and 0 <= (now - result.astimezone(timezone.utc)).total_seconds() <= 7 * 86_400)
-
-    return {
-        "people_count": len(people),
-        "embedding_count": sum(int(item.get("embedding_count") or 0) for item in people),
-        "favorite_count": sum(bool(item.get("favorite")) for item in people),
-        "with_photos_count": sum(int(item.get("embedding_count") or 0) > 0 for item in people),
-        "without_photos_count": sum(int(item.get("embedding_count") or 0) == 0 for item in people),
-        "seen_last_7_days_count": sum(recent(item.get("last_seen_at")) for item in people),
-        "added_today_count": sum(today(item.get("created_at")) for item in people),
-        "archived_today_count": sum(today(item.get("deleted_at")) for item in people),
-        "merged_count": sum(item.get("lifecycle_status") == "MERGED" for item in people),
-    }
-
-
-def _people_sort_orders(people: list[dict[str, Any]]) -> dict[str, list[str]]:
-    def text(item: dict[str, Any], key: str) -> str:
-        return str(item.get("metadata", {}).get(key) or "").casefold()
-
-    def timestamp(value: Any) -> float:
-        try:
-            return datetime.fromisoformat(str(value or "").replace("Z", "+00:00")).timestamp()
-        except ValueError:
-            return 0.0
-
-    def ordered(key: Callable[[dict[str, Any]], Any]) -> list[str]:
-        return [item["person_id"] for item in sorted(people, key=key)]
-
-    name_key = lambda item: str(item.get("name") or "").casefold()
-    return {
-        "name": ordered(name_key),
-        "country": ordered(lambda item: (text(item, "country"), name_key(item))),
-        "rank": ordered(lambda item: (text(item, "rank"), name_key(item))),
-        "priority": ordered(lambda item: (-item["presentation"]["priority_rank"], name_key(item))),
-        "sightings": ordered(lambda item: (-int(item.get("sighting_count") or 0), name_key(item))),
-        "frequency": ordered(lambda item: (-float(item.get("frequency_per_30_days") or 0), name_key(item))),
-        "seen": ordered(lambda item: (-timestamp(item.get("last_seen_at")), name_key(item))),
-        "frequent": ordered(lambda item: (-float(item.get("frequency_per_30_days") or 0), name_key(item))),
-        "newest": ordered(lambda item: (-timestamp(item.get("created_at")), name_key(item))),
-    }
-
-
-def _person_association(
-    association: PersonAssociation,
-    current_person_id: str,
-    person_summaries: dict[str, PersonSummary],
-    engine: FaceEngine,
-) -> dict[str, Any]:
-    associated_person_id = (
-        association.target_person_id
-        if association.source_person_id == current_person_id
-        else association.source_person_id
-    )
-    summary = person_summaries.get(associated_person_id)
-    if summary is None:
-        raise RuntimeError("An associated person record is unavailable")
-    return {
-        "association_id": association.association_id,
-        "source_person_id": association.source_person_id,
-        "target_person_id": association.target_person_id,
-        "relationship_type": association.relationship_type,
-        "created_at": association.created_at,
-        "updated_at": association.updated_at,
-        "created_by": association.created_by,
-        "association_origin": association.association_origin,
-        "person": _person_summary(summary, engine),
-    }
-
-
-def _graph_connection_association(
-    connection: GraphConnection,
-    current_person_id: str,
-    person_summaries: dict[str, PersonSummary],
-    engine: FaceEngine,
-) -> dict[str, Any]:
-    associated_person_id = (
-        connection.target_person_id
-        if connection.source_person_id == current_person_id
-        else connection.source_person_id
-    )
-    summary = person_summaries.get(associated_person_id)
-    if summary is None:
-        raise RuntimeError("A graph person record is unavailable")
-    return {
-        "association_id": (
-            f"graph:{connection.source_person_id}:{connection.target_person_id}:"
-            f"{connection.relationship_type}:{connection.directionality}"
-        ),
-        "source_person_id": connection.source_person_id,
-        "target_person_id": connection.target_person_id,
-        "relationship_type": connection.relationship_type,
-        "created_at": connection.last_evidence_at,
-        "updated_at": connection.last_evidence_at,
-        "created_by": "Normalized evidence",
-        "association_origin": "+".join(connection.evidence_types),
-        "evidence_count": connection.evidence_count,
-        "person": _person_summary(summary, engine),
-    }
-
-
-def _embedding(record: EmbeddingRecord) -> dict[str, Any]:
-    return embedding_record_payload(record)
-
-
-def _note_record(note: Note) -> dict[str, Any]:
-    return {
-        "note_id": note.note_id,
-        "raw_owner_person_id": note.owner_person_id,
-        "canonical_owner_person_id": note.canonical_owner_person_id or note.owner_person_id,
-        "content": note.content,
-        "revision_number": note.revision_number,
-        "raw_mentioned_person_ids": list(note.mentioned_person_ids),
-        "effective_mentioned_person_ids": list(note.effective_mentioned_person_ids),
-        "status": note.status,
-    }
-
-
-def _profile_note_record(
-    note: Note | None,
-    person_summaries: dict[str, PersonSummary],
-    engine: FaceEngine,
-) -> dict[str, Any]:
-    if note is None:
-        return {
-            "note_id": None,
-            "content": "",
-            "revision_number": 0,
-            "mentioned_person_ids": [],
-            "mentions": [],
-        }
-    mentions = []
-    for raw_person_id in note.mentioned_person_ids:
-        effective_person_id = engine.resolve_canonical_person_id(raw_person_id)
-        summary = person_summaries.get(effective_person_id) or person_summaries.get(raw_person_id)
-        person_payload = _person_summary(summary, engine) if summary is not None else None
-        mentions.append({
-            "occurrence_id": f"{note.note_id}:{raw_person_id}",
-            "raw_person_id": raw_person_id,
-            "effective_person_id": effective_person_id,
-            "display_name": person_payload["name"] if person_payload else raw_person_id,
-            "person": person_payload,
-        })
-    return {
-        "note_id": note.note_id,
-        "content": note.content,
-        "revision_number": note.revision_number,
-        "mentioned_person_ids": list(note.mentioned_person_ids),
-        "effective_mentioned_person_ids": list(note.effective_mentioned_person_ids),
-        "mentions": mentions,
-    }
-
-
-def _person_relationships(
-    intelligence: PersonIntelligence,
-    person_summaries: dict[str, PersonSummary],
-    engine: FaceEngine,
-) -> list[dict[str, Any]]:
-    relationships = []
-    for item in intelligence.relationships:
-        summary = person_summaries.get(item.person_id)
-        if summary is None:
-            raise RuntimeError("A related person record is unavailable")
-        relationships.append({
-            "relationship_id": (
-                f"relationship:{item.source_person_id}:{item.target_person_id}:"
-                f"{item.relationship_type}:{item.directionality}"
-            ),
-            "person_id": item.person_id,
-            "source_person_id": item.source_person_id,
-            "target_person_id": item.target_person_id,
-            "relationship_type": item.relationship_type,
-            "directionality": item.directionality,
-            "evidence_count": item.evidence_count,
-            "evidence_type_counts": item.evidence_type_counts,
-            "co_observation_count": item.co_observation_count,
-            "first_evidence_at": item.first_evidence_at,
-            "last_evidence_at": item.last_evidence_at,
-            "presentation_label": _relationship_label(item.evidence_type_counts),
-            "person": _person_summary(summary, engine),
-        })
-    return relationships
-
-
-def _relationship_label(evidence_counts: dict[str, int] | set[str] | tuple[str, ...]) -> str:
-    types = set(evidence_counts)
-    if len(types) > 1:
-        return "Multiple evidence types"
-    if "NOTE_REFERENCE" in types:
-        return "Mention-linked"
-    if "CO_OBSERVED" in types:
-        return "Co-observed"
-    if "MANUAL_ASSOCIATION" in types:
-        return "Manually linked"
-    return "Related"
-
-
-def _graph_filters_from_query(query: str) -> GraphReadFilter:
-    values = parse_qs(query)
-
-    def one(key: str) -> str | None:
-        value = values.get(key, [None])[0]
-        return str(value).strip() if value is not None and str(value).strip() else None
-
-    def many(key: str) -> tuple[str, ...]:
-        result: list[str] = []
-        for value in values.get(key, []):
-            result.extend(item.strip() for item in str(value).split(",") if item.strip())
-        return tuple(result)
-
-    def number(key: str, caster):
-        value = one(key)
-        if value is None:
-            return None
-        try:
-            return caster(value)
-        except ValueError as exc:
-            raise ValueError(f"Invalid graph filter: {key}") from exc
-
-    return GraphReadFilter(
-        date_from=one("date_from"),
-        date_to=one("date_to"),
-        location=one("location"),
-        lifecycle=many("lifecycle"),
-        country=many("country"),
-        rank=many("rank"),
-        priority=many("priority"),
-        min_frequency=number("min_frequency", float),
-        min_relationship_strength=number("min_relationship_strength", int),
-    )
-
-
-def _graph_filter_payload(filters: GraphReadFilter) -> dict[str, Any]:
-    return {
-        "date_from": filters.date_from,
-        "date_to": filters.date_to,
-        "location": filters.location,
-        "lifecycle": list(filters.lifecycle),
-        "country": list(filters.country),
-        "rank": list(filters.rank),
-        "priority": list(filters.priority),
-        "min_frequency": filters.min_frequency,
-        "min_relationship_strength": filters.min_relationship_strength,
-    }
-
-
-def _graph_read_node_payload(node: GraphReadNode) -> dict[str, Any]:
-    return {
-        "person_id": node.person_id,
-        "canonical_person_id": node.canonical_person_id,
-        "effective_person_id": node.canonical_person_id,
-        "display_name": node.display_name,
-        "lifecycle_status": node.lifecycle_status,
-        "biometric_status": node.biometric_status,
-        "representative_media_reference": node.representative_media_reference,
-        "allowed_actions": list(node.allowed_actions),
-        "state_indicator": node.state_indicator,
-        "historical_person_ids": list(node.historical_person_ids),
-        "summary_intelligence": node.summary_intelligence,
-    }
-
-
-def _graph_read_edge_payload(edge: GraphReadEdge) -> dict[str, Any]:
-    return {
-        "edge_id": f"graph:{edge.source_person_id}:{edge.target_person_id}",
-        "source": edge.source_person_id,
-        "target": edge.target_person_id,
-        "source_person_id": edge.source_person_id,
-        "target_person_id": edge.target_person_id,
-        "connected_person_id": edge.connected_person_id,
-        "canonical_endpoints": {
-            "source_person_id": edge.canonical_source_person_id,
-            "target_person_id": edge.canonical_target_person_id,
-        },
-        "relationship_strength": edge.relationship_strength,
-        "evidence_count": edge.evidence_count,
-        "evidence_types": list(edge.evidence_types),
-        "first_occurrence": edge.first_occurrence_at,
-        "last_occurrence": edge.last_occurrence_at,
-        "directionality": edge.directionality,
-        "relationship_types": list(edge.relationship_types),
-        "relationship_type_summary": edge.relationship_type_summary,
-        "strength_basis": edge.strength_basis,
-        "provenance_summary": edge.provenance_summary,
-    }
-
-
-def _person_graph_read_payload(model: PersonGraphReadModel) -> dict[str, Any]:
-    return {
-        "contract": "sentriface.person-graph",
-        "contract_version": 1,
-        "graph_revision": model.graph_revision,
-        "generated_at": model.generated_at,
-        "requested_person_id": model.requested_person_id,
-        "root_person_id": model.root_person_id,
-        "root_requested_state": model.root_requested_state,
-        "filters": _graph_filter_payload(model.filters),
-        "nodes": [_graph_read_node_payload(item) for item in model.nodes],
-        "edges": [_graph_read_edge_payload(item) for item in model.edges],
-        "node_count": len(model.nodes),
-        "edge_count": len(model.edges),
-    }
-
-
-def _world_graph_read_payload(model: WorldGraphReadModel) -> dict[str, Any]:
-    return {
-        "contract": "sentriface.world-graph",
-        "contract_version": 1,
-        "graph_revision": model.graph_revision,
-        "generated_at": model.generated_at,
-        "filters": _graph_filter_payload(model.filters),
-        "nodes": [_graph_read_node_payload(item) for item in model.nodes],
-        "edges": [_graph_read_edge_payload(item) for item in model.edges],
-        "node_count": len(model.nodes),
-        "edge_count": len(model.edges),
-    }
-
-
-def _world_graph_v2_request_from_query(query: str) -> WorldGraphRequest:
-    values = parse_qs(query)
-
-    def one(key: str) -> str | None:
-        value = values.get(key, [None])[0]
-        return str(value).strip() if value is not None and str(value).strip() else None
-
-    def many(key: str) -> tuple[str, ...]:
-        result: list[str] = []
-        for value in values.get(key, []):
-            result.extend(item.strip() for item in str(value).split(",") if item.strip())
-        return tuple(result)
-
-    def integer(key: str, default: int) -> int:
-        value = one(key)
-        if value is None:
-            return default
-        try:
-            return int(value)
-        except ValueError as exc:
-            raise ValueError(f"Invalid World limit: {key}") from exc
-
-    level_text = (one("level") or "WORLD_SCOPE").upper()
-    try:
-        level = WorldDetailLevel(level_text)
-    except ValueError as exc:
-        raise ValueError(f"Unsupported World detail level: {level_text}") from exc
-    return WorldGraphRequest(
-        detail_level=level,
-        collection=(WorldCollection(one("collection").upper()) if one("collection") else None),
-        focus_type=one("focus_type"), focus_id=one("focus_id"),
-        filters=WorldReadFilter(
-            date_from=one("date_from"), date_to=one("date_to"),
-            recent_activity=one("recent_activity"), locations=many("location"),
-            missing_location=one("missing_location") or "INCLUDE",
-            lifecycle=many("lifecycle"), identity_state=many("identity_state"),
-            biometric_state=many("biometric_state"), country=many("country"),
-            rank=many("rank"), priority=many("priority"),
-            evidence_type=many("evidence_type"), relationship_type=many("relationship_type"),
-            min_relationship_strength=(integer("min_relationship_strength", 1) if one("min_relationship_strength") else None),
-            activity=many("activity"), pattern_type=many("pattern_type"),
-        ),
-        ranking=one("ranking") or "SALIENCE",
-        limits=WorldReadLimits(
-            people=integer("people_limit", 25), clusters=integer("cluster_limit", 10),
-            events=integer("event_limit", 25), evidence=integer("evidence_limit", 25),
-            media=integer("media_limit", 25),
-            relationships=integer("relationship_limit", 50), patterns=integer("pattern_limit", 10),
-            provenance=integer("provenance_limit", 100),
-            facets=integer("facet_limit", 100),
-        ),
-        cursor=one("cursor"), revision=one("revision"), as_of=one("as_of"),
-    )
-
-
-def _world_graph_v2_payload(model: WorldGraphV2ReadModel) -> dict[str, Any]:
-    # Normalize tuple-backed immutable models into their JSON array representation.
-    payload = json.loads(json.dumps(asdict(model)))
-    def remove_dormant_tokens(value: Any) -> None:
-        if isinstance(value, dict):
-            for key in (
-                "expansion_tokens", "expansion_token", "evidence_expansion_token",
-            ):
-                value.pop(key, None)
-            for child in value.values():
-                remove_dormant_tokens(child)
-        elif isinstance(value, list):
-            for child in value:
-                remove_dormant_tokens(child)
-
-    remove_dormant_tokens(payload)
-    payload.update({
-        "contract": "sentriface.world-graph",
-        "contract_version": 2,
-        "filter_semantics_version": "world-filters-v1",
-        "ranking_version": "descriptive-salience-v1",
-        "clustering_version": "connected-evidence-components-v1",
-        "calculation_version": "world-descriptive-v1",
-    })
-    return payload
-
-
-def _person_relationship_graph(
-    engine: FaceEngine,
-    requested_person_id: str,
-    *,
-    limit: int,
-) -> dict[str, Any]:
-    root = engine.get_effective_person(requested_person_id)
-    if root is None:
-        raise KeyError("This person no longer exists")
-    projection = engine.get_global_graph_projection()
-    nodes_by_id = {node.person_id: node for node in projection.nodes}
-    root_id = root.person_id
-    if root_id not in nodes_by_id:
-        raise RuntimeError("The requested person is missing from the graph projection")
-
-    adjacency: dict[str, set[str]] = {person_id: set() for person_id in nodes_by_id}
-    for connection in projection.connections:
-        adjacency.setdefault(connection.source_person_id, set()).add(connection.target_person_id)
-        adjacency.setdefault(connection.target_person_id, set()).add(connection.source_person_id)
-
-    selected_ids: list[str] = []
-    depths = {root_id: 0}
-    queue = [root_id]
-    while queue and len(selected_ids) < limit:
-        person_id = queue.pop(0)
-        selected_ids.append(person_id)
-        for neighbor_id in sorted(adjacency.get(person_id, set())):
-            if neighbor_id in depths:
-                continue
-            depths[neighbor_id] = depths[person_id] + 1
-            queue.append(neighbor_id)
-
-    selected = set(selected_ids)
-    summaries = {
-        item.person.person_id: item
-        for item in [*engine.list_persons(), *engine.list_persons(archived=True)]
-    }
-    nodes = []
-    for person_id in selected_ids:
-        graph_node = nodes_by_id[person_id]
-        summary = summaries.get(person_id)
-        person_payload = _person_summary(summary, engine) if summary is not None else {
-            "person_id": person_id,
-            "name": graph_node.name,
-            "lifecycle_status": graph_node.lifecycle_status,
-            "canonical_person_id": graph_node.canonical_person_id,
-            "effective_person_id": graph_node.canonical_person_id or person_id,
-            "allowed_actions": _allowed_person_actions(graph_node.lifecycle_status),
-            "representative_image": "",
-            "metadata": {},
-            "is_placeholder": True,
-        }
-        nodes.append({
-            **person_payload,
-            "layout": {"depth": depths[person_id]},
-        })
-
-    edges = [
-        {
-            "edge_id": (
-                f"graph:{item.source_person_id}:{item.target_person_id}:"
-                f"{item.relationship_type}:{item.directionality}"
-            ),
-            "source_person_id": item.source_person_id,
-            "target_person_id": item.target_person_id,
-            "relationship_type": item.relationship_type,
-            "directionality": item.directionality,
-            "evidence_count": item.evidence_count,
-            "evidence_types": list(item.evidence_types),
-            "last_evidence_at": item.last_evidence_at,
-            "presentation_label": _relationship_label(item.evidence_types),
-        }
-        for item in projection.connections
-        if item.source_person_id in selected and item.target_person_id in selected
-    ]
-    revision_payload = {
-        "nodes": [
-            [item["person_id"], item["canonical_person_id"], item["lifecycle_status"]]
-            for item in nodes
-        ],
-        "edges": [
-            [item["edge_id"], item["evidence_count"], item["last_evidence_at"]]
-            for item in edges
-        ],
-    }
-    graph_revision = hashlib.sha256(
-        json.dumps(revision_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
-    return {
-        "contract": "sentriface.relationship-subgraph",
-        "contract_version": 1,
-        "graph_revision": graph_revision,
-        "requested_person_id": requested_person_id,
-        "root_person_id": root_id,
-        "nodes": nodes,
-        "edges": edges,
-        "node_count": len(nodes),
-        "edge_count": len(edges),
-        "truncated": len(selected_ids) < len(nodes_by_id) and bool(queue),
-        "limit": limit,
-    }
-
-
-def _observation_record(observation: Observation) -> dict[str, Any]:
-    return {
-        "observation_id": observation.observation_id,
-        "status": observation.status,
-        "observed_at": observation.observed_at,
-        "location": observation.location,
-        "source": observation.source,
-    }
-
-
-def _sighting_record(sighting: Sighting) -> dict[str, Any]:
-    observed_at = sighting.observed_at
-    date, separator, time = observed_at.partition("T")
-    media = [
-        {
-            "media_id": item.media_id,
-            "media_path": item.media_path,
-            "source": item.source,
-        }
-        for item in sighting.media
-    ]
-    return {
-        "sighting_id": sighting.sighting_id,
-        "detail_id": sighting.sighting_id,
-        "observation_id": sighting.observation_id,
-        "canonical_person_id": sighting.canonical_person_id,
-        "observed_at": observed_at,
-        "date": date,
-        "time": time if separator else "",
-        "location": sighting.location,
-        "place_seen": sighting.location or "",
-        "context": sighting.context,
-        "event_occasion": str(sighting.context.get("occasion") or ""),
-        "source": sighting.source,
-        "added_by": str(sighting.context.get("added_by") or ""),
-        "finalized_at": sighting.finalized_at,
-        "media": media,
-        "image_path": next((item["media_path"] for item in media if item["media_path"]), None),
-        "raw_participant_person_ids": list(sighting.raw_participant_person_ids),
-        "effective_participant_person_ids": list(sighting.effective_participant_person_ids),
-        "correction_operation_ids": list(sighting.correction_operation_ids),
-        "provenance": {
-            "basis": "finalized observation accepted participation",
-            "raw_participants_preserved": True,
-            "canonical_resolution_applied": True,
-        },
-    }
-
-
-def _person_intelligence(intelligence: PersonIntelligence) -> dict[str, Any]:
-    presence = intelligence.presence
-    return {
-        "requested_person_id": intelligence.requested_person_id,
-        "canonical_person_id": intelligence.canonical_person_id,
-        "lifecycle_status": intelligence.lifecycle_status,
-        "canonical_lifecycle_status": intelligence.canonical_lifecycle_status,
-        "biometric_status": intelligence.biometric_status,
-        "embedding_count": intelligence.embedding_count,
-        "confidence_summary": intelligence.confidence_summary,
-        "relationship_count": len(intelligence.relationships),
-        "presence": {
-            "observation_count": presence.observation_count,
-            "first_seen_at": presence.first_seen_at,
-            "last_seen_at": presence.last_seen_at,
-            "frequency_per_30_days": presence.frequency_per_30_days,
-            "frequency_label": presence.frequency_label,
-            "timeline": [
-                {"period": item.period, "count": item.count}
-                for item in presence.timeline
-            ],
-            "locations": [
-                {
-                    "location": item.location,
-                    "count": item.count,
-                    "last_observed_at": item.last_observed_at,
-                }
-                for item in presence.locations
-            ],
-            "provenance": list(presence.provenance),
-        },
-        "relationships": [
-            {
-                "person_id": item.person_id,
-                "source_person_id": item.source_person_id,
-                "target_person_id": item.target_person_id,
-                "relationship_type": item.relationship_type,
-                "directionality": item.directionality,
-                "evidence_count": item.evidence_count,
-                "evidence_type_counts": item.evidence_type_counts,
-                "first_evidence_at": item.first_evidence_at,
-                "last_evidence_at": item.last_evidence_at,
-                "co_observation_count": item.co_observation_count,
-                "strength": {
-                    "basis": "active normalized evidence count",
-                    "count": item.evidence_count,
-                    "probability": None,
-                },
-                "evidence": [
-                    {
-                        "evidence_id": evidence.evidence_id,
-                        "evidence_type": evidence.evidence_type,
-                        "source_entity_type": evidence.source_entity_type,
-                        "source_entity_id": evidence.source_entity_id,
-                        "raw_source_person_id": evidence.source_person_id,
-                        "raw_target_person_id": evidence.target_person_id,
-                        "created_at": evidence.created_at,
-                        "source": evidence.source,
-                    }
-                    for evidence in item.evidence
-                ],
-            }
-            for item in intelligence.relationships
-        ],
-        "activity": list(intelligence.activity),
-        "provenance": list(intelligence.provenance),
-    }
-
-
-def _deleted_embedding(record: dict[str, Any]) -> dict[str, Any]:
-    purge_after = str(record.get("purge_after") or "")
-    try:
-        deadline = datetime.fromisoformat(purge_after)
-        if deadline.tzinfo is None:
-            deadline = deadline.replace(tzinfo=timezone.utc)
-        seconds_remaining = max(0, (deadline - datetime.now(timezone.utc)).total_seconds())
-        days_remaining = max(0, int((seconds_remaining + 86_399) // 86_400))
-    except ValueError:
-        days_remaining = 0
-    return {
-        "embedding_id": record["embedding_id"],
-        "person_id": record["person_id"],
-        "person_name": record["name"],
-        "person_lifecycle_status": record["person_lifecycle_status"],
-        "canonical_person_id": record["canonical_person_id"],
-        "person_archived": record["person_lifecycle_status"] == "ARCHIVED",
-        "person_deleted": record["person_lifecycle_status"] == "DELETED",
-        "person_merged": record["person_lifecycle_status"] == "MERGED",
-        "quality_score": record["quality_score"],
-        "source_image": record["source_image"],
-        "crop_path": record["crop_path"],
-        "created_at": record["created_at"],
-        "deleted_at": record["deleted_at"],
-        "purge_after": purge_after,
-        "days_remaining": days_remaining,
-        "sighting_count": record["sighting_count"],
-    }
-
-
-def _recognition_detail(
-    detail: RecognitionDetail,
-    canonical_person_id: str | None = None,
-) -> dict[str, Any]:
-    return {
-        "detail_id": detail.detail_id,
-        "embedding_id": detail.embedding_id,
-        "person_id": detail.person_id,
-        "raw_person_id": detail.person_id,
-        "canonical_person_id": canonical_person_id or detail.person_id,
-        "image_id": detail.image_id,
-        "image_path": detail.image_path,
-        "name": detail.name,
-        "decision": detail.decision,
-        "date": detail.seen_date,
-        "time": detail.seen_time,
-        "place_seen": detail.place_seen,
-        "individual_count": detail.individual_count,
-        "event_occasion": detail.event_occasion,
-        "rank": detail.rank,
-        "country": detail.country,
-        "importance": detail.importance,
-        "added_by": detail.added_by,
-        "notes": detail.notes,
-        "created_at": detail.created_at,
-    }
-
-
-def _person_change(change: PersonChange) -> dict[str, Any]:
-    return {
-        "change_id": change.change_id,
-        "person_id": change.person_id,
-        "previous_name": change.previous_name,
-        "new_name": change.new_name,
-        "previous_rank": change.previous_rank,
-        "new_rank": change.new_rank,
-        "previous_country": change.previous_country,
-        "new_country": change.new_country,
-        "previous_importance": change.previous_importance,
-        "new_importance": change.new_importance,
-        "previous_status": change.previous_status,
-        "new_status": change.new_status,
-        "previous_notes": change.previous_notes,
-        "new_notes": change.new_notes,
-        "editor_name": change.editor_name,
-        "created_at": change.created_at,
-    }
-
-
 def _init_group(
     engine: FaceEngine,
     group: InitGroup,
     matches_by_face_id: dict[str, list[PersonMatch]] | None = None,
+    encounter_review_id: str | None = None,
 ) -> dict[str, Any]:
+    session = engine.store.get_init_session(group.session_id)
+    quality_only = session.quality_only if session else True
     exclusions_by_face_id = engine.excluded_person_ids_for_init_faces(
         group.session_id,
         [face.init_face_id for face in group.faces],
@@ -4760,6 +4728,7 @@ def _init_group(
         ) if matches_by_face_id is not None else engine.matches_for_vector(
             face.vector,
             excluded_person_ids=exclusions_by_face_id.get(face.init_face_id, set()),
+            quality_only=quality_only,
         )
         for face in group.faces
     ]
@@ -4774,7 +4743,8 @@ def _init_group(
             representative.face.crop_path,
             representative.source_image,
         ) if representative else None,
-        "matches": [_match(engine, match, rank) for rank, match in enumerate(group_matches, 1)],
+        "matches": [{**match, "rank": rank, **_match_policy(engine, match["score"])} for rank, match in enumerate(engine.encounter_matches_for_init_group(group, encounter_review_id), 1)] if encounter_review_id else [_match(engine, match, rank) for rank, match in enumerate(group_matches, 1)],
+        "draft_matches": [],
         "faces": [
             {
                 "init_face_id": face.init_face_id,
@@ -4791,45 +4761,6 @@ def _init_group(
             for index, face in enumerate(group.faces)
         ],
     }
-
-
-def _representative_init_face(group: InitGroup):
-    if not group.faces:
-        return None
-    return max(group.faces, key=lambda face: face.quality.score)
-
-
-def _init_session_summary(session: InitSession, groups: list[InitGroup]) -> dict[str, Any]:
-    return {
-        "session_id": session.session_id,
-        "source_path": session.source_path,
-        "status": session.status,
-        "created_at": session.created_at,
-        "group_count": len(groups),
-        "face_count": sum(len(group.faces) for group in groups),
-        "pending_count": sum(1 for group in groups if group.status == "pending" and group.faces),
-        "skipped_count": sum(1 for group in groups if group.status == "skipped" and group.faces),
-    }
-
-
-def _filtered_matches(matches: list[PersonMatch], excluded_person_ids: set[str]) -> list[PersonMatch]:
-    if not excluded_person_ids:
-        return matches
-    return [match for match in matches if match.person_id not in excluded_person_ids]
-
-
-def _group_matches_from_face_matches(
-    face_matches: list[list[PersonMatch]],
-    top_k: int,
-) -> list[PersonMatch]:
-    best_by_person: dict[str, PersonMatch] = {}
-    for matches in face_matches:
-        for match in matches:
-            current = best_by_person.get(match.person_id)
-            if current is None or match.score > current.score:
-                best_by_person[match.person_id] = match
-    group_matches = sorted(best_by_person.values(), key=lambda match: match.score, reverse=True)
-    return group_matches[:top_k]
 
 
 def _queue_face_ids(engine: FaceEngine, payload: dict[str, Any]) -> list[str]:
@@ -4875,37 +4806,6 @@ def _match_policy(engine: FaceEngine, score: float) -> dict[str, Any]:
     }
 
 
-def _representative_image(
-    embeddings: list[EmbeddingRecord],
-    representative_embedding_id: str | None = None,
-) -> str | None:
-    if representative_embedding_id:
-        for record in embeddings:
-            if record.embedding_id == representative_embedding_id:
-                return record.crop_path or record.source_image
-    for record in embeddings:
-        if record.crop_path:
-            return record.crop_path
-    for record in embeddings:
-        if record.source_image:
-            return record.source_image
-    return None
-
-
-def _available_image_path(*candidates: str | None) -> str | None:
-    """Prefer the first image that is still available, then a stable fallback.
-
-    Queue crops should normally exist, but an interrupted cleanup or manually
-    moved data must not make a whole group look empty when its source upload is
-    still readable.
-    """
-    paths = [candidate for candidate in candidates if candidate]
-    for candidate in paths:
-        if Path(candidate).is_file():
-            return candidate
-    return paths[0] if paths else None
-
-
 def _has_duplicate_embedding(vector: tuple[float, ...], embeddings: list[EmbeddingRecord]) -> bool:
     return _duplicate_embedding(vector, embeddings) is not None
 
@@ -4915,34 +4815,6 @@ def _duplicate_embedding(vector: tuple[float, ...], embeddings: list[EmbeddingRe
         if _cosine(vector, record.vector) >= DUPLICATE_MATCH_SCORE:
             return record
     return None
-
-
-def _cosine(left: tuple[float, ...], right: tuple[float, ...]) -> float:
-    return sum(a * b for a, b in zip(left, right))
-
-
-def _box(face) -> dict[str, Any]:
-    return {
-        "x": face.box.x,
-        "y": face.box.y,
-        "width": face.box.width,
-        "height": face.box.height,
-        "confidence": face.box.confidence,
-        "quality_score": face.quality_score,
-        "crop_path": face.crop_path,
-    }
-
-
-def _quality(report: QualityReport | None) -> dict[str, Any] | None:
-    if report is None:
-        return None
-    return {"status": report.status.value, "score": report.score, "reasons": list(report.reasons)}
-
-
-def _sanitize_log_details(details: dict[str, Any]) -> dict[str, Any]:
-    """Keep production events useful without retaining image/vector payloads."""
-    sanitized = sanitize_log_details(details)
-    return sanitized if isinstance(sanitized, dict) else {}
 
 
 def _support_diagnostic_report(server: SentriFaceApiServer) -> dict[str, Any]:
@@ -4964,7 +4836,7 @@ def _support_diagnostic_report(server: SentriFaceApiServer) -> dict[str, Any]:
         "managed_files_encrypted": bool(config.storage_key),
         "managed_backups_encrypted": bool(config.storage_key),
         "persistent_logs_encrypted": bool(config.storage_key),
-        "key_protection": "operating-system-vault" if config.storage_key else "none",
+        "key_protection": getattr(server, "key_protection", "operating-system-vault" if config.storage_key else "none"),
     }
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -4991,8 +4863,7 @@ def _support_diagnostic_report(server: SentriFaceApiServer) -> dict[str, Any]:
         },
         "models": {
             "ready": server.models_available(),
-            "detector": config.detector_model.name,
-            "recognizer": config.recognizer_model.name,
+            **_model_file_names(config, server.runtime),
             "usage": {
                 "usage_basis": server.model_usage.get("usage_basis", "unknown"),
                 "terms_version": server.model_usage.get("terms_version", ""),
@@ -5029,40 +4900,13 @@ def _support_diagnostic_report(server: SentriFaceApiServer) -> dict[str, Any]:
 
 
 def _support_package_bytes(server: SentriFaceApiServer) -> bytes:
-    report = _support_diagnostic_report(server)
-    readme = (
-        "SentriFace Edge support package\n\n"
-        "This package contains application, system, runtime, configuration, model filename, "
-        "database schema, protection, recovery-readiness, and event-type/timestamp information.\n\n"
-        "It does not contain face images, source images, embeddings, names, identity records, "
-        "database contents, arbitrary event details, secrets, or local file paths.\n"
-    )
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("diagnostic-report.json", json.dumps(report, indent=2, sort_keys=True))
-        archive.writestr("README.txt", readme)
-    return output.getvalue()
+    """Issue #122 B2: the bounded diagnostic package, plus the earlier summary report."""
+    from sentriface.diagnostics import build_diagnostic_package
 
-
-def _backup(record: BackupRecord) -> dict[str, Any]:
-    return {
-        "backup_id": record.backup_id,
-        "created_at": record.created_at,
-        "size_bytes": record.size_bytes,
-        "people_count": record.people_count,
-        "embedding_count": record.embedding_count,
-        "verified": record.verified,
-        "reason": record.reason,
-        "operation_id": record.operation_id,
-        "format_version": record.format_version,
-        "portable": record.portable,
-        "complete": record.complete,
-        "file_count": record.file_count,
-        "missing_file_count": record.missing_file_count,
-        "reference_count": record.reference_count,
-        "restorable": record.restorable,
-        "integrity_status": record.integrity_status,
-    }
+    package, _ = build_diagnostic_package(server, extra_files={
+        "diagnostic-report.json": json.dumps(_support_diagnostic_report(server), indent=2, sort_keys=True).encode(),
+    })
+    return package
 
 
 if __name__ == "__main__":

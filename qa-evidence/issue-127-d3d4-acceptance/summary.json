@@ -1,0 +1,660 @@
+{
+  "250": {
+    "people-full": {
+      "baseline": {
+        "sample_count": 9,
+        "successful": 9,
+        "failed": 0,
+        "p50": 2285.564,
+        "max": 2451.564,
+        "process_delta_median": {
+          "cpu_ms": 2282.034,
+          "rchar": 166251197,
+          "read_bytes": 0,
+          "write_bytes": 24707072,
+          "wchar": 6032
+        }
+      },
+      "candidate": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 31.588,
+        "max": 55.6,
+        "p95": 46.208,
+        "process_delta_median": {
+          "cpu_ms": 35.004,
+          "rchar": 714346,
+          "read_bytes": 0,
+          "write_bytes": 98304,
+          "wchar": 24
+        }
+      },
+      "baseline_db": [
+        {
+          "opens": 754,
+          "statements": 18161
+        },
+        {
+          "opens": 754,
+          "statements": 18161
+        }
+      ],
+      "candidate_db": [
+        {
+          "opens": 3,
+          "statements": 394
+        }
+      ]
+    },
+    "person-detail": {
+      "baseline": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 192.906,
+        "max": 225.898,
+        "p95": 220.677
+      },
+      "candidate": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 119.443,
+        "max": 228.086,
+        "p95": 181.382,
+        "process_delta_median": {
+          "cpu_ms": 115.991,
+          "rchar": 6500917,
+          "read_bytes": 0,
+          "write_bytes": 950272,
+          "wchar": 232
+        }
+      },
+      "baseline_db": [
+        {
+          "opens": 29,
+          "statements": 12088
+        }
+      ],
+      "candidate_db": [
+        {
+          "opens": 29,
+          "statements": 1943
+        }
+      ]
+    },
+    "review-sessions": {
+      "baseline": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 42.009,
+        "max": 155.817,
+        "p95": 97.464
+      },
+      "candidate": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 47.862,
+        "max": 114.016,
+        "p95": 62.409,
+        "process_delta_median": {
+          "cpu_ms": 47.33,
+          "rchar": 2206686,
+          "read_bytes": 0,
+          "write_bytes": 491520,
+          "wchar": 120
+        }
+      },
+      "baseline_db": [
+        {
+          "opens": 15,
+          "statements": 93
+        }
+      ],
+      "candidate_db": [
+        {
+          "opens": 15,
+          "statements": 75
+        }
+      ]
+    },
+    "people-first": {
+      "baseline": {
+        "sample_count": 5,
+        "successful": 5,
+        "failed": 0,
+        "p50": 2430.6,
+        "max": 2614.7
+      },
+      "candidate": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 267.2,
+        "max": 397.6,
+        "p95": 337.7
+      },
+      "baseline_db": [],
+      "candidate_db": []
+    }
+  },
+  "1000": {
+    "people-full": {
+      "baseline": {
+        "sample_count": 5,
+        "successful": 5,
+        "failed": 0,
+        "p50": 15317.363,
+        "max": 16563.861,
+        "process_delta_median": {
+          "cpu_ms": 15337.443,
+          "rchar": 1630160460,
+          "read_bytes": 0,
+          "write_bytes": 98435072,
+          "wchar": 24032
+        }
+      },
+      "candidate": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 184.08,
+        "max": 318.433,
+        "p95": 262.71,
+        "process_delta_median": {
+          "cpu_ms": 193.912,
+          "rchar": 1771118,
+          "read_bytes": 0,
+          "write_bytes": 98304,
+          "wchar": 24
+        }
+      },
+      "baseline_db": [
+        {
+          "opens": 3004,
+          "statements": 222566
+        },
+        {
+          "opens": 3004,
+          "statements": 222566
+        }
+      ],
+      "candidate_db": [
+        {
+          "opens": 3,
+          "statements": 1519
+        }
+      ]
+    },
+    "person-detail": {
+      "baseline": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 534.971,
+        "max": 686.711,
+        "p95": 640.983
+      },
+      "candidate": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 275.955,
+        "max": 362.086,
+        "p95": 351.251,
+        "process_delta_median": {
+          "cpu_ms": 273.501,
+          "rchar": 15274551,
+          "read_bytes": 0,
+          "write_bytes": 950272,
+          "wchar": 232
+        }
+      },
+      "baseline_db": [
+        {
+          "opens": 29,
+          "statements": 47607
+        }
+      ],
+      "candidate_db": [
+        {
+          "opens": 29,
+          "statements": 6746
+        }
+      ]
+    },
+    "review-sessions": {
+      "baseline": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 79.998,
+        "max": 134.417,
+        "p95": 90.502
+      },
+      "candidate": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 76.895,
+        "max": 165.311,
+        "p95": 94.604,
+        "process_delta_median": {
+          "cpu_ms": 75.204,
+          "rchar": 3808224,
+          "read_bytes": 0,
+          "write_bytes": 491520,
+          "wchar": 120
+        }
+      },
+      "baseline_db": [
+        {
+          "opens": 15,
+          "statements": 147
+        }
+      ],
+      "candidate_db": [
+        {
+          "opens": 15,
+          "statements": 75
+        }
+      ]
+    },
+    "people-first": {
+      "baseline": {
+        "sample_count": 4,
+        "successful": 4,
+        "failed": 0,
+        "p50": 14970.0,
+        "max": 15393
+      },
+      "candidate": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 414.8,
+        "max": 561.4,
+        "p95": 513.4
+      },
+      "baseline_db": [],
+      "candidate_db": []
+    }
+  },
+  "5000": {
+    "people-full": {
+      "baseline": {
+        "sample_count": 1,
+        "successful": 0,
+        "failed": 1,
+        "failures": {
+          "TimeoutError": 1
+        },
+        "process_delta_median": {
+          "cpu_ms": 60014.985,
+          "rchar": 8751562270,
+          "read_bytes": 0,
+          "write_bytes": 127963136,
+          "wchar": 31232
+        }
+      },
+      "candidate": {
+        "sample_count": 7,
+        "successful": 7,
+        "failed": 0,
+        "p50": 2355.652,
+        "max": 2637.869,
+        "process_delta_median": {
+          "cpu_ms": 2421.516,
+          "rchar": 7362162,
+          "read_bytes": 0,
+          "write_bytes": 98304,
+          "wchar": 24
+        }
+      },
+      "baseline_db": [],
+      "candidate_db": [
+        {
+          "opens": 3,
+          "statements": 7519
+        }
+      ]
+    },
+    "person-detail": {
+      "baseline": {
+        "sample_count": 9,
+        "successful": 9,
+        "failed": 0,
+        "p50": 2517.246,
+        "max": 2628.503
+      },
+      "candidate": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 956.741,
+        "max": 1301.727,
+        "p95": 1221.795,
+        "process_delta_median": {
+          "cpu_ms": 951.198,
+          "rchar": 60326464,
+          "read_bytes": 0,
+          "write_bytes": 950272,
+          "wchar": 232
+        }
+      },
+      "baseline_db": [],
+      "candidate_db": [
+        {
+          "opens": 29,
+          "statements": 29402
+        }
+      ]
+    },
+    "review-sessions": {
+      "baseline": {
+        "sample_count": 9,
+        "successful": 9,
+        "failed": 0,
+        "p50": 1014.697,
+        "max": 1072.683
+      },
+      "candidate": {
+        "sample_count": 21,
+        "successful": 21,
+        "failed": 0,
+        "p50": 372.435,
+        "max": 505.126,
+        "p95": 465.223,
+        "process_delta_median": {
+          "cpu_ms": 371.217,
+          "rchar": 11676648,
+          "read_bytes": 0,
+          "write_bytes": 491520,
+          "wchar": 120
+        }
+      },
+      "baseline_db": [
+        {
+          "opens": 15,
+          "statements": 371
+        }
+      ],
+      "candidate_db": [
+        {
+          "opens": 15,
+          "statements": 75
+        }
+      ]
+    },
+    "people-first": {
+      "baseline": {
+        "sample_count": 1,
+        "successful": 0,
+        "failed": 1,
+        "failures": {
+          "TimeoutError": 1
+        }
+      },
+      "candidate": {
+        "sample_count": 5,
+        "successful": 5,
+        "failed": 0,
+        "p50": 2671.8,
+        "max": 3182.9
+      },
+      "baseline_db": [],
+      "candidate_db": []
+    }
+  },
+  "10000": {
+    "people-full": {
+      "baseline": {
+        "sample_count": 1,
+        "successful": 0,
+        "failed": 1,
+        "failures": {
+          "TimeoutError": 1
+        },
+        "process_delta_median": {
+          "cpu_ms": 60028.072,
+          "rchar": 10393333270,
+          "read_bytes": 0,
+          "write_bytes": 57393152,
+          "wchar": 14000
+        }
+      },
+      "candidate": {
+        "sample_count": 7,
+        "successful": 7,
+        "failed": 0,
+        "p50": 9404.036,
+        "max": 11728.753,
+        "process_delta_median": {
+          "cpu_ms": 9542.843,
+          "rchar": 29238900,
+          "read_bytes": 0,
+          "write_bytes": 106496,
+          "wchar": 24
+        }
+      },
+      "baseline_db": [],
+      "candidate_db": [
+        {
+          "opens": 3,
+          "statements": 15019
+        }
+      ]
+    },
+    "person-detail": {
+      "baseline": {
+        "sample_count": 9,
+        "successful": 9,
+        "failed": 0,
+        "p50": 4508.954,
+        "max": 5034.466
+      },
+      "candidate": {
+        "sample_count": 7,
+        "successful": 7,
+        "failed": 0,
+        "p50": 1915.984,
+        "max": 2108.586,
+        "process_delta_median": {
+          "cpu_ms": 1906.992,
+          "rchar": 145392188,
+          "read_bytes": 0,
+          "write_bytes": 950272,
+          "wchar": 232
+        }
+      },
+      "baseline_db": [],
+      "candidate_db": [
+        {
+          "opens": 29,
+          "statements": 57686
+        }
+      ]
+    },
+    "review-sessions": {
+      "baseline": {
+        "sample_count": 9,
+        "successful": 9,
+        "failed": 0,
+        "p50": 2930.236,
+        "max": 3219.324
+      },
+      "candidate": {
+        "sample_count": 7,
+        "successful": 7,
+        "failed": 0,
+        "p50": 714.627,
+        "max": 810.987,
+        "process_delta_median": {
+          "cpu_ms": 715.826,
+          "rchar": 20749284,
+          "read_bytes": 0,
+          "write_bytes": 491520,
+          "wchar": 120
+        }
+      },
+      "baseline_db": [
+        {
+          "opens": 15,
+          "statements": 571
+        }
+      ],
+      "candidate_db": [
+        {
+          "opens": 15,
+          "statements": 75
+        }
+      ]
+    },
+    "people-first": {
+      "baseline": {
+        "sample_count": 1,
+        "successful": 0,
+        "failed": 1,
+        "failures": {
+          "TimeoutError": 1
+        }
+      },
+      "candidate": {
+        "sample_count": 5,
+        "successful": 5,
+        "failed": 0,
+        "p50": 10454.4,
+        "max": 12058.6
+      },
+      "baseline_db": [],
+      "candidate_db": []
+    }
+  },
+  "events-picker": {
+    "250": {
+      "baseline": {
+        "sample_count": 3,
+        "successful": 3,
+        "failed": 0,
+        "p50": 2703.190543999881,
+        "max": 2755.1601249997475
+      },
+      "candidate": {
+        "sample_count": 3,
+        "successful": 3,
+        "failed": 0,
+        "p50": 391.68190300188144,
+        "max": 410.9987789997831
+      }
+    },
+    "1000": {
+      "baseline": {
+        "sample_count": 3,
+        "successful": 3,
+        "failed": 0,
+        "p50": 14910.876980999092,
+        "max": 15385.2620760008
+      },
+      "candidate": {
+        "sample_count": 3,
+        "successful": 3,
+        "failed": 0,
+        "p50": 489.0907380031422,
+        "max": 501.56280900046113
+      }
+    }
+  },
+  "focus": {
+    "1440": {
+      "held-detail-no-input": {
+        "sample_count": 50,
+        "successful": 50,
+        "failed": 0,
+        "p50": 5.600363499979721,
+        "max": 20.607725000445498,
+        "p95": 13.455131000227993
+      },
+      "focus-moved-during-detail": {
+        "sample_count": 50,
+        "successful": 50,
+        "failed": 0,
+        "p50": 6.122405999121838,
+        "max": 19.906323002942372,
+        "p95": 14.777000000322005
+      },
+      "changed-revision": {
+        "sample_count": 50,
+        "successful": 50,
+        "failed": 0,
+        "p50": 11.35314500061213,
+        "max": 29.566122000687756,
+        "p95": 22.29720399918733
+      }
+    },
+    "620": {
+      "held-detail-no-input": {
+        "sample_count": 50,
+        "successful": 50,
+        "failed": 0,
+        "p50": 8.012385002075462,
+        "max": 30.5856209997728,
+        "p95": 23.2434950012248
+      },
+      "focus-moved-during-detail": {
+        "sample_count": 50,
+        "successful": 50,
+        "failed": 0,
+        "p50": 6.5900589997909265,
+        "max": 21.321420001186198,
+        "p95": 16.998885999782942
+      },
+      "changed-revision": {
+        "sample_count": 50,
+        "successful": 50,
+        "failed": 0,
+        "p50": 9.68800350165111,
+        "max": 100.26506599751883,
+        "p95": 16.436461999546736
+      }
+    },
+    "390": {
+      "held-detail-no-input": {
+        "sample_count": 50,
+        "successful": 50,
+        "failed": 0,
+        "p50": 8.919682999476208,
+        "max": 29.375665002589813,
+        "p95": 19.260405999375507
+      },
+      "focus-moved-during-detail": {
+        "sample_count": 50,
+        "successful": 50,
+        "failed": 0,
+        "p50": 7.668685499083949,
+        "max": 16.610701000900008,
+        "p95": 15.138160000788048
+      },
+      "changed-revision": {
+        "sample_count": 50,
+        "successful": 50,
+        "failed": 0,
+        "p50": 9.482022502197651,
+        "max": 82.03415800016955,
+        "p95": 63.98230899867485
+      }
+    }
+  },
+  "payload": {
+    "baseline": {
+      "mixed-250": "82ef2f4ff6b75ac87ebc59913351fc3321845171e8042276f4657b9cb0f4a3d2",
+      "mixed-1000": "03994778334d3eefbdecb18280421c6e9c839e0e118693e15c7accd59ba72367"
+    },
+    "candidate": {
+      "mixed-250": "82ef2f4ff6b75ac87ebc59913351fc3321845171e8042276f4657b9cb0f4a3d2",
+      "mixed-1000": "03994778334d3eefbdecb18280421c6e9c839e0e118693e15c7accd59ba72367"
+    }
+  }
+}

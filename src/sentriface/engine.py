@@ -21,6 +21,7 @@ from sentriface.graph_read_service import GraphReadService
 from sentriface.identity_service import IdentityService
 from sentriface.intelligence_service import IntelligenceReadService
 from sentriface.metrics import MetricsCollector
+from sentriface.media_registry import media_content_identity
 from sentriface.merge_service import IdentityMergeService
 from sentriface.structured_repair_service import StructuredRepairService
 from sentriface.revert_service import GuardedOperationRevertService
@@ -136,6 +137,9 @@ class FaceEngine:
         )
         self.quality = FaceQualityEvaluator(config)
         self._metrics_context: ContextVar[MetricsCollector | None] = ContextVar("sentriface_metrics", default=None)
+        # Mark admission before a queue read can mistake partial staging for a settled draft.
+        self._attachment_scan_lock = threading.Lock()
+        self._attachment_scans: set[str] = set()
         self.cleanup = CleanupService(
             config.data_dir,
             (
@@ -206,7 +210,7 @@ class FaceEngine:
         self.store.initialize()
         self._rebuild_index()
 
-    def recognize(self, image_path: Path) -> list[RecognitionResult]:
+    def recognize(self, image_path: Path, *, quality_only: bool = True) -> list[RecognitionResult]:
         results: list[RecognitionResult] = []
         with self.metrics.timer("total_recognize_ms"):
             with self.metrics.timer("image_load_ms"):
@@ -220,7 +224,7 @@ class FaceEngine:
                 with self.metrics.timer("embed_ms"):
                     vector = self.embedder.encode(image_path, face)
                 with self.metrics.timer("search_ms"):
-                    matches = self._search_unique_people(vector)
+                    matches = self._search_unique_people(vector, quality_only=quality_only)
                 self.metrics.increment("faces_recognized")
                 self.metrics.increment(f"quality_{quality.status.value}")
                 results.append(
@@ -244,6 +248,7 @@ class FaceEngine:
         allow_bad_quality: bool,
         face_index: int | None = None,
         expected_box: FaceBox | None = None,
+        quality_only: bool = True,
     ) -> "PreparedAdditions":
         additions: list[PendingAddition] = []
         rejected: list[RejectedFace] = []
@@ -281,7 +286,7 @@ class FaceEngine:
             with self.metrics.timer("embed_ms"):
                 vector = self.embedder.encode(image_path, face)
             with self.metrics.timer("search_ms"):
-                matches = self._search_unique_people(vector)
+                matches = self._search_unique_people(vector, quality_only=quality_only)
             self.metrics.increment("faces_accepted")
             pending_id = str(uuid.uuid4())
             with self.metrics.timer("crop_save_ms"):
@@ -340,9 +345,14 @@ class FaceEngine:
                 self.store.save_pending_addition(pending)
         return prepared
 
-    def prepare_photo_review(self, image_path: Path) -> tuple[PhotoReview | None, list[PendingAddition]]:
+    def prepare_photo_review(
+        self, image_path: Path, *, quality_only: bool = True, event_registration: bool = False,
+    ) -> tuple[PhotoReview | None, list[PendingAddition]]:
         """Stage all detected faces without creating authoritative identity state."""
-        prepared = self.prepare_additions_with_rejections(image_path, allow_bad_quality=True)
+        self.store.validate_encounter_media(str(image_path))
+        prepared = self._process_additions(
+            image_path, allow_bad_quality=True, quality_only=quality_only,
+        )
         if not prepared.accepted:
             return None, []
         for pending in prepared.accepted:
@@ -362,8 +372,78 @@ class FaceEngine:
             ],
             media_path=media_path,
             source="check-photo",
+            event_registration=event_registration,
         )
         return review, prepared.accepted
+
+    def prepare_reference_review(self, image_path: Path, person_id: str) -> dict:
+        """One admission path for both biometric bootstrap and later references."""
+        self.store.validate_reference_media(str(image_path), person_id)
+        prepared = self._process_additions(image_path, allow_bad_quality=True)
+        if len(prepared.accepted) != 1:
+            paths = [image_path, *[p.face.crop_path for p in prepared.accepted if p.face.crop_path]]
+            cleanup = self.cleanup.schedule(paths, "rejected-reference-upload")
+            self.cleanup.run(cleanup, self.store.list_all_file_references)
+            raise ValueError("No usable face detected" if not prepared.accepted else
+                             "Multiple faces detected; crop the image so only this Person's face is visible and upload again")
+        pending = prepared.accepted[0]
+        self.store.save_pending_addition(pending)
+        review = self.graph.create_photo_review(str(uuid.uuid4()), Path(pending.source_image).name,
+            [{"face_id": "face-1", "staged_face_type": "PENDING_ADDITION", "staged_face_id": pending.pending_id}],
+            media_path=pending.source_image, source="reference-only")
+        self.graph.set_photo_review_face_decision(review.review_id, "face-1", "ACCEPT_EXISTING_PERSON", person_id=person_id,
+            recognition_detail={"embedding_state": "PROOF_ONLY" if pending.quality.status.value.lower() == "bad" else "GOOD"})
+        return {"review_id": review.review_id, "quality": pending.quality.status.value,
+                "quality_score": pending.quality.score, "image_path": pending.source_image}
+
+    def confirm_reference(self, review_id: str, person_id: str, operation_id: str,
+                          *, no_context_acknowledged: bool, recognition_state: str, actor=None) -> dict:
+        if recognition_state not in {"GOOD", "POOR_ACCEPTED", "PROOF_ONLY"}:
+            raise ValueError("Invalid Reference quality choice")
+        committed = self.store.get_operation(operation_id)
+        if committed and committed.get("status") == "COMMITTED":
+            saved = self.graph.get_photo_review(review_id)
+            if saved and saved.faces[0].recognition_detail.get("embedding_state") != recognition_state:
+                raise ValueError("Operation ID already used with another Reference quality choice")
+            return self.add_face_to_person(review_id, person_id, operation_id, actor=actor,
+                                          no_context_acknowledged=no_context_acknowledged)
+        review = self.graph.get_photo_review(review_id)
+        if review is None or review.source != "reference-only":
+            raise ValueError("Use the cropped single-face Reference Only admission flow")
+        if no_context_acknowledged is not True:
+            raise ValueError("Confirm that no reliable Event context is available")
+        if len(review.faces) != 1 or review.faces[0].person_id != person_id:
+            raise ValueError("Reference confirmation must use its prepared Person")
+        self.graph.set_photo_review_face_decision(review_id, "face-1", "ACCEPT_EXISTING_PERSON",
+            person_id=person_id, recognition_detail={"embedding_state": recognition_state})
+        paths = [review.media_path]
+        for face in review.faces:
+            pending = self.store.get_pending_addition(face.staged_face_id)
+            if pending and pending.face.crop_path:
+                paths.append(pending.face.crop_path)
+        result = self.add_face_to_person(review_id, person_id, operation_id, actor=actor,
+                                        no_context_acknowledged=no_context_acknowledged)
+        if not result.get("created_reference_ids"):
+            cleanup = self.cleanup.schedule([p for p in paths if p], "duplicate-reference-upload")
+            self.cleanup.run(cleanup, self.store.list_all_file_references)
+        return result
+
+    def set_reference_active(self, reference_id: str, person_id: str, active: bool, operation_id: str, *, actor=None) -> dict:
+        _require_mutation_context(operation_id, actor)
+        result = self.store.set_reference_active(reference_id, person_id, active, operation_id, actor=actor)
+        self._rebuild_index()
+        return result
+
+    def cancel_reference_review(self, review_id: str) -> None:
+        review = self.graph.get_photo_review(review_id)
+        paths = [review.media_path] if review and review.media_path else []
+        for face in review.faces if review else []:
+            pending = self.store.get_pending_addition(face.staged_face_id)
+            if pending and pending.face.crop_path:
+                paths.append(pending.face.crop_path)
+        self.store.cancel_reference_review(review_id)
+        cleanup = self.cleanup.schedule(paths, "cancelled-reference-upload")
+        self.cleanup.run(cleanup, self.store.list_all_file_references)
 
     def list_pending_additions(self) -> list[PendingAddition]:
         with self.metrics.timer("db_list_pending_ms"):
@@ -376,6 +456,13 @@ class FaceEngine:
     def get_effective_person(self, person_id: str) -> Person | None:
         with self.metrics.timer("db_get_person_ms"):
             return self.store.get_effective_person(person_id)
+
+    def people_collection_counts(self) -> dict[str, int]:
+        return self.store.people_collection_counts()
+
+    def read_people_collection(self):
+        with self.metrics.timer("db_list_persons_ms"):
+            return self.store.read_people_collection()
 
     def list_persons(self, archived: bool = False) -> list[PersonSummary]:
         with self.metrics.timer("db_list_persons_ms"):
@@ -409,7 +496,7 @@ class FaceEngine:
     ):
         person = (
             self.store.get_person(person_id, include_archived=True)
-            if raw else self.store.get_effective_person(person_id)
+            if raw else self.store.get_person(self.store.resolve_canonical_person_id(person_id), include_archived=include_archived)
         )
         if person is None:
             raise KeyError(f"Unknown person: {person_id}")
@@ -420,6 +507,36 @@ class FaceEngine:
                 person_id,
                 include_archived=include_archived,
             )
+
+    def face_origins_for_embeddings(self, embedding_ids: list[str], person_id: str | None = None) -> dict[str, list[dict]]:
+        return self.store.face_origins_for_embeddings(embedding_ids, person_id=person_id)
+
+    def proof_only_duplicate_candidates_for_review_face(self, review_id: str, face_id: str) -> list[dict]:
+        review = self.store.get_photo_review(review_id)
+        if review is None or review.status != "IN_PROGRESS":
+            raise KeyError(f"Unknown active review: {review_id}")
+        face = next((item for item in review.faces if item.face_id == face_id), None)
+        if face is None or face.staged_face_type != "PENDING_ADDITION":
+            raise KeyError(f"Unknown recognition review face: {face_id}")
+        pending = self.store.get_pending_addition(face.staged_face_id)
+        if pending is None:
+            raise KeyError(f"Unknown staged face: {face.staged_face_id}")
+        return self.store.proof_only_duplicate_candidates([pending.vector], self.config.medium_confidence)
+
+    def proof_only_duplicate_candidates_for_init_faces(
+        self, session_id: str, group_id: str, face_ids: list[str], *, review_id: str | None = None,
+    ) -> list[dict]:
+        if review_id:
+            review = self.store.get_encounter_review(review_id)
+            unresolved = {face["face_id"] for face in review["faces"] if face["decision"] in (None, "SKIP")}
+            if review["session_id"] != session_id or review["phase"] != "IDENTITIES" or not set(face_ids).issubset(unresolved):
+                raise ValueError("Select unresolved faces from the active Event")
+            faces = [face for group in self.list_init_groups(session_id) for face in group.faces if face.init_face_id in face_ids]
+        else:
+            faces = self._selected_init_faces(session_id, group_id, face_ids)
+        return self.store.proof_only_duplicate_candidates(
+            [face.vector for face in faces], self.config.medium_confidence, review_id=review_id,
+        )
 
     def rename_person(
         self, person_id: str, name: str, operation_id: str,
@@ -448,6 +565,7 @@ class FaceEngine:
         tags: list[str] | None = None,
         *,
         operation_id: str,
+        preserve_profile_fields: frozenset[str] = frozenset(),
         actor: dict | None = None,
         source: str | None = None,
     ) -> PersonChange:
@@ -457,6 +575,7 @@ class FaceEngine:
                 person_id=person_id,
                 name=name,
                 rank=rank,
+                preserve_profile_fields=preserve_profile_fields,
                 country=country,
                 importance=importance,
                 editor_name=editor_name,
@@ -578,9 +697,9 @@ class FaceEngine:
         with self.metrics.timer("db_world_graph_read_ms"):
             return self.graph_reads.world_graph(filters)
 
-    def get_world_graph_v2_read(self, request=None):
+    def get_world_graph_v2_read(self, request=None, *, cancelled=None):
         with self.metrics.timer("db_world_graph_v2_read_ms"):
-            return self.graph_reads.world_graph_v2(request)
+            return self.graph_reads.world_graph_v2(request, cancelled=cancelled)
 
     def get_person_operation(self, operation_id: str, operation_type: str) -> dict | None:
         return self.store.get_person_operation(operation_id, operation_type)
@@ -611,6 +730,32 @@ class FaceEngine:
 
     def get_observation(self, observation_id: str) -> Observation | None:
         return self.store.get_observation(observation_id)
+
+    def correct_encounter(self, observation_id: str, operation_id: str, **values) -> dict:
+        _require_mutation_context(operation_id, values.get("actor"))
+        result = self.store.correct_encounter(observation_id, operation_id, **values)
+        self._rebuild_index()
+        return result
+
+    def create_manual_association(self, first_person_id: str, second_person_id: str, operation_id: str, **values) -> dict:
+        _require_mutation_context(operation_id, values.get("actor"))
+        return self.store.create_manual_association(first_person_id, second_person_id, operation_id, **values)
+
+    def retire_manual_association(self, evidence_id: str, operation_id: str, **values) -> dict:
+        _require_mutation_context(operation_id, values.get("actor"))
+        return self.store.retire_manual_association(evidence_id, operation_id, **values)
+
+    def list_person_encounter_media(self, person_id: str) -> list[dict]:
+        return self.store.list_person_encounter_media(person_id)
+
+    def query_encounters(self, **filters) -> dict:
+        return self.store.query_encounters(**filters)
+
+    def find(self, query: str, *, cancelled=None, rank_country: bool = True) -> dict:
+        return self.store.find(query, cancelled=cancelled, rank_country=rank_country)
+
+    def get_encounter_read(self, observation_id: str, *, history_cursor: str = "") -> dict:
+        return self.store.get_encounter_read(observation_id, history_cursor=history_cursor)
 
     def update_observation(
         self, observation_id: str, operation_id: str, **values,
@@ -668,24 +813,195 @@ class FaceEngine:
     ) -> PhotoReview:
         return self.graph.create_photo_review(review_id, media_id, faces, **values)
 
+    def list_init_session_media(self, session_id: str) -> list[dict]:
+        media = self.store.list_init_session_media(session_id)
+        session = self.store.get_init_session(session_id)
+        return self._with_uploaded_folders(media, session.source_path if session else None)
+
+    def get_init_session_queue(self, session_id: str) -> dict:
+        with self._attachment_scan_lock:
+            queue, source_path = self.store.get_init_session_queue(session_id, scanning=session_id in self._attachment_scans)
+        queue["media"] = self._with_uploaded_folders(queue["media"], source_path)
+        return queue
+
+    def _with_uploaded_folders(self, media: list[dict], source_path: str | None) -> list[dict]:
+        folders = _uploaded_media_folders(Path(source_path), self.config.data_dir) if source_path else {}
+        return [{**item, "source_folder": folders.get(item["media_path"], "")} for item in media]
+
+    def set_init_media_excluded(self, session_id: str, media_id: str, excluded: bool) -> None:
+        self.store.set_init_media_excluded(session_id, media_id, excluded)
+
+    def set_init_session_quality_policy(self, session_id: str, quality_only: bool) -> None:
+        self.store.set_init_session_quality_policy(session_id, quality_only)
+
+    def plan_init_session_encounters(self, session_id: str, media_groups: list[list[str]], **values) -> list[dict]:
+        with self._attachment_scan_lock:
+            if session_id in self._attachment_scans:
+                raise ValueError("Wait for the attachment scan to finish before reviewing photos.")
+            self.store.plan_init_session_encounters(session_id, media_groups, **values)
+        self._regroup_pending_init_session(session_id)
+        return self.store.list_init_session_encounter_reviews(session_id)
+
+    def replan_init_session_encounters(self, session_id, media_groups, **values):
+        with self._attachment_scan_lock:
+            if session_id in self._attachment_scans:
+                raise ValueError("Wait for the attachment scan to finish before reviewing photos.")
+            faces = [face for group in self.store.list_init_groups(session_id) for face in group.faces]
+            matches = self._matches_for_init_faces(faces)
+            return self.store.replan_init_session_encounters(
+                session_id, media_groups, **values,
+                cluster_faces=lambda members: _assign_groups(
+                    members, threshold=self.config.high_confidence,
+                    medium_threshold=self.config.medium_confidence, matches_by_face_id=matches,
+                ),
+            )
+
+    def skip_encounter_identity_group(self, review_id: str, group_id: str) -> int:
+        review = self.store.get_encounter_review(review_id)
+        if review["status"] != "IN_PROGRESS" or review["phase"] != "IDENTITIES":
+            raise ValueError("Only an active identity group can be skipped for now")
+        unresolved_ids = {face["face_id"] for face in review["faces"] if face["decision"] in (None, "SKIP")}
+        group = self._get_init_group(review["session_id"], group_id)
+        if group.status != "pending" or not any(face.init_face_id in unresolved_ids for face in group.faces):
+            raise ValueError("This identity group is not pending")
+        self.store.mark_init_group_status(review["session_id"], group_id, "skipped", review_id=review_id,
+                                          expected_review_revision=review["revision"])
+        return self.resume_deferred_encounter_groups(review_id)
+
+    def resume_deferred_encounter_groups(self, review_id: str) -> int:
+        review = self.store.get_encounter_review(review_id)
+        if review["status"] != "IN_PROGRESS" or review["phase"] != "IDENTITIES":
+            return 0
+        unresolved_ids = {face["face_id"] for face in review["faces"] if face["decision"] in (None, "SKIP")}
+        groups = self.store.list_init_groups(review["session_id"])
+        pending = [group for group in groups if group.status == "pending" and any(
+            face.init_face_id in unresolved_ids for face in group.faces
+        )]
+        if pending:
+            return 0
+        deferred = [group for group in groups if group.status == "skipped" and any(
+            face.init_face_id in unresolved_ids for face in group.faces
+        )]
+        for group in deferred:
+            self.store.mark_init_group_status(review["session_id"], group.group_id, "pending")
+        return len(deferred)
+
+    def list_init_session_encounter_reviews(self, session_id: str) -> list[dict]:
+        return self.store.list_init_session_encounter_reviews(session_id)
+
+    def get_encounter_review(self, review_id: str) -> dict:
+        return self.store.get_encounter_review(review_id)
+
+    def draft_matches_for_init_group(self, group: InitGroup, review_id: str) -> list[dict]:
+        """Compatibility read for draft-created candidates in the combined view."""
+        return [item for item in self.encounter_matches_for_init_group(group, review_id) if item["draft_created"]]
+
+    def encounter_matches_for_init_group(self, group: InitGroup, review_id: str, *, limit: bool = True) -> list[dict]:
+        """Rank canonical committed + accepted active-draft references together, transiently."""
+        session = self.store.get_init_session(group.session_id)
+        quality_only = session.quality_only if session else True
+        current_ids = {face.init_face_id for face in group.faces}
+        references = [item for item in self.store.list_encounter_draft_references(review_id) if item["face_id"] not in current_ids]
+        for record in self.store.list_embeddings():
+            person = self.get_person(record.person_id)
+            if person is None:
+                continue
+            references.append({"key": record.person_id, "person_id": record.person_id, "draft_created": False,
+                               "name": person.name, "metadata": person.metadata, "vector": record.vector,
+                               "recognition_state": record.recognition_state, "image": record.crop_path or record.source_image})
+        by_key = {}
+        for reference in references:
+            by_key.setdefault((reference["draft_created"], reference["key"]), []).append(reference)
+        exclusions = self.excluded_person_ids_for_init_faces(group.session_id, list(current_ids))
+        candidates = []
+        for (draft_created, key), samples in by_key.items():
+            has_good = any(sample["recognition_state"] == "GOOD" for sample in samples)
+            eligible = [sample for sample in samples if sample["recognition_state"] != "PROOF_ONLY"
+                        and (not quality_only or sample["recognition_state"] == "GOOD" or not has_good)]
+            if not eligible:
+                continue
+            allowed_faces = [face for face in group.faces if draft_created or key not in exclusions.get(face.init_face_id, set())]
+            if not allowed_faces:
+                continue
+            best = max(eligible, key=lambda sample: max(_cosine(face.vector, sample["vector"]) for face in allowed_faces))
+            score = max(_cosine(face.vector, best["vector"]) for face in allowed_faces)
+            if score <= 0:
+                continue
+            candidates.append({"person_id": f"draft:{key}" if draft_created else key,
+                               "draft_person_key": key if draft_created else None, "draft_created": draft_created,
+                               "draft": draft_created, "name": best["name"], "metadata": best["metadata"],
+                               "representative_image": best["image"], "score": score})
+        ranked = sorted(candidates, key=lambda item: (-item["score"], item["person_id"]))
+        return ranked[:self.config.top_k] if limit else ranked
+
+    def set_photo_review_face_decisions(self, review_id: str, decisions: list[dict], **values):
+        result = self.store.set_photo_review_face_decisions(
+            review_id, decisions, proof_only_duplicate_threshold=self.config.medium_confidence, **values,
+        )
+        self.resume_deferred_encounter_groups(review_id)
+        return result
+
+    def save_encounter_review_event(self, review_id: str, event_details: dict, *, expected_review_revision=None, session_id=None) -> dict:
+        return self.store.save_encounter_review_event(
+            review_id, event_details, expected_review_revision=expected_review_revision, session_id=session_id,
+        )
+
+    def complete_encounter_identity_review(self, review_id: str) -> dict:
+        return self.store.complete_encounter_identity_review(review_id)
+
+    def set_encounter_relation_decision(
+        self, review_id: str, first_ref: str, second_ref: str, disposition: str,
+    ) -> dict:
+        return self.store.set_encounter_relation_decision(review_id, first_ref, second_ref, disposition)
+
+    def complete_encounter_review(self, review_id: str, operation_id: str, **values) -> dict:
+        review = self.store.get_encounter_review(review_id)
+        result = self.complete_photo_review(review_id, operation_id, **values)
+        session_id = review["session_id"]
+        if session_id:
+            try:
+                session = self.store.get_init_session(session_id)
+                if session and session.status == "closed":
+                    self.discard_init_session(session_id)
+                elif session:
+                    self._regroup_pending_init_session(session_id)
+            except KeyError:
+                pass
+        return result
+
     def set_photo_review_face_decision(
         self, review_id: str, face_id: str, decision: str, **values,
     ) -> PhotoReview:
-        return self.graph.set_photo_review_face_decision(
+        result = self.graph.set_photo_review_face_decision(
             review_id, face_id, decision, **values,
         )
+        self.resume_deferred_encounter_groups(review_id)
+        return result
 
     def get_photo_review(self, review_id: str) -> PhotoReview | None:
         return self.graph.get_photo_review(review_id)
 
     def cancel_photo_review(self, review_id: str) -> PhotoReview:
-        return self.graph.cancel_photo_review(review_id)
+        staged = self.graph.get_photo_review(review_id)
+        if staged and staged.source == "reference-only":
+            self.cancel_reference_review(review_id)
+            return self.graph.get_photo_review(review_id)
+        review = self.store.get_encounter_review(review_id)
+        result = self.graph.cancel_photo_review(review_id)
+        if review["session_id"]:
+            self.resume_skipped_init_groups(review["session_id"])
+            self._regroup_pending_init_session(review["session_id"])
+        return result
 
     def complete_photo_review(
         self, review_id: str, operation_id: str, **values,
     ) -> dict:
         _require_mutation_context(operation_id, values.get("actor"))
-        result = self.graph.complete_photo_review(review_id, operation_id, **values)
+        result = self.graph.complete_photo_review(
+            review_id, operation_id,
+            proof_only_duplicate_threshold=self.config.medium_confidence,
+            **values,
+        )
         self._rebuild_index()
         return result
 
@@ -871,6 +1187,7 @@ class FaceEngine:
         embedding_id: str,
         operation_id: str | None = None,
         *, actor: dict | None = None, source: str | None = None,
+        undo_delete_operation_id: str | None = None,
     ) -> dict:
         _require_mutation_context(operation_id, actor)
         with self.metrics.timer("db_restore_deleted_embedding_ms"):
@@ -879,6 +1196,7 @@ class FaceEngine:
                 operation_id or str(uuid.uuid4()),
                 actor,
                 source,
+                undo_delete_operation_id=undo_delete_operation_id,
             )
         self._rebuild_index()
         return result
@@ -940,12 +1258,16 @@ class FaceEngine:
         self.cleanup.run(journal, self.store.list_all_file_references)
         return result
 
+    def preview_move_embedding(self, embedding_id: str, person_id: str) -> dict:
+        return self.store.preview_move_face(embedding_id, person_id)
+
     def move_embedding(
         self,
         embedding_id: str,
         person_id: str,
         operation_id: str | None = None,
         *, actor: dict | None = None, source: str | None = None,
+        relation_resolution: dict | None = None,
     ) -> dict:
         _require_mutation_context(operation_id, actor)
         result = self.corrections.move_face(
@@ -954,6 +1276,7 @@ class FaceEngine:
             operation_id or str(uuid.uuid4()),
             actor=actor,
             source=source,
+            relation_resolution=relation_resolution,
         )
         self._rebuild_index()
         return result
@@ -970,6 +1293,7 @@ class FaceEngine:
         target_person_id: str,
         operation_id: str | None = None,
         *,
+        preserve_rank_country: bool = False,
         conflict_resolutions: list[dict] | dict[str, dict | str] | None = None,
         actor: dict | None = None,
         source: str | None = None,
@@ -988,6 +1312,7 @@ class FaceEngine:
             target_person_id,
             operation_id or str(uuid.uuid4()),
             conflict_resolutions=conflict_resolutions,
+            preserve_rank_country=preserve_rank_country,
             actor=actor,
             source=source,
             reason=reason,
@@ -1078,12 +1403,20 @@ class FaceEngine:
         allow_bad_quality: bool = False,
         progress_callback: Callable[[dict], None] | None = None,
         cancel_check: Callable[[], bool] | None = None,
+        quality_only: bool = True,
+        target_observation_id: str | None = None,
+        expected_revision: str | None = None,
+        session_id: str | None = None,
     ) -> "QueueSessionResult":
         return self._create_init_session(
             source_path,
             allow_bad_quality,
             progress_callback=progress_callback,
             cancel_check=cancel_check,
+            quality_only=quality_only,
+            target_observation_id=target_observation_id,
+            expected_revision=expected_revision,
+            session_id=session_id,
         )
 
     def _create_init_session(
@@ -1092,14 +1425,37 @@ class FaceEngine:
         allow_bad_quality: bool = False,
         progress_callback: Callable[[dict], None] | None = None,
         cancel_check: Callable[[], bool] | None = None,
+        quality_only: bool = True,
+        target_observation_id: str | None = None,
+        expected_revision: str | None = None,
+        session_id: str | None = None,
     ) -> "QueueSessionResult":
         def report(**payload) -> None:
             if progress_callback:
                 progress_callback(payload)
 
         with self.metrics.timer("total_init_scan_ms"):
-            with self.metrics.timer("db_create_init_session_ms"):
-                session = self.store.create_init_session(str(source_path))
+            with self.metrics.timer("db_create_init_session_ms"), self._attachment_scan_lock:
+                retry_media = None
+                if session_id:
+                    previous = self.store.get_init_session(session_id)
+                    if previous is None or previous.target_observation_id != target_observation_id:
+                        raise ValueError("A scan retry must retain its target Event")
+                    quality_only = previous.quality_only
+                    retry_media = [Path(item["media_path"]) for item in self.store.list_init_session_media(session_id)]
+                    if not retry_media:
+                        # Admission can fail before any media is retained (for example Reference
+                        # Only material); revalidate the draft's own staged upload instead.
+                        retained_source = Path(previous.source_path or "")
+                        if not previous.source_path or not retained_source.exists():
+                            raise ValueError("The photos for this Attach Media draft are no longer available. Cancel it and attach the photos again.")
+                        retry_media = _iter_images(retained_source)
+                    session = self.store.retry_targeted_scan(session_id)
+                else:
+                    session = self.store.create_init_session(str(source_path), quality_only=quality_only,
+                        target_observation_id=target_observation_id, expected_revision=expected_revision)
+                if session.target_observation_id:
+                    self._attachment_scans.add(session.session_id)
 
             def cancellation_checkpoint(phase: str) -> None:
                 if cancel_check is not None and cancel_check():
@@ -1113,7 +1469,12 @@ class FaceEngine:
 
             try:
                 cancellation_checkpoint("discovering_images")
-                image_paths = _iter_images(source_path, cancellation_checkpoint)
+                image_paths = retry_media if retry_media is not None else _iter_images(source_path, cancellation_checkpoint)
+                for path in image_paths:
+                    self.store.validate_encounter_media(str(path))
+                if session.target_observation_id:
+                    self.store.save_init_session_media(session.session_id,
+                        [_canonical_source_path(path, self.config.data_dir) for path in image_paths])
                 self.metrics.increment("images_scanned", len(image_paths))
                 report(
                     phase="detecting",
@@ -1125,11 +1486,18 @@ class FaceEngine:
                     groups=0,
                 )
                 init_faces: list[InitFace] = []
+                scanned_media_paths: list[str] = []
+                seen_media_ids: set[str] = set()
                 embeddings_generated = 0
                 invalid_images: list[str] = []
                 for image_index, image_path in enumerate(image_paths, start=1):
                     cancellation_checkpoint("before_image")
                     canonical_source = _canonical_source_path(image_path, self.config.data_dir)
+                    media_identity = media_content_identity(canonical_source)
+                    if media_identity in seen_media_ids:
+                        # Queue upload hard links may contain the same exact asset twice.
+                        # Keep one media membership and one set of staged detections.
+                        continue
                     try:
                         with self.metrics.timer("image_load_ms"):
                             image = load_bgr_image(image_path, self.config.storage_key)
@@ -1147,6 +1515,8 @@ class FaceEngine:
                             groups=0,
                         )
                         continue
+                    seen_media_ids.add(media_identity)
+                    scanned_media_paths.append(canonical_source)
                     cancellation_checkpoint("before_detection")
                     with self.metrics.timer("detect_ms"):
                         faces = self.detector.detect(image_path)
@@ -1209,7 +1579,9 @@ class FaceEngine:
                 with self.metrics.timer("search_ms"):
                     for face in init_faces:
                         cancellation_checkpoint("matching_face")
-                        matches_by_face_id[face.init_face_id] = self._search_unique_people(face.vector)
+                        matches_by_face_id[face.init_face_id] = self._search_unique_people(
+                            face.vector, quality_only=quality_only,
+                        )
                 cancellation_checkpoint("before_clustering")
                 report(
                     phase="clustering",
@@ -1240,8 +1612,13 @@ class FaceEngine:
                     groups=group_count,
                 )
                 cancellation_checkpoint("before_save")
+                if session.target_observation_id and not scanned_media_paths:
+                    raise ValueError("None of the selected photos could be read. Cancel this Attach Media draft or retry it.")
                 with self.metrics.timer("db_save_init_faces_ms"):
+                    self.store.save_init_session_media(session.session_id, scanned_media_paths)
                     self.store.save_init_faces(grouped)
+                    if session.target_observation_id:
+                        self.store.finish_targeted_scan(session.session_id, scanned_media_paths)
                 cancellation_checkpoint("after_save")
                 report(
                     phase="done",
@@ -1258,6 +1635,7 @@ class FaceEngine:
                     groups=_groups_from_faces(session.session_id, grouped),
                     matches_by_face_id=matches_by_face_id,
                     invalid_images=invalid_images,
+                    media_paths=scanned_media_paths,
                 )
             except QueueCancellationError:
                 try:
@@ -1266,9 +1644,16 @@ class FaceEngine:
                     raise
             except Exception:
                 try:
-                    self.discard_init_session(session.session_id)
+                    if session.target_observation_id:
+                        self.store.mark_targeted_scan_failed(session.session_id)
+                    else:
+                        self.discard_init_session(session.session_id)
                 finally:
                     raise
+            finally:
+                if session.target_observation_id:
+                    with self._attachment_scan_lock:
+                        self._attachment_scans.discard(session.session_id)
 
     def list_init_groups(self, session_id: str) -> list[InitGroup]:
         with self.metrics.timer("db_get_init_session_ms"):
@@ -1282,17 +1667,56 @@ class FaceEngine:
         with self.metrics.timer("db_list_init_sessions_ms"):
             return self.store.list_init_sessions()
 
-    def discard_init_session(self, session_id: str, *, delete_files: bool = True) -> None:
+    def discard_queue_session(self, session_id: str, *, dismiss_attachment: bool) -> None:
+        with self._attachment_scan_lock:
+            if session_id in self._attachment_scans:
+                raise ValueError("This attachment is still preparing. Wait for it to finish or stop processing.")
+            self.discard_init_session(session_id, dismiss_attachment=dismiss_attachment)
+
+    def discard_init_session(
+        self, session_id: str, *, delete_files: bool = True, dismiss_attachment: bool = False,
+    ) -> None:
         session = self.store.get_init_session(session_id)
         if session is None:
             raise KeyError(f"Unknown init session: {session_id}")
+        cleanup_paths: list[str | Path] = [self.config.face_dir / "init" / session_id]
+        if session.target_observation_id:
+            cleanup_paths.extend(item["media_path"] for item in self.store.list_init_session_media(session_id))
+            source_path = Path(session.source_path).resolve()
+            batch_root = (self.config.data_dir / "uploads" / "batches").resolve()
+            # Restore reanchors scans to the shared media directory. Ownership
+            # of one Attach draft never authorizes recursively sweeping it.
+            if source_path.is_file() or batch_root in source_path.parents:
+                if not (dismiss_attachment and source_path.is_dir() and self._queue_source_is_shared(session_id, source_path)):
+                    cleanup_paths.append(source_path)
+        else:
+            cleanup_paths.append(session.source_path)
         journal = self.cleanup.schedule(
-            (session.source_path, self.config.face_dir / "init" / session_id),
+            cleanup_paths,
             f"discard-init-session-{session_id}",
         ) if delete_files else None
         with self.metrics.timer("db_delete_init_session_ms"):
-            self.store.delete_init_session(session_id)
+            try:
+                if dismiss_attachment:
+                    self.store.delete_init_session(session_id, dismiss_attachment=True)
+                else:
+                    self.store.delete_init_session(session_id)
+            except (KeyError, ValueError):
+                if dismiss_attachment and journal:
+                    journal.unlink(missing_ok=True)
+                raise
         self.cleanup.run(journal, self.store.list_all_file_references)
+
+    def _queue_source_is_shared(self, session_id: str, path: Path) -> bool:
+        """Preserve a batch another live scan may still be reading before staging."""
+        for session in self.store.list_init_sessions():
+            if session.session_id == session_id:
+                continue
+            source = Path(session.source_path).resolve()
+            if path == source or path in source.parents or source in path.parents:
+                return True
+        return False
+
     def _remove_managed_queue_path(self, path: Path, protected_paths: set[Path]) -> None:
         resolved = path.resolve()
         managed_roots = [
@@ -1322,6 +1746,10 @@ class FaceEngine:
 
     def refresh_init_groups(self, session_id: str) -> list[InitGroup]:
         self.list_init_groups(session_id)
+        active = next((review for review in self.store.list_init_session_encounter_reviews(session_id)
+                       if review["status"] == "IN_PROGRESS" and review["phase"] == "IDENTITIES"), None)
+        if active is not None:
+            self.resume_deferred_encounter_groups(active["review_id"])
         self._regroup_pending_init_session(session_id)
         return self.list_init_groups(session_id)
 
@@ -1335,13 +1763,16 @@ class FaceEngine:
         notes: str = "",
         mentioned_person_ids: list[str] | None = None,
         recognition_detail: dict | None = None,
+        quality_choices: dict[str, str] | None = None,
         actor: dict | None = None,
+        rank_country: bool | None = None,
     ) -> tuple[str, list[dict]]:
         _require_mutation_context(operation_id, actor)
         result = self._complete_queue_face_review(
             session_id, group_id, init_face_ids, operation_id,
             name=name, notes=notes, mentioned_person_ids=mentioned_person_ids,
-            recognition_detail=recognition_detail, actor=actor,
+            recognition_detail=recognition_detail, quality_choices=quality_choices,
+            actor=actor, rank_country=rank_country,
         )
         return str(result["created_person_ids"][0]), list(result["accepted"])
 
@@ -1355,14 +1786,17 @@ class FaceEngine:
         notes: str = "",
         mentioned_person_ids: list[str] | None = None,
         recognition_detail: dict | None = None,
+        quality_choices: dict[str, str] | None = None,
         actor: dict | None = None,
+        rank_country: bool | None = None,
     ) -> list[dict]:
         _require_mutation_context(operation_id, actor)
         result = self._complete_queue_face_review(
             session_id, group_id, init_face_ids, operation_id,
             person_id=person_id, notes=notes,
             mentioned_person_ids=mentioned_person_ids,
-            recognition_detail=recognition_detail, actor=actor,
+            recognition_detail=recognition_detail, quality_choices=quality_choices,
+            actor=actor, rank_country=rank_country,
         )
         return list(result["accepted"])
 
@@ -1378,7 +1812,9 @@ class FaceEngine:
         notes: str = "",
         mentioned_person_ids: list[str] | None = None,
         recognition_detail: dict | None = None,
+        quality_choices: dict[str, str] | None = None,
         actor: dict | None = None,
+        rank_country: bool | None = None,
     ) -> dict:
         existing = self.store.get_operation(operation_id)
         if existing and existing.get("operation_type") == "review.complete" and existing.get("status") == "COMMITTED":
@@ -1404,6 +1840,10 @@ class FaceEngine:
                     media_path=first_path,
                     source="queue",
                 )
+                profile_fields = ("importance", "added_by")
+                if rank_country is not False:
+                    profile_fields += ("rank", "country")
+                metadata = {key: (recognition_detail or {}).get(key, "") for key in profile_fields}
                 for face in faces:
                     self.graph.set_photo_review_face_decision(
                         review_id,
@@ -1412,16 +1852,21 @@ class FaceEngine:
                         person_id=person_id,
                         new_person_key="queue-group-person" if not person_id else None,
                         new_person_name=name,
+                        new_person_metadata=metadata if not person_id else None,
+                        rank_country=rank_country,
                         notes=notes,
                         mentioned_person_ids=mentioned_person_ids,
                         recognition_detail={
                             **(recognition_detail or {}),
+                            "embedding_state": (quality_choices or {}).get(face.init_face_id, "PROOF_ONLY"),
                             "image_id": Path(face.source_image).name,
                             "image_path": face.source_image,
                         },
                     )
             result = self.graph.complete_photo_review(
                 review_id, operation_id, source="queue", actor=actor,
+                proof_only_duplicate_threshold=self.config.medium_confidence,
+                rank_country=rank_country,
             )
         result["accepted"] = [
             {
@@ -1558,37 +2003,56 @@ class FaceEngine:
         }
         with self.metrics.timer("db_update_init_face_groups_ms"):
             self.store.update_init_face_groups(assignments)
-        for group_id in set(assignments.values()):
-            with self.metrics.timer("db_mark_init_group_ms"):
-                self.store.mark_init_group_status(session_id, group_id, "pending")
 
     def _regroup_pending_init_session(self, session_id: str) -> None:
+        reviews = self.store.list_init_session_encounter_reviews(session_id)
+        active = next((review for review in reviews if review["status"] == "IN_PROGRESS" and review["phase"] != "WAITING"), None)
+        active_face_ids = {face["face_id"] for face in active["faces"]} if active else None
+        unresolved_face_ids = {face["face_id"] for face in active["faces"] if face["decision"] in (None, "SKIP")} if active else None
         pending_faces = [
             face
             for group in self.list_init_groups(session_id)
             if group.status == "pending"
             for face in group.faces
+            if (active_face_ids is None or face.init_face_id in active_face_ids)
+            and (unresolved_face_ids is None or face.init_face_id in unresolved_face_ids)
         ]
         if len(pending_faces) <= 1:
             return
         matches_by_face_id = self._matches_for_init_faces(pending_faces)
+        if active:
+            matches_by_face_id = {
+                face.init_face_id: [PersonMatch(person_id=item["person_id"], score=item["score"], embedding_ids=(), embeddings_matched=1)
+                                    for item in self.encounter_matches_for_init_group(
+                                        InitGroup(session_id=session_id, group_id=face.group_id, status="pending", faces=[face]), active["review_id"],
+                                    )]
+                for face in pending_faces
+            }
         regrouped = _assign_groups(
             pending_faces,
             threshold=self.config.high_confidence,
             medium_threshold=self.config.medium_confidence,
             matches_by_face_id=matches_by_face_id,
         )
+        local_group_ids = {}
+        if active:
+            for face in regrouped:
+                local_group_ids.setdefault(face.group_id, []).append(face.init_face_id)
         assignments = {
-            face.init_face_id: face.group_id
+            face.init_face_id: (
+                f"encounter_{active['sequence_number']}_{min(local_group_ids[face.group_id])}"
+                if active else face.group_id
+            )
             for face in regrouped
         }
         with self.metrics.timer("db_update_init_face_groups_ms"):
-            self.store.update_init_face_groups(assignments)
-        for group_id in set(assignments.values()):
-            with self.metrics.timer("db_mark_init_group_ms"):
-                self.store.mark_init_group_status(session_id, group_id, "pending")
+            self.store.update_init_face_groups(assignments, review_id=active["review_id"] if active else None,
+                                               expected_review_revision=active["revision"] if active else None,
+                                               unplanned_session_id=None if active else session_id)
 
     def _matches_for_init_faces(self, faces: list[InitFace]) -> dict[str, list[PersonMatch]]:
+        session = self.store.get_init_session(faces[0].session_id) if faces else None
+        quality_only = session.quality_only if session else True
         exclusions = self.excluded_person_ids_for_init_faces(
             faces[0].session_id,
             [face.init_face_id for face in faces],
@@ -1597,13 +2061,18 @@ class FaceEngine:
             face.init_face_id: self.matches_for_vector(
                 face.vector,
                 excluded_person_ids=exclusions.get(face.init_face_id, set()),
+                quality_only=quality_only,
             )
             for face in faces
         }
 
     def _rebuild_index(self) -> None:
         with self.metrics.timer("db_list_embeddings_ms"):
-            embeddings = self.store.list_embeddings()
+            embeddings = [
+                record for record in self.store.list_embeddings()
+                if record.recognition_state != "PROOF_ONLY"
+            ]
+        self._searchable_embedding_count = len(embeddings)
         try:
             with self.metrics.timer("index_rebuild_ms"):
                 self.index.rebuild(embeddings)
@@ -1619,6 +2088,11 @@ class FaceEngine:
 
     def _publish_merge_index(self, embeddings) -> None:
         """Publish the transaction's canonical ownership before its DB commit."""
+        embeddings = [
+            record for record in embeddings
+            if record.recognition_state != "PROOF_ONLY"
+        ]
+        self._searchable_embedding_count = len(embeddings)
         with self.metrics.timer("index_rebuild_ms"):
             self.index.rebuild(embeddings)
         self.index_degraded_reason = None
@@ -1630,9 +2104,14 @@ class FaceEngine:
             "actual": self.index.backend_name,
             "degraded_reason": self.index_degraded_reason,
         }
-    def matches_for_vector(self, vector, excluded_person_ids: set[str] | None = None) -> list[PersonMatch]:
+    def matches_for_vector(
+        self, vector, excluded_person_ids: set[str] | None = None,
+        *, quality_only: bool = True,
+    ) -> list[PersonMatch]:
         with self.metrics.timer("search_ms"):
-            return self._search_unique_people(vector, excluded_person_ids=excluded_person_ids)
+            return self._search_unique_people(
+                vector, excluded_person_ids=excluded_person_ids, quality_only=quality_only,
+            )
 
     def matches_for_init_group(self, group: InitGroup) -> list[PersonMatch]:
         representative = group_representative_embedding(group)
@@ -1643,7 +2122,11 @@ class FaceEngine:
             [face.init_face_id for face in group.faces],
         )
         excluded_person_ids = set().union(*exclusions.values()) if exclusions else set()
-        return self.matches_for_vector(representative, excluded_person_ids=excluded_person_ids)
+        session = self.store.get_init_session(group.session_id)
+        return self.matches_for_vector(
+            representative, excluded_person_ids=excluded_person_ids,
+            quality_only=session.quality_only if session else True,
+        )
 
     def ranked_people_for_init_group(self, group: InitGroup) -> list[RankedPersonCandidate]:
         """Rank every active person for an explicit human-review browse action.
@@ -1657,13 +2140,18 @@ class FaceEngine:
             [face.init_face_id for face in group.faces],
         )
         excluded_person_ids = set().union(*exclusions.values()) if exclusions else set()
-        return self._rank_people_for_vector(representative, excluded_person_ids)
+        session = self.store.get_init_session(group.session_id)
+        return self._rank_people_for_vector(
+            representative, excluded_person_ids,
+            quality_only=session.quality_only if session else True,
+        )
 
     def ranked_people_for_recognition_face(
         self,
         image_path: Path,
         face_index: int,
         expected_box: FaceBox | None = None,
+        *, quality_only: bool = True,
     ) -> list[RankedPersonCandidate]:
         """Rank active people for one explicitly browsed recognition face."""
         with self.metrics.timer("detect_browse_face_ms"):
@@ -1677,20 +2165,30 @@ class FaceEngine:
                 raise KeyError(f"Face {face_index} is no longer available in this image")
         with self.metrics.timer("embed_browse_face_ms"):
             vector = self.embedder.encode(image_path, selected_face)
-        return self._rank_people_for_vector(vector)
+        return self._rank_people_for_vector(vector, quality_only=quality_only)
 
     def _rank_people_for_vector(
         self,
         representative,
         excluded_person_ids: set[str] | None = None,
+        *,
+        quality_only: bool = True,
     ) -> list[RankedPersonCandidate]:
         excluded_person_ids = excluded_person_ids or set()
         with self.metrics.timer("db_list_people_candidates_ms"):
             people = self.store.list_persons()
             embeddings = self.store.list_embeddings()
+        good_reference_people = {
+            record.canonical_person_id or record.person_id
+            for record in embeddings if record.recognition_state == "GOOD"
+        }
         embeddings_by_person: dict[str, list] = {}
         for record in embeddings:
+            if record.recognition_state == "PROOF_ONLY":
+                continue
             effective_person_id = record.canonical_person_id or record.person_id
+            if quality_only and record.recognition_state != "GOOD" and effective_person_id in good_reference_people:
+                continue
             if effective_person_id not in excluded_person_ids:
                 embeddings_by_person.setdefault(effective_person_id, []).append(record)
 
@@ -1749,17 +2247,35 @@ class FaceEngine:
             representative = group_representative_embedding(group)
             if not representative:
                 continue
-            match = self._match_group_to_person(representative, person_id)
+            session = self.store.get_init_session(session_id)
+            match = self._match_group_to_person(
+                representative, person_id,
+                quality_only=session.quality_only if session else True,
+            )
             if match is not None and match.score >= self.config.medium_confidence:
                 changed.append(group)
         return changed
 
-    def _search_unique_people(self, vector, excluded_person_ids: set[str] | None = None) -> list[PersonMatch]:
+    def _search_unique_people(
+        self, vector, excluded_person_ids: set[str] | None = None,
+        *, quality_only: bool = True,
+    ) -> list[PersonMatch]:
         excluded_person_ids = excluded_person_ids or set()
-        raw_matches = self.index.search(vector, max(self.config.top_k * 8, self.config.top_k))
-        current_owners = self.store.current_embedding_person_ids(
-            [match.embedding_id for match in raw_matches],
-        )
+        search_count = max(self.config.top_k * 8, self.config.top_k)
+        max_count = max(search_count, getattr(self, "_searchable_embedding_count", search_count))
+        while True:
+            raw_matches = self.index.search(vector, min(search_count, max_count))
+            current_owners = self.store.current_embedding_person_ids(
+                [match.embedding_id for match in raw_matches], quality_only=quality_only,
+            )
+            eligible_people = {
+                current_owners[match.embedding_id] for match in raw_matches
+                if match.embedding_id in current_owners
+                and current_owners[match.embedding_id] not in excluded_person_ids
+            }
+            if len(eligible_people) >= self.config.top_k or search_count >= max_count:
+                break
+            search_count = min(max_count, search_count * 2)
         grouped: dict[str, list[Match]] = {}
         for match in raw_matches:
             current_person_id = current_owners.get(match.embedding_id)
@@ -1782,14 +2298,20 @@ class FaceEngine:
         person_matches.sort(key=lambda match: match.score, reverse=True)
         return person_matches[: self.config.top_k]
 
-    def _match_group_to_person(self, vector, person_id: str) -> PersonMatch | None:
+    def _match_group_to_person(
+        self, vector, person_id: str, *, quality_only: bool = True,
+    ) -> PersonMatch | None:
+        person_embeddings = [r for r in self.store.list_embeddings() if r.person_id == person_id]
+        has_good_reference = any(record.recognition_state == "GOOD" for record in person_embeddings)
         matches = [
             Match(
                 person_id=record.person_id,
                 score=_cosine(vector, record.vector),
                 embedding_id=record.embedding_id,
             )
-            for record in self.store.list_embeddings_for_person(person_id)
+            for record in person_embeddings
+            if record.recognition_state != "PROOF_ONLY"
+            and (not quality_only or record.recognition_state == "GOOD" or not has_good_reference)
         ]
         if not matches:
             return None
@@ -1828,11 +2350,13 @@ class QueueSessionResult:
         groups: list[InitGroup],
         matches_by_face_id: dict[str, list[PersonMatch]],
         invalid_images: list[str] | None = None,
+        media_paths: list[str] | None = None,
     ) -> None:
         self.session = session
         self.groups = groups
         self.matches_by_face_id = matches_by_face_id
         self.invalid_images = invalid_images or []
+        self.media_paths = media_paths or []
 
 
 def _iter_images(
@@ -1855,6 +2379,25 @@ def _iter_images(
                 )
     images.sort()
     return images
+
+
+def _uploaded_media_folders(source_root: Path, data_dir: Path) -> dict[str, str]:
+    """Relative folder of each scanned image inside its session source.
+
+    Uploaded images are stored once by content, so the canonical media path no
+    longer carries the operator's folder structure; the staged hard links do.
+    """
+    if not source_root.is_dir():
+        return {}
+    folders: dict[str, str] = {}
+    try:
+        images = _iter_images(source_root)
+    except (KeyError, OSError):
+        return {}
+    for image_path in images:
+        folder = image_path.parent.relative_to(source_root).as_posix()
+        folders.setdefault(_canonical_source_path(image_path, data_dir), "" if folder == "." else folder)
+    return folders
 
 
 def _canonical_source_path(image_path: Path, data_dir: Path) -> str:
