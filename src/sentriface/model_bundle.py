@@ -247,11 +247,13 @@ class ModelBundleAuthority:
                         active = None  # A damaged active pair can still be replaced.
                     if (active and active.fingerprint == active_fingerprint
                             and _matches_legacy_default(staging, components, active)):
-                        raise ModelBundleAlreadyPresent(active)
+                        raise ModelSetupError("The selected model bundle is already active")
                 matches = self._bundles_with_identity(identity)
                 if len(matches) > 1:
                     raise ModelSetupError("Existing model bundle authority is ambiguous")
                 if len(matches) == 1:
+                    if active_identity == (matches[0].bundle_id, matches[0].fingerprint):
+                        raise ModelSetupError("The selected model bundle is already active")
                     # Issue #122 A12: the API returns this bundle as a structured candidate.
                     raise ModelBundleAlreadyPresent(matches[0])
 

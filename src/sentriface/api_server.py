@@ -2376,7 +2376,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 if usage_basis is None:
                     raise InputValidationError("Choose a supported model combination", "unsupported_model_combination")
                 calibration_upload = str(payload.get("calibration_upload_id") or "").strip() or None
-                active = self.server.model_activation.active_state() if calibration_upload is None else None
+                active = self.server.model_activation.active_state()
                 bundle = self.server.model_bundles.create_bundle(
                     detector_upload_id=_required(payload, "detector_upload_id"),
                     recognizer_upload_id=_required(payload, "recognizer_upload_id"),

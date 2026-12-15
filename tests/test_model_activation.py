@@ -17,7 +17,7 @@ from sentriface.model_activation import (
     PreparedRecognitionRuntime,
 )
 from sentriface.model_bundle import ModelBundleAuthority
-from sentriface.model_errors import ModelBundleAlreadyPresent
+from sentriface.errors import ModelSetupError
 
 
 RUNTIME_FACTS = {
@@ -152,9 +152,8 @@ class ModelActivationTest(unittest.TestCase):
             self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
         state = self.service.active_state()
         active_identity = (active.bundle_id, active.fingerprint)
-        with self.assertRaises(ModelBundleAlreadyPresent) as duplicate:
+        with self.assertRaisesRegex(ModelSetupError, "already active"):
             self._bundle(b"two", active_identity=active_identity)
-        self.assertEqual(duplicate.exception.bundle.bundle_id, active.bundle_id)
         self.assertEqual(self.service.active_state(), state)
         self.assertEqual(state.previous_bundle_id, first.bundle_id)
         self.assertEqual((active.directory / "calibration.json").read_bytes(), original)

@@ -143,6 +143,28 @@ def test_custom_calibration_is_preserved_and_checked_before_activation(tmp_path)
         app.close()
 
 
+def test_install_reports_already_active_without_a_retry_candidate(tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    pytest.importorskip("onnxruntime")
+    app = _Server(tmp_path)
+    try:
+        status, _ = app.install(app.upload_pair())
+        assert status == 422
+        bundle, = app.server.model_bundles.list_bundles()
+        active = SimpleNamespace(active_bundle_id=bundle.bundle_id, active_fingerprint=bundle.fingerprint)
+        with patch.object(app.server.model_activation, "active_state", return_value=active):
+            status, response = app.install(app.upload_pair())
+        assert status == 409
+        assert response["code"] == "model_already_active"
+        assert "candidate_bundle" not in response
+        assert response.get("retry", "none") == "none"
+        assert app.server.model_bundles.list_bundles() == (bundle,)
+    finally:
+        app.close()
+
+
 def test_api_returns_codes_and_a_structured_candidate_for_check_again(tmp_path):
     pytest.importorskip("onnxruntime")
     app = _Server(tmp_path)
@@ -226,7 +248,7 @@ def test_real_models_cancel_reselect_check_again_activate_and_reselect_active(tm
             "token": again["preparation"]["token"], "operation_id": "0b7d8c5e-9a41-4d2f-8f53-5b1d0a2c6e77"})
         assert status == 200 and active["ready"] and active["result"]["committed"]
         status, same = app.install(upload_real())
-        assert status == 422 and same["code"] == "model_bundle_exists" and same["candidate_bundle"]["bundle_id"] == candidate
+        assert status == 409 and same["code"] == "model_already_active" and "candidate_bundle" not in same
         status, refused = app.request("POST", "/api/models/activation/prepare", {"bundle_id": candidate})
         assert status == 409 and refused["code"] == "model_already_active"
         _assert_clean(refused, tmp_path)

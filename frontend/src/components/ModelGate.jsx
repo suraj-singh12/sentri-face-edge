@@ -148,6 +148,12 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       setPreparation(next.preparation);
       setCandidateBundle(next.bundle);
     } catch (requestError) {
+      if (requestError?.code === "model_already_active") {
+        setForm((current) => ({ ...current, accepted: false }));
+        setError(setupErrorText(requestError, "These files are the ones already in use."));
+        setRetryBoth(false);
+        return;
+      }
       // The same two files and licence record were already copied (for example a replacement that
       // was prepared and then cancelled). Issue #122 A12: the server returns that copy as a
       // structured candidate, so Check again prepares it without parsing any message text.
