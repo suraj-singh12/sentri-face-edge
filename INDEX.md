@@ -18,3 +18,7 @@ Evidence only; never merge this branch into product source. [Governance issue #1
 ## Evidence contribution rules
 
 Append immutable, dated evidence sets by phase, milestone and finding ID. Each entry records source SHA/tree, exact issue/PR, test commands/results, artifact hashes, evidence owner, scope and limitations. Use commit-pinned links in dev. Preserve previous reports; corrections are new entries. Check original finding text and actual evidence before closing it. No restricted weights, credentials, customer data, private biometric material or private licensing/signing evidence in public Git. Use authorized controlled storage for sensitive material and only non-sensitive checksums/references here. No workflows, executable payloads, release actions or product code on this branch. Do not rewrite history.
+
+## P1.0b · N45 · 2026-12-15
+
+- [Investigation and #157 review](evidence/phase-1/P1.0b/N45/2026-12-15/investigation.md) · SHA-256 `a079e26d60f3bfcafa497d0ead2fa259e842fe685ce7fe5ca97052ce79318ad6`
