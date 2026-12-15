@@ -242,6 +242,9 @@ def test_release_workflow_triggers_and_credential_boundaries():
     assert release.count("scope: commercial") == 1
     assert 'formal-commercial: "true"' in release
     assert "artifact-ids:" in release and "release_pipeline.py recover" in release
+    publish_job = release.split("\n  publish:\n", 1)[1]
+    assert "github.event_name == 'workflow_dispatch'" in publish_job
+    assert "publication-checkpoint" in publish_job and "--approved-manifest-sha256" in publish_job
     assert "uses: ./.github/workflows/release.yml" in ci
     assert "needs: [packaging-scope, backend, frontend, lint-and-browser-smoke]" in ci
     assert "needs.packaging-scope.outputs.formal != 'true'" in ci
@@ -843,9 +846,10 @@ def test_approval_register_names_the_release_blocking_decisions(tmp_path):
     blocking = {item["id"]: item for item in register["items"] if item["release_blocking"]}
     assert set(blocking) == {"commercial-eula-legal-approval", "licensor-legal-identity",
                              "microsoft-vc-runtime-redistribution"}
-    assert {key for key, item in blocking.items() if item["status"] == "pending"} == {
-        "licensor-legal-identity",
-    }
+    identity = blocking["licensor-legal-identity"]
+    assert identity["status"] == "approved"
+    assert identity["approved_by"] == "suraj-singh12 (owner)"
+    assert re.fullmatch(r"CO-[a-f0-9]{32}", identity["evidence"])
     eula = blocking["commercial-eula-legal-approval"]
     assert eula["status"] == "approved"
     assert eula["approved_by"] == "suraj-singh12 (owner)"
@@ -862,6 +866,9 @@ def test_approval_register_names_the_release_blocking_decisions(tmp_path):
 
     root, dist = write_commercial(tmp_path)
     (root / rp.REGISTER).write_text(register_text, encoding="utf-8")
+    assert rp.compliance_gate(VERSION, dist, root, rehearsal=False)["publishable"]
+    identity["status"] = "pending"
+    (root / rp.REGISTER).write_text(json.dumps(register), encoding="utf-8")
     rehearsal = rp.compliance_gate(VERSION, dist, root, rehearsal=True)
     assert rehearsal["status"] == "PASS" and not rehearsal["publishable"]
     with pytest.raises(rp.ReleaseError, match="approval outstanding: licensor-legal-identity"):
@@ -963,6 +970,70 @@ def test_checkpoint_lookup_is_bound_to_the_same_run_and_rejects_ambiguity():
         {"artifacts": [dict(artifact, expired=True)]})) == ""
     with pytest.raises(rp.ReleaseError, match="Ambiguous"):
         rp.checkpoint_artifact("99", fetch=lambda *args, **kwargs: json.dumps({"artifacts": [artifact, artifact]}))
+
+
+@pytest.mark.parametrize("overrides", [
+    {}, {"path": ".github/workflows/other.yml"}, {"event": "pull_request"},
+    {"head_branch": "main"}, {"head_sha": "b" * 40}, {"conclusion": "failure"},
+    {"status": "in_progress", "conclusion": None},
+    {"head_repository": {"full_name": "another-owner/sentri-face-edge"}},
+])
+def test_publication_checkpoint_requires_successful_exact_release_push(overrides):
+    run = {"path": ".github/workflows/ci.yml", "event": "push", "head_branch": f"release-{VERSION}",
+           "head_repository": {"full_name": rp.SOURCE_REPOSITORY}, "head_sha": COMMIT,
+           "status": "completed", "conclusion": "success", **overrides}
+    artifact = {"id": 7, "name": "commercial-release-assets", "digest": f"sha256:{'a' * 64}", "expired": False}
+
+    def fetch(command, *, timeout):
+        endpoint = command[-1]
+        if endpoint == f"repos/{rp.SOURCE_REPOSITORY}/actions/runs/99":
+            return json.dumps(run)
+        assert not overrides and endpoint == f"repos/{rp.SOURCE_REPOSITORY}/actions/runs/99/artifacts"
+        return json.dumps({"artifacts": [artifact]})
+
+    if overrides:
+        with pytest.raises(rp.ReleaseError, match="successful formal CI on the exact release commit"):
+            rp.publication_checkpoint("99", VERSION, COMMIT, fetch=fetch)
+    else:
+        assert rp.publication_checkpoint("99", VERSION, COMMIT, fetch=fetch) == "7"
+        artifact["expired"] = True
+        assert rp.publication_checkpoint("99", VERSION, COMMIT, fetch=fetch) == ""
+
+
+def test_publication_requires_the_reviewed_manifest_digest(tmp_path):
+    path = tmp_path / "release-manifest.json"
+    path.write_bytes(b"reviewed manifest")
+    approved = rp.sha256(path)
+    rp.require_reviewed_manifest(tmp_path, approved)
+    path.write_bytes(b"a different manifest")
+    with pytest.raises(rp.ReleaseError, match="approved SHA-256"):
+        rp.require_reviewed_manifest(tmp_path, approved)
+
+
+def test_checkpoint_command_does_not_require_main_to_stay_at_qualification_head(tmp_path, monkeypatch, capsys):
+    version_path = tmp_path / rp.VERSION_FILE
+    version_path.parent.mkdir(parents=True)
+    version_path.write_text(f"APP_VERSION = {VERSION!r}", encoding="utf-8")
+    monkeypatch.setattr(rp, "ROOT", tmp_path)
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+
+    def advanced_main():
+        raise rp.ReleaseError("The release branch was not created from the current main head")
+
+    def require_head(repository, version, commit):
+        assert (repository, version, commit) == (rp.SOURCE_REPOSITORY, VERSION, COMMIT)
+
+    def successful_run(run_id, version, commit):
+        assert (run_id, version, commit) == ("99", VERSION, COMMIT)
+        return "7"
+
+    monkeypatch.setattr(rp, "changed_from_main", advanced_main)
+    monkeypatch.setattr(rp, "require_release_head", require_head)
+    monkeypatch.setattr(rp, "publication_checkpoint", successful_run)
+    args = ["publication-checkpoint", "--run-id", "99", "--commit", COMMIT, "--ref"]
+    assert rp.main([*args, f"refs/heads/release-{VERSION}"]) == 0
+    assert "artifact=7" in capsys.readouterr().out
+    assert rp.main([*args, "refs/heads/main"]) == 1
 
 
 def test_certifi_public_ca_bundle_can_be_shared_without_admitting_private_pem(tmp_path):

@@ -16,9 +16,11 @@
     {
       "id": "licensor-legal-identity",
       "release_blocking": true,
-      "status": "pending",
+      "status": "approved",
+      "approved_by": "suraj-singh12 (owner)",
+      "approved_on": "2026-12-14",
       "decision": "Record the legal name and capacity of the person or entity contracting as Licensor in the Commercial Order and confirm its authority to grant the license.",
-      "evidence": "Owner confirmed suraj-singh12 as the licensor identifier and SentriFace as the public brand on 2026-12-14. The legal name, contracting capacity and authority must be established through the private Commercial Order. Public records carry only an approval and opaque evidence reference.",
+      "evidence": "CO-d0e16b28e45a410280810612189bed31",
       "if_unresolved": "The handle and brand are recorded, but the customer Order does not yet identify the actual contracting and licensing party."
     },
     {

@@ -41,8 +41,9 @@ Create `release-X.Y.Z` from the current `main` head, change only
 2. The `release` environment checks the Commercial approval register, both
    public destinations and effective release write access before installer
    preparation. The disposable permission drafts from #140 use unique tags and
-   must be verified as removed. The licensor identity and authority gate from
-   [the licensing review](LICENSING.md) still applies.
+   must be verified as removed. The approval register references the private
+   Commercial Order for the licensor identity and authority. See the
+   [licensing review](LICENSING.md).
 3. One Windows job uses the pinned dependencies and tests, compiles a model-free
    AMD64 application, produces one Commercial installer and qualifies it.
    Installed inspection compares the payload with the build inventory. The
@@ -53,12 +54,32 @@ Create `release-X.Y.Z` from the current `main` head, change only
    GitHub prereleases and never selects them as the latest release. The
    canonical release follows the separate exact-tag, Authenticode, and
    disposable-host requirements in [P14 release acceptance](p14/P14_RELEASE_ACCEPTANCE.md).
-4. The workflow checkpoints the qualified allowlist. The publish job verifies
-   that the release manifest matches those bytes and that the original
-   revision is still the release head. It stages both public copies, reads
-   back and hashes the assets, and publishes the verified drafts. A partial
-   publish can be resumed. No Research permission, credential or asset is
-   required at any step.
+4. The release push stores the exact assets in `commercial-release-assets`.
+   Download that checkpoint and verify the installer hash before manual VM
+   acceptance. Record the release commit, qualification run ID, installer and
+   manifest SHA-256, and the genuine licence, model-ready offline operation,
+   upgrade, repair, downgrade refusal, data preservation and recovery results.
+   Use a disposable Windows fixture and keep the checkpoint for the review and
+   publication window.
+5. After acceptance, open Actions → **Commercial release** → **Run workflow**
+   and select `release-X.Y.Z`. Enter the successful CI run ID and the approved
+   SHA-256 of `release-manifest.json`. The workflow checks the CI producer,
+   exact commit, current release head and reviewed manifest. Its existing
+   publish job reads back and hashes the staged files before publishing both
+   drafts. It has no build step. Research has a separate gate.
+
+## Install or upgrade an existing Windows installation
+
+Download the Commercial x64 installer, checksum and companion source from the
+same pilot release. Compare the installer's SHA-256 with `SHA256SUMS.txt` using
+`Get-FileHash -Algorithm SHA256`. The pilot installer is unsigned. Verify the
+download before running it. For a supported upgrade, make a verified Safety
+Copy, keep its recovery kit and close SentriFace Edge. Run the new installer
+over the existing installation using the same Windows account and install
+location. Retain the existing data directory and verify the licence, model
+readiness and operator records after startup. A Safety Copy excludes model
+files. Keep your licensed BYOM files separately and select both again after
+recovery onto a fresh installation.
 
 ## Private Research qualification and publication
 
@@ -96,9 +117,9 @@ checkout and model register before accessing model inputs.
 
 | State | Recovery |
 | --- | --- |
-| Commercial publish stops and the same run still holds its qualified artifact | Rerun failed jobs, or rerun all jobs on that run ID. This reuses the original Actions checkpoint if the destinations lack a complete set. |
+| Commercial publish stops and the qualification run still holds its artifact | Rerun the failed publication job or dispatch it again with the same release ref, qualification run ID and approved manifest SHA-256. |
 | Commercial drafts or publications together hold the complete set | Recover those bytes, verify the manifest, complete missing uploads, and promote any verified drafts. |
-| Commercial checkpoint expired and both destinations hold only incomplete drafts | Preflight discards only unpublished drafts bearing the exact release marker. One fresh candidate must pass the whole Commercial gate. A foreign draft, published corruption or unexpected assets stop recovery. |
+| Commercial checkpoint expired and both destinations hold only incomplete drafts | Rerun the formal qualification. Preflight discards only matching unpublished drafts. Manually accept the fresh bytes and approve their new manifest hash. A foreign draft, published corruption or unexpected assets stop recovery. |
 | Private manifest and matching Research installer already uploaded | Dispatch again for the same version and current SHA. Verify the exact private bytes and model permissions, recover the checksum if needed, and finish the original release. |
 | Private draft interrupted before the verified installer and manifest were uploaded | A fresh private qualification is required. A matching, incomplete draft can be replaced after it passes. |
 | Both copies in an edition already published correctly | Verify the bytes and finish without an upload, build or publication mutation. |
