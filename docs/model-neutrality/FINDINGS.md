@@ -1,0 +1,59 @@
+# Finding register — living, not a substitute for original evidence
+
+[Original findings CSV](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_MODEL_NEUTRALITY_FINDINGS.csv) · [Full original report](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_MODEL_NEUTRALITY_AUDIT.md) · [Evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_MODEL_NEUTRALITY_EVIDENCE.md) · [Coverage ledger](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_AUDIT_COVERAGE.csv)
+
+Audit baseline: `41198707d80dd9c66609b264a49402e012b10446`. 47 unique findings, 712 tracked files, 14 external/off-tree surfaces. 16 bounded full-file inspections and 696 partial inspections; no installer/runtime equivalence claimed. Original severity/disposition and titles are copied from the immutable CSV; the proposed treatment below is campaign planning, not implementation approval. All are OPEN unless exact evidence establishes a later status. Preservation findings are obligations to qualify, not defects to remove. Issue #155 governs foundation; #156 is the only assigned finding-specific implementation-planning issue at initialization. Other issues will be allocated after bounded review.
+
+| ID | Original severity | Original disposition | Original finding | Proposed milestone | Proposed treatment | State / issue |
+|---|---|---|---|---|---|---|
+| N01 | High | B — Generalize | A provider catalogue drives setup | P1.2 | Neutral file/rights choices; no named catalog. | OPEN |
+| N02 | High | B — Generalize | Filename matching gates research | P1.2 | Validate content/interface rather than basename; preserve internal canonical names. | OPEN |
+| N03 | Medium | A — Remove | Promotional cues in the normal flow | P1.2 | Remove unnecessary recommendations and hints. | OPEN |
+| N04 | High | B — Generalize | Profile selection can assert unverified provenance | P1.2 | Generate truthful neutral calibration, bind actual model hash; retain legacy records. | OPEN |
+| N05 | High | C — Preserve for compatibility | Baseline method is part of the reader contract | P1.1 | Preserve existing baseline readers, raw bytes and thresholds. | OPEN |
+| N06 | High | C — Preserve for compatibility | Usage and terms are operational data | P1.1 | Preserve declaration schema, terms versions and hashes. | OPEN |
+| N07 | High | C — Preserve for compatibility | Byte fingerprint differs from duplicate identity | P1.1 | Preserve component bytes, bundle fingerprints and duplicate-identity semantics. | OPEN |
+| N08 | High | C — Preserve for compatibility | Activation and rollback are independent authorities | P1.1 | Preserve activation tokens, previous pointers, rollback and receipts. | OPEN |
+| N09 | High | F — Investigate further | Recovery differs across failure boundaries | P1.3 | Reproduce interruption and recovery cases; scoped fix only if demonstrated. | OPEN |
+| N10 | High | F — Investigate further | No demonstrated vector-space binding | P1.3 / P2 | Prove unchanged same-model operation; prevent unsafe mixing; separately design migration before new-space trials. | OPEN |
+| N11 | High | F — Investigate further | Portable restore cannot establish the embedding origin | P1.3 / P2 | Preserve old restores; assess provenance and future generation/backup authority without inventing historical lineage. | OPEN |
+| N12 | Medium | C — Preserve for compatibility | Model-family math is the interoperability boundary | P1.1 | Freeze detector, alignment, preprocessing and embedding mathematics. | OPEN |
+| N13 | High | F — Investigate further | Admission is structural | P1.3 | Characterize actual admission and malformed graph handling; no unapproved tightening of compatible-model support. | OPEN |
+| N14 | Medium | C — Preserve for compatibility | Scoring affects more than search | P1.1 | Preserve score, threshold, eligibility and workflow semantics. | OPEN |
+| N15 | Medium | C — Preserve for compatibility | Flat import differs from active authority | P1.1 | Preserve legacy flat-file adoption and active authority. | OPEN |
+| N16 | Medium | B — Generalize | Calibration guidance and UI capabilities diverge | P1.2 | Align guidance with actual calibration capability; review minimal UI changes. | OPEN |
+| N17 | Medium | B — Generalize | Research use survives variant retirement | P1.2 | Neutral status, lawful-use warnings and terminology; do not erase recorded provenance. | OPEN |
+| N18 | Medium | F — Investigate further | Review status field scope | P1.3 | Review exposure by role and correct confirmed overexposure within approved scope. | OPEN |
+| N19 | Medium | A — Remove | Compiled UI carries the same cues | P1.2 | Regenerate compiled UI from source and verify actual assets. | OPEN |
+| N20 | Low | C — Preserve for compatibility | Misleading helper name does not establish acquisition | P1.2 | Preserve local setup helper; clarify misleading name/usage if compatible. | OPEN |
+| N21 | High | A — Remove | There is an actual acquisition path | P1.4 | Remove restricted acquisition after approved withdrawal; no new downloads. | OPEN |
+| N22 | High | A — Remove | Shared application contains automatic Research behavior | P1.4 | Retire bundled restricted first-start provisioning only after continuity proof. | OPEN |
+| N23 | High | F — Investigate further | Provisioning trust is narrower than full permission validation | P1.4 | Resolve provisioning trust risk through approved retirement and transition. | OPEN |
+| N24 | High | C — Preserve for compatibility | Installer media and user authority are separate | P1.4 / P1.5 | Prove safe upgrade of provisioned/dormant/multi-user cases; hold unsupported transition. | OPEN |
+| N25 | High | A — Remove | Private orchestration persists independently | P1.4 | Retire independent restricted publishing after live inventory and owner approval. | OPEN |
+| N26 | Medium | B — Generalize | Configuration couples three destinations | P1.4 | Simplify destination configuration; retain dual-public verification. | OPEN |
+| N27 | Medium | B — Generalize | Variant routing is distributed | P1.4 | Simplify variant/routing consistently across scripts and tests. | OPEN |
+| N28 | High | B — Generalize | Present checks do not prove positive input authorization | P1.4 | Independent positive input authorization, recursive artifact inspection and fail-closed policy. | OPEN |
+| N29 | High | C — Preserve for compatibility | Commercial checkpoint and dual-public verification are valuable | P1.4 / P1.5 | Preserve exact checkpoint, manifest approval, dual-public and recovery controls. | OPEN |
+| N30 | High | F — Investigate further | Automated proof is narrower than compatibility goal | P1.5 | Extend installed/populated upgrade, repair and failure evidence beyond static/automated scope. | OPEN |
+| N31 | Medium | B — Generalize | Guidance includes named paths and pair lists | P1.2 | Neutralize active product/setup documentation. | OPEN |
+| N32 | Medium | B — Generalize | Operational documentation exposes the parallel route | P1.4 | Neutralize active distribution instructions; retain historical evidence. | OPEN |
+| N33 | Medium | D — Preserve for compliance | Tracked declarations are evidence-bearing inputs | P1.4 | Preserve evidence and legacy bytes; isolate active defaults from historical inputs. | OPEN |
+| N34 | Medium | D — Preserve for compliance | Legal files themselves cross distribution boundaries | P1.4 | Review prospective legal text, mandatory notices and provenance; no unsupported rights claims. | OPEN |
+| N35 | Medium | D — Preserve for compliance | Software redistribution obligations persist | P1.4 / P1.5 | Preserve software compliance and corresponding-source obligations. | OPEN |
+| N36 | Low | B — Generalize | QA includes vendor-shaped fixtures | P1.2 | Generalize vendor-shaped tests and local fixtures without reducing compatibility coverage. | OPEN |
+| N37 | Low | E — Historical only | Historical mentions describe specific tests and prior gates | P1.1 / P1.4 | Preserve dated engineering evidence; no history rewrite. | OPEN |
+| N38 | Medium | F — Investigate further | Untracked and dependency payloads need independent review | P1.4 | Classify caches, dependencies, ignored inputs and actual build contents. | OPEN |
+| N39 | High | F — Investigate further | Live Research deployment unverified | P1.4 | Owner-authorized redacted private deployment inventory before withdrawal. | OPEN |
+| N40 | High | F — Investigate further | Shipping and administrative evidence incomplete | P1.0 / P1.5 | Capture exact accepted 3.0.0 reference and verify actual release/admin surfaces within access. | OPEN / [#155](https://github.com/suraj-singh12/sentri-face-edge/issues/155) |
+| N41 | Medium | F — Investigate further | Candidate grants and suitability remain unestablished | P2 | Establish candidate rights and technical feasibility before authorized evaluation. | OPEN |
+| N42 | Medium | B — Generalize | Confirmation can outlive the file selection | P1.2 / P1.3 | Require fresh confirmation when files/purpose change; preserve authorization checks. | OPEN |
+| N43 | Medium | B — Generalize | Linux service model path arguments do not match the server | P1.3 | Verify Linux service argument mismatch; narrowly correct if confirmed and applicable. | OPEN |
+| N44 | Medium | B — Generalize | Flat setup can announce a status that was never activated | P1.3 | Reconcile local setup status with actual activation authority; preserve supported CLI contracts. | OPEN |
+| N45 | High | B — Generalize | Planned dev integration lacks ordinary CI routing in this snapshot | P1.0b | Issue #156: dev CI migration, trust and routing; no automatic artifact reuse. | OPEN / [#156](https://github.com/suraj-singh12/sentri-face-edge/issues/156) |
+| N46 | Medium | F — Investigate further | Synthetic development is a distinct embedding space | P1.3 / P2 | Investigate synthetic/real embedding isolation; use safe existing-library compatibility policy. | OPEN |
+| N47 | Medium | B — Generalize | CLI profile and effective recognition thresholds can differ | P1.3 | Make reported CLI thresholds reflect actual effective calibration; verify no recognition math change. | OPEN |
+
+## Mandatory per-finding closure record
+
+Read the exact CSV row AND applicable full report section, evidence excerpts and current source. Reproduce or otherwise substantiate the observation; record impact, root cause, authorized issue, proposed change and compatibility/security consequences. Preserve original description even if disproved. Update the row or link a dated finding record with issue, exact base/head/tree, branch/PR, tests and evidence commit, acceptance outcome and residual risks. Use states OPEN, INVESTIGATING, APPROVED, IN PROGRESS, IMPLEMENTED (not accepted), VERIFIED, RELEASED, PRESERVED (with verification), NOT APPLICABLE (with evidence), or DEFERRED (explicit rationale, dependency and owner decision). Never mark static inspection as a passing runtime test. No silent deletion, renumbering, or closure from summary alone. New findings use N48 onward and trace to new original evidence. A Phase 1 release must account for every row; Phase 2-only obligations stay visible.
