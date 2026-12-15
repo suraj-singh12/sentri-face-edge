@@ -91,57 +91,59 @@ def unknown(path):
 
 
 class DocumentationHtml(HTMLParser):
-    """Collect explicit anchors and links from rendered HTML tokens."""
+    """Read links and anchors from rendered markup without executing it."""
+
+    HEADING_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 
     def __init__(self):
         super().__init__()
         self.anchors = set()
         self.links = []
+        self.headings = set()
+        self.heading = None
 
     def handle_starttag(self, tag, attrs):
         attributes = dict(attrs)
+        if attributes.get("id"):
+            self.anchors.add(attributes["id"])
         if tag == "a":
-            self.anchors.update(value for name, value in attrs if name in {"id", "name"} and value)
+            if attributes.get("name"):
+                self.anchors.add(attributes["name"])
             if attributes.get("href"):
                 self.links.append(attributes["href"])
         elif tag == "img" and attributes.get("src"):
             self.links.append(attributes["src"])
+        elif tag in self.HEADING_TAGS:
+            self.heading = []
+
+    def handle_data(self, data):
+        if self.heading is not None:
+            self.heading.append(data)
+
+    def handle_endtag(self, tag):
+        if tag not in self.HEADING_TAGS or self.heading is None:
+            return
+        title = " ".join("".join(self.heading).splitlines()).strip().lower()
+        slug = "".join(char for char in title if char in " _-" or unicodedata.category(char)[0] in "LMN")
+        slug = slug.replace(" ", "-")
+        name = slug
+        suffix = 0
+        while name in self.headings:
+            suffix += 1
+            name = f"{slug}-{suffix}"
+        self.headings.add(name)
+        self.heading = None
 
 
 def markdown_metadata(content):
-    from markdown_it import MarkdownIt
-    from mdit_py_plugins.footnote import footnote_plugin
+    from cmarkgfm import Options, github_flavored_markdown_to_html
 
-    parser = MarkdownIt("commonmark").enable(["table", "strikethrough"]).use(footnote_plugin)
-    tokens = parser.parse(content)
+    # Preserve explicit HTML anchors as data for HTMLParser.
+    options = Options.CMARK_OPT_FOOTNOTES | Options.CMARK_OPT_UNSAFE
     html = DocumentationHtml()
-    headings = set()
-    links = []
-    for index, token in enumerate(tokens):
-        if token.type == "heading_open":
-            title = "".join(
-                child.content if child.type != "softbreak" else " "
-                for child in (tokens[index + 1].children or ())
-                if child.type in {"text", "code_inline", "softbreak"}
-            ).lower()
-            slug = "".join(char for char in title if char in " _-" or unicodedata.category(char)[0] in "LMN")
-            slug = slug.replace(" ", "-")
-            name = slug
-            suffix = 0
-            while name in headings:
-                suffix += 1
-                name = f"{slug}-{suffix}"
-            headings.add(name)
-        elif token.type == "html_block":
-            html.feed(token.content)
-        for child in token.children or ():
-            if child.type == "link_open":
-                links.append(child.attrGet("href"))
-            elif child.type == "image":
-                links.append(child.attrGet("src"))
-            elif child.type == "html_inline":
-                html.feed(child.content)
-    return headings | html.anchors, links + html.links
+    html.feed(github_flavored_markdown_to_html(content, options=options))
+    html.close()
+    return html.headings | html.anchors, html.links
 
 
 def validate_docs(paths, allowed=PROSE, *, sections=False):
@@ -172,12 +174,17 @@ def validate_docs(paths, allowed=PROSE, *, sections=False):
                 target = root / destination.lstrip("/")
             else:
                 target = path.parent / destination if destination else path
-            if sections and not target.resolve().is_relative_to(root):
-                raise ValueError(f"{name}: local link leaves the repository: {link}")
+            if sections:
+                if fragment and target.is_dir():
+                    target = target / "README.md"
+                    if fragment == "readme":
+                        fragment = ""
+                target = target.resolve()
+                if not target.is_relative_to(root):
+                    raise ValueError(f"{name}: local link leaves the repository: {link}")
             if not target.exists():
                 raise ValueError(f"{name}: missing local link {destination}")
             if sections and fragment and target.suffix.lower() == ".md":
-                target = target.resolve()
                 if target not in anchors:
                     anchors[target], _ = markdown_metadata(target.read_text(encoding="utf-8"))
                 if fragment not in anchors[target]:

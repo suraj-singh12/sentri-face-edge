@@ -172,8 +172,8 @@ routes ordinary PRs targeting `dev` and pushes to `dev` through the same workflo
 On dev, only edits to the finite set of campaign Markdown, contributor guidance
 and the documentation map can use the docs lane. The planner checks the
 committed paths and validates the changed records and their local links.
-Local Markdown links must resolve to the named section when they include one.
-The dev scope job installs the hash-pinned parser from
+Local links to Markdown files or directory READMEs must resolve to the named
+section when they include one. The dev scope job installs the hash-pinned GFM renderer from
 `.github/dev-docs-requirements.txt` independently of the application and
 release toolchains.
 Adds, deletes and file-type changes do not qualify for that lane. Mixed and

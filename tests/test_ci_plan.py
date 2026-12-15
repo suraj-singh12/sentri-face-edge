@@ -59,6 +59,8 @@ def dev_repo(tmp_path, monkeypatch):
     git("config", "user.email", "fixture@example.test")
     Path("AGENTS.md").write_text("Original guidance\n")
     Path("contract.md").write_text("## Existing section\n")
+    Path("docs").mkdir()
+    Path("docs/README.md").write_text("## Documentation map\n")
     register = Path(planner.REGISTER)
     register.parent.mkdir(parents=True)
     register.write_text(json.dumps({
@@ -95,6 +97,8 @@ def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags):
     ("broken-list-link", "docs", "missing local link"),
     ("broken-reference", "docs", "missing local section"),
     ("broken-footnote", "docs", "missing local section"),
+    ("broken-case-folded-footnote", "docs", "missing local link"),
+    ("broken-directory-section", "docs", "missing local section"),
     ("add", "full", None),
     ("delete", "full", "regular documentation file"),
     pytest.param("symlink", "full", "regular documentation file",
@@ -105,8 +109,9 @@ def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags):
 ])
 def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, operation, expected, failure):
     if operation in {"edit", "add", "broken-link", "broken-section", "broken-list-link",
-                     "broken-reference", "broken-footnote"}:
-        pytest.importorskip("mdit_py_plugins.footnote")
+                     "broken-reference", "broken-footnote", "broken-case-folded-footnote",
+                     "broken-directory-section"}:
+        pytest.importorskip("cmarkgfm")
     agents = Path("AGENTS.md")
     if operation in {"add", "unknown"}:
         filename = "ROADMAP.md" if operation == "add" else "new-record.md"
@@ -131,6 +136,10 @@ def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, op
         agents.write_text("[Qualification][guide]\n\n[guide]: contract.md#missing-heading\n")
     elif operation == "broken-footnote":
         agents.write_text("See the contract.[^guide]\n\n[^guide]: [Guide](contract.md#missing-heading)\n")
+    elif operation == "broken-case-folded-footnote":
+        agents.write_text("See the contract.[^GUIDE]\n\n[^guide]: See [Guide](missing.md)\n")
+    elif operation == "broken-directory-section":
+        agents.write_text("[Missing](/docs#missing-section)\n")
     else:
         agents.write_text("[Register](packaging/compliance/approval-register.json)\n"
                           if operation == "edit" else "[Missing](missing.md)\n")
@@ -149,14 +158,15 @@ def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, op
 
 
 def test_docs_links_check_rendered_headings_and_custom_anchors(tmp_path, monkeypatch):
-    pytest.importorskip("mdit_py_plugins.footnote")
+    pytest.importorskip("cmarkgfm")
     monkeypatch.chdir(tmp_path)
     Path("AGENTS.md").write_text(
         "# Guidance\n[Same file](#guidance)\n[Repeated](contract.md#qualification-141-1)\n"
         "[Explicit](contract.md#custom-anchor)\n[Setext](contract.md#landed-evidence)\n"
         "[Encoded][example]\n\n[example]: contract.md#caf%C3%A9\n\n"
         "[Root](/) [Root section](/contract.md#landed-evidence)\n\n"
-        "See the contract.[^guide]\n\n[^guide]: [Guide](contract.md#landed-evidence)\n\n"
+        "[Directory section](/docs#documentation-map) [Directory readme](/docs#readme)\n\n"
+        "See the contract.[^GUIDE]\n\n[^guide]: [Guide](contract.md#landed-evidence)\n\n"
         "To link, write `[Example](#missing-section)`.\n\n"
         "    [Indented code example](#missing-section)\n"
     )
@@ -166,6 +176,8 @@ def test_docs_links_check_rendered_headings_and_custom_anchors(tmp_path, monkeyp
         "### Café\n\n```markdown\n## Example Only\n```\n",
         encoding="utf-8",
     )
+    Path("docs").mkdir()
+    Path("docs/README.md").write_text("## Documentation map\n")
     planner.validate_docs(["AGENTS.md"], planner.CAMPAIGN_DOCS, sections=True)
     with Path("AGENTS.md").open("a") as doc:
         doc.write("[Example](contract.md#example-only)\n")
