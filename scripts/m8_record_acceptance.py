@@ -1487,8 +1487,8 @@ def corrections_library(capture, reference, app, root, prototype, server):
 def corrections_models(capture, reference, app, root, prototype, server):
     """A8: real ONNX model admission, failure and retry, activation, status and replacement."""
     models = Path(os.environ["SENTRIFACE_QA_MODELS"])
-    detector, recognizer = models / "det_500m.onnx", models / "w600k_r50.onnx"
-    damaged = root / "damaged" / "det_500m.onnx"
+    detector, recognizer = models / os.environ.get("SENTRIFACE_QA_DETECTOR", "det_500m.onnx"), models / os.environ.get("SENTRIFACE_QA_RECOGNIZER", "w600k_r50.onnx")
+    damaged = root / "damaged" / "detector.onnx"
     damaged.parent.mkdir()
     damaged.write_bytes(detector.read_bytes()[:400_000])
     unsupported = root / "notes.onnx"
@@ -1507,7 +1507,7 @@ def corrections_models(capture, reference, app, root, prototype, server):
     expect(app.get_by_role("heading", name="Set up face recognition")).to_be_visible()
     reference.evaluate("SF.setGate('models')")
     capture.record("A8 · Missing models: the setup gate with r4's steps", chapter=True, screenshot="a8-missing")
-    button(app, text("Personal or research")).click()
+    button(app, text("Non-commercial research")).click()
     _best_effort(reference, lambda: button(reference, text("Personal or research")).click())
     choose("Face finder file", detector)
     choose("Face matching file", unsupported)
@@ -1529,12 +1529,12 @@ def corrections_models(capture, reference, app, root, prototype, server):
     capture.record("A8 · A12 · After a reload the copied pair is offered as a structured candidate to check again",
                    screenshot="a12-candidate")
     button(app, "Choose different files").click()
-    button(app, text("Personal or research")).click()
+    button(app, text("Non-commercial research")).click()
     choose("Face finder file", detector)
     choose("Face matching file", recognizer)
     if not app.get_by_label(re.compile("^I confirm that I am allowed")).is_checked():
         app.get_by_label(re.compile("^I confirm that I am allowed")).check()
-    capture.record("A8 · Retry with the real InsightFace files: files recognized", screenshot="a8-retry")
+    capture.record("A8 · Retry with the authorized local files", screenshot="a8-retry")
     with app.expect_response(lambda reply: reply.url.endswith("/api/models/install"), timeout=600000):
         button(app, "Prepare setup").click()
     dialog = app.get_by_role("dialog", name="Activate this model?")
@@ -1558,7 +1558,7 @@ def corrections_models(capture, reference, app, root, prototype, server):
     capture.record("A8 · System details: recognition is ready, with the installed files", seconds=5,
                    screenshot="a8-status")
     button(app, "Show install screen").click()
-    button(app, text("Personal or research")).click()
+    button(app, text("Non-commercial research")).click()
     choose("Face finder file", detector)
     choose("Face matching file", recognizer)
     app.get_by_label("Organization or owner (optional)").fill("Replacement check")

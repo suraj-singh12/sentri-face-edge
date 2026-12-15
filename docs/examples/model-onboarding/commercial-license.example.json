@@ -1,5 +1,5 @@
 {
-  "combination": "Commercially licensed InsightFace",
+  "combination": "Supplier licence",
   "detector_path": "<absolute-path>/licensed-detector.onnx",
   "detector_sha256": "<64-character-sha256-of-detector>",
   "recognizer_path": "<absolute-path>/licensed-recognizer.onnx",

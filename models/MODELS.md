@@ -8,29 +8,27 @@ for their intended use, and remain responsible for model licensing and biometric
 processing. SentriFace records that assertion but does not authenticate it or grant
 third-party rights.
 
-After local account login, an ONNX installation with missing or changed model files
-opens the Model Setup screen instead of the main application. The screen presents
-supported combinations in two columns:
+## Local setup on the development branch
 
-- **Research only:** InsightFace `buffalo_s` (SCRFD-500MF + MobileFaceNet),
-  `buffalo_l` (SCRFD-10GF + ResNet50), and `buffalo_m` (SCRFD-2.5GF +
-  ResNet50). Official downloaded pretrained weights remain non-commercial
-  research-only under the supplier terms.
-- **Commercial use:** commercially licensed InsightFace buffalo/antelope pairs,
-  another supplier-licensed SCRFD + 512-dimensional ArcFace-compatible pair, or
-  a compatible pair whose model licenses explicitly permit commercial use.
+After sign-in, an ONNX installation with missing or changed files opens Model Setup.
+An administrator chooses non-commercial research, a supplier licence, or a
+permissive licence according to the terms that cover the intended use. Choose
+an SCRFD-compatible ONNX detector and an ArcFace-compatible ONNX recognizer
+with 512-dimensional embeddings. Filenames do not select a provider or establish
+compatibility. Preparation checks file identity and the runtime interface.
 
-Compatibility means only that SentriFace can execute the detector/recognizer
-interfaces. It is not an endorsement or a grant of model rights. In the browser,
-the administrator selects local files; the server receives them through opaque,
-expiring, single-use upload IDs, chooses their storage paths, and verifies their
-content before creating an immutable candidate bundle. The command-line setup
-flow instead requires absolute local source paths and SHA-256 values for
-`detector.onnx` and `recognizer.onnx`. A custom `calibration.json` and its SHA-256
-are optional; SentriFace writes hash-bound built-in thresholds when they are
-omitted. Commercial declarations additionally
-require the model licensor and entitlement reference; permissive declarations
-require the model license name.
+You can also select an existing validation calibration JSON bound to the exact
+recognizer SHA-256. Without it, setup uses built-in similarity tiers of 0.40,
+0.50 and 0.60. These tiers carry no validation or false-match-rate claim.
+Supplier licences require the licensor and entitlement reference. Permissive
+licences require the licence name. Confirm the current selection, prepare it
+and then confirm activation. The previous active pair stays in use until
+activation succeeds.
+
+The server stages local uploads under opaque expiring IDs and chooses the
+candidate storage paths. The CLI instead requires local paths and SHA-256 values.
+The historical `scripts/fetch_models.py` entry point still runs local setup.
+It does not download files.
 
 The API checks all four activated setup files (`detector.onnx`, `recognizer.onnx`,
 `calibration.json`, and `model-usage.json`) during use. If one disappears or its
@@ -73,8 +71,10 @@ older terms, or no longer matches either model.
 SentriFace does not upload or authenticate license documents. False declarations
 do not create model rights and may violate the SentriFace terms. Compatibility
 does not imply affiliation, endorsement, or sublicensing. Replacing either model
-requires a new declaration; replacing the recognizer also requires re-embedding
-enrolled faces and recalibration.
+requires a new declaration. Before replacing a recognizer on a populated installation, verify embedding-space
+compatibility and calibration. A matching dimension does not establish
+compatibility. Setup does not convert stored embeddings or certify that a
+different recognizer can safely use them.
 
 The command installs `detector.onnx` and `recognizer.onnx`. Keep the supplier's
 license, invoice, model card, provenance, and redistribution terms with release

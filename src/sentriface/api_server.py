@@ -113,7 +113,7 @@ from sentriface.runtime_hardening import (
     validate_managed_storage,
 )
 from sentriface.model_provisioning import provision_bundled_research_models
-from sentriface.model_setup import MODEL_COMBINATIONS
+from sentriface.model_setup import LEGACY_USAGE_CHOICES, MODEL_COMBINATIONS
 from sentriface.models import (
     EmbeddingRecord,
     FaceBox,
@@ -647,6 +647,10 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 if bundle.bundle_id != active_id
             ]
         error_code, error = ("", "") if ready else plain_model_message(self.model_error)
+        usage = None
+        if ready:
+            fields = ("usage_basis", "licensor", "license_name", "authorized_by") if can_configure else ("usage_basis",)
+            usage = {key: self.model_usage[key] for key in fields if key in self.model_usage}
         return {
             "ready": ready,
             "runtime": self.runtime,
@@ -660,7 +664,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 "calibration": "Optional hash-bound threshold file; built-in thresholds are used when omitted",
                 "checksums": "SHA-256 is required for every supplied file",
             },
-            "usage": self.model_usage if ready else None,
+            "usage": usage,
             "active_bundle": active.dto() if active else None,
             "rollback_available": bool(active and active.previous_bundle_id),
             "candidate_bundles": candidates,
@@ -2368,14 +2372,15 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     for item in group
                 ]
                 choice = next((item for item in choices if item["id"] == choice_id), None)
-                if choice is None:
+                usage_basis = choice["usage_basis"] if choice else LEGACY_USAGE_CHOICES.get(choice_id)
+                if usage_basis is None:
                     raise InputValidationError("Choose a supported model combination", "unsupported_model_combination")
                 bundle = self.server.model_bundles.create_bundle(
                     detector_upload_id=_required(payload, "detector_upload_id"),
                     recognizer_upload_id=_required(payload, "recognizer_upload_id"),
                     calibration_upload_id=str(payload.get("calibration_upload_id") or "").strip() or None,
-                    calibration_profile=choice_id,
-                    usage_basis=choice["usage_basis"],
+                    calibration_profile=None,
+                    usage_basis=usage_basis,
                     authorized_by=self.auth_user.display_name or self.auth_user.username,
                     organization=str(payload.get("organization") or ""),
                     licensor=str(payload.get("licensor") or ""),
@@ -2390,7 +2395,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     actor=self.auth_user.username,
                     bundle_id=bundle.bundle_id,
                     combination_id=choice_id,
-                    usage_basis=choice["usage_basis"],
+                    usage_basis=usage_basis,
                 )
                 self._json(
                     {
@@ -3376,9 +3381,6 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             "model_usage": {
                 "usage_basis": self.server.model_usage.get("usage_basis", "unknown"),
                 "terms_version": self.server.model_usage.get("terms_version", ""),
-                "accepted_at": self.server.model_usage.get("accepted_at", ""),
-                "licensor": self.server.model_usage.get("licensor", ""),
-                "license_name": self.server.model_usage.get("license_name", ""),
                 "research_only": self.server.model_usage.get("usage_basis") == "noncommercial-research",
             },
         }
@@ -4867,8 +4869,6 @@ def _support_diagnostic_report(server: SentriFaceApiServer) -> dict[str, Any]:
             "usage": {
                 "usage_basis": server.model_usage.get("usage_basis", "unknown"),
                 "terms_version": server.model_usage.get("terms_version", ""),
-                "licensor": server.model_usage.get("licensor", ""),
-                "license_name": server.model_usage.get("license_name", ""),
             },
         },
         "offline_enforcement": {

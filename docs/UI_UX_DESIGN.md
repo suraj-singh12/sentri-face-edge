@@ -43,6 +43,8 @@ Settings opens to General for signed-in roles. An installation awaiting licence 
 
 First-run Safety Copy and Settings → System details share the D-R3-2 drive selector. An Administrator opens the selector, chooses an eligible connected drive, reads its managed `SentriFace Backup` destination and explicitly saves. Refresh checks for newly connected drives. Cancel preserves the current configuration and recovery code. Successful configuration presents the one-time recovery code and the same-drive warning when applicable. Owner setup, sign-in, required password change, recovery and model setup share the gate surface and theme tokens. See the [approved r4 design](https://github.com/suraj-singh12/sentri-face-edge/tree/8bd4c8bcff903d5f40540825d64faa7582e4356a/audit-results/issue-6/2026-11-30-design-final-amendments-r4) and the [approved Safety Copy decision](https://github.com/suraj-singh12/sentri-face-edge/issues/6#issuecomment-7474994966).
 
+The P1.2 development setup retains the r4 admission gate and activation dialog. The purpose and licence choices describe use rights. File rows show the selected detector, recognizer and optional calibration. Changing the selection clears confirmation. System details identifies the declarer separately from the activation time and retains the non-commercial research notice.
+
 ## World investigation (#6 M6)
 
 Explore opens with Clusters. Its canvas shows the first ranked eligible cluster, with independently bounded member and relationship pages. Discovery selection and the Inspector begin empty. The rail distinguishes the applied evidence criteria from pending edits. The graph's weaker-link switch affects visibility. The Inspector shows authoritative counts, historical states and the evidence behind the selected item.

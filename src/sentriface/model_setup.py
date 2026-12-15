@@ -25,91 +25,33 @@ MODEL_USAGE_BASES = (
     "permissive-license",
 )
 
-INSIGHTFACE_RESEARCH_PROFILES = frozenset({
-    "buffalo-s-research",
-    "buffalo-l-research",
-    "buffalo-m-research",
-    "scrfd500m-r50-research",
-})
-
 MODEL_COMBINATIONS = {
     "research": [
-        {
-            "id": "buffalo-s-research",
-            "name": "InsightFace buffalo_s",
-            "detector": "SCRFD-500MF",
-            "recognizer": "MobileFaceNet / WebFace600K",
-            "detector_file": "det_500m.onnx",
-            "recognizer_file": "w600k_mbf.onnx",
-            "usage_basis": "noncommercial-research",
-            "note": "Smallest supported InsightFace pair for lower-end CPUs.",
-        },
-        {
-            "id": "buffalo-l-research",
-            "name": "InsightFace buffalo_l",
-            "detector": "SCRFD-10GF",
-            "recognizer": "ResNet50 / WebFace600K",
-            "detector_file": "det_10g.onnx",
-            "recognizer_file": "w600k_r50.onnx",
-            "usage_basis": "noncommercial-research",
-            "note": "Higher-accuracy supported InsightFace pair with greater CPU cost.",
-        },
-        {
-            "id": "buffalo-m-research",
-            "name": "InsightFace buffalo_m",
-            "detector": "SCRFD-2.5GF",
-            "recognizer": "ResNet50 / WebFace600K",
-            "detector_file": "det_2.5g.onnx",
-            "recognizer_file": "w600k_r50.onnx",
-            "usage_basis": "noncommercial-research",
-            "note": "Middle detector size with the buffalo_l recognition model.",
-        },
-        {
-            "id": "scrfd500m-r50-research",
-            "name": "InsightFace SCRFD-500MF + ResNet50",
-            "detector": "SCRFD-500MF",
-            "recognizer": "ResNet50 / WebFace600K",
-            "detector_file": "det_500m.onnx",
-            "recognizer_file": "w600k_r50.onnx",
-            "usage_basis": "noncommercial-research",
-            "note": (
-                "Lightweight detector paired with the higher-accuracy R50 "
-                "recognizer supplied by the operator."
-            ),
-        },
+        {"id": "noncommercial-research", "name": "Non-commercial research",
+         "usage_basis": "noncommercial-research"},
     ],
     "commercial": [
-        {
-            "id": "insightface-commercial",
-            "name": "Commercially licensed InsightFace",
-            "detector": "Licensed SCRFD ONNX",
-            "recognizer": "Licensed buffalo/antelope ArcFace ONNX",
-            "usage_basis": "commercial-license",
-            "note": "Requires a commercial model entitlement from InsightFace or its authorized licensor.",
-        },
-        {
-            "id": "compatible-commercial",
-            "name": "Other commercially licensed pair",
-            "detector": "SCRFD-compatible ONNX",
-            "recognizer": "512-dimensional ArcFace-compatible ONNX",
-            "usage_basis": "commercial-license",
-            "note": "For a supplier-licensed compatible detector and recognizer pair.",
-        },
-        {
-            "id": "compatible-permissive",
-            "name": "Permissively licensed compatible pair",
-            "detector": "SCRFD-compatible ONNX",
-            "recognizer": "512-dimensional ArcFace-compatible ONNX",
-            "usage_basis": "permissive-license",
-            "note": "Commercial use is allowed only when the supplied model licenses permit it.",
-        },
+        {"id": "compatible-commercial", "name": "Supplier licence",
+         "usage_basis": "commercial-license"},
+        {"id": "compatible-permissive", "name": "Permissive licence",
+         "usage_basis": "permissive-license"},
     ],
+}
+
+# Accept historical install requests without publishing provider choices or
+# inferring provenance from their identifiers.
+LEGACY_USAGE_CHOICES = {
+    "buffalo-s-research": "noncommercial-research",
+    "buffalo-l-research": "noncommercial-research",
+    "buffalo-m-research": "noncommercial-research",
+    "scrfd500m-r50-research": "noncommercial-research",
+    "insightface-commercial": "commercial-license",
 }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Install operator-supplied ONNX models without granting model rights"
+        description="Copy and verify local ONNX model files. No network downloads."
     )
     parser.add_argument("--models-dir", type=Path, default=default_model_dir())
     parser.add_argument("--detector-source", type=Path, required=True)
@@ -145,7 +87,7 @@ def main() -> int:
     parser.add_argument(
         "--licensor",
         default="",
-        help="Required for commercial-license (for example, InsightFace)",
+        help="Required for commercial-license; supplier named in your licence",
     )
     parser.add_argument(
         "--license-reference",
@@ -187,11 +129,10 @@ def main() -> int:
         )
     except (ModelSetupError, OSError, ValueError) as exc:
         print(f"SentriFace model setup failed: {exc}")
-        print("Model setup was not activated; ONNX startup remains blocked.")
+        print("Model setup did not activate a bundle.")
         return 2
-    print(f"Operator-supplied models are ready in {args.models_dir}")
-    if args.usage_basis == "noncommercial-research":
-        print("NON-COMMERCIAL RESEARCH-ONLY MODEL STATUS IS ACTIVE.")
+    print(f"Local model setup files written to {args.models_dir}")
+    print("Activation is handled by SentriFace. An existing active bundle takes precedence.")
     return 0
 
 
@@ -304,6 +245,7 @@ def install_local_model_bundle(
         operator_declaration=operator_declaration,
         force=force,
     )
+    # Keep the legacy profile argument for callers. Defaults only attest the actual bytes.
     calibration_target = models_dir / CALIBRATION_FILENAME
     if calibration_source is not None and calibration_digest is not None:
         _copy_verified(
@@ -313,46 +255,24 @@ def install_local_model_bundle(
             calibration_source.stat().st_size,
         )
     else:
-        _write_default_similarity_thresholds(
-            calibration_target,
-            recognizer_digest,
-            calibration_profile=calibration_profile,
-        )
+        _write_default_similarity_thresholds(calibration_target, recognizer_digest)
     return declaration
 
 
 def _write_default_similarity_thresholds(
     calibration_path: Path,
     recognizer_sha256: str,
-    *,
-    calibration_profile: str | None = None,
 ) -> None:
     """Write hash-bound defaults without inventing dataset or FMR provenance."""
-    accepted_provider_baseline = calibration_profile in INSIGHTFACE_RESEARCH_PROFILES
     payload = {
         "schema_version": 1,
         "recognizer_sha256": recognizer_sha256,
-        "calibration_method": (
-            "insightface-provider-baseline"
-            if accepted_provider_baseline
-            else "sentriface-default"
-        ),
-        "calibration_status": (
-            "accepted-provider-baseline"
-            if accepted_provider_baseline
-            else "not-validation-calibrated"
-        ),
-        "calibration_profile": calibration_profile,
-        "provider": "InsightFace" if accepted_provider_baseline else None,
-        "note": (
-            "Operationally accepted baseline for this known InsightFace research "
-            "model. These similarity tiers are not probabilities and make no "
-            "target false-match-rate claim."
-            if accepted_provider_baseline
-            else
-            "Built-in similarity thresholds. Validate and replace these thresholds "
-            "for the deployment population and target false-match rate."
-        ),
+        "calibration_method": "sentriface-default",
+        "calibration_status": "not-validation-calibrated",
+        "calibration_profile": None,
+        "provider": None,
+        "note": "Built-in similarity thresholds. Validate and replace these thresholds "
+                "for the deployment population and target false-match rate.",
         "thresholds": {
             "possible": 0.40,
             "likely": 0.50,
