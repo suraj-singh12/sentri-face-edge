@@ -1,0 +1,7 @@
+# P1.2 · Final candidate after review
+
+Source d1878e484aa183aca07c0d71dcb6056942040279 and tested merge b1c4ac60d1337f2fe63319eec415e2dc4641d3bc, same tree 99a41a3b025ae9d76e9b2199949e1bda800e7d18. Base b0d33b2f7d443f5f8152eca40bcd768d35d72dfa. Regenerated entry index-CR-rmsxl.js SHA-256 153ddf43e0c9e1faf230337b2256de3fbbd1ec1f93f26dafa8647e01fb485852.
+
+[Second review](https://github.com/suraj-singh12/sentri-face-edge/pull/163#discussion_r4938643022) correctly found that an already active duplicate entered the retry path. The install endpoint now responds with model_already_active and no candidate or retry. The form clears confirmation and shows the message. Inactive duplicates retain Check again. The focused API regression verifies the HTTP result and no duplicate bundle. The activation regression exercises legacy default reselection and confirms that rollback still returns to the previous pair. Both review threads resolved and Devin status succeeded at the final source. Focused backend 39 passed, three subtests and one real-model fixture skipped. Targeted frontend source checks three passed. Exact final compiled UI tests three passed.
+
+[Final ordinary dev CI](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49677675139). The second superseded run 49677152282 was cancelled at 2m50s before installer completion. The intermediate Vite-cache correction started a workflow that was cancelled by normal PR concurrency. Reuse the unchanged earlier coverage within its reported scope. No installed candidate parity claim.
