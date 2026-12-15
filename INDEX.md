@@ -40,3 +40,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 ## v3.0.0 reference · 2026-12-15
 
 - [Published Commercial pilot identity](evidence/baseline-v3.0.0/2026-12-15/public-reference.md) · SHA-256 `165fe26a6e0686c1977313d66d99eb6461df160d810e971c1f3602bef56ad143`
+
+- [Landed dev CI and N45 acceptance](evidence/phase-1/P1.0b/N45/2026-12-15/landed-acceptance.md) · SHA-256 `ce35c11e44372972fb4e4a2f3d32ec15ee0c1ef3f6de6ce5d66662bf024da874`
