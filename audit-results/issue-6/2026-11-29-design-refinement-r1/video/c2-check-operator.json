@@ -1,0 +1,52 @@
+{
+ "tag": "c2-check-operator",
+ "title": "Check a photo \u2014 Operator saves an Event",
+ "role": "Operator",
+ "file": "c2-check-operator.mp4",
+ "length": 65.5,
+ "steps": [
+  {
+   "ids": "CHK-01",
+   "caption": "Operator uploads one photograph.",
+   "start": 0.0,
+   "dur": 5.2
+  },
+  {
+   "ids": "CHK-02 \u00b7 MEN-01 \u00b7 decision R2-1",
+   "caption": "Event details with an Event Note mention (@Kar \u2192 pick Karim Haddad). Current: before results. Proposed: after results, on Save.",
+   "start": 5.2,
+   "dur": 12.1
+  },
+  {
+   "ids": "CHK-03",
+   "caption": "Inspect the suggestion for Face 1 before deciding.",
+   "start": 17.3,
+   "dur": 4.5
+  },
+  {
+   "ids": "CHK-04 \u00b7 MEN-02",
+   "caption": "Accept the suggested person; required 'with how many'; Sighting Note with a selected mention.",
+   "start": 21.7,
+   "dur": 9.8
+  },
+  {
+   "ids": "CHK-05",
+   "caption": "Choose a different existing person for Face 2 (browse / search People).",
+   "start": 31.5,
+   "dur": 12.0
+  },
+  {
+   "ids": "CHK-06",
+   "caption": "Create a new person from Face 3: Rank, Name, Country, Tag, count.",
+   "start": 43.5,
+   "dur": 10.3
+  },
+  {
+   "ids": "CHK-12 \u00b7 REV-10",
+   "caption": "Complete the review. Every face has a decision; the Event, sightings and connections are written together.",
+   "start": 53.9,
+   "dur": 11.7
+  }
+ ],
+ "fails": []
+}

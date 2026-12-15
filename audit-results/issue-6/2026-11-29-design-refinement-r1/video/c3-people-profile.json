@@ -1,0 +1,58 @@
+{
+ "tag": "c3-people-profile",
+ "title": "People and Person profile",
+ "role": "Administrator",
+ "file": "c3-people-profile.mp4",
+ "length": 99.7,
+ "steps": [
+  {
+   "ids": "PPL-01 \u00b7 PPL-03 \u00b7 PPL-04",
+   "caption": "Browse People: scopes, grouping, filter and view density.",
+   "start": 0.0,
+   "dur": 10.4
+  },
+  {
+   "ids": "PPL-07 \u00b7 MEN-04",
+   "caption": "Add a person without a photo: Rank, Name, Country, Tag, Date, Time, Place, count, Event and a Person Note with a selected mention.",
+   "start": 10.4,
+   "dur": 19.8
+  },
+  {
+   "ids": "PPL-02 \u00b7 PPL-06 \u00b7 PRF-01 \u00b7 PRF-04 \u00b7 PRF-09 \u00b7 PRF-11 \u00b7 PRF-14",
+   "caption": "Search, open a profile and walk every tab.",
+   "start": 30.2,
+   "dur": 15.9
+  },
+  {
+   "ids": "PRF-03 \u00b7 MEN-03 \u00b7 MEN-05",
+   "caption": "Edit the Person Note: select @Leyla Demir (becomes a mention); literal '@Nobody' stays plain text.",
+   "start": 46.1,
+   "dur": 10.6
+  },
+  {
+   "ids": "PRF-02",
+   "caption": "Edit profile details: Rank, Name, Country, Tag, Tags.",
+   "start": 56.6,
+   "dur": 6.2
+  },
+  {
+   "ids": "PRF-16 \u00b7 REF-01 \u00b7 REF-02",
+   "caption": "Recognition references: Reference Only, 4 active at most, add / retire / restore.",
+   "start": 62.9,
+   "dur": 7.8
+  },
+  {
+   "ids": "PRF-15",
+   "caption": "Open this person's connections graph.",
+   "start": 70.6,
+   "dur": 8.8
+  },
+  {
+   "ids": "PPL-13 \u00b7 PRF-17 \u00b7 PRF-18 \u00b7 PRF-19 \u00b7 PRF-20",
+   "caption": "More actions (Copy ID, Merge, Delete), then Archive and Restore.",
+   "start": 79.5,
+   "dur": 20.2
+  }
+ ],
+ "fails": []
+}

@@ -1,0 +1,28 @@
+{
+ "tag": "e5-attach",
+ "title": "Attach Media: retry, stale Event, cancel (r3)",
+ "role": "Operator",
+ "file": "e5-attach.mp4",
+ "length": 43.7,
+ "steps": [
+  {
+   "ids": "EVT-07 retry",
+   "caption": "Attach Media that could not be prepared stays with its Event. Retry. Current: the draft panel that remained after an earlier attach (see defects list).",
+   "start": 0.0,
+   "dur": 10.6
+  },
+  {
+   "ids": "EVT-07 stale",
+   "caption": "Proposed only (simulated): Retry finds the Event changed. Nothing is added; retry against the current Event.",
+   "start": 10.6,
+   "dur": 15.5
+  },
+  {
+   "ids": "EVT-07 cancel",
+   "caption": "Cancel the attachment. The Event is not changed; nothing becomes a new batch.",
+   "start": 26.2,
+   "dur": 17.6
+  }
+ ],
+ "fails": []
+}

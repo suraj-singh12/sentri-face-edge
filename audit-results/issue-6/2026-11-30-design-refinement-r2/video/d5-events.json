@@ -1,0 +1,46 @@
+{
+ "tag": "d5-events",
+ "title": "Events: participants, Attach Media, stale correction",
+ "role": "Custodian",
+ "file": "d5-events.mp4",
+ "length": 169.8,
+ "steps": [
+  {
+   "ids": "EVT-03 \u00b7 EVT-04",
+   "caption": "Open a multi-person Event. Missing time reads 'Time unknown'; no 'null' or technical placeholders.",
+   "start": 0.0,
+   "dur": 9.2
+  },
+  {
+   "ids": "EVT-09 \u00b7 EVT-12",
+   "caption": "Correct participants \u2014 add someone who was left out. Every new pair needs Include or Exclude before Save.",
+   "start": 9.2,
+   "dur": 50.0
+  },
+  {
+   "ids": "EVT-09 \u00b7 EVT-13",
+   "caption": "Correct participants \u2014 remove the wrong participant again. History keeps both corrections.",
+   "start": 59.2,
+   "dur": 45.1
+  },
+  {
+   "ids": "EVT-07 \u00b7 REV-16",
+   "caption": "Attach Media: choose photos, cancel; then (proposed) review the new faces and finish. Event details are not re-asked.",
+   "start": 104.3,
+   "dur": 36.3
+  },
+  {
+   "ids": "EVT-07 duplicate media",
+   "caption": "Exact media that is already in a finished Event is left out; nothing new to attach.",
+   "start": 140.6,
+   "dur": 13.6
+  },
+  {
+   "ids": "EVT-11",
+   "caption": "Stale correction: the Event changed elsewhere. Proposed side is a simulated fault; current side not reproduced.",
+   "start": 154.2,
+   "dur": 15.6
+  }
+ ],
+ "fails": []
+}

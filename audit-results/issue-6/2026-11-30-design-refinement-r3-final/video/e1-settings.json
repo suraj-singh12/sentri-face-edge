@@ -1,0 +1,52 @@
+{
+ "tag": "e1-settings",
+ "title": "Settings and shell (r3)",
+ "role": "Administrator",
+ "file": "e1-settings.mp4",
+ "length": 121.2,
+ "steps": [
+  {
+   "ids": "SET-14 (r3)",
+   "caption": "System details. Proposed: Runtime limits, Matching policy, Recognition models and the data folder leave this page; the system profile stays. Read-only values move to About \u203a Support diagnostics.",
+   "start": 0.0,
+   "dur": 15.4
+  },
+  {
+   "ids": "SET-15 (r3)",
+   "caption": "Change the safety-copy folder. Current: type a folder location. Proposed: browse drives and folders, make a folder, same-drive warning; then the recovery code. (Folder browsing is simulated.)",
+   "start": 15.4,
+   "dur": 23.0
+  },
+  {
+   "ids": "SET-16 (r3)",
+   "caption": "Activity log header. Same operations: search, level / event / time filters, pause, clear view, export, refresh, rows per page, paging, detail.",
+   "start": 38.4,
+   "dur": 28.9
+  },
+  {
+   "ids": "SET-01 \u00b7 SET-02 (r3)",
+   "caption": "Licence. Current: licensing is not enforced in this development runtime, so activation cannot be performed. Proposed (simulated): activate, success message, then the licensed state.",
+   "start": 67.3,
+   "dur": 11.7
+  },
+  {
+   "ids": "SHL-03 (r3)",
+   "caption": "Notices bell. Proposed: one notice per row with a separator.",
+   "start": 79.0,
+   "dur": 5.9
+  },
+  {
+   "ids": "SHL-01 (r3)",
+   "caption": "Proposed only: collapsed sidebar with Settings open, light and dark.",
+   "start": 85.0,
+   "dur": 22.3
+  },
+  {
+   "ids": "SHL-03 (r3) messages",
+   "caption": "Messages and dialogs: the dialog stays on top; messages sit above the dimmed backdrop.",
+   "start": 107.2,
+   "dur": 14.0
+  }
+ ],
+ "fails": []
+}

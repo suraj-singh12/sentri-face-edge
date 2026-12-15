@@ -1,0 +1,52 @@
+{
+ "tag": "c7-review",
+ "title": "Review photos \u2014 batch review",
+ "role": "Operator",
+ "file": "c7-review.mp4",
+ "length": 87.2,
+ "steps": [
+  {
+   "ids": "REV-01",
+   "caption": "Operator adds several photographs for batch review.",
+   "start": 0.0,
+   "dur": 16.2
+  },
+  {
+   "ids": "REV-03 \u00b7 REV-04 \u00b7 REV-05",
+   "caption": "Say whether the photos are one Event or several; leave a photo out or restore it.",
+   "start": 16.2,
+   "dur": 13.0
+  },
+  {
+   "ids": "REV-06 \u00b7 MEN-01",
+   "caption": "Event details come first in Review photos in both designs (context-first is retained here).",
+   "start": 29.2,
+   "dur": 13.1
+  },
+  {
+   "ids": "REV-07 \u00b7 REV-09",
+   "caption": "Look at the photo and compare before deciding.",
+   "start": 42.3,
+   "dur": 5.0
+  },
+  {
+   "ids": "REV-08",
+   "caption": "Decide a face: choose an existing person; 'with how many' is required.",
+   "start": 47.3,
+   "dur": 13.4
+  },
+  {
+   "ids": "REV-08 (discard)",
+   "caption": "Discard individual faces that are not usable. Every face must end with a decision.",
+   "start": 60.7,
+   "dur": 18.8
+  },
+  {
+   "ids": "REV-10 \u00b7 REV-11",
+   "caption": "Relations, then Complete Review: one atomic save.",
+   "start": 79.5,
+   "dur": 7.7
+  }
+ ],
+ "fails": []
+}

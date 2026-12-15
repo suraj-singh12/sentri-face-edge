@@ -1,0 +1,52 @@
+{
+ "tag": "c6-settings",
+ "title": "Settings",
+ "role": "Administrator",
+ "file": "c6-settings.mp4",
+ "length": 83.2,
+ "steps": [
+  {
+   "ids": "SET-01 \u00b7 SET-02",
+   "caption": "Licence and activation: Machine ID, licence details, offline signed-licence activation.",
+   "start": 0.0,
+   "dur": 6.9
+  },
+  {
+   "ids": "SET-03 \u2026 SET-07",
+   "caption": "Safety copies (Backups): create, export with a passphrase, restore, import.",
+   "start": 6.9,
+   "dur": 18.0
+  },
+  {
+   "ids": "SET-08 \u2026 SET-11",
+   "caption": "Accounts: add an account, change role, reset password, disable.",
+   "start": 24.9,
+   "dur": 11.1
+  },
+  {
+   "ids": "SET-12 \u00b7 SET-13",
+   "caption": "Integrity check, findings, merge history and deliberate recovery actions.",
+   "start": 36.0,
+   "dur": 14.5
+  },
+  {
+   "ids": "SET-14 \u00b7 SET-15",
+   "caption": "System details and changing the safety-copy folder.",
+   "start": 50.5,
+   "dur": 13.4
+  },
+  {
+   "ids": "SET-16",
+   "caption": "Activity log: search, level / event / time filters, pause, clear view, export, paging, detail.",
+   "start": 63.9,
+   "dur": 13.2
+  },
+  {
+   "ids": "SET-17",
+   "caption": "About and support: email, diagnostic report, support package.",
+   "start": 77.1,
+   "dur": 6.1
+  }
+ ],
+ "fails": []
+}
