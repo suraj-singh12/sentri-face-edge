@@ -176,7 +176,7 @@ def test_guard_scope_is_exact_and_integration_only(monkeypatch):
     target = "refs/heads/v2-hardening-followups"
     monkeypatch.setattr(scope, "_guard_delta", lambda base: True)
     assert scope.classify(paths, target, "base") == "none"
-    for other in ("refs/heads/main", "refs/heads/release-2.0.0", ""):
+    for other in ("refs/heads/dev", "refs/heads/main", "refs/heads/release-2.0.0", ""):
         assert scope.classify(paths, other, "base") == "dual"
     for extra in ("installer/app.iss", "LICENSE", "docs/README.md", "unknown"):
         assert scope.classify(paths + [extra], target, "base") == "dual"

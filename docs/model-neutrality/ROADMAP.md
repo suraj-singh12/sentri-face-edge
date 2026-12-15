@@ -5,7 +5,7 @@ Owner direction: independently release Phase 1 before commencing Phase 2. Founda
 | Milestone | Scope and prerequisites | Completion evidence |
 |---|---|---|
 | P1.0a — Development governance | #155; fast-forward dev, evidence archive, living records, agent mandate | Exact docs-only review, original bytes/index, all 47 IDs, owner-approved merge; no product/release changes |
-| P1.0b — CI for dev | #156 after documentation review; N45 | Focused planner/routing/trust tests and applicable hosted proof; no unsafe reuse, no weakened release gates |
+| P1.0b — CI for dev | [#156](https://github.com/suraj-singh12/sentri-face-edge/issues/156) after [#157](https://github.com/suraj-singh12/sentri-face-edge/pull/157); N45 | Focused planner/routing/trust tests and applicable hosted proof. Follow #156 for exact acceptance and evidence. Dev uses fresh qualification for applicable landed changes. |
 | P1.1 — Compatibility baseline | #150 exact accepted and published reference; align source/version-only delta; authorized isolated fixtures | Baseline hardware, models/hashes, vector/calibration/usage/authority, UI/operator workflows, performance, backup and upgrade evidence; agree measurable criteria before tests |
 | P1.2 — Neutral application | P1.1 and approved issue scopes; N01–06, N16–20, N31, N36, N42 as applicable | Neutral onboarding, local input validation/rights declarations, CLI/UI/docs/assets; legacy readers, design and existing models preserved |
 | P1.3 — Lifecycle correctness | P1.1; N09–11, N13, N18, N42–44, N46–47 as applicable | Reproduce each defect before change; preserve authority, avoid unsafe model comparisons; targeted tests and migration decision if needed; no new model adapters |

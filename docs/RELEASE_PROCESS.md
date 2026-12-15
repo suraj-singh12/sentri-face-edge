@@ -167,6 +167,21 @@ require full verification. Review workflow and planner changes as security
 boundaries. Keep all existing required contexts and verify actual rules before
 extending this policy to any other target.
 
+For the model-neutrality campaign, [#156](https://github.com/suraj-singh12/sentri-face-edge/issues/156)
+routes ordinary PRs targeting `dev` and pushes to `dev` through the same workflow.
+On dev, only edits to the finite set of campaign Markdown, contributor guidance
+and the documentation map can use the docs lane. The planner checks the
+committed paths and validates the changed records and their local links.
+Local links to Markdown files or directory READMEs must resolve to the named
+section when they include one. The dev scope job installs the hash-pinned GFM renderer from
+`.github/dev-docs-requirements.txt` independently of the application and
+release toolchains.
+Adds, deletes and file-type changes do not qualify for that lane. Mixed and
+unknown changes use full engineering checks and the applicable native scope.
+A comparison without verifiable dev event identity fails the scope gate and
+requests full qualification; it cannot waive approval-register validation.
+Topic and evidence pushes do not start ordinary CI.
+
 PR rehearsal consumes the same Commercial bytes as engineering acceptance.
 Commercial lifecycle and native checks apply to packaging candidates. A release
 rehearsal also checks payload identity and LGPL compliance and assembles a
@@ -176,8 +191,11 @@ scope still retains the private qualification obligation for Research. The
 status of that obligation does not control the Commercial check.
 
 Labeled integration revisions with identical merge and head trees can select
-the exact head in the same Commercial run. An independent label event or a
-different merge tree can request an exact-head Commercial package. For private
+the exact head in the same Commercial run. For dev, this handoff also requires
+matching event checkout and merge parents and a same-repository PR. Both
+workflows use the same check for open, synchronize and reopen. Independent
+label events, forks and different trees retain the exact-head Commercial path.
+For private
 engineering work, the owner can separately deploy `engineering-acceptance.yml`
 on the private default branch, restrict its environment and dispatch an exact
 reviewed SHA after model approval. A successful private engineering receipt
@@ -189,6 +207,14 @@ guard. Existing released assets stay immutable. Resume a partial release only
 with the compatible edition workflow and its original exact assets.
 
 ### Landed Windows evidence
+
+The reuse route stays on `v2-hardening-followups`. Dev always generates fresh
+qualification when packaging is required, even if the repository has an
+approved environment fingerprint. A later, separately authorized rollout
+would require verified effective branch protection and required check
+provenance, enforceable owner-only merge authority, an approved Windows
+environment, and proof of the exact candidate, producer and artifact lineage
+below. An unavailable or ambiguous prerequisite requires a fresh run.
 
 Only a single owner-merged, same-repository PR with exactly one successful
 first-attempt CI run is eligible. The integration push verifies the first
