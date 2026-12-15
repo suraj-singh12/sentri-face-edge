@@ -23,6 +23,9 @@ PROSE = {
     "docs/ARCHITECTURE_EXPLANATION.md", "docs/DOMAIN_MODEL.md",
 }
 REGISTER = "packaging/compliance/approval-register.json"
+# The first main promotion predates the register. Pin the reviewed #151 blob.
+LEGACY_MAIN = "7e7b4a6434b5dca23afa587d340f4d15e04fcafa"
+INITIAL_REGISTER = "a98e7f4e151e6bd8b5e6e7281d70ae092fb37383"
 TOOLS = {REGISTER, "scripts/release_pipeline.py", "tests/test_release_pipeline.py"}
 REHEARSAL = TOOLS | {
     "scripts/release_payload.py", ".github/workflows/release.yml", "scripts/build_lgpl_companion_source.py",
@@ -105,6 +108,16 @@ def validate_register(previous, current):
         raise ValueError("Missing or downgraded blocking approval")
 
 
+def validate_register_change(base, target):
+    previous = f"{base}:{REGISTER}"
+    if base == LEGACY_MAIN and target == "refs/heads/main":
+        if git("ls-tree", "HEAD", "--", REGISTER) != f"100644 blob {INITIAL_REGISTER}\t{REGISTER}":
+            raise ValueError("Expected the reviewed initial approval register")
+        previous = INITIAL_REGISTER
+    validate_register(json.loads(git("show", previous)),
+                      json.loads(Path(REGISTER).read_text(encoding="utf-8")))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", required=True)
@@ -133,8 +146,7 @@ def main():
     if lane != "full":
         validate_docs(paths)
     if lane == "tooling" or REGISTER in paths:
-        validate_register(json.loads(git("show", f"{base}:{REGISTER}")),
-                          json.loads(Path(REGISTER).read_text(encoding="utf-8")))
+        validate_register_change(base, args.target)
     candidate = git("rev-parse", "HEAD")
     if event == "pull_request" and args.target == INTEGRATION:
         pr = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["pull_request"]
