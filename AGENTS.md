@@ -6,7 +6,7 @@ For this campaign, **dev is the integration branch**; this explicitly supersedes
 
 Every applicable implementation PR must update the root README where relevant and all affected product and engineering docs on dev, or explain why they are unaffected. Match actual behavior, compatibility, installation, licensing, security, limitations and support. Preserve history, mandatory attribution and original evidence. Label unreleased changes clearly. Keep the README professional, attractive, accurate and product-first. Before each campaign release, separately check documentation, links, commands, versions, screenshots and examples against the exact qualified candidate and record acceptance. See [documentation gate](docs/model-neutrality/WORKFLOW.md#documentation-acceptance).
 
-Every agent must keep these records current: original evidence in the separate evidence/model-neutrality branch (public-safe artifacts only; do not merge into product branches); decisions, progress, findings, roadmap and handoff in reviewed dev records. Record exact revisions, approved scope, findings, reproducible tests, actual evidence links, unresolved risks and the next action before every PR, handoff and milestone. Preserve earlier decisions and original evidence; corrections are new records. No finding closure from a summary or claim. One agent per assignment, targeted issue-linked branches from dev, verified acceptance and efficient CI. No new model support or changed recognition math in Phase 1. Phase 1 must be independently qualified and published with equivalent v3.0.0 behavior before Phase 2. Existing models, data, calibration, backups, licences, design and security remain compatible. No new product implementation until the qualified comparison baseline and bounded issue approval; foundation may proceed independently. Preserve all below design, security, release and exact owner merge-approval rules. The older baseline paragraphs below describe historical work, not current campaign state.
+Every agent must keep these records current: original evidence in the separate evidence/model-neutrality branch (public-safe artifacts only; do not merge into product branches); decisions, progress, findings, roadmap and handoff in reviewed dev records. Record exact revisions, approved scope, findings, reproducible tests, actual evidence links, unresolved risks and the next action before every PR, handoff and milestone. Preserve earlier decisions and original evidence; corrections are new records. No finding closure from a summary or claim. One agent per assignment, targeted issue-linked branches from dev, verified acceptance and efficient CI. No new model support or changed recognition math in Phase 1. Phase 1 must be independently qualified and published with equivalent v3.0.0 behavior before Phase 2. Existing models, data, calibration, backups, licences, design and security remain compatible. The owner accepted the [partial P1.1 baseline](docs/model-neutrality/STATUS.md#partial-baseline) for targeted P1.2 development under separately approved issues. Carry every open qualification obligation through P1.5. Preserve all below design, security, release and exact owner merge-approval rules. The older baseline paragraphs below describe historical work, not current campaign state.
 
 ## Implementation and Acceptance Discipline
 
@@ -58,11 +58,7 @@ Batch related questions together.
 
 ### Resource efficiency
 
-Use focused local verification during development.
-
-Consolidate implementation changes before publication.
-
-Avoid redundant CI runs, repeated full-suite execution without justification and unnecessary regeneration of evidence.
+Use one agent per assignment. Check preserved evidence before commissioning measurements. Reuse valid results within their verified scope. Never repeat baseline collection or comprehensive qualification without first documenting the technical necessity and affected cases in the issue. Select tests from the change and affected contracts, consolidate changes before CI and avoid unnecessary installer builds. Preserve actual inputs where authorized, outputs, failures, revisions, checksums and retrieval instructions for future agents and releases under the [custody policy](docs/model-neutrality/EVIDENCE.md). Required CI and release gates still apply.
 
 ### Submission
 

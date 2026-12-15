@@ -11,7 +11,7 @@ This is the durable, living engineering entry point for every human and agent wo
 ## Agreed direction
 - Phase 1: make active code, shipped software, guidance and distribution vendor neutral while preserving existing lawfully obtained compatible models and v3.0.0 application behavior. Qualify, merge to main and independently publish before Phase 2.
 - Phase 2: evaluate and support commercially permissible pretrained models (initial candidates only, not selected); independently qualify any distribution. Retain existing support. No paid model licensing or training planned.
-- Independent existing release: [#150](https://github.com/suraj-singh12/sentri-face-edge/issues/150); the unsigned Commercial pilot is published. Follow [#160](https://github.com/suraj-singh12/sentri-face-edge/issues/160) and the [parity procedure](ROADMAP.md#comparison-protocol). Product changes require the reference baseline and bounded approval.
+- Independent existing release: [#150](https://github.com/suraj-singh12/sentri-face-edge/issues/150); the unsigned Commercial pilot is published. Follow [#160](https://github.com/suraj-singh12/sentri-face-edge/issues/160) and the [parity procedure](ROADMAP.md#comparison-protocol). The [partial baseline](STATUS.md#partial-baseline) permits targeted P1.2 under bounded issue approval. [Qualification carryover](ROADMAP.md#qualification-carryover) remains mandatory.
 
 ## Authority and links
 - [Foundation issue #155](https://github.com/suraj-singh12/sentri-face-edge/issues/155) · [CI routing issue #156](https://github.com/suraj-singh12/sentri-face-edge/issues/156)
