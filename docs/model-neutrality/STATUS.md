@@ -2,7 +2,7 @@
 
 Foundation checkpoint: 2026-12-15. The starting references below describe the pre-merge state. Read live refs, PR and issue status before resuming.
 
-## Verified reference
+## Historical starting references
 | Item | Observed state |
 |---|---|
 | main | `41198707d80dd9c66609b264a49402e012b10446`, tree `55810e331e9eb449f1a481d01cbcf1cd87affa76` |
@@ -26,12 +26,16 @@ PR #158's [initial run](https://github.com/suraj-singh12/sentri-face-edge/action
 The [fourth run](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49521694937) on `744cd9e672499b7f4bf494cc6220cd1ae3304ecb` was cancelled after review reproduced broken links behind case-insensitive footnote references and directory README fragments. The dev job now uses cmark-gfm with a pinned wheel set and explicitly checks directory fragments against their README.
 
 The [fifth run](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49522679432) on `cb914f74da3758a4fdfe58b66b4b74c74c41bdff` was cancelled after review reproduced a false failure in generated footnote navigation for accented labels. The scope check validates contributor-authored links in footnotes and leaves renderer-generated forward and return links to cmark-gfm.
-| P1.1 compatibility baseline | OPEN; final accepted/published artifact, safe fixture custody, quantitative parity criteria and baseline proof pending |
+
+| Remaining stages | At foundation checkpoint |
+|---|---|
+| P1.1 compatibility baseline | See current checkpoint below |
 | P1.2–P1.5 implementation/release | NOT STARTED; approved direction only; each issue needs bounded scope and approval |
 | Phase 2 | BLOCKED until Phase 1 independent publication verified |
 
-## Next exact task
-Check [#156](https://github.com/suraj-singh12/sentri-face-edge/issues/156) for the exact P1.0b qualification, landing and evidence. The next campaign milestone is P1.1. Once #150 confirms v3.0.0 exact installed acceptance and dual-public publication, record the immutable installed reference and agree on parity fixtures, tolerances and performance budgets before changing application behavior. Reconcile any source drift against the accepted release.
+## Current integration · 2026-12-15
+
+[#155 handoff](https://github.com/suraj-singh12/sentri-face-edge/issues/155#issuecomment-7734982555) supersedes the starting references. [#158](https://github.com/suraj-singh12/sentri-face-edge/pull/158) source `802a41f66963c3eefa8f2a3d55a8acd84934302d` landed on dev at `0f9483db5dec6a110aacc54a2522e1348bb0a7aa`, same tree `9f792ceb09594f5edfb2b198d9b94190ee7f7495`. [PR](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49523794854) and [push](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49531133391) passed. [#156 closed](https://github.com/suraj-singh12/sentri-face-edge/issues/156#issuecomment-7734969261). Main and release unchanged. [#150 published](https://github.com/suraj-singh12/sentri-face-edge/issues/150#issuecomment-7732336784) the exact unsigned pilot to both public destinations. Dev still reports 2.0.0. Only the version differs under src, with separate CI, test and governance changes outside it. No version bump authorized.
 
 ## Blocking questions / risks
 - N39 private Research actual deployment and rights unknown; owner-controlled redacted inventory required before retirement.
@@ -42,3 +46,11 @@ Check [#156](https://github.com/suraj-singh12/sentri-face-edge/issues/156) for t
 
 ## Handoff entry (maintain, add dated transitions)
 Record date, actor, phase/milestone, approved issue, exact base/head/tree, branch/PR, completed work and findings, tests/CI/artifact hashes with scope, new/superseded decisions, blockers, remaining tasks and **one next concrete action**. Link actual archived evidence. Include the exact owner action if genuinely necessary. A new agent should need neither this chat nor repeated questions about settled matters. Before every merge/PR handoff, update status in the same reviewed change or linked records-only PR; do not forge future commit hashes. After merge, record landed SHA via verified issue comment and next record update.
+
+## 2026-12-15 · P1.1 investigation
+
+[Issue #160](https://github.com/suraj-singh12/sentri-face-edge/issues/160) started on feature/issue-160-parity from dev `0f9483db5dec6a110aacc54a2522e1348bb0a7aa`. Download hashes match #150. Isolate source controls from the installed comparison.
+
+[Actual evidence](EVIDENCE.md#p11-controls) includes 87 passing release-source contract tests, repeatable synthetic arithmetic and tensor transforms, World A/B smoke and two noisy three-block A series. No installed performance limit inferred. The test-only [comparator](../../qa-evidence/phase1/parity.py) has 15 focused tests. Product guidance and root README are unaffected because no user behavior, download or supported interface changes. See [comparison protocol](ROADMAP.md#comparison-protocol).
+
+**BLOCKED** for installed controls. Obtain access to the isolated authorized Windows pilot fixture or equivalent and controlled measurement records per ROADMAP. No real-model or populated reference measurements available here beyond #150. No candidate evaluation yet. Keep #160 and #155 open. Follow #160 for exact PR revision, checks and evidence after submission. Do not start P1.2.

@@ -23,3 +23,11 @@ Do not resolve a finding on the basis of a summary, claim, isolated unit test or
 > Continue SentriFace Edge, integration branch dev. Read AGENTS.md and docs/model-neutrality/README.md and its linked living records and original evidence. Verify live refs, issues, PRs and CI. Identify the current approved work and exact next action; resume it without repeating settled work or broadening scope. Maintain evidence and records continuously, and respect exact merge/release approvals.
 
 This is the handoff protocol for the duration of both phases; evolve it through recorded decisions and reviewed PRs, not private chat-only instructions.
+
+## Documentation acceptance
+
+Under the [owner decision](https://github.com/suraj-singh12/sentri-face-edge/issues/155#issuecomment-7732366107), every implementation PR inventories affected user and engineering guidance including the root README. Update it on dev in the same PR or explain why unaffected. Distinguish development from public availability. Preserve dated history, original evidence, required attribution and legacy interoperability guidance.
+
+Before **each** Phase 1 or Phase 2 promotion/publication, schedule one agent for a separate bounded review of the exact qualified source, installed build and assets. Inventory tracked docs, README, operator setup, architecture, interfaces, configuration, compatibility, platform/edition/version, support, security/privacy, licensing/notices, limitations and release instructions. Verify actual behavior, execute applicable safe commands and examples in isolation, test links and download paths, and compare screenshots against the running candidate. Resolve contradictions and repeat affected checks on the final revision. Keep the README product-first, attractive and professional with clear setup and navigation, useful approved visuals and substantiated claims. Avoid badge clutter and duplication.
+
+Record paths, revisions, hashes, commands, outcomes, limitations and decision in the issue and evidence branch. Hold promotion for material gaps. Stage future claims separately until publication, then verify both destinations and public guidance. This gate grants no merge or release authority.

@@ -25,3 +25,9 @@ Original Astra ZIP was published at commit `5737e842e01c3d40f1efd0080f38c0cae808
 
 ## Evidence record template
 Date; phase/milestone; finding ID; issue; source revision/tree; candidate revision/tree; original evidence link; investigation/reproduction; test command and environment; exact data/model hashes (non-sensitive); result; limitations; archive commit/file hash; approval state; next action. Retain enough information to independently verify without a former agent or chat.
+
+## P1.1 controls
+
+- [#150 reference](https://github.com/suraj-singh12/sentri-face-edge/blob/5140d2d1a46530146f545baba982ac89464354bc/evidence/baseline-v3.0.0/2026-12-15/public-reference.md) and [#160 byte verification, source measurements, reproduction and checksums](https://github.com/suraj-singh12/sentri-face-edge/tree/f518281c03b1c131bfe7353daeca46f739c54da0/evidence/baseline-v3.0.0/2026-12-15/P1.1).
+- [N45 landed proof](https://github.com/suraj-singh12/sentri-face-edge/blob/8e533a2b9f2f2dd4a8a9ef6f6eb3197f528c635c/evidence/phase-1/P1.0b/N45/2026-12-15/landed-acceptance.md). Dev installer results belong to their builds.
+- Keep private the individual comparison files, vectors, captures, paths, licence and key records, consent records and any identifying or reversible hashes. Use an approved opaque custody reference, authorized aggregate statistics and sanitized report only. Index append-only corrections and retain previous controls on invalidation.

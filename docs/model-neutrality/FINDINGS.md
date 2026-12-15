@@ -50,9 +50,13 @@ Audit baseline: `41198707d80dd9c66609b264a49402e012b10446`. 47 unique findings, 
 | N42 | Medium | B — Generalize | Confirmation can outlive the file selection | P1.2 / P1.3 | Require fresh confirmation when files/purpose change; preserve authorization checks. | OPEN |
 | N43 | Medium | B — Generalize | Linux service model path arguments do not match the server | P1.3 | Verify Linux service argument mismatch; narrowly correct if confirmed and applicable. | OPEN |
 | N44 | Medium | B — Generalize | Flat setup can announce a status that was never activated | P1.3 | Reconcile local setup status with actual activation authority; preserve supported CLI contracts. | OPEN |
-| N45 | High | B — Generalize | Planned dev integration lacks ordinary CI routing in this snapshot | P1.0b | Establish ordinary checks and exact live PR producer selection. Dev landed reuse requires a separately reviewed trust policy. | IMPLEMENTED at candidate checkpoint / [#156 hosted acceptance and landing](https://github.com/suraj-singh12/sentri-face-edge/issues/156) · [Investigation](https://github.com/suraj-singh12/sentri-face-edge/blob/b0d118d494cdd520042ca87e89a5ab17782aa254/evidence/phase-1/P1.0b/N45/2026-12-15/investigation.md) |
+| N45 | High | B — Generalize | Planned dev integration lacks ordinary CI routing in this snapshot | P1.0b | Establish ordinary checks and exact live PR producer selection. Dev landed reuse requires a separately reviewed trust policy. | VERIFIED on dev at 0f9483d / [#156 hosted acceptance and landing](https://github.com/suraj-singh12/sentri-face-edge/issues/156) · [Investigation](https://github.com/suraj-singh12/sentri-face-edge/blob/b0d118d494cdd520042ca87e89a5ab17782aa254/evidence/phase-1/P1.0b/N45/2026-12-15/investigation.md) |
 | N46 | Medium | F — Investigate further | Synthetic development is a distinct embedding space | P1.3 / P2 | Investigate synthetic/real embedding isolation; use safe existing-library compatibility policy. | OPEN |
 | N47 | Medium | B — Generalize | CLI profile and effective recognition thresholds can differ | P1.3 | Make reported CLI thresholds reflect actual effective calibration; verify no recognition math change. | OPEN |
+
+## P1.1 checkpoint · 2026-12-15
+
+[#160](https://github.com/suraj-singh12/sentri-face-edge/issues/160) supplies [bounded evidence](EVIDENCE.md#p11-controls) for N05–08, N12, N14–15 and N37. N40 now has a public installer and provenance check. This leaves administrative and complete payload coverage open. N09–11, N13, N24, N28–30, N39 and N46–47 need independent negative, lineage, rights or installed evidence. No new preservation or defect closure. N45 follows [accepted #156](https://github.com/suraj-singh12/sentri-face-edge/issues/156#issuecomment-7734969261).
 
 ## Mandatory per-finding closure record
 

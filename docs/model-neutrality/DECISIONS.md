@@ -20,6 +20,8 @@ Decision entries distinguish owner-approved strategy from proposals. Initial ent
 | D14 | ACCEPTED | Preserve original findings and every relevant public-safe artifact in independent evidence branch. Verify against the actual findings and evidence, not summaries alone. Never merge evidence into product branches. Keep sensitive material private. |
 | D15 | ACCEPTED DIRECTION | Retire restricted acquisition and dedicated Research distribution via controlled transition; actual private deployment, legal rights, dormant users and recovery must be verified before destructive change. Preserve lawful local compatibility. |
 | D16 | APPROVED SCOPE · 2026-12-15 | [#156](https://github.com/suraj-singh12/sentri-face-edge/issues/156) authorizes ordinary dev CI for N45. Use the existing planner and public Commercial producer, and bound the docs lane to the existing campaign records, AGENTS and the documentation map. Same-repository, same-tree live PR deduplication verifies the event checkout and both parents. Dev landed reuse stays disabled because protection and an approved producer policy are absent. See [investigation](https://github.com/suraj-singh12/sentri-face-edge/blob/b0d118d494cdd520042ca87e89a5ab17782aa254/evidence/phase-1/P1.0b/N45/2026-12-15/investigation.md) and the [CI contract](../RELEASE_PROCESS.md#development-qualification-141). |
+| D17 | OWNER · 2026-12-15 | [#155 documentation decision](https://github.com/suraj-singh12/sentri-face-edge/issues/155#issuecomment-7732366107). Update applicable product and engineering guidance with every change. Require a dedicated [candidate documentation gate](WORKFLOW.md#documentation-acceptance) before each release so public claims track shipped behavior. |
+| D18 | ENGINEERING · 2026-12-15 | [#160](https://github.com/suraj-singh12/sentri-face-edge/issues/160) pins the published unsigned #150 installer. Dev CI and Linux controls cannot substitute for a licensed Windows reference. Keep per-case results private, reuse existing benchmark and snapshot tooling, and block unmatched lineage or unstable controls. N05–15, N24, N29–30, N40, N46–47 remain obligations. |
 
 ## Architectural constraints
 These are campaign constraints, not a new competing architecture specification. Read the canonical [domain model](../DOMAIN_MODEL.md), [architecture](../ARCHITECTURE_STATE.md), [design](../UI_UX_DESIGN.md) and AGENTS. Update canonical docs only when an approved implementation changes the actual contract.
@@ -35,7 +37,7 @@ These are campaign constraints, not a new competing architecture specification. 
 | ID | Decision required |
 |---|---|
 | O01 | Future admin-controlled dev reuse, if needed. Review effective protections and check provenance, owner-only merge authority, exact producer and artifact lineage, and the approved Windows environment before enabling it. See D16 and #146. |
-| O02 | Exact v3.0.0 reference, safe fixtures, same-model numerical tolerance, performance/environment budgets and parity evidence before evaluation. |
+| O02 | Reference fixed by D18. Freeze authorized Windows fixtures and actual numerical and performance limits per ROADMAP before candidate evaluation. |
 | O03 | Private deployment withdrawal, dormant/multi-user installation path, rights and lawful retained evidence. |
 | O04 | Minimum neutral UI wording, custom calibration behavior, declaration visibility and confirmation scope, legacy-client transition. |
 | O05 | Smallest compatibility protection for model admission/replacement/unknown lineage and restores; no guessed provenance or forced migration. |
