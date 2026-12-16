@@ -1,0 +1,719 @@
+{
+  "workflow": {
+    "id": 49752749325,
+    "name": "CI and Windows packaging",
+    "head_sha": "1353c7c8888c47eebad43bd1412a1e3c8f2dacc2",
+    "event": "pull_request",
+    "head_branch": "feat/issue-165-neutral-distribution",
+    "run_attempt": 1,
+    "status": "completed",
+    "conclusion": "cancelled",
+    "created_at": "2026-12-16T08:23:20Z",
+    "run_started_at": "2026-12-16T08:23:20Z",
+    "updated_at": "2026-12-16T08:42:43Z",
+    "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49752749325"
+  },
+  "jobs": [
+    {
+      "id": 153267911090,
+      "name": "packaging-scope",
+      "head_sha": "1353c7c8888c47eebad43bd1412a1e3c8f2dacc2",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "started_at": "2026-12-16T08:23:24Z",
+      "completed_at": "2026-12-16T08:23:47Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49752749325/job/153267911090",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:24Z",
+          "completed_at": "2026-12-16T08:23:25Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:25Z",
+          "completed_at": "2026-12-16T08:23:43Z"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:43Z",
+          "completed_at": "2026-12-16T08:23:43Z"
+        },
+        {
+          "name": "Install dev Markdown validation tooling",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:43Z",
+          "completed_at": "2026-12-16T08:23:44Z"
+        },
+        {
+          "name": "Identify required Windows acceptance",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:44Z",
+          "completed_at": "2026-12-16T08:23:44Z"
+        },
+        {
+          "name": "Validate release orchestration with synthetic destinations",
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T08:23:44Z",
+          "completed_at": "2026-12-16T08:23:44Z"
+        },
+        {
+          "name": "Verify landed Windows evidence",
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T08:23:44Z",
+          "completed_at": "2026-12-16T08:23:44Z"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:44Z",
+          "completed_at": "2026-12-16T08:23:44Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:44Z",
+          "completed_at": "2026-12-16T08:23:45Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:45Z",
+          "completed_at": "2026-12-16T08:23:45Z"
+        }
+      ]
+    },
+    {
+      "id": 153268156846,
+      "name": "commercial-candidate",
+      "head_sha": "1353c7c8888c47eebad43bd1412a1e3c8f2dacc2",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "run_attempt": 1,
+      "started_at": "2026-12-16T08:23:50Z",
+      "completed_at": "2026-12-16T08:42:36Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49752749325/job/153268156846",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:52Z",
+          "completed_at": "2026-12-16T08:23:53Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:53Z",
+          "completed_at": "2026-12-16T08:24:01Z"
+        },
+        {
+          "name": "Run ./.github/actions/windows-acceptance",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "started_at": "2026-12-16T08:24:01Z",
+          "completed_at": "2026-12-16T08:42:29Z"
+        },
+        {
+          "name": "Build corresponding-source companion, run compliance gate and assemble assets",
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T08:42:29Z",
+          "completed_at": "2026-12-16T08:42:29Z"
+        },
+        {
+          "name": "Upload validated unsigned Commercial Windows candidate",
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T08:42:29Z",
+          "completed_at": "2026-12-16T08:42:29Z"
+        },
+        {
+          "name": "Retain lifecycle diagnostics if qualification stops",
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T08:42:29Z",
+          "completed_at": "2026-12-16T08:42:29Z"
+        },
+        {
+          "name": "Publish concise QA summary",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:42:29Z",
+          "completed_at": "2026-12-16T08:42:29Z"
+        },
+        {
+          "name": "Upload sanitized QA evidence",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:42:29Z",
+          "completed_at": "2026-12-16T08:42:31Z"
+        },
+        {
+          "name": "Post Run ./.github/actions/windows-acceptance",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:42:31Z",
+          "completed_at": "2026-12-16T08:42:32Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:42:32Z",
+          "completed_at": "2026-12-16T08:42:34Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:42:34Z",
+          "completed_at": "2026-12-16T08:42:34Z"
+        }
+      ]
+    },
+    {
+      "id": 153268156885,
+      "name": "frontend",
+      "head_sha": "1353c7c8888c47eebad43bd1412a1e3c8f2dacc2",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "started_at": "2026-12-16T08:23:50Z",
+      "completed_at": "2026-12-16T08:24:33Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49752749325/job/153268156885",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:51Z",
+          "completed_at": "2026-12-16T08:23:53Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:53Z",
+          "completed_at": "2026-12-16T08:23:57Z"
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:57Z",
+          "completed_at": "2026-12-16T08:24:01Z"
+        },
+        {
+          "name": "Run python ../scripts/ci_report.py run npm-install -- npm ci",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:01Z",
+          "completed_at": "2026-12-16T08:24:06Z"
+        },
+        {
+          "name": "Run python ../scripts/ci_report.py run node-tests -- npm run test:ci",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:06Z",
+          "completed_at": "2026-12-16T08:24:16Z"
+        },
+        {
+          "name": "ESLint (rules report as warnings)",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:16Z",
+          "completed_at": "2026-12-16T08:24:29Z"
+        },
+        {
+          "name": "Run python ../scripts/ci_report.py run build -- npm run build",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:29Z",
+          "completed_at": "2026-12-16T08:24:30Z"
+        },
+        {
+          "name": "Run python scripts/ci_report.py run assets -- git diff --exit-code -- src/sentriface/ui_static",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:30Z",
+          "completed_at": "2026-12-16T08:24:30Z"
+        },
+        {
+          "name": "Publish concise QA summary",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:30Z",
+          "completed_at": "2026-12-16T08:24:30Z"
+        },
+        {
+          "name": "Upload sanitized QA evidence",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:30Z",
+          "completed_at": "2026-12-16T08:24:31Z"
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:31Z",
+          "completed_at": "2026-12-16T08:24:31Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:31Z",
+          "completed_at": "2026-12-16T08:24:31Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:31Z",
+          "completed_at": "2026-12-16T08:24:31Z"
+        }
+      ]
+    },
+    {
+      "id": 153268156900,
+      "name": "backend (ubuntu-latest)",
+      "head_sha": "1353c7c8888c47eebad43bd1412a1e3c8f2dacc2",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "started_at": "2026-12-16T08:23:50Z",
+      "completed_at": "2026-12-16T08:30:06Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49752749325/job/153268156900",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:51Z",
+          "completed_at": "2026-12-16T08:23:51Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:51Z",
+          "completed_at": "2026-12-16T08:23:53Z"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:53Z",
+          "completed_at": "2026-12-16T08:23:54Z"
+        },
+        {
+          "name": "Run python scripts/ci_report.py run install -- python -m pip install -c requirements-release.lock \".[test]\"",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:54Z",
+          "completed_at": "2026-12-16T08:24:03Z"
+        },
+        {
+          "name": "Run python scripts/ci_report.py run pip-check -- python -m pip check",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:03Z",
+          "completed_at": "2026-12-16T08:24:03Z"
+        },
+        {
+          "name": "Run python scripts/ci_report.py run tests -- python -m pytest -q --junitxml=qa-fixtures/ci/junit.xml",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:03Z",
+          "completed_at": "2026-12-16T08:30:02Z"
+        },
+        {
+          "name": "Publish concise QA summary",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:30:02Z",
+          "completed_at": "2026-12-16T08:30:03Z"
+        },
+        {
+          "name": "Upload sanitized QA evidence",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:30:03Z",
+          "completed_at": "2026-12-16T08:30:04Z"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:30:04Z",
+          "completed_at": "2026-12-16T08:30:04Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:30:04Z",
+          "completed_at": "2026-12-16T08:30:04Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:30:04Z",
+          "completed_at": "2026-12-16T08:30:04Z"
+        }
+      ]
+    },
+    {
+      "id": 153268156936,
+      "name": "backend (windows-latest)",
+      "head_sha": "1353c7c8888c47eebad43bd1412a1e3c8f2dacc2",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 1,
+      "started_at": "2026-12-16T08:23:51Z",
+      "completed_at": "2026-12-16T08:40:41Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49752749325/job/153268156936",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:52Z",
+          "completed_at": "2026-12-16T08:23:53Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:53Z",
+          "completed_at": "2026-12-16T08:23:58Z"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:58Z",
+          "completed_at": "2026-12-16T08:24:04Z"
+        },
+        {
+          "name": "Run python scripts/ci_report.py run install -- python -m pip install -c requirements-release.lock \".[test]\"",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:04Z",
+          "completed_at": "2026-12-16T08:24:22Z"
+        },
+        {
+          "name": "Run python scripts/ci_report.py run pip-check -- python -m pip check",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:22Z",
+          "completed_at": "2026-12-16T08:24:23Z"
+        },
+        {
+          "name": "Run python scripts/ci_report.py run tests -- python -m pytest -q --junitxml=qa-fixtures/ci/junit.xml",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:23Z",
+          "completed_at": "2026-12-16T08:40:34Z"
+        },
+        {
+          "name": "Publish concise QA summary",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:40:34Z",
+          "completed_at": "2026-12-16T08:40:35Z"
+        },
+        {
+          "name": "Upload sanitized QA evidence",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:40:35Z",
+          "completed_at": "2026-12-16T08:40:36Z"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:40:36Z",
+          "completed_at": "2026-12-16T08:40:37Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:40:37Z",
+          "completed_at": "2026-12-16T08:40:38Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:40:38Z",
+          "completed_at": "2026-12-16T08:40:38Z"
+        }
+      ]
+    },
+    {
+      "id": 153268156957,
+      "name": "backend (macos-latest)",
+      "head_sha": "1353c7c8888c47eebad43bd1412a1e3c8f2dacc2",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "run_attempt": 1,
+      "started_at": "2026-12-16T08:33:52Z",
+      "completed_at": "2026-12-16T08:42:42Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49752749325/job/153268156957",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:33:54Z",
+          "completed_at": "2026-12-16T08:33:57Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:33:57Z",
+          "completed_at": "2026-12-16T08:34:00Z"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:34:00Z",
+          "completed_at": "2026-12-16T08:34:06Z"
+        },
+        {
+          "name": "Run python scripts/ci_report.py run install -- python -m pip install -c requirements-release.lock \".[test]\"",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:34:06Z",
+          "completed_at": "2026-12-16T08:34:21Z"
+        },
+        {
+          "name": "Run python scripts/ci_report.py run pip-check -- python -m pip check",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:34:21Z",
+          "completed_at": "2026-12-16T08:34:21Z"
+        },
+        {
+          "name": "Run python scripts/ci_report.py run tests -- python -m pytest -q --junitxml=qa-fixtures/ci/junit.xml",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "started_at": "2026-12-16T08:34:21Z",
+          "completed_at": "2026-12-16T08:42:30Z"
+        },
+        {
+          "name": "Publish concise QA summary",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:42:30Z",
+          "completed_at": "2026-12-16T08:42:31Z"
+        },
+        {
+          "name": "Upload sanitized QA evidence",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:42:31Z",
+          "completed_at": "2026-12-16T08:42:33Z"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T08:42:33Z",
+          "completed_at": "2026-12-16T08:42:33Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:42:33Z",
+          "completed_at": "2026-12-16T08:42:33Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:42:33Z",
+          "completed_at": "2026-12-16T08:42:41Z"
+        }
+      ]
+    },
+    {
+      "id": 153268157104,
+      "name": "lint-and-browser-smoke",
+      "head_sha": "1353c7c8888c47eebad43bd1412a1e3c8f2dacc2",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "run_attempt": 1,
+      "started_at": "2026-12-16T08:23:50Z",
+      "completed_at": "2026-12-16T08:42:35Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49752749325/job/153268157104",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:51Z",
+          "completed_at": "2026-12-16T08:23:52Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:52Z",
+          "completed_at": "2026-12-16T08:23:53Z"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:53Z",
+          "completed_at": "2026-12-16T08:23:55Z"
+        },
+        {
+          "name": "Install",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:23:55Z",
+          "completed_at": "2026-12-16T08:24:06Z"
+        },
+        {
+          "name": "Ruff (report only)",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:06Z",
+          "completed_at": "2026-12-16T08:24:06Z"
+        },
+        {
+          "name": "Install Chromium",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:24:06Z",
+          "completed_at": "2026-12-16T08:24:28Z"
+        },
+        {
+          "name": "Browser smoke test",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "started_at": "2026-12-16T08:24:28Z",
+          "completed_at": "2026-12-16T08:42:33Z"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-12-16T08:42:33Z",
+          "completed_at": "2026-12-16T08:42:33Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:42:33Z",
+          "completed_at": "2026-12-16T08:42:34Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-16T08:42:34Z",
+          "completed_at": "2026-12-16T08:42:34Z"
+        }
+      ]
+    },
+    {
+      "id": 153278939026,
+      "name": "windows-package",
+      "head_sha": "1353c7c8888c47eebad43bd1412a1e3c8f2dacc2",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "run_attempt": 1,
+      "started_at": "2026-12-16T08:42:43Z",
+      "completed_at": "2026-12-16T08:42:43Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49752749325/job/153278939026",
+      "steps": []
+    },
+    {
+      "id": 153278942845,
+      "name": "formal-commercial-release",
+      "head_sha": "1353c7c8888c47eebad43bd1412a1e3c8f2dacc2",
+      "status": "completed",
+      "conclusion": "skipped",
+      "run_attempt": 1,
+      "started_at": "2026-12-16T08:42:43Z",
+      "completed_at": "2026-12-16T08:42:43Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49752749325/job/153278942845",
+      "steps": []
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 16978661064,
+      "name": "qa-backend-macOS",
+      "digest": "sha256:8eb3df0274b1d6bd27d1afe2f808f5526fa968b14b80927395b99d8a50e54873",
+      "size_in_bytes": 6527,
+      "expired": false,
+      "created_at": "2026-12-16T08:42:33Z",
+      "expires_at": "2026-12-23T08:42:32Z"
+    },
+    {
+      "id": 16978195362,
+      "name": "qa-frontend-Linux",
+      "digest": "sha256:5b9e3d9b1aad4d4e107d68fa72742660c4eae7ebd4fb2e8b9013ccac44bf0a22",
+      "size_in_bytes": 1423,
+      "expired": false,
+      "created_at": "2026-12-16T08:24:31Z",
+      "expires_at": "2026-12-23T08:24:30Z"
+    },
+    {
+      "id": 16978117636,
+      "name": "qa-windows-package-Windows",
+      "digest": "sha256:f7c6bddf6a0d3011c9b5e3640f64f02e2f9fffcdc71d998031d987d6b82a25ca",
+      "size_in_bytes": 1824,
+      "expired": false,
+      "created_at": "2026-12-16T08:42:31Z",
+      "expires_at": "2026-12-23T08:42:30Z"
+    },
+    {
+      "id": 16978074707,
+      "name": "qa-backend-Windows",
+      "digest": "sha256:f023703b52f400bd38354d846a9c1f83519323fad4cbc5ba184dcbf21ebbb053",
+      "size_in_bytes": 6165,
+      "expired": false,
+      "created_at": "2026-12-16T08:40:36Z",
+      "expires_at": "2026-12-23T08:40:35Z"
+    },
+    {
+      "id": 16977432113,
+      "name": "qa-backend-Linux",
+      "digest": "sha256:fe6d0215a401a81fdce0b710e811ac9c45e80373f96825a643890e54ba5fae65",
+      "size_in_bytes": 5785,
+      "expired": false,
+      "created_at": "2026-12-16T08:30:04Z",
+      "expires_at": "2026-12-23T08:30:03Z"
+    }
+  ]
+}
