@@ -78,3 +78,12 @@ The [installed evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/
 ## Mandatory per-finding closure record
 
 Read the exact CSV row AND applicable full report section, evidence excerpts and current source. Reproduce or otherwise substantiate the observation; record impact, root cause, authorized issue, proposed change and compatibility/security consequences. Preserve original description even if disproved. Update the row or link a dated finding record with issue, exact base/head/tree, branch/PR, tests and evidence commit, acceptance outcome and residual risks. Use states OPEN, INVESTIGATING, APPROVED, IN PROGRESS, IMPLEMENTED (not accepted), VERIFIED, RELEASED, PRESERVED (with verification), NOT APPLICABLE (with evidence), or DEFERRED (explicit rationale, dependency and owner decision). Never mark static inspection as a passing runtime test. No silent deletion, renumbering, or closure from summary alone. New findings use N48 onward and trace to new original evidence. A Phase 1 release must account for every row; Phase 2-only obligations stay visible.
+
+## P1.5 qualification carryover · 2026-12-16
+
+The [N01–N47 disposition matrix](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/findings.md) credits the exact
+reviewed P1.0–P1.4 scope and records the remaining installed, documentation and
+release proofs per finding. Preserve the accepted Research retirement and
+owner clarification on absence of external deployments and dedicated legacy
+Research continuity. N41 remains a Phase 2 obligation. Integrated acceptance
+under #155 and #160 remains open.

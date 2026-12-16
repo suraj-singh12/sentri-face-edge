@@ -159,3 +159,24 @@ existing Commercial name and AppId. Existing model authority and restore
 semantics stay in place. Legacy sibling payloads are left on disk and ignored
 at startup. The populated native rehearsal exercises this with an inert
 legacy sibling alongside the ordinary data, licensing and firewall checks.
+
+## P1.5 pre-promotion checkpoint · 2026-12-16
+
+[#155](https://github.com/suraj-singh12/sentri-face-edge/issues/155) and
+[#160](https://github.com/suraj-singh12/sentri-face-edge/issues/160) remain open.
+The qualification start is dev `d6123faa56532c9d4fd705302fc4bdc5e03f9907`,
+tree `3e8617e4e918367588c6e642618746a8d9e72b4a`. P1.5 verified the archive,
+reconciled P1.0–P1.4, rechecked both v3.0.0 releases, and passed 171 focused
+Linux checks with one Windows-only skip. See the [qualification matrix](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/README.md)
+and [performance plan](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/performance.md). Candidate Windows parity and
+exact-candidate documentation acceptance remain blocked.
+
+The owner selected an unsigned 3.1.0 Commercial BYOM pilot. Physical hardware
+acceptance is deferred for this pilot. Controlled Windows VM acceptance
+remains mandatory. The existing Cloud executor could not reach the original
+Devin session. First verify custody and reference retrieval in that session
+using the [consolidated execution request](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/pre-promotion/windows-execution-request.md).
+Freeze one versioned pre-promotion engineering checkpoint once the guest and
+reviewed source are ready. Obtain exact dev promotion approval after completed
+pre-promotion qualification. The later formal release requires acceptance of
+its original bytes and separate publication approval with the manifest hash.

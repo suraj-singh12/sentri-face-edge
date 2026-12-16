@@ -95,3 +95,15 @@ release entry points, keep original permission and legal records, and leave
 existing sibling payloads unchanged. Lawfully held files can enter through
 the same verified BYOM setup as other local files. Keep the controlled Windows
 reference sealed. [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165).
+
+## P1.5 owner decisions · 2026-12-16
+
+The owner resolved the version and pilot scope in O07. Use 3.1.0, model-free
+Commercial BYOM and the existing unsigned GitHub prerelease policy. Physical
+hardware is deferred only for this pilot. Controlled Windows VM acceptance
+and other technical, licensing and security criteria remain mandatory.
+The owner will review and approve the exact dev revision before main
+promotion. That approval authorizes the subsequent formal 3.1.0 branch,
+qualification and exact-artifact acceptance. Final publication requires a
+separate approval tied to the qualified artifact and manifest SHA-256.
+[Immutable decision and sequencing](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/pre-promotion/README.md).

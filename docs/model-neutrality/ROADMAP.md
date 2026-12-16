@@ -103,3 +103,13 @@ First call reports limits and control_sha256 with NOT RUN for the candidate (exi
 ### Proposed P1.2 slices after acceptance
 
 First review N01–04, N16 and N42 together for file choice, confirmation and truthful calibration with N05–08 and N12–15 frozen. Then group N03, N17–19 and N31 for status, role review, UI, generated assets and guidance. Carry N20 and N36 through local setup compatibility and regression fixtures. Coordinate N18/N42 with P1.3 where authority changes require a distinct decision. Each slice needs its own approval. No implementation authorized here.
+
+## P1.5 qualification execution · 2026-12-16
+
+Apply the existing protocol to the [P1.5 qualification matrix](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/README.md)
+and [matched performance plan](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/performance.md). Keep the exact
+published v3.0.0 as reference. The 2.0.0 engineering build cannot qualify a
+v3.0.0-to-3.1.0 upgrade. Verify the controlled guest and retained reference
+first, then use one 3.1.0 pre-promotion checkpoint. Reuse evidence validated
+for unchanged contracts during the formal artifact review. The owner requires
+[exact pre-promotion review and later manifest approval](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/pre-promotion/README.md).
