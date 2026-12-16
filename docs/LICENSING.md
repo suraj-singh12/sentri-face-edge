@@ -66,7 +66,7 @@ deployment and jurisdiction.
   · [Community terms §4](https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/)
   · [Enterprise and Professional terms §4](https://visualstudio.microsoft.com/license-terms/vs2022-ga-proenterprise/)
 - Include the full third-party notices and the matching source companion for
-  each Commercial installer on both public download pages. Keep the DLL
+  each Commercial installer on each approved branded download route. Keep the DLL
   replacement instructions and the EULA's LGPL debugging permission. The
   existing release process checks the companion and records the package's
   license evidence for the actual binaries.

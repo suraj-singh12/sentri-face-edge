@@ -182,3 +182,14 @@ The original Windows guest was recovered. The one version-only Commercial 3.1.0 
 ## Distribution privacy gate (2026-12-17)
 
 The owner designated Suraj Singh as licensor. The first local 3.1.0 checkpoint predates the privacy and accessibility corrections. Its installed EULA, proprietary and third-party notices and uninstaller contain the prior identifier. Keep the original evidence and published pilot intact. Require the [distribution privacy checks](../RELEASE_PROCESS.md#distribution-privacy) on corrected bytes and verify both product and download destinations before approval. Preserve the original [runtime comparison](https://github.com/suraj-singh12/sentri-face-edge/blob/4270120b2b6943a2518021ebab87dab4daf19d33/evidence/phase-1/P1.5/2026-12-16/windows-engineering/runtime-comparison.md) and performance hold.
+
+### P1.5 private installer origin amendment (#160)
+
+The owner designated one private Commercial origin and a branded Worker.
+Authorized Git read verified HEAD and v3.0.0 at
+`126cd9a7b8565209a0fb5fbe238c36626c356f1b`. Preserve #150 and both
+historical asset sets. The [release process](../RELEASE_PROCESS.md#branded-downloads)
+defines pinned latest and previous routes. The owner reported authenticated
+retrieval and checksum success. Independent route verification, formal
+release write preflight and exact installed acceptance remain open. Keep
+promotion and manifest publication under separate explicit owner approvals.

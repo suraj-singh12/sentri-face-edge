@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { test } from "node:test";
+import worker from "../packaging/release/downloads.mjs";
+
+const hash = text => createHash("sha256").update(text).digest("hex");
+
+function fixture(version) {
+  const filename = "SHA256SUMS.txt";
+  const manifest = JSON.stringify({
+    contract: "sentriface.release-manifest", contract_version: 1, version, tag: "v" + version,
+    qualification: { publishable: true }, edition: "commercial",
+    assets: [{ name: filename, size_bytes: version.length, sha256: hash(version) }],
+  });
+  const release = {
+    draft: false, prerelease: true, tag_name: "v" + version,
+    assets: [manifest, version].map((body, index) => ({
+      id: index + 1, name: index ? filename : "release-manifest.json",
+      state: "uploaded", digest: "sha256:" + hash(body), size: body.length,
+    })),
+  };
+  return { manifest, release, pin: { version, sha256: hash(manifest) } };
+}
+
+for (const [slot, version] of [["latest", "3.1.0"], ["previous", "3.0.0"]]) {
+  test(slot + " streams only the approved prerelease through the branded URL", async t => {
+    const { manifest, release, pin } = fixture(version);
+    const env = { APPROVED_RELEASES: JSON.stringify({ [slot]: pin }), GITHUB_READ_TOKEN: "fixture" };
+    const request = name => worker.fetch(new Request("https://downloads.sentriface.in/" + slot + "/" + name), env);
+    const location = "https://release-assets.githubusercontent.com/fixture";
+    t.mock.method(globalThis, "fetch", async (url, options) => {
+      if (String(url) === location) {
+        assert.equal(options.headers, undefined);
+        return new Response(version);
+      }
+      assert.equal(options.redirect, "manual");
+      assert.equal(options.headers.Authorization, "Bearer fixture");
+      if (url.endsWith("/tags/v" + version)) return Response.json(release);
+      if (url.endsWith("/assets/1")) return new Response(manifest);
+      assert.ok(url.endsWith("/assets/2"));
+      return Response.redirect(location, 302);
+    });
+    assert.equal(await (await request("release-manifest.json")).text(), manifest);
+    const response = await request("SHA256SUMS.txt");
+    assert.equal(await response.text(), version);
+    assert.equal(response.headers.get("Location"), null);
+    assert.equal((await request("engineering-provenance.json")).status, 404);
+    release.draft = true;
+    assert.equal((await request("SHA256SUMS.txt")).status, 502);
+    release.draft = false;
+    release.assets[1].digest = "sha256:" + hash("changed");
+    assert.equal((await request("SHA256SUMS.txt")).status, 502);
+    release.assets[1].digest = "sha256:" + hash(version);
+    pin.sha256 = hash("unapproved");
+    env.APPROVED_RELEASES = JSON.stringify({ [slot]: pin });
+    assert.equal((await request("SHA256SUMS.txt")).status, 502);
+  });
+}
