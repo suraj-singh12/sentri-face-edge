@@ -3,7 +3,7 @@ description: Build, inspect and record the exact unsigned Windows candidate
 
 inputs:
   scope:
-    description: commercial, research, or dual with installer lifecycle
+    description: commercial BYOM installer lifecycle
     required: true
   commit:
     description: Exact Git SHA expected at checkout
@@ -20,15 +20,6 @@ inputs:
     description: Record the model-free payload for formal Commercial publication
     required: false
     default: "false"
-  commercial-reference:
-    description: Verified formal Commercial assets for private Research packaging
-    required: false
-    default: ""
-  retain-research:
-    description: Keep the Research installer on disk. Only for the private Research repository.
-    required: false
-    default: "false"
-
 outputs:
   variants:
     description: Variant scope for naming the uploaded artifact
@@ -37,11 +28,11 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Require the private repository for model-bearing acceptance
-      if: inputs.scope != 'commercial' && (github.event.repository.private != true || github.repository != 'suraj-singh12/sentriface-edge-research-installers')
+    - name: Refuse unsupported installer scope before setup
+      if: inputs.scope != 'commercial'
       shell: bash
       run: |
-        echo "::error::Research acceptance requires the authorized private workflow"
+        echo "::error::Only Commercial BYOM acceptance is supported"
         exit 1
     - uses: actions/setup-python@v5
       with:
@@ -59,13 +50,7 @@ runs:
       run: |
         python scripts/ci_candidate.py checkout --commit "$env:ACCEPTANCE_COMMIT"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        $variants = switch ($env:ACCEPTANCE_SCOPE) {
-          "commercial" { "Commercial" }
-          "research" { "Research" }
-          "dual" { "Both" }
-          default { throw "Invalid Windows acceptance scope." }
-        }
-        "variants=$variants" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+        "variants=Commercial" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
     - uses: actions/setup-node@v4
       with:
         node-version: "22"
@@ -79,11 +64,9 @@ runs:
       env:
         ACCEPTANCE_SCOPE: ${{ inputs.scope }}
         FORMAL_COMMERCIAL: ${{ inputs.formal-commercial }}
-        COMMERCIAL_REFERENCE: ${{ inputs.commercial-reference }}
       run: |
         $arguments = @("-NoProfile", "-File", ".\scripts\ci_package_windows.ps1", "-Scope", "$env:ACCEPTANCE_SCOPE")
         if ($env:FORMAL_COMMERCIAL -eq "true") { $arguments += "-FormalCommercial" }
-        if ($env:COMMERCIAL_REFERENCE) { $arguments += @("-CommercialReference", "$env:COMMERCIAL_REFERENCE") }
         python scripts/ci_report.py run package -- powershell @arguments
         exit $LASTEXITCODE
     - name: Verify installer publication inputs
@@ -96,16 +79,3 @@ runs:
       run: |
         python scripts/ci_candidate.py manifest --commit "$env:ACCEPTANCE_COMMIT" --scope "$env:ACCEPTANCE_SCOPE" "--pr-head=$env:ACCEPTANCE_PR_HEAD" "--base=$env:ACCEPTANCE_BASE"
         exit $LASTEXITCODE
-    - name: Purge non-distributable Research weights before artifact upload
-      if: always() && (inputs.retain-research != 'true' || github.event.repository.private != true)
-      shell: powershell
-      run: |
-        $targets = @(
-          ".model-cache",
-          "build\research-models",
-          "qa-fixtures\installer-public\SentriFaceEdge-*-Research-x64.exe",
-          "dist\windows-x64\*\SentriFaceEdge-*-Research-x64.exe"
-        )
-        foreach ($pattern in $targets) {
-          Get-Item -Path $pattern -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-        }

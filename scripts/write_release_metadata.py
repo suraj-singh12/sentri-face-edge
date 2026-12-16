@@ -70,7 +70,7 @@ def main() -> int:
         "development_build": bool(args.development),
         "authenticode_signed": bool(args.signed),
         "production_accepted": bool(args.signed and not args.development),
-        "models_bundled": args.variant == "Research",
+        "models_bundled": False,
         "private_license_key_bundled": False,
         "target_architecture": inspection.get("expected_architecture"),
         "observed_architectures": inspection.get("architectures", []),

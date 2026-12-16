@@ -59,3 +59,11 @@ Authorized operators should request that reference from the owner and locate the
 - [P1.3 verification and activation of the original copied pair](https://github.com/suraj-singh12/sentri-face-edge/blob/c946b3ac2b849c8907a61a35649cccdb703ded1b/evidence/phase-1/P1.3/2026-12-16/selected-copy/README.md). Chromium verified selecting an older copy, recording independently supplied lineage values and activating it through the separate confirmation.
 
 - [P1.3 hosted fixture failures and corrected backend preflight](https://github.com/suraj-singh12/sentri-face-edge/blob/662b89f3bfc2507c543858ec20bde3d24c695850/evidence/phase-1/P1.3/2026-12-16/backend-preflight/README.md). The candidate's test fixtures now use normal initialization or explicit synthetic identity. The complete local backend passed before the next hosted cycle.
+
+## P1.4 Commercial candidate
+
+- [Independent Commercial controls and continuity evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/b1fe7d0d6996e0eba28cfcb30a2c95f606e6a362/evidence/phase-1/P1.4/2026-12-16/commercial-controls/README.md). Includes the dual-public v3.0.0 manifest comparison, the P1.3 compiler's reported input paths and local release checks.
+
+- [Authorized access reconciliation](https://github.com/suraj-singh12/sentri-face-edge/blob/f071e7eb381a003deb34da061d5f014d71388184/evidence/phase-1/P1.4/2026-12-16/private-reconciliation/README.md) and [Research retirement and BYOM preflight](https://github.com/suraj-singh12/sentri-face-edge/blob/b78def0871622b24ef6714b5e94bfe19f6473873/evidence/phase-1/P1.4/2026-12-16/retirement/README.md). Record the owner-authorized Workflow disable, source retirement and focused preflight. See [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165) for exact hosted and landed qualification.
+
+- [P1.4 release-gate review follow-up](https://github.com/suraj-singh12/sentri-face-edge/blob/e28d439c02aaf9d500cc94cefaaa8763343d8bc4/evidence/phase-1/P1.4/2026-12-16/review-followup/README.md). Verifies the approval gate before network calls and records the exact candidate payload inventory covered by the aggregate checksum.

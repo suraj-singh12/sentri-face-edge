@@ -30,6 +30,10 @@ The default source launch uses **synthetic recognition** for development and doe
 
 For genuine recognition, supply an appropriately licensed SCRFD-compatible ONNX detector and 512-dimensional ArcFace-compatible ONNX recognizer through the existing Model Setup process, then launch `./run.sh onnx` or `./run.ps1 onnx`. SentriFace does **not** bundle or grant rights to model weights. Keep the synthetic and ONNX data roots separate. See the [source-development guide](docs/DEVELOPMENT_MODE.md) and [model policy](models/MODELS.md) for platform-specific steps, admission requirements and data isolation.
 
+On the development branch, Windows packaging uses one model-free BYOM
+installer. Existing lawfully held model files can be selected locally. The
+[release process](docs/RELEASE_PROCESS.md) records the packaging and compatibility gates.
+
 ## Testing and QA
 
 ```bash

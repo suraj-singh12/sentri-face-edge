@@ -14,6 +14,13 @@
   #define MyVariant "Commercial"
 #endif
 
+#ifdef ResearchModels
+  #error Bundled models are not supported
+#endif
+#if MyVariant != "Commercial"
+  #error Only the model-free BYOM installer is supported
+#endif
+
 [Setup]
 AppId={{#MyAppId}
 AppName={#MyAppName}
@@ -23,11 +30,7 @@ AppCopyright={#MyCopyright}
 DefaultDirName={autopf}\SentriFace Edge
 DefaultGroupName=SentriFace Edge
 SetupIconFile=..\packaging\windows\SentriFace.ico
-#ifdef ResearchModels
-LicenseFile=..\LICENSE
-#else
 LicenseFile=..\EULA.txt
-#endif
 UninstallDisplayIcon={app}\{#MyExeName}
 PrivilegesRequired=admin
 SetupArchitecture=x64
@@ -51,16 +54,11 @@ MinVersion=10.0.17763
 
 [Files]
 Source: "..\build\ui.dist\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-#ifndef ResearchModels
 Source: "..\EULA.txt"; DestDir: "{app}"; Flags: ignoreversion
-#endif
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\packaging\windows\Install-OfflinePolicy.ps1"; Flags: dontcopy
 Source: "..\packaging\windows\Remove-OfflinePolicy.ps1"; DestDir: "{app}\support"; Flags: ignoreversion
-#ifdef ResearchModels
-Source: "..\build\research-models\*"; DestDir: "{app}\bundled-models"; Flags: ignoreversion
-#endif
 
 [Icons]
 Name: "{autoprograms}\SentriFace Edge"; Filename: "{app}\{#MyExeName}"; WorkingDir: "{app}"
@@ -77,7 +75,6 @@ var
   PreviousInstallation: Boolean;
   SetupCompleted: Boolean;
   OfflinePolicyLog: String;
-  HiddenResearchPayload: Boolean;
   FirewallTouched: Boolean;
 
 function NextVersionPart(var Version: String): Integer;
@@ -264,74 +261,6 @@ begin
   Result := False;
 end;
 
-function IsCommercialVariant(): Boolean;
-begin
-  Result := '{#MyVariant}' = 'Commercial';
-end;
-
-function RunCommandLine(Command: String): Boolean;
-var
-  ResultCode: Integer;
-begin
-  Result := Exec(
-    ExpandConstant('{sys}\cmd.exe'),
-    '/D /C ' + Command,
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode
-  ) and (ResultCode = 0);
-end;
-
-function Quoted(Path: String): String;
-begin
-  Result := '"' + Path + '"';
-end;
-
-function HideResearchPayloadForCommercialInstall(): Boolean;
-var
-  Source, Target: String;
-begin
-  Result := True;
-  if not IsCommercialVariant() then exit;
-  Source := ExpandConstant('{app}\bundled-models');
-  Target := ExpandConstant('{app}\bundled-models.previous-setup');
-  if HiddenResearchPayload then begin
-    Result := DirExists(Target) and not DirExists(Source);
-    exit;
-  end;
-  if DirExists(Target) and not DirExists(Source) then begin
-    Result := RenameFile(Target, Source);
-    if not Result then exit;
-  end;
-  HiddenResearchPayload := False;
-  if not DirExists(Source) then exit;
-  if DirExists(Target) and not RunCommandLine('rd /s /q ' + Quoted(Target)) then begin
-    Result := False;
-    exit;
-  end;
-  Result := RenameFile(Source, Target);
-  HiddenResearchPayload := Result and DirExists(Target) and not DirExists(Source);
-end;
-
-procedure RemoveHiddenResearchPayload();
-var
-  Target: String;
-begin
-  if not HiddenResearchPayload then exit;
-  Target := ExpandConstant('{app}\bundled-models.previous-setup');
-  if RunCommandLine('if exist ' + Quoted(Target) + ' rd /s /q ' + Quoted(Target)) then
-    HiddenResearchPayload := False;
-end;
-
-procedure RestoreHiddenResearchPayload();
-var
-  Source, Target: String;
-begin
-  if not HiddenResearchPayload then exit;
-  Source := ExpandConstant('{app}\bundled-models');
-  Target := ExpandConstant('{app}\bundled-models.previous-setup');
-  if DirExists(Target) and not DirExists(Source) then
-    RenameFile(Target, Source);
-end;
-
 function InstallOfflinePolicy(): Boolean;
 var
   ResultCode: Integer;
@@ -357,10 +286,6 @@ begin
     Result := ShutdownError;
     exit;
   end;
-  if not HideResearchPayloadForCommercialInstall() then begin
-    Result := 'Commercial installation could not safely quarantine the prior Research model payload.';
-    exit;
-  end;
   if InstallOfflinePolicy() then
     Result := ''
   else
@@ -371,7 +296,6 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssDone then begin
-    RemoveHiddenResearchPayload();
     SetupCompleted := True;
   end;
 end;
@@ -381,7 +305,6 @@ var
   ResultCode: Integer;
 begin
   if SetupCompleted then exit;
-  RestoreHiddenResearchPayload();
   if not FirewallTouched then exit;
   if PreviousInstallation and FileExists(ExpandConstant('{app}\{#MyExeName}')) then begin
     ExtractTemporaryFile('Install-OfflinePolicy.ps1');

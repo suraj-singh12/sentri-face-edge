@@ -256,6 +256,7 @@ jobs:
             dist/windows-x64/*/artifact-inspection-*.json
             dist/windows-x64/*/dependency-inventory.json
             dist/windows-x64/*/compliance-manifest.json
+            dist/windows-x64/*/commercial-payload.json
             dist/windows-x64/*/packaged-runtime.json
           retention-days: 7
           if-no-files-found: error

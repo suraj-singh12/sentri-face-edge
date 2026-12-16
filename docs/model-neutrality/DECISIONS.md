@@ -77,3 +77,21 @@ available while recognition is paused. Source inspection remains available
 where the offline policy already permits it. Exclude erased, vectorless
 history stubs from the inventory. Retain archived, soft-deleted, proof-only
 and staged embeddings under the same binding.
+
+### P1.4 Commercial payload and continuity
+
+The accepted public v3.0.0 manifest establishes the separately reviewed
+Commercial runtime path set and selected locked library and CA bytes.
+Authorize tracked UI files by source identity and legal files by the external
+compliance manifest. Require the same bytes at a clean install, allowing only
+the checked-in installer additions and Inno uninstaller files. Preserve
+historical manifest verification and the exact Commercial checkpoint.
+
+Read-only verification identified the live private workflow and no qualified
+private distribution in the visible history. The owner approved disabling
+that workflow while preserving its repository, runs, artifacts and records.
+No known Research installation requires a dedicated route. Retire source and
+release entry points, keep original permission and legal records, and leave
+existing sibling payloads unchanged. Lawfully held files can enter through
+the same verified BYOM setup as other local files. Keep the controlled Windows
+reference sealed. [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165).

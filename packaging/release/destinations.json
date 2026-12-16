@@ -11,12 +11,6 @@
       "repository": "suraj-singh12/sentriface-edge-installers",
       "private": false,
       "edition": "commercial"
-    },
-    {
-      "key": "research",
-      "repository": "suraj-singh12/sentriface-edge-research-installers",
-      "private": true,
-      "edition": "research"
     }
   ]
 }

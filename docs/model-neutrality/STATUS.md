@@ -122,3 +122,40 @@ Windows audit notes support the limited conclusion that the proof selected
 another existing artifact and all observed nested as-of values matched their
 parent. Exact installed candidate replay and noisy timing cases remain in
 the controlled P1.5 matrix.
+
+### P1.3 qualified candidate and dev landing
+
+[#166](https://github.com/suraj-singh12/sentri-face-edge/pull/166) passed the
+backend matrix, frontend, browser and Commercial acceptance including the
+populated installer rehearsal. Source `a6ff788895294633a4455a6bea2a8396e3717eff`,
+tested merge `97cadab26519dcc4966d7c441ffca55994dd765f` and dev landing
+`cdbb346a8e78cc9005a46b41fac06aec7a04ad48` have the same tree
+`f7ceea84dc0cb852445eb17ea607144e9dfe7eed`. All four review threads are
+resolved. [Immutable qualification and landing evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/6d9027e6b542139bfef943f47b9e2d6de87dbbab/evidence/phase-1/P1.3/2026-12-16/pr-qualified/README.md).
+Follow [#164](https://github.com/suraj-singh12/sentri-face-edge/issues/164)
+for the [automatic dev qualification](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49751035903).
+
+### P1.4 Commercial distribution controls
+
+[#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165) starts
+from the verified P1.3 dev landing. Current work independently authorizes
+Commercial build inputs and checks the actual clean installer inventory in
+both directions. Formal assembly binds the authorized inventory to the
+exact installer inspection. Both public v3.0.0 manifests match the accepted
+SHA-256. Root README already guides readers to the published BYOM installer
+and local model setup.
+
+The owner restored private read access and approved disabling the active
+private Research workflow as the sole administrative exception. Its disabled
+state was verified. The owner reported no customer deployments or known
+Research installations requiring a dedicated continuity route. Internal
+records, lawful local model copies and the controlled reference environment
+retain their custody.
+
+The candidate retires restricted acquisition, bundled first-start import,
+dedicated Research packaging and publication, and the private destination
+from the live release schema. New installers are model-free BYOM under the
+existing Commercial name and AppId. Existing model authority and restore
+semantics stay in place. Legacy sibling payloads are left on disk and ignored
+at startup. The populated native rehearsal exercises this with an inert
+legacy sibling alongside the ordinary data, licensing and firewall checks.

@@ -15,28 +15,14 @@ param(
     ),
     [string]$TimestampUrl = $env:SENTRIFACE_TIMESTAMP_URL,
     [string]$InnoCompiler = $env:SENTRIFACE_ISCC,
-    [ValidateSet("Commercial", "Research", "Both")]
+    [ValidateSet("Commercial")]
     [string]$InstallerVariants = "Commercial",
-    [string]$ModelCacheDir = ".model-cache",
-    [switch]$RecordPayload,
-    [string]$CommercialReference
+    [switch]$RecordPayload
 )
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
-if (-not [IO.Path]::IsPathRooted($ModelCacheDir)) {
-    $ModelCacheDir = Join-Path $Root $ModelCacheDir
-}
-
-if ($CommercialReference -and ($InstallerVariants -ne "Research" -or $ProductionRelease -or $RecordPayload -or
-    $env:GITHUB_REPOSITORY -ne "suraj-singh12/sentriface-edge-research-installers")) {
-    throw "Reference payloads are only for private formal Research packaging."
-}
-if ($RecordPayload -and $InstallerVariants -ne "Commercial") {
-    throw "Only the model-free Commercial build can produce the shared payload inventory."
-}
-
 if ($DevelopmentBuild -and $ProductionRelease) {
     throw "-DevelopmentBuild and -ProductionRelease cannot be combined."
 }
@@ -286,211 +272,169 @@ try {
     $Application = Join-Path $Distribution "SentriFaceEdge.exe"
     $RuntimeReport = Join-Path $OutputRoot "packaged-runtime.json"
     $DependencyReport = Join-Path $OutputRoot "dependency-inventory.json"
-    if ($CommercialReference) {
-        $ReferenceInstaller = Join-Path $CommercialReference "SentriFaceEdge-$Version-Commercial-x64.exe"
-        $ReferenceInspection = Join-Path $BuildRoot "reference-inspection.json"
-        $ReferencePayload = Join-Path $CommercialReference "commercial-payload.json"
-        Invoke-Checked "Restore verified application files from the exact Commercial installer" {
-            & powershell -NoProfile -File scripts\inspect_installed_variant.ps1 -Variant Commercial -Installer $ReferenceInstaller -InstallDir (Join-Path $BuildRoot "reference-install") -ReportPath $ReferenceInspection -PayloadManifest $ReferencePayload -ExportPayload $Distribution
-        }
-        Invoke-Checked "Inspect the restored Commercial installer and payload" {
-            & $ReleasePython scripts\inspect_release_artifacts.py --distribution "$Distribution" --installer "$ReferenceInstaller" --version "$Version" --report (Join-Path $OutputRoot "artifact-inspection-commercial.json") --forbidden-path "$Root" --variant Commercial
-        }
-        foreach ($file in @($ReferenceInstaller, "$ReferenceInstaller.sha256", "$ReferenceInstaller.provenance.json",
-                            (Join-Path $CommercialReference "packaged-runtime.json"),
-                            (Join-Path $CommercialReference "dependency-inventory.json"))) {
-            Copy-Item -LiteralPath $file -Destination $OutputRoot
-        }
-    } else {
-        Invoke-Checked "Run backend regression suite" {
-            & $ReleasePython -m pytest -q -p no:cacheprovider
-        }
-        Invoke-Checked "Install exact frontend dependency lock" {
-            npm --prefix frontend ci --ignore-scripts
-        }
-        Invoke-Checked "Run frontend regression suite" {
-            npm --prefix frontend test
-        }
-        Invoke-Checked "Build production frontend" {
-            npm --prefix frontend run build
-        }
-        Invoke-Checked "Validate source whitespace" {
-            git diff --check
-        }
-        if ($ProductionRelease) {
-            Invoke-Checked "Verify tagged frontend assets" {
-                git diff --exit-code -- src\sentriface\ui_static
-            }
-        }
-
-        $NuitkaArgs = @(
-            "--mode=standalone",
-            "--assume-yes-for-downloads",
-            "--output-dir=$BuildRoot",
-            "--output-filename=SentriFaceEdge.exe",
-            "--windows-console-mode=disable",
-            "--windows-icon-from-ico=packaging\windows\SentriFace.ico",
-            "--company-name=SentriFace",
-            "--product-name=SentriFace Edge",
-            "--file-description=SentriFace Edge offline recognition",
-            "--file-version=$VersionQuad",
-            "--product-version=$VersionQuad",
-            "--include-package=sentriface",
-            "--include-package=sqlcipher3",
-            "--include-package=onnxruntime",
-            "--include-package=cv2",
-            "--include-package=keyring.backends.Windows",
-            "--include-data-dir=src\sentriface\ui_static=sentriface\ui_static",
-            "--nofollow-import-to=tkinter,hnswlib,qhnswlib",
-            "--report=$BuildRoot\nuitka-report.xml",
-            "src\sentriface\ui.py"
-        )
-        Invoke-Checked "Build Windows AMD64 standalone application" {
-            & $ReleasePython -m nuitka @NuitkaArgs
-        }
-
-        $NuitkaBuild = Join-Path $BuildRoot "ui.build"
-        $UnusedCv2Data = Join-Path $Distribution "cv2\data"
-        if (Test-Path -LiteralPath $UnusedCv2Data) {
-            Remove-Item -LiteralPath $UnusedCv2Data -Recurse -Force
-        }
-        Get-ChildItem -LiteralPath $Distribution -Recurse -File -Filter "haarcascade*.xml" -ErrorAction SilentlyContinue |
-            Remove-Item -Force
-        Invoke-Sign $Application
-
-        $InspectionReport = Join-Path $OutputRoot "artifact-inspection.json"
-
-        $SmokeArgs = @(
-            "scripts\windows_packaged_smoke.py",
-            "--distribution", $Distribution,
-            "--version", $Version,
-            "--report", $RuntimeReport
-        )
-        if ($DetectorTestModel) {
-            $SmokeArgs += @(
-                "--detector-model", $DetectorTestModel,
-                "--recognizer-model", $RecognizerTestModel
-            )
-        }
-        Invoke-Checked "Exercise packaged native runtime and owned cleanup" {
-            & $ReleasePython @SmokeArgs
-        }
-
-        Invoke-Checked "Derive bundled dependency and license inventory" {
-            & $ReleasePython scripts\write_dependency_inventory.py --output $DependencyReport --build-dir $NuitkaBuild --distribution $Distribution --lockfile requirements-release.lock --frontend-lockfile frontend\package-lock.json
-        }
-
-        $ComplianceManifest = Join-Path $OutputRoot "compliance-manifest.json"
-        $LicenseBundleDir = Join-Path $Distribution "third_party_licenses"
-        $InnoLicensePath = Join-Path (Split-Path -Parent $InnoCompiler) "license.txt"
-        $CollectArgs = @(
-            "scripts\collect_third_party_licenses.py",
-            "--inventory", $DependencyReport,
-            "--distribution", $Distribution,
-            "--frontend-dir", "frontend",
-            "--output-dir", $LicenseBundleDir,
-            "--manifest-output", $ComplianceManifest
-        )
-        if (Test-Path -LiteralPath $InnoLicensePath -PathType Leaf) {
-            $CollectArgs += @("--inno-license", $InnoLicensePath)
-        }
-        Invoke-Checked "Collect verbatim third-party license texts and LGPL compliance bundle" {
-            & $ReleasePython @CollectArgs
-        }
-
-        if ($RecordPayload) {
-            Invoke-Checked "Record model-free publication payload" {
-                & $ReleasePython scripts\release_payload.py snapshot --input "$Distribution" --manifest (Join-Path $OutputRoot "commercial-payload.json")
-            }
+    Invoke-Checked "Run backend regression suite" {
+        & $ReleasePython -m pytest -q -p no:cacheprovider
+    }
+    Invoke-Checked "Install exact frontend dependency lock" {
+        npm --prefix frontend ci --ignore-scripts
+    }
+    Invoke-Checked "Run frontend regression suite" {
+        npm --prefix frontend test
+    }
+    Invoke-Checked "Build production frontend" {
+        npm --prefix frontend run build
+    }
+    Invoke-Checked "Validate source whitespace" {
+        git diff --check
+    }
+    if ($ProductionRelease) {
+        Invoke-Checked "Verify tagged frontend assets" {
+            git diff --exit-code -- src\sentriface\ui_static
         }
     }
 
-    $VariantList = @()
-    if ($InstallerVariants -eq "Both") {
-        $VariantList = @("Commercial", "Research")
-    } else {
-        $VariantList = @($InstallerVariants)
-    }
-    $ResearchPayload = Join-Path $BuildRoot "research-models"
-    if ($VariantList -contains "Research") {
-        Invoke-Checked "Acquire approved research model payload" {
-            & $ReleasePython scripts\acquire_research_models.py --cache-dir $ModelCacheDir --output-dir $ResearchPayload
-        }
+    $NuitkaArgs = @(
+        "--mode=standalone",
+        "--assume-yes-for-downloads",
+        "--output-dir=$BuildRoot",
+        "--output-filename=SentriFaceEdge.exe",
+        "--windows-console-mode=disable",
+        "--windows-icon-from-ico=packaging\windows\SentriFace.ico",
+        "--company-name=SentriFace",
+        "--product-name=SentriFace Edge",
+        "--file-description=SentriFace Edge offline recognition",
+        "--file-version=$VersionQuad",
+        "--product-version=$VersionQuad",
+        "--include-package=sentriface",
+        "--include-package=sqlcipher3",
+        "--include-package=onnxruntime",
+        "--include-package=cv2",
+        "--include-package=keyring.backends.Windows",
+        "--include-data-dir=src\sentriface\ui_static=sentriface\ui_static",
+        "--nofollow-import-to=tkinter,hnswlib,qhnswlib",
+        "--report=$BuildRoot\nuitka-report.xml",
+        "src\sentriface\ui.py"
+    )
+    Invoke-Checked "Build Windows AMD64 standalone application" {
+        & $ReleasePython -m nuitka @NuitkaArgs
     }
 
-    if ($CommercialReference) {
-        Invoke-Checked "Confirm the shared payload is unchanged before Research packaging" {
-            & $ReleasePython scripts\release_payload.py validate --input "$Distribution" --manifest "$ReferencePayload"
-        }
+    $NuitkaBuild = Join-Path $BuildRoot "ui.build"
+    $UnusedCv2Data = Join-Path $Distribution "cv2\data"
+    if (Test-Path -LiteralPath $UnusedCv2Data) {
+        Remove-Item -LiteralPath $UnusedCv2Data -Recurse -Force
+    }
+    Get-ChildItem -LiteralPath $Distribution -Recurse -File -Filter "haarcascade*.xml" -ErrorAction SilentlyContinue |
+        Remove-Item -Force
+    Invoke-Checked "Authorize clean Commercial build inputs before native smoke" {
+        & $ReleasePython scripts\release_payload.py authorize-commercial --input "$Distribution"
+    }
+    Invoke-Sign $Application
+
+    $InspectionReport = Join-Path $OutputRoot "artifact-inspection.json"
+
+    $SmokeArgs = @(
+        "scripts\windows_packaged_smoke.py",
+        "--distribution", $Distribution,
+        "--version", $Version,
+        "--report", $RuntimeReport
+    )
+    if ($DetectorTestModel) {
+        $SmokeArgs += @(
+            "--detector-model", $DetectorTestModel,
+            "--recognizer-model", $RecognizerTestModel
+        )
+    }
+    Invoke-Checked "Exercise packaged native runtime and owned cleanup" {
+        & $ReleasePython @SmokeArgs
+    }
+
+    Invoke-Checked "Derive bundled dependency and license inventory" {
+        & $ReleasePython scripts\write_dependency_inventory.py --output $DependencyReport --build-dir $NuitkaBuild --distribution $Distribution --lockfile requirements-release.lock --frontend-lockfile frontend\package-lock.json
+    }
+
+    $ComplianceManifest = Join-Path $OutputRoot "compliance-manifest.json"
+    $LicenseBundleDir = Join-Path $Distribution "third_party_licenses"
+    $InnoLicensePath = Join-Path (Split-Path -Parent $InnoCompiler) "license.txt"
+    $CollectArgs = @(
+        "scripts\collect_third_party_licenses.py",
+        "--inventory", $DependencyReport,
+        "--distribution", $Distribution,
+        "--frontend-dir", "frontend",
+        "--output-dir", $LicenseBundleDir,
+        "--manifest-output", $ComplianceManifest
+    )
+    if (Test-Path -LiteralPath $InnoLicensePath -PathType Leaf) {
+        $CollectArgs += @("--inno-license", $InnoLicensePath)
+    }
+    Invoke-Checked "Collect verbatim third-party license texts and LGPL compliance bundle" {
+        & $ReleasePython @CollectArgs
+    }
+
+    Invoke-Checked "Authorize the model-free payload including compliance files" {
+        & $ReleasePython scripts\release_payload.py authorize-commercial --input "$Distribution" --compliance "$ComplianceManifest" --manifest (Join-Path $OutputRoot "commercial-payload.json")
     }
 
     $Installers = @()
-    foreach ($Variant in $VariantList) {
-        $ArtifactBase = "SentriFaceEdge-$Version-$Variant-x64"
-        $VariantLower = $Variant.ToLowerInvariant()
-        $InspectionReport = Join-Path $OutputRoot "artifact-inspection-$VariantLower.json"
-        $InnoArguments = @(
-            "/DMyAppVersion=$Version",
-            "/DMyAppVersionQuad=$VersionQuad",
-            "/DMyVariant=$Variant",
-            "/O$OutputRoot",
-            "/F$ArtifactBase"
-        )
-        if ($Variant -eq "Research") {
-            $InnoArguments += "/DResearchModels"
-        }
-        $InnoArguments += "installer\SentriFaceEdge.iss"
-        Invoke-Checked "Build Inno Setup $Variant installer" {
-            & $InnoCompiler @InnoArguments
-        }
-        $Installer = Join-Path $OutputRoot "$ArtifactBase.exe"
-        Invoke-Sign $Installer
-        $Installers += $Installer
-
-        $InspectArguments = @(
-            "scripts\inspect_release_artifacts.py",
-            "--distribution", $Distribution,
-            "--installer", $Installer,
-            "--version", $Version,
-            "--report", $InspectionReport,
-            "--forbidden-path", $Root,
-            "--variant", $Variant
-        )
-        if ($Variant -eq "Research") {
-            $InspectArguments += @("--model-payload", $ResearchPayload)
-        }
-        Invoke-Checked "Inspect AMD64 $Variant installer and release content closure" {
-            & $ReleasePython @InspectArguments
-        }
-
-        $MetadataArguments = @(
-            "scripts\write_release_metadata.py",
-            "--version", $Version,
-            "--installer", $Installer,
-            "--application", $Application,
-            "--inspection", $InspectionReport,
-            "--runtime-report", $RuntimeReport,
-            "--dependencies", $DependencyReport,
-            "--lockfile", "requirements-release.lock",
-            "--variant", $Variant
-        )
-        if ($CandidateBuild) {
-            $MetadataArguments += "--development"
-        }
-        if ($SigningAvailable) {
-            $MetadataArguments += "--signed"
-        }
-        Invoke-Checked "Write $Variant release provenance" {
-            & $ReleasePython @MetadataArguments
-        }
-
-        $InstallerDigest = (Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash.ToLowerInvariant()
-        [IO.File]::WriteAllText(
-            "$Installer.sha256",
-            "$InstallerDigest  $(Split-Path -Leaf $Installer)`n",
-            [Text.Encoding]::ASCII
-        )
+    $Variant = "Commercial"
+    $ArtifactBase = "SentriFaceEdge-$Version-$Variant-x64"
+    $VariantLower = $Variant.ToLowerInvariant()
+    $InspectionReport = Join-Path $OutputRoot "artifact-inspection-$VariantLower.json"
+    $InnoArguments = @(
+        "/DMyAppVersion=$Version",
+        "/DMyAppVersionQuad=$VersionQuad",
+        "/DMyVariant=$Variant",
+        "/O$OutputRoot",
+        "/F$ArtifactBase"
+    )
+    $InnoArguments += "installer\SentriFaceEdge.iss"
+    Invoke-Checked "Build Inno Setup $Variant installer" {
+        & $InnoCompiler @InnoArguments
     }
+    $Installer = Join-Path $OutputRoot "$ArtifactBase.exe"
+    Invoke-Sign $Installer
+    $Installers += $Installer
+
+    $InspectArguments = @(
+        "scripts\inspect_release_artifacts.py",
+        "--distribution", $Distribution,
+        "--installer", $Installer,
+        "--version", $Version,
+        "--report", $InspectionReport,
+        "--forbidden-path", $Root,
+        "--variant", $Variant
+    )
+    Invoke-Checked "Inspect AMD64 $Variant installer and release content closure" {
+        & $ReleasePython @InspectArguments
+    }
+
+    $MetadataArguments = @(
+        "scripts\write_release_metadata.py",
+        "--version", $Version,
+        "--installer", $Installer,
+        "--application", $Application,
+        "--inspection", $InspectionReport,
+        "--runtime-report", $RuntimeReport,
+        "--dependencies", $DependencyReport,
+        "--lockfile", "requirements-release.lock",
+        "--variant", $Variant
+    )
+    if ($CandidateBuild) {
+        $MetadataArguments += "--development"
+    }
+    if ($SigningAvailable) {
+        $MetadataArguments += "--signed"
+    }
+    Invoke-Checked "Write $Variant release provenance" {
+        & $ReleasePython @MetadataArguments
+    }
+
+    $InstallerDigest = (Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash.ToLowerInvariant()
+    [IO.File]::WriteAllText(
+        "$Installer.sha256",
+        "$InstallerDigest  $(Split-Path -Leaf $Installer)`n",
+        [Text.Encoding]::ASCII
+    )
 
     $ChecksumPath = Join-Path $OutputRoot "checksums.sha256"
     $ChecksumLines = @(Get-ChildItem -LiteralPath $OutputRoot -File |

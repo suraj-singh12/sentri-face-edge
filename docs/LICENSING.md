@@ -78,40 +78,14 @@ deployment and jurisdiction.
   [Pinned Inno Setup license](../packaging/licenses/InnoSetup-7.1.1-license.txt)
   · [Publisher purchase FAQ](https://jrsoftware.org/inno-setup/purchase)
 
-## Private Research model-permission gate
+## Historical Research distribution
 
-Only `suraj-singh12` may use the Research edition, solely for personal,
-non-commercial research. The only installer channel is the owner-only private
-`suraj-singh12/sentriface-edge-research-installers` repository. Do not grant
-any third party access to the installer or the models. Keep model acquisition,
-caches, packaging, qualification and asset storage within the authorized
-private route.
+The owner disabled the private Research publication workflow and retained its
+records. The development branch uses the model-free Commercial BYOM installer.
+Its software licence and the operator's local model permissions are separate.
+Existing local model files can be retained and used where their terms permit
+that use. Retain the original model attribution, calibration and usage records.
 
-InsightFace's v0.7 terms limit both manually and automatically downloaded
-weights to non-commercial research. They give no express permission for the
-current route of creating an installer containing the weights and storing it
-on GitHub, which requires permissions for provider-side copying and storage.
-The code's MIT license does not cover the weights. The two files are
-`det_500m.onnx` from `buffalo_s.zip` and `w600k_r50.onnx` from
-`buffalo_l.zip`. Their hashes and sources are pinned in the
-[private register template](../packaging/release/research-installers/research-model-permissions.json).
-[InsightFace v0.7 terms](https://github.com/deepinsight/insightface/blob/v0.7/python-package/README.md#license)
-· [GitHub Terms of Service §§D–E](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service)
-
-**Minimum owner action.** Obtain or locate rights-holder terms or written
-confirmation covering both exact files and the intended acts. Include download
-and extraction on private runners, copying the weights into the installer,
-private qualification, GitHub storage of the installer and any model-bearing
-caches, and access and use by the owner for personal non-commercial research.
-Ask InsightFace through its published licensing contact if the existing terms
-are silent. One permission record may cover both files. Keep it in private
-release records and confirm the repository and its assets are owner-only.
-[InsightFace licensing contacts](https://github.com/deepinsight/insightface#license)
-
-Then record `status: "approved"`, `permitted_uses:
-["owner-internal-research-qualification"]`, `approved_by`, `approved_on`
-(YYYY-MM-DD) and the private evidence reference for each matching hash in the
-private `research-model-permissions.json`. Keep entries pending until that
-evidence exists. The private workflow checks them before acquisition. Private Research publication requires genuine model-dependent qualification.
-Commercial engineering and publication use their own BYOM, legal and compliance
-gates under the [release process](RELEASE_PROCESS.md).
+[Historical permission-gate documentation](https://github.com/suraj-singh12/sentri-face-edge/blob/8693894654d2e2a77d7d44a349a2c21b54d63b2a/docs/LICENSING.md#private-research-model-permission-gate)
+· [InsightFace v0.7 terms](https://github.com/deepinsight/insightface/blob/v0.7/python-package/README.md#license)
+· [Commercial release process](RELEASE_PROCESS.md)
