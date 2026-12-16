@@ -96,3 +96,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [P1.5 pre-promotion sequencing decision](evidence/phase-1/P1.5/2026-12-16/pre-promotion/README.md) · [Consolidated Windows execution request](evidence/phase-1/P1.5/2026-12-16/pre-promotion/windows-execution-request.md) · [SHA-256](evidence/phase-1/P1.5/2026-12-16/pre-promotion/SHA256SUMS)
 
 - [P1.5 campaign-records PR and documentation preflight](evidence/phase-1/P1.5/2026-12-16/records-review/README.md) · [SHA-256](evidence/phase-1/P1.5/2026-12-16/records-review/SHA256SUMS)
+
+- [P1.5 Windows custody, reference controls and unresolved gates](evidence/phase-1/P1.5/2026-12-16/windows-reference/README.md) · [Distributions](evidence/phase-1/P1.5/2026-12-16/windows-reference/controls.json) · [Conditions](evidence/phase-1/P1.5/2026-12-16/windows-reference/conditions.json) · [SHA-256](evidence/phase-1/P1.5/2026-12-16/windows-reference/SHA256SUMS)
