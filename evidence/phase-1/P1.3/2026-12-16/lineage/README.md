@@ -1,0 +1,15 @@
+# P1.3 owner clarification and local qualification
+
+[#164 owner scope update](https://github.com/suraj-singh12/sentri-face-edge/issues/164#issuecomment-7761929839) · [Initial hold and evidence](../README.md). Test source cddf93108e73093d44da2cfdfb2556e0e2637afc tree 067c5cd68bd38b10e7536d526f2aa9d5ecd5d027. Base dev 8693894654d2e2a77d7d44a349a2c21b54d63b2a. The later evidence-link commit adds documentation only.
+
+The clarification authorizes the persistent library-wide embedding-space identity and the restricted state for genuinely unknown data. The setting resides in the existing encrypted app_settings table. It binds the detector and recognizer hashes to the versioned producing pipeline, actual detector input dimensions and confidence, recognizer crop size and vector dimension. Calibration and licence remain separate authorities. A matching backup reopens under the same space. A mismatched restore keeps rows and empties recognition access. Synthetic and real runtimes cannot compare across a populated binding. Unknown legacy data requires an administrator action under the instance lock, matching verified target fingerprint and exact private vector inventory. No existing vector is rewritten. The owner has no reported customer deployments or external imports. This does not establish arbitrary vector provenance and no Windows fixture was modified.
+
+Focused exact follow-up 34 passed, 3 subtests, including unencrypted disposable and encrypted portable round trips, unknown and pending libraries, invalid proof, previous active authority and effective CLI calibration. Expanded local union 176 passed, 2 skipped, 72 subtests, before the final storage-guard consolidation and encrypted fixture extension. Chromium 3 passed with the existing inert rollback runtime fixture and compiled app. All evidence here is source and synthetic. No live model collateral.
+
+```bash
+PYTHONPATH=src python -m pytest -q tests/test_{embedding_space,model_activation,model_onboarding_api,cli}.py
+PYTHONPATH=src python -m pytest -q tests/test_{embedding_space,phase1_lifecycle_checks,model_activation,model_onboarding_api,model_setup,model_provisioning,onnx_compatibility,cli,listener_startup,recovery_selector,phase1_parity,world_graph_v2_freeze,issue122_model_errors,model_bundle_authority,backup_api,backup_service,support_package,linux_source_runtime}.py
+SENTRIFACE_BROWSER_SMOKE=1 python -m pytest -q tests/test_browser_operator_flows.py -k 'issue122 and (previous_model or model_gate)'
+```
+
+Recovery and World controls preserve their original raw failure classifications. The prior installed report independently checked proof authenticity and file linkage after each copy. It also reported 135/135 nested calculation times matched the corresponding as-of. Credit those bounded observations. The new local test uses the fixed World request time and refuses invalid proof or scope mismatch. Exact installed candidate recheck and performance remain P1.5. No new native target, production license, historical re-embedding or performance runs.

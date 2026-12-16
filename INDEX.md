@@ -62,3 +62,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [#163 landed Commercial qualification and P1.2 disposition](evidence/phase-1/P1.2/2026-12-16/landed/README.md) · [SHA-256](evidence/phase-1/P1.2/2026-12-16/landed/SHA256SUMS)
 
 - [#164 P1.3 lifecycle checkpoint and #165 prerequisites](evidence/phase-1/P1.3/2026-12-16/README.md) · [SHA-256](evidence/phase-1/P1.3/2026-12-16/SHA256SUMS)
+
+- [#164 verified embedding-space implementation and local qualification](evidence/phase-1/P1.3/2026-12-16/lineage/README.md)
