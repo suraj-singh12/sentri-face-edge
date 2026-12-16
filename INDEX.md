@@ -80,3 +80,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [#165 P1.4 authorized Research retirement and unified BYOM qualification](evidence/phase-1/P1.4/2026-12-16/retirement/README.md) · [SHA-256](evidence/phase-1/P1.4/2026-12-16/retirement/SHA256SUMS)
 
 - [#167 P1.4 approval and candidate checksum review follow-up](evidence/phase-1/P1.4/2026-12-16/review-followup/README.md) · [SHA-256](evidence/phase-1/P1.4/2026-12-16/review-followup/SHA256SUMS)
+
+- [#166 P1.3 verified landed qualification and targeted browser retry](evidence/phase-1/P1.3/2026-12-16/landed/README.md) · [SHA-256](evidence/phase-1/P1.3/2026-12-16/landed/SHA256SUMS)
