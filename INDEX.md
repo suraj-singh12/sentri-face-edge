@@ -70,3 +70,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [#166 P1.3 verified original copied pair and explicit activation](evidence/phase-1/P1.3/2026-12-16/selected-copy/README.md) · [SHA-256](evidence/phase-1/P1.3/2026-12-16/selected-copy/SHA256SUMS)
 
 - [#166 hosted Ubuntu fixture failures and corrected P1.3 backend preflight](evidence/phase-1/P1.3/2026-12-16/backend-preflight/README.md) · [SHA-256](evidence/phase-1/P1.3/2026-12-16/backend-preflight/SHA256SUMS)
+
+- [#166 P1.3 exact PR qualification and verified dev tree](evidence/phase-1/P1.3/2026-12-16/pr-qualified/README.md) · [SHA-256](evidence/phase-1/P1.3/2026-12-16/pr-qualified/SHA256SUMS)
