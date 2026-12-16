@@ -47,11 +47,19 @@ same authority and keep the original rows. A compatible model may be selected
 again using the normal prepare and activate workflow. Historical vector rows
 are neither rewritten nor re-embedded.
 
-To bind a legacy library with verified origin, stop SentriFace and work under
-the same authorized local account. Keep a verified backup first. Place the
-verified original pair, calibration and usage declaration in the normal model
-location or retain its existing active bundle. From the authorized offline
-administrative CLI, use the same runtime settings as the original capture.
+To bind a legacy library with verified origin, keep a verified backup first
+and sign in as an administrator. In **Set up face recognition**, retain the
+original active bundle or choose the verified original model files and their
+calibration. Choose **Verify original model files…**, then **Check file
+identities**. Compare the displayed space and inventory fingerprints with the
+controlled record. Enter the verified values and the evidence reference.
+If the verified files were copied during setup, check and activate them
+through the normal confirmation afterward. Use **Restore from a backup…**
+on the same screen to return to a verified safety backup if needed.
+
+For an authorized source installation whose offline runtime policy supports
+administrative CLI access, stop SentriFace first. Use the same data directory,
+original files and processing settings.
 
 ```text
 sentriface --runtime onnx --data-dir LOCAL_DATA_DIR --username ADMIN --json inspect-library-model
@@ -61,8 +69,8 @@ sentriface --runtime onnx --data-dir LOCAL_DATA_DIR --username ADMIN bind-librar
 Confirm that the controlled record establishes the original model hashes,
 processing settings and library inventory before binding. Inspection reports
 the loaded identity and inventory but supplies no historical provenance.
-The binding command requires an administrator password and checks the exact
-current inventory again before recording evidence. Keep the hashes and
+The binding action requires administrator access and checks the exact current
+inventory again before recording evidence. Keep the hashes and
 records private. An existing incompatible populated binding cannot be
 overwritten. Leave genuinely unknown libraries in recovery-only use.
 

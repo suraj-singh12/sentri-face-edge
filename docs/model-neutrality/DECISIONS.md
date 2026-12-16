@@ -70,3 +70,10 @@ and private vector inventory match independently retained evidence. Restore
 preserves that binding and excludes incompatible or unknown data from
 recognition. Calibration and licence declarations stay separate. No data
 migration or re-embedding.
+
+Use the existing local, administrator-authorized Model Setup gate on installed
+Windows. It keeps the existing verified backup and typed restore path
+available while recognition is paused. Source inspection remains available
+where the offline policy already permits it. Exclude erased, vectorless
+history stubs from the inventory. Retain archived, soft-deleted, proof-only
+and staged embeddings under the same binding.

@@ -100,6 +100,15 @@ retains the data but publishes an empty recognition index. Tests use
 synthetic fixtures and explicit evidence-backed binding. Actual historical
 libraries require the verified inventory and matching original pipeline.
 
+[#166 review](https://github.com/suraj-singh12/sentri-face-edge/pull/166)
+identified a Windows source-CLI boundary, loss of the safety-backup controls
+behind Model Setup and a false restriction from erased, vectorless history
+rows. The revised candidate uses the installed application’s authorized model
+setup gate for binding and safety-backup restore. Erased stubs remain in
+history and are excluded from the embedding inventory. The
+[superseded qualification](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49738480138)
+was cancelled after preliminary checks.
+
 Recovery proof comparison rules require an authenticated receipt tied to the
 held destination, sealed kit and captured archive digest. World replay pins
 the request as-of and requires exact response and calculation-scope linkage

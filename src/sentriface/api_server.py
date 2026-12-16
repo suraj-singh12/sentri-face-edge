@@ -58,6 +58,7 @@ from sentriface.cli import (
 )
 from sentriface.config import HardwareProfile, RuntimeConfig, config_for_hardware
 from sentriface.engine import DomainWorkflowUnavailableError, IMAGE_EXTENSIONS, FaceEngine, _canonical_source_path
+from sentriface.embedding_space import EmbeddingSpace
 from sentriface.errors import (
     EncounterRelationConflict,
     FaceMoveReviewRequired,
@@ -229,6 +230,7 @@ _UPLOAD_OBJECT_LOCK = threading.Lock()
 MODEL_SETUP_ALLOWED_ENDPOINTS = {
     "/api/health",
     "/api/models/status",
+    "/api/models/lineage",
     "/api/models/upload",
     "/api/models/install",
     "/api/models/activation/prepare",
@@ -331,7 +333,7 @@ def _required_capability(method: str, path: str) -> str | None:
         return "license_administer"
     if path.startswith("/api/users"):
         return "administer"
-    if method == "POST" and path.startswith("/api/models/"):
+    if path == "/api/models/lineage" or (method == "POST" and path.startswith("/api/models/")):
         return "administer"
     if path in INTEGRITY_RECOVERY_ENDPOINTS:
         return "recovery"
@@ -659,6 +661,13 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 for bundle in self.model_bundles.list_bundles(limit=1)
                 if bundle.bundle_id != active_id
             ]
+        lineage_required = False
+        if can_configure and self.runtime == "onnx" and not ready:
+            try:
+                lineage_required = self.engine.store.library_needs_lineage()
+            except ModelSetupError:
+                # An invalid existing authority must not be treated as unbound.
+                pass
         error_code, error = ("", "") if ready else plain_model_message(self.model_error)
         usage = None
         if ready:
@@ -670,6 +679,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             "error": error,
             "error_code": error_code,
             "can_configure": can_configure,
+            "lineage_required": lineage_required,
             "combinations": MODEL_COMBINATIONS,
             "requirements": {
                 "detector": "SCRFD-compatible ONNX detector",
@@ -682,6 +692,17 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             "rollback_available": bool(active and self.model_activation.previous_bundle_available(active)),
             "candidate_bundles": candidates,
         }
+
+    def inspect_model_lineage(self, bundle_id: str) -> tuple[EmbeddingSpace, str]:
+        if self.runtime != "onnx" or not self.engine.store.library_needs_lineage():
+            raise ModelSetupError("Only populated ONNX libraries without a binding can record legacy lineage")
+        if self.model_activation.intent_path.exists() or self.model_activation.intent_path.is_symlink():
+            raise ModelSetupError("Model activation recovery requires restarting SentriFace")
+        bundle = self.model_bundles.read_bundle(bundle_id)
+        runtime = self.model_activation.runtime_factory(bundle, self.engine.config)
+        if runtime.embedding_space is None:
+            raise ModelSetupError("Verified models have no embedding space identity")
+        return runtime.embedding_space, self.engine.store.embedding_inventory_fingerprint()
 
     def recovery_readiness(self) -> dict[str, Any]:
         status = self.recovery.status()
@@ -1313,6 +1334,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 "/api/recovery/configure",
                 "/api/license/activate",
                 "/api/models/install",
+                "/api/models/lineage",
                 "/api/models/activation/prepare",
                 "/api/models/activation/execute",
                 "/api/models/rollback/prepare",
@@ -1365,6 +1387,14 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 # Issue #122 B1: a preview for the Name placeholder; nothing is allocated.
                 request_id = parse_qs(parsed.query).get("request_id", [""])[0]
                 self._json(self.server.engine.store.preview_temporary_name(request_id or None))
+                return
+            if parsed.path == "/api/models/lineage":
+                space, inventory = self.server.inspect_model_lineage(_query_value(parsed.query, "bundle_id"))
+                self._json({
+                    "space_id": space.fingerprint,
+                    "inventory": inventory,
+                    "pipeline": json.loads(space.serialize()),
+                })
                 return
             if parsed.path == "/api/models/status":
                 self._json(self.server.model_status(self.auth_user))
@@ -2369,6 +2399,23 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self.server.auth.reset_password(self.auth_user, target_id, _required(payload, "password"))
                 self.server.log_event("account-password-reset", actor=self.auth_user.username, target_user_id=target_id)
                 self._json({"password_reset": True})
+                return
+            if parsed.path == "/api/models/lineage":
+                if (payload.keys() != {"bundle_id", "space_id", "inventory", "evidence_reference"}
+                        or any(not isinstance(value, str) for value in payload.values())):
+                    raise ValueError("Legacy binding requires verified model and library identities")
+                reference = _required(payload, "evidence_reference")
+                if len(reference) > 240 or not reference.isprintable():
+                    raise ValueError("Supply a bounded non-secret lineage evidence reference")
+                space, inventory = self.server.inspect_model_lineage(_required(payload, "bundle_id"))
+                if space.fingerprint != _required(payload, "space_id") or inventory != _required(payload, "inventory"):
+                    raise ModelSetupError("The runtime or library differs from verified lineage evidence")
+                self.server.engine.store.require_library_space(
+                    space, bind=True, evidence=reference, verified_inventory=inventory,
+                )
+                self.server.engine.reload_after_restore()
+                self.server.log_event("library-model-lineage-bound", actor=self.auth_user.username, space_id=space.fingerprint)
+                self._json(self.server.model_status(self.auth_user))
                 return
             if parsed.path == "/api/models/install":
                 _validate_model_install_payload(payload)

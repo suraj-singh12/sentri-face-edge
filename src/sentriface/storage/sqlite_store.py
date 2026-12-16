@@ -7714,11 +7714,16 @@ class SQLiteIdentityStore:
     @staticmethod
     def _has_embedding_data(conn) -> bool:
         result = conn.execute(
-            """SELECT EXISTS(SELECT 1 FROM embeddings)
+            """SELECT EXISTS(SELECT 1 FROM embeddings WHERE erased_at IS NULL)
                    OR EXISTS(SELECT 1 FROM pending_additions)
                    OR EXISTS(SELECT 1 FROM init_faces)"""
         ).fetchone()
         return bool(result[0])
+
+    def library_needs_lineage(self) -> bool:
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            return self._read_library_space(conn) is None and self._has_embedding_data(conn)
 
     def library_embedding_space(self) -> EmbeddingSpace | None:
         with self._connect() as conn:
@@ -7752,7 +7757,8 @@ class SQLiteIdentityStore:
     def _embedding_inventory_fingerprint(conn) -> str:
         digest = hashlib.sha256(b"sentriface-embedding-inventory-v1")
         for table, key in (("embeddings", "embedding_id"), ("pending_additions", "pending_id"), ("init_faces", "init_face_id")):
-            for row in conn.execute(f"SELECT {key}, vector FROM {table} ORDER BY {key}"):
+            live_vectors = " WHERE erased_at IS NULL" if table == "embeddings" else ""
+            for row in conn.execute(f"SELECT {key}, vector FROM {table}{live_vectors} ORDER BY {key}"):
                 encoded_id = json.dumps([table, row[0]], separators=(",", ":")).encode()
                 digest.update(encoded_id + b"\0" + hashlib.sha256(row[1]).digest())
         return digest.hexdigest()

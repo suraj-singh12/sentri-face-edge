@@ -3964,6 +3964,92 @@ def _owner_page(playwright, server):
     return browser, page
 
 
+def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path):
+    from playwright.sync_api import sync_playwright
+    from sentriface.embedding_space import LIBRARY_SPACE_KEY
+
+    server, thread, (bundle,) = _model_rollback_server(tmp_path, bundles=1)
+    store = server.engine.store
+    try:
+        with sync_playwright() as playwright:
+            browser, page = _owner_page(playwright, server)
+            original = store.library_embedding_space()
+            person = store.create_person("Synthetic lineage fixture")
+            vector = (1.0,) + (0.0,) * (server.config.embedding_dim - 1)
+            saved = store.add_embedding(person.person_id, vector, 1.0)
+            with store._connect() as conn:
+                conn.execute("DELETE FROM app_settings WHERE key = ?", (LIBRARY_SPACE_KEY,))
+            unknown = server.backups.create_backup(reason="unknown-lineage-fixture")
+            inventory = store.embedding_inventory_fingerprint()
+            store.require_library_space(original, bind=True, evidence="fixture:original", verified_inventory=inventory)
+            server.engine.reload_after_restore()
+
+            def restore():
+                dialog = page.get_by_role("dialog", name="Restore from a backup", exact=True)
+                dialog.get_by_role("checkbox", name="I understand that newer records will be replaced.").check()
+                dialog.get_by_role("button", name="Continue…").click()
+                final = page.get_by_role("dialog", name="Restore now?")
+                final.get_by_role("textbox", name="Type RESTORE to confirm").fill("RESTORE")
+                with page.expect_response(lambda reply: reply.url.endswith("/api/backups/restore")) as restored:
+                    final.get_by_role("button", name="Restore", exact=True).click()
+                assert restored.value.ok, restored.value.status
+
+            page.reload()
+            _settings(page, "Backups & restore")
+            page.get_by_role("button", name=re.compile("^Actions for the backup made")).first.click()
+            page.get_by_role("menuitem", name=re.compile("^Restore from Backup")).click()
+            restore()
+            gate = page.get_by_role("region", name="Set up face recognition")
+            expect(gate).to_be_visible()
+            assert not server.models_available()
+            assert not server.engine.index.search(vector, 1)
+
+            gate.get_by_role("button", name="Restore from a backup…").click()
+            page.get_by_role("dialog", name="Backups & restore").get_by_role("button", name=re.compile("^Safety backup")).click()
+            restore()
+            expect(page.get_by_role("navigation", name="Main navigation")).to_be_visible()
+            assert server.models_available()
+            assert server.engine.index.search(vector, 1)[0].embedding_id == saved.embedding_id
+            assert server.model_activation.active_state().active_bundle_id == bundle.bundle_id
+
+            server.backups.restore_backup(unknown.backup_id, str(uuid.uuid4()), reload_callback=server.engine.reload_after_restore)
+            page.reload()
+            gate.get_by_role("button", name="Verify original model files…").click()
+            dialog = page.get_by_role("dialog", name="Verify original model files")
+            with page.expect_response(lambda reply: "/api/models/lineage?" in reply.url) as inspected:
+                dialog.get_by_role("button", name="Check file identities").click()
+            assert inspected.value.ok, inspected.value.json()
+            found = inspected.value.json()
+            assert found["space_id"] == original.fingerprint and found["inventory"] == inventory
+            assert found["pipeline"]["recognizer_sha256"] == bundle.components["recognizer"]["sha256"]
+
+            submit = dialog.get_by_role("button", name="Record verified identity")
+            dialog.get_by_role("textbox", name="Verified original model space").fill(original.fingerprint)
+            dialog.get_by_role("textbox", name="Verified library inventory").fill("0" * 64)
+            dialog.get_by_role("textbox", name="Evidence reference").fill("fixture:original")
+            expect(submit).to_be_disabled()
+
+            bad = page.request.post(f"http://127.0.0.1:{server.server_port}/api/models/lineage",
+                                    headers={name: inspected.value.request.headers[name]
+                                             for name in ("x-sentriface-session", "x-sentriface-window")},
+                                    data={"bundle_id": bundle.bundle_id, "space_id": original.fingerprint,
+                                          "inventory": "0" * 64, "evidence_reference": "fixture:original"})
+            assert bad.status == 409 and bad.json()["code"] == "model_lineage_mismatch"
+            assert store.library_embedding_space() is None
+            dialog.get_by_role("textbox", name="Verified library inventory").fill(inventory)
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/lineage")) as bound:
+                submit.click()
+            assert bound.value.ok, bound.value.json()
+            expect(page.get_by_role("navigation", name="Main navigation")).to_be_visible()
+            assert store.library_embedding_space() == original
+            assert store.list_embeddings_for_person(person.person_id)[0].vector == vector
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def test_issue122_use_previous_model_files_from_system_details(tmp_path):
     """Issue #122 A13: rollback through the existing prepare/execute, with stale, expired and failed paths."""
     from datetime import datetime, timedelta, timezone

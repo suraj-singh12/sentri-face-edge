@@ -415,17 +415,7 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
     restoreInFlight.current = true;
     setBackupRestoring(true);
     try {
-      const payload = await apiPost("/api/backups/restore", {
-        backup_id: backup.backup_id,
-        operation_id: crypto.randomUUID(),
-      });
-      const result = payload.restore;
-      window.sessionStorage.setItem(
-        "sentriface.restoreNotice",
-        `Restored ${result.restored_files} referenced file${result.restored_files === 1 ? "" : "s"}. A safety backup of the previous state was created automatically.`,
-      );
-      clearPersistedApplicationState();
-      window.location.reload();
+      await restoreBackupAndReload(apiPost, backup.backup_id);
     } catch (error) {
       error.message = error.message || "Restore failed.";
       throw error;
@@ -493,6 +483,20 @@ export function useAppData({ activeView, capabilities = [], libraryAvailable, ap
     cancelRestoreBackup,
     restoreBackup,
   };
+}
+
+export async function restoreBackupAndReload(apiPost, backupId) {
+  const payload = await apiPost("/api/backups/restore", {
+    backup_id: backupId,
+    operation_id: crypto.randomUUID(),
+  });
+  const result = payload.restore;
+  window.sessionStorage.setItem(
+    "sentriface.restoreNotice",
+    `Restored ${result.restored_files} referenced file${result.restored_files === 1 ? "" : "s"}. A safety backup of the previous state was created automatically.`,
+  );
+  clearPersistedApplicationState();
+  window.location.reload();
 }
 
 function clearPersistedApplicationState() {

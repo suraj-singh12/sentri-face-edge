@@ -112,6 +112,28 @@ def _assert_clean(payload, root):
     assert not any(term.casefold() in body.casefold() for term in RAW_TERMS), body
 
 
+@pytest.mark.parametrize("role", ["viewer", "technician"])
+def test_legacy_lineage_inspection_and_binding_require_administrator(tmp_path, role):
+    app = _Server(tmp_path)
+    try:
+        owner = app.server.auth.list_users()[0]
+        actor = app.server.auth.get_user(owner["user_id"])
+        user = app.server.auth.create_user(actor, "lineage-fixture", "Lineage fixture", PASSWORD, [role])
+        account, _ = app.server.auth.login(user["username"], PASSWORD)
+        changed_password = PASSWORD + "-changed"
+        app.server.auth.change_password(account, PASSWORD, changed_password)
+        _, token = app.server.auth.login(user["username"], changed_password)
+        app.cookie = f"{AUTH_COOKIE_NAME}={token}"
+        for method, path, payload in (
+            ("GET", "/api/models/lineage?bundle_id=missing", None),
+            ("POST", "/api/models/lineage", {}),
+        ):
+            status, result = app.request(method, path, payload)
+            assert status == 403 and result["required_capability"] == "administer"
+    finally:
+        app.close()
+
+
 def test_custom_calibration_is_preserved_and_checked_before_activation(tmp_path):
     import hashlib
 

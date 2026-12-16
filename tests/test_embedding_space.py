@@ -113,3 +113,27 @@ def test_pending_rows_are_included_even_with_no_searchable_gallery(tmp_path):
     assert store.embedding_inventory_fingerprint() != empty_inventory
     with pytest.raises(ModelSetupError, match="saved or staged"):
         store.require_library_space(REAL, bind=True)
+
+
+def test_erased_face_stub_does_not_prevent_empty_library_rebinding(tmp_path):
+    store = SQLiteIdentityStore(tmp_path / "sentriface.db")
+    store.initialize()
+    store.require_library_space(REAL, bind=True)
+    empty_inventory = store.embedding_inventory_fingerprint()
+    saved = add_face(store)
+    replacement = replace(REAL, recognizer_sha256="c" * 64)
+    with store._connect() as conn:
+        conn.execute("UPDATE embeddings SET deleted_at = ? WHERE embedding_id = ?", (saved.created_at, saved.embedding_id))
+    assert store.embedding_inventory_fingerprint() != empty_inventory
+    with pytest.raises(ModelSetupError, match="saved or staged"):
+        store.require_library_space(replacement, bind=True)
+    with store._connect() as conn:
+        conn.execute(
+            "UPDATE embeddings SET vector = X'', quality_score = 0, erased_at = ? WHERE embedding_id = ?",
+            (saved.created_at, saved.embedding_id),
+        )
+    assert store.embedding_inventory_fingerprint() == empty_inventory
+    store.require_library_space(replacement, bind=True)
+    assert store.library_embedding_space() == replacement
+    with store._connect() as conn:
+        assert conn.execute("SELECT erased_at FROM embeddings WHERE embedding_id = ?", (saved.embedding_id,)).fetchone()[0]
