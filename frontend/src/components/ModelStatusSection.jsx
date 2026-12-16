@@ -9,7 +9,7 @@ import { SfKeyValues, SfNote, SfRow, SfRows, SfSection, SfStatusLine, SfTag } fr
 import { formatSystemDate, formatSystemTime } from "../utils.js";
 
 const USE_LABELS = {
-  "noncommercial-research": "Personal or research",
+  "noncommercial-research": "Non-commercial research",
   "commercial-license": "Business or paid use",
   "permissive-license": "Business or paid use (open licence)",
 };
@@ -88,12 +88,12 @@ export function ModelStatusSection({ onChanged }) {
       {real && active && usage.usage_basis === "noncommercial-research" ? (
         <SfNote tone="warn" role="status">
           <b>Non-commercial research models are active. </b>
-          These model files were declared for personal or non-commercial research use only. SentriFace Commercial does not grant commercial rights to research-only weights; replace them with commercially licensed or permissively licensed models before commercial use.
+          The declaration limits use to non-commercial research. Check the model licence for the uses it permits.
         </SfNote>
       ) : null}
       <SfRows>
-        <SfRow title="Face finder" description={real ? "Finds faces in a photo. Installed and verified." : "Development component."}>{tag}</SfRow>
-        <SfRow title="Face comparer" description={real ? "Compares a face with the people on file. Installed and verified." : "Development component."}>{tag}</SfRow>
+        <SfRow title="Face finder" description={real ? "Finds faces in a photo." : "Development component."}>{tag}</SfRow>
+        <SfRow title="Face comparer" description={real ? "Provides face embeddings for matching." : "Development component."}>{tag}</SfRow>
         {real && status.can_configure ? (
           <SfRow title="Replace model files" description="Models are installed from files you provide. Nothing is downloaded.">
             <Button variant="default" onClick={() => setReplacing(true)}>Show install screen</Button>
@@ -128,7 +128,7 @@ export function ModelStatusSection({ onChanged }) {
           usage.licensor ? ["Model supplier", usage.licensor] : null,
           usage.license_name ? ["Model licence", usage.license_name] : null,
           ["Activated", active.activated_at ? `${formatSystemDate(active.activated_at)} · ${formatSystemTime(active.activated_at)}` : "Not recorded"],
-          ["Activated by", usage.authorized_by || "Not recorded"],
+          status.can_configure ? ["Declared by", usage.authorized_by || "Not recorded"] : null,
           ["Earlier files kept", status.rollback_available ? "Yes, the previous pair is kept" : "No"],
         ].filter(Boolean)} />
       ) : null}

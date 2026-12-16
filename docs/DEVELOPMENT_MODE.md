@@ -62,7 +62,7 @@ The Linux source master key and recovery code persist under that authority with 
 
 For fresh-authority recovery, prepare verified models without first starting a new encrypted authority, then run `./run.sh onnx --recover-kit /local/path/sentriface-recovery-kit.json` with the isolated root selected. Enter the supported recovery code at the prompt, authenticate through the normal product flow, import the encrypted backup and restore normally. An existing incompatible authority/key is never silently overwritten. macOS/Windows OS-vault recovery and packaged/hardened custody are unchanged. Development reset removes only its intended source authority, including these custody records; external kits/exports and unrelated authorities are unaffected.
 
-The installed Windows application has no console. Supply the recovery code on standard input instead, from PowerShell: `Start-Process "$env:ProgramFiles\SentriFace Edge\SentriFaceEdge.exe" -ArgumentList '--recover-kit','R:\SentriFace Backup\sentriface-recovery-kit.json' -RedirectStandardInput code.txt` (one line holding the code; delete the file afterwards). The code is never accepted as a command-line argument. Import the Safety Copy and restore as above. The Safety Copy and recovery kit do not contain the model files, so after the restore the original administrator signs in and chooses both model files again in face-recognition setup; the bring-your-own-model rules and licence record apply as on first setup.
+The installed Windows application has no console. Supply the recovery code on standard input instead, from PowerShell: `Start-Process "$env:ProgramFiles\SentriFace Edge\SentriFaceEdge.exe" -ArgumentList '--recover-kit','R:\SentriFace Backup\sentriface-recovery-kit.json' -RedirectStandardInput code.txt` (one line holding the code; delete the file afterwards). The code is never accepted as a command-line argument. Import the Safety Copy and restore as above. The Safety Copy and recovery kit do not contain the model files, so after the restore the original administrator signs in and chooses both model files again in face-recognition setup; the bring-your-own-model rules and licence record apply as on first setup. Select the original matching calibration JSON if one was used.
 
 ## macOS
 
@@ -97,11 +97,11 @@ already occupied.
 Use ONNX mode when validating the actual local detector and recognizer stack.
 On first use, either start `./run.sh onnx`, sign in, and complete Model Setup,
 or install an operator-supplied local pair with SHA-256 declarations. For the
-currently present repository model files:
+following example, substitute paths to your authorized local files:
 
 ```bash
-DETECTOR="$PWD/models/det_500m.onnx"
-RECOGNIZER="$PWD/models/w600k_r50.onnx"
+DETECTOR="$PWD/models/local-detector.onnx"
+RECOGNIZER="$PWD/models/local-recognizer.onnx"
 
 ./run.sh models \
   --detector-source "$DETECTOR" \
@@ -215,9 +215,9 @@ copies the files into development model authority and preserves P13 immutable
 candidate, usage declaration, calibration, activation, and rollback semantics:
 
 ```powershell
-$detector = (Resolve-Path .\models\det_500m.onnx).Path
-$recognizer = (Resolve-Path .\models\w600k_r50.onnx).Path
-$calibration = (Resolve-Path .\models\calibration-w600k_r50.json).Path
+$detector = (Resolve-Path .\models\local-detector.onnx).Path
+$recognizer = (Resolve-Path .\models\local-recognizer.onnx).Path
+$calibration = (Resolve-Path .\models\local-calibration.json).Path
 
 .\run.ps1 models `
   --detector-source $detector `
@@ -372,15 +372,17 @@ Place a **local operator declaration** at `qa-fixtures/models.json`, for example
 
 ```json
 {
-  "detector_source": "/authorized/local/det_500m.onnx",
+  "detector_source": "/authorized/local/local-detector.onnx",
   "detector_sha256": "REPLACE_WITH_EXACT_SHA256",
-  "recognizer_source": "/authorized/local/w600k_r50.onnx",
+  "recognizer_source": "/authorized/local/local-recognizer.onnx",
   "recognizer_sha256": "REPLACE_WITH_EXACT_SHA256",
   "usage_basis": "noncommercial-research",
   "authorized_by": "REPLACE_WITH_AUTHORIZED_OPERATOR",
   "accept_model_responsibility": true
 }
 ```
+
+For the existing opt-in browser and API model fixtures, `SENTRIFACE_QA_MODELS` selects the authorized directory, with optional `SENTRIFACE_QA_DETECTOR` and `SENTRIFACE_QA_RECOGNIZER` file names. The historical fixture names remain accepted by default.
 
 Choose the actual authorized usage basis; commercial-license/permissive-license
 inputs also need the licensor/license_reference or license_name fields required

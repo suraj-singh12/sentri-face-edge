@@ -16,6 +16,8 @@ from sentriface.errors import ModelSetupError
 from sentriface.model_errors import ModelBundleAlreadyPresent
 from sentriface.model_setup import (
     CALIBRATION_FILENAME,
+    LEGACY_USAGE_CHOICES,
+    MODEL_COMBINATIONS,
     MODEL_FILENAMES,
     MODEL_USAGE_FILENAME,
     install_local_model_bundle,
@@ -195,6 +197,7 @@ class ModelBundleAuthority:
         license_reference: str = "",
         license_name: str = "",
         operator_declaration: str | None = None,
+        active_identity: tuple[str, str] | None = None,
     ) -> ModelBundle:
         with self._lock:
             self._prepare_roots()
@@ -236,10 +239,21 @@ class ModelBundleAuthority:
                 components = _component_records(staging)
                 fingerprint = _bundle_fingerprint(components)
                 identity = _bundle_identity(staging, components)
+                if active_identity and calibration is None:
+                    active_id, active_fingerprint = active_identity
+                    try:
+                        active = self.read_bundle(active_id)
+                    except ModelSetupError:
+                        active = None  # A damaged active pair can still be replaced.
+                    if (active and active.fingerprint == active_fingerprint
+                            and _matches_legacy_default(staging, components, active)):
+                        raise ModelSetupError("The selected model bundle is already active")
                 matches = self._bundles_with_identity(identity)
                 if len(matches) > 1:
                     raise ModelSetupError("Existing model bundle authority is ambiguous")
                 if len(matches) == 1:
+                    if active_identity == (matches[0].bundle_id, matches[0].fingerprint):
+                        raise ModelSetupError("The selected model bundle is already active")
                     # Issue #122 A12: the API returns this bundle as a structured candidate.
                     raise ModelBundleAlreadyPresent(matches[0])
 
@@ -554,6 +568,36 @@ def _bundle_fingerprint(components: dict[str, dict[str, object]]) -> str:
         separators=(",", ":"),
     ).encode("utf-8")
     return hashlib.sha256(canonical).hexdigest()
+
+
+def _matches_legacy_default(
+    staging: Path, components: dict[str, dict[str, object]], active: ModelBundle,
+) -> bool:
+    """Recognize a historical generated default only for active-pair reselection."""
+    if any(components[kind] != active.components[kind] for kind in ("detector", "recognizer")):
+        return False
+    current = _read_json_object(staging / CALIBRATION_FILENAME)
+    old_path = active.directory / CALIBRATION_FILENAME
+    old_bytes = old_path.read_bytes().replace(b"\r\n", b"\n")
+    old = _read_json_object(old_path)
+    profile = old.get("calibration_profile")
+    valid_profiles = {*LEGACY_USAGE_CHOICES, *(item["id"] for item in MODEL_COMBINATIONS["commercial"])}
+    if not isinstance(profile, str) or profile not in valid_profiles:
+        return False
+    expected = {**current, "calibration_profile": profile}
+    if LEGACY_USAGE_CHOICES.get(profile) == "noncommercial-research":
+        expected.update(
+            calibration_method="insightface-provider-baseline",
+            calibration_status="accepted-provider-baseline",
+            provider="InsightFace",
+            note="Operationally accepted baseline for this known InsightFace research model. "
+                 "These similarity tiers are not probabilities and make no target false-match-rate claim.",
+        )
+    if old_bytes != (json.dumps(expected, indent=2, sort_keys=True) + "\n").encode("utf-8"):
+        return False
+    return _bundle_identity(staging, {**components, "calibration": active.components["calibration"]}) == (
+        _bundle_identity(active.directory, active.components)
+    )
 
 
 def _bundle_identity(directory: Path, components: dict[str, dict[str, object]]) -> str:

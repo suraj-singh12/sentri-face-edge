@@ -234,7 +234,7 @@ function LicensedWorkspace({ user, logout, lock, changePassword, license }) {
     showRecoveryWarning ? { id: "safety-copy", color: "red", title: "Your safety copy needs attention", body: "Your latest external backup is unavailable. The owner can check it in Settings.", actionLabel: "Settings", action: canOpenSettings ? () => navigate("debug") : null } : null,
     showBackupReminder ? { id: "backup", color: "blue", title: "Backup recommended", body: "You have changes since your last backup.", actionLabel: "Back up", action: actions.requestBackup } : null,
     state.profile?.runtime === "dev" ? { id: "demo", color: "yellow", title: "Demo mode", body: "Results are simulated for testing and are not real face matches." } : null,
-    state.profile?.model_usage?.research_only ? { id: "model", color: "orange", title: "Personal or research use only", body: "The selected model files are not approved here for business or paid use." } : null,
+    state.profile?.model_usage?.research_only ? { id: "model", color: "orange", title: "Non-commercial research use", body: "The selected model files are not approved here for business or paid use." } : null,
     state.profile?.index?.degraded_reason ? { id: "compatibility", color: "yellow", title: "Compatibility mode", body: "Face search is still available, but may be slower than usual." } : null,
   ].filter(Boolean);
   const { loadBackups } = actions;

@@ -6,6 +6,7 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from sentriface.api_server import create_server
@@ -34,13 +35,13 @@ class ModelOnboardingApiTest(unittest.TestCase):
                 status, payload = self._raw_request(
                     server,
                     "POST",
-                    "/api/models/upload?kind=detector&filename=det_500m.onnx",
+                    "/api/models/upload?kind=detector&filename=fixture-detector.ONNX",
                     body,
                     cookie=f"{AUTH_COOKIE_NAME}={token}",
                 )
 
                 self.assertEqual(status, 201)
-                self.assertEqual(payload["filename"], "det_500m.onnx")
+                self.assertEqual(payload["filename"], "fixture-detector.ONNX")
                 self.assertEqual(payload["size"], len(body))
                 self.assertEqual(payload["sha256"], hashlib.sha256(body).hexdigest())
                 self.assertEqual(len(payload["upload_id"]), 32)
@@ -73,8 +74,11 @@ class ModelOnboardingApiTest(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertFalse(payload["ready"])
                 self.assertTrue(payload["can_configure"])
-                self.assertEqual(payload["combinations"]["research"][0]["name"], "InsightFace buffalo_s")
-                self.assertTrue(payload["combinations"]["commercial"])
+                self.assertEqual(
+                    {item["usage_basis"] for options in payload["combinations"].values() for item in options},
+                    {"noncommercial-research", "commercial-license", "permissive-license"},
+                )
+                self.assertNotIn("InsightFace", json.dumps(payload))
                 self.assertNotIn(str(root), json.dumps(payload))
 
                 status, payload = self._request(server, "GET", "/api/profile", cookie=cookie)
@@ -106,6 +110,44 @@ class ModelOnboardingApiTest(unittest.TestCase):
                 status, payload = self._request(server, "POST", "/api/auth/logout", {}, cookie=cookie)
                 self.assertEqual(status, 200)
                 self.assertTrue(payload["logged_out"])
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
+
+    def test_ready_status_projects_declaration_by_role(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            server = create_server(port=0, data_dir=Path(temporary), runtime="dev")
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                admin, _ = server.auth.signup_initial("owner", "Owner", PASSWORD)
+                server.model_usage = {
+                    "usage_basis": "noncommercial-research",
+                    "authorized_by": "Original declarer",
+                    "licensor": "Test supplier",
+                    "license_name": "Test licence",
+                    "license_reference": "private-agreement",
+                    "organization": "private-organization",
+                }
+                for role in ("viewer", "technician", "administrator"):
+                    with self.subTest(role=role):
+                        if role == "administrator":
+                            account = "owner"
+                        else:
+                            account = role
+                            user = server.auth.create_user(admin, account, account, PASSWORD, [role])
+                            clear_required_password(server, user["user_id"])
+                        _, token = server.auth.login(account, PASSWORD)
+                        cookie = f"{AUTH_COOKIE_NAME}={token}"
+                        with patch.object(server, "models_available", return_value=True):
+                            status, body = self._request(server, "GET", "/api/models/status", cookie=cookie)
+                        self.assertEqual(status, 200)
+                        expected = {"usage_basis"}
+                        if role == "administrator":
+                            expected |= {"authorized_by", "licensor", "license_name"}
+                        self.assertEqual(set(body["usage"]), expected)
+                        self.assertEqual(body["usage"]["usage_basis"], "noncommercial-research")
             finally:
                 server.shutdown()
                 server.server_close()

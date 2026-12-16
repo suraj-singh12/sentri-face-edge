@@ -6,7 +6,7 @@ import test from "node:test";
 test("signed-in model onboarding browses local files and automates verification", async () => {
   const gate = await readFile(new URL("../src/components/ModelGate.jsx", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/SentriFaceApp.jsx", import.meta.url), "utf8");
-  assert.match(gate, /Personal or research/);
+  assert.match(gate, /Non-commercial research/);
   assert.match(gate, /Business or paid use/);
   assert.match(gate, /Choose file…/);
   assert.match(gate, /<SetupSteps current=\{1\} \/>/);
@@ -28,9 +28,8 @@ test("signed-in model onboarding browses local files and automates verification"
   assert.doesNotMatch(gate, /Prepare a fresh compatibility token|immutable server-owned bundle/);
   assert.doesNotMatch(gate, /actor:/);
   assert.doesNotMatch(gate, /setInterval|setTimeout/);
-  assert.match(gate, /You do not need to type a path or create a checksum/);
-  assert.match(gate, /researchMatch/);
-  assert.match(gate, /create the matching settings automatically/);
+  assert.doesNotMatch(gate, /researchMatch|insightface|w600k_/i);
+  assert.match(gate, /calibration_upload_id: form.calibrationUploadId/);
   assert.doesNotMatch(gate, /digest=\{/);
   assert.doesNotMatch(gate, /Calibration is automatic/);
   assert.doesNotMatch(gate, /Local file path/);

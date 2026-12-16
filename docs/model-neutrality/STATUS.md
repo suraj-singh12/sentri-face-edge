@@ -63,3 +63,12 @@ The original installed-access hold at [framework commit 24b6592](https://github.
 - Incomplete reviews rejected. Completion and replay added one journal entry per operation, with one World edge for INCLUDE and zero for EXCLUDE. Original inventory and sealed copy matched at exit. Strict managed recovery-proof comparison **FAIL** in all three primary blocks. Directory identity changed and a different existing backup was selected. Authenticated target and digest checks do not clear that failure.
 - 3,250 private cells (3,195 scalar, 26 exact, 29 performance). 3,228 NOT RUN without a candidate. 22 BLOCKED include one exact World v2 nested timestamp and 21 noisy performance cells. The proof failure is separate. [Custody and controls](EVIDENCE.md#installed-custody).
 - After landing, scope the first [P1.2 slice](ROADMAP.md#proposed-p12-slices-after-acceptance) in a self-contained issue from verified dev. Obtain its specific approval before implementation.
+
+
+## P1.2 · Neutral BYOM setup
+
+[#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) consolidates the three approved slices from dev `b0d33b2f7d443f5f8152eca40bcd768d35d72dfa` after #161 landed. The setup choices describe use rights, accept compatible local files independently of their basenames, and support an optional calibration file. A changed selection or failed attempt requires fresh confirmation. Legacy identifiers remain accepted on install requests. The status endpoint limits declaration disclosure by role, and the settings label identifies who declared use. See the issue for exact PR, CI and evidence.
+
+P1.2 uses the bounded #160 controls. Preserve the sealed Windows environment, original recognition inputs and all later comparison gates. Full installed candidate parity remains NOT RUN. The recovery-proof failure, ambiguous embedding lineage, private deployment, installed performance and final distribution qualification remain assigned to their existing milestones.
+
+PR review caught a compatibility case where neutral calibration metadata could make an identical active legacy setup appear new. Omitted calibration now checks the verified active bundle for the exact historical generated format, matching model bytes and declaration. A match reports that the files are already active without changing rollback. Inactive duplicates still offer Check again. Explicitly supplied calibration and changed declarations retain their distinct identity. The focused activation regression reselects the active pair and then rolls back to the actual previous pair.

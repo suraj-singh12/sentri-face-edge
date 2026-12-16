@@ -6,10 +6,10 @@ Audit baseline: `41198707d80dd9c66609b264a49402e012b10446`. 47 unique findings, 
 
 | ID | Original severity | Original disposition | Original finding | Proposed milestone | Proposed treatment | State / issue |
 |---|---|---|---|---|---|---|
-| N01 | High | B — Generalize | A provider catalogue drives setup | P1.2 | Neutral file/rights choices; no named catalog. | OPEN |
-| N02 | High | B — Generalize | Filename matching gates research | P1.2 | Validate content/interface rather than basename; preserve internal canonical names. | OPEN |
-| N03 | Medium | A — Remove | Promotional cues in the normal flow | P1.2 | Remove unnecessary recommendations and hints. | OPEN |
-| N04 | High | B — Generalize | Profile selection can assert unverified provenance | P1.2 | Generate truthful neutral calibration, bind actual model hash; retain legacy records. | OPEN |
+| N01 | High | B — Generalize | A provider catalogue drives setup | P1.2 | Neutral file/rights choices; no named catalog. | P1.2 implementation / [#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) |
+| N02 | High | B — Generalize | Filename matching gates research | P1.2 | Validate content/interface rather than basename; preserve internal canonical names. | P1.2 implementation / [#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) |
+| N03 | Medium | A — Remove | Promotional cues in the normal flow | P1.2 | Remove unnecessary recommendations and hints. | P1.2 implementation / [#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) |
+| N04 | High | B — Generalize | Profile selection can assert unverified provenance | P1.2 | Generate truthful neutral calibration, bind actual model hash; retain legacy records. | P1.2 implementation / [#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) |
 | N05 | High | C — Preserve for compatibility | Baseline method is part of the reader contract | P1.1 | Preserve existing baseline readers, raw bytes and thresholds. | OPEN |
 | N06 | High | C — Preserve for compatibility | Usage and terms are operational data | P1.1 | Preserve declaration schema, terms versions and hashes. | OPEN |
 | N07 | High | C — Preserve for compatibility | Byte fingerprint differs from duplicate identity | P1.1 | Preserve component bytes, bundle fingerprints and duplicate-identity semantics. | OPEN |
@@ -21,11 +21,11 @@ Audit baseline: `41198707d80dd9c66609b264a49402e012b10446`. 47 unique findings, 
 | N13 | High | F — Investigate further | Admission is structural | P1.3 | Characterize actual admission and malformed graph handling; no unapproved tightening of compatible-model support. | OPEN |
 | N14 | Medium | C — Preserve for compatibility | Scoring affects more than search | P1.1 | Preserve score, threshold, eligibility and workflow semantics. | OPEN |
 | N15 | Medium | C — Preserve for compatibility | Flat import differs from active authority | P1.1 | Preserve legacy flat-file adoption and active authority. | OPEN |
-| N16 | Medium | B — Generalize | Calibration guidance and UI capabilities diverge | P1.2 | Align guidance with actual calibration capability; review minimal UI changes. | OPEN |
-| N17 | Medium | B — Generalize | Research use survives variant retirement | P1.2 | Neutral status, lawful-use warnings and terminology; do not erase recorded provenance. | OPEN |
-| N18 | Medium | F — Investigate further | Review status field scope | P1.3 | Review exposure by role and correct confirmed overexposure within approved scope. | OPEN |
-| N19 | Medium | A — Remove | Compiled UI carries the same cues | P1.2 | Regenerate compiled UI from source and verify actual assets. | OPEN |
-| N20 | Low | C — Preserve for compatibility | Misleading helper name does not establish acquisition | P1.2 | Preserve local setup helper; clarify misleading name/usage if compatible. | OPEN |
+| N16 | Medium | B — Generalize | Calibration guidance and UI capabilities diverge | P1.2 | Align guidance with actual calibration capability; review minimal UI changes. | P1.2 implementation / [#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) |
+| N17 | Medium | B — Generalize | Research use survives variant retirement | P1.2 | Neutral status, lawful-use warnings and terminology; do not erase recorded provenance. | P1.2 implementation / [#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) |
+| N18 | Medium | F — Investigate further | Review status field scope | P1.3 | Review exposure by role and correct confirmed overexposure within approved scope. | P1.2 implementation / [#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) |
+| N19 | Medium | A — Remove | Compiled UI carries the same cues | P1.2 | Regenerate compiled UI from source and verify actual assets. | P1.2 implementation / [#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) |
+| N20 | Low | C — Preserve for compatibility | Misleading helper name does not establish acquisition | P1.2 | Preserve local setup helper; clarify misleading name/usage if compatible. | P1.2 implementation / [#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) |
 | N21 | High | A — Remove | There is an actual acquisition path | P1.4 | Remove restricted acquisition after approved withdrawal; no new downloads. | OPEN |
 | N22 | High | A — Remove | Shared application contains automatic Research behavior | P1.4 | Retire bundled restricted first-start provisioning only after continuity proof. | OPEN |
 | N23 | High | F — Investigate further | Provisioning trust is narrower than full permission validation | P1.4 | Resolve provisioning trust risk through approved retirement and transition. | OPEN |
@@ -36,18 +36,18 @@ Audit baseline: `41198707d80dd9c66609b264a49402e012b10446`. 47 unique findings, 
 | N28 | High | B — Generalize | Present checks do not prove positive input authorization | P1.4 | Independent positive input authorization, recursive artifact inspection and fail-closed policy. | OPEN |
 | N29 | High | C — Preserve for compatibility | Commercial checkpoint and dual-public verification are valuable | P1.4 / P1.5 | Preserve exact checkpoint, manifest approval, dual-public and recovery controls. | OPEN |
 | N30 | High | F — Investigate further | Automated proof is narrower than compatibility goal | P1.5 | Extend installed/populated upgrade, repair and failure evidence beyond static/automated scope. | OPEN |
-| N31 | Medium | B — Generalize | Guidance includes named paths and pair lists | P1.2 | Neutralize active product/setup documentation. | OPEN |
+| N31 | Medium | B — Generalize | Guidance includes named paths and pair lists | P1.2 | Neutralize active product/setup documentation. | P1.2 implementation / [#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) |
 | N32 | Medium | B — Generalize | Operational documentation exposes the parallel route | P1.4 | Neutralize active distribution instructions; retain historical evidence. | OPEN |
 | N33 | Medium | D — Preserve for compliance | Tracked declarations are evidence-bearing inputs | P1.4 | Preserve evidence and legacy bytes; isolate active defaults from historical inputs. | OPEN |
 | N34 | Medium | D — Preserve for compliance | Legal files themselves cross distribution boundaries | P1.4 | Review prospective legal text, mandatory notices and provenance; no unsupported rights claims. | OPEN |
 | N35 | Medium | D — Preserve for compliance | Software redistribution obligations persist | P1.4 / P1.5 | Preserve software compliance and corresponding-source obligations. | OPEN |
-| N36 | Low | B — Generalize | QA includes vendor-shaped fixtures | P1.2 | Generalize vendor-shaped tests and local fixtures without reducing compatibility coverage. | OPEN |
+| N36 | Low | B — Generalize | QA includes vendor-shaped fixtures | P1.2 | Generalize vendor-shaped tests and local fixtures without reducing compatibility coverage. | P1.2 implementation / [#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) |
 | N37 | Low | E — Historical only | Historical mentions describe specific tests and prior gates | P1.1 / P1.4 | Preserve dated engineering evidence; no history rewrite. | OPEN |
 | N38 | Medium | F — Investigate further | Untracked and dependency payloads need independent review | P1.4 | Classify caches, dependencies, ignored inputs and actual build contents. | OPEN |
 | N39 | High | F — Investigate further | Live Research deployment unverified | P1.4 | Owner-authorized redacted private deployment inventory before withdrawal. | OPEN |
 | N40 | High | F — Investigate further | Shipping and administrative evidence incomplete | P1.0 / P1.5 | Capture exact accepted 3.0.0 reference and verify actual release/admin surfaces within access. | OPEN / [#155](https://github.com/suraj-singh12/sentri-face-edge/issues/155) |
 | N41 | Medium | F — Investigate further | Candidate grants and suitability remain unestablished | P2 | Establish candidate rights and technical feasibility before authorized evaluation. | OPEN |
-| N42 | Medium | B — Generalize | Confirmation can outlive the file selection | P1.2 / P1.3 | Require fresh confirmation when files/purpose change; preserve authorization checks. | OPEN |
+| N42 | Medium | B — Generalize | Confirmation can outlive the file selection | P1.2 / P1.3 | Require fresh confirmation when files/purpose change; preserve authorization checks. | P1.2 implementation / [#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) |
 | N43 | Medium | B — Generalize | Linux service model path arguments do not match the server | P1.3 | Verify Linux service argument mismatch; narrowly correct if confirmed and applicable. | OPEN |
 | N44 | Medium | B — Generalize | Flat setup can announce a status that was never activated | P1.3 | Reconcile local setup status with actual activation authority; preserve supported CLI contracts. | OPEN |
 | N45 | High | B — Generalize | Planned dev integration lacks ordinary CI routing in this snapshot | P1.0b | Establish ordinary checks and exact live PR producer selection. Dev landed reuse requires a separately reviewed trust policy. | VERIFIED on dev at 0f9483d / [#156 hosted acceptance and landing](https://github.com/suraj-singh12/sentri-face-edge/issues/156) · [Investigation](https://github.com/suraj-singh12/sentri-face-edge/blob/b0d118d494cdd520042ca87e89a5ab17782aa254/evidence/phase-1/P1.0b/N45/2026-12-15/investigation.md) |

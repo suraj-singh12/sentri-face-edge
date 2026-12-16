@@ -9,8 +9,6 @@ from pathlib import Path
 
 from sentriface.errors import ModelSetupError
 from sentriface.model_setup import (
-    INSIGHTFACE_RESEARCH_PROFILES,
-    MODEL_COMBINATIONS,
     _extract_verified,
     install_local_model_bundle,
     install_local_models,
@@ -217,7 +215,7 @@ class ModelSetupTest(unittest.TestCase):
                 installed["thresholds"],
                 {"possible": 0.4, "likely": 0.5, "strong": 0.6},
             )
-    def test_known_insightface_research_profile_accepts_provider_baseline(self) -> None:
+    def test_legacy_profile_does_not_write_provider_provenance(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             detector = root / "detector.onnx"
@@ -240,22 +238,22 @@ class ModelSetupTest(unittest.TestCase):
                 root / "models" / "calibration.json",
                 root / "models" / "recognizer.onnx",
             )
-            self.assertEqual(installed["provider"], "InsightFace")
+            self.assertIsNone(installed["provider"])
             self.assertEqual(
                 installed["calibration_status"],
-                "accepted-provider-baseline",
+                "not-validation-calibrated",
             )
             self.assertIsNone(installed["target_false_match_rate"])
 
-    def test_lightweight_detector_r50_pair_is_a_supported_research_profile(self) -> None:
-        choice = next(
-            item
-            for item in MODEL_COMBINATIONS["research"]
-            if item["id"] == "scrfd500m-r50-research"
-        )
-        self.assertEqual(choice["detector_file"], "det_500m.onnx")
-        self.assertEqual(choice["recognizer_file"], "w600k_r50.onnx")
-        self.assertIn(choice["id"], INSIGHTFACE_RESEARCH_PROFILES)
+            self.assertEqual(installed["thresholds"], {"possible": 0.4, "likely": 0.5, "strong": 0.6})
+            path = root / "models" / "calibration.json"
+            legacy = {**installed, "calibration_method": "insightface-provider-baseline",
+                      "provider": "InsightFace", "calibration_status": "accepted-provider-baseline"}
+            path.write_text(json.dumps(legacy), encoding="utf-8")
+            original = path.read_bytes()
+            self.assertEqual(load_similarity_calibration(path, root / "models" / "recognizer.onnx")["provider"], "InsightFace")
+            self.assertEqual(path.read_bytes(), original)
+
     def test_bundle_rejects_calibration_for_another_recognizer(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

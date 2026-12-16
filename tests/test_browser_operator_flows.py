@@ -4057,14 +4057,14 @@ def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtim
     server = create_server(port=0, data_dir=tmp_path / "data", runtime="onnx")
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    damaged = tmp_path / "det_500m.onnx"
+    damaged = tmp_path / "détecteur.ONNX"
     damaged.write_bytes(b"not an onnx graph" * 64)
-    recognizer = tmp_path / "w600k_r50.onnx"
+    recognizer = tmp_path / "matching.onnx"
     recognizer.write_bytes(b"also not an onnx graph" * 64)
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=os.environ.get("SENTRIFACE_QA_CHROMIUM") or None)
-            page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+            page = browser.new_context(viewport={"width": 390, "height": 1000}).new_page()
             page.set_default_timeout(15000)
             page.goto(f"http://127.0.0.1:{server.server_port}/")
             _field(page, "Account name").fill("smoke-owner")
@@ -4074,14 +4074,26 @@ def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtim
             gate = page.get_by_role("region", name="Set up face recognition")
             expect(gate).to_be_visible()
             expect(gate.get_by_role("list", name="Setup progress")).to_contain_text("2 · Face recognition")
-            gate.get_by_role("button", name=re.compile("^Personal or research")).click()
+            gate.get_by_role("button", name=re.compile("^Non-commercial research")).click()
             for title, path in (("Face finder file", damaged), ("Face matching file", recognizer)):
                 with page.expect_file_chooser() as chooser:
                     gate.get_by_role("button", name=f"Choose file… for {title}").click()
                 with page.expect_response(lambda reply: "/api/models/upload" in reply.url):
                     chooser.value.set_files(str(path))
-            expect(gate.get_by_text("Files recognized.", exact=False)).to_be_visible()
-            gate.get_by_label(re.compile("^I confirm that I am allowed")).check()
+            confirm = gate.get_by_label(re.compile("^I confirm that I am allowed"))
+            confirm.check()
+            gate.get_by_label("Organization or owner", exact=False).fill("Test lab")
+            expect(confirm).not_to_be_checked()
+            confirm.check()
+            with page.expect_file_chooser() as chooser:
+                gate.get_by_role("button", name="Choose file… for Calibration file (optional)").click()
+            with page.expect_response(lambda reply: "/api/models/upload?kind=calibration" in reply.url) as uploaded:
+                chooser.value.set_files({"name": "thresholds.json", "mimeType": "application/json", "buffer": b"{}"})
+            assert uploaded.value.status == 201
+            expect(confirm).not_to_be_checked()
+            gate.get_by_role("button", name="Use built-in thresholds").click()
+            expect(confirm).not_to_be_checked()
+            confirm.check()
             with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")) as installed:
                 gate.get_by_role("button", name="Prepare setup").click()
             assert installed.value.status >= 400
@@ -4097,10 +4109,13 @@ def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtim
                 with page.expect_response(lambda reply: "/api/models/upload" in reply.url) as uploaded:
                     chooser.value.set_files(str(path))
                 assert uploaded.value.status == 201
+            expect(confirm).not_to_be_checked()
+            expect(gate.get_by_role("button", name="Prepare setup")).to_be_disabled()
+            confirm.check()
             # The identical pair was already copied, so setup offers to check that copy again.
             with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")):
                 gate.get_by_role("button", name="Prepare setup").click()
-            expect(gate.get_by_text("These files were copied earlier.", exact=False)).to_be_visible()
+            expect(gate.get_by_text("Model files were copied earlier.", exact=False)).to_be_visible()
             with page.expect_response(lambda reply: reply.url.endswith("/api/models/activation/prepare")) as prepared:
                 gate.get_by_role("button", name="Check again").click()
             assert prepared.value.status >= 400

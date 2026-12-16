@@ -25,6 +25,10 @@ Decision entries distinguish owner-approved strategy from proposals. Initial ent
 | D19 | OWNER · 2026-12-15 | [#160](https://github.com/suraj-singh12/sentri-face-edge/issues/160), [#161](https://github.com/suraj-singh12/sentri-face-edge/pull/161). After the [installed return](https://github.com/suraj-singh12/sentri-face-edge/issues/160#issuecomment-7743447267), the owner accepts partial P1.1 for targeted P1.2 under bounded issue approval. Exact staged controls support development while gaps remain enforceable through [P1.5](ROADMAP.md#qualification-carryover). Supersedes the prior blanket development hold only. No finding closure, candidate acceptance, release or Phase 2 authority. |
 | D20 | OWNER · 2026-12-15 | [Resource efficiency](WORKFLOW.md#resource-efficiency) is permanent. Preserve and reuse valid evidence, document technical need before repeats, and retain D16 routing. |
 
+### P1.2 implementation decision
+
+[#162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) uses the existing three legal bases. Historical request IDs remain input aliases only. New built-in calibration binds the recognizer digest with the same numerical tiers. Stored calibration, terms and activation authority retain their existing readers. Administrators see declaration fields used by System details. Viewers and technicians receive the restriction without the declaration details. Support includes the basis and terms version. This is a targeted P1.2 change under D19.
+
 ## Architectural constraints
 These are campaign constraints, not a new competing architecture specification. Read the canonical [domain model](../DOMAIN_MODEL.md), [architecture](../ARCHITECTURE_STATE.md), [design](../UI_UX_DESIGN.md) and AGENTS. Update canonical docs only when an approved implementation changes the actual contract.
 
