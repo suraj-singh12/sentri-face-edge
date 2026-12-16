@@ -58,3 +58,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [P1.2 final candidate review and regression checks](evidence/phase-1/P1.2/2026-12-15/final-candidate/README.md) · [SHA-256](evidence/phase-1/P1.2/2026-12-15/final-candidate/SHA256SUMS)
 
 - [#163 PR qualification and verified dev tree](evidence/phase-1/P1.2/2026-12-16/README.md) · [SHA-256](evidence/phase-1/P1.2/2026-12-16/SHA256SUMS)
+
+- [#163 landed Commercial qualification and P1.2 disposition](evidence/phase-1/P1.2/2026-12-16/landed/README.md) · [SHA-256](evidence/phase-1/P1.2/2026-12-16/landed/SHA256SUMS)

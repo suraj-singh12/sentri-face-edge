@@ -1,0 +1,167 @@
+{
+  "workflow": {
+    "id": 49677660670,
+    "name": "CI and Windows packaging",
+    "head_sha": "29a4943ac52c6272eaca9dc61bc26451802b3592",
+    "event": "pull_request",
+    "head_branch": "feature/issue-162-neutral-byom",
+    "run_attempt": 1,
+    "status": "completed",
+    "conclusion": "cancelled",
+    "created_at": "2026-12-15T23:50:23Z",
+    "run_started_at": "2026-12-15T23:50:23Z",
+    "updated_at": "2026-12-15T23:50:32Z",
+    "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49677660670"
+  },
+  "jobs": [
+    {
+      "id": 153018243879,
+      "name": "packaging-scope",
+      "head_sha": "29a4943ac52c6272eaca9dc61bc26451802b3592",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "run_attempt": 1,
+      "started_at": "2026-12-15T23:50:26Z",
+      "completed_at": "2026-12-15T23:50:31Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49677660670/job/153018243879",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-15T23:50:27Z",
+          "completed_at": "2026-12-15T23:50:28Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "started_at": "2026-12-15T23:50:28Z",
+          "completed_at": "2026-12-15T23:50:29Z"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-12-15T23:50:29Z",
+          "completed_at": "2026-12-15T23:50:29Z"
+        },
+        {
+          "name": "Install dev Markdown validation tooling",
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-12-15T23:50:29Z",
+          "completed_at": "2026-12-15T23:50:29Z"
+        },
+        {
+          "name": "Identify required Windows acceptance",
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-12-15T23:50:29Z",
+          "completed_at": "2026-12-15T23:50:29Z"
+        },
+        {
+          "name": "Validate release orchestration with synthetic destinations",
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-12-15T23:50:29Z",
+          "completed_at": "2026-12-15T23:50:29Z"
+        },
+        {
+          "name": "Verify landed Windows evidence",
+          "status": "completed",
+          "conclusion": "skipped",
+          "started_at": "2026-12-15T23:50:29Z",
+          "completed_at": "2026-12-15T23:50:29Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-15T23:50:29Z",
+          "completed_at": "2026-12-15T23:50:30Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-15T23:50:30Z",
+          "completed_at": "2026-12-15T23:50:30Z"
+        }
+      ]
+    },
+    {
+      "id": 153018316355,
+      "name": "frontend",
+      "head_sha": "29a4943ac52c6272eaca9dc61bc26451802b3592",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "run_attempt": 1,
+      "started_at": "2026-12-15T23:50:32Z",
+      "completed_at": "2026-12-15T23:50:31Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49677660670/job/153018316355",
+      "steps": []
+    },
+    {
+      "id": 153018317026,
+      "name": "lint-and-browser-smoke",
+      "head_sha": "29a4943ac52c6272eaca9dc61bc26451802b3592",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "run_attempt": 1,
+      "started_at": "2026-12-15T23:50:32Z",
+      "completed_at": "2026-12-15T23:50:31Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49677660670/job/153018317026",
+      "steps": []
+    },
+    {
+      "id": 153018317326,
+      "name": "backend",
+      "head_sha": "29a4943ac52c6272eaca9dc61bc26451802b3592",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "run_attempt": 1,
+      "started_at": "2026-12-15T23:50:32Z",
+      "completed_at": "2026-12-15T23:50:31Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49677660670/job/153018317326",
+      "steps": []
+    },
+    {
+      "id": 153018317379,
+      "name": "formal-commercial-release",
+      "head_sha": "29a4943ac52c6272eaca9dc61bc26451802b3592",
+      "status": "completed",
+      "conclusion": "skipped",
+      "run_attempt": 1,
+      "started_at": "2026-12-15T23:50:32Z",
+      "completed_at": "2026-12-15T23:50:31Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49677660670/job/153018317379",
+      "steps": []
+    },
+    {
+      "id": 153018317403,
+      "name": "commercial-candidate",
+      "head_sha": "29a4943ac52c6272eaca9dc61bc26451802b3592",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "run_attempt": 1,
+      "started_at": "2026-12-15T23:50:32Z",
+      "completed_at": "2026-12-15T23:50:31Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49677660670/job/153018317403",
+      "steps": []
+    },
+    {
+      "id": 153018317914,
+      "name": "windows-package",
+      "head_sha": "29a4943ac52c6272eaca9dc61bc26451802b3592",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "run_attempt": 1,
+      "started_at": "2026-12-15T23:50:32Z",
+      "completed_at": "2026-12-15T23:50:31Z",
+      "html_url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49677660670/job/153018317914",
+      "steps": []
+    }
+  ],
+  "artifacts": []
+}
