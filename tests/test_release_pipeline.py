@@ -10,6 +10,7 @@ import json
 import subprocess
 import sys
 import urllib.error
+import zipfile
 from pathlib import Path
 
 import re
@@ -127,12 +128,13 @@ def write_commercial(tmp_path: Path, commit: str = COMMIT, version: str = VERSIO
     (dist / f"{installer}.provenance.json").write_text(json.dumps(
         {"commit": commit, "version": version, "working_tree_clean": True, "authenticode_signed": False}))
     companion = f"SentriFaceEdge-{version}-LGPL-Corresponding-Source-Windows-x64.zip"
-    (dist / companion).write_bytes(b"source")
+    with zipfile.ZipFile(dist / companion, "w") as archive:
+        archive.writestr("README.md", "https://github.com/opencv/opencv")
     (dist / "compliance-manifest.json").write_text(json.dumps(
         {"lgpl_native_libraries": [{"relative_path": "cv2/x.dll", "sha256": "d1"}]}))
     (dist / "lgpl-corresponding-source-manifest.json").write_text(json.dumps({
         "version": version, "three_year_written_offer_assumed": False, "bundle_filename": companion,
-        "bundle_sha256": hashlib.sha256(b"source").hexdigest(), "producer_recipes_included": True,
+        "bundle_sha256": rp.sha256(dist / companion), "producer_recipes_included": True,
         "replacement_instructions_included": True,
         "source_archives": [{"matched_dlls": [{"sha256": "d1"}]}]}))
     (dist / "dependency-inventory.json").write_text("{}")
@@ -289,12 +291,26 @@ def test_publishes_identical_commercial_bytes_without_private_access(assets):
     github = FakeGitHub()
     result = run(github, assets)
     assert result["status"] == "PUBLISHED"
+    notes = github.store[SOURCE][0]["body"]
+    assert "Suraj Singh" in notes and "https://sentriface.in" in notes and "https://downloads.sentriface.in" in notes
     assert github.published_order == ["owner/installers", SOURCE]
     assert github.store[SOURCE][0]["target_commitish"] == COMMIT
     assert all(github.store[repo][0]["prerelease"] for repo in (SOURCE, "owner/installers"))
     for repository in (SOURCE, "owner/installers"):
         held = {asset["name"]: asset["digest"] for asset in github.store[repository][0]["assets"]}
         assert held == {name: "sha256:" + digest for name, digest in result["commercial_sha256"].items()}
+
+
+def test_resume_refuses_unqualified_release_notes(assets):
+    github = FakeGitHub()
+    github.fail_upload = (SOURCE, rp.commercial_assets(VERSION)[3])
+    with pytest.raises(rp.ReleaseError):
+        run(github, assets)
+    github.store[SOURCE][0]["body"] += "suraj-singh12"
+    github.fail_upload = None
+    with pytest.raises(rp.ReleaseError, match="qualified release notes"):
+        run(github, assets)
+    assert not github.published_order
 
 
 def test_already_published_version_is_verified_and_untouched(assets):
@@ -678,6 +694,55 @@ def test_commercial_payload_requires_independently_approved_runtime_ui_and_compl
         release_payload.authorize_commercial(dist, root, compliance)
 
 
+def test_public_provenance_retains_digests_and_archives_checkout_details(tmp_path, monkeypatch):
+    from scripts import write_release_metadata as metadata
+
+    installer = tmp_path / "installer.exe"
+    installer.write_bytes(b"fixture")
+    report = tmp_path / "report.json"
+    report.write_text('{"status":"PASS"}')
+    monkeypatch.setattr(sys, "argv", [
+        "metadata", "--version", VERSION, "--installer", str(installer),
+        "--application", str(installer), "--inspection", str(report),
+        "--runtime-report", str(report), "--dependencies", str(report), "--lockfile", str(report),
+    ])
+    monkeypatch.setattr(metadata, "_git", lambda command, *args: {
+        "rev-parse": COMMIT, "branch": "internal", "tag": "private-tag", "status": "",
+    }[command])
+    assert metadata.main() == 0
+    private = rp.read_json(tmp_path / "private/engineering-provenance.json")
+    public = rp.read_json(tmp_path / "installer.exe.provenance.json")
+    assert private.pop("branch") == "internal"
+    assert private.pop("tags_at_commit") == ["private-tag"]
+    assert public == private
+    assert public["commit"] == COMMIT
+    assert public["artifacts"][0]["sha256"] == rp.sha256(installer)
+
+
+@pytest.mark.parametrize("surface", ["notes", "companion", "provenance", "installer", "manifest"])
+def test_assembly_refuses_private_distribution_references(tmp_path, surface):
+    root, dist = write_commercial(tmp_path)
+    installer, _, provenance = rp.commercial_assets(VERSION)[:3]
+    if surface == "notes":
+        notes = root / "docs/releases" / f"{VERSION}.md"
+        notes.parent.mkdir()
+        notes.write_text("See .github/workflows/release.yml")
+    elif surface == "companion":
+        with zipfile.ZipFile(next(dist.glob("*.zip")), "a", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("REPLACEMENT.md", "SURAJ-SINGH12")
+    elif surface == "provenance":
+        path = dist / provenance
+        path.write_text(json.dumps(dict(rp.read_json(path), branch="internal")))
+    elif surface == "installer":
+        path = dist / installer
+        path.write_bytes("Suraj-Singh12".encode("utf-16le"))
+        (dist / (installer + ".sha256")).write_text(rp.sha256(path))
+    else:
+        (dist / "dependency-inventory.json").write_text('{"repository":"sentri-face-edge"}')
+    with pytest.raises(rp.ReleaseError, match="privacy|private checkout"):
+        rp.assemble_commercial(VERSION, COMMIT, dist, root, tmp_path / "out")
+
+
 def test_clean_commercial_installation_requires_two_way_exact_inventory(tmp_path):
     root = tmp_path / "source"
     installed = tmp_path / "installed"
@@ -694,6 +759,12 @@ def test_clean_commercial_installation_requires_two_way_exact_inventory(tmp_path
         (installed / name).write_bytes(b"inno generated")
     files = {release_payload.APP: rp.sha256(installed / release_payload.APP)}
     release_payload.verify_clean_installed(installed, files, root)
+
+    uninstaller = installed / "unins000.exe"
+    uninstaller.write_bytes(b"x" * (1024 * 1024 - 5) + "suraj-singh12".encode("utf-16le"))
+    with pytest.raises(ValueError, match="Private distribution reference"):
+        release_payload.verify_clean_installed(installed, files, root)
+    uninstaller.write_bytes(b"inno generated")
 
     extra = installed / "support" / "extra.txt"
     extra.write_text("inert nested fixture")

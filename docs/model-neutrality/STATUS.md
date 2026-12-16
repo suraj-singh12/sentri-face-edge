@@ -178,3 +178,7 @@ remains mandatory.
 ## Windows engineering return · 2026-12-16
 
 The original Windows guest was recovered. The one version-only Commercial 3.1.0 checkpoint on d6123fa passed 3,212 value comparisons across three restores. Loaded C++ runtimes differ, so matched parity and all 19 frozen performance gates remain blocked. Of 17 timing diagnostics, 12 crossed a limit. Keep all 13 withheld controls and unmeasured strata open. #168 corrects the unnamed notification close button observed in the installed UI. The correction passed the source browser keyboard regression and requires a corrected installed check. Hold promotion and publication. [Installed results and remaining gates](https://github.com/suraj-singh12/sentri-face-edge/tree/b7f19b812cc5554d25bcfe7b8f03b81181d640b7/evidence/phase-1/P1.5/2026-12-16/windows-engineering)
+
+## Distribution privacy gate (2026-12-17)
+
+The owner designated Suraj Singh as licensor. The first local 3.1.0 checkpoint predates the privacy and accessibility corrections. Its installed EULA, proprietary and third-party notices and uninstaller contain the prior identifier. Keep the original evidence and published pilot intact. Require the [distribution privacy checks](../RELEASE_PROCESS.md#distribution-privacy) on corrected bytes and verify both product and download destinations before approval. Preserve the original [runtime comparison](https://github.com/suraj-singh12/sentri-face-edge/blob/4270120b2b6943a2518021ebab87dab4daf19d33/evidence/phase-1/P1.5/2026-12-16/windows-engineering/runtime-comparison.md) and performance hold.

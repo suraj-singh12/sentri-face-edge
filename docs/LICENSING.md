@@ -1,9 +1,9 @@
 # SentriFace Edge licensing and distribution
 
 The public brand is **SentriFace**, the application name is **SentriFace Edge**
-and the owner-designated licensor identifier is **`suraj-singh12`**. Windows
-publisher metadata displays the brand and copyright metadata uses the identifier.
-The legal contracting party is identified in the Commercial Order.
+and the legal licensor is **Suraj Singh**. Starting with the 3.1.0 pilot,
+Windows publisher and copyright metadata identify Suraj Singh.
+[Product information](https://sentriface.in) · [Downloads](https://downloads.sentriface.in)
 
 ## Commercial software-only BYOM
 
@@ -80,12 +80,10 @@ deployment and jurisdiction.
 
 ## Historical Research distribution
 
-The owner disabled the private Research publication workflow and retained its
-records. The development branch uses the model-free Commercial BYOM installer.
+Research distribution is retired. Commercial is model-free BYOM.
 Its software licence and the operator's local model permissions are separate.
 Existing local model files can be retained and used where their terms permit
 that use. Retain the original model attribution, calibration and usage records.
 
-[Historical permission-gate documentation](https://github.com/suraj-singh12/sentri-face-edge/blob/8693894654d2e2a77d7d44a349a2c21b54d63b2a/docs/LICENSING.md#private-research-model-permission-gate)
-· [InsightFace v0.7 terms](https://github.com/deepinsight/insightface/blob/v0.7/python-package/README.md#license)
+[InsightFace v0.7 terms](https://github.com/deepinsight/insightface/blob/v0.7/python-package/README.md#license)
 · [Commercial release process](RELEASE_PROCESS.md)

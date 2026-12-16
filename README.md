@@ -16,7 +16,7 @@ The application uses Python, React, ONNX Runtime CPU, SQLite/SQLCipher and a loc
 
 ## Install on Windows
 
-[Download the v3.0.0 Commercial pilot](https://github.com/suraj-singh12/sentriface-edge-installers/releases/tag/v3.0.0) for Windows x64. This unsigned prerelease requires a licence and locally supplied model files. Verify the installer checksum before running it. For an upgrade, make a verified Safety Copy and retain the recovery kit and model files separately.
+Visit [SentriFace](https://sentriface.in) for product information and [Downloads](https://downloads.sentriface.in) for the Windows x64 Commercial pilot. This unsigned prerelease requires a licence and locally supplied model files. Verify the installer checksum before running it. For an upgrade, make a verified Safety Copy and retain the recovery kit and model files separately.
 
 [Installation and upgrade steps](docs/RELEASE_PROCESS.md#install-or-upgrade-an-existing-windows-installation) · [Model setup](models/MODELS.md) · [Licensing](docs/LICENSING.md)
 
@@ -26,9 +26,9 @@ The application uses Python, React, ONNX Runtime CPU, SQLite/SQLCipher and a loc
 
 **Requirements:** Git and **Python 3.12**. The supported source workflow runs on macOS and Windows; Linux has a source-development path. Node.js is needed when rebuilding/testing the frontend, not for an ordinary source launch. On Linux, `./run.sh` also needs `zsh` and a running Secret Service keyring (for example GNOME Keyring); see [Linux synthetic development](docs/DEVELOPMENT_MODE.md#linux-synthetic-development).
 
+From the root of your source checkout, run
+
 ```bash
-git clone https://github.com/suraj-singh12/sentri-face-edge.git
-cd sentri-face-edge
 ./run.sh                 # macOS / Linux source mode
 ```
 
@@ -50,7 +50,7 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-The reusable QA foundation includes isolated test data, real-photo fixture validation, a browser/ONNX acceptance journey, independent People/Events/World checks and failure evidence. Its complete setup and command are in [Development Mode — QA Foundation](docs/DEVELOPMENT_MODE.md#qa-foundation-17). QA Foundation acceptance was demonstrated on macOS in [PR #23](https://github.com/suraj-singh12/sentri-face-edge/pull/23); this work is merged into the hardening branch.
+The reusable QA foundation includes isolated test data, real-photo fixture validation, a browser/ONNX acceptance journey, independent People/Events/World checks and failure evidence. Its complete setup and command are in [Development Mode — QA Foundation](docs/DEVELOPMENT_MODE.md#qa-foundation-17).
 
 ## Documentation
 

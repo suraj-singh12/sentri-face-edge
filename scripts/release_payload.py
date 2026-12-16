@@ -10,6 +10,7 @@ import ssl
 import stat
 import subprocess
 from pathlib import Path, PurePosixPath
+from typing import BinaryIO
 
 PAYLOAD = "commercial-payload.json"
 APP = "SentriFaceEdge.exe"
@@ -28,6 +29,29 @@ INSTALLER_FILES = {
     "support/Remove-OfflinePolicy.ps1": "packaging/windows/Remove-OfflinePolicy.ps1",
 }
 UNINSTALLER_FILES = {"unins000.exe", "unins000.dat", "unins000.msg"}
+
+
+# Keep upstream licence URLs and producer workflows in the LGPL companion.
+PRIVATE_REFERENCES = (
+    b"suraj-singh12", b"sentri-face-edge", b"sentriface-edge-installers",
+    b"sentriface-edge-research-installers", b"sentriface-license-manager",
+    b".github/workflows/release.yml", b".github/workflows/ci.yml",
+    b".github/workflows/release-candidates.yml", b".github/workflows/pr-release-validation.yml",
+    b"evidence/model-neutrality", b"build_release.ps1",
+)
+
+
+def check_public_content(name: str, source: BinaryIO) -> None:
+    """Scan filenames and bytes including UTF-16 Windows resources across reads."""
+    overlap = max(map(len, PRIVATE_REFERENCES)) - 1
+    tail = b""
+    chunk = name.encode() + b"\n"
+    while chunk:
+        data = tail + chunk.replace(b"\x00", b"").lower().replace(b"\\", b"/")
+        if any(token in data for token in PRIVATE_REFERENCES):
+            raise ValueError(f"Private distribution reference in {name}")
+        tail = data[-overlap:]
+        chunk = source.read(1024 * 1024)
 
 
 def digest(path: Path) -> str:
@@ -217,6 +241,9 @@ def verify_clean_installed(installed: Path, files: dict, root: Path) -> None:
     observed = snapshot(installed)
     if not {"unins000.exe", "unins000.dat"} <= observed.keys():
         raise ValueError("Commercial installation is missing generated uninstaller files")
+    for name in observed:
+        with (installed / name).open("rb") as source:
+            check_public_content(name, source)
     for name in UNINSTALLER_FILES:
         observed.pop(name, None)
     _require_inventory(observed, expected, "Clean Commercial installation")

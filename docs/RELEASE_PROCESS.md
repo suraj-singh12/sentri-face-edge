@@ -67,6 +67,22 @@ Create `release-X.Y.Z` from the current `main` head, change only
    publish job reads back and hashes the staged files before publishing both
    drafts. It has no build step.
 
+## Distribution privacy
+
+Starting with 3.1.0, identify Suraj Singh as licensor and Windows publisher.
+Use https://sentriface.in and https://downloads.sentriface.in for customers.
+Check both destinations and redirects before publication. Preserve upstream
+attribution, licence links, recipes and corresponding source. GitHub controls
+the hosting page, repository identity and automatic source links.
+
+Keep the build's private/engineering-provenance.json in controlled storage.
+The public sidecar retains the source commit and artifact digests. Branch and
+checkout tags stay with engineering. Clean installation checks scan the
+installed resources including the uninstaller. Assembly and publication
+check the installer, public sidecars, notes and LGPL ZIP entries for internal
+references. Inspect the rendered installer and actual release text as well.
+Preserve the published 3.0.0 assets and historical verification records.
+
 ## Install or upgrade an existing Windows installation
 
 Download the Commercial x64 installer, checksum and companion source from the
@@ -95,7 +111,8 @@ the model-free BYOM installer. Existing per-user model authority and
 lawfully held local model files stay available. Legacy bundled sibling
 files are left in place and have no automatic import path.
 
-[Historical release process](https://github.com/suraj-singh12/sentri-face-edge/blob/8693894654d2e2a77d7d44a349a2c21b54d63b2a/docs/RELEASE_PROCESS.md#private-research-qualification-and-publication)
+[Historical permission-gate documentation](https://github.com/suraj-singh12/sentri-face-edge/blob/8693894654d2e2a77d7d44a349a2c21b54d63b2a/docs/LICENSING.md#private-research-model-permission-gate)
+· [Historical release process](https://github.com/suraj-singh12/sentri-face-edge/blob/8693894654d2e2a77d7d44a349a2c21b54d63b2a/docs/RELEASE_PROCESS.md#private-research-qualification-and-publication)
 · [P1.4](https://github.com/suraj-singh12/sentri-face-edge/issues/165)
 
 ## Recovering an interrupted release

@@ -300,7 +300,7 @@ try {
         "--output-filename=SentriFaceEdge.exe",
         "--windows-console-mode=disable",
         "--windows-icon-from-ico=packaging\windows\SentriFace.ico",
-        "--company-name=SentriFace",
+        "--company-name=Suraj Singh",
         "--product-name=SentriFace Edge",
         "--file-description=SentriFace Edge offline recognition",
         "--file-version=$VersionQuad",

@@ -15,6 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
@@ -144,7 +145,7 @@ def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: 
         raise ReleaseError("Commercial installer was not built from a clean checkout")
     notes = root / "docs" / "releases" / f"{version}.md"
     (out / "RELEASE-NOTES.md").write_text(
-        notes.read_text(encoding="utf-8") if notes.is_file() else default_release_notes(version, commit),
+        notes.read_text(encoding="utf-8") if notes.is_file() else default_release_notes(version),
         encoding="utf-8",
     )
     hashed = [name for name in names if name not in {"SHA256SUMS.txt", "release-manifest.json"}]
@@ -201,6 +202,7 @@ def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: 
         verify_commercial_qualification(manifest, version, rehearsal=rehearsal)
     (out / "release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     verify_asset_directory(out, names, public=True)
+    verify_distribution_privacy(out, names)
     return manifest
 
 
@@ -278,7 +280,7 @@ def verify_commercial_provenance(directory: Path, manifest: dict, hashes: dict, 
         raise ReleaseError("Commercial provenance no longer matches the release payload")
 
 
-def default_release_notes(version: str, commit: str) -> str:
+def default_release_notes(version: str) -> str:
     return (
         f"# SentriFace Edge {version}\n\n"
         "Unsigned Commercial pilot prerelease for Windows x64. Bring your own licensed "
@@ -289,8 +291,29 @@ def default_release_notes(version: str, commit: str) -> str:
         "- After a fresh recovery, select both separately retained model files in Model Setup.\n"
         "- The LGPL corresponding-source archive in this release accompanies the installer.\n"
         "- Licence terms: `EULA.txt`. Third-party notices: `THIRD_PARTY_NOTICES.md`.\n\n"
-        f"Source revision: `{commit}`\n"
+        "Licensed by Suraj Singh. [Product](https://sentriface.in) | "
+        "[Downloads](https://downloads.sentriface.in)\n"
     )
+
+
+def verify_distribution_privacy(directory: Path, names: list[str]) -> None:
+    """Check the exact public bundle, including compressed customer documentation."""
+    try:
+        for name in names:
+            path = directory / name
+            if path.suffix == ".zip":
+                with zipfile.ZipFile(path) as archive:
+                    for member in archive.infolist():
+                        with archive.open(member) as source:
+                            release_payload.check_public_content(member.filename, source)
+            else:
+                with path.open("rb") as source:
+                    release_payload.check_public_content(name, source)
+            if name.endswith(".provenance.json"):
+                if {"branch", "tags_at_commit", "repository", "workflow"} & read_json(path).keys():
+                    raise ReleaseError("Public provenance contains private checkout metadata")
+    except (ValueError, zipfile.BadZipFile) as exc:
+        raise ReleaseError(f"Distribution privacy check failed: {exc}") from exc
 
 
 def verify_asset_directory(directory: Path, allowed: list[str], *, public: bool) -> dict[str, str]:
@@ -595,6 +618,14 @@ def preflight(github: Any, destinations: list[Destination], version: str, commit
     return states
 
 
+def check_release_text(release: dict, directory: Path, version: str, commit: str) -> None:
+    notes = (directory / "RELEASE-NOTES.md").read_text(encoding="utf-8")
+    expected = notes + "\n" + marker(version, commit, "commercial")
+    body = (release.get("body") or "").replace("\r\n", "\n").rstrip()
+    if release.get("name") != f"SentriFace Edge {version}" or body != expected:
+        raise ReleaseError("Release title or body differs from the qualified release notes")
+
+
 def stage(github: Any, destination: Destination, version: str, commit: str, directory: Path,
           allowed: list[str], *, source_repository: str) -> dict[str, str]:
     """Create or resume the draft for one destination and verify every uploaded byte."""
@@ -612,6 +643,7 @@ def stage(github: Any, destination: Destination, version: str, commit: str, dire
         )
     elif read_marker(release) != {"version": version, "commit": commit, "edition": destination.edition}:
         raise ReleaseError(f"{destination.repository} {tag} belongs to a different revision")
+    check_release_text(release, directory, version, commit)
     published = not release.get("draft")
     remote = {asset["name"]: asset for asset in release.get("assets", [])}
     unexpected = sorted(set(remote) - set(allowed))
@@ -731,6 +763,7 @@ def publish_commercial(github: Any, destinations: list[Destination], version: st
         raise ReleaseError("Commercial publication requires its two public destinations")
     states = preflight(github, public, version, commit)
     verified = verify_commercial(directory, version, commit)
+    verify_distribution_privacy(directory, commercial_assets(version))
     for destination in public:
         require_current()
         stage(github, destination, version, commit, directory, commercial_assets(version),
@@ -739,11 +772,13 @@ def publish_commercial(github: Any, destinations: list[Destination], version: st
         require_current()
         require_source_tag(github, source_repository, version, commit)
         release = find_release(github, destination.repository, f"v{version}")
+        check_release_text(release, directory, version, commit)
         if release.get("draft"):
             github.publish(destination.repository, release)
         final = find_release(github, destination.repository, f"v{version}")
         if final is None or final.get("draft"):
             raise ReleaseError("Commercial publication is incomplete. Resume the same revision.")
+        check_release_text(final, directory, version, commit)
         verify_publication_metadata(final, version, commit, "commercial", verified)
         if destination.repository == source_repository:
             require_source_tag(github, source_repository, version, commit, published=True)
