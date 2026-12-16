@@ -105,9 +105,17 @@ The editable high-resolution raster master is
 `assets/sentriface-app-icon-1024.png`. Browser favicon and touch-icon variants
 are copied from the same mark during the frontend build.
 
-## v2.0.0 release variants
+## Commercial candidate payload
 
-`build_release.ps1` defaults to the economical Commercial candidate used by routine CI. Use `-InstallerVariants Both` in the manually dispatched release-candidate workflow to build Commercial and Research from one application binary. Research model archives are cached in `.model-cache`; extracted ONNX weights are build artifacts and must never be committed.
+`build_release.ps1` defaults to the Commercial BYOM candidate used by routine
+CI. The development build validates its exact allowed runtime paths, tracked
+UI and collected compliance files before packaging. The disposable clean
+installation must contain the same application bytes, the approved installer
+files and its Inno-generated uninstaller. See the
+[release process](../docs/RELEASE_PROCESS.md) for the qualification and
+publication gates.
+
+[Historical v2.0.0 variants and rehearsal](https://github.com/suraj-singh12/sentri-face-edge/blob/8693894654d2e2a77d7d44a349a2c21b54d63b2a/packaging/README.md#v200-release-variants).
 
 ## Installer lifecycle rehearsal
 
@@ -115,8 +123,7 @@ On a disposable Windows host with no required product data, use:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\rehearse_windows_installer_lifecycle.ps1 `
-  -CommercialInstaller .\SentriFaceEdge-2.0.0-Commercial-x64.exe `
-  -ResearchInstaller .\SentriFaceEdge-2.0.0-Research-x64.exe
+  -CommercialInstaller .\SentriFaceEdge-X.Y.Z-Commercial-x64.exe -CreateSyntheticFixture
 ```
 
 Use `-CreateSyntheticFixture` on an empty disposable data root to generate synthetic people, embeddings, event/evidence, notes, relationships, archived/deleted records, an owner account and a backup. Alternatively populate the library separately, pass its owner credentials with `-OwnerUsername` and `-OwnerPassword`, and rerun with `-SkipInitialInstall`. When no older installer is supplied, the harness temporarily records a newer installed version in the disposable machine's uninstall registry entry to exercise downgrade refusal, then restores the original value. Never rehearse destructive scenarios against real operator data.

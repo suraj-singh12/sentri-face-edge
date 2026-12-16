@@ -73,8 +73,8 @@ try {
             "-InstallDir", (Join-Path $scratch "inspect-$key"),
             "-ReportPath", (Join-Path $public $report)
         )
-        if ($FormalCommercial) {
-            $inspection += @("-PayloadManifest", (Join-Path $dist "commercial-payload.json"))
+        if ($Scope -eq "commercial") {
+            $inspection += @("-PayloadManifest", (Join-Path $dist "commercial-payload.json"), "-ExactCleanCommercial")
         } elseif ($CommercialReference) {
             $inspection += @("-PayloadManifest", (Join-Path $CommercialReference "commercial-payload.json"))
         }

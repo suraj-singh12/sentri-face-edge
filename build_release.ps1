@@ -356,6 +356,11 @@ try {
         }
         Get-ChildItem -LiteralPath $Distribution -Recurse -File -Filter "haarcascade*.xml" -ErrorAction SilentlyContinue |
             Remove-Item -Force
+        if ($InstallerVariants -eq "Commercial") {
+            Invoke-Checked "Authorize clean Commercial build inputs before native smoke" {
+                & $ReleasePython scripts\release_payload.py authorize-commercial --input "$Distribution"
+            }
+        }
         Invoke-Sign $Application
 
         $InspectionReport = Join-Path $OutputRoot "artifact-inspection.json"
@@ -398,9 +403,9 @@ try {
             & $ReleasePython @CollectArgs
         }
 
-        if ($RecordPayload) {
-            Invoke-Checked "Record model-free publication payload" {
-                & $ReleasePython scripts\release_payload.py snapshot --input "$Distribution" --manifest (Join-Path $OutputRoot "commercial-payload.json")
+        if ($InstallerVariants -eq "Commercial") {
+            Invoke-Checked "Authorize the model-free payload including compliance files" {
+                & $ReleasePython scripts\release_payload.py authorize-commercial --input "$Distribution" --compliance "$ComplianceManifest" --manifest (Join-Path $OutputRoot "commercial-payload.json")
             }
         }
     }

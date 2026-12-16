@@ -176,9 +176,13 @@ def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: 
         gate = compliance_gate(version, dist, root, rehearsal=rehearsal)
         evidence = root / "qa-fixtures/installer-public"
         acceptance = read_json(evidence / "packaging-acceptance.json")
+        installed_path = evidence / "installed-inspection-commercial.json"
+        installed = read_json(installed_path)
         application = release_payload.APP
-        files = read_json(dist / release_payload.PAYLOAD)
+        payload_path = dist / release_payload.PAYLOAD
+        files = read_json(payload_path)
         release_payload.validate_files(files)
+        payload_digest = sha256(payload_path)
         runtime = (dist / "packaged-runtime.json").read_bytes().decode("utf-8")
         lifecycle = read_json(evidence / "installer-lifecycle-rehearsal.json")
         expected = {
@@ -188,6 +192,10 @@ def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: 
         installers = acceptance.get("installers") or []
         if (acceptance.get("checkout_sha") != commit or acceptance.get("scope") != "commercial"
                 or len(installers) != 1 or any(installers[0].get(k) != v for k, v in expected.items())
+                or installers[0].get("inspection_sha256") != sha256(installed_path)
+                or installed.get("status") != "PASS" or installed.get("variant") != "Commercial"
+                or installed.get("installer_sha256") != recorded or installed.get("application_sha256") != files[application]
+                or installed.get("authorized_payload_sha256") != payload_digest
                 or acceptance.get("installer_lifecycle_sha256") != sha256(evidence / "installer-lifecycle-rehearsal.json")
                 or acceptance.get("native_runtime_sha256") != sha256(dist / "packaged-runtime.json")
                 or acceptance.get("dependency_inventory_sha256") != sha256(dist / "dependency-inventory.json")
@@ -195,6 +203,7 @@ def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: 
                 or (not rehearsal and not gate.get("publishable")) or manifest["authenticode_signed"]):
             raise ReleaseError("Formal Commercial qualification does not match the installer")
         manifest["qualification"] = {"contract_version": 1, "publishable": not rehearsal, "payload": files,
+                                     "authorized_payload_sha256": payload_digest,
                                      "runtime": runtime, "lifecycle": lifecycle}
         verify_commercial_qualification(manifest, version, rehearsal=rehearsal)
     (out / "release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
@@ -241,6 +250,9 @@ def verify_commercial_qualification(manifest: dict, version: str, *, rehearsal: 
         raise ReleaseError("Formal Commercial qualification is missing or unsupported")
     payload = qualification["payload"]
     release_payload.validate_files(payload)
+    if "authorized_payload_sha256" in qualification:
+        if qualification["authorized_payload_sha256"] != hashlib.sha256(release_payload.encode_inventory(payload)).hexdigest():
+            raise ReleaseError("Formal Commercial payload differs from its authorized inventory")
     verify_lifecycle(qualification["lifecycle"], recorded[installer], None, payload[release_payload.APP])
     if json.loads(qualification["runtime"]).get("status") != "PASS":
         raise ReleaseError("Formal native runtime did not pass")

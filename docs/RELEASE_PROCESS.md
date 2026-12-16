@@ -1,7 +1,7 @@
 # Release process
 
 How a SentriFace Edge version is built, gated and published. Development CI
-runs on PRs and integration pushes. A numeric release-branch push calls the public Commercial release workflow. The owner dispatches Research from its private repository.
+runs on PRs and integration pushes. A numeric release-branch push calls the public Commercial release workflow. Private workflow history and the withdrawal dependency are recorded below.
 
 ## Repositories
 
@@ -9,14 +9,13 @@ runs on PRs and integration pushes. A numeric release-branch push calls the publ
 | --- | --- | --- |
 | `suraj-singh12/sentri-face-edge` | public | Source. Commercial release assets. |
 | `suraj-singh12/sentriface-edge-installers` | public | The same Commercial release assets, byte for byte. No source. |
-| `suraj-singh12/sentriface-edge-research-installers` | private | Research installer and qualification evidence. Builds, qualifies and stages the Research edition itself. |
+| `suraj-singh12/sentriface-edge-research-installers` | private | Historical Research destination. Live deployment and rights are pending verification. |
 
 The destination list is `packaging/release/destinations.json`. The source
 workflow has credentials only for the two public Commercial destinations.
-The private workflow consumes the published Commercial reference using public
-read access. Restricted models, Research installers, and private evidence stay
-inside the private repository. Owner-only use does not supply third-party
-permission to download, bundle or host the weights.
+The versioned private workflow template consumes the published Commercial
+reference using public read access. Its intended boundaries require separate
+rights for exact model inputs and access-controlled handling of any artifacts.
 
 ## Version authority
 
@@ -46,7 +45,11 @@ Create `release-X.Y.Z` from the current `main` head, change only
    [licensing review](LICENSING.md).
 3. One Windows job uses the pinned dependencies and tests, compiles a model-free
    AMD64 application, produces one Commercial installer and qualifies it.
-   Installed inspection compares the payload with the build inventory. The
+   The checked-out Commercial policy authorizes runtime paths, selected locked
+   library bytes, tracked UI assets and the collected license closure before
+   packaging. Clean installed inspection verifies expected bytes and refuses
+   unlisted payload files. Formal assembly binds that inventory to the same
+   installer and installed inspection. The
    Commercial lifecycle checks licensing, the offline firewall rule, clean BYOM
    startup, repair, uninstall, reconnection and downgrade refusal. The formal
    gate also verifies LGPL corresponding source, third-party notices and the
@@ -81,37 +84,14 @@ readiness and operator records after startup. A Safety Copy excludes model
 files. Keep your licensed BYOM files separately and select both again after
 recovery onto a fresh installation.
 
-## Private Research qualification and publication
+## Private Research continuity
 
-Deploy the reviewed `research-release.yml` template to
-`suraj-singh12/sentriface-edge-research-installers`. Use the default branch
-and a private `research-release` environment restricted to the owner. The
-owner dispatches the workflow with the full release-branch SHA and version
-after recording permissions for both exact model hashes. The workflow rejects
-a stale source ref and checks repository identity, privacy, the owner dispatch,
-checkout and model register before accessing model inputs.
-
-1. Read both public Commercial releases. Verify the matching SHA, version,
-   markers, complete asset digests and manifest. Download the original
-   Commercial bytes. The inventory inside the release manifest records the
-   model-free payload from the original build. It remains available with
-   the public installer after the temporary Actions checkpoint expires.
-2. On the disposable Windows runner, recover those files from the installed
-   Commercial package and verify each hash. Keep installer-specific files
-   out of the shared payload. Package the Research installer privately from
-   those exact application bytes, plus the permitted weights. The private
-   build reuses the qualified runtime and inventory and does not compile the
-   application or build another Commercial installer.
-3. Inspect both exact installers. Check the Research weights against their
-   approved identities and run the populated, model-dependent dual lifecycle.
-   Verify first-start provisioning, Research repair and restart, switching back
-   to Commercial, licence enforcement, the firewall policy and data retention.
-   The lifecycle binds both installer digests and the shared application
-   digest.
-4. Verify the current private permissions and release head again. Stage and
-   verify the Research installer and its manifest in the private repository.
-   Only the private workflow can publish the Research pilot prerelease. Fixture runs exercise the gates
-   against an in-memory GitHub. They cannot attest this real-model acceptance.
+Source templates and old release records describe a separate owner-managed
+Research route. Its live deployment and rights are tracked in
+[P1.4](https://github.com/suraj-singh12/sentri-face-edge/issues/165).
+Verified permissions and continuity for existing installations are required
+before withdrawal. Historical operating instructions remain in the
+[versioned release process](https://github.com/suraj-singh12/sentri-face-edge/blob/8693894654d2e2a77d7d44a349a2c21b54d63b2a/docs/RELEASE_PROCESS.md#private-research-qualification-and-publication).
 
 ## Recovering an interrupted release
 
@@ -120,8 +100,6 @@ checkout and model register before accessing model inputs.
 | Commercial publish stops and the qualification run still holds its artifact | Rerun the failed publication job or dispatch it again with the same release ref, qualification run ID and approved manifest SHA-256. |
 | Commercial drafts or publications together hold the complete set | Recover those bytes, verify the manifest, complete missing uploads, and promote any verified drafts. |
 | Commercial checkpoint expired and both destinations hold only incomplete drafts | Rerun the formal qualification. Preflight discards only matching unpublished drafts. Manually accept the fresh bytes and approve their new manifest hash. A foreign draft, published corruption or unexpected assets stop recovery. |
-| Private manifest and matching Research installer already uploaded | Dispatch again for the same version and current SHA. Verify the exact private bytes and model permissions, recover the checksum if needed, and finish the original release. |
-| Private draft interrupted before the verified installer and manifest were uploaded | A fresh private qualification is required. A matching, incomplete draft can be replaced after it passes. |
 | Both copies in an edition already published correctly | Verify the bytes and finish without an upload, build or publication mutation. |
 
 Keep the release branch on its qualified SHA throughout recovery. Publication
@@ -139,14 +117,8 @@ Use a new release version for a changed candidate.
    the public installer repository with Contents read/write and Metadata read.
    The source destination uses its own Actions token. Remove private access
    from the old shared publication credential.
-2. Keep the Research repository, Actions, and assets restricted to the owner.
-   Deploy the template and the model-permission register. Leave both rights
-   entries pending until the evidence covers the exact weights and intended
-   private operations. See [licensing](LICENSING.md).
-3. Use the historical #139 disposable probe evidence as a record of that
-   configuration. Review current repository protections and environments
-   before authorizing a formal run. This implementation's new publication and
-   recovery paths are rehearsed with synthetic fixtures.
+2. Review current repository protections and environments before authorizing
+   a formal run. Historical #139 disposable probes record the earlier configuration.
 
 ## LGPL companion
 
@@ -195,11 +167,6 @@ the exact head in the same Commercial run. For dev, this handoff also requires
 matching event checkout and merge parents and a same-repository PR. Both
 workflows use the same check for open, synchronize and reopen. Independent
 label events, forks and different trees retain the exact-head Commercial path.
-For private
-engineering work, the owner can separately deploy `engineering-acceptance.yml`
-on the private default branch, restrict its environment and dispatch an exact
-reviewed SHA after model approval. A successful private engineering receipt
-stays private and does not qualify formal publication.
 
 Revert publication scheduling and its workflows as a unit if it regresses.
 Disable further release pushes first and retain the landed public acquisition

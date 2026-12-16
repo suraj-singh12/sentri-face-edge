@@ -9,10 +9,14 @@ param(
     [Parameter(Mandatory=$true)]
     [string]$ReportPath,
     [string]$PayloadManifest,
-    [string]$ExportPayload
+    [string]$ExportPayload,
+    [switch]$ExactCleanCommercial
 )
 
 $ErrorActionPreference = "Stop"
+if ($ExactCleanCommercial -and ($Variant -ne "Commercial" -or -not $PayloadManifest -or $ExportPayload)) {
+    throw "Exact clean payload inspection requires a new Commercial installer and its payload inventory"
+}
 $ResearchModels = @{
     "det_500m.onnx" = @{
         Size = 2524817
@@ -35,6 +39,7 @@ if (Test-Path -LiteralPath $InstallDir) {
 New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 $uninstallExit = $null
 $applicationSha = $null
+$authorizedPayloadSha = $null
 
 try {
     $installArguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="' + $installLog + '" /DIR="' + $InstallDir + '"'
@@ -111,6 +116,13 @@ try {
             if ($Variant -ne "Commercial" -or -not $PayloadManifest) { throw "Model-free export requires verified Commercial inputs" }
             python "$PSScriptRoot\release_payload.py" restore --input "$InstallDir" --output "$ExportPayload" --manifest "$PayloadManifest"
             if ($LASTEXITCODE -ne 0) { throw "Could not verify and restore the Commercial payload" }
+        } elseif ($ExactCleanCommercial) {
+            python "$PSScriptRoot\release_payload.py" verify-clean-installed --input "$InstallDir" --manifest "$PayloadManifest"
+            if ($LASTEXITCODE -ne 0) {
+                $errors.Add("Installed application differs from the authorized Commercial payload")
+            } else {
+                $authorizedPayloadSha = (Get-FileHash -LiteralPath $PayloadManifest -Algorithm SHA256).Hash.ToLowerInvariant()
+            }
         } elseif ($PayloadManifest) {
             python "$PSScriptRoot\release_payload.py" verify-installed --input "$InstallDir" --manifest "$PayloadManifest"
             if ($LASTEXITCODE -ne 0) { throw "Installed application differs from the shared payload" }
@@ -140,6 +152,7 @@ try {
         installer = Split-Path -Leaf $installer
         installer_sha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
         application_sha256 = $applicationSha
+        authorized_payload_sha256 = $authorizedPayloadSha
         uninstall_exit_code = $uninstallExit
         model_payload = $payloadRecords
         errors = $errors

@@ -65,7 +65,13 @@ The [installed evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/
 - **N09, N13, N43, N44, N47:** Targeted local corrections and verification on [#164](https://github.com/suraj-singh12/sentri-face-edge/issues/164). Installed and legacy-pair acceptance remain open.
 - **N18, N42:** Reuse accepted [P1.2 controls](https://github.com/suraj-singh12/sentri-face-edge/issues/162#issuecomment-7755835117) for role projection and edited confirmation. Keep affected restore and activation regression obligations.
 - **N10, N11, N46:** The clarified P1.3 candidate persists a single verified space per library and carries it through database and portable backup restore. Unknown legacy rows require explicit evidence-backed binding. Synthetic and mismatched models cannot use a populated library bound to another space. Exact installed legacy continuity remains a P1.5 control.
-- **N21–29, N32–35, N37–39, N30 and N40 continuity:** [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165) is approved and queued. Withdrawal requires verified private deployment, rights and dormant/multi-user continuity.
+
+## P1.4 candidate disposition
+
+- **N28, N38:** The Commercial path checks approved runtime paths, selected exact dependency bytes, tracked UI and compliance files. The clean install then checks the two-way payload inventory. Native candidate execution and end-to-end provenance remain qualification gates.
+- **N29, N35:** Existing release checkpoint, dual-public verification, approval register and corresponding-source gates remain authoritative. Formal assembly checks exact inventory and installed inspection identity.
+- **N32, N37:** Active public setup guidance points to BYOM and the continuity review. Dated materials remain available from their original revisions.
+- **N21–27, N30, N33–34, N39–40:** Keep the withdrawal and legacy-transition cases open. Verified public manifests advance the bounded N40 evidence. Private deployment, rights, custody and multi-user and dormant recovery cases remain unresolved.
 
 ## Mandatory per-finding closure record
 

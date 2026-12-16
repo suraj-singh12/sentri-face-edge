@@ -77,3 +77,17 @@ available while recognition is paused. Source inspection remains available
 where the offline policy already permits it. Exclude erased, vectorless
 history stubs from the inventory. Retain archived, soft-deleted, proof-only
 and staged embeddings under the same binding.
+
+### P1.4 Commercial payload and continuity
+
+The accepted public v3.0.0 manifest establishes the separately reviewed
+Commercial runtime path set and selected locked library and CA bytes.
+Authorize tracked UI files by source identity and legal files by the external
+compliance manifest. Require the same bytes at a clean install, allowing only
+the checked-in installer additions and Inno uninstaller files. Preserve
+historical manifest verification and the exact Commercial checkpoint.
+
+Live private workflows and retention rights require independent verification.
+Retain old authorities and model continuity until an owner-reviewed inventory
+establishes what exists, which materials may be retained and what safely
+replaces a payload-only recovery path. [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165).

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import sys
 import urllib.error
 from pathlib import Path
@@ -155,7 +156,8 @@ def write_formal_commercial(root, dist, out, *, rehearsal=False):
     name = rp.commercial_assets(VERSION)[0]
     installer_digest = rp.sha256(dist / name)
     app = hashlib.sha256(b"fixture app").hexdigest()
-    (dist / release_payload.PAYLOAD).write_text(json.dumps({release_payload.APP: app}))
+    payload = dist / release_payload.PAYLOAD
+    payload.write_bytes((json.dumps({release_payload.APP: app}, indent=2, sort_keys=True) + "\n").encode("utf-8"))
     runtime = dist / "packaged-runtime.json"
     runtime.write_text('{"status": "PASS"}')
     inventory = dist / "dependency-inventory.json"
@@ -169,13 +171,19 @@ def write_formal_commercial(root, dist, out, *, rehearsal=False):
     }))
     evidence = root / "qa-fixtures/installer-public"
     evidence.mkdir(parents=True)
+    inspection = evidence / "installed-inspection-commercial.json"
+    inspection.write_text(json.dumps({
+        "status": "PASS", "variant": "Commercial", "installer_sha256": installer_digest,
+        "application_sha256": app, "authorized_payload_sha256": rp.sha256(payload),
+    }))
     lifecycle = evidence / "installer-lifecycle-rehearsal.json"
     lifecycle.write_text(json.dumps(fake_lifecycle(installer_digest, app)))
     (evidence / "packaging-acceptance.json").write_text(json.dumps({
         "checkout_sha": COMMIT, "scope": "commercial", "installer_lifecycle_sha256": rp.sha256(lifecycle),
         "native_runtime_sha256": rp.sha256(runtime), "dependency_inventory_sha256": rp.sha256(inventory),
         "installers": [{"installer": name, "sha256": installer_digest, "application_sha256": app,
-                        "variant": "Commercial", "provenance_sha256": rp.sha256(provenance)}],
+                        "variant": "Commercial", "provenance_sha256": rp.sha256(provenance),
+                        "inspection_sha256": rp.sha256(inspection)}],
     }))
     rp.assemble_commercial(VERSION, COMMIT, dist, root, out, formal=True, rehearsal=rehearsal)
 
@@ -696,7 +704,7 @@ def test_stale_branch_after_staging_stops_before_publication(assets):
     assert not github.published_order
 
 
-@pytest.mark.parametrize("name", ["../x", "x/../../y", "x\\y", "AUX.txt", "x/det.onnx", "/root", "foo:ads"])
+@pytest.mark.parametrize("name", ["../x", "x/../../y", "x\\y", "AUX.txt", "AUX .txt", "x/det.onnx", "/root", "foo:ads"])
 def test_payload_rejects_unsafe_path(name):
     with pytest.raises(ValueError, match="Invalid model-free payload path"):
         release_payload.validate_files({release_payload.APP: "a" * 64, name: "a" * 64})
@@ -715,6 +723,127 @@ def test_payload_restore_copies_only_verified_bytes(tmp_path):
     app.write_bytes(b"different application")
     with pytest.raises(ValueError, match="does not match qualified bytes"):
         release_payload.restore(installed, tmp_path / "tampered", payload)
+
+
+def test_commercial_payload_requires_independently_approved_runtime_ui_and_compliance(tmp_path):
+    root = tmp_path / "source"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    ui = root / release_payload.UI_ROOT
+    ui.mkdir(parents=True)
+    (ui / "index.html").write_bytes(b"known UI")
+    subprocess.run(["git", "add", release_payload.UI_ROOT], cwd=root, check=True)
+    policy = root / release_payload.RUNTIME_POLICY
+    policy.parent.mkdir(parents=True)
+    native = "dependencies/known.dll"
+    policy.write_text(json.dumps({
+        "contract_version": 1, "reference_release_manifest_sha256": "a" * 64, "approved_runtime_paths": [native],
+        "approved_runtime_hashes": {native: hashlib.sha256(b"known native").hexdigest()},
+    }))
+
+    dist = tmp_path / "dist"
+    (dist / "sentriface/ui_static").mkdir(parents=True)
+    (dist / "dependencies").mkdir()
+    (dist / release_payload.APP).write_bytes(b"compiler output")
+    (dist / native).write_bytes(b"known native")
+    (dist / "sentriface/ui_static/index.html").write_bytes(b"known UI")
+    assert set(release_payload.authorize_commercial(dist, root)) == {
+        release_payload.APP, native, "sentriface/ui_static/index.html",
+    }
+
+    for unknown in ("sentriface/ui_static/stray.json", "dependencies/unnamed.bin", "dependencies/extra.dll"):
+        overlay = dist / unknown
+        overlay.write_bytes(b"harmless fixture")
+        with pytest.raises(ValueError, match="unexpected"):
+            release_payload.authorize_commercial(dist, root)
+        overlay.unlink()
+    (dist / native).write_bytes(b"other native")
+    with pytest.raises(ValueError, match="changed"):
+        release_payload.authorize_commercial(dist, root)
+    (dist / native).write_bytes(b"known native")
+
+    def license_record(name):
+        return {"path": name, "sha256": hashlib.sha256(name.encode()).hexdigest()}
+
+    licenses = ["python/CPython-LICENSE.txt", "tooling/InnoSetup-license.txt", "LGPL_SOURCE_AND_REPLACEMENT.md"]
+    cpython, inno, lgpl = (license_record(name) for name in licenses)
+    for name in licenses:
+        path = dist / "third_party_licenses" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(name.encode())
+    compliance = tmp_path / "compliance-manifest.json"
+    compliance.write_text(json.dumps({
+        "contract": "sentriface.distribution-compliance-manifest", "contract_version": 1,
+        "cpython_license": cpython, "inno_setup_evidence": {"license_file": inno["path"], "sha256": inno["sha256"]},
+        "lgpl_document": lgpl, "supplemental_canonical_licenses": [], "python_packages": [], "frontend_packages": [],
+    }))
+    (dist / "third_party_licenses/compliance-manifest.json").write_bytes(compliance.read_bytes())
+    assert len(release_payload.authorize_commercial(dist, root, compliance)) == 7
+    (dist / "third_party_licenses/python/extra.txt").write_bytes(b"unlisted text")
+    with pytest.raises(ValueError, match="extra.txt"):
+        release_payload.authorize_commercial(dist, root, compliance)
+
+
+def test_clean_commercial_installation_requires_two_way_exact_inventory(tmp_path):
+    root = tmp_path / "source"
+    installed = tmp_path / "installed"
+    installed.mkdir()
+    for output, source in release_payload.INSTALLER_FILES.items():
+        origin = root / source
+        origin.parent.mkdir(parents=True, exist_ok=True)
+        origin.write_bytes(source.encode())
+        target = installed / output
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(origin.read_bytes())
+    (installed / release_payload.APP).write_bytes(b"application")
+    for name in ("unins000.exe", "unins000.dat"):
+        (installed / name).write_bytes(b"inno generated")
+    files = {release_payload.APP: rp.sha256(installed / release_payload.APP)}
+    release_payload.verify_clean_installed(installed, files, root)
+
+    extra = installed / "support" / "extra.txt"
+    extra.write_text("inert nested fixture")
+    with pytest.raises(ValueError, match="support/extra.txt"):
+        release_payload.verify_clean_installed(installed, files, root)
+    extra.unlink()
+    (installed / "EULA.txt").write_bytes(b"other notice")
+    with pytest.raises(ValueError, match=r"changed=\['EULA.txt'\]"):
+        release_payload.verify_clean_installed(installed, files, root)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Creating test symlinks requires Windows privilege")
+def test_release_inventory_rejects_nested_symlink(tmp_path):
+    (tmp_path / release_payload.APP).write_bytes(b"application")
+    directory = tmp_path / "nested"
+    directory.mkdir()
+    (directory / "link").symlink_to(tmp_path / release_payload.APP)
+    with pytest.raises(ValueError, match="regular files and directories"):
+        release_payload.snapshot(tmp_path)
+
+
+def test_formal_checkpoint_rejects_changed_authorized_payload_and_reads_legacy_manifest(tmp_path):
+    root, dist = write_commercial(tmp_path)
+    out = tmp_path / "commercial"
+    write_formal_commercial(root, dist, out)
+    manifest = rp.read_json(out / "release-manifest.json")
+    assert rp.verify_commercial_qualification(manifest, VERSION)
+    manifest["qualification"]["payload"]["renamed.txt"] = "b" * 64
+    with pytest.raises(rp.ReleaseError, match="authorized inventory"):
+        rp.verify_commercial_qualification(manifest, VERSION)
+    manifest["qualification"]["payload"].pop("renamed.txt")
+    manifest["qualification"].pop("authorized_payload_sha256")
+    assert rp.verify_commercial_qualification(manifest, VERSION)
+    evidence = root / "qa-fixtures/installer-public"
+    inspection = evidence / "installed-inspection-commercial.json"
+    report = rp.read_json(inspection)
+    report["authorized_payload_sha256"] = "c" * 64
+    inspection.write_text(json.dumps(report), encoding="utf-8")
+    receipt = evidence / "packaging-acceptance.json"
+    details = rp.read_json(receipt)
+    details["installers"][0]["inspection_sha256"] = rp.sha256(inspection)
+    receipt.write_text(json.dumps(details), encoding="utf-8")
+    with pytest.raises(rp.ReleaseError, match="does not match the installer"):
+        rp.assemble_commercial(VERSION, COMMIT, dist, root, tmp_path / "retry", formal=True)
 
 
 # ---- compliance gate and assembly
