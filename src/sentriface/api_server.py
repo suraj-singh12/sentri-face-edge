@@ -99,6 +99,7 @@ from sentriface.os_network_policy import (
 from sentriface.model_activation import (
     ModelActivationRefused,
     ModelActivationService,
+    require_synthetic_root,
     resolve_startup_model_bundle,
 )
 from sentriface.model_bundle import ModelBundleAuthority, _limit_for_kind
@@ -528,6 +529,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             engine,
             build_onnx_recognition_runtime,
             token_secret=secrets.token_urlsafe(32),
+            has_vectors=engine.store.has_embedding_data,
         )
         self.inference_semaphore = threading.BoundedSemaphore(max(1, config.max_workers))
         self.request_semaphore = threading.BoundedSemaphore(MAX_HTTP_HANDLERS)
@@ -617,6 +619,9 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             return True
         if not self.model_ready:
             return False
+        if self.model_activation.intent_path.exists() or self.model_activation.intent_path.is_symlink():
+            self.model_error = "Model activation recovery requires restarting SentriFace"
+            return False
         try:
             for path in self._model_files():
                 try:
@@ -636,7 +641,12 @@ class SentriFaceApiServer(ThreadingHTTPServer):
 
     def model_status(self, user: AuthUser | None) -> dict[str, Any]:
         ready = self.models_available()
-        active = self.model_activation.active_state()
+        try:
+            active = self.model_activation.active_state()
+        except ModelSetupError as exc:
+            active = None
+            self.model_ready = ready = False
+            self.model_error = redact_log_text(str(exc))
         can_configure = bool(user and user.has("administer"))
         candidates = []
         if can_configure and not ready:
@@ -666,7 +676,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             },
             "usage": usage,
             "active_bundle": active.dto() if active else None,
-            "rollback_available": bool(active and active.previous_bundle_id),
+            "rollback_available": bool(active and self.model_activation.previous_bundle_available(active)),
             "candidate_bundles": candidates,
         }
 
@@ -3760,6 +3770,8 @@ def create_server(
     owned_lock = instance_lock is None
     runtime_lock = instance_lock or InstanceLock(data_dir).acquire()
     try:
+        if runtime == "dev":
+            require_synthetic_root(ModelBundleAuthority(data_dir / "models"))
         profile = assess_hardware()
         config = config_for_hardware(profile, data_dir=data_dir)
         config = replace(
@@ -3792,7 +3804,9 @@ def create_server(
         protect_existing_managed_data(data_dir, config.storage_key, backup_dir=config.backup_dir)
         authority = ModelBundleAuthority(data_dir / "models")
         authority.cleanup_stale_uploads()
-        startup_bundle = resolve_startup_model_bundle(authority) if runtime == "onnx" else None
+        startup_bundle = (
+            resolve_startup_model_bundle(authority, reconcile_interrupted=True) if runtime == "onnx" else None
+        )
         if startup_bundle is not None:
             config = replace(
                 config,

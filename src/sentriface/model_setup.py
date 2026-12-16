@@ -111,6 +111,11 @@ def main() -> int:
             "--calibration-source and --calibration-sha256 must be supplied together"
         )
     try:
+        if not args.force and any(
+            (args.models_dir / name).exists() or (args.models_dir / name).is_symlink()
+            for name in (CALIBRATION_FILENAME, MODEL_USAGE_FILENAME)
+        ):
+            raise ModelSetupError("Existing flat calibration or usage record. Back it up before using --force.")
         install_local_model_bundle(
             args.models_dir,
             detector_source=args.detector_source,

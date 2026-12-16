@@ -30,6 +30,18 @@ candidate storage paths. The CLI instead requires local paths and SHA-256 values
 The historical `scripts/fetch_models.py` entry point still runs local setup.
 It does not download files.
 
+The P1.3 candidate adds a conservative replacement boundary. A library with
+saved or staged embeddings can prepare and activate another bundle only if
+the active and candidate detector and recognizer bytes match. This maintains
+the existing operational pairing. It does not establish the origin of older
+rows. A populated library without known authority needs a separate lineage
+decision. Keep its data and backups intact.
+
+Local setup reports which files it wrote. Back up any existing flat calibration
+and usage record before overwriting them with `--force`. Launch and verify the
+effective runtime independently. The source CLI's ONNX profile and benchmark
+results report the similarity tiers from the verified calibration.
+
 The API checks all four activated setup files (`detector.onnx`, `recognizer.onnx`,
 `calibration.json`, and `model-usage.json`) during use. If one disappears or its
 size/timestamp changes, all recognition/data endpoints fail closed and the UI

@@ -52,3 +52,8 @@ These are campaign constraints, not a new competing architecture specification. 
 | O08 | Phase 2 candidate rights, technical adapters, dataset rights, reproducible acceptance thresholds, final model choice and optional pack distribution. |
 
 Append decisions with date, source/issue/PR, approver, scope, rationale, alternatives, affected finding IDs and evidence. Mark superseded decisions rather than deleting them. Routine engineering within approved issue scope is autonomous; materially new behavior, design, schema, architecture, rights, settings, release or scope decisions are not implied.
+
+
+### P1.3 and P1.4 execution boundary
+
+The owner authorized [P1.3](https://github.com/suraj-singh12/sentri-face-edge/issues/164) and [P1.4](https://github.com/suraj-singh12/sentri-face-edge/issues/165) scoped implementation and conditional integration. P1.4 follows P1.3 qualification. No unverified lineage may authorize comparisons. A persistent scheme that binds a populated legacy or restored gallery to a model requires authenticated evidence or a reviewed operator workflow for unknown origin. Continue to apply D15 to withdrawal and N39. No release or external retirement authority was granted.

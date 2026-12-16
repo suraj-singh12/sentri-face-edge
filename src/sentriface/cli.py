@@ -22,7 +22,7 @@ from sentriface.config import HardwareProfile, RuntimeConfig, config_for_hardwar
 from sentriface.engine import DomainWorkflowUnavailableError, IMAGE_EXTENSIONS, FaceEngine
 from sentriface.errors import ModelSetupError, SentriFaceError
 from sentriface.model_setup import load_similarity_calibration, require_model_usage_declaration
-from sentriface.model_activation import PreparedRecognitionRuntime, resolve_startup_model_bundle
+from sentriface.model_activation import PreparedRecognitionRuntime, require_synthetic_root, resolve_startup_model_bundle
 from sentriface.model_bundle import ModelBundle, ModelBundleAuthority
 from sentriface.hardware import assess_hardware
 from sentriface.models import PersonMatch
@@ -376,6 +376,8 @@ def main() -> int:
         for value in vars(args).values():
             if isinstance(value, Path):
                 require_local_path(value)
+        if args.runtime == "dev":
+            require_synthetic_root(ModelBundleAuthority(args.data_dir / "models"))
         profile = _select_profile(args.profile)
         config = config_for_hardware(profile, data_dir=args.data_dir)
         config = replace(
@@ -403,6 +405,8 @@ def main() -> int:
         identity_store.initialize()
         _authorize_cli(AuthService(config.db_path, config.storage_key), args.command, args.username)
         if args.command == "profile":
+            if args.runtime == "onnx":
+                config = _apply_similarity_calibration(config)
             return _emit(
                 args,
                 {
@@ -417,6 +421,7 @@ def main() -> int:
                     "batch_size": config.batch_size,
                     "prefer_small_models": config.prefer_small_models,
                     "index_backend": config.index_backend,
+                    "threshold_source": "model-calibration" if args.runtime == "onnx" else "runtime-config",
                     "high_confidence": config.high_confidence,
                     "medium_confidence": config.medium_confidence,
                     "possible_confidence": config.possible_confidence,
@@ -709,6 +714,7 @@ def main() -> int:
                 args,
                 engine,
                 {
+                    "effective_thresholds": _effective_thresholds(engine.config),
                     "benchmark": {
                         "images": len(images),
                         "repeat": args.repeat,
@@ -838,6 +844,7 @@ def _run_thread_comparison(args, base_config: RuntimeConfig) -> int:
         results.append(
             {
                 "onnx_intra_threads": threads,
+                "effective_thresholds": _effective_thresholds(engine.config),
                 "benchmark": {
                     "images": len(images),
                     "repeat": args.repeat,
@@ -850,10 +857,19 @@ def _run_thread_comparison(args, base_config: RuntimeConfig) -> int:
     return _emit(args, {"thread_comparison": results})
 
 
+def _effective_thresholds(config: RuntimeConfig) -> dict[str, float]:
+    return {
+        "possible": config.possible_confidence,
+        "likely": config.medium_confidence,
+        "strong": config.high_confidence,
+    }
+
+
 def _print_human(payload: dict[str, Any]) -> None:
     if "thread_comparison" in payload:
         for item in payload["thread_comparison"]:
             print(f"onnx_intra_threads={item['onnx_intra_threads']}")
+            print(f"effective_thresholds={item['effective_thresholds']}")
             benchmark = item["benchmark"]
             print(
                 f"benchmark.images={benchmark['images']} "
@@ -977,6 +993,7 @@ def _print_human(payload: dict[str, Any]) -> None:
             _print_metrics(payload["metrics"])
         return
     if "benchmark" in payload:
+        print(f"effective_thresholds={payload['effective_thresholds']}")
         benchmark = payload["benchmark"]
         print(
             f"benchmark.images={benchmark['images']} "

@@ -7709,6 +7709,16 @@ class SQLiteIdentityStore:
             _mark_person_enrolled(conn, person_id)
         return record
 
+    def has_embedding_data(self) -> bool:
+        """Include staged and historical rows, regardless of current search eligibility."""
+        with self._connect() as conn:
+            result = conn.execute(
+                """SELECT EXISTS(SELECT 1 FROM embeddings)
+                       OR EXISTS(SELECT 1 FROM pending_additions)
+                       OR EXISTS(SELECT 1 FROM init_faces)"""
+            ).fetchone()
+        return bool(result[0])
+
     def list_embeddings(self) -> list[EmbeddingRecord]:
         with self._connect() as conn:
             return _eligible_source_samples(conn)

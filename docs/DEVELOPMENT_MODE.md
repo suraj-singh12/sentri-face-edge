@@ -92,6 +92,11 @@ The zero-argument command starts the same mode as `./run.sh dev` without an
 argument-parsing warning. Use `./run.sh dev --port PORT` if the default port is
 already occupied.
 
+Use separate data roots for synthetic and ONNX development. A synthetic
+launch cannot use a root with active or pending ONNX model authority. A legacy
+root with no authority record may still contain face data of unknown origin.
+Keep such roots isolated and preserve their records.
+
 ### Real ONNX development
 
 Use ONNX mode when validating the actual local detector and recognizer stack.

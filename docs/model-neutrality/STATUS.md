@@ -72,3 +72,14 @@ The original installed-access hold at [framework commit 24b6592](https://github.
 P1.2 uses the bounded #160 controls. Preserve the sealed Windows environment, original recognition inputs and all later comparison gates. Full installed candidate parity remains NOT RUN. The recovery-proof failure, ambiguous embedding lineage, private deployment, installed performance and final distribution qualification remain assigned to their existing milestones.
 
 PR review caught a compatibility case where neutral calibration metadata could make an identical active legacy setup appear new. Omitted calibration now checks the verified active bundle for the exact historical generated format, matching model bytes and declaration. A match reports that the files are already active without changing rollback. Inactive duplicates still offer Check again. Explicitly supplied calibration and changed declarations retain their distinct identity. The focused activation regression reselects the active pair and then rolls back to the actual previous pair.
+
+
+## P1.3 checkpoint
+
+The owner approved [#164](https://github.com/suraj-singh12/sentri-face-edge/issues/164) and [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165) for scoped implementation and conditional dev integration. Start from P1.2 landing `8693894654d2e2a77d7d44a349a2c21b54d63b2a`. The P1.3 branch is a locally tested candidate. The milestone awaits essential compatibility evidence before hosted qualification and integration.
+
+The candidate journals model activation intent before publishing, rechecks library compatibility at execution, and reconciles an exact interrupted transition during startup. Damaged previous bundles remain recorded and cannot block a verified active bundle. A populated library refuses differing model bytes and first activation without an existing authority. Direct synthetic entry points refuse active and pending ONNX authorities. This is a transition guard. It cannot establish historical or restored embedding origin.
+
+P1.3 remains open because the existing backup and gallery formats lack verified per-library origin and because the post-restore BYOM path accepted under #150 needs a compatible safe policy for unknown lineage. The controlled Windows evidence returned for #160 lacks the raw private inputs needed here to rerun the narrow proof and timestamp comparisons. Preserve their original failure and blocked records. Local negative and positive checks cover the proposed comparison procedure.
+
+P1.4 implementation follows P1.3 acceptance. The private repository metadata query returned HTTP 404 using the available authorized access. Deployment, rights and dormant/multi-user continuity remain unverified. #155, #160, #164 and #165 stay open. Full installed parity, representative Windows performance and release documentation acceptance remain P1.5 obligations.

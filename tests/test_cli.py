@@ -85,6 +85,32 @@ class CliTest(unittest.TestCase):
         self.assertEqual(payload["min_quality_score"], 0.6)
         self.assertEqual(payload["max_image_edge"], 720)
 
+    def test_onnx_profile_reports_effective_calibration(self) -> None:
+        import hashlib
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as temporary:
+            data = Path(temporary)
+            model_dir = data / "fixture"
+            model_dir.mkdir()
+            recognizer = model_dir / "recognizer.onnx"
+            recognizer.write_bytes(b"test bytes")
+            (model_dir / "calibration.json").write_text(json.dumps({
+                "recognizer_sha256": hashlib.sha256(recognizer.read_bytes()).hexdigest(),
+                "calibration_method": "sentriface-default",
+                "thresholds": {"possible": 0.42, "likely": 0.58, "strong": 0.71},
+            }), encoding="utf-8")
+            output = io.StringIO()
+            argv = ["sentriface", "--runtime", "onnx", "--data-dir", str(data),
+                    "--high-confidence", "0.8", "--json", "profile"]
+            with (patch("sys.argv", argv), redirect_stdout(output),
+                  patch.object(cli, "resolve_startup_model_bundle", return_value=SimpleNamespace(directory=model_dir)),
+                  patch.object(cli, "require_os_network_policy")):
+                self.assertEqual(cli.main(), 0, output.getvalue())
+            payload = json.loads(output.getvalue())
+            self.assertEqual(payload["threshold_source"], "model-calibration")
+            self.assertEqual(payload["high_confidence"], 0.71)
+
     def test_invalid_confidence_override_is_user_facing_error(self) -> None:
         output = io.StringIO()
 

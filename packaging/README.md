@@ -90,7 +90,7 @@ Install the packaged executable under `/opt/sentriface`, create the dedicated
 address except loopback. The application verifies the active service
 properties at startup.
 
-Paths in the service template must be resolved by the installer. Do not weaken
+The service reads the active bundle under its configured data directory. Before switching a legacy service, preserve and inventory the existing model files, calibration, usage record and service-account key custody. Use the existing Model Setup or a complete authorized local quartet under the service data root. Qualify service restart on the target Linux installation. Do not weaken
 `IPAddressDeny=any` or add non-loopback entries to `IPAddressAllow`.
 
 ## Application icons
