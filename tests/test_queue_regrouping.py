@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from sentriface.cli import build_dev_engine
 from sentriface.config import RuntimeConfig
+from sentriface.embedding_space import EmbeddingSpace
 from sentriface.engine import _assign_groups
 from sentriface.models import DetectedFace, FaceBox, InitFace, QualityReport, QualityStatus
 from sentriface.storage.sqlite_store import SCHEMA_VERSION, SQLiteIdentityStore
@@ -22,6 +23,7 @@ class QueueRegroupingTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.store = SQLiteIdentityStore(self.root / "sentriface.db", embedding_dim=2)
         self.store.initialize()
+        self.store.require_library_space(EmbeddingSpace("sentriface-hash-v1", 2), bind=True)
         self.session = self.store.create_init_session("/managed/regroup").session_id
         paths = [f"/managed/regroup-{index}.jpg" for index in range(4)]
         self.store.save_init_session_media(self.session, paths)

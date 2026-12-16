@@ -22,6 +22,7 @@ from sentriface.engine import FaceEngine
 from sentriface.media_registry import media_content_identity
 from sentriface.cli import build_dev_engine
 from sentriface.config import RuntimeConfig
+from sentriface.embedding_space import EmbeddingSpace
 
 
 class PhotoReviewFinalizationTest(unittest.TestCase):
@@ -51,6 +52,7 @@ class PhotoReviewFinalizationTest(unittest.TestCase):
     def test_poor_face_state_is_persisted_and_search_policy_is_authoritative(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             store = self._store(Path(temp))
+            store.require_library_space(EmbeddingSpace("sentriface-hash-v1", 2), bind=True)
             person = store.create_person("Known without photo")
             self.assertEqual(store.get_person(person.person_id).biometric_status, "NO_FACE")
             self.assertEqual(store.list_embeddings_for_person(person.person_id), [])
@@ -131,6 +133,7 @@ class PhotoReviewFinalizationTest(unittest.TestCase):
     def test_proof_only_duplicate_check_prevents_unreviewed_new_identity(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             store = self._store(Path(temp))
+            store.require_library_space(EmbeddingSpace("sentriface-hash-v1", 2), bind=True)
             self._pending(store, "proof-pending", "/managed/proof.jpg", (1.0, 0.0), QualityStatus.BAD)
             store.create_photo_review("proof-source", "proof.jpg", [{
                 "face_id": "face-0", "staged_face_type": "PENDING_ADDITION",
