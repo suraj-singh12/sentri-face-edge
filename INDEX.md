@@ -84,3 +84,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [#166 P1.3 verified landed qualification and targeted browser retry](evidence/phase-1/P1.3/2026-12-16/landed/README.md) · [SHA-256](evidence/phase-1/P1.3/2026-12-16/landed/SHA256SUMS)
 
 - [#167 P1.4 exact PR qualification and verified dev tree](evidence/phase-1/P1.4/2026-12-16/pr-qualified/README.md) · [SHA-256](evidence/phase-1/P1.4/2026-12-16/pr-qualified/SHA256SUMS)
+
+- [#167 P1.4 verified landed qualification and acceptance](evidence/phase-1/P1.4/2026-12-16/landed/README.md) · [SHA-256](evidence/phase-1/P1.4/2026-12-16/landed/SHA256SUMS)
