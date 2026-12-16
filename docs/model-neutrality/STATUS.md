@@ -108,6 +108,10 @@ setup gate for binding and safety-backup restore. Erased stubs remain in
 history and are excluded from the embedding inventory. The
 [superseded qualification](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49738480138)
 was cancelled after preliminary checks.
+The selected original copy can now be inspected even when a newer pair is
+active. The Chromium test recorded its verified lineage, then activated it
+using the existing confirmation. Follow [#164](https://github.com/suraj-singh12/sentri-face-edge/issues/164)
+for the exact hosted and landed disposition.
 
 Recovery proof comparison rules require an authenticated receipt tied to the
 held destination, sealed kit and captured archive digest. World replay pins

@@ -55,3 +55,5 @@ Authorized operators should request that reference from the owner and locate the
 - [P1.3 lineage clarification, exact source and restore tests](https://github.com/suraj-singh12/sentri-face-edge/blob/f505166522b0570026d5a350f1f4a2a90a2fbdb7/evidence/phase-1/P1.3/2026-12-16/lineage/README.md). This supersedes the earlier provisional pointer-only guard and preserves its original record.
 
 - [P1.3 review follow-up and installed recovery entry point](https://github.com/suraj-singh12/sentri-face-edge/blob/8e1c880697a85ab50089fe314559e246ec58034a/evidence/phase-1/P1.3/2026-12-16/review/README.md). Focused source and Chromium verification covers the administrator route, recovery via the safety backup and erased-vector inventory.
+
+- [P1.3 verification and activation of the original copied pair](https://github.com/suraj-singh12/sentri-face-edge/blob/c946b3ac2b849c8907a61a35649cccdb703ded1b/evidence/phase-1/P1.3/2026-12-16/selected-copy/README.md). Chromium verified selecting an older copy, recording independently supplied lineage values and activating it through the separate confirmation.
