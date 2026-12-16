@@ -74,3 +74,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [#166 P1.3 exact PR qualification and verified dev tree](evidence/phase-1/P1.3/2026-12-16/pr-qualified/README.md) · [SHA-256](evidence/phase-1/P1.3/2026-12-16/pr-qualified/SHA256SUMS)
 
 - [#165 P1.4 Commercial payload policy, public reference and private continuity hold](evidence/phase-1/P1.4/2026-12-16/commercial-controls/README.md) · [SHA-256](evidence/phase-1/P1.4/2026-12-16/commercial-controls/SHA256SUMS)
+
+- [#165 P1.4 authorized private continuity recheck](evidence/phase-1/P1.4/2026-12-16/private-reconciliation/README.md) · [SHA-256](evidence/phase-1/P1.4/2026-12-16/private-reconciliation/SHA256SUMS)

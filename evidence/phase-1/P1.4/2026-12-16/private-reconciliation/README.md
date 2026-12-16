@@ -1,0 +1,9 @@
+# P1.4 authorized private continuity recheck
+
+[Issue #165](https://github.com/suraj-singh12/sentri-face-edge/issues/165) · [Earlier access checkpoint](../commercial-controls/README.md) · [Original N39 and N40](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_MODEL_NEUTRALITY_AUDIT.md#n39--live-research-deployment-unverified).
+
+After the owner restored authorized access, a read-only recheck covered repository state, source templates on the private default branch, workflow/run/job metadata, the approval status of both restricted model entries and visible release, tag, artifact and cache inventories. Earlier HTTP 404 remains a historical access observation. The separate deployments endpoint still refused this integration. The underlying private workflow, permission records, identifiers and run details remain in their controlled locations.
+
+The read-only check established a live offer to dispatch the old Research workflow. Visible run and release records provide no evidence that a Research package qualified or shipped through that route. The model register provides no affirmative permission for restricted weight acquisition, redistribution or retention. These findings do not settle the existence of an owner-side or offline dormant install or independent retention obligations.
+
+Code withdrawal remains gated on an owner decision about the active private workflow and confirmation of internal installation and archive continuity. The operator may retain the original authoritative records in place. No private configuration, workflow state, refs, permissions or assets were changed, and no models were acquired. Both public installer repositories continue to show the expected approved Commercial pilot identity recorded in the earlier evidence.
