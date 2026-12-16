@@ -100,8 +100,6 @@ def acceptance(root: Path, commit: str, scope: str, pr_head: str = "", base: str
     public = root / "qa-fixtures/installer-public"
     pairs = [installer_record(public, dist, variant, commit) for variant in VARIANTS[scope]]
     installers = [record for record, _ in pairs]
-    if len({item["application_sha256"] for item in installers}) != 1:
-        raise ValueError("Installer receipts have different application binaries")
     lock = digest(root / "requirements-release.lock")
     runtime = dist / "packaged-runtime.json"
     inventory = dist / "dependency-inventory.json"
@@ -123,11 +121,9 @@ def acceptance(root: Path, commit: str, scope: str, pr_head: str = "", base: str
         ):
             raise ValueError("Build provenance does not match the lock, architecture or native runtime evidence")
 
-    lifecycle = None
-    if scope == "commercial":
-        report = public / "installer-lifecycle-rehearsal.json"
-        require_lifecycle_identity(read_json(report), installers)
-        lifecycle = digest(report)
+    report = public / "installer-lifecycle-rehearsal.json"
+    require_lifecycle_identity(read_json(report), installers)
+    lifecycle = digest(report)
 
     return {
         "contract": "sentriface.windows-ci-acceptance",

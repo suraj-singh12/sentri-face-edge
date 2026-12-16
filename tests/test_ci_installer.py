@@ -100,6 +100,7 @@ def test_workflow_gates_installer_but_not_failure_reports():
     candidate, evidence = release.split('- name: Upload exact candidate acceptance evidence')
     assert 'dist/windows-x64/*/checksums.sha256' in candidate
     assert 'dist/windows-x64/*/SentriFaceEdge-*-Commercial-x64.exe\n' in candidate
+    assert 'dist/windows-x64/*/commercial-payload.json\n' in candidate
     assert 'qa-fixtures/installer-public/' not in candidate
     assert 'packaging-acceptance.json' in evidence
     assert 'installed-inspection-commercial.json' in release

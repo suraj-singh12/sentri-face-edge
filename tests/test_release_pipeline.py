@@ -957,6 +957,25 @@ def test_recovery_code_is_read_from_redirected_input(monkeypatch):
             api_server._read_recovery_code()
 
 
+@pytest.mark.parametrize("command", ["preflight", "recover", "publish"])
+def test_pending_approval_refuses_distribution_before_network(command, tmp_path, monkeypatch, capsys):
+    register = rp.read_json(ROOT / rp.REGISTER)
+    blocker = next(item for item in register["items"] if item["id"] == "commercial-eula-legal-approval")
+    blocker["status"] = "pending"
+    path = tmp_path / rp.REGISTER
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(register), encoding="utf-8")
+    monkeypatch.setattr(rp, "ROOT", tmp_path)
+    monkeypatch.setattr(rp, "configured_version", lambda: VERSION)
+    monkeypatch.setattr(rp, "load_destinations", lambda: DESTINATIONS)
+    monkeypatch.setattr(rp, "require_release_head", lambda *_: pytest.fail("approval must precede the first network check"))
+    args = [command, "--commit", COMMIT, "--source-repository", rp.SOURCE_REPOSITORY]
+    if command == "publish":
+        args += ["--approved-manifest-sha256", "a" * 64]
+    assert rp.main(args) == 1
+    assert "Commercial approval outstanding: commercial-eula-legal-approval" in capsys.readouterr().err
+
+
 def test_checkpoint_lookup_is_bound_to_the_same_run_and_rejects_ambiguity():
     artifact = {"id": 7, "name": "commercial-release-assets", "digest": "sha256:" + "a" * 64, "expired": False}
 

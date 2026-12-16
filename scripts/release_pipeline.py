@@ -946,6 +946,7 @@ def main(argv: list[str] | None = None) -> int:
         public = load_destinations()
         if args.source_repository != SOURCE_REPOSITORY:
             raise ReleaseError("Unexpected source repository")
+        require_commercial_approvals(ROOT)
 
         def require_current():
             require_release_head(args.source_repository, version, args.commit)
