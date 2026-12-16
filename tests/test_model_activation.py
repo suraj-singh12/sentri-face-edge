@@ -15,6 +15,8 @@ from sentriface.model_activation import (
     ModelActivationRefused,
     ModelActivationService,
     PreparedRecognitionRuntime,
+    require_synthetic_root,
+    resolve_startup_model_bundle,
 )
 from sentriface.model_bundle import ModelBundleAuthority
 from sentriface.errors import ModelSetupError
@@ -105,6 +107,105 @@ class ModelActivationTest(unittest.TestCase):
         other_plan = self.service.prepare_model_activation(other.bundle_id)
         with self.assertRaisesRegex(ModelActivationRefused, "conflicting intent"):
             self.service.execute(other_plan["token"], operation, actor=ACTOR)
+
+    def test_restart_reconciles_published_intent_and_preserves_receipt(self) -> None:
+        bundle = self._bundle(b"checkpoint")
+        plan = self.service.prepare_model_activation(bundle.bundle_id)
+        operation = str(uuid.uuid4())
+
+        class Interrupted(BaseException):
+            pass
+
+        def stop_after_publish(checkpoint):
+            if checkpoint == "after_publish":
+                raise Interrupted()
+
+        self.service._failure_injector = stop_after_publish
+        with self.assertRaises(Interrupted):
+            self.service.execute(plan["token"], operation, actor=ACTOR)
+        self.assertTrue(self.service.intent_path.exists())
+        self.assertFalse((self.service.receipts_dir / f"{operation}.json").exists())
+        with self.assertRaisesRegex(ModelSetupError, "requires restarting"):
+            resolve_startup_model_bundle(self.authority)
+        self.assertEqual(resolve_startup_model_bundle(self.authority, reconcile_interrupted=True), bundle)
+        self.assertFalse(self.service.intent_path.exists())
+        self.assertEqual(resolve_startup_model_bundle(self.authority, reconcile_interrupted=True), bundle)
+        self.assertEqual(self.service._read_receipt(operation)["status"], "COMMITTED")
+
+    def test_interruption_before_pointer_does_not_activate_candidate(self) -> None:
+        from unittest.mock import patch
+
+        bundle = self._bundle(b"unpublished")
+        plan = self.service.prepare_model_activation(bundle.bundle_id)
+
+        class Interrupted(BaseException):
+            pass
+
+        with patch.object(self.service, "_write_active_state", side_effect=Interrupted):
+            with self.assertRaises(Interrupted):
+                self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
+        self.assertTrue(self.service.intent_path.exists())
+        self.assertIsNone(resolve_startup_model_bundle(self.authority, reconcile_interrupted=True))
+        self.assertFalse(self.service.intent_path.exists())
+        self.assertFalse(self.service.receipts_dir.exists())
+
+    def test_receipt_write_failure_keeps_verified_pointer_and_recovery_intent(self) -> None:
+        from unittest.mock import patch
+
+        bundle = self._bundle(b"receipt")
+        plan = self.service.prepare_model_activation(bundle.bundle_id)
+        operation = str(uuid.uuid4())
+        with patch.object(self.service, "_write_receipt", side_effect=OSError("fixture")):
+            with self.assertRaisesRegex(ModelActivationRefused, "requires restarting"):
+                self.service.execute(plan["token"], operation, actor=ACTOR)
+        self.assertEqual(self.service.active_state().active_bundle_id, bundle.bundle_id)
+        self.assertTrue(self.service.intent_path.exists())
+        self.assertEqual(resolve_startup_model_bundle(self.authority, reconcile_interrupted=True), bundle)
+        self.assertEqual(self.service._read_receipt(operation)["status"], "COMMITTED")
+
+    def test_damaged_previous_does_not_block_startup_or_enable_rollback(self) -> None:
+        first, second = (self._bundle(name) for name in (b"first", b"second"))
+        for bundle in (first, second):
+            plan = self.service.prepare_model_activation(bundle.bundle_id)
+            self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
+        path = first.directory / "calibration.json"
+        path.chmod(0o600)
+        content = path.read_bytes()
+        path.write_bytes(b" " + content[1:])
+        self.assertEqual(resolve_startup_model_bundle(self.authority), second)
+        self.assertFalse(self.service.previous_bundle_available(self.service.active_state()))
+        with self.assertRaisesRegex(ModelSetupError, "verification"):
+            self.service.prepare_rollback()
+        self.assertEqual(self.service.active_state().previous_bundle_id, first.bundle_id)
+        with self.assertRaisesRegex(ModelSetupError, "separate data directory"):
+            require_synthetic_root(self.authority)
+
+    def test_library_guard_checks_preparation_and_execution(self) -> None:
+        from sentriface.embedding_space import EmbeddingSpace
+        from sentriface.storage.sqlite_store import SQLiteIdentityStore
+
+        first, second = (self._bundle(name) for name in (b"first", b"second"))
+        plan = self.service.prepare_model_activation(first.bundle_id)
+        self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
+
+        def runtime(bundle, config):
+            space = EmbeddingSpace("scrfd-arcface-cpu-v1", 512, bundle.components["detector"]["sha256"],
+                                   bundle.components["recognizer"]["sha256"], 640, 640, 112, 0.55)
+            return replace(self._runtime(bundle, config), embedding_space=space)
+
+        self.engine.enforce_space = True
+        self.engine.store = SQLiteIdentityStore(self.root / "sentriface.db")
+        self.engine.store.initialize()
+        self.service.runtime_factory = runtime
+        self.engine.store.require_library_space(runtime(first, self.engine.config).embedding_space, bind=True)
+        replacement = self.service.prepare_model_activation(second.bundle_id)
+        person = self.engine.store.create_person("Original fixture")
+        self.engine.store.add_embedding(person.person_id, (1.0,) + (0.0,) * 511, 1.0)
+        with self.assertRaisesRegex(ModelActivationRefused, "saved or staged"):
+            self.service.prepare_model_activation(second.bundle_id)
+        with self.assertRaisesRegex(ModelActivationRefused, "saved or staged"):
+            self.service.execute(replacement["token"], str(uuid.uuid4()), actor=ACTOR)
+        self.assertEqual(self.service.active_state().active_bundle_id, first.bundle_id)
 
     def test_stale_expired_and_conflicting_preparations_are_refused(self) -> None:
         first = self._bundle(b"one")

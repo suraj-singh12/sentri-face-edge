@@ -28,7 +28,7 @@ On Windows, use `./run.ps1` from PowerShell instead. Open **http://127.0.0.1:876
 
 The default source launch uses **synthetic recognition** for development and does not establish real face-identification performance.
 
-For genuine recognition, supply an appropriately licensed SCRFD-compatible ONNX detector and 512-dimensional ArcFace-compatible ONNX recognizer through the existing Model Setup process, then launch `./run.sh onnx` or `./run.ps1 onnx`. SentriFace does **not** bundle or grant rights to model weights. See the [source-development guide](docs/DEVELOPMENT_MODE.md) and [model policy](models/MODELS.md) for platform-specific steps, admission requirements and data isolation.
+For genuine recognition, supply an appropriately licensed SCRFD-compatible ONNX detector and 512-dimensional ArcFace-compatible ONNX recognizer through the existing Model Setup process, then launch `./run.sh onnx` or `./run.ps1 onnx`. SentriFace does **not** bundle or grant rights to model weights. Keep the synthetic and ONNX data roots separate. See the [source-development guide](docs/DEVELOPMENT_MODE.md) and [model policy](models/MODELS.md) for platform-specific steps, admission requirements and data isolation.
 
 ## Testing and QA
 

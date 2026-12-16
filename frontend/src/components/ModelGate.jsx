@@ -5,6 +5,7 @@ import { IconCheck, IconFaceId, IconLock } from "@tabler/icons-react";
 import { useApiClient } from "../hooks/useApiClient.js";
 import { AdmissionGate, GateActions, SetupSteps } from "./AdmissionGate.jsx";
 import { ConfirmDialog } from "./ConfirmDialog.jsx";
+import { ModelRecoveryActions } from "./ModelRecoveryActions.jsx";
 import { SfNote, SfTag } from "./R4Layout.jsx";
 
 const EMPTY_FORM = {
@@ -67,7 +68,7 @@ export function useModelStatus() {
 // use, source, the two files, licence record, confirmation, then explicit activation. The same
 // screen replaces the active files from System details (`replacing`).
 export function ModelSetup({ user, status, statusError = "", onStatus, onCancel, cancelLabel = "Cancel", replacing = false, onActivated }) {
-  const { apiPost, apiUpload, showToast } = useApiClient();
+  const { apiGet, apiPost, apiUpload, showToast } = useApiClient();
   const [usageMode, setUsageMode] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [form, setForm] = useState(EMPTY_FORM);
@@ -164,6 +165,12 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
         setRetryBoth(false);
         return;
       }
+      if (!replacing && requestError?.code === "model_library_incompatible") {
+        const next = await apiGet("/api/models/status", { silent: true }).catch(() => null);
+        if (next) onStatus?.(next);
+        setError(setupErrorText(requestError, "These files could not be used with the saved face data."));
+        return;
+      }
       // Issue #122 A8: a failed check consumes the staged uploads on the server, so a retry with
       // only one new file was refused ("upload reference was already consumed"). Both files are
       // chosen again; the usage choice, licence fields are kept. Confirmation must be made again.
@@ -249,6 +256,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
 
   return (
     <AdmissionGate icon={IconFaceId} title={title} text={text} wide steps={steps} label={title}>
+      {!replacing ? <ModelRecoveryActions user={user} status={status} candidateBundle={candidateBundle} onStatus={onStatus} /> : null}
       <ConfirmDialog
         opened={Boolean(preparation)}
         tone="safe"
@@ -264,7 +272,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
         onConfirm={activate}
       />
       {!replacing && status?.active_bundle ? (
-        <SfNote tone="warn"><b>Recognition stopped. </b>A model file changed or is missing. Choose both files again.</SfNote>
+        <SfNote tone="warn"><b>Recognition paused. </b>{status.error || "Check the model files before using recognition again."}</SfNote>
       ) : null}
       {candidateBundle ? (
         <>

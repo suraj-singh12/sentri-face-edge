@@ -72,3 +72,53 @@ The original installed-access hold at [framework commit 24b6592](https://github.
 P1.2 uses the bounded #160 controls. Preserve the sealed Windows environment, original recognition inputs and all later comparison gates. Full installed candidate parity remains NOT RUN. The recovery-proof failure, ambiguous embedding lineage, private deployment, installed performance and final distribution qualification remain assigned to their existing milestones.
 
 PR review caught a compatibility case where neutral calibration metadata could make an identical active legacy setup appear new. Omitted calibration now checks the verified active bundle for the exact historical generated format, matching model bytes and declaration. A match reports that the files are already active without changing rollback. Inactive duplicates still offer Check again. Explicitly supplied calibration and changed declarations retain their distinct identity. The focused activation regression reselects the active pair and then rolls back to the actual previous pair.
+
+
+## P1.3 checkpoint
+
+The owner approved [#164](https://github.com/suraj-singh12/sentri-face-edge/issues/164) and [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165) for scoped implementation and conditional dev integration. Start from P1.2 landing `8693894654d2e2a77d7d44a349a2c21b54d63b2a`. The P1.3 branch is a locally tested candidate. The milestone awaits essential compatibility evidence before hosted qualification and integration.
+
+The candidate journals model activation intent before publishing, rechecks library compatibility at execution, and reconciles an exact interrupted transition during startup. Damaged previous bundles remain recorded and cannot block a verified active bundle. A populated library refuses differing model bytes and first activation without an existing authority. Direct synthetic entry points refuse active and pending ONNX authorities. This is a transition guard. It cannot establish historical or restored embedding origin.
+
+P1.3 remains open because the existing backup and gallery formats lack verified per-library origin and because the post-restore BYOM path accepted under #150 needs a compatible safe policy for unknown lineage. The controlled Windows evidence returned for #160 lacks the raw private inputs needed here to rerun the narrow proof and timestamp comparisons. Preserve their original failure and blocked records. Local negative and positive checks cover the proposed comparison procedure.
+
+P1.4 implementation follows P1.3 acceptance. The private repository metadata query returned HTTP 404 using the available authorized access. Deployment, rights and dormant/multi-user continuity remain unverified. #155, #160, #164 and #165 stay open. Full installed parity, representative Windows performance and release documentation acceptance remain P1.5 obligations.
+
+
+### P1.3 lineage clarification
+
+The owner reported no customer deployments or external model-import history.
+Historical use, if any, used the existing InsightFace models. The approval
+allows persistent exact library identity, evidence-backed binding of known
+legacy data and safe preservation of unknown libraries. See [#164](https://github.com/suraj-singh12/sentri-face-edge/issues/164#issuecomment-7761929839)
+and the [model identity procedure](../../models/MODELS.md#library-model-identity-on-the-p13-development-branch).
+
+The candidate replaces the provisional pointer-only guard with a library-wide
+binding in the protected database. The same portable backup path carries it
+through export, import and restore. A mismatched or unknown restored library
+retains the data but publishes an empty recognition index. Tests use
+synthetic fixtures and explicit evidence-backed binding. Actual historical
+libraries require the verified inventory and matching original pipeline.
+
+[#166 review](https://github.com/suraj-singh12/sentri-face-edge/pull/166)
+identified a Windows source-CLI boundary, loss of the safety-backup controls
+behind Model Setup and a false restriction from erased, vectorless history
+rows. The revised candidate uses the installed application’s authorized model
+setup gate for binding and safety-backup restore. Erased stubs remain in
+history and are excluded from the embedding inventory. The
+[superseded qualification](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49738480138)
+was cancelled after preliminary checks.
+The selected original copy can now be inspected even when a newer pair is
+active. The Chromium test recorded its verified lineage, then activated it
+using the existing confirmation. Follow [#164](https://github.com/suraj-singh12/sentri-face-edge/issues/164)
+for the exact hosted and landed disposition.
+
+Recovery proof comparison rules require an authenticated receipt tied to the
+held destination, sealed kit and captured archive digest. World replay pins
+the request as-of and requires exact response and calculation-scope linkage
+apart from generation time. Local tests exercise both rules. The original
+installed failure and blocked comparison remain preserved. The archived
+Windows audit notes support the limited conclusion that the proof selected
+another existing artifact and all observed nested as-of values matched their
+parent. Exact installed candidate replay and noisy timing cases remain in
+the controlled P1.5 matrix.

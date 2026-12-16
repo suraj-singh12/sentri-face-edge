@@ -30,6 +30,55 @@ candidate storage paths. The CLI instead requires local paths and SHA-256 values
 The historical `scripts/fetch_models.py` entry point still runs local setup.
 It does not download files.
 
+### Library model identity on the P1.3 development branch
+
+Each library records one embedding space in its encrypted database. The
+identity covers both model SHA-256 hashes, the versioned CPU processing
+pipeline, effective detector image size and confidence, recognizer crop size,
+and embedding dimension. Synthetic development has a separate pipeline
+identity. Similarity calibration and licensing retain their existing
+authorities. A threshold change alone does not change the vector space.
+
+New libraries bind automatically before adding embeddings. Populated libraries
+may use their verified space only. Restore retains the saved binding through
+the existing authenticated database snapshot. Recognition stays paused for
+unknown or mismatched restored libraries. Backup and recovery still use the
+same authority and keep the original rows. A compatible model may be selected
+again using the normal prepare and activate workflow. Historical vector rows
+are neither rewritten nor re-embedded.
+
+To bind a legacy library with verified origin, keep a verified backup first
+and sign in as an administrator. In **Set up face recognition**, retain the
+original active bundle or choose the verified original model files and their
+calibration. Choose **Verify original model files…**, then **Check file
+identities**. Compare the displayed space and inventory fingerprints with the
+controlled record. Enter the verified values and the evidence reference.
+If the verified files were copied during setup, check and activate them
+through the normal confirmation afterward. Use **Restore from a backup…**
+on the same screen to return to a verified safety backup if needed.
+
+For an authorized source installation whose offline runtime policy supports
+administrative CLI access, stop SentriFace first. Use the same data directory,
+original files and processing settings.
+
+```text
+sentriface --runtime onnx --data-dir LOCAL_DATA_DIR --username ADMIN --json inspect-library-model
+sentriface --runtime onnx --data-dir LOCAL_DATA_DIR --username ADMIN bind-library-model --verified-space-id VERIFIED_SPACE_SHA256 --verified-inventory VERIFIED_INVENTORY_SHA256 --evidence-reference CONTROLLED_RECORD
+```
+
+Confirm that the controlled record establishes the original model hashes,
+processing settings and library inventory before binding. Inspection reports
+the loaded identity and inventory but supplies no historical provenance.
+The binding action requires administrator access and checks the exact current
+inventory again before recording evidence. Keep the hashes and
+records private. An existing incompatible populated binding cannot be
+overwritten. Leave genuinely unknown libraries in recovery-only use.
+
+Local setup reports which files it wrote. Back up any existing flat calibration
+and usage record before overwriting them with `--force`. Launch and verify the
+effective runtime independently. The source CLI's ONNX profile and benchmark
+results report the similarity tiers from the verified calibration.
+
 The API checks all four activated setup files (`detector.onnx`, `recognizer.onnx`,
 `calibration.json`, and `model-usage.json`) during use. If one disappears or its
 size/timestamp changes, all recognition/data endpoints fail closed and the UI

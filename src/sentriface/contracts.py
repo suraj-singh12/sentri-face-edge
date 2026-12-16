@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable, Protocol
 
+from sentriface.embedding_space import EmbeddingSpace
 from sentriface.models import (
     ArchivedCanonicalSurvivorRepairPrecondition,
     NoteReferenceReconciliationPrecondition,
@@ -63,6 +64,10 @@ class FaceIndex(Protocol):
 
 
 class IdentityStore(Protocol):
+    def require_library_space(
+        self, space: EmbeddingSpace, *, bind: bool = False,
+    ) -> None: ...
+
     def initialize(self) -> None:
         """Create or migrate durable storage."""
 

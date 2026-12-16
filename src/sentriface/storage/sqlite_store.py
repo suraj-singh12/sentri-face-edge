@@ -17,7 +17,9 @@ from typing import Callable
 from sentriface.backup_service import BackupError, BackupService
 from sentriface.licensing.profile import FIELDS as RANK_COUNTRY_FIELDS, preserve_fields, require_defence_fields
 from sentriface.event_geometry import display_geometry, finalized_geometry, public_review_metadata, retained_frame
+from sentriface.embedding_space import LIBRARY_SPACE_KEY, EmbeddingSpace
 from sentriface.errors import (
+    ModelSetupError,
     EncounterRelationConflict,
     FaceMoveReviewRequired,
     InputValidationError,
@@ -7708,6 +7710,87 @@ class SQLiteIdentityStore:
             )
             _mark_person_enrolled(conn, person_id)
         return record
+
+    @staticmethod
+    def _has_embedding_data(conn) -> bool:
+        result = conn.execute(
+            """SELECT EXISTS(SELECT 1 FROM embeddings WHERE erased_at IS NULL)
+                   OR EXISTS(SELECT 1 FROM pending_additions)
+                   OR EXISTS(SELECT 1 FROM init_faces)"""
+        ).fetchone()
+        return bool(result[0])
+
+    def library_needs_lineage(self) -> bool:
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            return self._read_library_space(conn) is None and self._has_embedding_data(conn)
+
+    def library_embedding_space(self) -> EmbeddingSpace | None:
+        with self._connect() as conn:
+            space = self._read_library_space(conn)
+        return space
+
+    @staticmethod
+    def _read_library_space(conn) -> EmbeddingSpace | None:
+        row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (LIBRARY_SPACE_KEY,)).fetchone()
+        if row is None:
+            return None
+        try:
+            record = json.loads(row[0])
+            if (type(record) is not dict or record.keys() != {"space", "fingerprint", "evidence", "verified_inventory"}
+                    or not isinstance(record["evidence"], str)):
+                raise ValueError("Invalid library space record")
+            space = EmbeddingSpace.parse(record["space"])
+            if space.fingerprint != record["fingerprint"]:
+                raise ValueError("Library space fingerprint mismatch")
+            return space
+        except (ValueError, TypeError) as exc:
+            raise ModelSetupError("Saved embedding space metadata is invalid") from exc
+
+    def embedding_inventory_fingerprint(self) -> str:
+        """Identify the exact private vector inventory without exposing vector bytes."""
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            return self._embedding_inventory_fingerprint(conn)
+
+    @staticmethod
+    def _embedding_inventory_fingerprint(conn) -> str:
+        digest = hashlib.sha256(b"sentriface-embedding-inventory-v1")
+        for table, key in (("embeddings", "embedding_id"), ("pending_additions", "pending_id"), ("init_faces", "init_face_id")):
+            live_vectors = " WHERE erased_at IS NULL" if table == "embeddings" else ""
+            for row in conn.execute(f"SELECT {key}, vector FROM {table}{live_vectors} ORDER BY {key}"):
+                encoded_id = json.dumps([table, row[0]], separators=(",", ":")).encode()
+                digest.update(encoded_id + b"\0" + hashlib.sha256(row[1]).digest())
+        return digest.hexdigest()
+
+    def require_library_space(
+        self, space: EmbeddingSpace, *, bind: bool = False, evidence: str | None = None,
+        verified_inventory: str | None = None,
+    ) -> None:
+        """Check all vector-bearing rows under the same lock as any binding."""
+        with self._connect() as conn:
+            if bind:
+                conn.execute("BEGIN IMMEDIATE")
+            current = self._read_library_space(conn)
+            if evidence is not None and (
+                not bind or not evidence or verified_inventory != self._embedding_inventory_fingerprint(conn)
+            ):
+                raise ModelSetupError("The library inventory differs from the verified lineage evidence")
+            if current == space:
+                return
+            if self._has_embedding_data(conn) and (current is not None or not evidence):
+                raise ModelSetupError("Model replacement cannot verify compatibility with saved or staged face embeddings")
+            if bind:
+                payload = json.dumps({
+                    "space": json.loads(space.serialize()), "fingerprint": space.fingerprint,
+                    "evidence": evidence or "empty-library",
+                    "verified_inventory": verified_inventory,
+                }, sort_keys=True)
+                conn.execute(
+                    """INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
+                       ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
+                    (LIBRARY_SPACE_KEY, payload, utc_now()),
+                )
 
     def list_embeddings(self) -> list[EmbeddingRecord]:
         with self._connect() as conn:

@@ -232,3 +232,10 @@ uses a current proof lookup to describe remaining managed recovery availability.
 Duplicate import remains explicit and repeats consent if the planned removal
 identities change. #115 adds no navigation or destination picker. Reconcile
 these status messages with the restricted local-drive selector after M8.
+
+P1.3 exposes **Restore from a backup…** to administrators from the existing
+model setup gate when recognition is paused. It uses the same acknowledgment
+and typed confirmation as Backups & restore. **Verify original model files…**
+is available for an unbound library with model files ready to inspect. The
+workflow requires independently verified fingerprints and an evidence
+reference before recording lineage.
