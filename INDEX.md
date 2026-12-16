@@ -86,3 +86,7 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [#167 P1.4 exact PR qualification and verified dev tree](evidence/phase-1/P1.4/2026-12-16/pr-qualified/README.md) · [SHA-256](evidence/phase-1/P1.4/2026-12-16/pr-qualified/SHA256SUMS)
 
 - [#167 P1.4 verified landed qualification and acceptance](evidence/phase-1/P1.4/2026-12-16/landed/README.md) · [SHA-256](evidence/phase-1/P1.4/2026-12-16/landed/SHA256SUMS)
+
+## P1.5 · 2026-12-16
+
+- [Qualification checkpoint and matrix](evidence/phase-1/P1.5/2026-12-16/README.md) · [N01–N47 dispositions](evidence/phase-1/P1.5/2026-12-16/findings.md) · [Performance plan and controls](evidence/phase-1/P1.5/2026-12-16/performance.md) · [Local verification](evidence/phase-1/P1.5/2026-12-16/local-verification.md) · [SHA-256](evidence/phase-1/P1.5/2026-12-16/SHA256SUMS)
