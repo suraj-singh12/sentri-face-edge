@@ -2,7 +2,7 @@
 
 For the latest implementation and QA qualification state, start with the [documentation map](README.md). This is the detailed product and architecture guide; GitHub Issues and linked PRs hold live work status. World intelligence #3 and Explore UI #13 are merged, and the merged World UI refinement #31 / PR #32 defaults to **Explore** with the original Current interface labeled **Connections**. Foundation #17, Normal #19, Moderate #20 and Advanced #21 have completed operator-accepted, bounded source QA; current-artifact Windows installer lifecycle, full photographic volumes and production signing remain separate release gates.
 
-**Current design direction:** [#6 operator UI/UX refinement](https://github.com/suraj-singh12/sentri-face-edge/issues/6) is required for v2.0.0 before #5 release acceptance. [UI_UX_DESIGN.md](UI_UX_DESIGN.md) owns the Product Studio process, and #6 records the approved r4 design and milestone authorization. [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0.
+The [design ledger](UI_UX_DESIGN.md) and [#6](https://github.com/suraj-singh12/sentri-face-edge/issues/6) record the approved r4 design. [Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) remains deferred.
 
 ## Batch 3.7 — contextless biometric references
 
@@ -1022,18 +1022,12 @@ intelligence reads, Person Graph, World v2 UI, integrity/recovery, portable
 backup/restore, runtime hardening, local model authority, and offline Windows
 licensing/packaging are present.
 
-P10 through P13 are complete and frozen. Historical P14 unsigned Windows 11 x64
-installer lifecycle acceptance passed for an earlier artifact. The current 2.0.0
-Commercial engineering candidate passed source, build, inspection, and packaged
-runtime checks, but its installer and packaged model lifecycle have not run on a
-disposable Windows host. Issue #5 explicitly defers executable/installer
-signing for the v2.0.0 candidates; acceptance instead requires exact-source
-unsigned Commercial/Research artifacts, lifecycle/model/data-preservation
-evidence, and separate operator publication approval. Exact release-tag policy
-and signatures remain future publication decisions.
-The detailed live status belongs in [`ARCHITECTURE_STATE.md`](ARCHITECTURE_STATE.md)
-and [`p14/P14_RELEASE_ACCEPTANCE.md`](p14/P14_RELEASE_ACCEPTANCE.md); this section
-should remain a summary rather than a second release ledger.
+The [published v3.0.0 Commercial pilot](https://github.com/suraj-singh12/sentri-face-edge/releases/tag/v3.0.0)
+is an unsigned Windows x64 prerelease. The [Windows VM acceptance record](https://github.com/suraj-singh12/sentri-face-edge/issues/150)
+covers that installer. Phase 1 uses one model-free Commercial package.
+Each new release requires its own installed checks and publication approval.
+See [campaign status](model-neutrality/STATUS.md) and the
+[installation and release process](RELEASE_PROCESS.md).
 
 ---
 

@@ -113,3 +113,7 @@ v3.0.0-to-3.1.0 upgrade. Verify the controlled guest and retained reference
 first, then use one 3.1.0 pre-promotion checkpoint. Reuse evidence validated
 for unchanged contracts during the formal artifact review. The owner requires
 [exact pre-promotion review and later manifest approval](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/pre-promotion/README.md).
+
+## Windows engineering return · 2026-12-16
+
+Before timing a corrected candidate, establish a supported matching runtime and recheck sentinel eligibility. Preserve prior limits and failed strata. Require independent boot restores, validated memory sampling, frozen UI interaction traces and authorized scale fixtures. Verify the corrected notification in the installed accessibility tree, resolve upgrade residue, and complete the remaining installed and documentation matrix before exact dev approval. [Installed results and remaining gates](https://github.com/suraj-singh12/sentri-face-edge/tree/b7f19b812cc5554d25bcfe7b8f03b81181d640b7/evidence/phase-1/P1.5/2026-12-16/windows-engineering)

@@ -4,6 +4,8 @@ The application sidebar groups Check a photo and Review photos under Identify, P
 
 ## Shared toolbar and Find
 
+Use **Dismiss notification** to close a message. **Move messages back to the top right** resets the position of the notification stack.
+
 Find and Ctrl+Space search active People and finalized Events available to the signed-in account. Places are distinct locations recorded on finalized Events. Opening a place applies its location filter in Events. The loopback read uses the normal view, licence and model gates. It returns up to seven People, six Events and three places per query. Names, Event details and available photos come from the existing local records and media authorization.
 
 Contextual Retry is available after a connection failure. Authorized accounts can create a backup in Settings → Backups & restore or through the Back up action in a backup recommendation.

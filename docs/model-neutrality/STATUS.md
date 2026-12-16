@@ -173,10 +173,8 @@ exact-candidate documentation acceptance remain blocked.
 
 The owner selected an unsigned 3.1.0 Commercial BYOM pilot. Physical hardware
 acceptance is deferred for this pilot. Controlled Windows VM acceptance
-remains mandatory. The existing Cloud executor could not reach the original
-Devin session. First verify custody and reference retrieval in that session
-using the [consolidated execution request](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/pre-promotion/windows-execution-request.md).
-Freeze one versioned pre-promotion engineering checkpoint once the guest and
-reviewed source are ready. Obtain exact dev promotion approval after completed
-pre-promotion qualification. The later formal release requires acceptance of
-its original bytes and separate publication approval with the manifest hash.
+remains mandatory.
+
+## Windows engineering return · 2026-12-16
+
+The original Windows guest was recovered. The one version-only Commercial 3.1.0 checkpoint on d6123fa passed 3,212 value comparisons across three restores. Loaded C++ runtimes differ, so matched parity and all 19 frozen performance gates remain blocked. Of 17 timing diagnostics, 12 crossed a limit. Keep all 13 withheld controls and unmeasured strata open. #168 corrects the unnamed notification close button observed in the installed UI. The correction passed the source browser keyboard regression and requires a corrected installed check. Hold promotion and publication. [Installed results and remaining gates](https://github.com/suraj-singh12/sentri-face-edge/tree/b7f19b812cc5554d25bcfe7b8f03b81181d640b7/evidence/phase-1/P1.5/2026-12-16/windows-engineering)

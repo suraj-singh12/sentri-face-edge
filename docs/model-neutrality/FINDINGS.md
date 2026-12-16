@@ -87,3 +87,7 @@ release proofs per finding. Preserve the accepted Research retirement and
 owner clarification on absence of external deployments and dedicated legacy
 Research continuity. N41 remains a Phase 2 obligation. Integrated acceptance
 under #155 and #160 remains open.
+
+## Windows engineering return · 2026-12-16
+
+Apply the Windows observations to the linked 47-row matrix case by case. The N03/N19/N31 accessibility check found an unnamed notification close icon. The source now labels it Dismiss notification. N11 retains the historical strict proof failure alongside authenticated sealed selection. N12/N14 retain unmatched runtime, stage visibility and backend coverage gaps. Preserve N25/N39 retirement and N41 Phase 2 scope. No blanket finding closure. [Installed results and remaining gates](https://github.com/suraj-singh12/sentri-face-edge/tree/b7f19b812cc5554d25bcfe7b8f03b81181d640b7/evidence/phase-1/P1.5/2026-12-16/windows-engineering)

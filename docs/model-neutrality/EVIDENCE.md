@@ -77,3 +77,7 @@ session as the only known route to the licensed guest. The managed executor
 could not reach it. Keep private custody and per-case inputs on the original
 authorized system. Recover the retained ledger and case pins there before
 reusing any conditional performance limits.
+
+## Windows engineering return · 2026-12-16
+
+Retain the original P11-WIN-20261215 guest and account, the P15 reference, Q31 private ledger and p15-build output. The archive records the 4,655 private file commitments via their manifest digest, artifact identities, recovery checks and blocked comparator admission. Retrieve the existing bytes there. Never treat inherited reference contexts in diagnostic cells as a runtime match. [Installed results and remaining gates](https://github.com/suraj-singh12/sentri-face-edge/tree/b7f19b812cc5554d25bcfe7b8f03b81181d640b7/evidence/phase-1/P1.5/2026-12-16/windows-engineering)

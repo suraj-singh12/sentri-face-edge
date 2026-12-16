@@ -35,6 +35,8 @@ It does not download files.
 
 ### Library model identity on the P1.3 development branch
 
+These steps apply to the development version that includes P1.3. The published v3.0.0 pilot predates the verification screen. Before upgrading, keep a verified Safety Copy, both original model files, calibration and the records linking them to this library. If you cannot establish that link, keep recognition paused.
+
 Each library records one embedding space in its encrypted database. The
 identity covers both model SHA-256 hashes, the versioned CPU processing
 pipeline, effective detector image size and confidence, recognizer crop size,

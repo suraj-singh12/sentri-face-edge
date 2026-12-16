@@ -107,3 +107,7 @@ promotion. That approval authorizes the subsequent formal 3.1.0 branch,
 qualification and exact-artifact acceptance. Final publication requires a
 separate approval tied to the qualified artifact and manifest SHA-256.
 [Immutable decision and sequencing](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/pre-promotion/README.md).
+
+## Windows engineering return · 2026-12-16
+
+The owner authorized one non-publishing 3.1.0 qualification installer and retained separate exact dev promotion and formal byte publication decisions. Physical acceptance and signing are deferred for the unsigned pilot. Windows VM acceptance remains mandatory. Changed frontend bytes require affected requalification. Diagnostic value equality across different loaded libraries grants no performance or matched parity waiver. [Installed results and remaining gates](https://github.com/suraj-singh12/sentri-face-edge/tree/b7f19b812cc5554d25bcfe7b8f03b81181d640b7/evidence/phase-1/P1.5/2026-12-16/windows-engineering)

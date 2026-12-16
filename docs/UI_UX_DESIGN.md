@@ -7,6 +7,8 @@
 
 ## Final r4 corrections (#122, #6 M8)
 
+The notification close icon has the accessible name **Dismiss notification**. It dismisses the individual message. The separate position reset applies to the stack.
+
 The Person **Connections graph** follows r4's portrait graph: circular portraits with names, weighted edges, inactive people shown grey and not selectable, zoom/Fit and a person or connection Inspector whose evidence list opens the Event. Each **Recent sightings** row quotes that person's own Sighting Note. The **World cluster Inspector** follows r4's drill: three metric cards, a collapsed factual explanation, collection tabs with counts and compact rows; its activity figure is labelled **Event appearances** because a person counts once per Event. Supporting and Event **photographs** show the date, Event, place and a plain evidence sentence, never record identifiers.
 
 **Review photos** never shows an empty queue: it says when a batch is opening, offers Try again when it cannot be read, opens Event details, then the next undecided face in photo order. A decided face shows **You chose: …** with Change; a skipped face shows **Left for later** with Decide now. Suggestions use r4's four **similarity bands** (strong, moderate, weak, very weak) mapped from the calibrated server tiers without numeric scores, with r4's decision stack and visible key hints. Paired form fields place hints under their inputs so they line up.

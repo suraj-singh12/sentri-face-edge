@@ -80,6 +80,13 @@ readiness and operator records after startup. A Safety Copy excludes model
 files. Keep your licensed BYOM files separately and select both again after
 recovery onto a fresh installation.
 
+For development builds with library model verification, retain the original
+calibration and independent evidence linking the model pair to the library
+before upgrading. After a restore, a populated legacy library may pause
+recognition even after you select both files. Follow the
+[verified library procedure](../models/MODELS.md#library-model-identity-on-the-p13-development-branch)
+before activating the pair. Leave recognition paused if the evidence is missing.
+
 ## Private Research continuity
 
 The owner disabled the private workflow. Historical repository records and

@@ -14,7 +14,15 @@ SentriFace Edge helps operators review local photographs, identify people, confi
 
 The application uses Python, React, ONNX Runtime CPU, SQLite/SQLCipher and a local image store. No GPU or external recognition API is required.
 
+## Install on Windows
+
+[Download the v3.0.0 Commercial pilot](https://github.com/suraj-singh12/sentriface-edge-installers/releases/tag/v3.0.0) for Windows x64. This unsigned prerelease requires a licence and locally supplied model files. Verify the installer checksum before running it. For an upgrade, make a verified Safety Copy and retain the recovery kit and model files separately.
+
+[Installation and upgrade steps](docs/RELEASE_PROCESS.md#install-or-upgrade-an-existing-windows-installation) · [Model setup](models/MODELS.md) · [Licensing](docs/LICENSING.md)
+
 ## Get started
+
+### Run from source
 
 **Requirements:** Git and **Python 3.12**. The supported source workflow runs on macOS and Windows; Linux has a source-development path. Node.js is needed when rebuilding/testing the frontend, not for an ordinary source launch. On Linux, `./run.sh` also needs `zsh` and a running Secret Service keyring (for example GNOME Keyring); see [Linux synthetic development](docs/DEVELOPMENT_MODE.md#linux-synthetic-development).
 
@@ -54,8 +62,6 @@ The reusable QA foundation includes isolated test data, real-photo fixture valid
 | [Contributor rules](AGENTS.md) | Required engineering, security and GitHub workflow |
 | [Privacy](PRIVACY.md) · [Security](SECURITY.md) | Data handling and security boundaries |
 | [Release acceptance](docs/p14/P14_RELEASE_ACCEPTANCE.md) · [Changelog](CHANGELOG.md) | Release qualification and changes |
-
-**Release status:** The 2.0.0 Windows installer is an **unsigned engineering candidate**, not a verified signed production release. Source-mode acceptance does not replace packaged installer qualification.
 
 ## License
 
