@@ -3938,7 +3938,7 @@ def _model_rollback_server(tmp_path, bundles=2):
             ids[kind] = server.model_bundles.complete_upload(target, sha256=hashlib.sha256(data).hexdigest(), size=len(data)).upload_id
         bundle = server.model_bundles.create_bundle(
             detector_upload_id=ids["detector"], recognizer_upload_id=ids["recognizer"], calibration_upload_id=None,
-            calibration_profile="buffalo-s-research", usage_basis="noncommercial-research", authorized_by="Owner")
+            calibration_profile=None, usage_basis="noncommercial-research", authorized_by="smoke-owner")
         plan = activation.prepare_model_activation(bundle.bundle_id)
         activation.execute(plan["token"], str(uuid.uuid4()), actor={"user_id": "seed", "username": "seed"})
         created.append(bundle)
@@ -3968,12 +3968,13 @@ def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path
     from playwright.sync_api import sync_playwright
     from sentriface.embedding_space import LIBRARY_SPACE_KEY
 
-    server, thread, (bundle,) = _model_rollback_server(tmp_path, bundles=1)
+    server, thread, (older, bundle) = _model_rollback_server(tmp_path)
     store = server.engine.store
     try:
         with sync_playwright() as playwright:
             browser, page = _owner_page(playwright, server)
-            original = store.library_embedding_space()
+            working_space = store.library_embedding_space()
+            original_space = server.model_activation.runtime_factory(older, server.engine.config).embedding_space
             person = store.create_person("Synthetic lineage fixture")
             vector = (1.0,) + (0.0,) * (server.config.embedding_dim - 1)
             saved = store.add_embedding(person.person_id, vector, 1.0)
@@ -3981,7 +3982,12 @@ def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path
                 conn.execute("DELETE FROM app_settings WHERE key = ?", (LIBRARY_SPACE_KEY,))
             unknown = server.backups.create_backup(reason="unknown-lineage-fixture")
             inventory = store.embedding_inventory_fingerprint()
-            store.require_library_space(original, bind=True, evidence="fixture:original", verified_inventory=inventory)
+            with store._connect() as conn:
+                conn.execute("DELETE FROM embeddings WHERE embedding_id = ?", (saved.embedding_id,))
+            working_vector = (0.0, 1.0) + (0.0,) * (server.config.embedding_dim - 2)
+            working = store.add_embedding(person.person_id, working_vector, 1.0)
+            store.require_library_space(working_space, bind=True, evidence="fixture:working",
+                                        verified_inventory=store.embedding_inventory_fingerprint())
             server.engine.reload_after_restore()
 
             def restore():
@@ -4009,22 +4015,38 @@ def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path
             restore()
             expect(page.get_by_role("navigation", name="Main navigation")).to_be_visible()
             assert server.models_available()
-            assert server.engine.index.search(vector, 1)[0].embedding_id == saved.embedding_id
+            assert server.engine.index.search(working_vector, 1)[0].embedding_id == working.embedding_id
             assert server.model_activation.active_state().active_bundle_id == bundle.bundle_id
 
             server.backups.restore_backup(unknown.backup_id, str(uuid.uuid4()), reload_callback=server.engine.reload_after_restore)
             page.reload()
+            status = _api(page, "/api/models/status")["body"]
+            assert all(item["bundle_id"] != older.bundle_id for item in status["candidate_bundles"])
+            gate.get_by_role("button", name=re.compile("^Non-commercial research")).click()
+            for title, filename in (("Face finder file", "detector.onnx"), ("Face matching file", "recognizer.onnx")):
+                with page.expect_file_chooser() as chooser:
+                    gate.get_by_role("button", name=f"Choose file… for {title}").click()
+                with page.expect_response(lambda reply: "/api/models/upload?" in reply.url):
+                    chooser.value.set_files(str(older.directory / filename))
+            gate.get_by_label(re.compile("^I confirm that I am allowed")).check()
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")) as repeated:
+                gate.get_by_role("button", name="Prepare setup").click()
+            duplicate = repeated.value.json()
+            assert duplicate["code"] == "model_bundle_exists"
+            assert duplicate["candidate_bundle"]["bundle_id"] == older.bundle_id
+
             gate.get_by_role("button", name="Verify original model files…").click()
             dialog = page.get_by_role("dialog", name="Verify original model files")
+            expect(dialog.get_by_role("combobox", name="Model files")).to_have_value("Selected copied model files")
             with page.expect_response(lambda reply: "/api/models/lineage?" in reply.url) as inspected:
                 dialog.get_by_role("button", name="Check file identities").click()
             assert inspected.value.ok, inspected.value.json()
             found = inspected.value.json()
-            assert found["space_id"] == original.fingerprint and found["inventory"] == inventory
-            assert found["pipeline"]["recognizer_sha256"] == bundle.components["recognizer"]["sha256"]
+            assert found["space_id"] == original_space.fingerprint and found["inventory"] == inventory
+            assert found["pipeline"]["recognizer_sha256"] == older.components["recognizer"]["sha256"]
 
             submit = dialog.get_by_role("button", name="Record verified identity")
-            dialog.get_by_role("textbox", name="Verified original model space").fill(original.fingerprint)
+            dialog.get_by_role("textbox", name="Verified original model space").fill(original_space.fingerprint)
             dialog.get_by_role("textbox", name="Verified library inventory").fill("0" * 64)
             dialog.get_by_role("textbox", name="Evidence reference").fill("fixture:original")
             expect(submit).to_be_disabled()
@@ -4032,7 +4054,7 @@ def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path
             bad = page.request.post(f"http://127.0.0.1:{server.server_port}/api/models/lineage",
                                     headers={name: inspected.value.request.headers[name]
                                              for name in ("x-sentriface-session", "x-sentriface-window")},
-                                    data={"bundle_id": bundle.bundle_id, "space_id": original.fingerprint,
+                                    data={"bundle_id": older.bundle_id, "space_id": original_space.fingerprint,
                                           "inventory": "0" * 64, "evidence_reference": "fixture:original"})
             assert bad.status == 409 and bad.json()["code"] == "model_lineage_mismatch"
             assert store.library_embedding_space() is None
@@ -4040,8 +4062,15 @@ def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path
             with page.expect_response(lambda reply: reply.url.endswith("/api/models/lineage")) as bound:
                 submit.click()
             assert bound.value.ok, bound.value.json()
+            assert not bound.value.json()["ready"]
+            assert server.model_activation.active_state().active_bundle_id == bundle.bundle_id
+            assert store.library_embedding_space() == original_space
+            gate.get_by_role("button", name="Check again").click()
+            activate = page.get_by_role("dialog", name="Activate this model?")
+            activate.get_by_role("button", name="Activate model").click()
             expect(page.get_by_role("navigation", name="Main navigation")).to_be_visible()
-            assert store.library_embedding_space() == original
+            assert server.model_activation.active_state().active_bundle_id == older.bundle_id
+            assert server.engine.index.search(vector, 1)[0].embedding_id == saved.embedding_id
             assert store.list_embeddings_for_person(person.person_id)[0].vector == vector
             browser.close()
     finally:

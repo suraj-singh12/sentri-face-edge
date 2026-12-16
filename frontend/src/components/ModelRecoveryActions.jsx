@@ -6,7 +6,7 @@ import { formatBackupDateTime } from "../utils.js";
 import { RestoreBackupDialog } from "./RestoreBackupDialog.jsx";
 import { SfNote } from "./R4Layout.jsx";
 
-export function ModelRecoveryActions({ user, status, onStatus }) {
+export function ModelRecoveryActions({ user, status, candidateBundle, onStatus }) {
   const { apiGet, apiPost } = useApiClient();
   const [panel, setPanel] = useState("");
   const [busy, setBusy] = useState(false);
@@ -20,15 +20,13 @@ export function ModelRecoveryActions({ user, status, onStatus }) {
   const [evidence, setEvidence] = useState("");
   const capabilities = user?.capabilities || [];
   const canRestore = capabilities.includes("database_restore") && capabilities.includes("backups");
-  const candidates = [
-    ...(status?.active_bundle?.active_bundle_id ? [{
-      value: status.active_bundle.active_bundle_id,
-      label: "Active model files",
-    }] : []),
-    ...(status?.candidate_bundles || []).map((bundle, index) => ({
-      value: bundle.bundle_id, label: `Copied model files${index ? ` ${index + 1}` : ""}`,
-    })),
-  ];
+  const activeId = status?.active_bundle?.active_bundle_id;
+  const selectedId = candidateBundle?.bundle_id;
+  const candidates = [];
+  if (selectedId && selectedId !== activeId) {
+    candidates.push({ value: selectedId, label: "Selected copied model files" });
+  }
+  if (activeId) candidates.push({ value: activeId, label: "Active model files" });
   const canBind = status?.lineage_required && status?.can_configure && candidates.length > 0;
 
   const run = async (action) => {

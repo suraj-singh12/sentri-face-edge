@@ -41,8 +41,7 @@ export function ModelGate({ user, logout, children }) {
     return <Center mih="100vh"><Stack align="center"><Loader /><Text c="dimmed">Preparing face recognition...</Text></Stack></Center>;
   }
   if (status?.ready) return children;
-  return <ModelSetup user={user} status={status} statusError={error} onStatus={setStatus} onCancel={logout} cancelLabel="Sign out"
-    recoveryActions={<ModelRecoveryActions user={user} status={status} onStatus={setStatus} />} />;
+  return <ModelSetup user={user} status={status} statusError={error} onStatus={setStatus} onCancel={logout} cancelLabel="Sign out" />;
 }
 
 export function useModelStatus() {
@@ -68,7 +67,7 @@ export function useModelStatus() {
 // Issue #122 A8: r4 ONB-02 model setup (settings.js modelGate) in the shared admission gate:
 // use, source, the two files, licence record, confirmation, then explicit activation. The same
 // screen replaces the active files from System details (`replacing`).
-export function ModelSetup({ user, status, statusError = "", onStatus, onCancel, cancelLabel = "Cancel", replacing = false, onActivated, recoveryActions }) {
+export function ModelSetup({ user, status, statusError = "", onStatus, onCancel, cancelLabel = "Cancel", replacing = false, onActivated }) {
   const { apiGet, apiPost, apiUpload, showToast } = useApiClient();
   const [usageMode, setUsageMode] = useState("");
   const [selectedId, setSelectedId] = useState("");
@@ -257,7 +256,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
 
   return (
     <AdmissionGate icon={IconFaceId} title={title} text={text} wide steps={steps} label={title}>
-      {recoveryActions}
+      {!replacing ? <ModelRecoveryActions user={user} status={status} candidateBundle={candidateBundle} onStatus={onStatus} /> : null}
       <ConfirmDialog
         opened={Boolean(preparation)}
         tone="safe"
