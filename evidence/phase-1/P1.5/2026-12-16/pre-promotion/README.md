@@ -1,0 +1,7 @@
+# P1.5 pre-promotion sequencing decision
+
+This entry supplements the [owner pilot decision](../owner-decisions/README.md). The owner requires completion of pre-promotion qualification before presenting the exact reviewed dev revision for explicit main promotion approval. After that approval, the owner authorizes autonomous `release-3.1.0` branch creation, formal qualification and exact-artifact acceptance. Final publication remains gated on a separate owner approval tied to the qualified artifact and the exact release manifest SHA-256.
+
+Keep the accepted release reference at v3.0.0. The currently landed 2.0.0 package cannot verify a v3.0.0-to-3.1.0 upgrade. Use a single pre-promotion 3.1.0 engineering checkpoint for the matched installed work when the controlled VM and reviewed source are ready. Keep its version-only build input and provenance separate from accepted dev and the later formal version-only release branch. Reuse earlier same-contract verification and defer the build until controlled custody is confirmed. The formal producer follows approved promotion. It necessarily creates its own immutable artifact. Re-run mandatory exact-artifact acceptance and every affected contract, using earlier evidence for unchanged contracts where admissible. Publish only the bytes accepted from that formal checkpoint.
+
+[Consolidated execution request](windows-execution-request.md). This supersedes the earlier request's candidate sequencing. No session dispatch, 3.1.0 build, main promotion, release branch, release tag or publication occurred.
