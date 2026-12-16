@@ -1,0 +1,5 @@
+# P1.2 · #163 PR qualification and dev landing
+
+[Issue #162](https://github.com/suraj-singh12/sentri-face-edge/issues/162) · [PR #163](https://github.com/suraj-singh12/sentri-face-edge/pull/163). Reviewed source d1878e484aa183aca07c0d71dcb6056942040279, tested merge b1c4ac60d1337f2fe63319eec415e2dc4641d3bc, landed merge 8693894654d2e2a77d7d44a349a2c21b54d63b2a. Tree 99a41a3b025ae9d76e9b2199949e1bda800e7d18 matched all three. Devin succeeded and both review threads are resolved. PR run 49677675139 passed all applicable jobs and the public Commercial candidate. Standalone label and formal release routes skipped. No distribution operation was required.
+
+The [automatic push run](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49686616529) is a separate fresh qualification of the landed source. Follow #162 for its final disposition. [Local and review evidence](../2026-12-15/final-candidate/README.md). #155 and #160 remain open. Installed model, lineage, recovery and performance carryover remain under the established roadmap. P1.2 does not qualify the Phase 1 release.
