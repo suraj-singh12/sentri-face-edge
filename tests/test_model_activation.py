@@ -181,13 +181,26 @@ class ModelActivationTest(unittest.TestCase):
             require_synthetic_root(self.authority)
 
     def test_library_guard_checks_preparation_and_execution(self) -> None:
+        from sentriface.embedding_space import EmbeddingSpace
+        from sentriface.storage.sqlite_store import SQLiteIdentityStore
+
         first, second = (self._bundle(name) for name in (b"first", b"second"))
-        populated = False
-        self.service._has_vectors = lambda: populated
         plan = self.service.prepare_model_activation(first.bundle_id)
         self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
+
+        def runtime(bundle, config):
+            space = EmbeddingSpace("scrfd-arcface-cpu-v1", 512, bundle.components["detector"]["sha256"],
+                                   bundle.components["recognizer"]["sha256"], 640, 640, 112, 0.55)
+            return replace(self._runtime(bundle, config), embedding_space=space)
+
+        self.engine.enforce_space = True
+        self.engine.store = SQLiteIdentityStore(self.root / "sentriface.db")
+        self.engine.store.initialize()
+        self.service.runtime_factory = runtime
+        self.engine.store.require_library_space(runtime(first, self.engine.config).embedding_space, bind=True)
         replacement = self.service.prepare_model_activation(second.bundle_id)
-        populated = True
+        person = self.engine.store.create_person("Original fixture")
+        self.engine.store.add_embedding(person.person_id, (1.0,) + (0.0,) * 511, 1.0)
         with self.assertRaisesRegex(ModelActivationRefused, "saved or staged"):
             self.service.prepare_model_activation(second.bundle_id)
         with self.assertRaisesRegex(ModelActivationRefused, "saved or staged"):

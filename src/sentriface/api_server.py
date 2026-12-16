@@ -529,7 +529,6 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             engine,
             build_onnx_recognition_runtime,
             token_secret=secrets.token_urlsafe(32),
-            has_vectors=engine.store.has_embedding_data,
         )
         self.inference_semaphore = threading.BoundedSemaphore(max(1, config.max_workers))
         self.request_semaphore = threading.BoundedSemaphore(MAX_HTTP_HANDLERS)
@@ -615,6 +614,10 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         self.model_fingerprints = fingerprints
 
     def models_available(self) -> bool:
+        model_space_error = self.engine.recognition_error
+        if self.model_ready and model_space_error is not None:
+            self.model_error = model_space_error
+            return False
         if self.runtime == "dev":
             return True
         if not self.model_ready:
@@ -1204,8 +1207,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
 
     def _reject_model_readiness(self, path: str) -> bool:
         if (
-            self.server.runtime == "dev"
-            or path in MODEL_SETUP_ALLOWED_ENDPOINTS
+            path in MODEL_SETUP_ALLOWED_ENDPOINTS
             or path in LICENSE_ENDPOINTS
             or path in INTEGRITY_RECOVERY_ENDPOINTS
             or path == "/api/backup-db"
@@ -3823,7 +3825,7 @@ def create_server(
             except Exception as exc:
                 model_ready = False
                 model_error = redact_log_text(str(exc).strip("'")) or "Recognition models are missing or invalid"
-                engine = build_dev_engine(data_dir, config)
+                engine = build_dev_engine(data_dir, config, recovery_only=True)
         config = engine.config
         engine.initialize()
         server = SentriFaceApiServer(

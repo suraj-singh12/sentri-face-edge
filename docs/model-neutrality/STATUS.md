@@ -83,3 +83,29 @@ The candidate journals model activation intent before publishing, rechecks libra
 P1.3 remains open because the existing backup and gallery formats lack verified per-library origin and because the post-restore BYOM path accepted under #150 needs a compatible safe policy for unknown lineage. The controlled Windows evidence returned for #160 lacks the raw private inputs needed here to rerun the narrow proof and timestamp comparisons. Preserve their original failure and blocked records. Local negative and positive checks cover the proposed comparison procedure.
 
 P1.4 implementation follows P1.3 acceptance. The private repository metadata query returned HTTP 404 using the available authorized access. Deployment, rights and dormant/multi-user continuity remain unverified. #155, #160, #164 and #165 stay open. Full installed parity, representative Windows performance and release documentation acceptance remain P1.5 obligations.
+
+
+### P1.3 lineage clarification
+
+The owner reported no customer deployments or external model-import history.
+Historical use, if any, used the existing InsightFace models. The approval
+allows persistent exact library identity, evidence-backed binding of known
+legacy data and safe preservation of unknown libraries. See [#164](https://github.com/suraj-singh12/sentri-face-edge/issues/164#issuecomment-7761929839)
+and the [model identity procedure](../../models/MODELS.md#library-model-identity-on-the-p13-development-branch).
+
+The candidate replaces the provisional pointer-only guard with a library-wide
+binding in the protected database. The same portable backup path carries it
+through export, import and restore. A mismatched or unknown restored library
+retains the data but publishes an empty recognition index. Tests use
+synthetic fixtures and explicit evidence-backed binding. Actual historical
+libraries require the verified inventory and matching original pipeline.
+
+Recovery proof comparison rules require an authenticated receipt tied to the
+held destination, sealed kit and captured archive digest. World replay pins
+the request as-of and requires exact response and calculation-scope linkage
+apart from generation time. Local tests exercise both rules. The original
+installed failure and blocked comparison remain preserved. The archived
+Windows audit notes support the limited conclusion that the proof selected
+another existing artifact and all observed nested as-of values matched their
+parent. Exact installed candidate replay and noisy timing cases remain in
+the controlled P1.5 matrix.

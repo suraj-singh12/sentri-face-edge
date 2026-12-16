@@ -3909,6 +3909,7 @@ def _model_rollback_server(tmp_path, bundles=2):
     import uuid
     from dataclasses import replace
     from sentriface.api_server import create_server
+    from sentriface.embedding_space import EmbeddingSpace
     from sentriface.model_activation import PreparedRecognitionRuntime
 
     facts = {"runtime": "onnxruntime-cpu", "provider": "CPUExecutionProvider", "detector_input": [1, 3, 640, 640],
@@ -3920,7 +3921,11 @@ def _model_rollback_server(tmp_path, bundles=2):
     def runtime(bundle, base_config):
         usage = json.loads((bundle.directory / "model-usage.json").read_text(encoding="utf-8"))
         config = replace(base_config, detector_model=bundle.directory / "detector.onnx", recognizer_model=bundle.directory / "recognizer.onnx")
-        return PreparedRecognitionRuntime(config=config, detector=server.engine.detector, embedder=server.engine.embedder, usage=usage, facts=dict(facts))
+        space = EmbeddingSpace("scrfd-arcface-cpu-v1", 512, bundle.components["detector"]["sha256"],
+                               bundle.components["recognizer"]["sha256"], 640, 640, 112, 0.55)
+        return PreparedRecognitionRuntime(config=config, detector=server.engine.detector,
+                                          embedder=server.engine.embedder, usage=usage,
+                                          facts=dict(facts), embedding_space=space)
 
     activation.runtime_factory = runtime
     created = []

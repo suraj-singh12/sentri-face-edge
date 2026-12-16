@@ -111,6 +111,36 @@ class CliTest(unittest.TestCase):
             self.assertEqual(payload["threshold_source"], "model-calibration")
             self.assertEqual(payload["high_confidence"], 0.71)
 
+    def test_legacy_model_binding_requires_the_verified_space_and_inventory(self) -> None:
+        from types import SimpleNamespace
+
+        from sentriface.embedding_space import EmbeddingSpace
+        from sentriface.storage.sqlite_store import SQLiteIdentityStore
+
+        space = EmbeddingSpace("scrfd-arcface-cpu-v1", 512, "a" * 64, "b" * 64, 640, 640, 112, 0.55)
+        with tempfile.TemporaryDirectory() as temporary:
+            data = Path(temporary)
+            key = load_or_create_master_key(data)
+            store = SQLiteIdentityStore(data / "sentriface.db", database_key=key)
+            store.initialize()
+            person = store.create_person("Legacy fixture")
+            store.add_embedding(person.person_id, (1.0,) + (0.0,) * 511, 1.0)
+            inventory = store.embedding_inventory_fingerprint()
+            arguments = ["sentriface", "--data-dir", str(data), "--runtime", "onnx", "--json",
+                         "bind-library-model", "--verified-inventory", inventory,
+                         "--evidence-reference", "test:original", "--verified-space-id"]
+            with (patch.object(cli, "require_os_network_policy"),
+                  patch.object(cli, "build_onnx_recognition_runtime_from_config",
+                               return_value=SimpleNamespace(embedding_space=space)),
+                  redirect_stdout(io.StringIO())):
+                with patch("sys.argv", arguments + ["0" * 64]):
+                    self.assertEqual(cli.main(), 1)
+                self.assertIsNone(store.library_embedding_space())
+                with patch("sys.argv", arguments + [space.fingerprint]):
+                    self.assertEqual(cli.main(), 0)
+            self.assertEqual(store.library_embedding_space(), space)
+            self.assertFalse((data / "models" / ".model-authority" / "active.json").exists())
+
     def test_invalid_confidence_override_is_user_facing_error(self) -> None:
         output = io.StringIO()
 

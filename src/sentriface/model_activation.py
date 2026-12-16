@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from sentriface.config import RuntimeConfig
+from sentriface.embedding_space import EmbeddingSpace
 from sentriface.engine import FaceEngine, RecognitionRuntimeSnapshot
 from sentriface.errors import ModelSetupError
 from sentriface.model_bundle import (
@@ -43,7 +44,7 @@ _TOKEN_FIELDS = frozenset({
     "version", "action", "bundle_id", "bundle_fingerprint", "active_bundle_id",
     "active_fingerprint", "manifest_version", "compatibility_version",
     "calibration_fingerprint", "usage_fingerprint", "runtime_facts",
-    "prepared_at", "expires_at",
+    "prepared_at", "expires_at", "embedding_space_id",
 })
 
 
@@ -58,6 +59,7 @@ class PreparedRecognitionRuntime:
     embedder: Any
     usage: dict[str, object]
     facts: dict[str, object]
+    embedding_space: EmbeddingSpace | None = None
 
 
 @dataclass(frozen=True)
@@ -89,7 +91,6 @@ class ModelActivationService:
         token_secret: str | bytes,
         now: Callable[[], datetime] | None = None,
         failure_injector: Callable[[str], None] | None = None,
-        has_vectors: Callable[[], bool] | None = None,
     ) -> None:
         self.authority = authority
         self.engine = engine
@@ -101,7 +102,6 @@ class ModelActivationService:
             raise ValueError("Model preparation token secret is too short")
         self._now = now or (lambda: datetime.now(timezone.utc))
         self._failure_injector = failure_injector
-        self._has_vectors = has_vectors
         self._lock = threading.RLock()
         self.state_path = authority.root / "active.json"
         self.receipts_dir = authority.root / "receipts"
@@ -177,8 +177,8 @@ class ModelActivationService:
             if normalized_action == "ROLLBACK":
                 if active is None or active.previous_bundle_id != bundle.bundle_id:
                     raise ModelActivationRefused("Rollback target is not the retained previous bundle")
-            self._require_compatible_library(active, bundle)
             runtime = self.runtime_factory(bundle, self.engine.config)
+            self._require_runtime_space(runtime)
             facts = _validate_runtime_facts(runtime.facts)
             now = self._now()
             payload = {
@@ -193,6 +193,7 @@ class ModelActivationService:
                 "calibration_fingerprint": bundle.components["calibration"]["sha256"],
                 "usage_fingerprint": bundle.components["model_usage"]["sha256"],
                 "runtime_facts": facts,
+                "embedding_space_id": runtime.embedding_space.fingerprint if runtime.embedding_space else None,
                 "prepared_at": _utc(now),
                 "expires_at": _utc(now + timedelta(seconds=MODEL_PREPARATION_EXPIRY_SECONDS)),
             }
@@ -249,12 +250,14 @@ class ModelActivationService:
             bundle = self.authority.read_bundle(bundle_id)
             self._validate_precondition(payload, bundle)
             old_state = self.active_state()
-            self._require_compatible_library(old_state, bundle)
             created_at = _utc(self._now())
             try:
                 self._checkpoint("before_runtime_construct")
                 runtime = self.runtime_factory(bundle, self.engine.config)
-                if _validate_runtime_facts(runtime.facts) != payload["runtime_facts"]:
+                self._require_runtime_space(runtime)
+                runtime_space_id = runtime.embedding_space.fingerprint if runtime.embedding_space else None
+                if (runtime_space_id != payload["embedding_space_id"]
+                        or _validate_runtime_facts(runtime.facts) != payload["runtime_facts"]):
                     raise ModelActivationRefused("Prepared runtime compatibility facts changed")
                 self._checkpoint("after_runtime_construct")
             except Exception as exc:
@@ -303,6 +306,7 @@ class ModelActivationService:
                     detector=runtime.detector,
                     embedder=runtime.embedder,
                     model_usage=runtime.usage,
+                    **({"embedding_space": runtime.embedding_space} if runtime.embedding_space else {}),
                 )
                 swapped = True
                 self._checkpoint("after_runtime_swap")
@@ -349,17 +353,15 @@ class ModelActivationService:
                 pass
             return _receipt_dto(receipt, idempotent=False)
 
-    def _require_compatible_library(self, active: ActiveModelState | None, bundle: ModelBundle) -> None:
-        if self._has_vectors is None or not self._has_vectors():
+    def _require_runtime_space(self, runtime: PreparedRecognitionRuntime) -> None:
+        if not getattr(self.engine, "enforce_space", False):
             return
-        current = self.authority.read_bundle(active.active_bundle_id) if active else None
-        if current is None or any(
-            current.components[kind]["sha256"] != bundle.components[kind]["sha256"]
-            for kind in ("detector", "recognizer")
-        ):
-            raise ModelActivationRefused(
-                "Model replacement cannot verify compatibility with saved or staged face embeddings"
-            )
+        if runtime.embedding_space is None:
+            raise ModelActivationRefused("The prepared runtime has no embedding space")
+        try:
+            self.engine.store.require_library_space(runtime.embedding_space)
+        except ModelSetupError as exc:
+            raise ModelActivationRefused(str(exc)) from exc
 
     def _validate_precondition(self, payload: dict[str, object], bundle: ModelBundle) -> None:
         if payload["bundle_fingerprint"] != bundle.fingerprint:
@@ -524,6 +526,7 @@ def resolve_startup_model_bundle(
     *,
     now: Callable[[], datetime] | None = None,
     reconcile_interrupted: bool = False,
+    adopt_legacy: bool = True,
 ) -> ModelBundle | None:
     """Resolve active authority. Reconciliation requires the server instance lock."""
     path = authority.root / "activation-intent.json"
@@ -534,6 +537,8 @@ def resolve_startup_model_bundle(
     clock = now or (lambda: datetime.now(timezone.utc))
     state_path = authority.root / "active.json"
     if not state_path.exists() and not state_path.is_symlink():
+        if not adopt_legacy:
+            return None
         bundle = authority.adopt_legacy_live_bundle()
         if bundle is None:
             return None

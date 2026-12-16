@@ -57,3 +57,16 @@ Append decisions with date, source/issue/PR, approver, scope, rationale, alterna
 ### P1.3 and P1.4 execution boundary
 
 The owner authorized [P1.3](https://github.com/suraj-singh12/sentri-face-edge/issues/164) and [P1.4](https://github.com/suraj-singh12/sentri-face-edge/issues/165) scoped implementation and conditional integration. P1.4 follows P1.3 qualification. No unverified lineage may authorize comparisons. A persistent scheme that binds a populated legacy or restored gallery to a model requires authenticated evidence or a reviewed operator workflow for unknown origin. Continue to apply D15 to withdrawal and N39. No release or external retirement authority was granted.
+
+
+### P1.3 library identity
+
+Owner clarification allows a single binding per library, recorded in the
+existing encrypted settings table. Use the exact detector and recognizer
+hashes and a versioned processing contract. A retained active pointer, a
+family name, and vector shape alone supply no lineage. An offline authorized
+administrator can record verified legacy lineage if the exact model identity
+and private vector inventory match independently retained evidence. Restore
+preserves that binding and excludes incompatible or unknown data from
+recognition. Calibration and licence declarations stay separate. No data
+migration or re-embedding.

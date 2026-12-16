@@ -15,7 +15,8 @@ from sentriface.components.quality import FaceQualityEvaluator
 from sentriface.correction_service import IdentityCorrectionService
 from sentriface.config import RuntimeConfig
 from sentriface.contracts import FaceDetector, FaceEmbedder, FaceIndex, IdentityStore
-from sentriface.errors import InputImageError, QueueCancellationError
+from sentriface.embedding_space import EmbeddingSpace
+from sentriface.errors import InputImageError, ModelSetupError, QueueCancellationError
 from sentriface.graph_service import GlobalIdentityGraphService
 from sentriface.graph_read_service import GraphReadService
 from sentriface.identity_service import IdentityService
@@ -28,6 +29,8 @@ from sentriface.revert_service import GuardedOperationRevertService
 from sentriface.models import (
     ArchivedCanonicalSurvivorRepairPrecondition,
     NoteReferenceReconciliationPrecondition,
+    DetectedFace,
+    Embedding,
     FaceBox,
     Match,
     MatchDecision,
@@ -98,6 +101,7 @@ class RecognitionRuntimeSnapshot:
     embedder: FaceEmbedder
     quality: FaceQualityEvaluator
     model_usage: dict[str, object]
+    embedding_space: EmbeddingSpace | None = None
 
 class FaceEngine:
     def __init__(
@@ -107,6 +111,9 @@ class FaceEngine:
         embedder: FaceEmbedder,
         index: FaceIndex,
         store: IdentityStore,
+        *,
+        embedding_space: EmbeddingSpace | None = None,
+        enforce_space: bool = False,
     ) -> None:
         self.config = config
         self.detector = detector
@@ -114,6 +121,9 @@ class FaceEngine:
         self._recognition_runtime_lock = threading.RLock()
         self.index = _SynchronizedFaceIndex(index)
         self.store = store
+        self.embedding_space = embedding_space
+        self.enforce_space = enforce_space
+        self.recognition_error: str | None = None
         self.graph = GlobalIdentityGraphService(store)
         self.graph_reads = GraphReadService(store)
         self.identity = IdentityService(store)
@@ -157,21 +167,36 @@ class FaceEngine:
         detector: FaceDetector,
         embedder: FaceEmbedder,
         model_usage: dict[str, object],
+        embedding_space: EmbeddingSpace | None = None,
     ) -> RecognitionRuntimeSnapshot:
         """Swap recognition-only components while all domain services remain stable."""
         with self._recognition_runtime_lock:
+            if self.enforce_space:
+                if embedding_space is None:
+                    raise ModelSetupError("The prepared runtime has no embedding space")
+                self.store.require_library_space(embedding_space, bind=True)
             snapshot = RecognitionRuntimeSnapshot(
                 config=self.config,
                 detector=self.detector,
                 embedder=self.embedder,
                 quality=self.quality,
                 model_usage=dict(getattr(self, "model_usage", {})),
+                embedding_space=self.embedding_space,
             )
             self.config = config
             self.detector = detector
             self.embedder = embedder
             self.quality = FaceQualityEvaluator(config)
             self.model_usage = dict(model_usage)
+            self.embedding_space = embedding_space
+            was_restricted = self.recognition_error is not None
+            self.recognition_error = None
+            if was_restricted:
+                try:
+                    self._rebuild_index()
+                except Exception:
+                    self.restore_recognition_runtime(snapshot)
+                    raise
             return snapshot
 
     def restore_recognition_runtime(self, snapshot: RecognitionRuntimeSnapshot) -> None:
@@ -181,6 +206,10 @@ class FaceEngine:
             self.embedder = snapshot.embedder
             self.quality = snapshot.quality
             self.model_usage = dict(snapshot.model_usage)
+            self.embedding_space = snapshot.embedding_space
+            if self.enforce_space:
+                self._refresh_embedding_space()
+                self._rebuild_index()
 
     def close(self) -> None:
         close = getattr(self.store, "close", None)
@@ -202,15 +231,39 @@ class FaceEngine:
         with self.metrics.timer("db_initialize_ms"):
             self.store.initialize()
         self.cleanup.retry_all(self.store.list_all_file_references)
+        self._refresh_embedding_space()
         self._rebuild_index()
-        self.metrics.increment("embeddings_loaded", len(self.store.list_embeddings()))
+        self.metrics.increment("embeddings_loaded", self._searchable_embedding_count)
 
     def reload_after_restore(self) -> None:
         """Revalidate storage and republish only derived in-memory state."""
         self.store.initialize()
+        self._refresh_embedding_space()
         self._rebuild_index()
 
+    def _refresh_embedding_space(self) -> None:
+        if not self.enforce_space:
+            return
+        if self.embedding_space is None:
+            self.recognition_error = "Recognition is unavailable until a model is activated"
+            return
+        try:
+            self.store.require_library_space(self.embedding_space, bind=True)
+        except ModelSetupError as exc:
+            self.recognition_error = str(exc)
+        else:
+            self.recognition_error = None
+
+    def require_recognition(self) -> None:
+        if self.recognition_error is not None:
+            raise ModelSetupError(self.recognition_error)
+
+    def _encode_embedding(self, path: Path, face: DetectedFace) -> Embedding:
+        self.require_recognition()
+        return self.embedder.encode(path, face)
+
     def recognize(self, image_path: Path, *, quality_only: bool = True) -> list[RecognitionResult]:
+        self.require_recognition()
         results: list[RecognitionResult] = []
         with self.metrics.timer("total_recognize_ms"):
             with self.metrics.timer("image_load_ms"):
@@ -222,7 +275,7 @@ class FaceEngine:
                 with self.metrics.timer("quality_ms"):
                     quality = self.quality.evaluate(image, face)
                 with self.metrics.timer("embed_ms"):
-                    vector = self.embedder.encode(image_path, face)
+                    vector = self._encode_embedding(image_path, face)
                 with self.metrics.timer("search_ms"):
                     matches = self._search_unique_people(vector, quality_only=quality_only)
                 self.metrics.increment("faces_recognized")
@@ -284,7 +337,7 @@ class FaceEngine:
                 self.metrics.increment("faces_rejected")
                 continue
             with self.metrics.timer("embed_ms"):
-                vector = self.embedder.encode(image_path, face)
+                vector = self._encode_embedding(image_path, face)
             with self.metrics.timer("search_ms"):
                 matches = self._search_unique_people(vector, quality_only=quality_only)
             self.metrics.increment("faces_accepted")
@@ -1532,7 +1585,7 @@ class FaceEngine:
                             continue
                         cancellation_checkpoint("before_embedding")
                         with self.metrics.timer("embed_ms"):
-                            vector = self.embedder.encode(image_path, face)
+                            vector = self._encode_embedding(image_path, face)
                         cancellation_checkpoint("after_embedding")
                         embeddings_generated += 1
                         self.metrics.increment("faces_accepted")
@@ -2067,6 +2120,10 @@ class FaceEngine:
         }
 
     def _rebuild_index(self) -> None:
+        if self.recognition_error is not None:
+            self._searchable_embedding_count = 0
+            self.index.rebuild([])
+            return
         with self.metrics.timer("db_list_embeddings_ms"):
             embeddings = [
                 record for record in self.store.list_embeddings()
@@ -2088,6 +2145,7 @@ class FaceEngine:
 
     def _publish_merge_index(self, embeddings) -> None:
         """Publish the transaction's canonical ownership before its DB commit."""
+        self.require_recognition()
         embeddings = [
             record for record in embeddings
             if record.recognition_state != "PROOF_ONLY"
@@ -2108,6 +2166,7 @@ class FaceEngine:
         self, vector, excluded_person_ids: set[str] | None = None,
         *, quality_only: bool = True,
     ) -> list[PersonMatch]:
+        self.require_recognition()
         with self.metrics.timer("search_ms"):
             return self._search_unique_people(
                 vector, excluded_person_ids=excluded_person_ids, quality_only=quality_only,
@@ -2164,7 +2223,7 @@ class FaceEngine:
             if _box_iou(selected_face.box, expected_box) < 0.5:
                 raise KeyError(f"Face {face_index} is no longer available in this image")
         with self.metrics.timer("embed_browse_face_ms"):
-            vector = self.embedder.encode(image_path, selected_face)
+            vector = self._encode_embedding(image_path, selected_face)
         return self._rank_people_for_vector(vector, quality_only=quality_only)
 
     def _rank_people_for_vector(
@@ -2174,6 +2233,7 @@ class FaceEngine:
         *,
         quality_only: bool = True,
     ) -> list[RankedPersonCandidate]:
+        self.require_recognition()
         excluded_person_ids = excluded_person_ids or set()
         with self.metrics.timer("db_list_people_candidates_ms"):
             people = self.store.list_persons()
