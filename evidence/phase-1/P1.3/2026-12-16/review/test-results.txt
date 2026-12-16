@@ -1,0 +1,12 @@
+................................................................. [ 56%]
+.....s............................................                              [100%]
+114 passed, 1 skipped, 72 subtests passed in 59.04s
+...                                                                      [100%]
+3 passed, 124 deselected in 26.90s
+..                                                                       [100%]
+2 passed, 18 deselected in 3.30s
+ℹ tests 263
+ℹ pass 263
+ℹ fail 0
+ℹ skipped 0
+ℹ duration_ms 19906.4015

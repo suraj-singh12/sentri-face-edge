@@ -64,3 +64,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [#164 P1.3 lifecycle checkpoint and #165 prerequisites](evidence/phase-1/P1.3/2026-12-16/README.md) · [SHA-256](evidence/phase-1/P1.3/2026-12-16/SHA256SUMS)
 
 - [#164 verified embedding-space implementation and local qualification](evidence/phase-1/P1.3/2026-12-16/lineage/README.md)
+
+- [#166 P1.3 installed recovery route and review follow-up](evidence/phase-1/P1.3/2026-12-16/review/README.md) · [SHA-256](evidence/phase-1/P1.3/2026-12-16/review/SHA256SUMS)
