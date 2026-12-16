@@ -78,3 +78,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [#165 P1.4 authorized private continuity recheck](evidence/phase-1/P1.4/2026-12-16/private-reconciliation/README.md) · [SHA-256](evidence/phase-1/P1.4/2026-12-16/private-reconciliation/SHA256SUMS)
 
 - [#165 P1.4 authorized Research retirement and unified BYOM qualification](evidence/phase-1/P1.4/2026-12-16/retirement/README.md) · [SHA-256](evidence/phase-1/P1.4/2026-12-16/retirement/SHA256SUMS)
+
+- [#167 P1.4 approval and candidate checksum review follow-up](evidence/phase-1/P1.4/2026-12-16/review-followup/README.md) · [SHA-256](evidence/phase-1/P1.4/2026-12-16/review-followup/SHA256SUMS)
