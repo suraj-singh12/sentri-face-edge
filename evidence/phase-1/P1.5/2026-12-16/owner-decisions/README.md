@@ -1,0 +1,9 @@
+# P1.5 release decisions and Windows access
+
+This entry supplements the [P1.5 qualification checkpoint](../README.md). The owner selected version **3.1.0** as an **unsigned Windows x64 Commercial BYOM pilot** under the existing GitHub prerelease policy. Physical Windows hardware acceptance is explicitly deferred for this pilot. Controlled Windows VM acceptance and all other security, integrity, licensing and release gates remain mandatory. Final publication requires explicit owner approval. No Authenticode infrastructure or physical Windows host is being provided.
+
+The owner identified the original Devin session as the only known route to the retained `P11-WIN-20261215` guest. The available plugin search found no Devin connection, and restricted Cloud network access denied both shell and browser navigation. This establishes the access limitation from this environment. Retention and present operability of the original guest still need confirmation from the original session.
+
+[Prepared Windows execution request](windows-execution-request.md). The request is prepared for the owner to use in the original session. Scope begins with controlled custody recovery and reference-only checks. Candidate installation waits for the exact authorized 3.1.0 artifact and its pins. The session link itself remains in the owner conversation.
+
+Live refs retained main at `41198707d80dd9c66609b264a49402e012b10446` and dev at `d6123faa56532c9d4fd705302fc4bdc5e03f9907`. No `release-3.1.0` source branch or `v3.1.0` tag at either public repository was advertised. In the formal process the release branch differs from promoted main only in `APP_VERSION`. Approval of the pilot version and release mode leaves the exact main promotion, release branch creation, VM acceptance and manifest approval as separate gates. Confirm the documented pre-promotion qualification requirements with the owner before selecting the build sequence.

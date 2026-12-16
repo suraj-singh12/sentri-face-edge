@@ -90,3 +90,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 ## P1.5 · 2026-12-16
 
 - [Qualification checkpoint and matrix](evidence/phase-1/P1.5/2026-12-16/README.md) · [N01–N47 dispositions](evidence/phase-1/P1.5/2026-12-16/findings.md) · [Performance plan and controls](evidence/phase-1/P1.5/2026-12-16/performance.md) · [Local verification](evidence/phase-1/P1.5/2026-12-16/local-verification.md) · [SHA-256](evidence/phase-1/P1.5/2026-12-16/SHA256SUMS)
+
+- [P1.5 owner release decisions and controlled Windows access](evidence/phase-1/P1.5/2026-12-16/owner-decisions/README.md) · [Prepared execution request](evidence/phase-1/P1.5/2026-12-16/owner-decisions/windows-execution-request.md) · [SHA-256](evidence/phase-1/P1.5/2026-12-16/owner-decisions/SHA256SUMS)
