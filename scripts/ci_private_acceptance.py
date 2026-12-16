@@ -1,4 +1,4 @@
-"""Check an owner-attested private run without giving public CI private credentials."""
+"""Read historical private receipts without enabling a qualification or build."""
 import json
 import os
 import re

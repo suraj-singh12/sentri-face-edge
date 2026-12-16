@@ -68,10 +68,12 @@ The [installed evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/
 
 ## P1.4 candidate disposition
 
-- **N28, N38:** The Commercial path checks approved runtime paths, selected exact dependency bytes, tracked UI and compliance files. The clean install then checks the two-way payload inventory. Native candidate execution and end-to-end provenance remain qualification gates.
-- **N29, N35:** Existing release checkpoint, dual-public verification, approval register and corresponding-source gates remain authoritative. Formal assembly checks exact inventory and installed inspection identity.
-- **N32, N37:** Active public setup guidance points to BYOM and the continuity review. Dated materials remain available from their original revisions.
-- **N21–27, N30, N33–34, N39–40:** Keep the withdrawal and legacy-transition cases open. Verified public manifests advance the bounded N40 evidence. Private deployment, rights, custody and multi-user and dormant recovery cases remain unresolved.
+- **N21–23, N25–27:** The owner-authorized private workflow is disabled. The candidate removes restricted acquisition, automatic model provisioning and dedicated Research production and publishing. The active release configuration requires the same two public repositories. Existing broad-impact CI still runs full BYOM qualification.
+- **N24, N30:** The unchanged installer and data identities keep existing per-user model authority and lawful local model copies. A clean BYOM installation ignores legacy sibling files. The native synthetic rehearsal checks preservation through repair, uninstall and reinstall. Exact real-model and earlier-version parity stay assigned to P1.5.
+- **N28, N38:** The Commercial path validates independently approved runtime paths, selected exact dependency bytes, tracked UI and compliance output. The clean install checks the two-way inventory and binds it to formal assembly.
+- **N29, N34–35:** Existing approval register, legal texts, exact checkpoint, dual-public publication, original-byte recovery and corresponding-source checks stay authoritative. Distribution rights for underlying model weights remain independent of the software.
+- **N32–33, N37:** Active documentation uses BYOM and preserves the original declarations and immutable dated procedures.
+- **N39–40:** Authorized access identified the private workflow and its deployment state. The owner authorized the verified reversible disable and confirmed no known continuity-dependent installations. Both public reference manifests match the accepted v3.0.0 identity. Formal new-release and installed parity acceptance remain under P1.5.
 
 ## Mandatory per-finding closure record
 

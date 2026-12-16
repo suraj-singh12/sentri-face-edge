@@ -17,7 +17,7 @@ def prepare(root=ROOT):
         raise ValueError('Invalid release version')
     directory = root / 'dist/windows-x64' / version
     variant = os.environ.get('SENTRIFACE_CI_VARIANT', 'Commercial')
-    if variant not in {'Commercial', 'Research'}:
+    if variant != 'Commercial':
         raise ValueError('Unsupported installer variant')
     name = f'SentriFaceEdge-{version}-{variant}-x64.exe'
     candidates = list(directory.glob(f'SentriFaceEdge-*-{variant}-x64.exe'))

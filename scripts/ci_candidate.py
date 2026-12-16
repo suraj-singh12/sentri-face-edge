@@ -15,8 +15,6 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 VARIANTS = {
     "commercial": ("Commercial",),
-    "research": ("Research",),
-    "dual": ("Commercial", "Research"),
 }
 SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -80,11 +78,13 @@ def installer_record(public: Path, dist: Path, variant: str, commit: str) -> tup
 
 def require_lifecycle_identity(details: dict, installers: list[dict]) -> None:
     by_variant = {item["variant"]: item for item in installers}
+    if len(installers) != 1 or set(by_variant) != {"Commercial"}:
+        raise ValueError("The BYOM lifecycle requires exactly one Commercial installer")
     expected = {
         "status": "PASS",
         "commercial_installer_sha256": by_variant["Commercial"]["sha256"],
         "application_sha256": by_variant["Commercial"]["application_sha256"],
-        "research_installer_sha256": by_variant.get("Research", {}).get("sha256"),
+        "research_installer_sha256": None,
     }
     for field, value in expected.items():
         if details.get(field) != value:
@@ -101,7 +101,7 @@ def acceptance(root: Path, commit: str, scope: str, pr_head: str = "", base: str
     pairs = [installer_record(public, dist, variant, commit) for variant in VARIANTS[scope]]
     installers = [record for record, _ in pairs]
     if len({item["application_sha256"] for item in installers}) != 1:
-        raise ValueError("Commercial and Research application binaries differ")
+        raise ValueError("Installer receipts have different application binaries")
     lock = digest(root / "requirements-release.lock")
     runtime = dist / "packaged-runtime.json"
     inventory = dist / "dependency-inventory.json"
@@ -124,7 +124,7 @@ def acceptance(root: Path, commit: str, scope: str, pr_head: str = "", base: str
             raise ValueError("Build provenance does not match the lock, architecture or native runtime evidence")
 
     lifecycle = None
-    if scope in {"commercial", "dual"}:
+    if scope == "commercial":
         report = public / "installer-lifecycle-rehearsal.json"
         require_lifecycle_identity(read_json(report), installers)
         lifecycle = digest(report)

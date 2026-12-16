@@ -27,7 +27,6 @@ SOURCE = "owner/source"
 DESTINATIONS = [
     rp.Destination("source", SOURCE, False, "commercial"),
     rp.Destination("installers", "owner/installers", False, "commercial"),
-    rp.Destination("research", rp.RESEARCH_REPOSITORY, True, "research"),
 ]
 
 
@@ -145,11 +144,11 @@ def write_commercial(tmp_path: Path, commit: str = COMMIT, version: str = VERSIO
     return root, dist
 
 
-def fake_lifecycle(commercial, app, research=None):
+def fake_lifecycle(commercial, app):
     return {"contract": "sentriface.installer-lifecycle-rehearsal", "contract_version": 1,
-            "commercial_installer_sha256": commercial, "research_installer_sha256": research,
+            "commercial_installer_sha256": commercial, "research_installer_sha256": None,
             "application_sha256": app, "status": "PASS",
-            "scenarios": sorted(rp.RESEARCH_SCENARIOS if research else rp.COMMERCIAL_SCENARIOS)}
+            "scenarios": sorted(rp.COMMERCIAL_SCENARIOS | {"legacy-sibling-payload-preserved-and-ignored"})}
 
 
 def write_formal_commercial(root, dist, out, *, rehearsal=False):
@@ -258,34 +257,36 @@ def test_release_workflow_triggers_and_credential_boundaries():
     assert "needs.packaging-scope.outputs.formal != 'true'" in ci
 
 
-def test_private_research_workflow_is_isolated():
-    text = (ROOT / "packaging/release/research-installers/.github/workflows/research-release.yml").read_text()
-    assert "workflow_dispatch" in text and "repository_dispatch" not in text
-    assert "upload-artifact" not in text and "actions/cache" not in text and "secrets." not in text
-    assert "github.event.repository.private == true" in text and "github.triggering_actor" in text
-    assert text.index("research-prepare") < text.index("uses: ./.github/actions/windows-acceptance")
-    assert text.index("research-publish") > text.index("uses: ./.github/actions/windows-acceptance")
-    assert "commercial-reference:" in text and "steps.plan.outputs.research == 'build'" in text
-    register = rp.read_json(ROOT / "packaging/release/research-installers/research-model-permissions.json")
-    assert {item["file"]: item["sha256"] for item in register["models"]} == rp.research_models(ROOT)
-    assert all(item["status"] == "pending" for item in register["models"])
+def test_research_publication_entry_points_are_retired():
+    for command in ("research-authorize", "research-prepare", "research-publish"):
+        with pytest.raises(SystemExit) as stopped:
+            rp.main([command])
+        assert stopped.value.code == 2
 
 
-def test_destinations_are_two_public_commercial_and_one_private_research():
-    destinations = rp.load_destinations(ROOT)
-    assert sorted((d.edition, d.private) for d in destinations) == [
-        ("commercial", False), ("commercial", False), ("research", True)]
-    assert {d.repository for d in destinations} == {
-        "suraj-singh12/sentri-face-edge", "suraj-singh12/sentriface-edge-installers",
-        "suraj-singh12/sentriface-edge-research-installers"}
+def test_destinations_are_the_two_approved_public_repositories(tmp_path):
+    locations = rp.load_destinations(ROOT)
+    assert [(d.key, d.repository, d.edition, d.private) for d in locations] == [
+        ("source", rp.SOURCE_REPOSITORY, "commercial", False),
+        ("installers", "suraj-singh12/sentriface-edge-installers", "commercial", False),
+    ]
+    config = tmp_path / rp.DESTINATIONS
+    config.parent.mkdir(parents=True)
+    items = [vars(d) for d in locations]
+    for changes in (
+        dict(items[0], private=True),
+        dict(items[0], repository="foreign/source"),
+        dict(items[0], key="installers"),
+    ):
+        config.write_text(json.dumps({"destinations": [changes, items[1]]}), encoding="utf-8")
+        with pytest.raises(rp.ReleaseError, match="two approved public"):
+            rp.load_destinations(tmp_path)
 
 
 # ---- Commercial publication is independent of private rights and access
 
 def test_publishes_identical_commercial_bytes_without_private_access(assets):
     github = FakeGitHub()
-    github.repos.pop(rp.RESEARCH_REPOSITORY)
-    github.store.pop(rp.RESEARCH_REPOSITORY)
     result = run(github, assets)
     assert result["status"] == "PUBLISHED"
     assert github.published_order == ["owner/installers", SOURCE]
@@ -340,7 +341,7 @@ def test_preflight_uses_actual_write_permission_without_push_metadata():
     github = FakeGitHub()
     github.repos[SOURCE]["permissions"] = {"push": False}
     assert rp.preflight(github, DESTINATIONS, VERSION, COMMIT) == {
-        "source": "absent", "installers": "absent", "research": "absent",
+        "source": "absent", "installers": "absent",
     }
     assert github.write_probes == [(d.repository, "main") for d in DESTINATIONS]
 
@@ -423,7 +424,7 @@ def test_research_file_in_commercial_assets_blocks_everything(assets):
     github = FakeGitHub()
     with pytest.raises(rp.ReleaseError, match="allowlist"):
         run(github, assets)
-    assert not [name for repository, name in github.uploads if repository != rp.RESEARCH_REPOSITORY]
+    assert not github.uploads
     assert github.published_order == []
 
 
@@ -487,46 +488,6 @@ def test_published_release_missing_an_asset_is_never_altered(assets):
     github.store["owner/installers"][0]["assets"].pop()
     with pytest.raises(rp.ReleaseError, match="cannot be altered"):
         run(github, assets)
-
-
-# ---- research hand-off
-
-def approved_register(tmp_path, **change):
-    models = [{"file": name, "sha256": digest, "status": "approved", "approved_by": "Owner",
-               "approved_on": "2027-01-01", "evidence": "private register entry 1",
-               "permitted_uses": [rp.RESEARCH_USE], **change} for name, digest in rp.research_models(ROOT).items()]
-    path = tmp_path / "permissions.json"
-    path.write_text(json.dumps({"models": models}))
-    return path
-
-
-def authorize(register, commit=COMMIT, requested=None, head=COMMIT, checkout=COMMIT):
-    version = rp.configured_version(ROOT)
-    return rp.research_authorize(version, commit, requested or version, SOURCE, register, ROOT,
-                                 branch_head=lambda repository, branch: head if (repository, branch) == (
-                                     SOURCE, f"release-{version}") else "", checkout_head=checkout)
-
-
-def test_private_build_is_authorized_only_for_the_release_head_with_recorded_model_permissions(tmp_path):
-    register = approved_register(tmp_path)
-    assert [item["file"] for item in authorize(register)] == sorted(rp.research_models(ROOT))
-    with pytest.raises(rp.ReleaseError, match="does not match the checked-out version"):
-        authorize(register, requested="9.9.9")
-    with pytest.raises(rp.ReleaseError, match="full commit"):
-        authorize(register, commit="abc")
-    with pytest.raises(rp.ReleaseError, match="not the requested revision"):
-        authorize(register, checkout="b" * 40)
-    with pytest.raises(rp.ReleaseError, match="not the head of release-"):
-        authorize(register, head="b" * 40)
-    with pytest.raises(rp.ReleaseError, match="missing or unreadable"):
-        authorize(tmp_path / "absent.json")
-    for change in ({"status": "pending"}, {"sha256": "0" * 64}, {"evidence": " "}, {"approved_by": ""},
-                   {"permitted_uses": ["public-distribution"]}):
-        with pytest.raises(rp.ReleaseError, match="No recorded owner permission"):
-            authorize(approved_register(tmp_path, **change))
-    shipped = ROOT / "packaging/release/research-installers/research-model-permissions.json"
-    with pytest.raises(rp.ReleaseError, match="No recorded owner permission"):
-        authorize(shipped)
 
 
 def rebuilt(assets, tmp_path):
@@ -597,7 +558,6 @@ def test_run_that_stopped_before_a_full_set_was_uploaded_starts_again_from_one_b
     assert github.store[SOURCE] and github.store[SOURCE][0]["draft"]
     assert rp.plan_commercial(github, DESTINATIONS, VERSION, COMMIT) == "build"
     assert not github.store[SOURCE] and not github.store["owner/installers"]  # only the unpublished drafts went
-    assert not github.store[rp.RESEARCH_REPOSITORY]
     fresh = rebuilt(assets, tmp_path)
     result = run(github, fresh)
     assert result["commercial_sha256"][rp.commercial_assets(VERSION)[0]] == rp.sha256(
@@ -617,38 +577,6 @@ def test_commercial_interruption_uses_same_run_checkpoint(assets):
     assert len(github.uploads) == len(set(github.uploads))
 
 
-@pytest.fixture
-def private_candidate(assets, tmp_path):
-    """Inert data for the state machine. No actual model, installer, or API call."""
-    github = FakeGitHub()
-    run(github, assets)
-    reference = tmp_path / "reference"
-    qualification = rp.published_commercial_reference(github, DESTINATIONS, VERSION, COMMIT, reference)
-    dist, evidence, out = (tmp_path / name for name in ("fake-dist", "evidence", "research-out"))
-    dist.mkdir()
-    evidence.mkdir()
-    installer = dist / rp.research_assets(VERSION)[0]
-    installer.write_bytes(b"inert fixture")
-    research = rp.sha256(installer)
-    commercial = rp.sha256(reference / rp.commercial_assets(VERSION)[0])
-    app = qualification["payload"][release_payload.APP]
-    models = authorize(approved_register(tmp_path))
-    lifecycle = evidence / "installer-lifecycle-rehearsal.json"
-    lifecycle.write_text(json.dumps(fake_lifecycle(commercial, app, research)))
-    (evidence / "installed-inspection-research.json").write_text(json.dumps({
-        "status": "PASS", "installer_sha256": research, "application_sha256": app,
-        "model_payload": [{"path": item["file"], "sha256": item["sha256"]} for item in models],
-    }))
-    (evidence / "packaging-acceptance.json").write_text(json.dumps({
-        "checkout_sha": COMMIT, "scope": "dual", "actions_repository": rp.RESEARCH_REPOSITORY,
-        "actions_run_id": "42", "actions_run_attempt": "1", "installer_lifecycle_sha256": rp.sha256(lifecycle),
-        "installers": [{"variant": variant, "sha256": sha, "application_sha256": app,
-                        "inspection_sha256": rp.sha256(evidence / "installed-inspection-research.json")}
-                       for variant, sha in [("Commercial", commercial), ("Research", research)]],
-    }))
-    return github, reference, dist, evidence, out, models
-
-
 def test_only_published_identical_commercial_bytes_can_supply_the_shared_app(assets, tmp_path):
     github = FakeGitHub()
     with pytest.raises(rp.ReleaseError, match="not published"):
@@ -657,40 +585,6 @@ def test_only_published_identical_commercial_bytes_can_supply_the_shared_app(ass
     github.store[SOURCE][0]["assets"][0]["digest"] = "sha256:" + "1" * 64
     with pytest.raises(rp.ReleaseError, match="copies disagree"):
         rp.published_commercial_reference(github, DESTINATIONS, VERSION, COMMIT, tmp_path / "out")
-
-
-def test_private_resume_reuses_qualified_binary_when_checksum_upload_was_interrupted(private_candidate, tmp_path):
-    github, reference, dist, evidence, out, models = private_candidate
-    destination = DESTINATIONS[2]
-    rp.research_draft(github, destination, VERSION, COMMIT, dist, evidence, out, models, reference)
-    github.fail_upload = (destination.repository, rp.research_assets(VERSION)[1])
-    with pytest.raises(rp.ReleaseError, match="simulated interrupted upload"):
-        rp.publish_research(github, destination, VERSION, COMMIT, out, reference, models)
-    assert destination.repository not in github.published_order
-    checkpoint = tmp_path / "resume"
-    assert rp.recover_research(github, destination, VERSION, COMMIT, reference, models, checkpoint)
-    rp.publish_research(github, destination, VERSION, COMMIT, checkpoint, reference, models)
-    assert github.published_order[-1] == destination.repository
-    assert len(github.uploads) == len(set(github.uploads))
-    assert rp.recover_research(github, destination, VERSION, COMMIT, reference, models, tmp_path / "complete")
-    rp.publish_research(github, destination, VERSION, COMMIT, checkpoint, reference, models)
-    assert github.published_order.count(destination.repository) == 1
-
-
-@pytest.mark.parametrize("alter", [
-    lambda report: report.update(model_payload=[]),
-    lambda report: report["model_payload"][0].update(sha256="a" * 64),
-    lambda report: report.update(installer_sha256="a" * 64),
-])
-def test_mock_model_or_different_installer_cannot_qualify(private_candidate, alter):
-    github, reference, dist, evidence, out, models = private_candidate
-    installed = evidence / "installed-inspection-research.json"
-    report = rp.read_json(installed)
-    alter(report)
-    installed.write_text(json.dumps(report))
-    with pytest.raises(rp.ReleaseError, match="Genuine private model-dependent acceptance"):
-        rp.research_draft(github, DESTINATIONS[2], VERSION, COMMIT, dist, evidence, out, models, reference)
-    assert not github.store[rp.RESEARCH_REPOSITORY]
 
 
 def test_stale_branch_after_staging_stops_before_publication(assets):
@@ -1061,30 +955,6 @@ def test_recovery_code_is_read_from_redirected_input(monkeypatch):
         monkeypatch.setattr(sys, "stdin", missing)
         with pytest.raises(api_server.RecoveryError):
             api_server._read_recovery_code()
-
-
-@pytest.mark.parametrize("change", [
-    {"GITHUB_ACTOR": "collaborator"},
-    {"GITHUB_TRIGGERING_ACTOR": "collaborator"},
-    {"GITHUB_REF": "refs/heads/other"},
-    {"GITHUB_EVENT_NAME": "repository_dispatch"},
-    {"GITHUB_REPOSITORY": SOURCE},
-])
-def test_private_workflow_requires_owner_dispatch_even_for_recovery(tmp_path, monkeypatch, change):
-    event = tmp_path / "event.json"
-    owner = rp.RESEARCH_REPOSITORY.split("/")[0]
-    event.write_text(json.dumps({"repository": {"private": True, "full_name": rp.RESEARCH_REPOSITORY,
-                                                "owner": {"login": owner}, "default_branch": "main"}}))
-    values = dict(GITHUB_ACTOR=owner, GITHUB_TRIGGERING_ACTOR=owner, GITHUB_REF="refs/heads/main",
-                  GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REPOSITORY=rp.RESEARCH_REPOSITORY,
-                  GITHUB_EVENT_PATH=str(event))
-    for key, value in values.items():
-        monkeypatch.setenv(key, value)
-    rp.private_runtime(rp.RESEARCH_REPOSITORY)
-    for key, value in change.items():
-        monkeypatch.setenv(key, value)
-    with pytest.raises(rp.ReleaseError, match="owner dispatch"):
-        rp.private_runtime(rp.RESEARCH_REPOSITORY)
 
 
 def test_checkpoint_lookup_is_bound_to_the_same_run_and_rejects_ambiguity():

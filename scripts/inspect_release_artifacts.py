@@ -31,11 +31,7 @@ PE_MACHINES = {
     0xAA64: "ARM64",
 }
 EXPECTED_MACHINE = "AMD64"
-RESEARCH_MODELS = {
-    "det_500m.onnx": (2_524_817, "5e4447f50245bbd7966bd6c0fa52938c61474a04ec7def48753668a9d8b4ea3a"),
-    "w600k_r50.onnx": (174_383_860, "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43"),
-}
-VALID_VARIANTS = {"Commercial", "Research"}
+VALID_VARIANTS = {"Commercial"}
 
 
 def _sha256(path: Path) -> str:
@@ -199,28 +195,6 @@ def inspect_distribution(
         errors.append(f"release variant is unsupported: {variant}")
     if variant == "Commercial" and model_payload is not None and model_payload.exists():
         errors.append("Commercial release must not include a bundled model payload")
-    if variant == "Research":
-        if model_payload is None or not model_payload.is_dir():
-            errors.append("Research bundled model payload is missing")
-        else:
-            payload_files = sorted(path for path in model_payload.iterdir() if path.is_file())
-            payload_names = {path.name for path in payload_files}
-            required_names = set(RESEARCH_MODELS) | {"research-model-provenance.json", "THIRD-PARTY-MODEL-NOTICE.txt"}
-            if payload_names != required_names:
-                errors.append("Research bundled model payload does not contain exactly the approved files")
-            for name, (expected_size, expected_sha256) in RESEARCH_MODELS.items():
-                path = model_payload / name
-                if not path.is_file():
-                    continue
-                size = path.stat().st_size
-                digest = _sha256(path)
-                if size != expected_size or digest != expected_sha256:
-                    errors.append(f"Research model identity mismatch: {name}")
-                payload_records.append({"path": name, "size": size, "sha256": digest})
-            for path in payload_files:
-                if path.suffix.casefold() == ".onnx" and path.name not in RESEARCH_MODELS:
-                    errors.append(f"unexpected Research model weight: {path.name}")
-
     architectures = {item["architecture"] for item in native_binaries}
     if installer_record is not None:
         architectures.add(installer_record["architecture"])

@@ -114,7 +114,6 @@ from sentriface.runtime_hardening import (
     is_restore_staging_name,
     validate_managed_storage,
 )
-from sentriface.model_provisioning import provision_bundled_research_models
 from sentriface.model_setup import LEGACY_USAGE_CHOICES, MODEL_COMBINATIONS
 from sentriface.models import (
     EmbeddingRecord,
@@ -3893,15 +3892,6 @@ def create_server(
         if linux_source_onnx:
             server.key_protection = "linux-source-development-file"
         server.log_event("startup", runtime=runtime, port=server.server_port)
-        if not model_ready:
-            try:
-                if provision_bundled_research_models(server):
-                    model_ready = True
-                    model_error = ""
-            except Exception as exc:
-                server.model_ready = False
-                server.model_error = redact_log_text(str(exc).strip("'")) or "Bundled Research model provisioning failed"
-                server.log_event("bundled-research-model-provisioning-failed", error=server.model_error)
         if not server.model_ready:
             server.log_event("model-setup-required", error=server.model_error)
         return server

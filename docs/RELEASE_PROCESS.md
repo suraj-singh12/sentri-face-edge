@@ -1,7 +1,7 @@
 # Release process
 
 How a SentriFace Edge version is built, gated and published. Development CI
-runs on PRs and integration pushes. A numeric release-branch push calls the public Commercial release workflow. Private workflow history and the withdrawal dependency are recorded below.
+runs on PRs and integration pushes. A numeric release-branch push calls the public Commercial release workflow. The development branch builds one model-free BYOM installer.
 
 ## Repositories
 
@@ -9,13 +9,9 @@ runs on PRs and integration pushes. A numeric release-branch push calls the publ
 | --- | --- | --- |
 | `suraj-singh12/sentri-face-edge` | public | Source. Commercial release assets. |
 | `suraj-singh12/sentriface-edge-installers` | public | The same Commercial release assets, byte for byte. No source. |
-| `suraj-singh12/sentriface-edge-research-installers` | private | Historical Research destination. Live deployment and rights are pending verification. |
 
 The destination list is `packaging/release/destinations.json`. The source
 workflow has credentials only for the two public Commercial destinations.
-The versioned private workflow template consumes the published Commercial
-reference using public read access. Its intended boundaries require separate
-rights for exact model inputs and access-controlled handling of any artifacts.
 
 ## Version authority
 
@@ -69,7 +65,7 @@ Create `release-X.Y.Z` from the current `main` head, change only
    SHA-256 of `release-manifest.json`. The workflow checks the CI producer,
    exact commit, current release head and reviewed manifest. Its existing
    publish job reads back and hashes the staged files before publishing both
-   drafts. It has no build step. Research has a separate gate.
+   drafts. It has no build step.
 
 ## Install or upgrade an existing Windows installation
 
@@ -86,12 +82,14 @@ recovery onto a fresh installation.
 
 ## Private Research continuity
 
-Source templates and old release records describe a separate owner-managed
-Research route. Its live deployment and rights are tracked in
-[P1.4](https://github.com/suraj-singh12/sentri-face-edge/issues/165).
-Verified permissions and continuity for existing installations are required
-before withdrawal. Historical operating instructions remain in the
-[versioned release process](https://github.com/suraj-singh12/sentri-face-edge/blob/8693894654d2e2a77d7d44a349a2c21b54d63b2a/docs/RELEASE_PROCESS.md#private-research-qualification-and-publication).
+The owner disabled the private workflow. Historical repository records and
+permission declarations remain in custody. The development branch builds only
+the model-free BYOM installer. Existing per-user model authority and
+lawfully held local model files stay available. Legacy bundled sibling
+files are left in place and have no automatic import path.
+
+[Historical release process](https://github.com/suraj-singh12/sentri-face-edge/blob/8693894654d2e2a77d7d44a349a2c21b54d63b2a/docs/RELEASE_PROCESS.md#private-research-qualification-and-publication)
+· [P1.4](https://github.com/suraj-singh12/sentri-face-edge/issues/165)
 
 ## Recovering an interrupted release
 
@@ -158,9 +156,9 @@ PR rehearsal consumes the same Commercial bytes as engineering acceptance.
 Commercial lifecycle and native checks apply to packaging candidates. A release
 rehearsal also checks payload identity and LGPL compliance and assembles a
 manifest marked ineligible for publication. The stable `windows-package`
-context reflects Commercial qualification for the selected route. A broad
-scope still retains the private qualification obligation for Research. The
-status of that obligation does not control the Commercial check.
+context reflects Commercial BYOM qualification. The planner's historical
+broad-impact classification still selects full qualification for lifecycle,
+security and installer changes.
 
 Labeled integration revisions with identical merge and head trees can select
 the exact head in the same Commercial run. For dev, this handoff also requires
@@ -171,7 +169,7 @@ label events, forks and different trees retain the exact-head Commercial path.
 Revert publication scheduling and its workflows as a unit if it regresses.
 Disable further release pushes first and retain the landed public acquisition
 guard. Existing released assets stay immutable. Resume a partial release only
-with the compatible edition workflow and its original exact assets.
+with the approved public workflow and its original exact assets.
 
 ### Landed Windows evidence
 

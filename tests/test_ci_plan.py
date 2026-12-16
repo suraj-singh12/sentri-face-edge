@@ -301,16 +301,6 @@ def test_private_receipt():
             verify(dict(receipt, **{key: "wrong"}), receipt["commit"], receipt["tree"])
 
 
-def test_public_download_blocked_before_network(monkeypatch, tmp_path):
-    from scripts import acquire_research_models as models
-
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    monkeypatch.setenv("GITHUB_REPOSITORY", "suraj-singh12/sentri-face-edge")
-    monkeypatch.setattr(models.urllib.request, "urlopen", lambda *a, **kw: pytest.fail("network"))
-    with pytest.raises(RuntimeError, match="denied"):
-        models._download("https://example.invalid", tmp_path / "archive", "fixture")
-
-
 def test_merge_tree_and_label_plan(tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(tmp_path / "event"))

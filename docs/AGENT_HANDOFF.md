@@ -49,7 +49,6 @@ symbol sets and their regression coverage when moving that logic.
 | Exact-head milestone rehearsal | Use the supported `packaging-acceptance` or `release-validation` label route as appropriate. An independent label event or changed merge tree can require an exact-head run. |
 | Manually selected Commercial candidate | The registered public `release-candidates` workflow takes the selected ref's full SHA and packages Commercial. |
 | Numeric release-branch push | The formal Commercial workflow checks version, ancestry, legal approvals, native qualification and LGPL closure. Its unsigned output can only be published as a pilot prerelease. |
-| Research engineering or pilot qualification | Owner-controlled private workflows require exact model permissions and genuine dual acceptance with installed-model, lifecycle and application-identity evidence. The formal private workflow repackages the exact qualified model-free Commercial payload. |
 
 Accept installer evidence from a successful producer and its matching attempt.
 Read `packaging-acceptance.json` and verify the checkout, tree, scope, input

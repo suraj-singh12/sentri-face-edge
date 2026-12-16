@@ -87,7 +87,11 @@ compliance manifest. Require the same bytes at a clean install, allowing only
 the checked-in installer additions and Inno uninstaller files. Preserve
 historical manifest verification and the exact Commercial checkpoint.
 
-Live private workflows and retention rights require independent verification.
-Retain old authorities and model continuity until an owner-reviewed inventory
-establishes what exists, which materials may be retained and what safely
-replaces a payload-only recovery path. [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165).
+Read-only verification identified the live private workflow and no qualified
+private distribution in the visible history. The owner approved disabling
+that workflow while preserving its repository, runs, artifacts and records.
+No known Research installation requires a dedicated route. Retire source and
+release entry points, keep original permission and legal records, and leave
+existing sibling payloads unchanged. Lawfully held files can enter through
+the same verified BYOM setup as other local files. Keep the controlled Windows
+reference sealed. [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165).

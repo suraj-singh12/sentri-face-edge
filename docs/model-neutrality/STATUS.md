@@ -145,8 +145,17 @@ exact installer inspection. Both public v3.0.0 manifests match the accepted
 SHA-256. Root README already guides readers to the published BYOM installer
 and local model setup.
 
-The private Research repository still returned HTTP 404 through the
-available authorized access. Owner clarification covers customer deployment
-and external import history. Internal Research workflows, rights, archival
-custody and dormant installation continuity remain unverified. P1.4 remains
-open. Withdrawal decisions depend on this evidence.
+The owner restored private read access and approved disabling the active
+private Research workflow as the sole administrative exception. Its disabled
+state was verified. The owner reported no customer deployments or known
+Research installations requiring a dedicated continuity route. Internal
+records, lawful local model copies and the controlled reference environment
+retain their custody.
+
+The candidate retires restricted acquisition, bundled first-start import,
+dedicated Research packaging and publication, and the private destination
+from the live release schema. New installers are model-free BYOM under the
+existing Commercial name and AppId. Existing model authority and restore
+semantics stay in place. Legacy sibling payloads are left on disk and ignored
+at startup. The populated native rehearsal exercises this with an inert
+legacy sibling alongside the ordinary data, licensing and firewall checks.
