@@ -51,3 +51,5 @@ Authorized operators should request that reference from the owner and locate the
 ## P1.3 local checkpoint
 
 - [Exact candidate, focused tests and integration hold](https://github.com/suraj-singh12/sentri-face-edge/blob/c3e07d7c303ac4052c343dfa3b6e16daddd434b1/evidence/phase-1/P1.3/2026-12-16/README.md). Use [#164](https://github.com/suraj-singh12/sentri-face-edge/issues/164) for the branch head and current disposition. The recovery and World procedures were exercised on disposable local fixtures. The original installed failure and blocked record are retained.
+
+- [P1.3 lineage clarification, exact source and restore tests](https://github.com/suraj-singh12/sentri-face-edge/blob/f505166522b0570026d5a350f1f4a2a90a2fbdb7/evidence/phase-1/P1.3/2026-12-16/lineage/README.md). This supersedes the earlier provisional pointer-only guard and preserves its original record.
