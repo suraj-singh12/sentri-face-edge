@@ -62,4 +62,6 @@ Authorized operators should request that reference from the owner and locate the
 
 ## P1.4 Commercial candidate
 
-- [Independent Commercial controls and continuity evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/b1fe7d0d6996e0eba28cfcb30a2c95f606e6a362/evidence/phase-1/P1.4/2026-12-16/commercial-controls/README.md). Includes the dual-public v3.0.0 manifest comparison, actual deposited path inventory from P1.3, local release checks and limitations for private Research withdrawal.
+- [Independent Commercial controls and continuity evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/b1fe7d0d6996e0eba28cfcb30a2c95f606e6a362/evidence/phase-1/P1.4/2026-12-16/commercial-controls/README.md). Includes the dual-public v3.0.0 manifest comparison, the P1.3 compiler's reported input paths and local release checks.
+
+- [Authorized access reconciliation](https://github.com/suraj-singh12/sentri-face-edge/blob/f071e7eb381a003deb34da061d5f014d71388184/evidence/phase-1/P1.4/2026-12-16/private-reconciliation/README.md) and [Research retirement and BYOM preflight](https://github.com/suraj-singh12/sentri-face-edge/blob/b78def0871622b24ef6714b5e94bfe19f6473873/evidence/phase-1/P1.4/2026-12-16/retirement/README.md). Record the owner-authorized Workflow disable, source retirement and focused preflight. See [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165) for exact hosted and landed qualification.
