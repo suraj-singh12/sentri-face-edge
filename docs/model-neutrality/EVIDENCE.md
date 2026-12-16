@@ -59,3 +59,7 @@ Authorized operators should request that reference from the owner and locate the
 - [P1.3 verification and activation of the original copied pair](https://github.com/suraj-singh12/sentri-face-edge/blob/c946b3ac2b849c8907a61a35649cccdb703ded1b/evidence/phase-1/P1.3/2026-12-16/selected-copy/README.md). Chromium verified selecting an older copy, recording independently supplied lineage values and activating it through the separate confirmation.
 
 - [P1.3 hosted fixture failures and corrected backend preflight](https://github.com/suraj-singh12/sentri-face-edge/blob/662b89f3bfc2507c543858ec20bde3d24c695850/evidence/phase-1/P1.3/2026-12-16/backend-preflight/README.md). The candidate's test fixtures now use normal initialization or explicit synthetic identity. The complete local backend passed before the next hosted cycle.
+
+## P1.4 Commercial candidate
+
+- [Independent Commercial controls and continuity evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/b1fe7d0d6996e0eba28cfcb30a2c95f606e6a362/evidence/phase-1/P1.4/2026-12-16/commercial-controls/README.md). Includes the dual-public v3.0.0 manifest comparison, actual deposited path inventory from P1.3, local release checks and limitations for private Research withdrawal.
