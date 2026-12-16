@@ -47,3 +47,7 @@ Authorized operators should request that reference from the owner and locate the
 ## P1.2 checks
 
 - [#162 local qualification and asset identity](https://github.com/suraj-singh12/sentri-face-edge/blob/2794eb13d401da06bca589f2ea085f97f3c6ce60/evidence/phase-1/P1.2/2026-12-15/README.md). Development code and generated assets were frozen before this documentation link. Follow the issue for the exact hosted and landed evidence.
+
+## P1.3 local checkpoint
+
+- [Exact candidate, focused tests and integration hold](https://github.com/suraj-singh12/sentri-face-edge/blob/c3e07d7c303ac4052c343dfa3b6e16daddd434b1/evidence/phase-1/P1.3/2026-12-16/README.md). Use [#164](https://github.com/suraj-singh12/sentri-face-edge/issues/164) for the branch head and current disposition. The recovery and World procedures were exercised on disposable local fixtures. The original installed failure and blocked record are retained.
