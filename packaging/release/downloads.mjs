@@ -23,6 +23,16 @@ async function github(path, token, binary = false) {
 
 async function download(pin, filename, token) {
   if (!token || !/^\d+\.\d+\.\d+$/.test(pin.version) || !/^[a-f0-9]{64}$/.test(pin.sha256)) throw Error();
+  // Reject unknown paths before spending any authenticated API requests.
+  const installer = "SentriFaceEdge-" + pin.version + "-Commercial-x64.exe";
+  const allowed = [
+    installer, installer + ".sha256", installer + ".provenance.json",
+    "SentriFaceEdge-" + pin.version + "-LGPL-Corresponding-Source-Windows-x64.zip",
+    "lgpl-corresponding-source-manifest.json", "compliance-manifest.json",
+    "dependency-inventory.json", "THIRD_PARTY_NOTICES.md", "EULA.txt",
+    "RELEASE-NOTES.md", "SHA256SUMS.txt", "release-manifest.json",
+  ];
+  if (!allowed.includes(filename)) return new Response(null, { status: 404 });
   const tag = "v" + pin.version;
   const release = await (await github("/tags/" + tag, token)).json();
   if (release.draft !== false || release.prerelease !== true || release.tag_name !== tag) throw Error();

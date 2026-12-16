@@ -28,7 +28,7 @@ for (const [slot, version] of [["latest", "3.1.0"], ["previous", "3.0.0"]]) {
     const env = { APPROVED_RELEASES: JSON.stringify({ [slot]: pin }), GITHUB_READ_TOKEN: "fixture" };
     const request = name => worker.fetch(new Request("https://downloads.sentriface.in/" + slot + "/" + name), env);
     const location = "https://release-assets.githubusercontent.com/fixture";
-    t.mock.method(globalThis, "fetch", async (url, options) => {
+    const upstream = t.mock.method(globalThis, "fetch", async (url, options) => {
       if (String(url) === location) {
         assert.equal(options.headers, undefined);
         return new Response(version);
@@ -44,7 +44,10 @@ for (const [slot, version] of [["latest", "3.1.0"], ["previous", "3.0.0"]]) {
     const response = await request("SHA256SUMS.txt");
     assert.equal(await response.text(), version);
     assert.equal(response.headers.get("Location"), null);
+    const before = upstream.mock.callCount();
     assert.equal((await request("engineering-provenance.json")).status, 404);
+    assert.equal((await request("SentriFaceEdge-9.9.9-Commercial-x64.exe")).status, 404);
+    assert.equal(upstream.mock.callCount(), before);
     release.draft = true;
     assert.equal((await request("SHA256SUMS.txt")).status, 502);
     release.draft = false;

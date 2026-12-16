@@ -884,10 +884,15 @@ def checkpoint_artifact(run_id: str, *, fetch=subprocess.check_output) -> str:
         raise ReleaseError("Invalid release run identity")
     endpoint = f"repos/{SOURCE_REPOSITORY}/actions/runs/{run_id}/artifacts"
     data = json.loads(fetch(["gh", "api", endpoint], timeout=60))
-    exact = [item for item in data["artifacts"]
-             if item["name"] == "commercial-release-receipt" and not item["expired"]]
-    if not exact:
+    # A failed-jobs-only rerun can retain the receipt of an earlier successful build job.
+    receipts = {}
+    for item in data["artifacts"]:
+        match = re.fullmatch(r"commercial-release-receipt-([1-9][0-9]*)", item["name"])
+        if match and not item["expired"]:
+            receipts.setdefault(int(match[1]), []).append(item)
+    if not receipts:
         return ""
+    exact = receipts[max(receipts)]
     if (len(exact) != 1 or not re.fullmatch(r"sha256:[a-f0-9]{64}", str(exact[0].get("digest")))
             or not re.fullmatch(r"[1-9][0-9]*", str(exact[0]["id"]))):
         raise ReleaseError("Ambiguous or unverifiable Commercial checkpoint")

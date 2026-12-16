@@ -107,7 +107,7 @@ jobs:
       - name: Retain only the qualification receipt on the source run
         uses: actions/upload-artifact@v4
         with:
-          name: commercial-release-receipt
+          name: commercial-release-receipt-${{ github.run_attempt }}
           path: release-assets/release-manifest.json
           retention-days: 7
           if-no-files-found: error

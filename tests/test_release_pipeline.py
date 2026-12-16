@@ -1057,13 +1057,17 @@ def test_pending_approval_refuses_distribution_before_network(command, tmp_path,
 
 
 def test_checkpoint_lookup_is_bound_to_the_same_run_and_rejects_ambiguity():
-    artifact = {"id": 7, "name": "commercial-release-receipt", "digest": "sha256:" + "a" * 64, "expired": False}
+    artifact = {"id": 7, "name": "commercial-release-receipt-1", "digest": "sha256:" + "a" * 64, "expired": False}
 
     def fetch(command, *, timeout):
         assert command[-1] == f"repos/{rp.SOURCE_REPOSITORY}/actions/runs/99/artifacts"
         return json.dumps({"artifacts": [artifact]})
 
     assert rp.checkpoint_artifact("99", fetch=fetch) == "7"
+    assert "commercial-release-receipt-${{ github.run_attempt }}" in (ROOT / ".github/workflows/release.yml").read_text()
+    retry = dict(artifact, name="commercial-release-receipt-10", id=8)
+    assert rp.checkpoint_artifact("99", fetch=lambda *args, **kwargs: json.dumps(
+        {"artifacts": [retry, artifact, dict(artifact, name="commercial-release-receipt-9")]})) == "8"
     assert rp.checkpoint_artifact("99", fetch=lambda *args, **kwargs: json.dumps(
         {"artifacts": [dict(artifact, expired=True)]})) == ""
     with pytest.raises(rp.ReleaseError, match="Ambiguous"):
@@ -1080,7 +1084,7 @@ def test_publication_checkpoint_requires_successful_exact_release_push(overrides
     run = {"path": ".github/workflows/ci.yml", "event": "push", "head_branch": f"release-{VERSION}",
            "head_repository": {"full_name": rp.SOURCE_REPOSITORY}, "head_sha": COMMIT,
            "status": "completed", "conclusion": "success", **overrides}
-    artifact = {"id": 7, "name": "commercial-release-receipt", "digest": f"sha256:{'a' * 64}", "expired": False}
+    artifact = {"id": 7, "name": "commercial-release-receipt-1", "digest": f"sha256:{'a' * 64}", "expired": False}
 
     def fetch(command, *, timeout):
         endpoint = command[-1]
