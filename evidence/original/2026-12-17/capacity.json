@@ -1,0 +1,41 @@
+{
+  "low": {
+    "hosted_runner_minutes_linux_windows_macos": [
+      2394.9,
+      1377.0,
+      254.34
+    ],
+    "estimated_rounded_github_usd": 48.59,
+    "estimated_free_overage_usd": 36.59,
+    "optional_m3_macos_minutes": 180,
+    "estimated_github_usd_with_m3": 37.43,
+    "estimated_free_overage_usd_with_m3": 25.43,
+    "remaining_runner_minutes_on_github_with_m3": 3846.24
+  },
+  "central": {
+    "hosted_runner_minutes_linux_windows_macos": [
+      3269.84,
+      2382.24,
+      384.72
+    ],
+    "estimated_rounded_github_usd": 73.67,
+    "estimated_free_overage_usd": 61.67,
+    "optional_m3_macos_minutes": 180,
+    "estimated_github_usd_with_m3": 62.51,
+    "estimated_free_overage_usd_with_m3": 50.51,
+    "remaining_runner_minutes_on_github_with_m3": 5856.8
+  },
+  "high": {
+    "hosted_runner_minutes_linux_windows_macos": [
+      4407.0,
+      4243.2,
+      579.0
+    ],
+    "estimated_rounded_github_usd": 113.39,
+    "estimated_free_overage_usd": 101.39,
+    "optional_m3_macos_minutes": 180,
+    "estimated_github_usd_with_m3": 102.23,
+    "estimated_free_overage_usd_with_m3": 90.23,
+    "remaining_runner_minutes_on_github_with_m3": 9049.2
+  }
+}

@@ -1,0 +1,31 @@
+run_id,attempt,reason,runner_min,elapsed_min,longest_timed_job,longest_job_min
+49120395328,1,#137 ordinary PR pre-consolidation,105.02,53.02,windows-package,52.55
+49120395311,1,#137 separate PR release rehearsal,43.4,43.48,commercial,43.05
+49127677829,1,#137 integration push,93.65,45.15,windows-package,44.6
+49240400295,1,#145 consolidated PR,107.27,51.88,commercial-candidate,51.37
+49253330671,1,#145 post-merge consolidated,101.38,48.58,commercial-candidate,48.02
+49464008739,1,#150 main version-neutral promotion,96.42,47.43,commercial-candidate,46.87
+49470434833,1,#150 formal v3.0.0 qualification,86.85,59.6,formal-commercial-release / commercial,40.65
+49520869323,1,#150 separate publication,1.23,1.33,publish,1.23
+49518856894,1,P1.0b superseded #158,12.9,3.52,backend (macos-latest),2.32
+49519851454,1,P1.0b superseded #158,11.32,3.08,backend (ubuntu-latest),2.62
+49520834668,1,P1.0b superseded #158,13.62,3.8,backend (ubuntu-latest),3.17
+49521694937,1,P1.0b superseded #158,18.9,4.2,backend (macos-latest),3.63
+49522679432,1,P1.0b superseded #158,23.65,5.48,backend (macos-latest),4.48
+49523794854,1,P1.0b reviewed #158,99.87,40.1,commercial-candidate,39.53
+49531133391,1,P1.0b landed,99.95,51.8,commercial-candidate,51.17
+49551082820,1,P1.1 initial hosted PR,59.83,24.57,backend (windows-latest),24.1
+49607886815,1,P1.1 final PR macOS cancellation,46.87,22.42,backend (windows-latest),21.78
+49612638803,1,P1.1 push macOS cancellation,59.63,30.87,lint-and-browser-smoke,30.25
+49677675139,1,P1.2 accepted PR,107.05,55.55,commercial-candidate,54.97
+49686616529,1,P1.2 landed,95.2,41.25,commercial-candidate,40.68
+49743546392,1,P1.3 accepted PR,108.88,46.78,commercial-candidate,46.17
+49751035903,1,P1.3 landed browser failure and rerun,101.72,48.8,commercial-candidate,48.15
+49751035903,2,P1.3 landed browser failure and rerun,100.12,67.62,commercial-candidate,48.15
+49761149462,1,P1.4 accepted PR,87.33,36.17,commercial-candidate,35.55
+49767914698,1,P1.4 landed,103.4,49.32,commercial-candidate,48.68
+49792882325,1,P1.5 initial docs checkpoint,0.37,0.42,packaging-scope,0.37
+49874386102,1,P1.5 mixed engineering checkpoint,100.13,39.12,commercial-candidate,38.42
+49891705604,1,P1.5 latest completed full checkpoint at cutoff,88.87,36.75,commercial-candidate,36.02
+49947122150,,P1.5 active head censored at cutoff,,,,
+47182682639,1,Bounded compiler trial,64.37,64.53,windows-compiler-cold,41.93

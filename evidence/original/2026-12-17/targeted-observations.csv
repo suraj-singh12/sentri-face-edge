@@ -1,0 +1,19 @@
+run_id,job_id,observation,classification
+47164562831,144460949504,Windows-only queue concurrency test surfaced missing review ID; Linux and macOS succeeded,E
+47395723828,145260613841,Windows-only restore tests failed protected schema table-inventory assertions; Linux and macOS succeeded,E
+47791236020,146533898065,Windows-only native mount manager test failed volume identity assertion; Linux and macOS succeeded,B
+48469645828,148890319685,Windows-only mock macOS firmlink test failed rejection-message assertion; Linux and macOS succeeded,E
+49607886815,152769202919,macOS job cancelled and raw log unavailable; runtime fault unconfirmed,unknown
+49612638803,152786286147,macOS job cancelled and raw log unavailable; runtime fault unconfirmed,unknown
+49751035903,153262519940,Chromium faces-step focus assertion failed for only this job in the first landed attempt,A
+49751035903,153290858383,Chromium passed on the second attempt without a source change,A
+49253330671,151528919211,Nuitka clcache 791 misses and zero hits; compiler banner to executable 18.09 min; executable to lifecycle passed 2.67 min,F
+49470434833,152297568366,Nuitka clcache 791 misses and zero hits; compiler banner to executable 15.85 min; executable to lifecycle passed 2.50 min,F
+49523794854,152470196123,Nuitka clcache 791 misses and zero hits,F
+49743546392,153237864029,Nuitka clcache 792 misses and zero hits; compiler banner to executable 17.67 min; executable to lifecycle passed 2.72 min,F
+49767914698,153319270062,Nuitka clcache 792 misses and zero hits; compiler banner to executable 22.51 min; executable to lifecycle passed 2.72 min,F
+49520869323,152459741418,Publication downloaded checkpoint and published existing manifest; no Windows producer in run,F
+47182682639,144526004162,Historical cold build logged 763 misses and no hits. Compiler banner to executable 21.46 min.,F
+47182682639,144553988651,Historical warm build logged 763 hits and no misses. Compiler banner to executable 2.01 min.,F
+49470434833,152297568366,Observed nested minutes: full compile 18.33 / embedded pytest 17.89 / exact npm 0.29 / frontend tests 0.22 / Inno 0.81 / installed inspection 0.25 / populated lifecycle 1.03,F
+49767914698,153319270062,Observed nested minutes: full compile 25.89 / embedded pytest 17.95 / exact npm 0.48 / frontend tests 0.34 / Inno 0.82 / installed inspection 0.33 / populated lifecycle 1.21,F

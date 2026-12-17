@@ -1,0 +1,84 @@
+case,base,head,target,event,paths,lane,package_mode,rehearsal,trigger_paths
+P1.0a #157,41198707d80dd9c66609b264a49402e012b10446,8dcdc817c12b8453e0a162fb95c99a6e61fa797f,dev,push,9,full,dual,True,
+P1.0b #158,8dcdc817c12b8453e0a162fb95c99a6e61fa797f,0f9483db5dec6a110aacc54a2522e1348bb0a7aa,dev,push,15,full,dual,False,".github/dev-docs-requirements.txt
+.github/workflows/ci.yml
+.github/workflows/pr-release-validation.yml
+scripts/ci_plan.py
+tests/test_ci_packaging_acceptance.py"
+P1.1 #161,0f9483db5dec6a110aacc54a2522e1348bb0a7aa,b0d33b2f7d443f5f8152eca40bcd768d35d72dfa,dev,push,11,full,none,False,
+P1.2 #163,b0d33b2f7d443f5f8152eca40bcd768d35d72dfa,8693894654d2e2a77d7d44a349a2c21b54d63b2a,dev,push,30,full,dual,False,"README.md
+docs/DEVELOPMENT_MODE.md
+docs/examples/model-onboarding/commercial-license.example.json
+docs/examples/model-onboarding/research-use.example.json
+models/MODELS.md
+scripts/fetch_models.py
+scripts/m8_record_acceptance.py
+src/sentriface/api_server.py
+src/sentriface/model_bundle.py
+src/sentriface/model_errors.py
+src/sentriface/model_setup.py"
+P1.3 #166,8693894654d2e2a77d7d44a349a2c21b54d63b2a,cdbb346a8e78cc9005a46b41fac06aec7a04ad48,dev,push,41,full,dual,False,"README.md
+docs/DEVELOPMENT_MODE.md
+models/MODELS.md
+packaging/README.md
+packaging/linux/sentriface.service
+src/sentriface/api_server.py
+src/sentriface/cli.py
+src/sentriface/components/onnx_components.py
+src/sentriface/contracts.py
+src/sentriface/embedding_space.py
+src/sentriface/model_activation.py
+src/sentriface/model_errors.py
+src/sentriface/model_setup.py
+src/sentriface/storage/sqlite_store.py"
+P1.4 #167,cdbb346a8e78cc9005a46b41fac06aec7a04ad48,d6123faa56532c9d4fd705302fc4bdc5e03f9907,dev,push,42,full,dual,True,".github/actions/windows-acceptance/action.yml
+.github/workflows/ci.yml
+.github/workflows/release-candidates.yml
+README.md
+build_release.ps1
+docs/LICENSING.md
+installer/SentriFaceEdge.iss
+models/MODELS.md
+packaging/README.md
+packaging/release/commercial-runtime-paths.json
+packaging/release/destinations.json
+packaging/release/research-installers/.github/workflows/engineering-acceptance.yml
+packaging/release/research-installers/.github/workflows/research-release.yml
+scripts/acquire_research_models.py
+scripts/ci_candidate.py
+scripts/ci_package_windows.ps1
+scripts/ci_packaging_scope.py
+scripts/ci_private_acceptance.py
+scripts/inspect_installed_variant.ps1
+scripts/inspect_release_artifacts.py
+scripts/prepare_ci_installer.py
+scripts/rehearse_windows_installer_lifecycle.ps1
+scripts/write_release_metadata.py
+src/sentriface/api_server.py
+src/sentriface/model_provisioning.py
+tests/test_ci_installer.py
+tests/test_ci_packaging_acceptance.py
+tests/test_p14_packaging.py"
+P1.5 first docs #168,d6123faa56532c9d4fd705302fc4bdc5e03f9907,490830950f6ca3819d57db3c000e172ab7baee4e,dev,pull_request,5,docs,none,False,
+P1.5 active #168,d6123faa56532c9d4fd705302fc4bdc5e03f9907,bb3cf2e4046159ea4ab0cf0b10c6d47cad166ca8,dev,pull_request,42,full,dual,True,".github/workflows/ci.yml
+.github/workflows/pr-release-validation.yml
+.github/workflows/release-candidates.yml
+.github/workflows/release.yml
+LICENSE
+README.md
+SECURITY.md
+THIRD_PARTY_NOTICES.md
+build_release.ps1
+docs/LICENSING.md
+installer/SentriFaceEdge.iss
+models/MODELS.md
+packaging/release/destinations.json
+packaging/release/downloads.mjs
+scripts/ci_report.py
+scripts/write_release_metadata.py
+tests/downloads.test.mjs
+tests/test_ci_installer.py
+tests/test_p14_packaging.py"
+Published pilot #150,41198707d80dd9c66609b264a49402e012b10446,461759dbd62420e599a00ce7f2e028488594ec3f,release-3.0.0,push,1,full,commercial,False,src/sentriface/_version.py
+#141 reviewed tooling example via dev policy,historic-issue-141-explicit-paths,historic-issue-141-explicit-paths,dev,pull_request,4,full,dual,True,packaging/compliance/approval-register.json
+#141 reviewed tooling example via historical target,historic-issue-141-explicit-paths,historic-issue-141-explicit-paths,v2-hardening-followups,pull_request,4,tooling,none,False,packaging/compliance/approval-register.json

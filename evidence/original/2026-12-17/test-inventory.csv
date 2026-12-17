@@ -1,0 +1,179 @@
+class,path_or_group,scope,confidence,static_test_defs,selection,source_indicators
+A,frontend/tests/a15-a16-r4-rows.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/backend-call-discipline.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/batch35-coherence.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/batch35-rendered.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/ci-reporting.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/file-dates.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/followup-draft.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/groupingDraft.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/inputValidation.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue122-faces-states.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue122-review-queue-states.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue122-unseen-states.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue124-decision-guard.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue36-followups.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue36-review-dead-ends.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue43-session-ended.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue44-correction-feedback.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue47-bin-cards.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue51-clear-messages.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue52-readable-names.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue53-workflow-recovery.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue54-one-window.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue56-event-times.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue57-confirm-dialog.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue58-movable-toasts.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue59-wording.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue72-reload-window.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue77-note-mentions.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue78-review-destructive.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue79-stale-correction.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/issue81-84-operator-ux.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/m7-settings-rendered.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/match-language.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/model-onboarding.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/operator-language.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/p12-backup-restore.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/p14-licensing.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/people-layout.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/people-media.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/person-graph.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/pre-batch-two-integration.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/queue-layout.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/recognition-references.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/recovery-gate.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/recovery-ui.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/refresh-resilience.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/review-completion-contract.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/stabilization.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/world-navigation.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/world-requests.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+A,frontend/tests/world.test.mjs,file,high,,Linux node suite; native GUI remains separate,tracked Node test
+E,tests/test_api_security.py,file,medium,3,Linux plus Windows/macOS risk review; retain full on uncertainty,
+E,tests/test_auth_api.py,file,medium,11,Linux plus Windows/macOS risk review; retain full on uncertainty,
+E,tests/test_auth_forced_password_migration.py,file,medium,3,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+E,tests/test_backup_api.py,file,medium,6,Linux plus Windows/macOS risk review; retain full on uncertainty,"skip-or-xfail,platform,filesystem"
+E,tests/test_backup_crypto.py,file,medium,4,Linux plus Windows/macOS risk review; retain full on uncertainty,
+E,tests/test_backup_service.py,file,medium,38,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+A,tests/test_batch35_coherence.py,file,medium,8,Linux portable lane (browser requires explicit opt-in),filesystem
+A,tests/test_browser_operator_flows.py,file,high,88,Linux portable lane (browser requires explicit opt-in),"skip-or-xfail,platform,native-dep,filesystem"
+A,tests/test_browser_smoke.py,file,high,17,Linux portable lane (browser requires explicit opt-in),"skip-or-xfail,native-dep,filesystem"
+F,tests/test_ci_installer.py,file,medium,6,Linux source fixtures plus applicable native and installed release gates,"subprocess,filesystem"
+F,tests/test_ci_packaging_acceptance.py,file,medium,16,Linux source fixtures plus applicable native and installed release gates,"subprocess,filesystem"
+E,tests/test_ci_plan.py,file,medium,12,Linux plus Windows/macOS risk review; retain full on uncertainty,"skip-or-xfail,optional-import,platform,filesystem"
+G,tests/test_ci_reporting.py,file,low,38,Full qualification until owners classify and verify,"subprocess,filesystem"
+F,tests/test_ci_reuse.py,file,medium,3,Linux source fixtures plus applicable native and installed release gates,
+E,tests/test_cli.py,file,medium,13,Linux plus Windows/macOS risk review; retain full on uncertainty,native-dep
+E,tests/test_cli_auth.py,file,medium,3,Linux plus Windows/macOS risk review; retain full on uncertainty,
+E,tests/test_config.py,file,medium,2,Linux plus Windows/macOS risk review; retain full on uncertainty,
+E,tests/test_domain_gates.py,file,medium,2,Linux plus Windows/macOS risk review; retain full on uncertainty,
+E,tests/test_embedding_space.py,file,medium,5,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+A,tests/test_encounter_display_read.py,file,medium,10,Linux portable lane (browser requires explicit opt-in),"native-dep,filesystem"
+G,tests/test_encounter_management.py,file,low,29,Full qualification until owners classify and verify,filesystem
+G,tests/test_encounter_management_api.py,file,low,1,Full qualification until owners classify and verify,
+E,tests/test_engine.py,file,medium,7,Linux plus Windows/macOS risk review; retain full on uncertainty,"skip-or-xfail,native-dep"
+G,tests/test_face_erase_stub.py,file,low,8,Full qualification until owners classify and verify,filesystem
+A,tests/test_face_move_relations.py,file,medium,10,Linux portable lane (browser requires explicit opt-in),"native-dep,filesystem"
+A,tests/test_graph_evidence.py,file,medium,16,Linux portable lane (browser requires explicit opt-in),filesystem
+A,tests/test_graph_projection_rebuild.py,file,medium,9,Linux portable lane (browser requires explicit opt-in),filesystem
+A,tests/test_graph_read_contracts.py,file,medium,8,Linux portable lane (browser requires explicit opt-in),filesystem
+E,tests/test_guarded_operation_revert.py,file,medium,9,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+G,tests/test_identity_corrections.py,file,low,11,Full qualification until owners classify and verify,filesystem
+E,tests/test_identity_lifecycle.py,file,medium,14,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+G,tests/test_identity_merge_orchestration.py,file,low,13,Full qualification until owners classify and verify,
+A,tests/test_individual_count_contract.py,file,medium,19,Linux portable lane (browser requires explicit opt-in),"skip-or-xfail,native-dep,filesystem"
+E,tests/test_init_workflow.py,file,medium,26,Linux plus Windows/macOS risk review; retain full on uncertainty,"skip-or-xfail,native-dep"
+B,tests/test_inno_compiler_detection.py,file,high,1,Windows native lane,"skip-or-xfail,platform,subprocess,filesystem"
+F,tests/test_installation_fixture.py,file,medium,1,Linux source fixtures plus applicable native and installed release gates,filesystem
+F,tests/test_installation_state.py,file,medium,4,Linux source fixtures plus applicable native and installed release gates,
+E,tests/test_integrity_checker.py,file,medium,14,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+A,tests/test_intelligence_read_models.py,file,medium,6,Linux portable lane (browser requires explicit opt-in),
+E,tests/test_issue114_archived_survivor_restore.py,file,medium,23,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+E,tests/test_issue115_backup_retention.py,file,medium,26,Linux plus Windows/macOS risk review; retain full on uncertainty,"skip-or-xfail,platform,subprocess,filesystem"
+A,tests/test_issue122_cluster_contributions.py,file,medium,7,Linux portable lane (browser requires explicit opt-in),filesystem
+A,tests/test_issue122_diagnostics.py,file,medium,9,Linux portable lane (browser requires explicit opt-in),filesystem
+E,tests/test_issue122_model_errors.py,file,medium,9,Linux plus Windows/macOS risk review; retain full on uncertainty,"skip-or-xfail,optional-import,native-dep,filesystem"
+A,tests/test_issue122_recent_sighting_notes.py,file,medium,4,Linux portable lane (browser requires explicit opt-in),
+A,tests/test_issue122_temporary_names.py,file,medium,9,Linux portable lane (browser requires explicit opt-in),filesystem
+A,tests/test_issue51_clear_messages.py,file,medium,2,Linux portable lane (browser requires explicit opt-in),"native-dep,filesystem"
+A,tests/test_issue56_event_times.py,file,medium,4,Linux portable lane (browser requires explicit opt-in),
+G,tests/test_journaled_identity_mutations.py,file,low,4,Full qualification until owners classify and verify,
+D,tests/test_linux_source_key_custody.py,file,high,12,Linux backend lane,"skip-or-xfail,platform,native-dep,filesystem"
+D,tests/test_linux_source_recovery.py,file,high,4,Linux backend lane,"skip-or-xfail,platform,native-dep,filesystem"
+G,tests/test_linux_source_runtime.py,file,low,7,Full qualification until owners classify and verify,filesystem
+E,tests/test_listener_startup.py,file,medium,4,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+G,tests/test_logging.py,file,low,2,Full qualification until owners classify and verify,
+E,tests/test_logging_hardening.py,file,medium,2,Linux plus Windows/macOS risk review; retain full on uncertainty,
+E,tests/test_machine_sanitizer.py,file,medium,4,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+A,tests/test_macos_source_runtime.py,file,medium,7,Linux portable lane (browser requires explicit opt-in),platform
+G,tests/test_manual_canonical_integrity.py,file,low,4,Full qualification until owners classify and verify,filesystem
+G,tests/test_marvel_photo_fetcher.py,file,low,6,Full qualification until owners classify and verify,"native-dep,filesystem"
+G,tests/test_merge_foundation.py,file,low,18,Full qualification until owners classify and verify,filesystem
+E,tests/test_model_activation.py,file,medium,12,Linux plus Windows/macOS risk review; retain full on uncertainty,"native-dep,filesystem"
+E,tests/test_model_bundle_authority.py,file,medium,11,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+E,tests/test_model_onboarding_api.py,file,medium,4,Linux plus Windows/macOS risk review; retain full on uncertainty,
+E,tests/test_model_provisioning.py,file,medium,1,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+E,tests/test_model_setup.py,file,medium,11,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+E,tests/test_multi_media_integrity.py,file,medium,3,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+A,tests/test_note_evidence_graph_semantics.py,file,medium,15,Linux portable lane (browser requires explicit opt-in),filesystem
+A,tests/test_note_occurrence_integrity.py,file,medium,7,Linux portable lane (browser requires explicit opt-in),filesystem
+A,tests/test_note_revisions.py,file,medium,8,Linux portable lane (browser requires explicit opt-in),filesystem
+G,tests/test_observations.py,file,low,11,Full qualification until owners classify and verify,filesystem
+E,tests/test_offline_packaging.py,file,medium,3,Linux plus Windows/macOS risk review; retain full on uncertainty,
+E,tests/test_one_window_auth.py,file,medium,18,Linux plus Windows/macOS risk review; retain full on uncertainty,
+E,tests/test_onnx_compatibility.py,file,medium,3,Linux plus Windows/macOS risk review; retain full on uncertainty,
+E,tests/test_operation_journal.py,file,medium,9,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+E,tests/test_os_network_policy.py,file,medium,9,Linux plus Windows/macOS risk review; retain full on uncertainty,"platform,subprocess"
+E,tests/test_p11e_recovery_api.py,file,medium,8,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+E,tests/test_p14_licensing.py,file,medium,15,Linux plus Windows/macOS risk review; retain full on uncertainty,"optional-import,platform,native-dep,filesystem"
+F,tests/test_p14_packaging.py,file,medium,18,Linux source fixtures plus applicable native and installed release gates,"native-dep,subprocess,filesystem"
+E,tests/test_paths.py,file,medium,4,Linux plus Windows/macOS risk review; retain full on uncertainty,platform
+G,tests/test_person_associations.py,file,low,5,Full qualification until owners classify and verify,"skip-or-xfail,filesystem"
+G,tests/test_person_management.py,file,low,25,Full qualification until owners classify and verify,"skip-or-xfail,native-dep,filesystem"
+G,tests/test_person_notes.py,file,low,7,Full qualification until owners classify and verify,filesystem
+F,tests/test_phase1_lifecycle_checks.py,file,medium,2,Linux source fixtures plus applicable native and installed release gates,filesystem
+F,tests/test_phase1_parity.py,file,medium,5,Linux source fixtures plus applicable native and installed release gates,filesystem
+G,tests/test_photo_review_finalization.py,file,low,38,Full qualification until owners classify and verify,"skip-or-xfail,filesystem"
+E,tests/test_production_mutation_surface.py,file,medium,9,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+G,tests/test_qa_advanced.py,file,low,6,Full qualification until owners classify and verify,"subprocess,filesystem"
+G,tests/test_qa_foundation.py,file,low,5,Full qualification until owners classify and verify,"native-dep,filesystem"
+E,tests/test_qa_journey.py,file,medium,11,Linux plus Windows/macOS risk review; retain full on uncertainty,"skip-or-xfail,native-dep,subprocess,filesystem"
+G,tests/test_qa_moderate.py,file,low,10,Full qualification until owners classify and verify,"subprocess,filesystem"
+G,tests/test_qa_normal.py,file,low,7,Full qualification until owners classify and verify,"subprocess,filesystem"
+E,tests/test_queue_cancellation_api.py,file,medium,2,Linux plus Windows/macOS risk review; retain full on uncertainty,native-dep
+G,tests/test_queue_encounter_api.py,file,low,7,Full qualification until owners classify and verify,"skip-or-xfail,native-dep"
+E,tests/test_queue_regrouping.py,file,medium,15,Linux plus Windows/macOS risk review; retain full on uncertainty,
+E,tests/test_recognition_lifecycle_filter.py,file,medium,2,Linux plus Windows/macOS risk review; retain full on uncertainty,
+A,tests/test_recognition_references.py,file,medium,29,Linux portable lane (browser requires explicit opt-in),filesystem
+E,tests/test_recovery_selector.py,file,medium,5,Linux plus Windows/macOS risk review; retain full on uncertainty,"skip-or-xfail,platform,filesystem"
+F,tests/test_release_pipeline.py,file,medium,54,Linux source fixtures plus applicable native and installed release gates,"skip-or-xfail,platform,native-dep,subprocess,filesystem"
+F,tests/test_release_self_test.py,file,medium,2,Linux source fixtures plus applicable native and installed release gates,"optional-import,native-dep,filesystem"
+E,tests/test_reliability_regressions.py,file,medium,6,Linux plus Windows/macOS risk review; retain full on uncertainty,"skip-or-xfail,native-dep"
+E,tests/test_removable_media_volumes.py,file,medium,3,Linux plus Windows/macOS risk review; retain full on uncertainty,"skip-or-xfail,subprocess,filesystem"
+F,tests/test_research_model_acquisition.py,file,medium,3,Linux source fixtures plus applicable native and installed release gates,"subprocess,filesystem"
+G,tests/test_review_completion_contract.py,file,low,3,Full qualification until owners classify and verify,filesystem
+E,tests/test_runtime_hardening.py,file,medium,9,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+E,tests/test_source_launcher.py,file,medium,7,Linux plus Windows/macOS risk review; retain full on uncertainty,"skip-or-xfail,platform,native-dep,subprocess,filesystem"
+E,tests/test_startup_domain_validation.py,file,medium,2,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+E,tests/test_storage.py,file,medium,21,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+E,tests/test_storage_upgrade_recovery.py,file,medium,7,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+G,tests/test_structured_repair_r01.py,file,low,16,Full qualification until owners classify and verify,filesystem
+G,tests/test_structured_repair_r02.py,file,low,22,Full qualification until owners classify and verify,filesystem
+G,tests/test_support_package.py,file,low,2,Full qualification until owners classify and verify,filesystem
+E,tests/test_test_isolation.py,file,medium,4,Linux plus Windows/macOS risk review; retain full on uncertainty,"native-dep,filesystem"
+G,tests/test_ui.py,file,low,36,Full qualification until owners classify and verify,"skip-or-xfail,native-dep,filesystem"
+E,tests/test_v1_security.py,file,medium,7,Linux plus Windows/macOS risk review; retain full on uncertainty,filesystem
+B,tests/test_windows_source_launcher.py,file,high,5,Windows native lane,"skip-or-xfail,platform,subprocess"
+A,tests/test_world_graph_v2.py,file,medium,25,Linux portable lane (browser requires explicit opt-in),filesystem
+A,tests/test_world_graph_v2_freeze.py,file,medium,12,Linux portable lane (browser requires explicit opt-in),
+A,tests/test_world_intelligence.py,file,medium,39,Linux portable lane (browser requires explicit opt-in),filesystem
+A,tests/test_world_sighting_event.py,file,medium,1,Linux portable lane (browser requires explicit opt-in),filesystem
+B,tests/test_recovery_selector.py::test_windows_system_volume_opens_by_native_volume_identity,group,medium,,Native Windows mount manager,explicit audit override
+D,tests/test_recovery_selector.py::test_linux_*,group,medium,,Native VFAT ioctl cases; resolve nodes on exact revision,explicit audit override
+C,@native/macos-keychain-onnx-storage-launch,group,medium,,Required real macOS probe proposal; no true macOS-only pytest module established,explicit audit override
+E,tests/test_issue115_backup_retention.py::test_macos_firmlinked_network_store_is_rejected_before_access,group,medium,,Retain on Windows pending historical disposition; validate exact current node and mocked POSIX behavior,explicit audit override
+F,@installed/windows-byo-lifecycle,group,medium,,"Exact installer, empty and populated install, upgrade, uninstall, payload and compliance",explicit audit override
+F,@installed/formal-p1-parity,group,medium,,"Exact approved Windows VM, restored inputs, matched native runtime, recognition, performance and owner acceptance",explicit audit override
+F,@release/source-companion-and-publication,group,medium,,Exact candidate with corresponding source and accepted manifest; download and verify original bytes,explicit audit override
+G,@fixture/tests/conftest.py,group,medium,,All pytest modules depend on autouse fixtures and platform/runtime collection logic,explicit audit override
