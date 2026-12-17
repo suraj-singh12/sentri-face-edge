@@ -32,7 +32,10 @@ CAMPAIGN_DOCS = {
     "docs/model-neutrality/ROADMAP.md",
     "docs/model-neutrality/STATUS.md",
     "docs/model-neutrality/WORKFLOW.md",
+    "docs/ci-efficiency/README.md",
+    "docs/ci-efficiency/STATUS.md",
 }
+DEV_SYNTHETIC_FIXTURES = {"tests/fixtures/ci-release-checkpoints.json"}
 PROSE = {
     "docs/FEATURES_BY_TAB.md", "docs/UI_UX_DESIGN.md", "docs/AGENT_HANDOFF.md",
     "docs/PROJECT_OVERVIEW.md", "docs/README.md", "docs/RELEASE_PROCESS.md",
@@ -55,8 +58,13 @@ def git(*args):
 
 def plan(paths, target, base, event):
     files = set(paths)
-    if target == DEV and event in {"pull_request", "push"} and files and files <= CAMPAIGN_DOCS:
-        return "docs", "none", False
+    if target == DEV and event in {"pull_request", "push"} and files:
+        if files <= CAMPAIGN_DOCS:
+            return "docs", "none", False
+        # Only non-executable synthetic fixture inputs. Production release
+        # code, approvals, payloads and fixture configuration remain full.
+        if files <= CAMPAIGN_DOCS | DEV_SYNTHETIC_FIXTURES:
+            return "tooling", "none", False
     if target == INTEGRATION and event in {"pull_request", "push"} and files:
         if files <= PROSE:
             return "docs", "none", False
@@ -276,6 +284,7 @@ def main():
         return
 
     paths = None
+    reason = "full-engineering-diff"
     try:
         if not re.fullmatch("[a-f0-9]{40}", base) or not args.target:
             raise ValueError("Missing comparison identity")
@@ -288,14 +297,22 @@ def main():
             raise ValueError("Batched or non-linear update")
         paths = scope.changed_paths(base)
         lane, mode, rehearsal = plan(paths, args.target, base, event)
+        if lane == "docs":
+            reason = "reviewed-documentation"
+        elif lane == "tooling":
+            reason = "synthetic-release-fixtures" if dev else "legacy-release-tooling"
         if lane != "full" and any(
             not git("ls-tree", ref, "--", path).startswith("100644 ")
             for path in paths for ref in (base, "HEAD")
         ):
             lane, mode, rehearsal = "full", "dual", True
+            reason = "added-deleted-or-nonregular-file"
     except (KeyError, TypeError, ValueError, SyntaxError, OSError, subprocess.CalledProcessError):
         print("Ambiguous comparison. Require full qualification.")
         lane, mode, rehearsal = "full", "dual", True
+        reason = "unverified-comparison"
+        if dev:
+            paths = None
 
     if not dev:
         if lane != "full":
@@ -311,8 +328,9 @@ def main():
         pr_head = pr["head"]["sha"]
         if labels & ACCEPTANCE_LABELS and git("rev-parse", pr_head + "^{tree}") == git("rev-parse", "HEAD^{tree}"):
             head = pr_head
-    if head:
+    if head and reason != "unverified-comparison":
         candidate = head
+        reason = "explicit-acceptance-label"
         labels = {item["name"] for item in payload["pull_request"]["labels"]}
         if "release-validation" in labels:
             mode = "dual"
@@ -323,7 +341,14 @@ def main():
     formal = event == "push" and RELEASE_REF_RE.fullmatch(args.target) is not None
     result = {"candidate": candidate, "lane": lane, "mode": mode, "rehearsal": str(rehearsal).lower(),
               "formal": str(formal).lower()}
-    print(result)
+    # The log is a routing observation. The scope job conclusion and
+    # downstream check conclusions remain the acceptance authority.
+    print("CI_ROUTE " + json.dumps({
+        **result, "schema_version": 1, "reason": reason, "event": event,
+        "tested_tree": git("rev-parse", "HEAD^{tree}"),
+        "base": base if re.fullmatch(r"[a-f0-9]{40}", base) else None,
+        "changed_path_count": len(paths) if paths is not None else None,
+    }, sort_keys=True))
     for key in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
         with Path(os.environ[key]).open("a", encoding="utf-8") as output:
             for name, value in result.items():

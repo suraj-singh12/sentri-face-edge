@@ -2,6 +2,8 @@
 
 ## Active development campaign (2026-12-15)
 
+[CI efficiency and reliability](ci-efficiency/README.md) tracks development qualification routing, platform coverage and evidence.
+
 For model-neutrality Phase 1 and permissible-model Phase 2, start with the [living development record](model-neutrality/README.md). It is mandatory for campaign agents: verified state, accepted decisions, findings, roadmap, engineering workflow and original evidence. The integration branch for this campaign is dev. Keep the canonical product documents below and GitHub Issues authoritative for actual contracts and approved work. Older dated checkpoints below are historical; do not infer present release status from them.
 
 Every applicable implementation PR must update the root README where relevant and all affected product and engineering docs on dev, or explain why they are unaffected. Match actual behavior, compatibility, installation, licensing, security, limitations and support. Preserve history, mandatory attribution and original evidence. Label unreleased changes clearly. Keep the README professional, attractive, accurate and product-first. Before each campaign release, separately check documentation, links, commands, versions, screenshots and examples against the exact qualified candidate and record acceptance. See [the campaign gate](model-neutrality/WORKFLOW.md#documentation-acceptance) and [v3.0.0 pilot scope](model-neutrality/STATUS.md).

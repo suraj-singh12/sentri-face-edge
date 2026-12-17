@@ -449,3 +449,16 @@ def test_private_packaging_phase_is_not_published(tmp_path):
     report = ci.make_report('windows-package', 'failure', {}, private=tmp_path)
     assert 'SECRET' not in json.dumps(report)
     assert report['failures'][0]['location'] is None
+
+
+def test_metadata_uses_only_typed_cache_and_artifact_outputs(results):
+    report = results([('', '')], 'success', {
+        'python-toolchain': {'outputs': {'cache-hit': 'true', 'raw-key': 'private-cache-key'}},
+        'node-toolchain': {'outputs': {'cache-hit': 'unavailable'}},
+        'installer-upload': {'outputs': {'artifact-id': '17', 'artifact-digest': 'c' * 64,
+                                         'artifact-url': 'https://example.test/private'}},
+    })
+    assert report['tree'] == subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], cwd=ROOT, text=True).strip()
+    assert report['caches'] == {'python-toolchain': True}
+    assert report['qualification_artifact'] == {'id': '17', 'sha256': 'c' * 64}
+    assert 'private' not in json.dumps({key: report[key] for key in ('caches', 'qualification_artifact')})

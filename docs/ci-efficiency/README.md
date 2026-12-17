@@ -1,0 +1,15 @@
+# CI efficiency and reliability
+
+Follow the [campaign tracker](https://github.com/suraj-singh12/sentri-face-edge/issues/169), the [original audit](https://github.com/suraj-singh12/sentri-face-edge/blob/86f52124adf7adc13f1094cd71ce3951d8b38ac5/INDEX.md) and the [current implementation record](STATUS.md). The evidence branch preserves the nine original findings and is the permanent home for measured comparisons.
+
+## Development qualification
+
+The original scope gate compares the committed checkout against the event base, checks review-branch identity and validates changes to the approval register. Its full backend, frontend, browser and Windows routes detect implementation changes, unknown inputs, dependency drift and packaged-runtime failures. [Release process](../RELEASE_PROCESS.md#development-qualification-141)
+
+For pull requests and ordinary pushes to `dev`, edits to existing regular campaign Markdown and the documentation index can take the docs lane. An edit to the existing, non-executable synthetic checkpoint fixture may take the tooling lane, including when accompanied by these docs. That lane runs the existing Linux release test suite plus the checkpoint fixture checks. The release test implementation itself retains full qualification because it includes a native Windows contract. Creation, deletion, mode and type changes, workflow edits, dependency changes, release code, approvals, distributable content, ambiguous diffs, release branches, and merge queues retain full or conservatively scoped qualification. The scope job emits a `CI_ROUTE` JSON observation with planned reason and tested-tree identity. The exact job conclusion remains authoritative. A failed comparison still fails that gate.
+
+The existing GitHub Actions metadata contains assigned runner, terminal outcome, step timestamps and attempt number. The existing sanitized QA reports include Git tree and, where validated, dependency-cache outcome or candidate archive ID and digest. Use native job metadata and installer log phase markers to measure setup, dependencies, tests, compilation, packaging and upload. A missing cache or artifact field denotes unavailable telemetry.
+
+## Failure and retry
+
+Archive the initial job outcome, exact SHA, attempt, relevant sanitized diagnostics and available artifact identities before considering a retry. Diagnose a failing assertion or a persistent environment error before spending on another attempt. For a transient infrastructure failure, use one justified GitHub failed-job or individual-job retry with the same revision and required dependencies, if all successful evidence remains applicable and retained. Record the classification, reason, scope and every attempt in the issue. A passing retry does not erase the first failure. Superseded PR revisions already cancel independently of release pushes. Preserve fresh qualification for changed inputs, missing evidence, stale artifacts or ambiguous provenance. Follow the release procedure and its separate approval requirements for formal qualification and publication.
