@@ -121,3 +121,7 @@ Before timing a corrected candidate, establish a supported matching runtime and 
 ## Branded delivery verification · 2026-12-17
 
 After owner deployment verify the pinned checksum response and disabled slots. After separate publication approval verify all assets including corresponding source on each approved branded route against the private origin. Preserve #150 history. [Worker procedure](../RELEASE_PROCESS.md#branded-downloads)
+
+## Installed follow-up for #160 · 17 December 2026
+
+Before another installed candidate, secure continued controlled custody and evaluation, an authorized matching redistributable, independently restorable boots, authorized scale and model fixtures and a frozen authenticated interaction trace. Validate startup sampler cadence under load. Reconcile the native search mismatch, sentinel drift and all outstanding matrix cases. Verify corrected privacy, UI, upgrade inventory, offline behavior and guidance on the approved bytes. Recheck #170 integration before requesting merge. Require the formal private write probe and exact manifest acceptance in the release workflow.

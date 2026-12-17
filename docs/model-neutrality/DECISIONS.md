@@ -115,3 +115,7 @@ The owner authorized one non-publishing 3.1.0 qualification installer and retain
 ## Branded delivery verification · 2026-12-17
 
 The owner approved `/latest/<filename>` and `/previous/<filename>` on downloads.sentriface.in and authorized only checksum verification initially. Keep the existing Cloudflare read-only binding separate from the release publisher. The private installer repository is the sole origin for new releases. [Worker procedure](../RELEASE_PROCESS.md#branded-downloads)
+
+## Installed follow-up for #160 · 17 December 2026
+
+The owner deferred live Worker deployment and verification to the owner session. Retain separate merge, promotion, publication and customer access decisions. The one authorized local build predates the privacy and accessibility changes. A corrected checkpoint requires additional build authority. Use the existing reference pins and require matching loaded runtimes before more performance collection.

@@ -95,3 +95,7 @@ Apply the Windows observations to the linked 47-row matrix case by case. The N03
 ## Branded delivery verification · 2026-12-17
 
 Distribution verification used the retained 3.0.0 manifest and checksum bytes with simulated GitHub metadata. A changed byte and a public origin each failed. Both production slots returned 404 in verification mode. Live delivery and formal write preflight remain open. [Worker procedure](../RELEASE_PROCESS.md#branded-downloads)
+
+## Installed follow-up for #160 · 17 December 2026
+
+[N12–14 and installed follow-up](https://github.com/suraj-singh12/sentri-face-edge/tree/24c3c091d1c5327bd2abe97f2132307fe7584ade/evidence/phase-1/P1.5/2026-12-17/installed) records exact source comparisons through 10,000 vectors. Linear and fallback matched. Default optional native search diverged across revisions at 10,000. Controlled single-thread agreement leaves the original discrepancy open. Windows packaging deliberately excludes the optional backend. Startup timer gaps reproduced without launching the product. Keep all 19 blocked comparisons and 13 withheld limits. Role, People lifecycle, interrupted preparation and recovery checks narrow the prior matrix only.

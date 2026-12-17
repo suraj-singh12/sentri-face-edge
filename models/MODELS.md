@@ -88,6 +88,13 @@ The API checks all four activated setup files (`detector.onnx`, `recognizer.onnx
 `calibration.json`, and `model-usage.json`) during use. If one disappears or its
 size/timestamp changes, all recognition/data endpoints fail closed and the UI
 returns to Model Setup. No model download is attempted.
+
+At launch, verification of an already activated bundle can stop startup before
+Model Setup opens. If startup reports a damaged active bundle, preserve the
+library, original model files, Safety Copy and recovery kit. Contact support
+before attempting repair. Keep the managed bundle intact. If only the previous
+bundle fails verification, the current valid bundle can still run, but rollback
+is unavailable.
 Install local files with SHA-256 verification:
 
 ```text

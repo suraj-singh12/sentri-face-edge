@@ -893,7 +893,9 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-Optional HNSW acceleration is installed through the `index` extra. The linear
+The Windows x64 Commercial installer uses linear search even when the
+profile requests HNSW. Source installations can add optional HNSW
+acceleration through the `index` extra. The linear
 fallback is a supported behavior, not a separate identity mode.
 
 Focused tests should be run while developing, followed by the full relevant
