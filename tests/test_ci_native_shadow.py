@@ -76,3 +76,41 @@ def test_portable_proposal_requires_exact_linux_pass():
     assert compare_native_shadow.compare(before, after, observation("linux"))["safe_complete_comparison"]
     with pytest.raises(ValueError, match="same tested source"):
         compare_native_shadow.compare(before, after, dict(observation("linux"), tree="other"))
+
+
+def test_chromium_modules_are_retained_by_backend_shadow_selection():
+    inventory = json.loads(ci_native_shadow.INVENTORY.read_text(encoding="utf-8"))
+    for path in ("tests/test_browser_smoke.py", "tests/test_browser_operator_flows.py"):
+        assert inventory[path]["class"] == "E"
+
+
+def test_real_unittest_skip_declarations_and_runtime_skips(tmp_path, monkeypatch):
+    sample = tmp_path / "tests" / "test_shadow_fixture.py"
+    sample.parent.mkdir()
+    sample.write_text(
+        'import unittest\n'
+        'import pytest\n'
+        'class MethodSkip(unittest.TestCase):\n'
+        '    @unittest.skip("method is intentionally disabled")\n'
+        '    def test_method(self):\n'
+        '        self.fail("declared method skip was lost")\n'
+        '@unittest.skipIf(True, "class is intentionally disabled")\n'
+        'class ClassSkip(unittest.TestCase):\n'
+        '    def test_class(self):\n'
+        '        self.fail("declared class skip was lost")\n'
+        'def test_unexpected_runtime_skip():\n'
+        '    pytest.skip("runtime condition")\n',
+        encoding="utf-8",
+    )
+    config = tmp_path / "pytest.ini"
+    config.write_text("[pytest]\n", encoding="utf-8")
+    report = tmp_path / "report.json"
+    monkeypatch.setattr(ci_native_shadow, "REPORT", report)
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
+    assert pytest.main(["-q", "-c", str(config), str(sample)], plugins=[ci_native_shadow]) == 0
+    results = {node["name"]: node["outcome"] for node in json.loads(report.read_text())["nodes"]}
+    assert results == {
+        "tests/test_shadow_fixture.py::MethodSkip::test_method": "marked-skip",
+        "tests/test_shadow_fixture.py::ClassSkip::test_class": "marked-skip",
+        "tests/test_shadow_fixture.py::test_unexpected_runtime_skip": "unexplained-skip",
+    }

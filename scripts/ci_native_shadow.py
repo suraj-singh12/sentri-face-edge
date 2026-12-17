@@ -95,6 +95,21 @@ def outcome_for(report, declared_reasons):
     return "not-run"
 
 
+def declared_skip_reasons(item):
+    reasons = {
+        marker.kwargs["reason"] for marker in item.iter_markers()
+        if marker.name in {"skip", "skipif"} and isinstance(marker.kwargs.get("reason"), str)
+    }
+    # unittest TestCase methods/classes declare skips via attributes rather
+    # than through the pytest marker collection.
+    for declaration in (getattr(item, "obj", None), getattr(item, "cls", None)):
+        if getattr(declaration, "__unittest_skip__", False):
+            why = getattr(declaration, "__unittest_skip_why__", None)
+            if isinstance(why, str):
+                reasons.add(why)
+    return reasons
+
+
 class Recorder:
     def __init__(self):
         self.nodes = {}
@@ -113,10 +128,7 @@ class Recorder:
             group = proposed_class(node, self.blobs, self.modules)
             # macOS and Windows results are observed in full regardless of this proposal.
             would_include = (not self.eligible or sys.platform not in {"darwin", "win32"} or group != "A")
-            self.skip_reasons[item.nodeid] = {
-                marker.kwargs["reason"] for marker in item.iter_markers()
-                if marker.name in {"skip", "skipif"} and isinstance(marker.kwargs.get("reason"), str)
-            }
+            self.skip_reasons[item.nodeid] = declared_skip_reasons(item)
             self.nodes[item.nodeid] = {
                 **node, "class": group, "proposed_native_selection": would_include,
                 "outcome": "not-run",
