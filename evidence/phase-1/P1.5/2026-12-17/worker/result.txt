@@ -1,0 +1,2 @@
+200 {"verified":true,"version":"3.0.0","sha256":"2e41c42fcfab3f79d0c5b860e774aadd89acef22192c690954d46aa94f91a154"}
+Changed checksum and public repository each returned 502.
