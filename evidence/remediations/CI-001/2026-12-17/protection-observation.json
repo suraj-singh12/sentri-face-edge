@@ -1,0 +1,20 @@
+{
+  "observed_at": "2026-12-17T08:21:07.496333+00:00",
+  "repository": "suraj-singh12/sentri-face-edge",
+  "visibility": "public",
+  "dev_sha": "6b01977411465a5b5916b23e1c96e1646d81685f",
+  "dev_protected": false,
+  "dev_effective_rule_types": [],
+  "release_environment_rule_types": [
+    "branch_policy"
+  ],
+  "release_branch_policy": {
+    "protected_branches": false,
+    "custom_branch_policies": true
+  },
+  "release_branch_patterns": [
+    "release-*"
+  ],
+  "authorization": "observation-only",
+  "reuse_on_dev": "fresh-qualification-retained"
+}

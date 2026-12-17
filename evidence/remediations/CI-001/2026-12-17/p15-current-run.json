@@ -1,0 +1,707 @@
+{
+  "cutoff": "2026-12-17T07:27:55.530364+00:00",
+  "runs": [
+    {
+      "id": 49962400871,
+      "event": "pull_request",
+      "workflow": "CI and Windows packaging",
+      "head_sha": "7244b98973d64b5a52b6e0fd347ee0a4c153b9c5",
+      "attempts": 1,
+      "created_at": "2026-12-17T02:48:51Z",
+      "status": "completed",
+      "conclusion": "success",
+      "elapsed_seconds": 3101.0,
+      "jobs": [
+        {
+          "id": 154000652069,
+          "attempt": 1,
+          "name": "packaging-scope",
+          "os": "linux",
+          "assigned": true,
+          "conclusion": "success",
+          "started_at": "2026-12-17T02:49:01Z",
+          "completed_at": "2026-12-17T02:49:21Z",
+          "seconds": 20.0,
+          "steps": [
+            {
+              "number": 1,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 2,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 16.0
+            },
+            {
+              "number": 3,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 4,
+              "phase": "dependencies",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 5,
+              "phase": "scope",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 6,
+              "phase": "other",
+              "conclusion": "skipped",
+              "seconds": null
+            },
+            {
+              "number": 7,
+              "phase": "other",
+              "conclusion": "skipped",
+              "seconds": null
+            },
+            {
+              "number": 13,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 14,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 15,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            }
+          ]
+        },
+        {
+          "id": 154000830212,
+          "attempt": 1,
+          "name": "commercial-candidate",
+          "os": "windows",
+          "assigned": true,
+          "conclusion": "success",
+          "started_at": "2026-12-17T02:49:25Z",
+          "completed_at": "2026-12-17T03:40:26Z",
+          "seconds": 3061.0,
+          "steps": [
+            {
+              "number": 1,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 2,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 9.0
+            },
+            {
+              "number": 3,
+              "phase": "windows-composite",
+              "conclusion": "success",
+              "seconds": 3014.0
+            },
+            {
+              "number": 4,
+              "phase": "compliance-assembly",
+              "conclusion": "success",
+              "seconds": 28.0
+            },
+            {
+              "number": 5,
+              "phase": "upload",
+              "conclusion": "success",
+              "seconds": 2.0
+            },
+            {
+              "number": 6,
+              "phase": "other",
+              "conclusion": "skipped",
+              "seconds": null
+            },
+            {
+              "number": 7,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 8,
+              "phase": "upload",
+              "conclusion": "success",
+              "seconds": 2.0
+            },
+            {
+              "number": 15,
+              "phase": "windows-composite",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 16,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 2.0
+            },
+            {
+              "number": 17,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            }
+          ]
+        },
+        {
+          "id": 154000830284,
+          "attempt": 1,
+          "name": "frontend",
+          "os": "linux",
+          "assigned": true,
+          "conclusion": "success",
+          "started_at": "2026-12-17T02:49:25Z",
+          "completed_at": "2026-12-17T02:50:10Z",
+          "seconds": 45.0,
+          "steps": [
+            {
+              "number": 1,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 2,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 2.0
+            },
+            {
+              "number": 3,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 3.0
+            },
+            {
+              "number": 4,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 5,
+              "phase": "dependencies",
+              "conclusion": "success",
+              "seconds": 7.0
+            },
+            {
+              "number": 6,
+              "phase": "tests",
+              "conclusion": "success",
+              "seconds": 11.0
+            },
+            {
+              "number": 7,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 15.0
+            },
+            {
+              "number": 8,
+              "phase": "build",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 9,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 10,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 11,
+              "phase": "upload",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 21,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 22,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 23,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            }
+          ]
+        },
+        {
+          "id": 154000830314,
+          "attempt": 1,
+          "name": "backend (macos-latest)",
+          "os": "macos",
+          "assigned": true,
+          "conclusion": "success",
+          "started_at": "2026-12-17T02:49:25Z",
+          "completed_at": "2026-12-17T02:58:23Z",
+          "seconds": 538.0,
+          "steps": [
+            {
+              "number": 1,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 2.0
+            },
+            {
+              "number": 2,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 3.0
+            },
+            {
+              "number": 3,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 6.0
+            },
+            {
+              "number": 4,
+              "phase": "dependencies",
+              "conclusion": "success",
+              "seconds": 12.0
+            },
+            {
+              "number": 5,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 6,
+              "phase": "tests",
+              "conclusion": "success",
+              "seconds": 505.0
+            },
+            {
+              "number": 7,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 8,
+              "phase": "upload",
+              "conclusion": "success",
+              "seconds": 2.0
+            },
+            {
+              "number": 15,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 16,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 17,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 1.0
+            }
+          ]
+        },
+        {
+          "id": 154000830331,
+          "attempt": 1,
+          "name": "backend (windows-latest)",
+          "os": "windows",
+          "assigned": true,
+          "conclusion": "success",
+          "started_at": "2026-12-17T02:49:25Z",
+          "completed_at": "2026-12-17T03:10:46Z",
+          "seconds": 1281.0,
+          "steps": [
+            {
+              "number": 1,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 2,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 8.0
+            },
+            {
+              "number": 3,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 4.0
+            },
+            {
+              "number": 4,
+              "phase": "dependencies",
+              "conclusion": "success",
+              "seconds": 26.0
+            },
+            {
+              "number": 5,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 6,
+              "phase": "tests",
+              "conclusion": "success",
+              "seconds": 1234.0
+            },
+            {
+              "number": 7,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 8,
+              "phase": "upload",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 15,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 16,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 2.0
+            },
+            {
+              "number": 17,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            }
+          ]
+        },
+        {
+          "id": 154000830344,
+          "attempt": 1,
+          "name": "lint-and-browser-smoke",
+          "os": "linux",
+          "assigned": true,
+          "conclusion": "success",
+          "started_at": "2026-12-17T02:49:24Z",
+          "completed_at": "2026-12-17T03:08:17Z",
+          "seconds": 1133.0,
+          "steps": [
+            {
+              "number": 1,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 2,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 2.0
+            },
+            {
+              "number": 3,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 2.0
+            },
+            {
+              "number": 4,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 12.0
+            },
+            {
+              "number": 5,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 6,
+              "phase": "browser-setup",
+              "conclusion": "success",
+              "seconds": 22.0
+            },
+            {
+              "number": 7,
+              "phase": "browser-test",
+              "conclusion": "success",
+              "seconds": 1092.0
+            },
+            {
+              "number": 13,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 1.0
+            },
+            {
+              "number": 14,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 15,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            }
+          ]
+        },
+        {
+          "id": 154000830360,
+          "attempt": 1,
+          "name": "backend (ubuntu-latest)",
+          "os": "linux",
+          "assigned": true,
+          "conclusion": "success",
+          "started_at": "2026-12-17T02:49:25Z",
+          "completed_at": "2026-12-17T02:54:23Z",
+          "seconds": 298.0,
+          "steps": [
+            {
+              "number": 1,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 3.0
+            },
+            {
+              "number": 2,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 6.0
+            },
+            {
+              "number": 3,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 7.0
+            },
+            {
+              "number": 4,
+              "phase": "dependencies",
+              "conclusion": "success",
+              "seconds": 10.0
+            },
+            {
+              "number": 5,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 6,
+              "phase": "tests",
+              "conclusion": "success",
+              "seconds": 266.0
+            },
+            {
+              "number": 7,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 8,
+              "phase": "upload",
+              "conclusion": "success",
+              "seconds": 2.0
+            },
+            {
+              "number": 15,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 16,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 17,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            }
+          ]
+        },
+        {
+          "id": 154010520975,
+          "attempt": 1,
+          "name": "formal-commercial-release",
+          "os": "unclassified",
+          "assigned": false,
+          "conclusion": "skipped",
+          "started_at": "2026-12-17T03:10:47Z",
+          "completed_at": "2026-12-17T03:10:47Z",
+          "seconds": null,
+          "steps": []
+        },
+        {
+          "id": 154024161553,
+          "attempt": 1,
+          "name": "windows-package",
+          "os": "linux",
+          "assigned": true,
+          "conclusion": "success",
+          "started_at": "2026-12-17T03:40:29Z",
+          "completed_at": "2026-12-17T03:40:32Z",
+          "seconds": 3.0,
+          "steps": [
+            {
+              "number": 1,
+              "phase": "setup",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 2,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            },
+            {
+              "number": 3,
+              "phase": "other",
+              "conclusion": "success",
+              "seconds": 0.0
+            }
+          ]
+        }
+      ],
+      "artifacts": [
+        {
+          "id": 17078230427,
+          "kind": "engineering-receipt",
+          "bytes": 34240,
+          "created_at": "2026-12-17T03:40:20Z",
+          "expires_at": "2026-12-24T03:40:19Z",
+          "expired": false,
+          "digest": "sha256:ac0dfb6ea0ca43d52695fc866ed8873d80815b36c6e6e097cf77c0c3eb324dd8"
+        },
+        {
+          "id": 17076908273,
+          "kind": "qa-report",
+          "bytes": 1574,
+          "created_at": "2026-12-17T03:40:21Z",
+          "expires_at": "2026-12-24T03:40:20Z",
+          "expired": false,
+          "digest": "sha256:432127ee5024febb8aed3aec2451bd3b18b6f6da1b4bdfef1b6c28713fb3fa3f"
+        },
+        {
+          "id": 17076052563,
+          "kind": "qa-report",
+          "bytes": 6277,
+          "created_at": "2026-12-17T03:10:43Z",
+          "expires_at": "2026-12-24T03:10:42Z",
+          "expired": false,
+          "digest": "sha256:0f8a4dc2e710e3a6739f360831c9bf1fa1e0e444d44338e645da8d427deb5c40"
+        },
+        {
+          "id": 17075606590,
+          "kind": "qa-report",
+          "bytes": 6227,
+          "created_at": "2026-12-17T02:58:19Z",
+          "expires_at": "2026-12-24T02:58:17Z",
+          "expired": false,
+          "digest": "sha256:cbf12421d293e29aab4f560f1f782c72904154022e42c962bf1bf3da3e7ec30c"
+        },
+        {
+          "id": 17075390652,
+          "kind": "qa-report",
+          "bytes": 1496,
+          "created_at": "2026-12-17T02:50:07Z",
+          "expires_at": "2026-12-24T02:50:06Z",
+          "expired": false,
+          "digest": "sha256:44d19a5eed65a61e74efdb1759cb957a5ed586515bbd629f1ff167693f0b5bcd"
+        },
+        {
+          "id": 17074902391,
+          "kind": "qa-report",
+          "bytes": 5858,
+          "created_at": "2026-12-17T02:54:20Z",
+          "expires_at": "2026-12-24T02:54:18Z",
+          "expired": false,
+          "digest": "sha256:8f61d7a355cc93bbce51666450c33c895df360a5bb1f5fbe39f0cbe8ea03b99b"
+        }
+      ]
+    }
+  ],
+  "reviewed_decisions": [],
+  "total": {
+    "seconds_by_os": {
+      "linux": 1499.0,
+      "windows": 4342.0,
+      "macos": 538.0
+    },
+    "rounded_job_minutes_by_os": {
+      "linux": 27,
+      "windows": 74,
+      "macos": 9
+    },
+    "phase_seconds": {
+      "setup": 82.0,
+      "dependencies": 56.0,
+      "scope": 0.0,
+      "other": 33.0,
+      "windows-composite": 3014.0,
+      "compliance-assembly": 28.0,
+      "upload": 10.0,
+      "tests": 2016.0,
+      "build": 1.0,
+      "browser-setup": 22.0,
+      "browser-test": 1092.0
+    },
+    "retry_seconds": 0.0,
+    "cancelled_run_seconds": 0.0,
+    "censored_assigned_jobs": 0,
+    "inherited_success_records": 0,
+    "counterfactual_private_compute_usd": "1.460"
+  }
+}

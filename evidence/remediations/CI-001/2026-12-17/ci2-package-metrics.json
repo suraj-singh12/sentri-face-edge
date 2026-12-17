@@ -1,0 +1,23 @@
+{
+  "wrapper_seconds": {
+    "locked-environment": 5.0,
+    "locked-dependencies": 17.0,
+    "installer-recipe": 2717.5,
+    "installed-inspection": 19.6,
+    "installer-input-verification": 0.2,
+    "populated-lifecycle": 71.2
+  },
+  "recipe_marker_seconds": {
+    "embedded-backend": 1050.143,
+    "embedded-node-install": 29.472,
+    "embedded-frontend": 20.418,
+    "embedded-frontend-build": 1.887,
+    "native-compile": 1554.909,
+    "inno-packaging": 49.137
+  },
+  "compiler_cache": {
+    "files": 792,
+    "hits": 0,
+    "misses": 792
+  }
+}

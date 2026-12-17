@@ -1,0 +1,22 @@
+2026-12-17T07:36:13.8307197Z ==> Create isolated release environment
+2026-12-17T07:36:17.7920106Z CI acceptance stage elapsed: 4.0s (Create isolated release environment)
+2026-12-17T07:36:17.7928129Z ==> Install exact release dependency lock
+2026-12-17T07:36:31.8291435Z CI acceptance stage elapsed: 14.0s (Install exact release dependency lock)
+2026-12-17T07:36:31.8317166Z ==> Build unsigned acceptance installer
+2026-12-17T07:36:35.5090650Z ==> Run backend regression suite
+2026-12-17T07:56:46.9664309Z ==> Install exact frontend dependency lock
+2026-12-17T07:57:09.0413080Z ==> Run frontend regression suite
+2026-12-17T07:57:23.5450081Z ==> Build production frontend
+2026-12-17T07:57:24.9635871Z ==> Validate source whitespace
+2026-12-17T07:57:25.0218653Z ==> Build Windows AMD64 standalone application
+2026-12-17T08:17:00.7255049Z Nuitka-Scons: Compiled 792 C files using clcache with 0 cache hits and 792 cache misses.
+2026-12-17T08:17:19.6929238Z ==> Authorize clean Commercial build inputs before native smoke
+2026-12-17T08:17:23.7525175Z ==> Build Inno Setup Commercial installer
+2026-12-17T08:18:11.0708599Z ==> Inspect AMD64 Commercial installer and release content closure
+2026-12-17T08:18:13.2463598Z CI acceptance stage elapsed: 2501.3s (Build unsigned acceptance installer)
+2026-12-17T08:18:13.2509095Z ==> Inspect installed Commercial BYOM artifact
+2026-12-17T08:18:29.3172656Z CI acceptance stage elapsed: 16.1s (Inspect installed Commercial BYOM artifact)
+2026-12-17T08:18:29.3189811Z ==> Verify Commercial installer publication inputs
+2026-12-17T08:18:29.5178691Z CI acceptance stage elapsed: 0.2s (Verify Commercial installer publication inputs)
+2026-12-17T08:18:29.5235181Z ==> Run populated installer lifecycle rehearsal
+2026-12-17T08:19:37.3614537Z CI acceptance stage elapsed: 67.8s (Run populated installer lifecycle rehearsal)
