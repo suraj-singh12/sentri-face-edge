@@ -1,0 +1,126 @@
+{
+  "candidate": "3261f2a3a8e290e142a0a6c97b7985b75c3388aa",
+  "unchanged_cases": [
+    {
+      "case": "P1.0a #157",
+      "base": "41198707d80dd9c66609b264a49402e012b10446",
+      "head": "8dcdc817c12b8453e0a162fb95c99a6e61fa797f",
+      "target": "dev",
+      "event": "push",
+      "paths": "9",
+      "lane": "full",
+      "package_mode": "dual",
+      "rehearsal": "True"
+    },
+    {
+      "case": "P1.0b #158",
+      "base": "8dcdc817c12b8453e0a162fb95c99a6e61fa797f",
+      "head": "0f9483db5dec6a110aacc54a2522e1348bb0a7aa",
+      "target": "dev",
+      "event": "push",
+      "paths": "15",
+      "lane": "full",
+      "package_mode": "dual",
+      "rehearsal": "False"
+    },
+    {
+      "case": "P1.1 #161",
+      "base": "0f9483db5dec6a110aacc54a2522e1348bb0a7aa",
+      "head": "b0d33b2f7d443f5f8152eca40bcd768d35d72dfa",
+      "target": "dev",
+      "event": "push",
+      "paths": "11",
+      "lane": "full",
+      "package_mode": "none",
+      "rehearsal": "False"
+    },
+    {
+      "case": "P1.2 #163",
+      "base": "b0d33b2f7d443f5f8152eca40bcd768d35d72dfa",
+      "head": "8693894654d2e2a77d7d44a349a2c21b54d63b2a",
+      "target": "dev",
+      "event": "push",
+      "paths": "30",
+      "lane": "full",
+      "package_mode": "dual",
+      "rehearsal": "False"
+    },
+    {
+      "case": "P1.3 #166",
+      "base": "8693894654d2e2a77d7d44a349a2c21b54d63b2a",
+      "head": "cdbb346a8e78cc9005a46b41fac06aec7a04ad48",
+      "target": "dev",
+      "event": "push",
+      "paths": "41",
+      "lane": "full",
+      "package_mode": "dual",
+      "rehearsal": "False"
+    },
+    {
+      "case": "P1.4 #167",
+      "base": "cdbb346a8e78cc9005a46b41fac06aec7a04ad48",
+      "head": "d6123faa56532c9d4fd705302fc4bdc5e03f9907",
+      "target": "dev",
+      "event": "push",
+      "paths": "42",
+      "lane": "full",
+      "package_mode": "dual",
+      "rehearsal": "True"
+    },
+    {
+      "case": "P1.5 first docs #168",
+      "base": "d6123faa56532c9d4fd705302fc4bdc5e03f9907",
+      "head": "490830950f6ca3819d57db3c000e172ab7baee4e",
+      "target": "dev",
+      "event": "pull_request",
+      "paths": "5",
+      "lane": "docs",
+      "package_mode": "none",
+      "rehearsal": "False"
+    },
+    {
+      "case": "P1.5 active #168",
+      "base": "d6123faa56532c9d4fd705302fc4bdc5e03f9907",
+      "head": "bb3cf2e4046159ea4ab0cf0b10c6d47cad166ca8",
+      "target": "dev",
+      "event": "pull_request",
+      "paths": "42",
+      "lane": "full",
+      "package_mode": "dual",
+      "rehearsal": "True"
+    },
+    {
+      "case": "Published pilot #150",
+      "base": "41198707d80dd9c66609b264a49402e012b10446",
+      "head": "461759dbd62420e599a00ce7f2e028488594ec3f",
+      "target": "release-3.0.0",
+      "event": "push",
+      "paths": "1",
+      "lane": "full",
+      "package_mode": "commercial",
+      "rehearsal": "False"
+    },
+    {
+      "case": "#141 reviewed tooling example via dev policy",
+      "base": "historic-issue-141-explicit-paths",
+      "head": "historic-issue-141-explicit-paths",
+      "target": "dev",
+      "event": "pull_request",
+      "paths": "4",
+      "lane": "full",
+      "package_mode": "dual",
+      "rehearsal": "True"
+    },
+    {
+      "case": "#141 reviewed tooling example via historical target",
+      "base": "historic-issue-141-explicit-paths",
+      "head": "historic-issue-141-explicit-paths",
+      "target": "v2-hardening-followups",
+      "event": "pull_request",
+      "paths": "4",
+      "lane": "tooling",
+      "package_mode": "none",
+      "rehearsal": "False"
+    }
+  ]
+}

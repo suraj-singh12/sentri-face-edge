@@ -1,0 +1,72 @@
+[
+  {
+    "case": "campaign docs maintenance",
+    "comparison_assumes_both_git_modes_are_100644": true,
+    "original": [
+      "full",
+      "dual",
+      false
+    ],
+    "candidate": [
+      "docs",
+      "none",
+      false
+    ]
+  },
+  {
+    "case": "synthetic checkpoint data",
+    "comparison_assumes_both_git_modes_are_100644": true,
+    "original": [
+      "full",
+      "dual",
+      false
+    ],
+    "candidate": [
+      "tooling",
+      "none",
+      false
+    ]
+  },
+  {
+    "case": "synthetic data with production release logic",
+    "comparison_assumes_both_git_modes_are_100644": true,
+    "original": [
+      "full",
+      "dual",
+      true
+    ],
+    "candidate": [
+      "full",
+      "dual",
+      true
+    ]
+  },
+  {
+    "case": "synthetic data with native contract tests",
+    "comparison_assumes_both_git_modes_are_100644": true,
+    "original": [
+      "full",
+      "dual",
+      true
+    ],
+    "candidate": [
+      "full",
+      "dual",
+      true
+    ]
+  },
+  {
+    "case": "campaign docs with a changed workflow",
+    "comparison_assumes_both_git_modes_are_100644": true,
+    "original": [
+      "full",
+      "dual",
+      false
+    ],
+    "candidate": [
+      "full",
+      "dual",
+      false
+    ]
+  }
+]
