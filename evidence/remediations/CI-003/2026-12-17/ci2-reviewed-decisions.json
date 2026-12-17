@@ -1,0 +1,14 @@
+[
+  {
+    "run_id": 49966875886,
+    "attempt": 1,
+    "action": "cancellation",
+    "reason": "superseded-revision"
+  },
+  {
+    "run_id": 49967601156,
+    "attempt": 2,
+    "action": "retry",
+    "reason": "infrastructure"
+  }
+]

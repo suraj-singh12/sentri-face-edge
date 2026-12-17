@@ -1,0 +1,183 @@
+{
+  "commit": "8e325d6c0718a96303d2bff632f84420e91ac2cb",
+  "tree": "c76ce8ea24f293e8bc8b5345bb04ad67c7e796d6",
+  "run_id": 49967601156,
+  "lock_blob": "2b8aaa60f9e71df388c6eaf56f73fe9a2ca48f06",
+  "platforms": {
+    "linux": {
+      "runner_identity": {
+        "runner_image": "ubuntu26",
+        "runner_image_version": "20261129.15.1",
+        "python": "3.12.16",
+        "architecture": "x86_64"
+      },
+      "collected": 1934,
+      "from_linux_only": 0,
+      "from_this_native_only": 0,
+      "outcomes": {
+        "marked-skip": 210,
+        "passed": 1708,
+        "unexplained-skip": 16
+      },
+      "proposed_exclusions": 0,
+      "unexplained_skip_files": {
+        "tests/test_ci_plan.py": 11,
+        "tests/test_individual_count_contract.py": 4,
+        "tests/test_source_launcher.py": 1
+      }
+    },
+    "win32": {
+      "runner_identity": {
+        "runner_image": "win25-vs2026",
+        "runner_image_version": "20261213.340.1",
+        "python": "3.12.10",
+        "architecture": "AMD64"
+      },
+      "collected": 1934,
+      "from_linux_only": 0,
+      "from_this_native_only": 0,
+      "outcomes": {
+        "marked-skip": 237,
+        "passed": 1681,
+        "unexplained-skip": 16
+      },
+      "proposed_exclusions": 0,
+      "unexplained_skip_files": {
+        "tests/test_ci_plan.py": 11,
+        "tests/test_individual_count_contract.py": 4,
+        "tests/test_source_launcher.py": 1
+      }
+    },
+    "darwin": {
+      "runner_identity": {
+        "runner_image": "macos26",
+        "runner_image_version": "20261207.0551.1",
+        "python": "3.12.10",
+        "architecture": "arm64"
+      },
+      "collected": 1934,
+      "from_linux_only": 0,
+      "from_this_native_only": 0,
+      "outcomes": {
+        "marked-skip": 243,
+        "passed": 1676,
+        "unexplained-skip": 15
+      },
+      "proposed_exclusions": 0,
+      "unexplained_skip_files": {
+        "tests/test_ci_plan.py": 11,
+        "tests/test_individual_count_contract.py": 4
+      }
+    }
+  },
+  "historical_windows": {
+    "queue": {
+      "nodes": [
+        {
+          "name": "tests/test_queue_regrouping.py::QueueRegroupingTest::test_concurrent_decision_and_regroup_have_one_winner",
+          "id_sha256": "c7ad88db49e613a23b2c628b570e17f7e84bb3e7404d10044694e12eb902510a",
+          "outcome": "passed",
+          "retained": true
+        }
+      ],
+      "missing": [],
+      "all_windows_nodes_passed": true
+    },
+    "archived_restore": {
+      "nodes": [
+        {
+          "name": "tests/test_issue114_archived_survivor_restore.py::test_original_baseline_blocked_artifact_restores_unchanged",
+          "id_sha256": "30ecec8cf3308ccf9136ba6b7dfbcf2446e44aacfe9673548b39f50b4569671c",
+          "outcome": "passed",
+          "retained": true
+        },
+        {
+          "name": "tests/test_issue114_archived_survivor_restore.py::test_original_baseline_blocked_artifact_restores_unchanged",
+          "id_sha256": "3191301c83d43cac72f0356b00db019631750c185d3898b3261a196f9e64d827",
+          "outcome": "passed",
+          "retained": true
+        },
+        {
+          "name": "tests/test_issue114_archived_survivor_restore.py::test_original_baseline_blocked_artifact_restores_unchanged",
+          "id_sha256": "393688e11dc95b68c2fef0730eaea9e298e5f75e35e717b51dc8536fe0985b48",
+          "outcome": "passed",
+          "retained": true
+        },
+        {
+          "name": "tests/test_issue114_archived_survivor_restore.py::test_original_baseline_blocked_artifact_restores_unchanged",
+          "id_sha256": "4d7abd4e820559d809a7fc1742b8c8b9560afb7b7bcb6415bf971839d83de427",
+          "outcome": "passed",
+          "retained": true
+        },
+        {
+          "name": "tests/test_issue114_archived_survivor_restore.py::test_rich_archived_survivor_backup_restores_without_reactivation",
+          "id_sha256": "7624ac6ac72215cd062c075949e8a8026922fb84e7ad741e24347627a10c7a6f",
+          "outcome": "passed",
+          "retained": true
+        },
+        {
+          "name": "tests/test_issue114_archived_survivor_restore.py::test_original_baseline_blocked_artifact_restores_unchanged",
+          "id_sha256": "9b8ab9f64a569687baf46b2f079adf6db1c3fd7317b0c25609a7a2411e4ce9a1",
+          "outcome": "passed",
+          "retained": true
+        }
+      ],
+      "missing": [],
+      "all_windows_nodes_passed": true
+    },
+    "mount_manager": {
+      "nodes": [
+        {
+          "name": "tests/test_recovery_selector.py::test_windows_system_volume_opens_by_native_volume_identity",
+          "id_sha256": "6e3e0e213eb9b508b7f95e0cb3b2e6be01b3bb687c0dbb43a8e2816b0df1bdaa",
+          "outcome": "passed",
+          "retained": true
+        }
+      ],
+      "missing": [],
+      "all_windows_nodes_passed": true
+    },
+    "native_network_guard": {
+      "nodes": [
+        {
+          "name": "tests/test_issue115_backup_retention.py::test_network_mounted_destination_is_rejected_before_access",
+          "id_sha256": "365a2746cf7872d57a9f9350ad2c548b83c23be21f3cf2532d4fc340e127548c",
+          "outcome": "passed",
+          "retained": true
+        },
+        {
+          "name": "tests/test_v1_security.py::V1SecurityTest::test_recovery_rejects_network_share_before_access",
+          "id_sha256": "b09d86f5ba6a1b7bcd715cafa008f62a9e179e94f71e0708685bcd6e64342cd0",
+          "outcome": "passed",
+          "retained": true
+        }
+      ],
+      "missing": [],
+      "all_windows_nodes_passed": true
+    }
+  },
+  "firmlink_by_platform": {
+    "linux": [
+      {
+        "outcome": "passed",
+        "id_sha256": "08abab6f6bf04950ab2f8887bf63b00750ea0bf85197bff5e189467b4ae0484a",
+        "retained": true
+      }
+    ],
+    "win32": [
+      {
+        "outcome": "marked-skip",
+        "id_sha256": "08abab6f6bf04950ab2f8887bf63b00750ea0bf85197bff5e189467b4ae0484a",
+        "retained": true
+      }
+    ],
+    "darwin": [
+      {
+        "outcome": "passed",
+        "id_sha256": "08abab6f6bf04950ab2f8887bf63b00750ea0bf85197bff5e189467b4ae0484a",
+        "retained": true
+      }
+    ]
+  },
+  "qualification_is_full": true
+}

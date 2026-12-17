@@ -1,0 +1,28 @@
+{
+  "pr": 173,
+  "base": "78849f8484a886ccb4332a8d4501d20c9c847ebd",
+  "head": "b985444b6170f01e9f860a5216f49bd9000c9d74",
+  "tree": "c76ce8ea24f293e8bc8b5345bb04ad67c7e796d6",
+  "attempts": 2,
+  "required_checks": {
+    "packaging-scope": 154125491183,
+    "frontend": 154125491349,
+    "backend (ubuntu-latest)": 154125573732,
+    "backend (windows-latest)": 154125561951,
+    "backend (macos-latest)": 154125489441,
+    "lint-and-browser-smoke": 154125492090,
+    "commercial-candidate": 154125555663,
+    "windows-package": 154129576031
+  },
+  "installer": [
+    {
+      "id": 17080340185,
+      "kind": "engineering-candidate",
+      "bytes": 63164174,
+      "created_at": "2026-12-17T04:14:52Z",
+      "expires_at": "2026-12-24T04:14:50Z",
+      "expired": false,
+      "digest": "sha256:55bf95bfd74cecc5339637d8a1164822034e3722d0de506b24d6dc2344d29096"
+    }
+  ]
+}
