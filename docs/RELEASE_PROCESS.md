@@ -168,15 +168,12 @@ After separate owner approval of customer access, configure APPROVED_RELEASES
 as JSON text and set DOWNLOADS_ENABLED to the string `true` in the same
 deployment. The root lists the configured slots and links to the installer,
 notices, checksums and corresponding source. This retires the verification endpoint. Remove the flag to
-restore verification mode. The historical reference pin is:
-
-```json
-{"latest":{"version":"3.0.0","sha256":"c8150c17c72d126ecf95dfbdcd528c93302ced13b69b96e5a7cc5b05483fce0b"}}
-```
-
-Only after approval and private publication, move the historical latest object to
-previous and set latest to the new version and approved manifest SHA-256
-in one configuration update. Keep the prior configuration for rollback.
+restore verification mode. For the first approved 3.1.0 release,
+set only latest.version to 3.1.0 and latest.sha256 to the approved formal
+manifest digest. Omit previous. Keep 3.0.0 verification-only until its
+customer privacy and compliance review and separate owner approval.
+Test both prefixes after deployment. Expect 404 for every unconfigured slot.
+Keep the prior configuration for rollback.
 The handler checks the published prerelease, pinned manifest and GitHub
 asset digests before streaming. It withholds drafts and unlisted files.
 The first pin leaves previous unavailable until another release is approved.

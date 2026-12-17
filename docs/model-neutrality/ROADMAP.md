@@ -125,3 +125,7 @@ After owner deployment verify the pinned checksum response and disabled slots. A
 ## Installed follow-up for #160 · 17 December 2026
 
 Before another installed candidate, secure continued controlled custody and evaluation, an authorized matching redistributable, independently restorable boots, authorized scale and model fixtures and a frozen authenticated interaction trace. Validate startup sampler cadence under load. Reconcile the native search mismatch, sentinel drift and all outstanding matrix cases. Verify corrected privacy, UI, upgrade inventory, offline behavior and guidance on the approved bytes. Recheck #170 integration before requesting merge. Require the formal private write probe and exact manifest acceptance in the release workflow.
+
+## P1.5 corrected checkpoint - 2026-12-17
+
+Resume with independent restored boots, stable reference sentinels and compliant sampling, installed scale and repeated UI measurements, real authorized second-space evidence, strict recovery reconciliation and final documentation review. Require exact owner merge approval, separate promotion and formal acceptance before private publication. Live Worker checks await the owner session. [Windows record and measurements](https://github.com/suraj-singh12/sentri-face-edge/tree/a94c3a4046b8b7f054b40d4af57b824bbdf8fad3/evidence/phase-1/P1.5/2026-12-17/corrected)

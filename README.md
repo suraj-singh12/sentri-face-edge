@@ -16,7 +16,7 @@ The application uses Python, React, ONNX Runtime CPU, SQLite/SQLCipher and a loc
 
 ## Install on Windows
 
-The Windows x64 Commercial 3.1.0 pilot is in qualification. The [SentriFace](https://sentriface.in) [download page](https://downloads.sentriface.in) will list approved releases once distribution opens. This unsigned prerelease requires a licence and locally supplied model files. Verify the installer checksum before running it. For an upgrade, make a verified Safety Copy and retain the recovery kit and model files separately.
+The Windows x64 Commercial 3.1.0 pilot is in qualification. The [SentriFace](https://sentriface.in) [download page](https://downloads.sentriface.in) will list approved releases once distribution opens. This unsigned prerelease requires a licence and locally supplied model files. Verify the installer checksum before running it. Before upgrading, make a verified Safety Copy and retain the recovery kit and model files separately. After restoring a library, supply the original models. Recognition pauses until the application can verify that the models match the stored embeddings.
 
 [Installation and upgrade steps](docs/RELEASE_PROCESS.md#install-or-upgrade-an-existing-windows-installation) · [Model setup](models/MODELS.md) · [Licensing](docs/LICENSING.md)
 

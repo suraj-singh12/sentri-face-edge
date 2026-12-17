@@ -119,3 +119,7 @@ The owner approved `/latest/<filename>` and `/previous/<filename>` on downloads.
 ## Installed follow-up for #160 · 17 December 2026
 
 The owner deferred live Worker deployment and verification to the owner session. Retain separate merge, promotion, publication and customer access decisions. The one authorized local build predates the privacy and accessibility changes. A corrected checkpoint requires additional build authority. Use the existing reference pins and require matching loaded runtimes before more performance collection.
+
+## P1.5 corrected checkpoint - 2026-12-17
+
+Use hash-pinned, signed Microsoft 14.52 inputs only for matched development qualification. Recheck formal loaded modules independently. Retire only the two exact obsolete UI bundles after successful upgrade. Preserve linear fallback and frozen limits. Historical 3.0.0 remains excluded from both branded slots pending separate privacy, compliance and access approval. [Windows record and measurements](https://github.com/suraj-singh12/sentri-face-edge/tree/a94c3a4046b8b7f054b40d4af57b824bbdf8fad3/evidence/phase-1/P1.5/2026-12-17/corrected)

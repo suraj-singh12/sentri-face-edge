@@ -99,3 +99,7 @@ Distribution verification used the retained 3.0.0 manifest and checksum bytes wi
 ## Installed follow-up for #160 · 17 December 2026
 
 [N12–14 and installed follow-up](https://github.com/suraj-singh12/sentri-face-edge/tree/24c3c091d1c5327bd2abe97f2132307fe7584ade/evidence/phase-1/P1.5/2026-12-17/installed) records exact source comparisons through 10,000 vectors. Linear and fallback matched. Default optional native search diverged across revisions at 10,000. Controlled single-thread agreement leaves the original discrepancy open. Windows packaging deliberately excludes the optional backend. Startup timer gaps reproduced without launching the product. Keep all 19 blocked comparisons and 13 withheld limits. Role, People lifecycle, interrupted preparation and recovery checks narrow the prior matrix only.
+
+## P1.5 corrected checkpoint - 2026-12-17
+
+P1.5 timing remains open. Both checkpoint and same-boot reference crossed the same 16 of 18 timing limits. World HTTP stayed inside, Find lacks sentinel clearance, peak remains blocked and 13 limits remain withheld. Startup sampling reached 176.6 ms. Strict proof bytes changed on both versions despite authenticated targets. Parallel native index construction varied at 10k, single-thread approximation still missed neighbors. Commercial linear fallback matched exactly. Synthetic incompatible-space refusal passed. [Windows record and measurements](https://github.com/suraj-singh12/sentri-face-edge/tree/a94c3a4046b8b7f054b40d4af57b824bbdf8fad3/evidence/phase-1/P1.5/2026-12-17/corrected)
