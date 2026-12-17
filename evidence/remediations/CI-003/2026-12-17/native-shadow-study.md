@@ -1,0 +1,16 @@
+# CI.2 preparation · full collection and historical Windows cases
+
+[CI-003](https://github.com/suraj-singh12/sentri-face-edge/blob/86f52124adf7adc13f1094cd71ce3951d8b38ac5/docs/ci-efficiency/FINDINGS.md#ci-003--full-native-matrices-are-costly-and-native-failures-are-not-predictable-from-test-names) · [CI.2 scope #172](https://github.com/suraj-singh12/sentri-face-edge/issues/172). CI.1 landed verification precedes CI.2 hosted integration.
+
+The Linux study executed 1,932 collected nodes, with 1,718 passing, 214 skipped, 175 passing subtests, zero deselections, zero collection errors and zero collection skips. This was a local Linux coverage study of a prototype, not a comparable hosted three-OS sample. A clean recorded checkout also passed 15 targeted shadow and recovery checks with one native Windows skip on Linux. The prototype retains stock pytest execution and creates typed per-node outcomes. Its opt-in shadow result treats a new parametrization, unmatched Git blob or an unclassified file as required. It records full collection even when a path qualifies for observation.
+
+| Original differing OS failure | Source node or coverage currently retained on native platforms | Replay |
+| --- | --- | --- |
+| [Queue concurrency](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/47164562831/job/144460949504) | `tests/test_queue_regrouping.py::QueueRegroupingTest::test_concurrent_decision_and_regroup_have_one_winner` | class E, retained |
+| [Archived survivor and blocked restore](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/47395723828/job/145260613841) | Both `test_rich_archived_survivor_backup_restores_without_reactivation` and all `test_original_baseline_blocked_artifact_restores_unchanged` parametrizations | class E, retained |
+| [Windows mount manager](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/47791236020/job/146533898065) | `tests/test_recovery_selector.py::test_windows_system_volume_opens_by_native_volume_identity` | native Windows contract, class E file retained |
+| [Mock Darwin path rejected on Windows](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/48469645828/job/148890319685) | Exact firmlink node already has a documented POSIX-only condition. Keep its Linux/macOS behavior and current native `test_network_mounted_destination_is_rejected_before_access` and `test_recovery_rejects_network_share_before_access`. | class E; existing condition and corresponding assertions remain |
+
+## Activation criteria
+
+Require at least 20 naturally occurring representative routine pairs with actual Linux, Windows and macOS reports on matched runner and input contracts, plus native-sensitive and formal release/installed evidence. Include fingerprints of parametrized node IDs, skip and collection outcomes, OS and architecture, runtime versions, Git lock and test tree. Preserve raw node records only as sanitized QA evidence. Compare each proposed omission with a successful Linux execution, retain explicit always-native and E tests, and reconcile all unexplained skips, reduced collections, known failures and evidence gaps before a status gate can trust subsets. This study establishes observation feasibility. It does not authorize a reduced Windows or macOS lane.
