@@ -18,14 +18,14 @@ Applying this rule to the original sanitized job and step rows excludes **111 in
 | Private gross compute equivalent | $327.15 | $309.11 |
 | Private compute above the $12 Free inclusion | $315.15 | $297.11 |
 
-Legacy `windows-package` remains the largest category at 8,294.70 runner-minutes and Windows backend is 4,587.48. The cancelled and failed run observations remain separate from actual retry execution. Across 69 originally attributed accepted changes, adjusted attributed execution was 19,288.56 runner-minutes. Dev contributed 1,239.22 over six accepted changes. Of those, comparable landed packaging after an eligible paired result was an opportunity ceiling of 188.68 Windows runner-minutes on dev, and 1,900.77 across the legacy, main and dev rows. The revised #166 second attempt was **17.37 runner-minutes** of browser and roll-up execution. Its installer record did not represent another build. The [matched attribution](accepted-correction.json) distinguishes physical executions from inherited evidence.
+Legacy `windows-package` remains the largest category at 8,294.70 runner-minutes and Windows backend is 4,587.48. The cancelled and failed run observations remain separate from actual retry execution. Across 69 originally attributed accepted changes, adjusted attributed execution was 19,288.56 runner-minutes. Dev contributed 1,239.22 over six accepted changes. Of those, comparable landed packaging after a same-tree paired result was an opportunity ceiling of 188.68 Windows runner-minutes on dev, and 1,970.77 across the legacy, main and dev rows. The revised #166 second attempt was **17.37 runner-minutes** of browser and roll-up execution. Its installer record did not represent another build. The [matched attribution](accepted-correction.json) distinguishes physical executions from inherited evidence.
 
 ## Reproduction
 
 From this evidence directory, generate a filtered scratch copy and run the original audit measurement algorithm unchanged against that copy.
 
 ```sh
-original=../../original/2026-12-17
+original=../../../original/2026-12-17
 python3 correct_inherited_jobs.py "$original" /tmp/sentriface-audit-correction
 python3 "$original/measure.py" /tmp/sentriface-audit-correction > /tmp/sentriface-corrected-full.json
 python3 recompute_accepted.py "$original/accepted-changes.csv" /tmp/sentriface-corrected-full.json
