@@ -332,3 +332,73 @@ def test_formal_release_route_requires_exact_numeric_push(event, target, formal,
     planner.main()
     result = (tmp_path / "result").read_text()
     assert "formal=" + formal in result and "lane=full" in result
+
+
+@pytest.mark.parametrize("paths,event,lane", [
+    (["docs/ci-efficiency/STATUS.md"], "push", "docs"),
+    (["tests/fixtures/ci-release-checkpoints.json"], "pull_request", "tooling"),
+    (["tests/fixtures/ci-release-checkpoints.json", "docs/ci-efficiency/README.md"], "push", "tooling"),
+    (["scripts/release_pipeline.py"], "push", "full"),
+    (["tests/test_release_pipeline.py"], "push", "full"),
+    (["tests/test_ci_release_checkpoints.py"], "push", "full"),
+    (["tests/fixtures/ci-release-checkpoints.json", "requirements-release.lock"], "push", "full"),
+    (["tests/fixtures/ci-release-checkpoints.json", "packaging/release/destinations.json"], "push", "full"),
+    (["tests/fixtures/ci-release-checkpoints.json", "docs/ci-efficiency/README.md"], "merge_group", "full"),
+])
+def test_dev_only_routes_non_executable_release_fixtures(paths, event, lane):
+    assert planner.plan(paths, planner.DEV, "base", event)[0] == lane
+
+
+@pytest.mark.parametrize("operation,lane", [
+    ("modified", "tooling"),
+    ("removed", "full"),
+    ("renamed", "full"),
+])
+def test_verified_fixture_edit_records_the_tested_tree(dev_repo, tmp_path, monkeypatch, capsys, operation, lane):
+    path = Path("tests/fixtures/ci-release-checkpoints.json")
+    path.parent.mkdir(parents=True)
+    path.write_text("[]\n", encoding="utf-8")
+    base = commit_tree("Add initial fixture")
+    if operation == "removed":
+        path.unlink()
+    elif operation == "renamed":
+        path.rename(path.with_name("another.json"))
+    else:
+        path.write_text('["cancelled"]\n', encoding="utf-8")
+    head = commit_tree(operation)
+    output = planner_environment(monkeypatch, tmp_path, base, head, "push")
+    planner.main()
+    assert f"lane={lane}" in output.read_text()
+    line = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("CI_ROUTE "))
+    record = json.loads(line.removeprefix("CI_ROUTE "))
+    assert record["tested_tree"] == planner.git("rev-parse", "HEAD^{tree}")
+    assert record["base"] == base
+    assert record["candidate"] == head
+    assert record["lane"] == lane
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX Git executable bit fixture")
+def test_dev_changed_fixture_executable_mode_uses_full_qualification(dev_repo, tmp_path, monkeypatch):
+    path = Path("tests/fixtures/ci-release-checkpoints.json")
+    path.parent.mkdir(parents=True)
+    path.write_text("[]\n", encoding="utf-8")
+    base = commit_tree("Add initial fixture")
+    path.chmod(0o755)
+    head = commit_tree("Make fixture executable")
+    output = planner_environment(monkeypatch, tmp_path, base, head, "push")
+    planner.main()
+    assert "lane=full\nmode=dual\nrehearsal=true" in output.read_text()
+
+
+def test_failed_planner_after_diff_does_not_attest_dev_comparison(dev_repo, tmp_path, monkeypatch):
+    Path("AGENTS.md").write_text("Changed guidance\n", encoding="utf-8")
+    head = commit_tree("Edit guidance")
+    output = planner_environment(monkeypatch, tmp_path, dev_repo, head, "push")
+
+    def fail(*_args):
+        raise OSError("Git could not read the qualification input")
+
+    monkeypatch.setattr(planner, "plan", fail)
+    with pytest.raises(ValueError, match="verified comparison"):
+        planner.main()
+    assert "lane=full\nmode=dual\nrehearsal=true" in output.read_text()

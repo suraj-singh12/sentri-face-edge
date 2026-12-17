@@ -1,0 +1,8 @@
+[
+  "action_required",
+  "cancelled",
+  "neutral",
+  "skipped",
+  "stale",
+  "timed_out"
+]
