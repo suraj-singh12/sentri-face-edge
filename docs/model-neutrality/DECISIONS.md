@@ -111,3 +111,7 @@ separate approval tied to the qualified artifact and manifest SHA-256.
 ## Windows engineering return · 2026-12-16
 
 The owner authorized one non-publishing 3.1.0 qualification installer and retained separate exact dev promotion and formal byte publication decisions. Physical acceptance and signing are deferred for the unsigned pilot. Windows VM acceptance remains mandatory. Changed frontend bytes require affected requalification. Diagnostic value equality across different loaded libraries grants no performance or matched parity waiver. [Installed results and remaining gates](https://github.com/suraj-singh12/sentri-face-edge/tree/b7f19b812cc5554d25bcfe7b8f03b81181d640b7/evidence/phase-1/P1.5/2026-12-16/windows-engineering)
+
+## Branded delivery verification · 2026-12-17
+
+The owner approved `/latest/<filename>` and `/previous/<filename>` on downloads.sentriface.in and authorized only checksum verification initially. Keep the existing Cloudflare read-only binding separate from the release publisher. The private installer repository is the sole origin for new releases. [Worker procedure](../RELEASE_PROCESS.md#branded-downloads)

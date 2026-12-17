@@ -4,6 +4,9 @@ import { test } from "node:test";
 import worker from "../packaging/release/downloads.mjs";
 
 const hash = text => createHash("sha256").update(text).digest("hex");
+const repo = { full_name: "suraj-singh12/sentriface-edge-installers", private: true };
+const api = "https://api.github.com/repos/" + repo.full_name;
+const origin = "https://downloads.sentriface.in";
 
 function fixture(version) {
   const filename = "SHA256SUMS.txt";
@@ -22,10 +25,29 @@ function fixture(version) {
   return { manifest, release, pin: { version, sha256: hash(manifest) } };
 }
 
+test("verification mode withholds both slots even with valid release pins", async t => {
+  const { pin } = fixture("3.0.0");
+  const env = { GITHUB_TOKEN: "fixture", APPROVED_RELEASES: JSON.stringify({ latest: pin, previous: pin }) };
+  const upstream = t.mock.method(globalThis, "fetch", async () => Response.json(repo));
+  assert.match(await (await worker.fetch(new Request(origin), env)).text(), /Coming soon/);
+  for (const path of ["/latest/SHA256SUMS.txt", "/previous/SHA256SUMS.txt",
+    "/latest/SentriFaceEdge-3.0.0-Commercial-x64.exe", "/verify-checksum?file=x", "/verify-checksum/x"]) {
+    assert.equal((await worker.fetch(new Request(origin + path), env)).status, 404);
+  }
+  const url = origin + "/verify-checksum";
+  assert.equal((await worker.fetch(new Request(url, { method: "POST" }), env)).status, 404);
+  assert.equal((await worker.fetch(new Request(url), {})).status, 502);
+  assert.equal(upstream.mock.callCount(), 0);
+  const response = await worker.fetch(new Request(url), env);
+  assert.equal(response.status, 502);
+  assert.equal(await response.text(), "");
+  assert.equal(upstream.mock.calls[1].arguments[0], api + "/releases/tags/v3.0.0");
+});
+
 for (const [slot, version] of [["latest", "3.1.0"], ["previous", "3.0.0"]]) {
   test(slot + " streams only the approved prerelease through the branded URL", async t => {
     const { manifest, release, pin } = fixture(version);
-    const env = { APPROVED_RELEASES: JSON.stringify({ [slot]: pin }), GITHUB_READ_TOKEN: "fixture" };
+    const env = { DOWNLOADS_ENABLED: "true", APPROVED_RELEASES: JSON.stringify({ [slot]: pin }), GITHUB_TOKEN: "fixture" };
     const request = name => worker.fetch(new Request("https://downloads.sentriface.in/" + slot + "/" + name), env);
     const location = "https://release-assets.githubusercontent.com/fixture";
     const upstream = t.mock.method(globalThis, "fetch", async (url, options) => {
@@ -35,7 +57,8 @@ for (const [slot, version] of [["latest", "3.1.0"], ["previous", "3.0.0"]]) {
       }
       assert.equal(options.redirect, "manual");
       assert.equal(options.headers.Authorization, "Bearer fixture");
-      if (url.endsWith("/tags/v" + version)) return Response.json(release);
+      if (url === api) return Response.json(repo);
+      if (url === api + "/releases/tags/v" + version) return Response.json(release);
       if (url.endsWith("/assets/1")) return new Response(manifest);
       assert.ok(url.endsWith("/assets/2"));
       return Response.redirect(location, 302);

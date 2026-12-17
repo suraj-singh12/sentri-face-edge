@@ -193,3 +193,7 @@ defines pinned latest and previous routes. The owner reported authenticated
 retrieval and checksum success. Independent route verification, formal
 release write preflight and exact installed acceptance remain open. Keep
 promotion and manifest publication under separate explicit owner approvals.
+
+## Branded delivery verification · 2026-12-17
+
+The owner confirmed the holding page is intentional. The Worker defaults to checksum verification with its existing read-only GITHUB_TOKEN. Local replay against retained #150 bytes passed. Live verification awaits owner deployment. Production downloads remain disabled. [Worker procedure](../RELEASE_PROCESS.md#branded-downloads)

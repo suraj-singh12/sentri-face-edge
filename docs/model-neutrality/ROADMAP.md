@@ -117,3 +117,7 @@ for unchanged contracts during the formal artifact review. The owner requires
 ## Windows engineering return · 2026-12-16
 
 Before timing a corrected candidate, establish a supported matching runtime and recheck sentinel eligibility. Preserve prior limits and failed strata. Require independent boot restores, validated memory sampling, frozen UI interaction traces and authorized scale fixtures. Verify the corrected notification in the installed accessibility tree, resolve upgrade residue, and complete the remaining installed and documentation matrix before exact dev approval. [Installed results and remaining gates](https://github.com/suraj-singh12/sentri-face-edge/tree/b7f19b812cc5554d25bcfe7b8f03b81181d640b7/evidence/phase-1/P1.5/2026-12-16/windows-engineering)
+
+## Branded delivery verification · 2026-12-17
+
+After owner deployment verify the pinned checksum response and disabled slots. After separate publication approval verify all assets including corresponding source on each approved branded route against the private origin. Preserve #150 history. [Worker procedure](../RELEASE_PROCESS.md#branded-downloads)

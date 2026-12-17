@@ -142,7 +142,7 @@ Use a new release version for a changed candidate.
    branches. Configure RELEASE_PUBLISH_TOKEN there for the installer repository
    alone with Contents read/write and Metadata read. Source Actions uses read
    access. The disposable write probe runs during formal preflight.
-2. Keep the Worker secret GITHUB_READ_TOKEN exclusively in Cloudflare with
+2. Keep the Worker secret GITHUB_TOKEN exclusively in Cloudflare with
    read-only Contents for that installer repository. The publication workflow
    and Worker use independent credentials.
 
@@ -150,15 +150,28 @@ Use a new release version for a changed candidate.
 
 The [Worker module](../packaging/release/downloads.mjs) handles GET on
 `https://downloads.sentriface.in/latest/<filename>` and
-`https://downloads.sentriface.in/previous/<filename>`. Route only these
-prefixes to the handler so the landing page remains independent. Configure
-APPROVED_RELEASES as JSON text. The initial approved pin is:
+`https://downloads.sentriface.in/previous/<filename>`.
+
+For initial verification deploy the module to **sentriface-downloads** on the
+existing custom domain with its read-only secret. Leave DOWNLOADS_ENABLED
+and APPROVED_RELEASES unset. The root retains the holding page. GET
+`https://downloads.sentriface.in/verify-checksum` must return 200 with
+`verified: true`, version 3.0.0 and SHA-256
+`2e41c42fcfab3f79d0c5b860e774aadd89acef22192c690954d46aa94f91a154`.
+This checks private repository metadata, the pinned release manifest and
+the actual 1,006 checksum bytes. A failure returns 502. Both download
+prefixes must return 404, including requests for SHA256SUMS.txt.
+
+After separate owner approval of customer access, configure APPROVED_RELEASES
+as JSON text and set DOWNLOADS_ENABLED to the string `true` in the same
+deployment. This retires the verification endpoint. Remove the flag to
+restore verification mode. The historical reference pin is:
 
 ```json
 {"latest":{"version":"3.0.0","sha256":"c8150c17c72d126ecf95dfbdcd528c93302ced13b69b96e5a7cc5b05483fce0b"}}
 ```
 
-Only after approval and private publication, move the old latest object to
+Only after approval and private publication, move the historical latest object to
 previous and set latest to the new version and approved manifest SHA-256
 in one configuration update. Keep the prior configuration for rollback.
 The handler checks the published prerelease, pinned manifest and GitHub

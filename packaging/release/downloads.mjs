@@ -1,6 +1,16 @@
 // Cloudflare module. Only the owner-approved manifest pins select customer releases.
-const api = "https://api.github.com/repos/suraj-singh12/sentriface-edge-installers/releases";
+const repository = "suraj-singh12/sentriface-edge-installers";
+const api = "https://api.github.com/repos/" + repository;
 const origin = "https://downloads.sentriface.in";
+const reference = {
+  version: "3.0.0",
+  sha256: "c8150c17c72d126ecf95dfbdcd528c93302ced13b69b96e5a7cc5b05483fce0b",
+};
+
+async function sha256(bytes) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+}
 
 async function github(path, token, binary = false) {
   const response = await fetch(api + path, {
@@ -34,17 +44,18 @@ async function download(pin, filename, token) {
   ];
   if (!allowed.includes(filename)) return new Response(null, { status: 404 });
   const tag = "v" + pin.version;
-  const release = await (await github("/tags/" + tag, token)).json();
+  const info = await (await github("", token)).json();
+  if (info.full_name !== repository || info.private !== true || info.archived || info.disabled) throw Error();
+  const release = await (await github("/releases/tags/" + tag, token)).json();
   if (release.draft !== false || release.prerelease !== true || release.tag_name !== tag) throw Error();
   const assets = new Map(release.assets.map(asset => [asset.name, asset]));
   const manifest = assets.get("release-manifest.json");
   if (assets.size !== release.assets.length || manifest.state !== "uploaded" ||
       manifest.digest !== "sha256:" + pin.sha256 || manifest.size > 2 ** 20) throw Error();
-  const receipt = await github("/assets/" + manifest.id, token, true);
+  const receipt = await github("/releases/assets/" + manifest.id, token, true);
   if (receipt.status !== 200) throw Error();
   const bytes = await receipt.arrayBuffer();
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  if (Array.from(digest, b => b.toString(16).padStart(2, "0")).join("") !== pin.sha256) throw Error();
+  if (bytes.byteLength !== manifest.size || await sha256(bytes) !== pin.sha256) throw Error();
   const data = JSON.parse(new TextDecoder().decode(bytes));
   if (data.contract !== "sentriface.release-manifest" || data.contract_version !== 1 ||
       data.edition !== "commercial" || data.version !== pin.version || data.tag !== tag ||
@@ -60,7 +71,7 @@ async function download(pin, filename, token) {
   const asset = assets.get(filename);
   let body = bytes;
   if (asset !== manifest) {
-    const response = await github("/assets/" + asset.id, token, true);
+    const response = await github("/releases/assets/" + asset.id, token, true);
     if (response.status !== 200) throw Error();
     body = response.body;
   }
@@ -72,17 +83,33 @@ async function download(pin, filename, token) {
   } });
 }
 
+async function verifyChecksum(token) {
+  const response = await download(reference, "SHA256SUMS.txt", token);
+  const bytes = await response.arrayBuffer();
+  const digest = await sha256(bytes);
+  if (bytes.byteLength !== 1006 ||
+      digest !== "2e41c42fcfab3f79d0c5b860e774aadd89acef22192c690954d46aa94f91a154") throw Error();
+  return Response.json({ verified: true, version: reference.version, sha256: digest },
+    { headers: { "Cache-Control": "no-store" } });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const match = /^\/(latest|previous)\/([a-zA-Z0-9_-][a-zA-Z0-9._-]*)$/.exec(url.pathname);
-    if (url.origin !== origin || url.search || !match || request.method !== "GET") {
+    if (url.origin !== origin || url.search || request.method !== "GET") {
       return new Response(null, { status: 404 });
     }
     try {
-      const pin = JSON.parse(env.APPROVED_RELEASES)[match[1]];
+      if (url.pathname === "/") return new Response("SentriFace Downloads — Coming soon.");
+      if (env.DOWNLOADS_ENABLED !== "true") {
+        if (url.pathname === "/verify-checksum") return await verifyChecksum(env.GITHUB_TOKEN);
+        return new Response(null, { status: 404 });
+      }
+      if (!match) return new Response(null, { status: 404 });
+      const pin = JSON.parse(env.APPROVED_RELEASES || "{}")[match[1]];
       if (!pin) return new Response(null, { status: 404 });
-      return await download(pin, match[2], env.GITHUB_READ_TOKEN);
+      return await download(pin, match[2], env.GITHUB_TOKEN);
     } catch {
       return new Response(null, { status: 502 });
     }
