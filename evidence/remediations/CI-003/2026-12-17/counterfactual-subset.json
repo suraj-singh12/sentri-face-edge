@@ -1,0 +1,77 @@
+{
+  "native_proposals_from_full_run": {
+    "win32": {
+      "proposed_omissions": 424,
+      "after_collected": 1934,
+      "missing_linux_passes": [
+        {
+          "name": "tests/test_individual_count_contract.py::test_case_11_upgrade_from_each_schema_preserves_stored_values",
+          "id_sha256": "236b9b639e709929b95772d085219733ffd1824e6244a2fbf6eff3b361cb635c",
+          "class": "A",
+          "proposed_native_selection": false,
+          "outcome": "unexplained-skip"
+        },
+        {
+          "name": "tests/test_individual_count_contract.py::test_case_11_upgrade_from_each_schema_preserves_stored_values",
+          "id_sha256": "3cf6ed4bed4c7c00f280a13f6c5da731aa8083735a58c714f4fe9c42e76f1bff",
+          "class": "A",
+          "proposed_native_selection": false,
+          "outcome": "unexplained-skip"
+        },
+        {
+          "name": "tests/test_individual_count_contract.py::test_case_11_upgrade_from_each_schema_preserves_stored_values",
+          "id_sha256": "84f1ab4ad77feddc74796e0cd9503773b4af5ab5e188def89f8b69de60736785",
+          "class": "A",
+          "proposed_native_selection": false,
+          "outcome": "unexplained-skip"
+        },
+        {
+          "name": "tests/test_individual_count_contract.py::test_case_11_upgrade_from_each_schema_preserves_stored_values",
+          "id_sha256": "d636ffb3a35c1cdde65e917c2041fce42e7a9cf1905c83dc77e9d683bc83d4f2",
+          "class": "A",
+          "proposed_native_selection": false,
+          "outcome": "unexplained-skip"
+        }
+      ],
+      "unexplained_skips": 16,
+      "safe_complete_comparison": false
+    },
+    "darwin": {
+      "proposed_omissions": 424,
+      "after_collected": 1934,
+      "missing_linux_passes": [
+        {
+          "name": "tests/test_individual_count_contract.py::test_case_11_upgrade_from_each_schema_preserves_stored_values",
+          "id_sha256": "236b9b639e709929b95772d085219733ffd1824e6244a2fbf6eff3b361cb635c",
+          "class": "A",
+          "proposed_native_selection": false,
+          "outcome": "unexplained-skip"
+        },
+        {
+          "name": "tests/test_individual_count_contract.py::test_case_11_upgrade_from_each_schema_preserves_stored_values",
+          "id_sha256": "3cf6ed4bed4c7c00f280a13f6c5da731aa8083735a58c714f4fe9c42e76f1bff",
+          "class": "A",
+          "proposed_native_selection": false,
+          "outcome": "unexplained-skip"
+        },
+        {
+          "name": "tests/test_individual_count_contract.py::test_case_11_upgrade_from_each_schema_preserves_stored_values",
+          "id_sha256": "84f1ab4ad77feddc74796e0cd9503773b4af5ab5e188def89f8b69de60736785",
+          "class": "A",
+          "proposed_native_selection": false,
+          "outcome": "unexplained-skip"
+        },
+        {
+          "name": "tests/test_individual_count_contract.py::test_case_11_upgrade_from_each_schema_preserves_stored_values",
+          "id_sha256": "d636ffb3a35c1cdde65e917c2041fce42e7a9cf1905c83dc77e9d683bc83d4f2",
+          "class": "A",
+          "proposed_native_selection": false,
+          "outcome": "unexplained-skip"
+        }
+      ],
+      "unexplained_skips": 15,
+      "safe_complete_comparison": false
+    }
+  },
+  "is_hosted_eligible_sample": false
+}
