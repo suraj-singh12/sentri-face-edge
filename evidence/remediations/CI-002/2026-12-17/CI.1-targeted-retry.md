@@ -1,0 +1,9 @@
+# CI.1 candidate result and targeted retry
+
+[Attempt one](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49951379968/attempts/1) used 93.60 aggregate runner-minutes (23.20 Linux, 62.20 Windows, 8.20 macOS). End-to-end from run creation to the last assigned job was 41.25 minutes. The Commercial producer passed in 40.50 minutes, the stable Windows gate passed, and all three native backends and frontend passed. The sole failed job was Chromium. GitHub listed the original 63,166,423-byte engineering archive with a valid-format SHA-256 digest and unexpired custody. The source checkout and review apply to this exact PR head.
+
+After validating current PR identity, job outcomes and original archive metadata, requested one retry targeted to job `153964098858` at 02:13 UTC. GitHub moved this exact source run to attempt two. No full rerun or release action was requested. See the separate [first failure and reproduction record](CI.1-first-browser-failure.md). The exact browser binary could not be retrieved locally because the Playwright and Chrome distribution endpoints returned HTTP 403. The system Chromium reproduction remains a different runtime.
+
+The first-attempt build used 792 compiler cache misses, about 18.00 minutes in the native compilation marker interval and 19.02 minutes in the locked embedded backend interval. These are nested measurements. They are already included in the 40.50-minute installer job.
+
+The active P1.5 [engineering qualification](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/49947122150) completed successfully on its unchanged candidate in 50.30 minutes, with 110.77 aggregate runner-minutes. Its smaller engineering receipt measures file custody under that candidate, not an approved formal release or savings from this campaign. It is excluded from the campaign chargeback.
