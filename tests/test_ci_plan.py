@@ -402,3 +402,17 @@ def test_failed_planner_after_diff_does_not_attest_dev_comparison(dev_repo, tmp_
     with pytest.raises(ValueError, match="verified comparison"):
         planner.main()
     assert "lane=full\nmode=dual\nrehearsal=true" in output.read_text()
+
+
+@pytest.mark.parametrize("entry,expected", [
+    (":100644 100644 abcd abcd M\tfrontend/src/a.js", "eligible-frontend"),
+    (":100644 100755 abcd abcd M\tfrontend/src/a.js", "full"),
+    (":000000 100644 0000 abcd A\tfrontend/src/a.js", "full"),
+    (":100644 000000 abcd 0000 D\tfrontend/src/a.js", "full"),
+])
+def test_native_shadow_frontend_only_compares_regular_git_modifications(monkeypatch, entry, expected):
+    monkeypatch.setattr(planner, "git", lambda *args: entry)
+    assert planner.native_shadow_scope(["frontend/src/a.js"], "base", "pull_request", "full", "none") == expected
+    assert planner.native_shadow_scope(["frontend/src/a.js"], "base", "merge_group", "full", "none") == "full"
+    assert planner.native_shadow_scope(["frontend/src/a.js", "src/unknown.py"], "base", "push", "full", "none") == "full"
+    assert planner.native_shadow_scope(["frontend/src/a.js"], "base", "push", "full", "commercial") == "full"
