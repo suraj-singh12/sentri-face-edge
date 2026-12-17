@@ -1,0 +1,20 @@
+{
+  "dev": {
+    "accepted": 6,
+    "matched_landed_packaging_min": 188.68,
+    "matched_tree_pairs": 5,
+    "runner_min": 1239.22
+  },
+  "main": {
+    "accepted": 1,
+    "matched_landed_packaging_min": 46.87,
+    "matched_tree_pairs": 1,
+    "runner_min": 292.23
+  },
+  "v2-hardening-followups": {
+    "accepted": 62,
+    "matched_landed_packaging_min": 1735.22,
+    "matched_tree_pairs": 52,
+    "runner_min": 17757.11
+  }
+}

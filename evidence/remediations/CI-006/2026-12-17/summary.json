@@ -1,0 +1,1342 @@
+{
+  "attempt": {
+    "1": {
+      "median_min": 3.93,
+      "minutes": 21597.35,
+      "n": 2489,
+      "p95_min": 40.63
+    },
+    "10": {
+      "median_min": 7.7,
+      "minutes": 7.7,
+      "n": 1,
+      "p95_min": null
+    },
+    "2": {
+      "median_min": 4.01,
+      "minutes": 132.72,
+      "n": 16,
+      "p95_min": null
+    },
+    "3": {
+      "median_min": 5.04,
+      "minutes": 10.08,
+      "n": 2,
+      "p95_min": null
+    },
+    "4": {
+      "median_min": 2.68,
+      "minutes": 2.68,
+      "n": 1,
+      "p95_min": null
+    },
+    "5": {
+      "median_min": 8.2,
+      "minutes": 8.2,
+      "n": 1,
+      "p95_min": null
+    },
+    "6": {
+      "median_min": 2.12,
+      "minutes": 2.12,
+      "n": 1,
+      "p95_min": null
+    },
+    "7": {
+      "median_min": 2.38,
+      "minutes": 2.38,
+      "n": 1,
+      "p95_min": null
+    },
+    "8": {
+      "median_min": 2.38,
+      "minutes": 2.38,
+      "n": 1,
+      "p95_min": null
+    },
+    "9": {
+      "median_min": 2.37,
+      "minutes": 2.37,
+      "n": 1,
+      "p95_min": null
+    }
+  },
+  "counts": {
+    "assigned_excluded": 5,
+    "conclusions": {
+      "cancelled": 209,
+      "failure": 27,
+      "pending": 1,
+      "skipped": 142,
+      "success": 230
+    },
+    "events": {
+      "pull_request": 536,
+      "push": 72,
+      "workflow_dispatch": 1
+    },
+    "job_rows": 2912,
+    "retried_runs": 11,
+    "run_attempts": 631,
+    "runs": 609,
+    "timed_started_jobs": 2514,
+    "total_runner_minutes": 21767.98,
+    "unassigned_or_skipped": 393
+  },
+  "elapsed": {
+    "Bounded Windows CI performance trial | no Commercial producer": {
+      "median_min": 38.73,
+      "minutes": 120.92,
+      "n": 3,
+      "p95_min": null
+    },
+    "CI and Windows packaging | Windows producer": {
+      "median_min": 39.08,
+      "minutes": 1244.35,
+      "n": 40,
+      "p95_min": 55.45
+    },
+    "CI and Windows packaging | no Commercial producer": {
+      "median_min": 26.18,
+      "minutes": 9068.02,
+      "n": 369,
+      "p95_min": 50.15
+    },
+    "Commercial release | no Commercial producer": {
+      "median_min": 1.33,
+      "minutes": 1.33,
+      "n": 1,
+      "p95_min": null
+    },
+    "Disposable fixture-only release infrastructure rehearsal | no Commercial producer": {
+      "median_min": 0.28,
+      "minutes": 0.28,
+      "n": 1,
+      "p95_min": null
+    },
+    "Issue 139 public installer fixture | no Commercial producer": {
+      "median_min": 0.27,
+      "minutes": 0.27,
+      "n": 1,
+      "p95_min": null
+    },
+    "Issue 139 remaining release infrastructure checks | no Commercial producer": {
+      "median_min": 0.23,
+      "minutes": 0.23,
+      "n": 1,
+      "p95_min": null
+    },
+    "pr-release-validation | no Commercial producer": {
+      "median_min": 16.12,
+      "minutes": 1193.03,
+      "n": 55,
+      "p95_min": 52.8
+    },
+    "release | Windows producer": {
+      "median_min": 5.28,
+      "minutes": 202.05,
+      "n": 9,
+      "p95_min": null
+    }
+  },
+  "event": {
+    "pull_request": {
+      "median_min": 3.83,
+      "minutes": 17214.98,
+      "n": 2098,
+      "p95_min": 39.52
+    },
+    "push": {
+      "median_min": 4.73,
+      "minutes": 4551.77,
+      "n": 415,
+      "p95_min": 42.83
+    },
+    "workflow_dispatch": {
+      "median_min": 1.23,
+      "minutes": 1.23,
+      "n": 1,
+      "p95_min": null
+    }
+  },
+  "job": {
+    "Linux | backend (ubuntu-latest)": {
+      "median_min": 3.78,
+      "minutes": 1496.43,
+      "n": 385,
+      "p95_min": 6.08
+    },
+    "Linux | fixture": {
+      "median_min": 0.18,
+      "minutes": 0.55,
+      "n": 3,
+      "p95_min": null
+    },
+    "Linux | formal-commercial-release / preflight": {
+      "median_min": 0.87,
+      "minutes": 0.87,
+      "n": 1,
+      "p95_min": null
+    },
+    "Linux | frontend": {
+      "median_min": 0.7,
+      "minutes": 263.48,
+      "n": 386,
+      "p95_min": 0.9
+    },
+    "Linux | lint-and-browser-smoke": {
+      "median_min": 3.38,
+      "minutes": 2587.68,
+      "n": 367,
+      "p95_min": 18.78
+    },
+    "Linux | packaging-scope": {
+      "median_min": 0.35,
+      "minutes": 67.82,
+      "n": 177,
+      "p95_min": 0.65
+    },
+    "Linux | publish": {
+      "median_min": 1.23,
+      "minutes": 1.23,
+      "n": 1,
+      "p95_min": null
+    },
+    "Linux | validate": {
+      "median_min": 0.37,
+      "minutes": 5.3,
+      "n": 9,
+      "p95_min": null
+    },
+    "Linux | windows-package": {
+      "median_min": 0.05,
+      "minutes": 1.37,
+      "n": 27,
+      "p95_min": 0.08
+    },
+    "Windows | backend (windows-latest)": {
+      "median_min": 12.68,
+      "minutes": 4587.48,
+      "n": 385,
+      "p95_min": 21.05
+    },
+    "Windows | commercial": {
+      "median_min": 3.25,
+      "minutes": 195.22,
+      "n": 9,
+      "p95_min": null
+    },
+    "Windows | commercial-candidate": {
+      "median_min": 38.27,
+      "minutes": 1156.85,
+      "n": 39,
+      "p95_min": 54.03
+    },
+    "Windows | formal-commercial-release / commercial": {
+      "median_min": 40.65,
+      "minutes": 40.65,
+      "n": 1,
+      "p95_min": null
+    },
+    "Windows | validate": {
+      "median_min": 15.98,
+      "minutes": 1186.52,
+      "n": 55,
+      "p95_min": 52.72
+    },
+    "Windows | windows-compiler-cold": {
+      "median_min": 17.58,
+      "minutes": 60.23,
+      "n": 3,
+      "p95_min": null
+    },
+    "Windows | windows-compiler-warm": {
+      "median_min": 22.43,
+      "minutes": 22.43,
+      "n": 1,
+      "p95_min": null
+    },
+    "Windows | windows-package": {
+      "median_min": 33.43,
+      "minutes": 8294.7,
+      "n": 310,
+      "p95_min": 49.88
+    },
+    "Windows | windows-pytest-trial": {
+      "median_min": 38.67,
+      "minutes": 38.67,
+      "n": 1,
+      "p95_min": null
+    },
+    "macOS | backend (macos-latest)": {
+      "median_min": 4.92,
+      "minutes": 1760.5,
+      "n": 354,
+      "p95_min": 8.32
+    }
+  },
+  "job_conclusion": {
+    "cancelled": {
+      "median_min": 3.6,
+      "minutes": 3243.78,
+      "n": 569,
+      "p95_min": 21.28
+    },
+    "failure": {
+      "median_min": 5.27,
+      "minutes": 539.18,
+      "n": 53,
+      "p95_min": 39.52
+    },
+    "success": {
+      "median_min": 4.16,
+      "minutes": 17985.02,
+      "n": 1892,
+      "p95_min": 42.08
+    }
+  },
+  "os": {
+    "Linux": {
+      "median_min": 1.94,
+      "minutes": 4424.73,
+      "n": 1356,
+      "p95_min": 16.78
+    },
+    "Windows": {
+      "median_min": 14.57,
+      "minutes": 15582.75,
+      "n": 804,
+      "p95_min": 48.13
+    },
+    "macOS": {
+      "median_min": 4.92,
+      "minutes": 1760.5,
+      "n": 354,
+      "p95_min": 8.32
+    }
+  },
+  "pricing": {
+    "gross_usd": 309.11,
+    "included_free_usd": 12.0,
+    "job_ceiling_minutes": {
+      "Linux": 5045,
+      "Windows": 15980,
+      "macOS": 1920
+    },
+    "rates": {
+      "Linux": 0.006,
+      "Windows": 0.01,
+      "macOS": 0.062
+    }
+  },
+  "run_conclusion": {
+    "cancelled": {
+      "median_min": 3.07,
+      "minutes": 4885.43,
+      "n": 1046,
+      "p95_min": 17.1
+    },
+    "failure": {
+      "median_min": 5.42,
+      "minutes": 1597.37,
+      "n": 137,
+      "p95_min": 43.77
+    },
+    "pending": {
+      "median_min": 0.57,
+      "minutes": 1.15,
+      "n": 2,
+      "p95_min": null
+    },
+    "success": {
+      "median_min": 4.88,
+      "minutes": 15284.03,
+      "n": 1329,
+      "p95_min": 44.1
+    }
+  },
+  "step": {
+    "backend (macos-latest) | macOS | checkout": {
+      "median_min": 0.02,
+      "minutes": 29.65,
+      "n": 708,
+      "p95_min": 0.07
+    },
+    "backend (macos-latest) | macOS | other": {
+      "median_min": 0.02,
+      "minutes": 21.27,
+      "n": 1056,
+      "p95_min": 0.07
+    },
+    "backend (macos-latest) | macOS | post-tool-cache": {
+      "median_min": 0.0,
+      "minutes": 1.43,
+      "n": 273,
+      "p95_min": 0.02
+    },
+    "backend (macos-latest) | macOS | pytest": {
+      "median_min": 4.47,
+      "minutes": 1589.17,
+      "n": 348,
+      "p95_min": 7.82
+    },
+    "backend (macos-latest) | macOS | python-install": {
+      "median_min": 0.17,
+      "minutes": 61.3,
+      "n": 350,
+      "p95_min": 0.25
+    },
+    "backend (macos-latest) | macOS | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 7.5,
+      "n": 354,
+      "p95_min": 0.03
+    },
+    "backend (macos-latest) | macOS | toolchain-and-cache": {
+      "median_min": 0.07,
+      "minutes": 24.5,
+      "n": 351,
+      "p95_min": 0.12
+    },
+    "backend (macos-latest) | macOS | upload": {
+      "median_min": 0.03,
+      "minutes": 9.4,
+      "n": 354,
+      "p95_min": 0.03
+    },
+    "backend (ubuntu-latest) | Linux | checkout": {
+      "median_min": 0.02,
+      "minutes": 22.13,
+      "n": 770,
+      "p95_min": 0.08
+    },
+    "backend (ubuntu-latest) | Linux | other": {
+      "median_min": 0.0,
+      "minutes": 4.05,
+      "n": 1151,
+      "p95_min": 0.02
+    },
+    "backend (ubuntu-latest) | Linux | post-tool-cache": {
+      "median_min": 0.0,
+      "minutes": 1.07,
+      "n": 310,
+      "p95_min": 0.02
+    },
+    "backend (ubuntu-latest) | Linux | pytest": {
+      "median_min": 3.45,
+      "minutes": 1355.67,
+      "n": 381,
+      "p95_min": 5.77
+    },
+    "backend (ubuntu-latest) | Linux | python-install": {
+      "median_min": 0.15,
+      "minutes": 58.2,
+      "n": 383,
+      "p95_min": 0.18
+    },
+    "backend (ubuntu-latest) | Linux | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 6.07,
+      "n": 385,
+      "p95_min": 0.05
+    },
+    "backend (ubuntu-latest) | Linux | toolchain-and-cache": {
+      "median_min": 0.05,
+      "minutes": 22.13,
+      "n": 384,
+      "p95_min": 0.12
+    },
+    "backend (ubuntu-latest) | Linux | upload": {
+      "median_min": 0.02,
+      "minutes": 6.97,
+      "n": 385,
+      "p95_min": 0.03
+    },
+    "backend (windows-latest) | Windows | checkout": {
+      "median_min": 0.07,
+      "minutes": 60.55,
+      "n": 770,
+      "p95_min": 0.15
+    },
+    "backend (windows-latest) | Windows | other": {
+      "median_min": 0.02,
+      "minutes": 11.22,
+      "n": 1143,
+      "p95_min": 0.02
+    },
+    "backend (windows-latest) | Windows | post-tool-cache": {
+      "median_min": 0.0,
+      "minutes": 1.27,
+      "n": 246,
+      "p95_min": 0.02
+    },
+    "backend (windows-latest) | Windows | pytest": {
+      "median_min": 12.07,
+      "minutes": 4291.22,
+      "n": 373,
+      "p95_min": 20.42
+    },
+    "backend (windows-latest) | Windows | python-install": {
+      "median_min": 0.4,
+      "minutes": 156.32,
+      "n": 381,
+      "p95_min": 0.55
+    },
+    "backend (windows-latest) | Windows | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 6.62,
+      "n": 385,
+      "p95_min": 0.03
+    },
+    "backend (windows-latest) | Windows | toolchain-and-cache": {
+      "median_min": 0.08,
+      "minutes": 36.1,
+      "n": 382,
+      "p95_min": 0.15
+    },
+    "backend (windows-latest) | Windows | upload": {
+      "median_min": 0.02,
+      "minutes": 7.78,
+      "n": 385,
+      "p95_min": 0.03
+    },
+    "commercial | Windows | checkout": {
+      "median_min": 0.07,
+      "minutes": 1.47,
+      "n": 18,
+      "p95_min": null
+    },
+    "commercial | Windows | companion-compliance-assembly": {
+      "median_min": 0.4,
+      "minutes": 1.62,
+      "n": 4,
+      "p95_min": null
+    },
+    "commercial | Windows | other": {
+      "median_min": 0.0,
+      "minutes": 0.02,
+      "n": 18,
+      "p95_min": null
+    },
+    "commercial | Windows | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 0.12,
+      "n": 9,
+      "p95_min": null
+    },
+    "commercial | Windows | upload": {
+      "median_min": 0.02,
+      "minutes": 0.65,
+      "n": 13,
+      "p95_min": null
+    },
+    "commercial | Windows | windows-acceptance-composite": {
+      "median_min": 3.03,
+      "minutes": 190.95,
+      "n": 9,
+      "p95_min": null
+    },
+    "commercial-candidate | Windows | checkout": {
+      "median_min": 0.07,
+      "minutes": 6.48,
+      "n": 78,
+      "p95_min": 0.15
+    },
+    "commercial-candidate | Windows | companion-compliance-assembly": {
+      "median_min": 0.45,
+      "minutes": 5.3,
+      "n": 11,
+      "p95_min": null
+    },
+    "commercial-candidate | Windows | other": {
+      "median_min": 0.0,
+      "minutes": 0.7,
+      "n": 117,
+      "p95_min": 0.02
+    },
+    "commercial-candidate | Windows | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 0.63,
+      "n": 39,
+      "p95_min": 0.03
+    },
+    "commercial-candidate | Windows | upload": {
+      "median_min": 0.03,
+      "minutes": 1.98,
+      "n": 60,
+      "p95_min": 0.07
+    },
+    "commercial-candidate | Windows | windows-acceptance-composite": {
+      "median_min": 37.67,
+      "minutes": 1139.97,
+      "n": 39,
+      "p95_min": 53.75
+    },
+    "fixture | Linux | checkout": {
+      "median_min": 0.02,
+      "minutes": 0.1,
+      "n": 6,
+      "p95_min": null
+    },
+    "fixture | Linux | other": {
+      "median_min": 0.03,
+      "minutes": 0.28,
+      "n": 6,
+      "p95_min": null
+    },
+    "fixture | Linux | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 0.03,
+      "n": 3,
+      "p95_min": null
+    },
+    "formal-commercial-release / commercial | Windows | checkout": {
+      "median_min": 0.07,
+      "minutes": 0.15,
+      "n": 2,
+      "p95_min": null
+    },
+    "formal-commercial-release / commercial | Windows | companion-compliance-assembly": {
+      "median_min": 0.73,
+      "minutes": 0.73,
+      "n": 1,
+      "p95_min": null
+    },
+    "formal-commercial-release / commercial | Windows | other": {
+      "median_min": 0.0,
+      "minutes": 0.0,
+      "n": 2,
+      "p95_min": null
+    },
+    "formal-commercial-release / commercial | Windows | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 0.02,
+      "n": 1,
+      "p95_min": null
+    },
+    "formal-commercial-release / commercial | Windows | upload": {
+      "median_min": 0.13,
+      "minutes": 0.13,
+      "n": 1,
+      "p95_min": null
+    },
+    "formal-commercial-release / commercial | Windows | windows-acceptance-composite": {
+      "median_min": 39.6,
+      "minutes": 39.6,
+      "n": 1,
+      "p95_min": null
+    },
+    "formal-commercial-release / preflight | Linux | checkout": {
+      "median_min": 0.3,
+      "minutes": 0.6,
+      "n": 2,
+      "p95_min": null
+    },
+    "formal-commercial-release / preflight | Linux | other": {
+      "median_min": 0.02,
+      "minutes": 0.17,
+      "n": 3,
+      "p95_min": null
+    },
+    "formal-commercial-release / preflight | Linux | post-tool-cache": {
+      "median_min": 0.0,
+      "minutes": 0.0,
+      "n": 1,
+      "p95_min": null
+    },
+    "formal-commercial-release / preflight | Linux | runner-setup": {
+      "median_min": 0.03,
+      "minutes": 0.03,
+      "n": 1,
+      "p95_min": null
+    },
+    "formal-commercial-release / preflight | Linux | toolchain-and-cache": {
+      "median_min": 0.02,
+      "minutes": 0.02,
+      "n": 1,
+      "p95_min": null
+    },
+    "frontend | Linux | checkout": {
+      "median_min": 0.02,
+      "minutes": 23.17,
+      "n": 772,
+      "p95_min": 0.08
+    },
+    "frontend | Linux | frontend-build": {
+      "median_min": 0.02,
+      "minutes": 6.13,
+      "n": 372,
+      "p95_min": 0.03
+    },
+    "frontend | Linux | frontend-tests": {
+      "median_min": 0.15,
+      "minutes": 58.98,
+      "n": 382,
+      "p95_min": 0.23
+    },
+    "frontend | Linux | npm-ci": {
+      "median_min": 0.12,
+      "minutes": 47.8,
+      "n": 384,
+      "p95_min": 0.17
+    },
+    "frontend | Linux | other": {
+      "median_min": 0.0,
+      "minutes": 72.08,
+      "n": 1487,
+      "p95_min": 0.23
+    },
+    "frontend | Linux | post-tool-cache": {
+      "median_min": 0.0,
+      "minutes": 1.12,
+      "n": 371,
+      "p95_min": 0.02
+    },
+    "frontend | Linux | retrieval-recovery": {
+      "median_min": 0.0,
+      "minutes": 0.02,
+      "n": 4,
+      "p95_min": null
+    },
+    "frontend | Linux | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 6.77,
+      "n": 386,
+      "p95_min": 0.05
+    },
+    "frontend | Linux | toolchain-and-cache": {
+      "median_min": 0.03,
+      "minutes": 19.07,
+      "n": 385,
+      "p95_min": 0.12
+    },
+    "frontend | Linux | upload": {
+      "median_min": 0.02,
+      "minutes": 7.12,
+      "n": 386,
+      "p95_min": 0.03
+    },
+    "lint-and-browser-smoke | Linux | browser-install": {
+      "median_min": 0.32,
+      "minutes": 182.17,
+      "n": 363,
+      "p95_min": 0.72
+    },
+    "lint-and-browser-smoke | Linux | browser-tests": {
+      "median_min": 2.38,
+      "minutes": 2278.43,
+      "n": 356,
+      "p95_min": 18.08
+    },
+    "lint-and-browser-smoke | Linux | checkout": {
+      "median_min": 0.02,
+      "minutes": 14.18,
+      "n": 734,
+      "p95_min": 0.07
+    },
+    "lint-and-browser-smoke | Linux | other": {
+      "median_min": 0.0,
+      "minutes": 0.93,
+      "n": 730,
+      "p95_min": 0.02
+    },
+    "lint-and-browser-smoke | Linux | post-tool-cache": {
+      "median_min": 0.0,
+      "minutes": 0.7,
+      "n": 268,
+      "p95_min": 0.02
+    },
+    "lint-and-browser-smoke | Linux | python-install": {
+      "median_min": 0.18,
+      "minutes": 65.85,
+      "n": 367,
+      "p95_min": 0.22
+    },
+    "lint-and-browser-smoke | Linux | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 5.45,
+      "n": 367,
+      "p95_min": 0.03
+    },
+    "lint-and-browser-smoke | Linux | toolchain-and-cache": {
+      "median_min": 0.05,
+      "minutes": 22.38,
+      "n": 367,
+      "p95_min": 0.13
+    },
+    "packaging-scope | Linux | checkout": {
+      "median_min": 0.02,
+      "minutes": 52.02,
+      "n": 354,
+      "p95_min": 0.38
+    },
+    "packaging-scope | Linux | dev-markdown-install": {
+      "median_min": 0.03,
+      "minutes": 0.93,
+      "n": 28,
+      "p95_min": 0.08
+    },
+    "packaging-scope | Linux | other": {
+      "median_min": 0.0,
+      "minutes": 0.07,
+      "n": 177,
+      "p95_min": 0.0
+    },
+    "packaging-scope | Linux | post-tool-cache": {
+      "median_min": 0.0,
+      "minutes": 0.4,
+      "n": 174,
+      "p95_min": 0.02
+    },
+    "packaging-scope | Linux | release-tooling-fixtures": {
+      "median_min": 0.2,
+      "minutes": 0.77,
+      "n": 4,
+      "p95_min": null
+    },
+    "packaging-scope | Linux | reuse-verification": {
+      "median_min": 0.0,
+      "minutes": 0.0,
+      "n": 3,
+      "p95_min": null
+    },
+    "packaging-scope | Linux | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 2.35,
+      "n": 177,
+      "p95_min": 0.05
+    },
+    "packaging-scope | Linux | scope": {
+      "median_min": 0.0,
+      "minutes": 0.93,
+      "n": 175,
+      "p95_min": 0.02
+    },
+    "packaging-scope | Linux | toolchain-and-cache": {
+      "median_min": 0.0,
+      "minutes": 0.48,
+      "n": 175,
+      "p95_min": 0.02
+    },
+    "publish | Linux | checkout": {
+      "median_min": 0.03,
+      "minutes": 0.05,
+      "n": 2,
+      "p95_min": null
+    },
+    "publish | Linux | other": {
+      "median_min": 0.01,
+      "minutes": 0.02,
+      "n": 2,
+      "p95_min": null
+    },
+    "publish | Linux | post-tool-cache": {
+      "median_min": 0.0,
+      "minutes": 0.0,
+      "n": 1,
+      "p95_min": null
+    },
+    "publish | Linux | publish-verify": {
+      "median_min": 1.07,
+      "minutes": 1.07,
+      "n": 1,
+      "p95_min": null
+    },
+    "publish | Linux | retrieval-recovery": {
+      "median_min": 0.07,
+      "minutes": 0.07,
+      "n": 1,
+      "p95_min": null
+    },
+    "publish | Linux | runner-setup": {
+      "median_min": 0.0,
+      "minutes": 0.0,
+      "n": 1,
+      "p95_min": null
+    },
+    "publish | Linux | toolchain-and-cache": {
+      "median_min": 0.0,
+      "minutes": 0.0,
+      "n": 1,
+      "p95_min": null
+    },
+    "validate | Linux | checkout": {
+      "median_min": 0.14,
+      "minutes": 4.58,
+      "n": 18,
+      "p95_min": null
+    },
+    "validate | Linux | other": {
+      "median_min": 0.0,
+      "minutes": 0.08,
+      "n": 18,
+      "p95_min": null
+    },
+    "validate | Linux | post-tool-cache": {
+      "median_min": 0.0,
+      "minutes": 0.0,
+      "n": 9,
+      "p95_min": null
+    },
+    "validate | Linux | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 0.15,
+      "n": 9,
+      "p95_min": null
+    },
+    "validate | Linux | toolchain-and-cache": {
+      "median_min": 0.0,
+      "minutes": 0.05,
+      "n": 9,
+      "p95_min": null
+    },
+    "validate | Windows | checkout": {
+      "median_min": 0.07,
+      "minutes": 8.78,
+      "n": 110,
+      "p95_min": 0.15
+    },
+    "validate | Windows | other": {
+      "median_min": 0.0,
+      "minutes": 231.23,
+      "n": 147,
+      "p95_min": 3.22
+    },
+    "validate | Windows | post-tool-cache": {
+      "median_min": 0.0,
+      "minutes": 0.02,
+      "n": 8,
+      "p95_min": null
+    },
+    "validate | Windows | python-install": {
+      "median_min": 0.67,
+      "minutes": 6.78,
+      "n": 10,
+      "p95_min": null
+    },
+    "validate | Windows | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 0.9,
+      "n": 55,
+      "p95_min": 0.03
+    },
+    "validate | Windows | toolchain-and-cache": {
+      "median_min": 0.1,
+      "minutes": 1.95,
+      "n": 20,
+      "p95_min": 0.12
+    },
+    "validate | Windows | upload": {
+      "median_min": 0.02,
+      "minutes": 1.27,
+      "n": 58,
+      "p95_min": 0.05
+    },
+    "validate | Windows | windows-acceptance-composite": {
+      "median_min": 17.28,
+      "minutes": 933.33,
+      "n": 44,
+      "p95_min": 52.47
+    },
+    "windows-compiler-cold | Windows | checkout": {
+      "median_min": 0.08,
+      "minutes": 0.5,
+      "n": 6,
+      "p95_min": null
+    },
+    "windows-compiler-cold | Windows | compile-trial": {
+      "median_min": 0.03,
+      "minutes": 0.1,
+      "n": 3,
+      "p95_min": null
+    },
+    "windows-compiler-cold | Windows | other": {
+      "median_min": 0.0,
+      "minutes": 0.07,
+      "n": 8,
+      "p95_min": null
+    },
+    "windows-compiler-cold | Windows | post-tool-cache": {
+      "median_min": 0.02,
+      "minutes": 0.02,
+      "n": 1,
+      "p95_min": null
+    },
+    "windows-compiler-cold | Windows | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 0.07,
+      "n": 3,
+      "p95_min": null
+    },
+    "windows-compiler-cold | Windows | toolchain-and-cache": {
+      "median_min": 0.0,
+      "minutes": 0.02,
+      "n": 3,
+      "p95_min": null
+    },
+    "windows-compiler-cold | Windows | upload": {
+      "median_min": 0.02,
+      "minutes": 0.02,
+      "n": 1,
+      "p95_min": null
+    },
+    "windows-compiler-cold | Windows | windows-acceptance-composite": {
+      "median_min": 17.3,
+      "minutes": 59.33,
+      "n": 3,
+      "p95_min": null
+    },
+    "windows-compiler-warm | Windows | checkout": {
+      "median_min": 0.24,
+      "minutes": 0.48,
+      "n": 2,
+      "p95_min": null
+    },
+    "windows-compiler-warm | Windows | compile-trial": {
+      "median_min": 0.03,
+      "minutes": 0.07,
+      "n": 2,
+      "p95_min": null
+    },
+    "windows-compiler-warm | Windows | other": {
+      "median_min": 0.0,
+      "minutes": 0.0,
+      "n": 3,
+      "p95_min": null
+    },
+    "windows-compiler-warm | Windows | post-tool-cache": {
+      "median_min": 0.02,
+      "minutes": 0.02,
+      "n": 1,
+      "p95_min": null
+    },
+    "windows-compiler-warm | Windows | retrieval-recovery": {
+      "median_min": 0.02,
+      "minutes": 0.02,
+      "n": 1,
+      "p95_min": null
+    },
+    "windows-compiler-warm | Windows | runner-setup": {
+      "median_min": 0.05,
+      "minutes": 0.05,
+      "n": 1,
+      "p95_min": null
+    },
+    "windows-compiler-warm | Windows | toolchain-and-cache": {
+      "median_min": 0.0,
+      "minutes": 0.0,
+      "n": 1,
+      "p95_min": null
+    },
+    "windows-compiler-warm | Windows | upload": {
+      "median_min": 0.02,
+      "minutes": 0.02,
+      "n": 1,
+      "p95_min": null
+    },
+    "windows-compiler-warm | Windows | windows-acceptance-composite": {
+      "median_min": 21.73,
+      "minutes": 21.73,
+      "n": 1,
+      "p95_min": null
+    },
+    "windows-package | Linux | checkout": {
+      "median_min": 0.02,
+      "minutes": 0.03,
+      "n": 2,
+      "p95_min": null
+    },
+    "windows-package | Linux | other": {
+      "median_min": 0.0,
+      "minutes": 0.25,
+      "n": 55,
+      "p95_min": 0.03
+    },
+    "windows-package | Linux | runner-setup": {
+      "median_min": 0.0,
+      "minutes": 0.03,
+      "n": 27,
+      "p95_min": 0.02
+    },
+    "windows-package | Windows | checkout": {
+      "median_min": 0.07,
+      "minutes": 52.97,
+      "n": 620,
+      "p95_min": 0.17
+    },
+    "windows-package | Windows | other": {
+      "median_min": 0.02,
+      "minutes": 5339.67,
+      "n": 1290,
+      "p95_min": 37.88
+    },
+    "windows-package | Windows | post-tool-cache": {
+      "median_min": 0.0,
+      "minutes": 0.77,
+      "n": 254,
+      "p95_min": 0.02
+    },
+    "windows-package | Windows | python-install": {
+      "median_min": 0.68,
+      "minutes": 142.58,
+      "n": 214,
+      "p95_min": 0.85
+    },
+    "windows-package | Windows | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 5.73,
+      "n": 310,
+      "p95_min": 0.03
+    },
+    "windows-package | Windows | toolchain-and-cache": {
+      "median_min": 0.1,
+      "minutes": 46.6,
+      "n": 431,
+      "p95_min": 0.18
+    },
+    "windows-package | Windows | upload": {
+      "median_min": 0.03,
+      "minutes": 19.13,
+      "n": 482,
+      "p95_min": 0.13
+    },
+    "windows-package | Windows | windows-acceptance-composite": {
+      "median_min": 34.35,
+      "minutes": 2673.72,
+      "n": 91,
+      "p95_min": 56.7
+    },
+    "windows-pytest-trial | Windows | checkout": {
+      "median_min": 0.07,
+      "minutes": 0.15,
+      "n": 2,
+      "p95_min": null
+    },
+    "windows-pytest-trial | Windows | other": {
+      "median_min": 0.67,
+      "minutes": 38.45,
+      "n": 3,
+      "p95_min": null
+    },
+    "windows-pytest-trial | Windows | post-tool-cache": {
+      "median_min": 0.0,
+      "minutes": 0.0,
+      "n": 1,
+      "p95_min": null
+    },
+    "windows-pytest-trial | Windows | runner-setup": {
+      "median_min": 0.02,
+      "minutes": 0.02,
+      "n": 1,
+      "p95_min": null
+    },
+    "windows-pytest-trial | Windows | toolchain-and-cache": {
+      "median_min": 0.0,
+      "minutes": 0.0,
+      "n": 1,
+      "p95_min": null
+    },
+    "windows-pytest-trial | Windows | upload": {
+      "median_min": 0.02,
+      "minutes": 0.02,
+      "n": 1,
+      "p95_min": null
+    }
+  },
+  "workflow_job": {
+    "Bounded Windows CI performance trial | Windows | windows-compiler-cold": {
+      "median_min": 17.58,
+      "minutes": 60.23,
+      "n": 3,
+      "p95_min": null
+    },
+    "Bounded Windows CI performance trial | Windows | windows-compiler-warm": {
+      "median_min": 22.43,
+      "minutes": 22.43,
+      "n": 1,
+      "p95_min": null
+    },
+    "Bounded Windows CI performance trial | Windows | windows-pytest-trial": {
+      "median_min": 38.67,
+      "minutes": 38.67,
+      "n": 1,
+      "p95_min": null
+    },
+    "CI and Windows packaging | Linux | backend (ubuntu-latest)": {
+      "median_min": 3.78,
+      "minutes": 1496.43,
+      "n": 385,
+      "p95_min": 6.08
+    },
+    "CI and Windows packaging | Linux | formal-commercial-release / preflight": {
+      "median_min": 0.87,
+      "minutes": 0.87,
+      "n": 1,
+      "p95_min": null
+    },
+    "CI and Windows packaging | Linux | frontend": {
+      "median_min": 0.7,
+      "minutes": 263.48,
+      "n": 386,
+      "p95_min": 0.9
+    },
+    "CI and Windows packaging | Linux | lint-and-browser-smoke": {
+      "median_min": 3.38,
+      "minutes": 2587.68,
+      "n": 367,
+      "p95_min": 18.78
+    },
+    "CI and Windows packaging | Linux | packaging-scope": {
+      "median_min": 0.35,
+      "minutes": 67.82,
+      "n": 177,
+      "p95_min": 0.65
+    },
+    "CI and Windows packaging | Linux | windows-package": {
+      "median_min": 0.05,
+      "minutes": 1.37,
+      "n": 27,
+      "p95_min": 0.08
+    },
+    "CI and Windows packaging | Windows | backend (windows-latest)": {
+      "median_min": 12.68,
+      "minutes": 4587.48,
+      "n": 385,
+      "p95_min": 21.05
+    },
+    "CI and Windows packaging | Windows | commercial-candidate": {
+      "median_min": 38.27,
+      "minutes": 1156.85,
+      "n": 39,
+      "p95_min": 54.03
+    },
+    "CI and Windows packaging | Windows | formal-commercial-release / commercial": {
+      "median_min": 40.65,
+      "minutes": 40.65,
+      "n": 1,
+      "p95_min": null
+    },
+    "CI and Windows packaging | Windows | windows-package": {
+      "median_min": 33.43,
+      "minutes": 8294.7,
+      "n": 310,
+      "p95_min": 49.88
+    },
+    "CI and Windows packaging | macOS | backend (macos-latest)": {
+      "median_min": 4.92,
+      "minutes": 1760.5,
+      "n": 354,
+      "p95_min": 8.32
+    },
+    "Commercial release | Linux | publish": {
+      "median_min": 1.23,
+      "minutes": 1.23,
+      "n": 1,
+      "p95_min": null
+    },
+    "Disposable fixture-only release infrastructure rehearsal | Linux | fixture": {
+      "median_min": 0.22,
+      "minutes": 0.22,
+      "n": 1,
+      "p95_min": null
+    },
+    "Issue 139 public installer fixture | Linux | fixture": {
+      "median_min": 0.18,
+      "minutes": 0.18,
+      "n": 1,
+      "p95_min": null
+    },
+    "Issue 139 remaining release infrastructure checks | Linux | fixture": {
+      "median_min": 0.15,
+      "minutes": 0.15,
+      "n": 1,
+      "p95_min": null
+    },
+    "pr-release-validation | Windows | validate": {
+      "median_min": 15.98,
+      "minutes": 1186.52,
+      "n": 55,
+      "p95_min": 52.72
+    },
+    "release | Linux | validate": {
+      "median_min": 0.37,
+      "minutes": 5.3,
+      "n": 9,
+      "p95_min": null
+    },
+    "release | Windows | commercial": {
+      "median_min": 3.25,
+      "minutes": 195.22,
+      "n": 9,
+      "p95_min": null
+    }
+  },
+  "workflow_os": {
+    "Bounded Windows CI performance trial | Windows": {
+      "median_min": 22.43,
+      "minutes": 121.33,
+      "n": 5,
+      "p95_min": null
+    },
+    "CI and Windows packaging | Linux": {
+      "median_min": 1.97,
+      "minutes": 4417.65,
+      "n": 1343,
+      "p95_min": 16.78
+    },
+    "CI and Windows packaging | Windows": {
+      "median_min": 14.52,
+      "minutes": 14079.68,
+      "n": 735,
+      "p95_min": 47.93
+    },
+    "CI and Windows packaging | macOS": {
+      "median_min": 4.92,
+      "minutes": 1760.5,
+      "n": 354,
+      "p95_min": 8.32
+    },
+    "Commercial release | Linux": {
+      "median_min": 1.23,
+      "minutes": 1.23,
+      "n": 1,
+      "p95_min": null
+    },
+    "Disposable fixture-only release infrastructure rehearsal | Linux": {
+      "median_min": 0.22,
+      "minutes": 0.22,
+      "n": 1,
+      "p95_min": null
+    },
+    "Issue 139 public installer fixture | Linux": {
+      "median_min": 0.18,
+      "minutes": 0.18,
+      "n": 1,
+      "p95_min": null
+    },
+    "Issue 139 remaining release infrastructure checks | Linux": {
+      "median_min": 0.15,
+      "minutes": 0.15,
+      "n": 1,
+      "p95_min": null
+    },
+    "pr-release-validation | Windows": {
+      "median_min": 15.98,
+      "minutes": 1186.52,
+      "n": 55,
+      "p95_min": 52.72
+    },
+    "release | Linux": {
+      "median_min": 0.37,
+      "minutes": 5.3,
+      "n": 9,
+      "p95_min": null
+    },
+    "release | Windows": {
+      "median_min": 3.25,
+      "minutes": 195.22,
+      "n": 9,
+      "p95_min": null
+    }
+  }
+}
