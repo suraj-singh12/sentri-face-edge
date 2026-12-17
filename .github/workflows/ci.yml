@@ -48,6 +48,9 @@ jobs:
       - id: pip-check
         run: python scripts/ci_report.py run pip-check -- python -m pip check
       - id: tests
+        env:
+          CI_NATIVE_SHADOW: ${{ needs.packaging-scope.outputs.native-shadow }}
+          PYTEST_ADDOPTS: ${{ needs.packaging-scope.outputs.native-shadow && '-p scripts.ci_native_shadow' || '' }}
         run: python scripts/ci_report.py run tests -- python -m pytest -q --junitxml=qa-fixtures/ci/junit.xml
 
       - name: Publish concise QA summary
@@ -66,10 +69,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: qa-backend-${{ runner.os }}
+          name: qa-backend-${{ runner.os }}${{ github.run_attempt > 1 && format('-attempt-{0}', github.run_attempt) || '' }}
           path: |
             qa-fixtures/ci-public/report.json
             qa-fixtures/ci-public/summary.md
+            qa-fixtures/ci-public/native-shadow.json
           retention-days: 7
           if-no-files-found: warn
 
@@ -164,6 +168,7 @@ jobs:
       lane: ${{ steps.scope.outputs.lane }}
       rehearsal: ${{ steps.scope.outputs.rehearsal }}
       formal: ${{ steps.scope.outputs.formal }}
+      native-shadow: ${{ steps.scope.outputs.native-shadow }}
     steps:
       - uses: actions/checkout@v4
         with:
