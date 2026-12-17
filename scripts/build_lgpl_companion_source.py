@@ -69,7 +69,7 @@ LGPL_SOURCE_SPECS: tuple[dict[str, Any], ...] = (
     {
         "id": "gcc-10.3.0",
         "filename": "gcc-10.3.0.tar.xz",
-        "url": "https://ftp.gnu.org/gnu/gcc/gcc-10.3.0/gcc-10.3.0.tar.xz",
+        "url": "https://gcc.gnu.org/pub/gcc/releases/gcc-10.3.0/gcc-10.3.0.tar.xz",
         "license": "LGPL-2.1-or-later (libquadmath) + GPL-3.0-with-GCC-exception (libgfortran)",
         "dll_prefix": "libopenblas",
         "binary_evidence": (
