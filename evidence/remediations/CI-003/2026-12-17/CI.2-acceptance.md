@@ -1,0 +1,16 @@
+# CI.2 verified observation and held native reduction
+
+[PR #173](https://github.com/suraj-singh12/sentri-face-edge/pull/173) at reviewed head `b985444b6170f01e9f860a5216f49bd9000c9d74` landed as `6b01977411465a5b5916b23e1c96e1646d81685f`. The exact tested and landed tree was `c76ce8ea24f293e8bc8b5345bb04ad67c7e796d6`. The required [dev qualification](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/50001973694) completed successfully on the first attempt. All three full native backends, frontend, Chromium, the fresh Windows producer and its Linux roll-up passed. The planned formal release check was inapplicable. [Canonical landed routing JSON](ci2-landed-route.json)
+
+| Execution | Linux runner-min | Windows runner-min | macOS runner-min | Aggregate runner-min | Elapsed min |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Superseded initial PR revision | 10.93 | 9.42 | 4.88 | 25.23 | 5.48 |
+| Reviewed PR incl. exact macOS retry | 24.95 | 67.08 | 8.22 | 100.25 | 247.50 including the inter-attempt gap |
+| Landed dev, first attempt | 27.43 | 64.55 | 9.07 | 101.05 | 45.22 |
+| Milestone physical total | 63.32 | 141.05 | 22.17 | 226.53 | separate run clocks |
+
+All actual executing jobs plus the two skipped label runs are in the [normalized evidence](ci2-verified.json). The modeled private equivalent is $3.348 before allowances. The installer from the successful Windows producer was retained for the isolated macOS retry. The separate landed job freshly produced archive ID 17094347459 with digest `sha256:bad6d1a8b93e2b28168820f20b4186f403e733d2cf60eb48780e810ba4c8abf4` and size 63,161,693 bytes. These are two independent qualification stages. The landed successful package took 44.03 runner-minutes and remained the critical path. The two attempts and the cancelled superseded revision are preserved.
+
+All three independent landed QA reports have the exact tree and 1,934 node fingerprints with zero deselections/errors. The original Windows queue, backup/blocked restore and mount-identity cases and native Windows network guards passed again. The POSIX firmlink assertion passed on Linux and macOS and retained its preexisting Windows skip. Windows and Linux runner-image versions changed between exact-tree observations, so the comparator rejects their performance/coverage equivalence for later selection. All three comparators identified pre-existing runtime skips, and the synthetic counterfactual also refused to omit four database schema upgrade nodes for which Linux had no actual pass. [Landed matrix](landed-matrix.json) · [Comparison data](reviewed-to-landed-comparison.json) · [Negative replay](CI.2-counterfactual-subset.md) · [Linux raw](landed-linux.json.gz) · [Windows raw](landed-win32.json.gz) · [macOS raw](landed-darwin.json.gz)
+
+The observation deliverable in #172 is verified. CI-003's native execution reduction remains deferred. Collect at least 20 naturally occurring representative routine comparisons plus specific sensitive, installed and formal release evidence, reconcile runtime skips, cover the schema cases, and require the comparator to accept qualifying source and runner pairs. A reviewed revert of #173 removes instrumentation. The full matrix is already the primary path and formal release still performs its original full applicable qualification.

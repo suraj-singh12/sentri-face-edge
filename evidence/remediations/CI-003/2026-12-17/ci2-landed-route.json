@@ -1,0 +1,14 @@
+{
+  "base": "78849f8484a886ccb4332a8d4501d20c9c847ebd",
+  "candidate": "6b01977411465a5b5916b23e1c96e1646d81685f",
+  "changed_path_count": 9,
+  "event": "push",
+  "formal": "false",
+  "lane": "full",
+  "mode": "dual",
+  "native-shadow": "full",
+  "reason": "full-engineering-diff",
+  "rehearsal": "false",
+  "schema_version": 1,
+  "tested_tree": "c76ce8ea24f293e8bc8b5345bb04ad67c7e796d6"
+}
