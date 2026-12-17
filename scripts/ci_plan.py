@@ -262,6 +262,26 @@ def dev_label_candidate(base, payload, checkout):
     return None
 
 
+
+def native_shadow_scope(paths, base, event, lane, mode):
+    """Report candidate scope only. The backend matrix always runs in full."""
+    if (event not in {"pull_request", "push"} or lane != "full" or mode != "none" or not paths
+            or not all(path.startswith(("frontend/src/", "frontend/tests/")) for path in paths)):
+        return "full"
+    try:
+        # Both Git modes and the raw change status distinguish ordinary
+        # regular-file edits from adds, deletes, renames and permission changes.
+        diff = git("diff", "--raw", "--no-renames", base, "HEAD", "--", *paths)
+    except (OSError, subprocess.CalledProcessError):
+        return "full"
+    entries = diff.splitlines()
+    if len(entries) == len(paths) and all(
+        re.match(r":100644 100644 [a-f0-9]+ [a-f0-9]+ M\t", line) for line in entries
+    ):
+        return "eligible-frontend"
+    return "full"
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", required=True)
@@ -341,6 +361,8 @@ def main():
     formal = event == "push" and RELEASE_REF_RE.fullmatch(args.target) is not None
     result = {"candidate": candidate, "lane": lane, "mode": mode, "rehearsal": str(rehearsal).lower(),
               "formal": str(formal).lower()}
+    if dev:
+        result["native-shadow"] = native_shadow_scope(paths, base, event, lane, mode)
     # The log is a routing observation. The scope job conclusion and
     # downstream check conclusions remain the acceptance authority.
     print("CI_ROUTE " + json.dumps({
