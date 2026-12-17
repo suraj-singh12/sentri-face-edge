@@ -1,0 +1,223 @@
+[
+  {
+    "id": "CI-001",
+    "title": "Repeated Windows qualification on equivalent reviewed and landed trees",
+    "priority": "P1",
+    "milestone": "CI.3",
+    "status": "BLOCKED",
+    "decision": "Keep a fresh Windows producer on eligible engineering PRs and dev landings. The existing #146 verifier stays confined to its approved historical integration branch.",
+    "baseline": "188.68 physical minutes of repeated landed packaging on the corrected dev evidence subset. The full historical cross-branch ceiling is 1,970.77 minutes.",
+    "proof": "Read-only dev branch and rules inventory, existing verifier positive and refusal tests, and successful fresh artifact custody.",
+    "remaining_acceptance": "Owner-enforced merge and exact check authority, immutable trusted producer/environment, contract and build input identity, archive custody and test completion. Treat each missing prerequisite as a fresh-qualification decision.",
+    "rollback": "Fresh qualification is already enforced. Any future trusted trial must preserve the same fresh route as a tested fallback.",
+    "after": "CI.2 required two separate successful producers on the matched reviewed and landed tree. The macOS-only retry retained its original provider artifact. Zero cross-event reuse credit.",
+    "original_register": "https://github.com/suraj-singh12/sentri-face-edge/blob/86f52124adf7adc13f1094cd71ce3951d8b38ac5/docs/ci-efficiency/findings.json",
+    "milestone_records": {
+      "CI.3": {
+        "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/174",
+        "observed_dev": "6b01977411465a5b5916b23e1c96e1646d81685f",
+        "evidence": "../../evidence/remediations/CI-001/2026-12-17/CI.3-assurance.md",
+        "rollout": "fresh qualification retained; no source PR"
+      }
+    }
+  },
+  {
+    "id": "CI-002",
+    "title": "Broad data-independent installer and full-CI triggers",
+    "priority": "P2",
+    "milestone": "CI.1",
+    "status": "VERIFIED",
+    "decision": "Existing regular independently scoped campaign prose uses the reviewed docs route. One existing non-executable synthetic checkpoint fixture uses Linux tooling validation. Mixed and unverified paths retain baseline coverage.",
+    "baseline": "The old frozen planner escalated these allowlisted audit maintenance events. All eleven archived representative policy decisions replay unchanged.",
+    "proof": "Exact repository route fixtures, historical replay, independent review, hosted source checks and landed verification.",
+    "remaining_acceptance": "Measure occurrence and throughput during normal activity. Fixture-only savings are static replay until an applicable hosted change appears.",
+    "rollback": "A reviewed revert of #171 restores the prior classifier and full route without modifying the evidence branch.",
+    "after": "CI.1 scoped the two eligible categories. Current CI.4 hosted documentation comparison will qualify the status pointer.",
+    "original_register": "https://github.com/suraj-singh12/sentri-face-edge/blob/86f52124adf7adc13f1094cd71ce3951d8b38ac5/docs/ci-efficiency/findings.json",
+    "milestone_records": {
+      "CI.1": {
+        "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/170",
+        "pr": "https://github.com/suraj-singh12/sentri-face-edge/pull/171",
+        "reviewed": "3261f2a3a8e290e142a0a6c97b7985b75c3388aa",
+        "landed": "78849f8484a886ccb4332a8d4501d20c9c847ebd",
+        "tree": "f037718ca81ae5b36c7e6161d9a0ddf024d12002",
+        "evidence": "../../evidence/remediations/CI-002/2026-12-17/CI.1-acceptance.md"
+      }
+    }
+  },
+  {
+    "id": "CI-003",
+    "title": "Full native matrices are costly and native failures are not predictable from test names",
+    "priority": "P1",
+    "milestone": "CI.2",
+    "status": "DEFERRED",
+    "decision": "Measure node-level shadow selection atop the full Linux, Windows and macOS matrix. Reject unexpected skips, missing comparability and nonportable omissions before a future activation.",
+    "baseline": "Four archived Windows-only failure groups, including three generic groups that a simplistic platform selection would omit.",
+    "proof": "Exact artifact digest, node-level collection/outcome, reviewed inventory, conservative scope and four case replays.",
+    "remaining_acceptance": "At least 20 comparable routine matched reports through regular development plus native-sensitive/installed/formal proof and review of all unexplained skips before enabling reductions.",
+    "rollback": "A reviewed revert of #173 removes the observational producer. Full native execution is the current qualification and recovery path.",
+    "after": "Two full observations recorded 1,934 nodes per OS and no deselection. All historical isolated Windows failure groups retained. The subset replay refused four database omissions and the same-tree comparison identified runner image and runtime skip differences. Zero native execution reduction.",
+    "original_register": "https://github.com/suraj-singh12/sentri-face-edge/blob/86f52124adf7adc13f1094cd71ce3951d8b38ac5/docs/ci-efficiency/findings.json",
+    "milestone_records": {
+      "CI.2": {
+        "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/172",
+        "pr": "https://github.com/suraj-singh12/sentri-face-edge/pull/173",
+        "reviewed": "b985444b6170f01e9f860a5216f49bd9000c9d74",
+        "landed": "6b01977411465a5b5916b23e1c96e1646d81685f",
+        "tree": "c76ce8ea24f293e8bc8b5345bb04ad67c7e796d6",
+        "evidence": "../../evidence/remediations/CI-003/2026-12-17/CI.2-acceptance.md"
+      }
+    }
+  },
+  {
+    "id": "CI-004",
+    "title": "Release packaging repeats source qualification in an isolated build environment",
+    "priority": "P2",
+    "milestone": "CI.3",
+    "status": "RETAINED BY DESIGN",
+    "decision": "Keep the independent isolated, locked packaging test environment and exact installed checks. Similar test names in the ordinary Windows job do not establish required environment equivalence.",
+    "baseline": "Embedded backend runs took 17.95 and 17.89 minutes on earlier measured cases.",
+    "proof": "Locked-vs-constrained build recipe, preserved Windows timing markers and focused packaging/regression tests.",
+    "remaining_acceptance": "An equivalent isolated environment, runtime/dependency identity and coverage/failure proof is required before any work consolidation.",
+    "rollback": "No release-environment check was removed. Restore the full independent recipe if a later trial fails its contract.",
+    "after": "CI.2 measured isolated embedded backend at 17.50 min PR and 20.19 min landed. Both passed and remain separately required.",
+    "original_register": "https://github.com/suraj-singh12/sentri-face-edge/blob/86f52124adf7adc13f1094cd71ce3951d8b38ac5/docs/ci-efficiency/findings.json",
+    "milestone_records": {
+      "CI.3": {
+        "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/174",
+        "observed_dev": "6b01977411465a5b5916b23e1c96e1646d81685f",
+        "evidence": "../../evidence/remediations/CI-001/2026-12-17/CI.3-assurance.md",
+        "rollout": "fresh qualification retained; no source PR"
+      }
+    }
+  },
+  {
+    "id": "CI-005",
+    "title": "Native compiler cache is cold in sampled normal packaging",
+    "priority": "P2",
+    "milestone": "CI.3",
+    "status": "DEFERRED",
+    "decision": "Preserve the stock Python and Node caches and clean build behavior. Assign zero savings to an unverified persistent compiler cache.",
+    "baseline": "One historical cold/warm comparison showed a 19.50-minute gross job delta; five ordinary sampled producers were cold.",
+    "proof": "Current compiler miss and measured phase evidence, quarantined from acceptance. Existing cache users and no-hit builds remain in normal qualification.",
+    "remaining_acceptance": "Repeated comparable cold/warm data with trusted writers/consumers, deterministic toolchain identity, net cost after transfer/storage and exact-artifact validation.",
+    "rollback": "No compiler cache was enabled. The miss or untrusted-entry route requires a clean native build.",
+    "after": "Both CI.2 producers recorded 792 misses. Compile-marker phases were 25.92 min PR and 19.91 min landed. Assign no recurring cache savings.",
+    "original_register": "https://github.com/suraj-singh12/sentri-face-edge/blob/86f52124adf7adc13f1094cd71ce3951d8b38ac5/docs/ci-efficiency/findings.json",
+    "milestone_records": {
+      "CI.3": {
+        "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/174",
+        "observed_dev": "6b01977411465a5b5916b23e1c96e1646d81685f",
+        "evidence": "../../evidence/remediations/CI-001/2026-12-17/CI.3-assurance.md",
+        "rollout": "fresh qualification retained; no source PR"
+      }
+    }
+  },
+  {
+    "id": "CI-006",
+    "title": "Revision churn and full reruns repeat expensive healthy jobs",
+    "priority": "P2",
+    "milestone": "CI.1",
+    "status": "VERIFIED",
+    "decision": "Preserve first failure, retain release isolation and existing PR supersession, and limit a justified exact-revision retry to the affected supported scope.",
+    "baseline": "Corrected Actions history measured 170.63 physical runner-minutes in retries and 4,885.43 minutes in ultimately cancelled runs. Cross-attempt inherited success rows were removed from physical totals.",
+    "proof": "CI.1 resumed only the failed historical-focus browser lane and its roll-up, leaving the successful Windows producer and digest valid. CI.2 supersession automatically terminated stale work.",
+    "remaining_acceptance": "Continue measuring queue time and product vs infrastructure reasons. Browser focus instability is residual and remains a required failing assertion when reproduced.",
+    "rollback": "First-failure evidence, native concurrency and canonical checks remain available. Fresh qualification applies when a retained result loses identity or custody.",
+    "after": "The two targeted retries consumed 26.08 assigned minutes combined and created no new installer. The observed superseded CI.2 revision consumed 25.23 assigned minutes. Monthly churn savings remain unmeasured.",
+    "original_register": "https://github.com/suraj-singh12/sentri-face-edge/blob/86f52124adf7adc13f1094cd71ce3951d8b38ac5/docs/ci-efficiency/findings.json",
+    "milestone_records": {
+      "CI.1": {
+        "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/170",
+        "pr": "https://github.com/suraj-singh12/sentri-face-edge/pull/171",
+        "reviewed": "3261f2a3a8e290e142a0a6c97b7985b75c3388aa",
+        "landed": "78849f8484a886ccb4332a8d4501d20c9c847ebd",
+        "tree": "f037718ca81ae5b36c7e6161d9a0ddf024d12002",
+        "evidence": "../../evidence/remediations/CI-002/2026-12-17/CI.1-acceptance.md"
+      }
+    }
+  },
+  {
+    "id": "CI-007",
+    "title": "Private source changes release eligibility, enforcement and compute economics",
+    "priority": "P1",
+    "milestone": "CI.4",
+    "status": "BLOCKED",
+    "decision": "Keep GitHub Actions as the orchestrator and leave source visibility and integrations unchanged. Follow the owner-controlled preflight only after equivalent release and spend enforcement is demonstrable.",
+    "baseline": "Corrected observed cohort would be $309.11 gross under private standard hosting. Current landed publication requires the public source destination.",
+    "proof": "Observed branch/environment constraints, pinned rate and capability sources, capacity model, reverse procedure and original-byte custody.",
+    "remaining_acceptance": "Owner policy for private enforcement, budget and throughput, authorized transition; P1.5 exact private qualification and plan capability verification.",
+    "rollback": "Pause release/integration on mismatched checks, approvals or artifact custody. Restore equivalent verified controls under owner authority. Any resumed public visibility is a separate explicit decision.",
+    "after": "Forecast current workload $129.80/$202.78/$342.56 gross compute. Current private eligibility, invoice and platform capacity require owner verification. Zero credited supplementary capacity.",
+    "original_register": "https://github.com/suraj-singh12/sentri-face-edge/blob/86f52124adf7adc13f1094cd71ce3951d8b38ac5/docs/ci-efficiency/findings.json",
+    "milestone_records": {
+      "CI.4": {
+        "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/175",
+        "evidence": "../../evidence/remediations/CI-007/2026-12-17/CI.4-effectiveness.md",
+        "rollout": "assessment published; source status integration pending"
+      }
+    }
+  },
+  {
+    "id": "CI-008",
+    "title": "Artifact custody and short-term storage need an explicit private budget",
+    "priority": "P2",
+    "milestone": [
+      "CI.3",
+      "CI.4"
+    ],
+    "status": "RETAINED BY DESIGN",
+    "decision": "Preserve engineering evidence, immutable qualified bytes, owner recovery and legal companion retention. Attribute engineering receipt-only P1.5 evidence to its own campaign.",
+    "baseline": "A pre-P1.5 hosted engineering archive was 63,174,590 bytes. The unpromoted P1.5 engineering evidence artifact was 34,241 bytes and kept its own installer production.",
+    "proof": "Source-run archive positions and exact digests; approved release checkpoint and independent installed/release artifact custody.",
+    "remaining_acceptance": "Complete P1.5 private owner-held acceptance and original-byte recovery before counting private storage changes or changing evidence retention.",
+    "rollback": "Continue existing artifact retention and recover exact qualified bytes through the existing governed release procedure.",
+    "after": "CI.2 QA package footprint is about 0.404 MB each run. Fresh installer archives remain near 63.16 MB. P1.5 receipts are separate observations.",
+    "original_register": "https://github.com/suraj-singh12/sentri-face-edge/blob/86f52124adf7adc13f1094cd71ce3951d8b38ac5/docs/ci-efficiency/findings.json",
+    "milestone_records": {
+      "CI.3": {
+        "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/174",
+        "observed_dev": "6b01977411465a5b5916b23e1c96e1646d81685f",
+        "evidence": "../../evidence/remediations/CI-001/2026-12-17/CI.3-assurance.md",
+        "rollout": "fresh qualification retained; no source PR"
+      },
+      "CI.4": {
+        "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/175",
+        "evidence": "../../evidence/remediations/CI-007/2026-12-17/CI.4-effectiveness.md",
+        "rollout": "assessment published; source status integration pending"
+      }
+    }
+  },
+  {
+    "id": "CI-009",
+    "title": "Setup optimization and parallelism need workload-specific evidence",
+    "priority": "P3",
+    "milestone": [
+      "CI.1",
+      "CI.4"
+    ],
+    "status": "VERIFIED",
+    "decision": "Add workload-specific scope, cache and stage telemetry over existing metadata. Keep current native sampling and scheduling. Speculative sharding, setup and cache work receives zero savings credit.",
+    "baseline": "Original setup and stage timing sample could not justify across-the-board parallelism or prep changes.",
+    "proof": "CI_ROUTE provenance, existing QA report tree/cache fields and tested normalization of job/step time and browser-only retries.",
+    "remaining_acceptance": "Compare representative workload and runner pairs before crediting any new cache or concurrency optimization.",
+    "rollback": "Revert only additive telemetry with the same required checks and retry custody preserved.",
+    "after": "Paired runner and job phase telemetry, exact artifact archive IDs and report checksums are available. No change to parallelism or mandatory prep.",
+    "original_register": "https://github.com/suraj-singh12/sentri-face-edge/blob/86f52124adf7adc13f1094cd71ce3951d8b38ac5/docs/ci-efficiency/findings.json",
+    "milestone_records": {
+      "CI.1": {
+        "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/170",
+        "pr": "https://github.com/suraj-singh12/sentri-face-edge/pull/171",
+        "reviewed": "3261f2a3a8e290e142a0a6c97b7985b75c3388aa",
+        "landed": "78849f8484a886ccb4332a8d4501d20c9c847ebd",
+        "tree": "f037718ca81ae5b36c7e6161d9a0ddf024d12002",
+        "evidence": "../../evidence/remediations/CI-002/2026-12-17/CI.1-acceptance.md"
+      },
+      "CI.4": {
+        "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/175",
+        "evidence": "../../evidence/remediations/CI-007/2026-12-17/CI.4-effectiveness.md",
+        "rollout": "assessment published; source status integration pending"
+      }
+    }
+  }
+]

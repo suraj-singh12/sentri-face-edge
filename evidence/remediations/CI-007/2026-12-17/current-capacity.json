@@ -1,0 +1,89 @@
+[
+  {
+    "case": "low",
+    "pr_revisions": 83,
+    "landed_revisions": 69,
+    "lightweight_revisions": 12,
+    "full_ordinary": 140,
+    "engineering_installer_producers": 55,
+    "formal_releases": 1,
+    "planned_full_ordinary_minutes_linux_windows_mac_and_package": [
+      25,
+      17,
+      6,
+      40
+    ],
+    "retry_and_private_runtime_buffer": "0.08",
+    "projected_priced_minutes": {
+      "linux": "3823.20",
+      "windows": "5014.44",
+      "macos": "914.76"
+    },
+    "projected_priced_minutes_total": "9752.40",
+    "compute_usd": "129.80",
+    "remaining_above_free_usd": "117.80",
+    "credited_supplementary_compute_usd": "0",
+    "optional_mac_180_min_max_compute_displacement_usd": "11.160",
+    "optional_mac_case_remaining_above_free_usd": "106.64",
+    "approx_gb_month_checkpoint_archives": "0.876",
+    "illustrative_checkpoint_storage_overage_usd": "0.09"
+  },
+  {
+    "case": "central",
+    "pr_revisions": 110,
+    "landed_revisions": 69,
+    "lightweight_revisions": 10,
+    "full_ordinary": 169,
+    "engineering_installer_producers": 91,
+    "formal_releases": 1,
+    "planned_full_ordinary_minutes_linux_windows_mac_and_package": [
+      27,
+      22,
+      7,
+      46
+    ],
+    "retry_and_private_runtime_buffer": "0.12",
+    "projected_priced_minutes": {
+      "linux": "5153.12",
+      "windows": "8923.04",
+      "macos": "1332.80"
+    },
+    "projected_priced_minutes_total": "15408.96",
+    "compute_usd": "202.78",
+    "remaining_above_free_usd": "190.78",
+    "credited_supplementary_compute_usd": "0",
+    "optional_mac_180_min_max_compute_displacement_usd": "11.160",
+    "optional_mac_case_remaining_above_free_usd": "179.62",
+    "approx_gb_month_checkpoint_archives": "1.406",
+    "illustrative_checkpoint_storage_overage_usd": "0.23"
+  },
+  {
+    "case": "high",
+    "pr_revisions": 138,
+    "landed_revisions": 69,
+    "lightweight_revisions": 8,
+    "full_ordinary": 199,
+    "engineering_installer_producers": 136,
+    "formal_releases": 2,
+    "planned_full_ordinary_minutes_linux_windows_mac_and_package": [
+      33,
+      29,
+      9,
+      55
+    ],
+    "retry_and_private_runtime_buffer": "0.20",
+    "projected_priced_minutes": {
+      "linux": "7957.20",
+      "windows": "16052.40",
+      "macos": "2166.00"
+    },
+    "projected_priced_minutes_total": "26175.60",
+    "compute_usd": "342.56",
+    "remaining_above_free_usd": "330.56",
+    "credited_supplementary_compute_usd": "0",
+    "optional_mac_180_min_max_compute_displacement_usd": "11.160",
+    "optional_mac_case_remaining_above_free_usd": "319.40",
+    "approx_gb_month_checkpoint_archives": "2.134",
+    "illustrative_checkpoint_storage_overage_usd": "0.41"
+  }
+]

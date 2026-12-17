@@ -1,0 +1,80 @@
+{
+  "date_utc": "2026-12-17",
+  "note": "Hashes identify sampled official documentation on the day of observation. Vendor revisions may change their bytes.",
+  "snapshots": [
+    {
+      "source": "https://raw.githubusercontent.com/github/docs/main/content/billing/reference/actions-runner-pricing.md",
+      "captured_bytes": 5152,
+      "sha256": "85970c9d1f51d9694b40a8c8d19d3e73aa804a5785a6bacd4b7438a786ad280c"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/github/docs/main/data/reusables/billing/actions-included-quotas.md",
+      "captured_bytes": 974,
+      "sha256": "bd70a06ac4338cf851284c158388521b39a7b76d5d2113f03e2bbbbb5eaabc60"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/github/docs/main/content/actions/reference/runners/github-hosted-runners.md",
+      "captured_bytes": 9866,
+      "sha256": "050990c838bca93f31b940778556ae12adcdf1ae2fe04bf683cab2f6ff1a84b9"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/github/docs/main/content/actions/reference/workflows-and-actions/deployments-and-environments.md",
+      "captured_bytes": 9029,
+      "sha256": "8c1af21ae1520145efd508db6bd26b21e60a6d87e07b10d9fa5ac9115c6793d7"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/github/docs/main/content/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility.md",
+      "captured_bytes": 10163,
+      "sha256": "e5745174bf35c9c5eb16c76385ed21543989b33de0e9e957a2616b5cb31bde93"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/github/docs/main/content/billing/how-tos/set-up-budgets.md",
+      "captured_bytes": 18813,
+      "sha256": "1f08d1b195cba5d330bc6a7c6eed4565f7d84b9641191579713af8d890a83a19"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/github/docs/main/content/billing/concepts/budgets-and-alerts.md",
+      "captured_bytes": 7323,
+      "sha256": "4862741301d8028804fe9b2ab969d580761647b04353adfae2b79a1cad6c21a9"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/circleci/circleci-docs/main/docs/guides/modules/plans-pricing/pages/credits.adoc",
+      "captured_bytes": 9312,
+      "sha256": "46d79da5452d22a8be954ec78b7d6097a7eb0f525dc993b0354f0ff3118f3f2b"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/circleci/circleci-docs/main/docs/guides/modules/plans-pricing/pages/plan-overview.adoc",
+      "captured_bytes": 12227,
+      "sha256": "49d7a528a950a31e274275e4b1b1a4f813dc6ff8420c58038ec50e486c216179"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/circleci/circleci-docs/main/docs/guides/modules/plans-pricing/pages/manage-budgets.adoc",
+      "captured_bytes": 5688,
+      "sha256": "7fccda580faba426758ab44d3b35cfa5a42028b2ceb244ef67412f0ce1bbcebb"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/github/docs/main/data/reusables/billing/actions-standard-runner-prices.md",
+      "captured_bytes": 712,
+      "sha256": "fcd8be869b32fcac55ba16f365991d960605ca3878c7fdc9f4cfd6b651303df8"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/github/docs/main/content/billing/concepts/product-billing/github-actions.md",
+      "captured_bytes": 14808,
+      "sha256": "1eb412764f4d7f100d3cfe923ef85d447c06c7b6dd9df78966dfe6b9b4fbd9db"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/github/docs/main/content/actions/concepts/runners/self-hosted-runners.md",
+      "captured_bytes": 3305,
+      "sha256": "37a5a6395d9feb4c3d1d4c0c65a4a11f5e48ccd3d986be2b68b1c0df67fe8281"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/circleci/circleci-docs/main/docs/guides/modules/integration/pages/set-up-vcs-connections.adoc",
+      "captured_bytes": 13465,
+      "sha256": "391922ec0b294f27a022c0a51be6f89534867bbdfe6691a3c609e89e120ceba0"
+    }
+  ],
+  "unavailable": [
+    "https://www.blacksmith.sh/pricing",
+    "https://learn.microsoft.com/en-us/azure/devops/pipelines/licensing/concurrent-jobs"
+  ]
+}
