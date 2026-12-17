@@ -1,0 +1,30 @@
+{
+  "candidate": {
+    "SentriFaceEdge.exe": "822731045a6a6a3b24a40035a83cafdd57419ff5d0ea1940e781852438aaca65",
+    "python312.dll": "9a0e3435aaa680d868150f87ab3e388ad2eebc22f87e036155c7b4eda8cd2120",
+    "VCRUNTIME140.dll": "052ad6a20d375957e82aa6a3c441ea548d89be0981516ca7eb306e063d5027f4",
+    "python3.dll": "fb975a606e7fbf74f64260e3f60c3490b4f74a183c0926fd6ed1ac4c52ac7b1c",
+    "onnxruntime_pybind11_state.pyd": "c3a7ad06a04fa91b1936a6d0567b8e5f9b5cf07a377b26b720c0b4a499bbdf2e",
+    "MSVCP140.dll": "59d325227321d52b9a523ea401ce6787a5d59f78229a0ff3a6f124e5d3445685",
+    "MSVCP140_1.dll": "1c6522f4d005539109aa040f063659704bfda94a224142f50942573cfbcf7ec9",
+    "_multiarray_umath.pyd": "5d4f44389d1b4e9aa62af63b716a0d4266dbb56fefa9bf27831f85b695994da5",
+    "libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_3_0-2bde3a66a51006b2b53eb373ff767a3f.dll": "57b87772bf676b5c2d718c79dddc9f039d79ec3319fee1398cc305adff7b69e5",
+    "_multiarray_tests.pyd": "d9017d99e0b6cad2f02462420793551fe9e6b836f3a800228caaeed144a32b75",
+    "onnxruntime_providers_shared.dll": "7ef797110a893f820db67a3f6cf38650110ccb3373567e3048fa8f3af1790040",
+    "cv2.pyd": "cb94fb2b0224b1ea1dffef2e69ed56467df2c57f00b8ce88c89ff76a08b39d00"
+  },
+  "reference": {
+    "SentriFaceEdge.exe": "704419a7e20118eb5b2f3bf320b74a8bb8960c1dd529563caa2bedce42098480",
+    "VCRUNTIME140.dll": "052ad6a20d375957e82aa6a3c441ea548d89be0981516ca7eb306e063d5027f4",
+    "python312.dll": "9a0e3435aaa680d868150f87ab3e388ad2eebc22f87e036155c7b4eda8cd2120",
+    "python3.dll": "fb975a606e7fbf74f64260e3f60c3490b4f74a183c0926fd6ed1ac4c52ac7b1c",
+    "onnxruntime_pybind11_state.pyd": "c3a7ad06a04fa91b1936a6d0567b8e5f9b5cf07a377b26b720c0b4a499bbdf2e",
+    "MSVCP140_1.dll": "1c6522f4d005539109aa040f063659704bfda94a224142f50942573cfbcf7ec9",
+    "MSVCP140.dll": "59d325227321d52b9a523ea401ce6787a5d59f78229a0ff3a6f124e5d3445685",
+    "_multiarray_umath.pyd": "5d4f44389d1b4e9aa62af63b716a0d4266dbb56fefa9bf27831f85b695994da5",
+    "libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_3_0-2bde3a66a51006b2b53eb373ff767a3f.dll": "57b87772bf676b5c2d718c79dddc9f039d79ec3319fee1398cc305adff7b69e5",
+    "_multiarray_tests.pyd": "d9017d99e0b6cad2f02462420793551fe9e6b836f3a800228caaeed144a32b75",
+    "onnxruntime_providers_shared.dll": "7ef797110a893f820db67a3f6cf38650110ccb3373567e3048fa8f3af1790040",
+    "cv2.pyd": "cb94fb2b0224b1ea1dffef2e69ed56467df2c57f00b8ce88c89ff76a08b39d00"
+  }
+}
