@@ -9,7 +9,7 @@
 | CI.1 | Verified | PR #171, landed `78849f8484a886ccb4332a8d4501d20c9c847ebd`. Existing safe campaign documents and a pinned synthetic release fixture can use scoped verification. Scope, cache, tree and artifact telemetry are available, and an exact-revision supported retry preserved the first failure and installer. |
 | CI.2 | Observation verified. Native reductions deferred. | [PR #173](https://github.com/suraj-singh12/sentri-face-edge/pull/173) landed `6b01977411465a5b5916b23e1c96e1646d81685f`. Full applicable native execution and exact gate identities stay in place. The observer captures every test node, tracks known/platform skips, and flags collection or runtime gaps. |
 | CI.3 | Assessment complete. Reuse and new cache work conditional. | [#174](https://github.com/suraj-singh12/sentri-face-edge/issues/174). Fresh Windows qualification, the isolated release tests and existing artifact/trust mechanisms remain active. Read-only trust/custody verification is reproducible. |
-| CI.4 | Assessment published. Source status integration in qualification. | [#175](https://github.com/suraj-singh12/sentri-face-edge/issues/175). Measured comparisons, private capacity and reversible owner preflight are published here. Visibility and supplementary capacity require owner action. |
+| CI.4 | Assessment and targeted status integration verified. | [#175](https://github.com/suraj-singh12/sentri-face-edge/issues/175), [PR #176](https://github.com/suraj-singh12/sentri-face-edge/pull/176), final `dev` `3c5f521664fdd1db2ffc3bba73785528b6564de8`. Measured comparisons, private capacity and reversible owner preflight are published here. Visibility and supplementary capacity require owner action. |
 
 Previously, unrecognized audit campaign files could route through the full source and Windows checks. Scoped routing now recognizes a bounded set of safe existing files. Downloadable QA reports and explicit attempt metrics make node coverage and retained retry artifacts independently verifiable. Formal release continues to perform complete applicable platform tests, exact installed-artifact qualification, package compliance and corresponding-source checks. Controlled publication recovers and uses the already qualified original asset bytes.
 
@@ -27,8 +27,11 @@ The frozen 30-day window is 2026-11-17 01:07:23Z through 2026-12-17 01:07:23Z. T
 | CI.2 superseded earlier revision | 10.93 | 9.42 | 4.88 | 25.23 | 5.48 |
 | CI.2 exact PR incl. macOS-only retry | 24.95 | 67.08 | 8.22 | 100.25 | 247.50 incl. the inter-attempt gap |
 | CI.2 landed dev | 27.43 | 64.55 | 9.07 | 101.05 | 45.22 |
+| CI.4 reviewed docs PR | 0.37 | 0 | 0 | 0.37 | 0.42 |
+| CI.4 landed docs | 0.47 | 0 | 0 | 0.47 | 0.52 |
+| All campaign activity | 129.80 | 276.27 | 38.88 | 444.95 | separate run clocks |
 
-Individual-job timings, critical paths, archive sizes, assigned cancellation and retry costs are preserved in the [dated measurements](../../evidence/remediations/CI-007/2026-12-17/CI.4-effectiveness.md). Estimates and comparable workload requirements are separate from measurements there. No observed reduction is assigned to a dormant native cutoff, compiler cache, trusted producer reuse, or P1.5 egress/storage work. Near-term benefits come from eligible docs or synthetic-fixture routing and avoiding a producer rebuild during an applicable targeted retry. Reclassifications and reuse credits cannot be added if they target the same job.
+The [verified acceptance](../../evidence/remediations/CI-007/2026-12-17/CI.4-acceptance.md) records the final identity, docs route telemetry and $6.278 private compute counterfactual. Individual-job timings, critical paths, archive sizes, assigned cancellation and retry costs are preserved in the [dated measurements](../../evidence/remediations/CI-007/2026-12-17/CI.4-effectiveness.md). Estimates and comparable workload requirements are separate from measurements there. No observed reduction is assigned to a dormant native cutoff, compiler cache, trusted producer reuse, or P1.5 egress/storage work. Near-term benefits come from eligible docs or synthetic-fixture routing and avoiding a producer rebuild during an applicable targeted retry. Reclassifications and reuse credits cannot be added if they target the same job.
 
 ## Private-repository readiness
 

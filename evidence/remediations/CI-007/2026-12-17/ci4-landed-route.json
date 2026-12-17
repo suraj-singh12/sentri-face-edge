@@ -1,0 +1,14 @@
+{
+  "base": "6b01977411465a5b5916b23e1c96e1646d81685f",
+  "candidate": "3c5f521664fdd1db2ffc3bba73785528b6564de8",
+  "changed_path_count": 1,
+  "event": "push",
+  "formal": "false",
+  "lane": "docs",
+  "mode": "none",
+  "native-shadow": "full",
+  "reason": "reviewed-documentation",
+  "rehearsal": "false",
+  "schema_version": 1,
+  "tested_tree": "c62c252b68c0ed4f831d0c5e36ddbe0b69f78384"
+}

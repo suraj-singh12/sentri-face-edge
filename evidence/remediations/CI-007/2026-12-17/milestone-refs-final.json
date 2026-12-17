@@ -1,0 +1,33 @@
+{
+  "CI.1": {
+    "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/170",
+    "pr": "https://github.com/suraj-singh12/sentri-face-edge/pull/171",
+    "reviewed": "3261f2a3a8e290e142a0a6c97b7985b75c3388aa",
+    "landed": "78849f8484a886ccb4332a8d4501d20c9c847ebd",
+    "tree": "f037718ca81ae5b36c7e6161d9a0ddf024d12002",
+    "evidence": "../../evidence/remediations/CI-002/2026-12-17/CI.1-acceptance.md"
+  },
+  "CI.2": {
+    "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/172",
+    "pr": "https://github.com/suraj-singh12/sentri-face-edge/pull/173",
+    "reviewed": "b985444b6170f01e9f860a5216f49bd9000c9d74",
+    "landed": "6b01977411465a5b5916b23e1c96e1646d81685f",
+    "tree": "c76ce8ea24f293e8bc8b5345bb04ad67c7e796d6",
+    "evidence": "../../evidence/remediations/CI-003/2026-12-17/CI.2-acceptance.md"
+  },
+  "CI.3": {
+    "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/174",
+    "observed_dev": "6b01977411465a5b5916b23e1c96e1646d81685f",
+    "evidence": "../../evidence/remediations/CI-001/2026-12-17/CI.3-assurance.md",
+    "rollout": "fresh qualification retained; no source PR"
+  },
+  "CI.4": {
+    "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/175",
+    "evidence": "../../evidence/remediations/CI-007/2026-12-17/CI.4-acceptance.md",
+    "rollout": "verified assessment and docs integration; no visibility changes",
+    "pr": "https://github.com/suraj-singh12/sentri-face-edge/pull/176",
+    "reviewed": "b20560a1900777a8d2e0963863afac7bc1863243",
+    "landed": "3c5f521664fdd1db2ffc3bba73785528b6564de8",
+    "tree": "c62c252b68c0ed4f831d0c5e36ddbe0b69f78384"
+  }
+}

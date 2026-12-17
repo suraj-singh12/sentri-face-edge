@@ -1,0 +1,365 @@
+{
+  "capture_utc": "2026-12-17T08:26:01.909222+00:00",
+  "campaign_runs": [
+    {
+      "id": 49951379968,
+      "event": "pull_request",
+      "head_sha": "3261f2a3a8e290e142a0a6c97b7985b75c3388aa",
+      "conclusion": "success",
+      "attempts": 2,
+      "elapsed_seconds": 3578.0,
+      "physical_seconds_by_os": {
+        "linux": 2462.0,
+        "windows": 3732.0,
+        "macos": 492.0
+      },
+      "physical_seconds_total": 6686.0,
+      "physical_seconds_by_job": {
+        "packaging-scope": 27.0,
+        "frontend": 51.0,
+        "lint-and-browser-smoke": 2102.0,
+        "commercial-candidate": 2430.0,
+        "backend (windows-latest)": 1302.0,
+        "backend (ubuntu-latest)": 276.0,
+        "backend (macos-latest)": 492.0,
+        "windows-package": 6.0
+      },
+      "queue_observation": "2026-12-17T01:31:48Z",
+      "last_assigned_context": "windows-package",
+      "execution_attempts": [
+        1,
+        2
+      ],
+      "qa_archive_bytes": 21420,
+      "engineering_artifacts": [
+        {
+          "id": 17072607088,
+          "bytes": 63166423,
+          "digest": "sha256:2aff5aed8b771bc171600a79147e1c8951ef3927bd4d93349b88fdf61e9ed75c"
+        }
+      ],
+      "physical_engineering_attempts": 1,
+      "completed_engineering_producers": 1
+    },
+    {
+      "id": 49951380039,
+      "event": "pull_request",
+      "head_sha": "3261f2a3a8e290e142a0a6c97b7985b75c3388aa",
+      "conclusion": "skipped",
+      "attempts": 1,
+      "elapsed_seconds": null,
+      "physical_seconds_by_os": {
+        "linux": 0,
+        "windows": 0,
+        "macos": 0
+      },
+      "physical_seconds_total": 0,
+      "physical_seconds_by_job": {},
+      "queue_observation": null,
+      "last_assigned_context": null,
+      "execution_attempts": [],
+      "qa_archive_bytes": 0,
+      "engineering_artifacts": [],
+      "physical_engineering_attempts": 0,
+      "completed_engineering_producers": 0
+    },
+    {
+      "id": 49960044387,
+      "event": "push",
+      "head_sha": "78849f8484a886ccb4332a8d4501d20c9c847ebd",
+      "conclusion": "success",
+      "attempts": 1,
+      "elapsed_seconds": 2862.0,
+      "physical_seconds_by_os": {
+        "linux": 1477.0,
+        "windows": 4381.0,
+        "macos": 511.0
+      },
+      "physical_seconds_total": 6369.0,
+      "physical_seconds_by_job": {
+        "packaging-scope": 21.0,
+        "frontend": 46.0,
+        "commercial-candidate": 2815.0,
+        "backend (macos-latest)": 511.0,
+        "backend (windows-latest)": 1566.0,
+        "backend (ubuntu-latest)": 352.0,
+        "lint-and-browser-smoke": 1053.0,
+        "windows-package": 5.0
+      },
+      "queue_observation": "2026-12-17T02:31:50Z",
+      "last_assigned_context": "windows-package",
+      "execution_attempts": [
+        1
+      ],
+      "qa_archive_bytes": 21444,
+      "engineering_artifacts": [
+        {
+          "id": 17076622553,
+          "bytes": 63162149,
+          "digest": "sha256:80c6307a79d622a73d8d7f3fd92098f551a04084feecec6d7b117e44aa340e9d"
+        }
+      ],
+      "physical_engineering_attempts": 1,
+      "completed_engineering_producers": 1
+    },
+    {
+      "id": 49966875886,
+      "event": "pull_request",
+      "head_sha": "183c534a429482d9a61f98dc824fef0ae120656c",
+      "conclusion": "cancelled",
+      "attempts": 1,
+      "elapsed_seconds": 329.0,
+      "physical_seconds_by_os": {
+        "linux": 656.0,
+        "windows": 565.0,
+        "macos": 293.0
+      },
+      "physical_seconds_total": 1514.0,
+      "physical_seconds_by_job": {
+        "packaging-scope": 29.0,
+        "lint-and-browser-smoke": 286.0,
+        "commercial-candidate": 285.0,
+        "frontend": 54.0,
+        "backend (macos-latest)": 293.0,
+        "backend (windows-latest)": 280.0,
+        "backend (ubuntu-latest)": 287.0
+      },
+      "queue_observation": "2026-12-17T03:21:05Z",
+      "last_assigned_context": "backend (macos-latest)",
+      "execution_attempts": [
+        1
+      ],
+      "qa_archive_bytes": 137477,
+      "engineering_artifacts": [],
+      "physical_engineering_attempts": 1,
+      "completed_engineering_producers": 0
+    },
+    {
+      "id": 49966875920,
+      "event": "pull_request",
+      "head_sha": "183c534a429482d9a61f98dc824fef0ae120656c",
+      "conclusion": "skipped",
+      "attempts": 1,
+      "elapsed_seconds": null,
+      "physical_seconds_by_os": {
+        "linux": 0,
+        "windows": 0,
+        "macos": 0
+      },
+      "physical_seconds_total": 0,
+      "physical_seconds_by_job": {},
+      "queue_observation": null,
+      "last_assigned_context": null,
+      "execution_attempts": [],
+      "qa_archive_bytes": 0,
+      "engineering_artifacts": [],
+      "physical_engineering_attempts": 0,
+      "completed_engineering_producers": 0
+    },
+    {
+      "id": 49967601156,
+      "event": "pull_request",
+      "head_sha": "b985444b6170f01e9f860a5216f49bd9000c9d74",
+      "conclusion": "success",
+      "attempts": 2,
+      "elapsed_seconds": 14850.0,
+      "physical_seconds_by_os": {
+        "linux": 1497.0,
+        "windows": 4025.0,
+        "macos": 493.0
+      },
+      "physical_seconds_total": 6015.0,
+      "physical_seconds_by_job": {
+        "packaging-scope": 25.0,
+        "commercial-candidate": 2876.0,
+        "backend (ubuntu-latest)": 357.0,
+        "frontend": 54.0,
+        "backend (windows-latest)": 1149.0,
+        "lint-and-browser-smoke": 1054.0,
+        "windows-package": 7.0,
+        "backend (macos-latest)": 493.0
+      },
+      "queue_observation": "2026-12-17T03:26:34Z",
+      "last_assigned_context": "windows-package",
+      "execution_attempts": [
+        1,
+        2
+      ],
+      "qa_archive_bytes": 403829,
+      "engineering_artifacts": [
+        {
+          "id": 17080340185,
+          "bytes": 63164174,
+          "digest": "sha256:55bf95bfd74cecc5339637d8a1164822034e3722d0de506b24d6dc2344d29096"
+        }
+      ],
+      "physical_engineering_attempts": 1,
+      "completed_engineering_producers": 1
+    },
+    {
+      "id": 49967600989,
+      "event": "pull_request",
+      "head_sha": "b985444b6170f01e9f860a5216f49bd9000c9d74",
+      "conclusion": "skipped",
+      "attempts": 1,
+      "elapsed_seconds": null,
+      "physical_seconds_by_os": {
+        "linux": 0,
+        "windows": 0,
+        "macos": 0
+      },
+      "physical_seconds_total": 0,
+      "physical_seconds_by_job": {},
+      "queue_observation": null,
+      "last_assigned_context": null,
+      "execution_attempts": [],
+      "qa_archive_bytes": 0,
+      "engineering_artifacts": [],
+      "physical_engineering_attempts": 0,
+      "completed_engineering_producers": 0
+    },
+    {
+      "id": 50001973694,
+      "event": "push",
+      "head_sha": "6b01977411465a5b5916b23e1c96e1646d81685f",
+      "conclusion": "success",
+      "attempts": 1,
+      "elapsed_seconds": 2713.0,
+      "physical_seconds_by_os": {
+        "linux": 1646.0,
+        "windows": 3873.0,
+        "macos": 544.0
+      },
+      "physical_seconds_total": 6063.0,
+      "physical_seconds_by_job": {
+        "packaging-scope": 48.0,
+        "frontend": 51.0,
+        "lint-and-browser-smoke": 1149.0,
+        "commercial-candidate": 2642.0,
+        "backend (macos-latest)": 544.0,
+        "backend (windows-latest)": 1231.0,
+        "backend (ubuntu-latest)": 393.0,
+        "windows-package": 5.0
+      },
+      "queue_observation": "2026-12-17T07:34:52Z",
+      "last_assigned_context": "windows-package",
+      "execution_attempts": [
+        1
+      ],
+      "qa_archive_bytes": 403818,
+      "engineering_artifacts": [
+        {
+          "id": 17094347459,
+          "bytes": 63161693,
+          "digest": "sha256:bad6d1a8b93e2b28168820f20b4186f403e733d2cf60eb48780e810ba4c8abf4"
+        }
+      ],
+      "physical_engineering_attempts": 1,
+      "completed_engineering_producers": 1
+    },
+    {
+      "id": 50009510454,
+      "event": "pull_request",
+      "head_sha": "b20560a1900777a8d2e0963863afac7bc1863243",
+      "conclusion": "success",
+      "attempts": 1,
+      "elapsed_seconds": 25.0,
+      "physical_seconds_by_os": {
+        "linux": 22.0,
+        "windows": 0,
+        "macos": 0
+      },
+      "physical_seconds_total": 22.0,
+      "physical_seconds_by_job": {
+        "packaging-scope": 22.0
+      },
+      "queue_observation": "2026-12-17T08:23:11Z",
+      "last_assigned_context": "packaging-scope",
+      "execution_attempts": [
+        1
+      ],
+      "qa_archive_bytes": 0,
+      "engineering_artifacts": [],
+      "physical_engineering_attempts": 0,
+      "completed_engineering_producers": 0
+    },
+    {
+      "id": 50009510468,
+      "event": "pull_request",
+      "head_sha": "b20560a1900777a8d2e0963863afac7bc1863243",
+      "conclusion": "skipped",
+      "attempts": 1,
+      "elapsed_seconds": null,
+      "physical_seconds_by_os": {
+        "linux": 0,
+        "windows": 0,
+        "macos": 0
+      },
+      "physical_seconds_total": 0,
+      "physical_seconds_by_job": {},
+      "queue_observation": null,
+      "last_assigned_context": null,
+      "execution_attempts": [],
+      "qa_archive_bytes": 0,
+      "engineering_artifacts": [],
+      "physical_engineering_attempts": 0,
+      "completed_engineering_producers": 0
+    },
+    {
+      "id": 50009742673,
+      "event": "push",
+      "head_sha": "3c5f521664fdd1db2ffc3bba73785528b6564de8",
+      "conclusion": "success",
+      "attempts": 1,
+      "elapsed_seconds": 31.0,
+      "physical_seconds_by_os": {
+        "linux": 28.0,
+        "windows": 0,
+        "macos": 0
+      },
+      "physical_seconds_total": 28.0,
+      "physical_seconds_by_job": {
+        "packaging-scope": 28.0
+      },
+      "queue_observation": "2026-12-17T08:24:35Z",
+      "last_assigned_context": "packaging-scope",
+      "execution_attempts": [
+        1
+      ],
+      "qa_archive_bytes": 0,
+      "engineering_artifacts": [],
+      "physical_engineering_attempts": 0,
+      "completed_engineering_producers": 0
+    }
+  ],
+  "campaign_total": {
+    "seconds_by_os": {
+      "linux": 7788.0,
+      "windows": 16576.0,
+      "macos": 2333.0
+    },
+    "rounded_job_minutes_by_os": {
+      "linux": 144,
+      "windows": 281,
+      "macos": 42
+    },
+    "phase_seconds": {
+      "setup": 437.0,
+      "dependencies": 280.0,
+      "scope": 1.0,
+      "other": 197.0,
+      "tests": 9118.0,
+      "build": 5.0,
+      "upload": 42.0,
+      "browser-setup": 156.0,
+      "browser-test": 5356.0,
+      "windows-composite": 10966.0
+    },
+    "retry_seconds": 1565.0,
+    "cancelled_run_seconds": 1514.0,
+    "censored_assigned_jobs": 0,
+    "inherited_success_records": 12,
+    "counterfactual_private_compute_usd": "6.278"
+  },
+  "cost_note": "USD totals are per-job rounded private counterfactual, excluding storage and subscriptions."
+}

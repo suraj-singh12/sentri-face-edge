@@ -29,10 +29,10 @@
     "status": "VERIFIED",
     "decision": "Existing regular independently scoped campaign prose uses the reviewed docs route. One existing non-executable synthetic checkpoint fixture uses Linux tooling validation. Mixed and unverified paths retain baseline coverage.",
     "baseline": "The old frozen planner escalated these allowlisted audit maintenance events. All eleven archived representative policy decisions replay unchanged.",
-    "proof": "Exact repository route fixtures, historical replay, independent review, hosted source checks and landed verification.",
-    "remaining_acceptance": "Measure occurrence and throughput during normal activity. Fixture-only savings are static replay until an applicable hosted change appears.",
+    "proof": "Exact repository route fixtures, historical replay, independent review, hosted source checks and landed verification. CI.4 #176 verified the actual docs route on PR and landed dev.",
+    "remaining_acceptance": "Track occurrence and throughput during normal activity. Fixture-only benefits are static replay until an applicable hosted change appears.",
     "rollback": "A reviewed revert of #171 restores the prior classifier and full route without modifying the evidence branch.",
-    "after": "CI.1 scoped the two eligible categories. Current CI.4 hosted documentation comparison will qualify the status pointer.",
+    "after": "Hosted docs qualification took 22 PR and 28 landed Linux runner-seconds, with zero Windows/macOS or production jobs. The exact same path replayed as full/dual under the original policy. Synthetic fixture proof remains static/compiled, with no matched hosted workload.",
     "original_register": "https://github.com/suraj-singh12/sentri-face-edge/blob/86f52124adf7adc13f1094cd71ce3951d8b38ac5/docs/ci-efficiency/findings.json",
     "milestone_records": {
       "CI.1": {
@@ -153,8 +153,12 @@
     "milestone_records": {
       "CI.4": {
         "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/175",
-        "evidence": "../../evidence/remediations/CI-007/2026-12-17/CI.4-effectiveness.md",
-        "rollout": "assessment published; source status integration pending"
+        "evidence": "../../evidence/remediations/CI-007/2026-12-17/CI.4-acceptance.md",
+        "rollout": "verified assessment and docs integration; no visibility changes",
+        "pr": "https://github.com/suraj-singh12/sentri-face-edge/pull/176",
+        "reviewed": "b20560a1900777a8d2e0963863afac7bc1863243",
+        "landed": "3c5f521664fdd1db2ffc3bba73785528b6564de8",
+        "tree": "c62c252b68c0ed4f831d0c5e36ddbe0b69f78384"
       }
     }
   },
@@ -183,8 +187,12 @@
       },
       "CI.4": {
         "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/175",
-        "evidence": "../../evidence/remediations/CI-007/2026-12-17/CI.4-effectiveness.md",
-        "rollout": "assessment published; source status integration pending"
+        "evidence": "../../evidence/remediations/CI-007/2026-12-17/CI.4-acceptance.md",
+        "rollout": "verified assessment and docs integration; no visibility changes",
+        "pr": "https://github.com/suraj-singh12/sentri-face-edge/pull/176",
+        "reviewed": "b20560a1900777a8d2e0963863afac7bc1863243",
+        "landed": "3c5f521664fdd1db2ffc3bba73785528b6564de8",
+        "tree": "c62c252b68c0ed4f831d0c5e36ddbe0b69f78384"
       }
     }
   },
@@ -202,7 +210,7 @@
     "proof": "CI_ROUTE provenance, existing QA report tree/cache fields and tested normalization of job/step time and browser-only retries.",
     "remaining_acceptance": "Compare representative workload and runner pairs before crediting any new cache or concurrency optimization.",
     "rollback": "Revert only additive telemetry with the same required checks and retry custody preserved.",
-    "after": "Paired runner and job phase telemetry, exact artifact archive IDs and report checksums are available. No change to parallelism or mandatory prep.",
+    "after": "Paired runner and job phase telemetry, exact artifact archive IDs and report checksums are available. No change to parallelism or mandatory prep. Actual validated campaign use was 444.95 physical runner-minutes. Public standard hosted compute was eligible for $0. The private-rate counterfactual is $6.278.",
     "original_register": "https://github.com/suraj-singh12/sentri-face-edge/blob/86f52124adf7adc13f1094cd71ce3951d8b38ac5/docs/ci-efficiency/findings.json",
     "milestone_records": {
       "CI.1": {
@@ -215,8 +223,12 @@
       },
       "CI.4": {
         "issue": "https://github.com/suraj-singh12/sentri-face-edge/issues/175",
-        "evidence": "../../evidence/remediations/CI-007/2026-12-17/CI.4-effectiveness.md",
-        "rollout": "assessment published; source status integration pending"
+        "evidence": "../../evidence/remediations/CI-007/2026-12-17/CI.4-acceptance.md",
+        "rollout": "verified assessment and docs integration; no visibility changes",
+        "pr": "https://github.com/suraj-singh12/sentri-face-edge/pull/176",
+        "reviewed": "b20560a1900777a8d2e0963863afac7bc1863243",
+        "landed": "3c5f521664fdd1db2ffc3bba73785528b6564de8",
+        "tree": "c62c252b68c0ed4f831d0c5e36ddbe0b69f78384"
       }
     }
   }

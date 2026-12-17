@@ -1,0 +1,19 @@
+{
+  "original_policy": "d6123faa56532c9d4fd705302fc4bdc5e03f9907",
+  "exact_paths": [
+    "docs/ci-efficiency/STATUS.md"
+  ],
+  "comparison": "static route replay",
+  "routes": {
+    "pull_request": [
+      "full",
+      "dual",
+      false
+    ],
+    "push": [
+      "full",
+      "dual",
+      false
+    ]
+  }
+}
