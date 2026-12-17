@@ -159,12 +159,15 @@ and APPROVED_RELEASES unset. The root retains the holding page. GET
 `verified: true`, version 3.0.0 and SHA-256
 `2e41c42fcfab3f79d0c5b860e774aadd89acef22192c690954d46aa94f91a154`.
 This checks private repository metadata, the pinned release manifest and
-the actual 1,006 checksum bytes. A failure returns 502. Both download
+the actual 1,006 checksum bytes. A failure returns 502. A repeated check
+may return 429 during the 60-second cooldown at that Cloudflare location.
+Wait 60 seconds before retrying. Both download
 prefixes must return 404, including requests for SHA256SUMS.txt.
 
 After separate owner approval of customer access, configure APPROVED_RELEASES
 as JSON text and set DOWNLOADS_ENABLED to the string `true` in the same
-deployment. This retires the verification endpoint. Remove the flag to
+deployment. The root lists the configured slots and links to the installer,
+notices, checksums and corresponding source. This retires the verification endpoint. Remove the flag to
 restore verification mode. The historical reference pin is:
 
 ```json

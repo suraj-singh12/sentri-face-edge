@@ -31,18 +31,43 @@ async function github(path, token, binary = false) {
   return response;
 }
 
-async function download(pin, filename, token) {
-  if (!token || !/^\d+\.\d+\.\d+$/.test(pin.version) || !/^[a-f0-9]{64}$/.test(pin.sha256)) throw Error();
-  // Reject unknown paths before spending any authenticated API requests.
+function filenames(pin) {
+  if (typeof pin.version !== "string" || !/^\d+\.\d+\.\d+$/.test(pin.version) ||
+      !/^[a-f0-9]{64}$/.test(pin.sha256)) throw Error();
   const installer = "SentriFaceEdge-" + pin.version + "-Commercial-x64.exe";
-  const allowed = [
+  return [
     installer, installer + ".sha256", installer + ".provenance.json",
     "SentriFaceEdge-" + pin.version + "-LGPL-Corresponding-Source-Windows-x64.zip",
     "lgpl-corresponding-source-manifest.json", "compliance-manifest.json",
     "dependency-inventory.json", "THIRD_PARTY_NOTICES.md", "EULA.txt",
     "RELEASE-NOTES.md", "SHA256SUMS.txt", "release-manifest.json",
   ];
-  if (!allowed.includes(filename)) return new Response(null, { status: 404 });
+}
+
+function index(pins) {
+  const sections = [];
+  for (const slot of ["latest", "previous"]) {
+    const pin = pins[slot];
+    if (!pin) continue;
+    const links = filenames(pin).map(name =>
+      `<li><a href="/${slot}/${name}">${name}</a></li>`).join("");
+    sections.push(`<h2>${slot} · ${pin.version}</h2><ul>${links}</ul>`);
+  }
+  if (!sections.length) return new Response(null, { status: 404 });
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SentriFace Edge downloads</title>
+    <style>body{max-width:48rem;margin:3rem auto;padding:0 1rem;font:1rem/1.7 system-ui;overflow-wrap:anywhere}h2{text-transform:capitalize}</style>
+    <h1>SentriFace Edge downloads</h1>
+    <p>Unsigned Commercial prereleases for Windows x64. Bring your own licensed models.</p>
+    ${sections.join("")}</html>`, {
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
+async function download(pin, filename, token) {
+  if (!token) throw Error();
+  if (!filenames(pin).includes(filename)) return new Response(null, { status: 404 });
   const tag = "v" + pin.version;
   const info = await (await github("", token)).json();
   if (info.full_name !== repository || info.private !== true || info.archived || info.disabled) throw Error();
@@ -83,7 +108,23 @@ async function download(pin, filename, token) {
   } });
 }
 
+// Reserve a short window before any GitHub calls, including failed attempts.
+// Cache only a marker per Cloudflare location, never a verification result.
+let nextVerification = 0;
 async function verifyChecksum(token) {
+  if (!token) throw Error();
+  const now = Date.now();
+  const busy = () => new Response(null, {
+    status: 429, headers: { "Retry-After": "60", "Cache-Control": "no-store" },
+  });
+  if (now < nextVerification) return busy();
+  nextVerification = now + 60000;
+  const key = origin + "/internal/checksum-window";
+  const cache = globalThis.caches?.default;
+  if (cache) {
+    if (await cache.match(key)) return busy();
+    await cache.put(key, new Response("busy", { headers: { "Cache-Control": "public, max-age=60" } }));
+  }
   const response = await download(reference, "SHA256SUMS.txt", token);
   const bytes = await response.arrayBuffer();
   const digest = await sha256(bytes);
@@ -101,13 +142,15 @@ export default {
       return new Response(null, { status: 404 });
     }
     try {
-      if (url.pathname === "/") return new Response("SentriFace Downloads — Coming soon.");
       if (env.DOWNLOADS_ENABLED !== "true") {
+        if (url.pathname === "/") return new Response("SentriFace Downloads — Coming soon.");
         if (url.pathname === "/verify-checksum") return await verifyChecksum(env.GITHUB_TOKEN);
         return new Response(null, { status: 404 });
       }
+      const pins = JSON.parse(env.APPROVED_RELEASES || "{}");
+      if (url.pathname === "/") return index(pins);
       if (!match) return new Response(null, { status: 404 });
-      const pin = JSON.parse(env.APPROVED_RELEASES || "{}")[match[1]];
+      const pin = pins[match[1]];
       if (!pin) return new Response(null, { status: 404 });
       return await download(pin, match[2], env.GITHUB_TOKEN);
     } catch {

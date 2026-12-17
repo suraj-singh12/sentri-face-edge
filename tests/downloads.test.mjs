@@ -38,10 +38,27 @@ test("verification mode withholds both slots even with valid release pins", asyn
   assert.equal((await worker.fetch(new Request(url, { method: "POST" }), env)).status, 404);
   assert.equal((await worker.fetch(new Request(url), {})).status, 502);
   assert.equal(upstream.mock.callCount(), 0);
+  let marker;
+  const cache = {
+    async match() { return marker; },
+    async put(key, response) {
+      assert.equal(key, origin + "/internal/checksum-window");
+      marker = response;
+    },
+  };
+  globalThis.caches = { default: cache };
+  t.after(() => { delete globalThis.caches; });
   const response = await worker.fetch(new Request(url), env);
   assert.equal(response.status, 502);
   assert.equal(await response.text(), "");
   assert.equal(upstream.mock.calls[1].arguments[0], api + "/releases/tags/v3.0.0");
+  assert.equal(marker.headers.get("Cache-Control"), "public, max-age=60");
+  const retry = await worker.fetch(new Request(url), env);
+  assert.equal(retry.status, 429);
+  assert.equal(retry.headers.get("Retry-After"), "60");
+  const fresh = await import("../packaging/release/downloads.mjs?fresh");
+  assert.equal((await fresh.default.fetch(new Request(url), env)).status, 429);
+  assert.equal(upstream.mock.callCount(), 2);
 });
 
 for (const [slot, version] of [["latest", "3.1.0"], ["previous", "3.0.0"]]) {
@@ -63,6 +80,12 @@ for (const [slot, version] of [["latest", "3.1.0"], ["previous", "3.0.0"]]) {
       assert.ok(url.endsWith("/assets/2"));
       return Response.redirect(location, 302);
     });
+    const page = await (await worker.fetch(new Request(origin), env)).text();
+    assert.ok(page.includes(`href="/${slot}/SentriFaceEdge-${version}-Commercial-x64.exe"`));
+    assert.ok(page.includes(`href="/${slot}/SentriFaceEdge-${version}-LGPL-Corresponding-Source-Windows-x64.zip"`));
+    assert.ok(!page.includes(slot === "latest" ? "/previous/" : "/latest/"));
+    assert.equal((await worker.fetch(new Request(origin + "/verify-checksum"), env)).status, 404);
+    assert.equal(upstream.mock.callCount(), 0);
     assert.equal(await (await request("release-manifest.json")).text(), manifest);
     const response = await request("SHA256SUMS.txt");
     assert.equal(await response.text(), version);
