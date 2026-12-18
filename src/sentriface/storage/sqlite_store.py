@@ -18,6 +18,7 @@ from sentriface.backup_service import BackupError, BackupService
 from sentriface.licensing.profile import FIELDS as RANK_COUNTRY_FIELDS, preserve_fields, require_defence_fields
 from sentriface.event_geometry import display_geometry, finalized_geometry, public_review_metadata, retained_frame
 from sentriface.embedding_space import LIBRARY_SPACE_KEY, EmbeddingSpace
+from sentriface.phase2_models import PIPELINE as PHASE2_PIPELINE
 from sentriface.errors import (
     ModelSetupError,
     EncounterRelationConflict,
@@ -7778,7 +7779,9 @@ class SQLiteIdentityStore:
                 raise ModelSetupError("The library inventory differs from the verified lineage evidence")
             if current == space:
                 return
-            if self._has_embedding_data(conn) and (current is not None or not evidence):
+            if self._has_embedding_data(conn) and (
+                current is not None or not evidence or space.pipeline == PHASE2_PIPELINE
+            ):
                 raise ModelSetupError("Model replacement cannot verify compatibility with saved or staged face embeddings")
             if bind:
                 payload = json.dumps({

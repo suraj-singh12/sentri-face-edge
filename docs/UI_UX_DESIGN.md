@@ -11,6 +11,8 @@ The Person **Connections graph** follows r4's portrait graph: circular portraits
 
 **Review photos** never shows an empty queue: it says when a batch is opening, offers Try again when it cannot be read, opens Event details, then the next undecided face in photo order. A decided face shows **You chose: …** with Change; a skipped face shows **Left for later** with Decide now. Suggestions use r4's four **similarity bands** (strong, moderate, weak, very weak) mapped from the calibrated server tiers without numeric scores, with r4's decision stack and visible key hints. Paired form fields place hints under their inputs so they line up.
 
+For the unreleased [Phase 2 evaluation](model-neutrality/PHASE2.md), the existing Face recognition panel includes the active model pair and evaluation calibration version.
+
 **Model setup** uses the shared admission gate with setup steps. A failed check asks for both files again and explains the failure in plain words. **System details → Face recognition** shows whether recognition is ready and, for an Administrator on the ONNX runtime, opens the same verified screen to replace the files; the current files stay active until the new pair passes and is confirmed.
 
 ## Approved follow-up (#123, #6 M8)

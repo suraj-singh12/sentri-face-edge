@@ -124,6 +124,8 @@ export function ModelStatusSection({ onChanged }) {
       />
       {real && active ? (
         <SfKeyValues label="Installed models" rows={[
+          status.calibration ? ["Model pair", status.calibration.pair] : null,
+          status.calibration ? ["Calibration", `Evaluation only · ${status.calibration.version}`] : null,
           ["Use", USE_LABELS[usage.usage_basis] || "Not recorded"],
           usage.licensor ? ["Model supplier", usage.licensor] : null,
           usage.license_name ? ["Model licence", usage.license_name] : null,

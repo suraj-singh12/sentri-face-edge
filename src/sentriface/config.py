@@ -45,6 +45,7 @@ class RuntimeConfig:
     collect_metrics: bool = False
     backup_retention_limit: int = 10
     automatic_backup_interval_hours: int = 24
+    phase2_calibration_version: str | None = None
     storage_key: bytes | None = field(default=None, repr=False, compare=False)
 
     @property

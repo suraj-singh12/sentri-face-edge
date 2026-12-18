@@ -130,6 +130,10 @@ validation, calibration, or usage declarations. Source ONNX mode retains the
 loopback listener and application socket guard, but does not have the packaged
 macOS App Sandbox boundary.
 
+For the unreleased YuNet and AuraFace engineering candidate, follow the
+[isolated Mac owner procedure](model-neutrality/PHASE2.md#mac-owner-acceptance).
+It uses the same source ONNX browser and its own disposable library.
+
 ### Data, frontend, and reset
 
 Development data lives at:

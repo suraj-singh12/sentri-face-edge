@@ -314,7 +314,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
                   loading={uploading === "recognizer"} disabled={Boolean(uploading) || installing} onSelect={selectModel("recognizer")} />
               </div>
               <div className="sf-rows sf-model-files">
-                <ModelFileRow title="Calibration file (optional)" description="Choose a calibration JSON for this recognizer. Otherwise setup uses built-in thresholds."
+                <ModelFileRow title="Calibration file (optional)" description="The YuNet and AuraFace evaluation requires its supplied calibration JSON. Other compatible pairs can use built-in thresholds."
                   filename={form.calibrationName} size={form.calibrationSize} accept=".json,application/json"
                   loading={uploading === "calibration"} disabled={Boolean(uploading) || installing} onSelect={selectModel("calibration")} />
                 {form.calibrationName || form.calibrationFailed ? (

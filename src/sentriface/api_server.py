@@ -672,18 +672,22 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         if ready:
             fields = ("usage_basis", "licensor", "license_name", "authorized_by") if can_configure else ("usage_basis",)
             usage = {key: self.model_usage[key] for key in fields if key in self.model_usage}
+        phase2_version = self.config.phase2_calibration_version if ready else None
         return {
             "ready": ready,
             "runtime": self.runtime,
+            **({"calibration": {"pair": "OpenCV YuNet + fal/AuraFace-v1",
+                                 "status": "evaluation-only", "version": phase2_version}}
+               if phase2_version else {}),
             "error": error,
             "error_code": error_code,
             "can_configure": can_configure,
             "lineage_required": lineage_required,
             "combinations": MODEL_COMBINATIONS,
             "requirements": {
-                "detector": "SCRFD-compatible ONNX detector",
+                "detector": "SCRFD-compatible ONNX detector, or the pinned YuNet/AuraFace evaluation pair",
                 "recognizer": "ArcFace-compatible ONNX recognizer with 512-dimensional embeddings",
-                "calibration": "Optional hash-bound threshold file; built-in thresholds are used when omitted",
+                "calibration": "YuNet/AuraFace requires its evaluation calibration. Other compatible pairs may use legacy defaults.",
                 "checksums": "SHA-256 is required for every supplied file",
             },
             "usage": usage,
@@ -4106,7 +4110,10 @@ def main() -> int:
         print(message)
         _show_packaged_startup_error(message)
         return 2
-    print(f"SentriFace UI running at http://{args.host}:{server.server_port}")
+    print(f"SentriFace UI running at http://{args.host}:{server.server_port}", flush=True)
+    if server.models_available() and server.config.phase2_calibration_version:
+        print(f"OpenCV YuNet + fal/AuraFace-v1 active · evaluation-only calibration "
+              f"{server.config.phase2_calibration_version}", flush=True)
     previous_handlers = _install_shutdown_signal_handlers(server)
     installer_signal = WindowsShutdownSignal(args.data_dir).create()
     installer_waiter = None

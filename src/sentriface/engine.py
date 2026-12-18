@@ -905,7 +905,8 @@ class FaceEngine:
                 session_id, media_groups, **values,
                 cluster_faces=lambda members: _assign_groups(
                     members, threshold=self.config.high_confidence,
-                    medium_threshold=self.config.medium_confidence, matches_by_face_id=matches,
+                    medium_threshold=self.config.medium_confidence,
+                    possible_threshold=self._queue_possible_threshold(), matches_by_face_id=matches,
                 ),
             )
 
@@ -1650,6 +1651,7 @@ class FaceEngine:
                         init_faces,
                         threshold=self.config.high_confidence,
                         medium_threshold=self.config.medium_confidence,
+                        possible_threshold=self._queue_possible_threshold(),
                         matches_by_face_id=matches_by_face_id,
                     )
                 cancellation_checkpoint("after_clustering")
@@ -2085,6 +2087,7 @@ class FaceEngine:
             pending_faces,
             threshold=self.config.high_confidence,
             medium_threshold=self.config.medium_confidence,
+            possible_threshold=self._queue_possible_threshold(),
             matches_by_face_id=matches_by_face_id,
         )
         local_group_ids = {}
@@ -2385,6 +2388,11 @@ class FaceEngine:
             embedding_ids=tuple(match.embedding_id for match in matches[: self.config.top_k]),
             embeddings_matched=len(matches),
         )
+
+    def _queue_possible_threshold(self) -> float:
+        if self.config.phase2_calibration_version:
+            return self.config.possible_confidence
+        return QUEUE_POSSIBLE_MATCH_THRESHOLD
 
     def _decide(self, matches: list[PersonMatch]) -> MatchDecision:
         if not matches:

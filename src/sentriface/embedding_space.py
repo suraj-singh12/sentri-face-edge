@@ -8,6 +8,7 @@ import re
 from dataclasses import asdict, dataclass
 
 from sentriface.errors import ModelSetupError
+from sentriface.phase2_models import PIPELINE as PHASE2_PIPELINE
 
 
 LIBRARY_SPACE_KEY = "embedding_space_v1"
@@ -32,7 +33,7 @@ class EmbeddingSpace:
         if self.pipeline == "sentriface-hash-v1":
             if any(value is not None for value in (*hashes, *sizes, self.detector_confidence)):
                 raise ModelSetupError("Synthetic embedding space has unexpected model fields")
-        elif self.pipeline == "scrfd-arcface-cpu-v1":
+        elif self.pipeline in {"scrfd-arcface-cpu-v1", PHASE2_PIPELINE}:
             if not (
                 all(isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}", value) for value in hashes)
                 and all(type(value) is int and 0 < value <= 8192 for value in sizes)

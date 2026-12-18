@@ -21,3 +21,7 @@ Do not copy example threshold values into production. Record dataset provenance,
 subgroup coverage, evaluation date, score distributions, and the selected operating
 point in release evidence. Recalibrate whenever the recognizer or target population
 changes.
+## Phase 2 evaluation
+
+[The YuNet and AuraFace evaluation profile](../docs/model-neutrality/PHASE2.md#p23--calibration)
+is bound to both weights and their pipeline.

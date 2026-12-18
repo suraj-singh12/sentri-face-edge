@@ -33,6 +33,10 @@ candidate storage paths. The CLI instead requires local paths and SHA-256 values
 The historical `scripts/fetch_models.py` entry point still runs local setup.
 It does not download files.
 
+The [isolated Phase 2 evaluation](../docs/model-neutrality/PHASE2.md) supports
+the exact YuNet and AuraFace v1 pair with its required pipeline-bound
+evaluation calibration. Use its dedicated launcher and an empty library.
+
 ### Library model identity on the P1.3 development branch
 
 Each library records one embedding space in its encrypted database. The

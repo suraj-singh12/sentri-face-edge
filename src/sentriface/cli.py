@@ -17,6 +17,7 @@ from sentriface.components.onnx_components import (
     OnnxScrfdDetector,
     validate_onnx_runtime_pair,
 )
+from sentriface.components.yunet_auraface import AuraFaceEmbedder, YuNetDetector
 from sentriface.backup_service import BackupService
 from sentriface.config import HardwareProfile, RuntimeConfig, config_for_hardware
 from sentriface.engine import DomainWorkflowUnavailableError, IMAGE_EXTENSIONS, FaceEngine
@@ -28,6 +29,10 @@ from sentriface.model_bundle import ModelBundle, ModelBundleAuthority
 from sentriface.hardware import assess_hardware
 from sentriface.models import PersonMatch
 from sentriface.paths import default_data_dir
+from sentriface.phase2_models import (
+    AURAFACE_SHA256, DETECTOR_CONFIDENCE, DETECTOR_MAX_EDGE, EVALUATION_METHOD,
+    PIPELINE as PHASE2_PIPELINE, RECOGNIZER_CROP_SIZE, YUNET_SHA256,
+)
 from sentriface.offline_guard import install_offline_guard, require_local_path
 from sentriface.os_network_policy import OsNetworkPolicyError, require_os_network_policy
 from sentriface.storage.sqlite_store import SQLiteIdentityStore
@@ -83,59 +88,106 @@ def build_onnx_recognition_runtime_from_config(
     for model_path in (config.detector_model, config.recognizer_model):
         if not model_path.exists():
             raise ModelSetupError(f"Model file not found: {model_path}")
-    config = _apply_similarity_calibration(config)
-    declaration = require_model_usage_declaration(
-        config.detector_model, config.recognizer_model
-    )
-    detector = OnnxScrfdDetector(
+    declaration = require_model_usage_declaration(config.detector_model, config.recognizer_model)
+    detector_hash = declaration["models"]["detector.onnx"]["sha256"].strip().lower()
+    recognizer_hash = declaration["models"]["recognizer.onnx"]["sha256"].strip().lower()
+    if detector_hash == YUNET_SHA256:
+        if recognizer_hash != AURAFACE_SHA256 or config.embedding_dim != 512:
+            raise ModelSetupError("This YuNet detector requires the pinned AuraFace v1 recognizer")
+        space = _phase2_space()
+        config = _apply_similarity_calibration(config, space)
+        detector = YuNetDetector(config.detector_model, storage_key=config.storage_key)
+        embedder = AuraFaceEmbedder(
+            config.recognizer_model, config.onnx_intra_threads, storage_key=config.storage_key,
+        )
+        # Probe the real arithmetic at preparation and startup before opening recognition.
+        import numpy as np
+
+        detector.detect_image(np.zeros((320, 480, 3), dtype=np.uint8))
+        embedder.encode_aligned(np.zeros((RECOGNIZER_CROP_SIZE, RECOGNIZER_CROP_SIZE, 3), dtype=np.uint8))
+        facts = {
+            "runtime": "opencv-dnn-and-onnxruntime-cpu",
+            "provider": "CPUExecutionProvider",
+            "detector_input": [1, 3, "dynamic", "dynamic"],
+            "detector_outputs": 12,
+            "recognizer_input": [1, 3, RECOGNIZER_CROP_SIZE, RECOGNIZER_CROP_SIZE],
+            "embedding_dimension": space.dimension,
+            "calibration_valid": True,
+            "usage_valid": True,
+            "compatible": True,
+        }
+    else:
+        config = _apply_similarity_calibration(config)
+        detector = OnnxScrfdDetector(
             model_path=config.detector_model,
             max_image_edge=config.max_image_edge,
             input_size=config.detector_input_size,
             intra_op_threads=config.onnx_intra_threads,
             storage_key=config.storage_key,
         )
-    embedder = OnnxArcFaceEmbedder(
+        embedder = OnnxArcFaceEmbedder(
             model_path=config.recognizer_model,
             intra_op_threads=config.onnx_intra_threads,
             storage_key=config.storage_key,
         )
-    facts = validate_onnx_runtime_pair(
-        detector,
-        embedder,
-        expected_embedding_dimension=config.embedding_dim,
-    )
-    return PreparedRecognitionRuntime(
-        config=config,
-        detector=detector,
-        embedder=embedder,
-        usage=declaration,
-        facts=facts,
-        embedding_space=EmbeddingSpace(
-            pipeline="scrfd-arcface-cpu-v1",
-            dimension=config.embedding_dim,
-            detector_sha256=declaration["models"]["detector.onnx"]["sha256"].strip().lower(),
-            recognizer_sha256=declaration["models"]["recognizer.onnx"]["sha256"].strip().lower(),
-            detector_input_width=detector.input_size[0],
-            detector_input_height=detector.input_size[1],
-            recognizer_crop_size=embedder.output_size,
-            detector_confidence=detector.confidence_threshold,
-        ),
+        facts = validate_onnx_runtime_pair(
+            detector, embedder, expected_embedding_dimension=config.embedding_dim,
+        )
+        space = EmbeddingSpace(
+            "scrfd-arcface-cpu-v1", config.embedding_dim, detector_hash, recognizer_hash,
+            *detector.input_size, embedder.output_size, detector.confidence_threshold,
+        )
+    return PreparedRecognitionRuntime(config, detector, embedder, declaration, facts, space)
+
+
+def _phase2_space() -> EmbeddingSpace:
+    return EmbeddingSpace(
+        PHASE2_PIPELINE, 512, YUNET_SHA256, AURAFACE_SHA256, DETECTOR_MAX_EDGE,
+        DETECTOR_MAX_EDGE, RECOGNIZER_CROP_SIZE, DETECTOR_CONFIDENCE,
     )
 
 
-
-def _apply_similarity_calibration(config: RuntimeConfig) -> RuntimeConfig:
+def _apply_similarity_calibration(
+    config: RuntimeConfig, space: EmbeddingSpace | None = None, *, for_profile: bool = False,
+) -> RuntimeConfig:
     payload = load_similarity_calibration(
         config.recognizer_model.parent / "calibration.json",
         config.recognizer_model,
+        space.recognizer_sha256 if space else None,
     )
+    if for_profile and payload.get("calibration_method") == EVALUATION_METHOD:
+        declaration = require_model_usage_declaration(config.detector_model, config.recognizer_model)
+        if (
+            declaration["models"]["detector.onnx"]["sha256"].strip().lower() == YUNET_SHA256
+            and payload["recognizer_sha256"].strip().lower() == AURAFACE_SHA256
+            and config.embedding_dim == 512
+        ):
+            space = _phase2_space()
+    version = None
+    if space:
+        version = payload.get("calibration_version")
+        if (
+            payload.get("pipeline") != space.pipeline
+            or payload.get("detector_sha256") != space.detector_sha256
+            or payload.get("embedding_space_id") != space.fingerprint
+            or type(payload.get("schema_version")) is not int or payload["schema_version"] != 1
+            or payload.get("calibration_method") != EVALUATION_METHOD
+            or payload.get("calibration_status") != "evaluation-only"
+            or not isinstance(version, str) or not version or len(version) > 60
+            or not version.isascii() or not version.isprintable()
+        ):
+            raise ModelSetupError("Evaluation calibration must bind to this exact YuNet/AuraFace pipeline")
+    elif payload.get("calibration_method") == EVALUATION_METHOD:
+        raise ModelSetupError("YuNet/AuraFace evaluation calibration requires its exact model pair")
     thresholds = payload["thresholds"]
     return replace(
         config,
         high_confidence=thresholds["strong"],
         medium_confidence=thresholds["likely"],
         possible_confidence=thresholds["possible"],
+        phase2_calibration_version=version,
     )
+
 
 def _face_index(config: RuntimeConfig):
     if config.index_backend == "hnswlib":
@@ -464,7 +516,7 @@ def main() -> int:
             })
         if args.command == "profile":
             if args.runtime == "onnx":
-                config = _apply_similarity_calibration(config)
+                config = _apply_similarity_calibration(config, for_profile=True)
             return _emit(
                 args,
                 {
@@ -479,6 +531,9 @@ def main() -> int:
                     "batch_size": config.batch_size,
                     "prefer_small_models": config.prefer_small_models,
                     "index_backend": config.index_backend,
+                    **({"phase2_calibration_version": config.phase2_calibration_version,
+                        "detector_max_edge": DETECTOR_MAX_EDGE}
+                       if config.phase2_calibration_version else {}),
                     "threshold_source": "model-calibration" if args.runtime == "onnx" else "runtime-config",
                     "high_confidence": config.high_confidence,
                     "medium_confidence": config.medium_confidence,

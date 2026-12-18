@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 
-def reset(data_dir: Path, *, linux_source: bool = False) -> None:
+def reset(data_dir: Path, *, linux_source: bool = False, phase2: bool = False) -> None:
     if linux_source and (
         sys.platform != "linux" or getattr(sys, "frozen", False)
         or "__compiled__" in globals() or not (Path(__file__).resolve().parents[1] / ".git").exists()
@@ -18,8 +18,18 @@ def reset(data_dir: Path, *, linux_source: bool = False) -> None:
     home = Path.home()
     expected = home / "Library" / "Application Support" / "SentriFace-Dev"
     production = expected.with_name("SentriFace")
-    if data_dir != expected or any(path.is_symlink() for path in (home, home / "Library", expected.parent, data_dir)):
-        raise ValueError("Reset is limited to the exact default SentriFace-Dev authority")
+    if phase2:
+        checkout = Path(__file__).resolve().parents[1]
+        parent = checkout / "data" / "phase2"
+        marker = parent / ".sentriface-phase2"
+        expected = parent / "library"
+        if not (checkout / ".git").exists() or not marker.is_file():
+            raise ValueError("Reset requires a launcher-initialized Phase 2 checkout")
+        protected_paths = (parent.parent, parent, expected, marker)
+    else:
+        protected_paths = (home, home / "Library", expected.parent, expected)
+    if data_dir != expected or any(path.is_symlink() for path in protected_paths):
+        raise ValueError("Reset is limited to the selected development authority")
     if expected.resolve() == production.resolve():
         raise ValueError("Development authority resolves to installed-product data")
 
@@ -69,4 +79,20 @@ def reset(data_dir: Path, *, linux_source: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    reset(Path(sys.argv[1]), linux_source="--linux-source" in sys.argv[2:])
+    path = Path(sys.argv[1])
+    linux_source = "--linux-source" in sys.argv[2:]
+    if "--phase2" in sys.argv[2:]:
+        # Validate the exact target before the lock can create anything.
+        expected = Path(__file__).resolve().parents[1] / "data" / "phase2" / "library"
+        marker = expected.parent / ".sentriface-phase2"
+        if (
+            path != expected or not marker.is_file()
+            or any(p.is_symlink() for p in (path, path.parent, path.parent.parent, marker))
+        ):
+            raise ValueError("Reset is limited to the checkout's Phase 2 library")
+        from sentriface.runtime_hardening import InstanceLock
+
+        with InstanceLock(path):
+            reset(path, linux_source=linux_source, phase2=True)
+    else:
+        reset(path, linux_source=linux_source)

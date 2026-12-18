@@ -159,3 +159,7 @@ existing Commercial name and AppId. Existing model authority and restore
 semantics stay in place. Legacy sibling payloads are left on disk and ignored
 at startup. The populated native rehearsal exercises this with an inert
 legacy sibling alongside the ordinary data, licensing and firewall checks.
+
+## Phase 2.0–2.3 owner evaluation
+
+[#177](https://github.com/suraj-singh12/sentri-face-edge/issues/177) follows the owner-approved isolated development boundary while Phase 1 remains active. [The Phase 2 record](PHASE2.md) captures verified refs, scope, source provenance, local tests, fixture authorization, evaluation-only calibration and handoff. The next action is isolated owner testing and provision of the authorized held-out inputs.

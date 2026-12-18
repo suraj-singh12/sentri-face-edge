@@ -576,7 +576,8 @@ def _validate_runtime_facts(value: object) -> dict[str, object]:
     if not isinstance(value, dict) or set(value) != required:
         raise ModelActivationRefused("Runtime compatibility facts are incomplete")
     facts = dict(value)
-    if facts["runtime"] != "onnxruntime-cpu" or facts["provider"] != "CPUExecutionProvider":
+    if (facts["runtime"] not in ("onnxruntime-cpu", "opencv-dnn-and-onnxruntime-cpu")
+            or facts["provider"] != "CPUExecutionProvider"):
         raise ModelActivationRefused("Model runtime provider is unsupported")
     if facts["embedding_dimension"] != 512:
         raise ModelActivationRefused("Recognizer must produce 512-dimensional embeddings")

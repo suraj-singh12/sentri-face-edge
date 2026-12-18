@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "calibration_version": "phase2-evaluation-v1",
+  "calibration_method": "sentriface-phase2-evaluation",
+  "calibration_status": "evaluation-only",
+  "pipeline": "yunet-auraface-cpu-v1",
+  "embedding_space_id": "fec6404e27f90fe71811fd346cb8eb4cd4b2ade4570240f650d816451d0695a3",
+  "detector_sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+  "recognizer_sha256": "a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60",
+  "thresholds": {"possible": 0.65, "likely": 0.80, "strong": 1.0},
+  "note": "Provisional review exercise only. A perfect cosine is required for Strong. The other two cutoffs are conservative inspection settings, with zero identities used for fitting and no established false-match rate."
+}

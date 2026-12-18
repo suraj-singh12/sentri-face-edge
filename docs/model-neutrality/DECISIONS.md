@@ -95,3 +95,7 @@ release entry points, keep original permission and legal records, and leave
 existing sibling payloads unchanged. Lawfully held files can enter through
 the same verified BYOM setup as other local files. Keep the controlled Windows
 reference sealed. [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165).
+
+## Phase 2.0–2.3 isolated development
+
+The owner authorized a separate source candidate while P1.5 remains active. Base the branch on the landed embedding-space protections in dev. Use exact weight digests, the existing model authority and an evaluation-only calibration, with documented biometric-use authorization before real-photo evaluation. [Decision context and implementation](PHASE2.md) · [#177](https://github.com/suraj-singh12/sentri-face-edge/issues/177)

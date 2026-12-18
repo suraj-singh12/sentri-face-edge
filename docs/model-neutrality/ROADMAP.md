@@ -103,3 +103,7 @@ First call reports limits and control_sha256 with NOT RUN for the candidate (exi
 ### Proposed P1.2 slices after acceptance
 
 First review N01–04, N16 and N42 together for file choice, confirmation and truthful calibration with N05–08 and N12–15 frozen. Then group N03, N17–19 and N31 for status, role review, UI, generated assets and guidance. Carry N20 and N36 through local setup compatibility and regression fixtures. Coordinate N18/N42 with P1.3 where authority changes require a distinct decision. Each slice needs its own approval. No implementation authorized here.
+
+## Active Phase 2.0–2.3 scope
+
+The owner authorized isolated acquisition, integration, benchmarking and calibration under [#177](https://github.com/suraj-singh12/sentri-face-edge/issues/177) while the Phase 1 pilot is open. The [candidate record](PHASE2.md) carries forward direct publisher evidence, held-out photographic evaluation, matched baseline access and Mac owner acceptance. Installer work, migration, integration and subsequent phases require a separate owner decision.

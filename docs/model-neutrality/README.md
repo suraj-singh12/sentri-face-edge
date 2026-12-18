@@ -8,6 +8,8 @@ This is the durable, living engineering entry point for every human and agent wo
 3. Reconcile live GitHub refs, PRs, CI and release state before work. Use current qualified dev as integration for this campaign. Do not reopen settled decisions or repeat valid evidence.
 4. Maintain the records throughout work and before every handoff; follow the approval and publication boundaries.
 
+The [Phase 2.0–2.3 candidate record](PHASE2.md) documents the isolated owner-approved engineering slice and its outstanding acceptance inputs.
+
 ## Agreed direction
 - Phase 1: make active code, shipped software, guidance and distribution vendor neutral while preserving existing lawfully obtained compatible models and v3.0.0 application behavior. Qualify, merge to main and independently publish before Phase 2.
 - Phase 2: evaluate and support commercially permissible pretrained models (initial candidates only, not selected); independently qualify any distribution. Retain existing support. No paid model licensing or training planned.

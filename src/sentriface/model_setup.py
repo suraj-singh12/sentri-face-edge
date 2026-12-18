@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Mapping
 
 from sentriface.errors import ModelSetupError
+from sentriface.phase2_models import EVALUATION_METHOD
 from sentriface.paths import default_model_dir
 
 MODEL_FILENAMES = ("detector.onnx", "recognizer.onnx")
@@ -321,6 +322,7 @@ def load_similarity_calibration(
     baseline_without_fmr = method in {
         "sentriface-default",
         "insightface-provider-baseline",
+        EVALUATION_METHOD,
     }
     dataset = str(payload.get("representative_dataset") or "").strip()
     target_fmr: float | None = None

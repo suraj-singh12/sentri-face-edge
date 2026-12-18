@@ -67,3 +67,7 @@ Authorized operators should request that reference from the owner and locate the
 - [Authorized access reconciliation](https://github.com/suraj-singh12/sentri-face-edge/blob/f071e7eb381a003deb34da061d5f014d71388184/evidence/phase-1/P1.4/2026-12-16/private-reconciliation/README.md) and [Research retirement and BYOM preflight](https://github.com/suraj-singh12/sentri-face-edge/blob/b78def0871622b24ef6714b5e94bfe19f6473873/evidence/phase-1/P1.4/2026-12-16/retirement/README.md). Record the owner-authorized Workflow disable, source retirement and focused preflight. See [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165) for exact hosted and landed qualification.
 
 - [P1.4 release-gate review follow-up](https://github.com/suraj-singh12/sentri-face-edge/blob/e28d439c02aaf9d500cc94cefaaa8763343d8bc4/evidence/phase-1/P1.4/2026-12-16/review-followup/README.md). Verifies the approval gate before network calls and records the exact candidate payload inventory covered by the aggregate checksum.
+
+## Phase 2.0–2.3
+
+[Sanitized archive](https://github.com/suraj-singh12/sentri-face-edge/tree/evidence/model-neutrality/evidence/phase-2/p2.0-p2.3) · [Source record](PHASE2.md). Preserve exact model and calibration pins, synthetic measurement aggregates and test scopes. Earlier Phase 1 evidence retains its own origin and limits. Keep authorized photographic evaluation inputs, individual outcomes and face vectors in controlled local custody.
