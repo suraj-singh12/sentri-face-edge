@@ -23,6 +23,7 @@ class _Session:
 
 def _component(input_shape, outputs, providers=("CPUExecutionProvider",)):
     return SimpleNamespace(
+        output_size=112,
         runtime=SimpleNamespace(
             input_shape=input_shape,
             session=_Session(outputs, providers),
@@ -39,6 +40,22 @@ class OnnxCompatibilityTest(unittest.TestCase):
         )
         self.assertEqual(facts["embedding_dimension"], 512)
         self.assertEqual(facts["provider"], "CPUExecutionProvider")
+
+    def test_recognizer_spatial_dimensions_must_accept_the_inference_crop(self) -> None:
+        detector = _component([1, 3, 640, 640], [[1, 100, 4]] * 9)
+        for height, width in [(160, 160), (112, 160), (160, 112), (None, 160), (160, "width")]:
+            with self.subTest(height=height, width=width), self.assertRaisesRegex(ModelSetupError, "112x112"):
+                validate_onnx_runtime_pair(
+                    detector, _component([1, 3, height, width], [[1, 512]]),
+                    expected_embedding_dimension=512,
+                )
+        for height, width in [(112, None), ("height", 112), (None, None), ("height", "width")]:
+            with self.subTest(height=height, width=width):
+                facts = validate_onnx_runtime_pair(
+                    detector, _component([1, 3, height, width], [[1, 512]]),
+                    expected_embedding_dimension=512,
+                )
+                self.assertTrue(facts["compatible"])
 
     def test_runtime_output_rejects_wrong_length_nonfinite_and_zero(self) -> None:
         for raw in (np.ones((2, 512)), np.zeros(512), np.full(512, np.nan), np.full(512, np.inf)):

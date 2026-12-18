@@ -173,7 +173,9 @@ class ModelActivationTest(unittest.TestCase):
         content = path.read_bytes()
         path.write_bytes(b" " + content[1:])
         self.assertEqual(resolve_startup_model_bundle(self.authority), second)
-        self.assertFalse(self.service.previous_bundle_available(self.service.active_state()))
+        self.assertEqual(self.service.rollback_status(self.service.active_state()), {
+            "previous_bundle_retained": False, "rollback_available": False,
+        })
         with self.assertRaisesRegex(ModelSetupError, "verification"):
             self.service.prepare_rollback()
         self.assertEqual(self.service.active_state().previous_bundle_id, first.bundle_id)

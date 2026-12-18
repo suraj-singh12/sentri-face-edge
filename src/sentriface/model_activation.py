@@ -8,7 +8,7 @@ import os
 import re
 import threading
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -207,14 +207,29 @@ class ModelActivationService:
                 "confirmation_phrase": "ACTIVATE MODEL" if normalized_action == "ACTIVATE" else "ROLL BACK MODEL",
             }
 
-    def previous_bundle_available(self, state: ActiveModelState) -> bool:
-        if state.previous_bundle_id is None:
-            return False
+    def rollback_status(self, state: ActiveModelState | None) -> dict[str, bool]:
+        status = {"previous_bundle_retained": False, "rollback_available": False}
+        if state is None or state.previous_bundle_id is None:
+            return status
         try:
-            self.authority.read_bundle(state.previous_bundle_id)
+            previous = self.authority.read_bundle(state.previous_bundle_id)
+            status["previous_bundle_retained"] = True
+            if self.engine.enforce_space:
+                space = self.engine.embedding_space
+                if space is None or space.pipeline != "scrfd-arcface-cpu-v1":
+                    return status
+                # Check the pair against the current pipeline without loading a second
+                # ONNX runtime. Preparation and execution still verify the full runtime.
+                candidate = replace(
+                    space,
+                    detector_sha256=previous.components["detector"]["sha256"],
+                    recognizer_sha256=previous.components["recognizer"]["sha256"],
+                )
+                self.engine.store.require_library_space(candidate)
         except ModelSetupError:
-            return False
-        return True
+            return status
+        status["rollback_available"] = True
+        return status
 
     def prepare_rollback(self) -> dict[str, object]:
         state = self.active_state()

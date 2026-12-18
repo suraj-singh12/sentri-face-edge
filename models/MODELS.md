@@ -17,7 +17,9 @@ After sign-in, an ONNX installation with missing or changed files opens Model Se
 An administrator chooses non-commercial research, a supplier licence, or a
 permissive licence according to the terms that cover the intended use. Choose
 an SCRFD-compatible ONNX detector and an ArcFace-compatible ONNX recognizer
-with 512-dimensional embeddings. Filenames do not select a provider or establish
+with 512-dimensional embeddings. Each input height and width must be dynamic
+or fixed at 112 pixels to accept the 112×112 crop.
+Filenames do not select a provider or establish
 compatibility. Preparation checks file identity and the runtime interface.
 
 You can also select an existing validation calibration JSON bound to the exact
@@ -94,7 +96,10 @@ Model Setup opens. If startup reports a damaged active bundle, preserve the
 library, original model files, Safety Copy and recovery kit. Contact support
 before attempting repair. Keep the managed bundle intact. If only the previous
 bundle fails verification, the current valid bundle can still run, but rollback
-is unavailable.
+is unavailable. Settings shows whether a verified previous pair is kept
+separately from whether the library allows switching to it. Saved or staged
+faces prevent switching to a different embedding space.
+
 Install local files with SHA-256 verification:
 
 ```text

@@ -42,7 +42,7 @@ export function ModelStatusSection({ onChanged }) {
       setRollback({ preparation: next.preparation, operationId: crypto.randomUUID() });
     } catch (failure) {
       setRollbackError(failure?.message || "The earlier model files could not be checked.");
-      if (failure?.code === "model_rollback_unavailable") await refresh();
+      if (failure?.code === "model_rollback_unavailable" || failure?.code === "model_library_incompatible") await refresh();
     } finally {
       setPreparingRollback(false);
     }
@@ -102,7 +102,9 @@ export function ModelStatusSection({ onChanged }) {
         {real && status.can_configure && active ? (
           <SfRow title="Use previous model files" description={status.rollback_available
             ? "Go back to the pair that was active before these files. The current files stay in use until the switch succeeds."
-            : "No earlier model files are kept on this computer."}>
+            : status.previous_bundle_retained
+              ? "The earlier files are kept, but this library cannot switch to that pair."
+              : "No earlier model files are kept on this computer."}>
             <Button ref={rollbackButton} variant="default" loading={preparingRollback} disabled={!status.rollback_available} onClick={prepareRollback}>Use previous model files…</Button>
           </SfRow>
         ) : null}
@@ -129,7 +131,7 @@ export function ModelStatusSection({ onChanged }) {
           usage.license_name ? ["Model licence", usage.license_name] : null,
           ["Activated", active.activated_at ? `${formatSystemDate(active.activated_at)} · ${formatSystemTime(active.activated_at)}` : "Not recorded"],
           status.can_configure ? ["Declared by", usage.authorized_by || "Not recorded"] : null,
-          ["Earlier files kept", status.rollback_available ? "Yes, the previous pair is kept" : "No"],
+          ["Earlier files kept", status.previous_bundle_retained ? "Yes, the previous pair is kept" : "No"],
         ].filter(Boolean)} />
       ) : null}
       <Modal opened={replacing} onClose={() => setReplacing(false)} fullScreen withCloseButton={false} padding={0}
