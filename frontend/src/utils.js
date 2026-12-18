@@ -59,6 +59,15 @@ export function matchDisplay(match) {
   const band = similarityBand(match);
   return { band, badge: SIMILARITY_BANDS[band], color: SIMILARITY_COLORS[band], guidance: SIMILARITY_GUIDANCE[band] };
 }
+// Browse People may show the returned cosine score as a percentage of its scale.
+export function formatSimilarityPercent(match) {
+  if (["manual", "draft"].includes(match?.classification) || !Number.isFinite(match?.score)) return null;
+  // Clamp only numerical noise at the ends of the cosine range.
+  if (Math.abs(match.score) > 1.000001) return null;
+  const rounded = Math.round(Math.max(-1, Math.min(1, match.score)) * 1000) / 10;
+  return `${rounded.toFixed(1)}%`;
+}
+
 export function qualityColor(status) {
   return { good: "green", ambiguous: "yellow", unknown: "gray", bad: "red", warn: "yellow" }[status] || "gray";
 }
