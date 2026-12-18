@@ -1,0 +1,244 @@
+{
+  "calibration_sha256": "a817aff8c1beb3d20fd8e9a9fd12165c486dd9c471e6611d0367afe91a08a9e7",
+  "detection_by_condition": {
+    "calibration/fictional group": {
+      "annotated_faces": 3,
+      "detected": 2,
+      "false_detections": 1,
+      "full_photo_success": 0,
+      "missed": 1,
+      "photos": 1
+    },
+    "calibration/fictional portrait": {
+      "annotated_faces": 6,
+      "detected": 6,
+      "full_photo_success": 6,
+      "missed": 0,
+      "photos": 6
+    },
+    "validation/fictional group": {
+      "annotated_faces": 4,
+      "detected": 4,
+      "full_photo_success": 1,
+      "missed": 0,
+      "photos": 1
+    },
+    "validation/fictional portrait": {
+      "annotated_faces": 6,
+      "detected": 6,
+      "full_photo_success": 6,
+      "missed": 0,
+      "photos": 6
+    }
+  },
+  "initialization_ms": 2395.331,
+  "linear_index_synthetic_ms": {
+    "100": {
+      "max": 3.631667,
+      "min": 1.83433,
+      "n": 10,
+      "p50": 2.054401,
+      "p95": 3.166188
+    },
+    "1000": {
+      "max": 28.923631,
+      "min": 20.467451,
+      "n": 10,
+      "p50": 23.099797,
+      "p95": 27.450168
+    },
+    "10000": {
+      "max": 298.05225,
+      "min": 222.330208,
+      "n": 10,
+      "p50": 239.021493,
+      "p95": 293.533557
+    }
+  },
+  "manifest_sha256": "05dbe10a5f77604cae715207e184c0225ca79ca85d17214c647d9b458bf45abe",
+  "pipeline": {
+    "detector_confidence": 0.9,
+    "detector_input_height": 640,
+    "detector_input_width": 640,
+    "detector_sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    "dimension": 512,
+    "pipeline": "yunet-auraface-cpu-v1",
+    "recognizer_crop_size": 112,
+    "recognizer_sha256": "a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60"
+  },
+  "pipeline_peak_rss_mib_before_synthetic_index": 638.582,
+  "pipeline_photos_per_second": 3.547,
+  "recognition": {
+    "calibration": {
+      "counts": {
+        "gallery_embedded": 2,
+        "gallery_expected": 2,
+        "gallery_people": 2,
+        "known_all": 2,
+        "known_correct_likely_or_above": 2,
+        "known_embedded": 2,
+        "known_top_likely": 2,
+        "known_wrong_likely_or_above": 0,
+        "probe_quality_good": 4,
+        "rank1": 2,
+        "top_k": 2,
+        "unknown_all": 2,
+        "unknown_confident": 0,
+        "unknown_embedded": 2,
+        "unknown_rejected": 2,
+        "unknown_top_unknown": 2
+      },
+      "genuine_best_reference": {
+        "max": 0.948311,
+        "min": 0.922062,
+        "n": 2,
+        "p50": 0.935186,
+        "p95": 0.946998
+      },
+      "hardest_negative_per_probe": {
+        "max": 0.359165,
+        "min": 0.148169,
+        "n": 4,
+        "p50": 0.234245,
+        "p95": 0.348669
+      },
+      "impostor_best_reference": {
+        "max": 0.359165,
+        "min": 0.139504,
+        "n": 6,
+        "p50": 0.202017,
+        "p95": 0.341671
+      },
+      "pair_rates": {
+        "likely": {
+          "false_match": 0.0,
+          "false_non_match": 0.0,
+          "threshold": 0.8
+        },
+        "possible": {
+          "false_match": 0.0,
+          "false_non_match": 0.0,
+          "threshold": 0.65
+        },
+        "strong": {
+          "false_match": 0.0,
+          "false_non_match": 1.0,
+          "threshold": 1.0
+        }
+      },
+      "top_k": 3,
+      "unknown_top": {
+        "max": 0.359165,
+        "min": 0.289188,
+        "n": 2,
+        "p50": 0.324177,
+        "p95": 0.355666
+      }
+    },
+    "validation": {
+      "counts": {
+        "gallery_embedded": 2,
+        "gallery_expected": 2,
+        "gallery_people": 2,
+        "known_all": 2,
+        "known_correct_likely_or_above": 2,
+        "known_embedded": 2,
+        "known_top_likely": 2,
+        "known_wrong_likely_or_above": 0,
+        "probe_quality_good": 4,
+        "rank1": 2,
+        "top_k": 2,
+        "unknown_all": 2,
+        "unknown_confident": 0,
+        "unknown_embedded": 2,
+        "unknown_rejected": 2,
+        "unknown_top_unknown": 2
+      },
+      "genuine_best_reference": {
+        "max": 0.911233,
+        "min": 0.903928,
+        "n": 2,
+        "p50": 0.90758,
+        "p95": 0.910867
+      },
+      "hardest_negative_per_probe": {
+        "max": 0.352298,
+        "min": 0.051774,
+        "n": 4,
+        "p50": 0.17117,
+        "p95": 0.334114
+      },
+      "impostor_best_reference": {
+        "max": 0.352298,
+        "min": 0.051774,
+        "n": 6,
+        "p50": 0.173089,
+        "p95": 0.321991
+      },
+      "pair_rates": {
+        "likely": {
+          "false_match": 0.0,
+          "false_non_match": 0.0,
+          "threshold": 0.8
+        },
+        "possible": {
+          "false_match": 0.0,
+          "false_non_match": 0.0,
+          "threshold": 0.65
+        },
+        "strong": {
+          "false_match": 0.0,
+          "false_non_match": 1.0,
+          "threshold": 1.0
+        }
+      },
+      "top_k": 3,
+      "unknown_top": {
+        "max": 0.352298,
+        "min": 0.23107,
+        "n": 2,
+        "p50": 0.291684,
+        "p95": 0.346237
+      }
+    }
+  },
+  "runtime": {
+    "architecture": "x86_64",
+    "inference_threads": 1,
+    "numpy": "1.26.4",
+    "opencv": "4.11.0",
+    "ort": "1.28.0",
+    "os": "Linux",
+    "python": "3.12.14"
+  },
+  "stage_timings_ms": {
+    "detect_ms": {
+      "max": 31.083354,
+      "min": 7.21147,
+      "n": 14,
+      "p50": 7.919209,
+      "p95": 28.599619
+    },
+    "encode_ms": {
+      "max": 219.08404,
+      "min": 199.179165,
+      "n": 18,
+      "p50": 209.942138,
+      "p95": 215.141927
+    },
+    "photo_detect_quality_encode_ms": {
+      "max": 883.032219,
+      "min": 209.033466,
+      "n": 14,
+      "p50": 219.813342,
+      "p95": 599.445434
+    },
+    "search_ms": {
+      "max": 4.300828,
+      "min": 2.547199,
+      "n": 8,
+      "p50": 3.063373,
+      "p95": 4.063345
+    }
+  }
+}
