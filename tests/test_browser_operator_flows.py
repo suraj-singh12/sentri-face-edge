@@ -4200,6 +4200,36 @@ def test_issue122_use_previous_model_files_from_system_details(tmp_path):
         thread.join(timeout=5)
 
 
+def test_retained_pair_cannot_replace_the_pair_bound_to_saved_faces(tmp_path):
+    from playwright.sync_api import sync_playwright
+    from sentriface.model_activation import ModelActivationRefused
+
+    server, thread, (first, second) = _model_rollback_server(tmp_path)
+    try:
+        activation = server.model_activation
+        state = activation.active_state()
+        assert state.previous_bundle_id == first.bundle_id
+        assert activation.rollback_status(state)["rollback_available"]
+        store = server.engine.store
+        person = store.create_person("Saved face")
+        store.add_embedding(person.person_id, (1.0,) + (0.0,) * 511, 1.0)
+        with sync_playwright() as playwright:
+            browser, page = _owner_page(playwright, server)
+            section = page.get_by_role("region", name="Face recognition")
+            expect(section.get_by_text("Yes, the previous pair is kept")).to_be_visible()
+            expect(section.get_by_text("this library cannot switch", exact=False)).to_be_visible()
+            expect(section.get_by_role("button", name="Use previous model files…")).to_be_disabled()
+            browser.close()
+        with pytest.raises(ModelActivationRefused, match="saved or staged"):
+            activation.prepare_rollback()
+        assert activation.active_state().active_bundle_id == second.bundle_id
+        assert store.library_embedding_space() == server.engine.embedding_space
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def test_issue122_use_previous_model_files_is_unavailable_without_an_earlier_pair(tmp_path):
     from playwright.sync_api import sync_playwright
 

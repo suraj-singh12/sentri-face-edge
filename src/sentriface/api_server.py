@@ -688,7 +688,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             },
             "usage": usage,
             "active_bundle": active.dto() if active else None,
-            "rollback_available": bool(active and self.model_activation.previous_bundle_available(active)),
+            **self.model_activation.rollback_status(active),
             "candidate_bundles": candidates,
         }
 

@@ -215,3 +215,7 @@ The [owner decision](DECISIONS.md#18-december-2026--final-pilot-boundary), [47 d
 ## 18 December 2026 · Pilot photo corrections (unreleased)
 
 [Previous landing](https://github.com/suraj-singh12/sentri-face-edge/blob/3fb1415b2d87702d0ed8629696c38277e1873282/evidence/phase-1/P1.5/2026-12-18/landing.md) at 7b1f549 is the base. #179 and #181 supersede the prior promotion recommendation. Reuse unaffected P1.5 evidence. Check the [corrective record](https://github.com/suraj-singh12/sentri-face-edge/tree/evidence/model-neutrality/evidence/phase-1/P1.5/2026-12-18/corrections) for exact checks and revision before owner approval. Repeat the affected workflows on the formal Windows artifact.
+
+## 18 December 2026 · Promotion review corrections (unreleased)
+
+[Promotion review #183](https://github.com/suraj-singh12/sentri-face-edge/pull/183) requires a corrected dev revision before promotion. Retain [photo acceptance at 07c8450](https://github.com/suraj-singh12/sentri-face-edge/blob/96273b2d179ab51355b843fe9412fde59c154418/evidence/phase-1/P1.5/2026-12-18/corrections/accepted.md) and the approved pilot scope. [Model setup](../../models/MODELS.md) now checks each fixed recognizer axis against the inference crop and reports retained files separately from library-compatible rollback. Verify both on the formal payload after exact integration and promotion approval. Keep the [release gates](../RELEASE_PROCESS.md) in force.

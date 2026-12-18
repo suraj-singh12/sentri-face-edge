@@ -111,6 +111,9 @@ def validate_onnx_runtime_pair(
     recognizer_input = _bounded_shape(embedder.runtime.input_shape, "recognizer")
     if not _channel_first_rgb(detector_input) or not _channel_first_rgb(recognizer_input):
         raise ModelSetupError("Detector and recognizer must use four-dimensional RGB input")
+    crop_size = embedder.output_size
+    if any(size not in (None, "dynamic", crop_size) for size in recognizer_input[2:]):
+        raise ModelSetupError(f"Recognizer input shape must accept {crop_size}x{crop_size} face crops")
     detector_outputs = detector_session.get_outputs()
     detector_output_count = len(detector_outputs)
     simple_output = any(
