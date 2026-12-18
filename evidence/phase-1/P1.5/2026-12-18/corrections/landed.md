@@ -1,0 +1,13 @@
+# Landed integration · 18 December 2026
+
+Owner approved [#182](https://github.com/suraj-singh12/sentri-face-edge/pull/182) at 834b13db661c98ed740a3dea8a80a1028e9c3be9. Rechecked nine applicable passes and the [reviewed preview](qualified.md). Merged locally with Git --no-ff and pushed to dev. GitHub confirmed merged. Remote readback 07c8450b8995c851d6a0041b97c517bc2216f229 has first parent 7b1f54930f98e8554bdec5ff6d2a5ec56521e72d and second parent exactly the approved head. Reviewed head, preview and landed commit have identical tree dcc203aafffc1cbbb4622a55d838a8439d7ed8d9.
+
+## Landed acceptance on hold
+
+[Run 50241197642](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/50241197642) finished with seven applicable passes, one failure and formal release skipped. Packaging scope, all three backend platforms, frontend, Commercial candidate and Windows package passed. Commercial job 154954133852 spanned 06:35:54 to 07:26:18 UTC, about 50m23s. No separate installer or performance run.
+
+[Browser smoke](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/50241197642/job/154954133879) passed 149/150 in 1105.62 s. test_issue122_faces_step_follows_r4_states failed at line 3797. Escape hid Discard Event but More review actions was inactive at the five-second focus assertion. This single-photo case omits Discard photo. The assertion, menu delay and Discard Event handler predate this merge. Both parent runs passed. Timing is a hypothesis. On the landed Windows checkout, the [same Chrome environment](README.md) with pytest -q tests/test_browser_operator_flows.py::test_issue122_faces_step_follows_r4_states passed in 9.12 s. Require hosted retry on the exact SHA before closing [#179](https://github.com/suraj-singh12/sentri-face-edge/issues/179) and [#181](https://github.com/suraj-singh12/sentri-face-edge/issues/181). Investigate repeated failure before promotion.
+
+## Promotion preparation
+
+Main 41198707d80dd9c66609b264a49402e012b10446 is an ancestor. Local git merge-tree --write-tree produced the same landed tree. Isolated index changing only src/sentriface/_version.py to the existing 3.1.0 version blob produced 203b631accbe6a50a4cfe05ff05e15afa3a351ba. validate_release_ref and require_commercial_approvals passed. Source release-3.1.0 and v3.1.0 tag absent at preflight. Phase 2 head 1591852 and #180 head eaeec7e are outside the landed ancestry. Preserve the [pilot limits and release controls](../landing.md) and [correction checks](qualified.md). Separate main approval, formal private qualification, publication and customer controls remain outstanding.
