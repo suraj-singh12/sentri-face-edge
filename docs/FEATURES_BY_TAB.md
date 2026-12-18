@@ -258,3 +258,7 @@ available with their original code.
 ## 3.1.0 pilot confirmations
 
 **Activate this model?** explains that a library with saved embeddings requires the original detector and recognizer in the same embedding space. In **Delete this backup?**, a verified alternative still carries a caution because its content can be empty or older. Check the date and contents first. Both messages reuse the existing confirmation dialog. See the [operator guide](PILOT.md).
+
+### Browse People similarity display (#178, unreleased)
+
+In Check a photo and Review photos, Browse People shows the existing scored suggestion’s cosine similarity as a percentage to the left of its similarity band. The score is not an identification probability. Profiles without a score remain unscored. Recognition thresholds and review decisions are unchanged.

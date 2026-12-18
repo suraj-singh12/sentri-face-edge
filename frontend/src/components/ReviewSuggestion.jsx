@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { Button, Group, Modal, Text } from "@mantine/core";
 import { IconPhoto, IconUser } from "@tabler/icons-react";
-import { formatSystemDate, matchDisplay, mediaUrl, plural } from "../utils.js";
+import { formatSimilarityPercent, formatSystemDate, matchDisplay, mediaUrl, plural } from "../utils.js";
 
 /** r4 `band()`: four bars and the similarity words. People chosen by hand show no bars. */
-export function SimilarityBand({ match }) {
+export function SimilarityBand({ match, showPercentage = false }) {
   const display = matchDisplay(match);
   if (!display.band) return <span className="sf-band">{display.badge}</span>;
+  const percentage = showPercentage ? formatSimilarityPercent(match) : null;
   return <span className="sf-band" data-band={display.band}>
+    {percentage !== null && <span className="sf-band-percent" title="Similarity score, not probability of identity">{percentage}</span>}
     <span className="sf-band-bars" aria-hidden="true"><i /><i /><i /><i /></span>{display.badge}
   </span>;
 }

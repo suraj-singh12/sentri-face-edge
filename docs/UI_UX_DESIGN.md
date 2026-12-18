@@ -11,7 +11,7 @@ The notification close icon has the accessible name **Dismiss notification**. It
 
 The Person **Connections graph** follows r4's portrait graph: circular portraits with names, weighted edges, inactive people shown grey and not selectable, zoom/Fit and a person or connection Inspector whose evidence list opens the Event. Each **Recent sightings** row quotes that person's own Sighting Note. The **World cluster Inspector** follows r4's drill: three metric cards, a collapsed factual explanation, collection tabs with counts and compact rows; its activity figure is labelled **Event appearances** because a person counts once per Event. Supporting and Event **photographs** show the date, Event, place and a plain evidence sentence, never record identifiers.
 
-**Review photos** never shows an empty queue: it says when a batch is opening, offers Try again when it cannot be read, opens Event details, then the next undecided face in photo order. A decided face shows **You chose: …** with Change; a skipped face shows **Left for later** with Decide now. Suggestions use r4's four **similarity bands** (strong, moderate, weak, very weak) mapped from the calibrated server tiers without numeric scores, with r4's decision stack and visible key hints. Paired form fields place hints under their inputs so they line up.
+**Review photos** never shows an empty queue: it says when a batch is opening, offers Try again when it cannot be read, opens Event details, then the next undecided face in photo order. A decided face shows **You chose: …** with Change; a skipped face shows **Left for later** with Decide now. Suggestions use r4's four **similarity bands** (strong, moderate, weak, very weak) mapped from the calibrated server tiers (numeric scores appear only in Browse People rows, #178), with r4's decision stack and visible key hints. Paired form fields place hints under their inputs so they line up.
 
 **Model setup** uses the shared admission gate with setup steps. A failed check asks for both files again and explains the failure in plain words. **System details → Face recognition** shows whether recognition is ready and, for an Administrator on the ONNX runtime, opens the same verified screen to replace the files; the current files stay active until the new pair passes and is confirmed.
 
@@ -245,3 +245,7 @@ reference before recording lineage.
 ## 3.1.0 pilot confirmations
 
 **Activate this model?** explains that a library with saved embeddings requires the original detector and recognizer in the same embedding space. In **Delete this backup?**, a verified alternative still carries a caution because its content can be empty or older. Check the date and contents first. Both messages reuse the existing confirmation dialog. See the [operator guide](PILOT.md).
+
+### Browse People similarity display (#178, unreleased)
+
+Beside the existing similarity bars and words, scored Browse People rows display the returned cosine similarity × 100 to one decimal place, including negative values. The percentage describes likeness, not identity probability. Unscored, manual and draft candidates retain their existing labels. Ranking, calibration and selection are unchanged.

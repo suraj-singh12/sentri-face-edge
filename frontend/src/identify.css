@@ -354,6 +354,7 @@ i[data-decision="EXCLUDE"] { background:var(--sf-muted); }
 
 /* Issue #122 A7: r4 similarity band, suggestion card, candidate rows and decision actions. */
 .sf-band { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--sf-text); white-space: nowrap; }
+.sf-band-percent { font-variant-numeric: tabular-nums; min-width: 5ch; text-align: right; }
 .sf-band-bars { display: inline-flex; gap: 2px; }
 .sf-band-bars i { width: 5px; height: 12px; border-radius: 2px; background: var(--sf-line-strong); }
 .sf-band[data-band="4"] .sf-band-bars i,

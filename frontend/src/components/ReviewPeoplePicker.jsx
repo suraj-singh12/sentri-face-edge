@@ -90,7 +90,7 @@ export function ReviewPeoplePicker({ active = true, inspection = false, suggesti
         {detail.error && <Button variant="default" onClick={() => inspect(detail.person)}>Retry</Button>}
         {!inspection && !detail.error && <Button disabled={detail.loading} onClick={() => choice(detail.person)}>Choose this Person</Button>}</Group>
     </> : <>
-      <Text size="sm" c="dimmed">{inspection ? "Suggestions for this face appear first, followed by other active People. Open a profile to inspect its photos and details." : "Suggestions for this face appear first. Profiles without an enrolled face can be chosen by hand."}</Text>
+      <Text size="sm" c="dimmed">{inspection ? "Suggestions for this face appear first, followed by other active People. Open a profile to inspect its photos and details." : "Suggestions for this face appear first. Profiles without an enrolled face can be chosen by hand."} Percentages show similarity, not the chance of an identity match.</Text>
       <div className="review-browse-search">{face}<TextInput autoFocus aria-label="Search people by name or ID" placeholder="Search people by name or ID"
         value={query} onChange={event => onQuery(event.currentTarget.value)} leftSection={<IconSearch size={16} />} /></div>
       <SegmentedControl aria-label="Profile type" value={mode} onChange={onMode} data={PROFILE_BROWSE_MODES} />
@@ -98,7 +98,7 @@ export function ReviewPeoplePicker({ active = true, inspection = false, suggesti
         {matches.map(person => <div key={person.person_id} className="review-browse-row"><Portrait path={person.representative_image} />
           <div className="review-browse-name"><PersonName name={person.name} fw={650} size="sm" />{rankCountry && <small>{[person.metadata?.rank || "Rank not recorded", person.metadata?.country || "Country not recorded"].join(" · ")}</small>}</div>
           {/* A below-threshold ("unknown") candidate shows r4's lowest band, Very weak similarity. */}
-          {person.match ? <SimilarityBand match={person.match} /> : <small>{mode === "no_face" ? "No score — manual choice" : "Not suggested"}</small>}
+          {person.match ? <SimilarityBand match={person.match} showPercentage /> : <small>{mode === "no_face" ? "No score — manual choice" : "Not suggested"}</small>}
           {!person.draft && !person.draft_created && <Button variant="default" size="compact-sm" aria-label={`Inspect ${person.name}`} data-inspect-person={person.person_id}
             onClick={() => inspect(person)}>{person.representative_image ? "View photos" : "View details"}</Button>}
           {!inspection && <Button size="compact-sm" aria-label={`Choose ${person.name}`} onClick={() => choice(person)}>Choose</Button>}
