@@ -4,7 +4,7 @@ import { ReviewSuggestion } from "../components/ReviewSuggestion.jsx";
 import { PhotoPreparation } from "../components/PhotoPreparation.jsx";
 import { ReviewReceipt } from "../components/ReviewReceipt.jsx";
 import { ReviewPeoplePicker } from "../components/ReviewPeoplePicker.jsx";
-import { ReviewPhoto, facesInPhoto } from "../components/ReviewPhoto.jsx";
+import { ReviewPhoto, facesInPhoto, reviewPhotoPath } from "../components/ReviewPhoto.jsx";
 import { ReviewSteps } from "../components/ReviewSteps.jsx";
 import { SfNote } from "../components/R4Layout.jsx";
 import { Kbd } from "../components/Kbd.jsx";
@@ -349,8 +349,8 @@ export function QueueView({
             <Menu.Dropdown>
               {faceReview && !attaching && activeEncounter.media?.length > 1 &&
                 <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => {
-                  const current = viewingFace || activeEncounter.faces.find(face => face.face_id === selectedId);
-                  const photo = activeEncounter.media.find(item => item.media_path === current?.source_image);
+                  const path = reviewPhotoPath(activeEncounter, selectedId);
+                  const photo = activeEncounter.media.find(item => item.media_path === path);
                   afterMenuReturnsFocus(() => setPhotoDiscard({ review: activeEncounter, photo: photo || activeEncounter.media[0] }));
                 }}>Discard photo…</Menu.Item>}
               <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => afterMenuReturnsFocus(() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true))}>

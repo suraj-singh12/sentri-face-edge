@@ -2196,6 +2196,7 @@ def test_discard_entire_photo_from_faces(app, multi_face):
     preview = dialog.get_by_role("img", name="Photo to discard")
     expect(preview).to_be_visible()
     original = preview.get_attribute("src")
+    expect(page.locator(".review-image-frame img")).to_have_attribute("src", original)
     selector = dialog.get_by_role("combobox", name="Event photo")
     other = "Photo 2" if selector.input_value() == "Photo 1" else "Photo 1"
     selector.click()
