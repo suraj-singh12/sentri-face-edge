@@ -158,11 +158,12 @@ jobs:
       contents: read
       actions: read
       pull-requests: read
+      checks: read
     runs-on: ubuntu-latest
     env:
       TARGET_REF: ${{ github.base_ref && format('refs/heads/{0}', github.base_ref) || github.event.merge_group.base_ref || github.ref }}
     outputs:
-      verified: ${{ steps.reuse.outputs.verified }}
+      verified: ${{ steps.reuse.outputs.verified || steps.reuse-dev.outputs.verified }}
       candidate: ${{ steps.scope.outputs.candidate }}
       mode: ${{ steps.scope.outputs.mode }}
       lane: ${{ steps.scope.outputs.lane }}
@@ -195,7 +196,7 @@ jobs:
 
       - name: Verify landed Windows evidence
         id: reuse
-        # Dev has no approved protection and producer policy. Build fresh there.
+        # Historical binary verifier; dev has an independent receipt pilot.
         if: github.event_name == 'push' && github.ref == 'refs/heads/v2-hardening-followups' && steps.scope.outputs.mode != 'none' && steps.scope.outputs.formal != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -204,6 +205,17 @@ jobs:
           REHEARSAL: ${{ steps.scope.outputs.rehearsal }}
           WINDOWS_POLICY: ${{ vars.WINDOWS_QUALIFICATION_ENVIRONMENT }}
         run: python scripts/ci_reuse.py
+
+      - name: Verify owner-approved dev engineering receipt
+        id: reuse-dev
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && steps.scope.outputs.mode == 'commercial' && steps.scope.outputs.rehearsal == 'false' && steps.scope.outputs.formal == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.before }}
+          MODE: ${{ steps.scope.outputs.mode }}
+          REHEARSAL: ${{ steps.scope.outputs.rehearsal }}
+          DEV_WINDOWS_REUSE_APPROVAL: ${{ vars.DEV_WINDOWS_REUSE_APPROVAL }}
+        run: python scripts/ci_dev_reuse.py
 
   commercial-candidate:
     env:

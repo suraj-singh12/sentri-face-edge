@@ -246,14 +246,21 @@ with the approved public workflow and its original exact assets.
 ### Landed Windows evidence
 
 Historical reuse on `v2-hardening-followups` requires the original binary
-artifact. New evidence-only uploads cannot satisfy that check and fall back
-to fresh qualification. Dev always generates fresh
-qualification when packaging is required, even if the repository has an
-approved environment fingerprint. A later, separately authorized rollout
-would require verified effective branch protection and required check
-provenance, enforceable owner-only merge authority, an approved Windows
-environment, and proof of the exact candidate, producer and artifact lineage
-below. An unavailable or ambiguous prerequisite requires a fresh run.
+artifact. New evidence-only uploads cannot satisfy that legacy check and fall
+back to fresh qualification.
+
+**Proposed, disabled-by-default dev pilot (issue #174):** an alternative
+receipt-only engineering admission path is implemented in
+`scripts/ci_dev_reuse.py`. It does not transfer, reconstruct, publish or
+run the installer. It may avoid a duplicate native producer for one
+separately owner-approved, ordinary, non-rehearsal Commercial landing.
+All full source lanes stay active. The pilot requires protected rules,
+an exact approved original run/receipt, unchanged policy and lock inputs,
+and all original terminal checks. It never applies to PRs, merge queues,
+dual/sensitive scopes, release rehearsals, main or formal releases. Until
+the owner prerequisites and a successful live pilot are verified, dev
+continues to qualify fresh. See the [pilot setup and rollback](ci-efficiency/README.md#owner-controlled-dev-receipt-pilot).
+An unavailable or ambiguous prerequisite requires a fresh run.
 
 Only a single owner-merged, same-repository PR with exactly one successful
 first-attempt CI run is eligible. The integration push verifies the first
@@ -264,7 +271,7 @@ individual Commercial and lifecycle hashes. Original checkout attribution is ret
 Archive members are read as data in memory. Engineering CI still runs on the
 landed revision. No formal release consumes this optimization.
 
-To enable reuse after reviewing a successful trusted Windows job, compare its
+To configure the **legacy** binary reuse path after reviewing a successful trusted Windows job, compare its
 compiler inventory, runner image/version and toolchain with the intended
 configuration and set WINDOWS_QUALIFICATION_ENVIRONMENT to the printed
 SHA-256 in source repository Actions variables. Refresh only after review.
