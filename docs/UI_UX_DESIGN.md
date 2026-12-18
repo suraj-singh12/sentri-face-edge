@@ -249,3 +249,5 @@ reference before recording lineage.
 ## 18 December 2026 · Pilot photo corrections (unreleased)
 
 The Check a photo drop area forwards clicks to the single-photo picker through one handler. The existing button remains the keyboard target. Review photos uses a directory input without an image filter and a separate multiple-image button. During Faces in a multi-photo batch Event, More review actions opens Discard photo. The standard destructive confirmation shows the selected photograph, permits a different choice and blocks removing the last detected face. Face and group confirmations explain retained photographs. Attach Media retains its separate cancellation flow.
+
+Settings → System details → Face recognition uses the shared Settings row surface around the Installed models definition list. Labels align with the action rows. Thin dividers separate entries. At pane widths up to 480 px, values sit below labels and actions below descriptions. Each role sees the fields supplied by its existing model status.
