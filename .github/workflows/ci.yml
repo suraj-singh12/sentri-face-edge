@@ -90,6 +90,8 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Verify branded download routing
+        run: node --test tests/downloads.test.mjs
       - id: npm-install
         run: python ../scripts/ci_report.py run npm-install -- npm ci
         working-directory: frontend
@@ -242,14 +244,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts\release_pipeline.py assemble --commit "${{ needs.packaging-scope.outputs.candidate || github.sha }}" --dist $dist --out release-assets --formal --rehearsal
           exit $LASTEXITCODE
-      - name: Upload validated unsigned Commercial Windows candidate
+      - name: Upload Commercial qualification evidence
         id: installer-upload
         if: success() && steps.package.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: SentriFaceEdge-Windows-x64-Commercial-unsigned-engineering-candidate
+          name: SentriFaceEdge-Windows-x64-Commercial-evidence
           path: |
-            qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe
             qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe.sha256
             qa-fixtures/installer-public/manifest-*.json
             qa-fixtures/installer-public/installed-inspection-*.json
@@ -303,7 +304,7 @@ jobs:
     needs: [packaging-scope, backend, frontend, lint-and-browser-smoke]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release-') && needs.packaging-scope.outputs.formal == 'true'
     permissions:
-      contents: write
+      contents: read
       actions: read
     uses: ./.github/workflows/release.yml
     secrets:

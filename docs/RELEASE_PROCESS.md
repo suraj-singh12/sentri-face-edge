@@ -1,17 +1,17 @@
 # Release process
 
 How a SentriFace Edge version is built, gated and published. Development CI
-runs on PRs and integration pushes. A numeric release-branch push calls the public Commercial release workflow. The development branch builds one model-free BYOM installer.
+runs on PRs and integration pushes. A numeric release-branch push calls the Commercial release workflow. The development branch builds one model-free BYOM installer.
 
 ## Repositories
 
 | Repository | Visibility | Receives |
 | --- | --- | --- |
-| `suraj-singh12/sentri-face-edge` | public | Source. Commercial release assets. |
-| `suraj-singh12/sentriface-edge-installers` | public | The same Commercial release assets, byte for byte. No source. |
+| `suraj-singh12/sentri-face-edge` | public | Source and CI evidence only for new releases. |
+| `suraj-singh12/sentriface-edge-installers` | private | Sole Commercial origin for qualified drafts and approved prereleases. |
 
-The destination list is `packaging/release/destinations.json`. The source
-workflow has credentials only for the two public Commercial destinations.
+The destination list is `packaging/release/destinations.json`. Preserve both
+historical v3.0.0 releases, tags and their original evidence.
 
 ## Version authority
 
@@ -33,8 +33,8 @@ Create `release-X.Y.Z` from the current `main` head, change only
    `vX.Y.Z` must resolve to that exact release commit. A conflicting
    historical tag stops the run before a build or draft. Resolve the version
    decision with the owner and preserve historical Git refs.
-2. The `release` environment checks the Commercial approval register, both
-   public destinations and effective release write access before installer
+2. The `release` environment checks the Commercial approval register, the
+   private installer repository and effective release write access before installer
    preparation. The disposable permission drafts from #140 use unique tags and
    must be verified as removed. The approval register references the private
    Commercial Order for the licensor identity and authority. See the
@@ -53,19 +53,40 @@ Create `release-X.Y.Z` from the current `main` head, change only
    GitHub prereleases and never selects them as the latest release. The
    canonical release follows the separate exact-tag, Authenticode, and
    disposable-host requirements in [P14 release acceptance](p14/P14_RELEASE_ACCEPTANCE.md).
-4. The release push stores the exact assets in `commercial-release-assets`.
-   Download that checkpoint and verify the installer hash before manual VM
+4. The release push stages the exact assets in the private draft.
+   The source run retains a manifest receipt. With authorized origin access,
+   download the complete draft and verify the installer hash before manual VM
    acceptance. Record the release commit, qualification run ID, installer and
    manifest SHA-256, and the genuine licence, model-ready offline operation,
    upgrade, repair, downgrade refusal, data preservation and recovery results.
    Use a disposable Windows fixture and keep the checkpoint for the review and
    publication window.
-5. After acceptance, open Actions → **Commercial release** → **Run workflow**
+5. After separate owner approval of the exact manifest, open Actions → **Commercial release** → **Run workflow**
    and select `release-X.Y.Z`. Enter the successful CI run ID and the approved
    SHA-256 of `release-manifest.json`. The workflow checks the CI producer,
    exact commit, current release head and reviewed manifest. Its existing
-   publish job reads back and hashes the staged files before publishing both
-   drafts. It has no build step.
+   publish job reads back and hashes the staged files before publishing the
+   private prerelease. It has no build step.
+
+## Distribution privacy
+
+Starting with 3.1.0, identify Suraj Singh as licensor and Windows publisher.
+Use https://sentriface.in and https://downloads.sentriface.in for customers.
+Check the branded routes and preserve upstream attribution, licence links,
+recipes and corresponding source.
+
+Keep the build's private/engineering-provenance.json in controlled storage.
+Formal staging archives and reads it back in a separate permanent private
+draft tagged `engineering-<public provenance SHA-256>`. Never publish that
+draft. Publication verifies the archived record against the public sidecar.
+Routine PR and manual CI produce disposable checks only. Preserve any
+non-formal candidate selected for acceptance on the controlled Windows guest.
+The public sidecar retains the source commit and artifact digests. Branch and
+checkout tags stay with engineering. Clean installation checks scan the
+installed resources including the uninstaller. Assembly and publication
+check the installer, public sidecars, notes and LGPL ZIP entries for internal
+references. Inspect the rendered installer and actual release text as well.
+Preserve the published 3.0.0 assets and historical verification records.
 
 ## Install or upgrade an existing Windows installation
 
@@ -80,6 +101,13 @@ readiness and operator records after startup. A Safety Copy excludes model
 files. Keep your licensed BYOM files separately and select both again after
 recovery onto a fresh installation.
 
+For the 3.1.0 pilot, retain the original
+calibration and independent evidence linking the model pair to the library
+before upgrading. After a restore, a populated legacy library may pause
+recognition even after you select both files. Follow the
+[verified library procedure](../models/MODELS.md#library-model-identity)
+before activating the pair. Leave recognition paused if the evidence is missing.
+
 ## Private Research continuity
 
 The owner disabled the private workflow. Historical repository records and
@@ -88,17 +116,17 @@ the model-free BYOM installer. Existing per-user model authority and
 lawfully held local model files stay available. Legacy bundled sibling
 files are left in place and have no automatic import path.
 
-[Historical release process](https://github.com/suraj-singh12/sentri-face-edge/blob/8693894654d2e2a77d7d44a349a2c21b54d63b2a/docs/RELEASE_PROCESS.md#private-research-qualification-and-publication)
+[Historical permission-gate documentation](https://github.com/suraj-singh12/sentri-face-edge/blob/8693894654d2e2a77d7d44a349a2c21b54d63b2a/docs/LICENSING.md#private-research-model-permission-gate)
+· [Historical release process](https://github.com/suraj-singh12/sentri-face-edge/blob/8693894654d2e2a77d7d44a349a2c21b54d63b2a/docs/RELEASE_PROCESS.md#private-research-qualification-and-publication)
 · [P1.4](https://github.com/suraj-singh12/sentri-face-edge/issues/165)
 
 ## Recovering an interrupted release
 
 | State | Recovery |
 | --- | --- |
-| Commercial publish stops and the qualification run still holds its artifact | Rerun the failed publication job or dispatch it again with the same release ref, qualification run ID and approved manifest SHA-256. |
-| Commercial drafts or publications together hold the complete set | Recover those bytes, verify the manifest, complete missing uploads, and promote any verified drafts. |
-| Commercial checkpoint expired and both destinations hold only incomplete drafts | Rerun the formal qualification. Preflight discards only matching unpublished drafts. Manually accept the fresh bytes and approve their new manifest hash. A foreign draft, published corruption or unexpected assets stop recovery. |
-| Both copies in an edition already published correctly | Verify the bytes and finish without an upload, build or publication mutation. |
+| Publication stops after qualification | Dispatch with the original successful run, release ref and owner-approved manifest hash. Compare the source receipt when retained. The private checkpoint and approved digest remain mandatory after receipt expiry. |
+| Complete private draft or prerelease | Recover and verify every asset. A qualification retry uses these bytes. A publication retry verifies an already published release without mutation. |
+| Partial private upload | Preserve the draft. Resume staging only from the identical qualified directory. If unavailable, stop for owner reconciliation and fresh qualification before accepting any replacement bytes. |
 
 Keep the release branch on its qualified SHA throughout recovery. Publication
 rechecks the branch head before staging and before changing each release's
@@ -109,14 +137,58 @@ Use a new release version for a changed candidate.
 
 ## Owner setup
 
-1. Keep the Commercial installer repository public with a default branch.
-   Configure the source repository's `release` environment for approved
-   release branches. Set `RELEASE_PUBLISH_TOKEN` to a fine-grained token for
-   the public installer repository with Contents read/write and Metadata read.
-   The source destination uses its own Actions token. Remove private access
-   from the old shared publication credential.
-2. Review current repository protections and environments before authorizing
-   a formal run. Historical #139 disposable probes record the earlier configuration.
+1. Keep the installer repository private with a default branch. Protect the
+   source repository's release environment and limit it to approved release
+   branches. Configure RELEASE_PUBLISH_TOKEN there for the installer repository
+   alone with Contents read/write and Metadata read. Source Actions uses read
+   access. The disposable write probe runs during formal preflight.
+2. Keep the Worker secret GITHUB_TOKEN exclusively in Cloudflare with
+   read-only Contents for that installer repository. The publication workflow
+   and Worker use independent credentials.
+
+### Branded downloads
+
+The [Worker module](../packaging/release/downloads.mjs) handles GET on
+`https://downloads.sentriface.in/latest/<filename>` and
+`https://downloads.sentriface.in/previous/<filename>`.
+
+For initial verification deploy the module to **sentriface-downloads** on the
+existing custom domain with its read-only secret. Leave DOWNLOADS_ENABLED
+and APPROVED_RELEASES unset. The root retains the holding page. GET
+`https://downloads.sentriface.in/verify-checksum` must return 200 with
+`verified: true`, version 3.0.0 and SHA-256
+`2e41c42fcfab3f79d0c5b860e774aadd89acef22192c690954d46aa94f91a154`.
+This checks private repository metadata, the pinned release manifest and
+the actual 1,006 checksum bytes. A failure returns 502. A repeated check
+may return 429 during the 60-second cooldown at that Cloudflare location.
+Wait 60 seconds before retrying. Both download
+prefixes must return 404, including requests for SHA256SUMS.txt.
+
+After separate owner approval of customer access, configure APPROVED_RELEASES
+as JSON text and set DOWNLOADS_ENABLED to the string `true` in the same
+deployment. The root lists the configured slots and links to the installer,
+notices, checksums and corresponding source. This retires the verification endpoint. Remove the flag to
+restore verification mode. For the first approved 3.1.0 release,
+set only latest.version to 3.1.0 and latest.sha256 to the approved formal
+manifest digest. Omit previous. Keep 3.0.0 verification-only until its
+customer privacy and compliance review and separate owner approval.
+Test both prefixes after deployment. Expect 404 for every unconfigured slot.
+Use this configuration template only after replacing the placeholder with the approved 64-character lowercase manifest SHA-256.
+
+```json
+{"latest":{"version":"3.1.0","sha256":"REPLACE_WITH_APPROVED_MANIFEST_SHA256"}}
+```
+
+If verification fails, remove both variables together and redeploy verification mode. Confirm the holding page and 404 on both download prefixes. Preserve the private release, provenance and observed hashes. Reopen access only after resolving the discrepancy and reconfirming approval. Never roll back to a historical public asset.
+The handler checks the published prerelease, pinned manifest and GitHub
+asset digests before streaming. It withholds drafts and unlisted files.
+The first pin leaves previous unavailable until another release is approved.
+
+Verify each slot by downloading release-manifest.json without redirects,
+checking its approved SHA-256 and comparing every listed download's size and
+SHA-256. Check SHA256SUMS.txt, installer, EULA, notices and corresponding
+source on each route. Record actual results before closing publication.
+Run `node --test tests/downloads.test.mjs` for local routing fixtures.
 
 ## LGPL companion
 
@@ -124,7 +196,7 @@ Use a new release version for a changed candidate.
 `SentriFaceEdge-X.Y.Z-LGPL-Corresponding-Source-Windows-x64.zip` with the pinned
 sources, the producers' build recipes (`packaging/lgpl`) and replacement
 instructions. Every input is verified against `packaging/lgpl/sources.json`.
-The archive is published beside the installer in both public destinations.
+The archive is published beside the installer through each approved branded route.
 
 ## Development qualification (#141)
 
@@ -173,7 +245,9 @@ with the approved public workflow and its original exact assets.
 
 ### Landed Windows evidence
 
-The reuse route stays on `v2-hardening-followups`. Dev always generates fresh
+Historical reuse on `v2-hardening-followups` requires the original binary
+artifact. New evidence-only uploads cannot satisfy that check and fall back
+to fresh qualification. Dev always generates fresh
 qualification when packaging is required, even if the repository has an
 approved environment fingerprint. A later, separately authorized rollout
 would require verified effective branch protection and required check

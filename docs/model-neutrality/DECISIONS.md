@@ -95,3 +95,37 @@ release entry points, keep original permission and legal records, and leave
 existing sibling payloads unchanged. Lawfully held files can enter through
 the same verified BYOM setup as other local files. Keep the controlled Windows
 reference sealed. [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165).
+
+## P1.5 owner decisions · 2026-12-16
+
+The owner resolved the version and pilot scope in O07. Use 3.1.0, model-free
+Commercial BYOM and the existing unsigned GitHub prerelease policy. Physical
+hardware is deferred only for this pilot. Controlled Windows VM acceptance
+and other technical, licensing and security criteria remain mandatory.
+The owner will review and approve the exact dev revision before main
+promotion. That approval authorizes the subsequent formal 3.1.0 branch,
+qualification and exact-artifact acceptance. Final publication requires a
+separate approval tied to the qualified artifact and manifest SHA-256.
+[Immutable decision and sequencing](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/pre-promotion/README.md).
+
+## Windows engineering return · 2026-12-16
+
+The owner authorized one non-publishing 3.1.0 qualification installer and retained separate exact dev promotion and formal byte publication decisions. Physical acceptance and signing are deferred for the unsigned pilot. Windows VM acceptance remains mandatory. Changed frontend bytes require affected requalification. Diagnostic value equality across different loaded libraries grants no performance or matched parity waiver. [Installed results and remaining gates](https://github.com/suraj-singh12/sentri-face-edge/tree/b7f19b812cc5554d25bcfe7b8f03b81181d640b7/evidence/phase-1/P1.5/2026-12-16/windows-engineering)
+
+## Branded delivery verification · 2026-12-17
+
+The owner approved `/latest/<filename>` and `/previous/<filename>` on downloads.sentriface.in and authorized only checksum verification initially. Keep the existing Cloudflare read-only binding separate from the release publisher. The private installer repository is the sole origin for new releases. [Worker procedure](../RELEASE_PROCESS.md#branded-downloads)
+
+## Installed follow-up for #160 · 17 December 2026
+
+The owner deferred live Worker deployment and verification to the owner session. Retain separate merge, promotion, publication and customer access decisions. The one authorized local build predates the privacy and accessibility changes. A corrected checkpoint requires additional build authority. Use the existing reference pins and require matching loaded runtimes before more performance collection.
+
+## P1.5 corrected checkpoint - 2026-12-17
+
+Use hash-pinned, signed Microsoft 14.52 inputs only for matched development qualification. Recheck formal loaded modules independently. Retire only the two exact obsolete UI bundles after successful upgrade. Preserve linear fallback and frozen limits. Historical 3.0.0 remains excluded from both branded slots pending separate privacy, compliance and access approval. [Windows record and measurements](https://github.com/suraj-singh12/sentri-face-edge/tree/a94c3a4046b8b7f054b40d4af57b824bbdf8fad3/evidence/phase-1/P1.5/2026-12-17/corrected)
+
+## 18 December 2026 · Final pilot boundary
+
+The owner approved unsigned Windows x64 Commercial BYOM with no weights. Choose lawful compatible files on an empty library. Preserve the original model pair and embedding space once populated. Same-space correctness, intact records, intended recovery, licence, access controls, offline operation, lifecycle and basic accessible workflows remain mandatory at every supported size. The [carryover register](ROADMAP.md#pilot-carryover) supersedes broader qualification sequencing for this pilot. Failures and blocked results retain their original labels.
+
+Conditional integration of #168 into dev requires engineering acceptance and successful checks and review. Main requires a separate decision on the exact landed revision. Publication requires independent formal acceptance and approval of the actual artifact and manifest. Customer access requires separate approval. Historical 3.0.0 stays excluded.

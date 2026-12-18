@@ -220,21 +220,22 @@ class P14PackagingContractTest(unittest.TestCase):
         self.assertIn('Source: "..\\EULA.txt"; DestDir: "{app}"', installer)
         self.assertIn('Source: "..\\LICENSE"; DestDir: "{app}"', installer)
         self.assertIn('Source: "..\\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"', installer)
-        self.assertIn('#define MyPublisher "SentriFace"', installer)
+        self.assertIn('#define MyPublisher "Suraj Singh"', installer)
         self.assertIn("VersionInfoCopyright={#MyCopyright}", installer)
-        copyright_notice = "Copyright (c) 2026 suraj-singh12. All rights reserved."
+        copyright_notice = "Copyright (c) 2026 Suraj Singh. All rights reserved."
         self.assertIn(f'#define MyCopyright "{copyright_notice}"', installer)
         proprietary_notice = (ROOT / "LICENSE").read_text(encoding="utf-8")
         self.assertIn(copyright_notice, proprietary_notice)
         self.assertIn("personal, non-commercial", proprietary_notice)
-        self.assertIn("suraj-singh12/sentriface-edge-research-installers", proprietary_notice)
+        self.assertIn("Distribution is restricted to the owner.", proprietary_notice)
         self.assertIn("Keep Microsoft's notices intact.", proprietary_notice)
         eula = (ROOT / "EULA.txt").read_text(encoding="utf-8")
         for required in (
             "contact@sentriface.in",
             "https://sentriface.in",
+            "https://downloads.sentriface.in",
             "BYOM",
-            "suraj-singh12",
+            "Suraj Singh",
             "Keep Microsoft's notices intact.",
             "human verification",
             "LGPL-2.1+",

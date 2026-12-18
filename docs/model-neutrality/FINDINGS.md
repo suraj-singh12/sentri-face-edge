@@ -78,3 +78,55 @@ The [installed evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/
 ## Mandatory per-finding closure record
 
 Read the exact CSV row AND applicable full report section, evidence excerpts and current source. Reproduce or otherwise substantiate the observation; record impact, root cause, authorized issue, proposed change and compatibility/security consequences. Preserve original description even if disproved. Update the row or link a dated finding record with issue, exact base/head/tree, branch/PR, tests and evidence commit, acceptance outcome and residual risks. Use states OPEN, INVESTIGATING, APPROVED, IN PROGRESS, IMPLEMENTED (not accepted), VERIFIED, RELEASED, PRESERVED (with verification), NOT APPLICABLE (with evidence), or DEFERRED (explicit rationale, dependency and owner decision). Never mark static inspection as a passing runtime test. No silent deletion, renumbering, or closure from summary alone. New findings use N48 onward and trace to new original evidence. A Phase 1 release must account for every row; Phase 2-only obligations stay visible.
+
+## P1.5 qualification carryover · 2026-12-16
+
+The [N01–N47 disposition matrix](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/findings.md) credits the exact
+reviewed P1.0–P1.4 scope and records the remaining installed, documentation and
+release proofs per finding. Preserve the accepted Research retirement and
+owner clarification on absence of external deployments and dedicated legacy
+Research continuity. N41 remains a Phase 2 obligation. Integrated acceptance
+under #155 and #160 remains open.
+
+## Windows engineering return · 2026-12-16
+
+Apply the Windows observations to the linked 47-row matrix case by case. The N03/N19/N31 accessibility check found an unnamed notification close icon. The source now labels it Dismiss notification. N11 retains the historical strict proof failure alongside authenticated sealed selection. N12/N14 retain unmatched runtime, stage visibility and backend coverage gaps. Preserve N25/N39 retirement and N41 Phase 2 scope. No blanket finding closure. [Installed results and remaining gates](https://github.com/suraj-singh12/sentri-face-edge/tree/b7f19b812cc5554d25bcfe7b8f03b81181d640b7/evidence/phase-1/P1.5/2026-12-16/windows-engineering)
+
+## Branded delivery verification · 2026-12-17
+
+Distribution verification used the retained 3.0.0 manifest and checksum bytes with simulated GitHub metadata. A changed byte and a public origin each failed. Both production slots returned 404 in verification mode. Live delivery and formal write preflight remain open. [Worker procedure](../RELEASE_PROCESS.md#branded-downloads)
+
+## Installed follow-up for #160 · 17 December 2026
+
+[N12–14 and installed follow-up](https://github.com/suraj-singh12/sentri-face-edge/tree/24c3c091d1c5327bd2abe97f2132307fe7584ade/evidence/phase-1/P1.5/2026-12-17/installed) records exact source comparisons through 10,000 vectors. Linear and fallback matched. Default optional native search diverged across revisions at 10,000. Controlled single-thread agreement leaves the original discrepancy open. Windows packaging deliberately excludes the optional backend. Startup timer gaps reproduced without launching the product. Keep all 19 blocked comparisons and 13 withheld limits. Role, People lifecycle, interrupted preparation and recovery checks narrow the prior matrix only.
+
+## P1.5 corrected checkpoint - 2026-12-17
+
+P1.5 timing remains open. Both checkpoint and same-boot reference crossed the same 16 of 18 timing limits. World HTTP stayed inside, Find lacks sentinel clearance, peak remains blocked and 13 limits remain withheld. Startup sampling reached 176.6 ms. Strict proof bytes changed on both versions despite authenticated targets. Parallel native index construction varied at 10k, single-thread approximation still missed neighbors. Commercial linear fallback matched exactly. Synthetic incompatible-space refusal passed. [Windows record and measurements](https://github.com/suraj-singh12/sentri-face-edge/tree/a94c3a4046b8b7f054b40d4af57b824bbdf8fad3/evidence/phase-1/P1.5/2026-12-17/corrected)
+
+## Limited pilot disposition · 18 December 2026
+
+This update supersedes the original OPEN column for pilot engineering only. Read each ID with its [original disposition and earlier checks](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/findings.md), [installed evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/6f0ba27cd45df5ce7c0ab6274373b78d3cd5c590/evidence/phase-1/P1.5/2026-12-18/README.md) and [carryover](ROADMAP.md#pilot-carryover). Formal checks remain mandatory for every shipped asset.
+
+| IDs | Disposition | Basis and boundary |
+|---|---|---|
+| N01 N02 N03 N04 | Verified and accepted | Rights-based choices, content admission, neutral setup and hash-bound defaults. |
+| N05 N06 N07 N08 N09 | Limited pilot | Preserve calibration readers, declarations, component identity, activation receipts and rollback. Same-pair startup, corruption and restoration covered. Advanced transitions deferred. |
+| N10 N11 | Limited pilot | Incompatible replacement refused. Legacy verification, authentic import, relocated media and last committed note restored. Empty retention anchor risk documented. |
+| N12 N13 N14 | Limited pilot | Fixed pipeline, structural validation, real same-pair comparisons and threshold boundaries. Linear fallback only. |
+| N15 N16 N17 N18 | Limited pilot | Separate flat and active authorities, calibration and usage restrictions retained. Role-scoped status tested. No broader model assurance. |
+| N19 N20 N21 N22 N23 | Verified and accepted | Rebuilt neutral interface, local setup and acquisition retirement. No automatic weight provisioning. |
+| N24 | Limited pilot | Corrected x64 populated upgrade, repair, downgrade refusal, uninstall and reinstall. |
+| N25 | Verified and accepted | Private Research workflow disable verified and historical custody retained. |
+| N26 N27 N28 N29 | Release blockers | Private origin replaces dual publication. Require actual write and cleanup, numeric route, approved input and payload closure, formal producer and exact private readback. |
+| N30 N31 | Limited pilot | Licensed Windows lifecycle, operator screens, guidance and confirmation test. Repeat actual formal install and documentation gate. |
+| N32 N33 | Verified and accepted | Current BYOM guidance and historical declaration custody. |
+| N34 N35 | Release blockers | Reconcile actual installer legal text, authority and runtime redistribution, replacement terms, notices and corresponding source. |
+| N36 N37 | Verified and accepted | Synthetic fixtures distinguished from real evidence. Original audit and dated results retained. |
+| N38 | Release blocker | Repeat full toolchain, dependency and installed inventory check on formal bytes. |
+| N39 | Verified and accepted | Owner-authorized retirement and continuity record retained. |
+| N40 | Release blocker | Formal approvals, private publication and branded download verification remain open. |
+| N41 | Deferred | Establish legal rights, suitability and independent calibration before Phase 2 selection. |
+| N42 N43 N44 | Limited pilot | Confirmation invalidation, service argument and flat-authority checks credited at source. Linux service deployment is outside the Windows pilot. |
+| N45 | Verified and accepted | Dev routing qualified under #156. Require current checks on each integration. |
+| N46 N47 | Limited pilot | Synthetic isolation and effective tier reporting retained. Only the tested real pair has installed comparison credit. |

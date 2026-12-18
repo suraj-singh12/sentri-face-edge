@@ -33,7 +33,7 @@ STAGES = {
     'package': ('Unsigned Windows installer build', 'unknown'),
     'installed-artifact': ('Inspect installed artifact variant', 'unknown'),
     'installer-evidence': ('Verify installer publication inputs', 'unknown'),
-    'installer-upload': ('Upload validated Windows installer', 'unknown'),
+    'installer-upload': ('Upload Windows qualification evidence', 'unknown'),
 }
 OMITTED = 'Details withheld: not on the public diagnostic allowlist. Inspect the failing step log.'
 

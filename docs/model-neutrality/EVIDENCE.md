@@ -67,3 +67,17 @@ Authorized operators should request that reference from the owner and locate the
 - [Authorized access reconciliation](https://github.com/suraj-singh12/sentri-face-edge/blob/f071e7eb381a003deb34da061d5f014d71388184/evidence/phase-1/P1.4/2026-12-16/private-reconciliation/README.md) and [Research retirement and BYOM preflight](https://github.com/suraj-singh12/sentri-face-edge/blob/b78def0871622b24ef6714b5e94bfe19f6473873/evidence/phase-1/P1.4/2026-12-16/retirement/README.md). Record the owner-authorized Workflow disable, source retirement and focused preflight. See [#165](https://github.com/suraj-singh12/sentri-face-edge/issues/165) for exact hosted and landed qualification.
 
 - [P1.4 release-gate review follow-up](https://github.com/suraj-singh12/sentri-face-edge/blob/e28d439c02aaf9d500cc94cefaaa8763343d8bc4/evidence/phase-1/P1.4/2026-12-16/review-followup/README.md). Verifies the approval gate before network calls and records the exact candidate payload inventory covered by the aggregate checksum.
+
+## P1.5 qualification checkpoint
+
+[Matrix and exact identities](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/README.md) · [Performance controls](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/performance.md)
+· [Checksums](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/SHA256SUMS) · [Owner decisions and execution request](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/pre-promotion/README.md).
+The public aggregates verified. The owner supplied the original Devin
+session as the only known route to the licensed guest. The managed executor
+could not reach it. Keep private custody and per-case inputs on the original
+authorized system. Recover the retained ledger and case pins there before
+reusing any conditional performance limits.
+
+## Windows engineering return · 2026-12-16
+
+Retain the original P11-WIN-20261215 guest and account, the P15 reference, Q31 private ledger and p15-build output. The archive records the 4,655 private file commitments via their manifest digest, artifact identities, recovery checks and blocked comparator admission. Retrieve the existing bytes there. Never treat inherited reference contexts in diagnostic cells as a runtime match. [Installed results and remaining gates](https://github.com/suraj-singh12/sentri-face-edge/tree/b7f19b812cc5554d25bcfe7b8f03b81181d640b7/evidence/phase-1/P1.5/2026-12-16/windows-engineering)

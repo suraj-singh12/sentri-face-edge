@@ -751,7 +751,7 @@ function retentionWarning(duplicate) {
 function backupDeleteNote(target) {
   if (!target) return null;
   if (target.remainingRecovery === "usable") {
-    return { tone: "safe", text: "Another managed backup has passed recovery verification." };
+    return { tone: "caution", text: "Another backup passed verification. It may be empty or lack recent work. Check its date and contents before deleting this copy." };
   }
   return { tone: "danger", text: "Deleting this backup may leave no proven usable managed copy." };
 }

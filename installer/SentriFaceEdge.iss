@@ -6,8 +6,8 @@
 #endif
 
 #define MyAppName "SentriFace Edge"
-#define MyPublisher "SentriFace"
-#define MyCopyright "Copyright (c) 2026 suraj-singh12. All rights reserved."
+#define MyPublisher "Suraj Singh"
+#define MyCopyright "Copyright (c) 2026 Suraj Singh. All rights reserved."
 #define MyExeName "SentriFaceEdge.exe"
 #define MyAppId "{9B86BE35-3E8F-47F0-A9C2-A4CF4933B985}"
 #ifndef MyVariant
@@ -26,6 +26,9 @@ AppId={{#MyAppId}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyPublisher}
+AppPublisherURL=https://sentriface.in
+AppSupportURL=https://sentriface.in
+AppUpdatesURL=https://downloads.sentriface.in
 AppCopyright={#MyCopyright}
 DefaultDirName={autopf}\SentriFace Edge
 DefaultGroupName=SentriFace Edge
@@ -293,10 +296,28 @@ begin
       OfflinePolicyLog;
 end;
 
+// Remove only verified, superseded 3.0.0 bundles after a successful upgrade.
+procedure RetirePilotAsset(Name, ExpectedHash: String);
+var
+  Asset: String;
+begin
+  Asset := ExpandConstant('{app}\sentriface\ui_static\assets\') + Name;
+  try
+    if FileExists(Asset) and (CompareText(GetSHA256OfFile(Asset), ExpectedHash) = 0) then
+      if not DeleteFile(Asset) then Log('Could not retire pilot asset ' + Name);
+  except
+    Log('Could not verify pilot asset ' + Name);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssDone then begin
     SetupCompleted := True;
+    if PreviousInstallation then begin
+      RetirePilotAsset('index-DoDpX1ty.js', 'f40b484c37c1b0102e04b66c5dc6fdb698eab18017a14d9651c8ca95c64ef617');
+      RetirePilotAsset('world-hZFPWXo9.js', 'a71b7efbdfc903e21bf76a36591e560fd1d4fffbef0fc39d919b8166945c5ddf');
+    end;
   end;
 end;
 

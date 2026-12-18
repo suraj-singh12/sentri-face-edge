@@ -66,13 +66,12 @@ jobs:
           pr-head: ${{ github.event.pull_request.head.sha }}
           base: ${{ github.event.pull_request.base.sha }}
           scope: commercial
-      - name: Upload unsigned milestone installer
+      - name: Upload milestone installer checksum
         if: steps.package.outputs.variants == 'Commercial'
         uses: actions/upload-artifact@v4
         with:
-          name: SentriFaceEdge-Windows-x64-Commercial-unsigned-engineering-candidate
+          name: SentriFaceEdge-Windows-x64-Commercial-evidence
           path: |
-            qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe
             qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe.sha256
           retention-days: 7
           if-no-files-found: error

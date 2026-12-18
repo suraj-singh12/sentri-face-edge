@@ -91,7 +91,7 @@ The owner reported no customer deployments or external model-import history.
 Historical use, if any, used the existing InsightFace models. The approval
 allows persistent exact library identity, evidence-backed binding of known
 legacy data and safe preservation of unknown libraries. See [#164](https://github.com/suraj-singh12/sentri-face-edge/issues/164#issuecomment-7761929839)
-and the [model identity procedure](../../models/MODELS.md#library-model-identity-on-the-p13-development-branch).
+and the [model identity procedure](../../models/MODELS.md#library-model-identity).
 
 The candidate replaces the provisional pointer-only guard with a library-wide
 binding in the protected database. The same portable backup path carries it
@@ -159,3 +159,55 @@ existing Commercial name and AppId. Existing model authority and restore
 semantics stay in place. Legacy sibling payloads are left on disk and ignored
 at startup. The populated native rehearsal exercises this with an inert
 legacy sibling alongside the ordinary data, licensing and firewall checks.
+
+## P1.5 pre-promotion checkpoint · 2026-12-16
+
+[#155](https://github.com/suraj-singh12/sentri-face-edge/issues/155) and
+[#160](https://github.com/suraj-singh12/sentri-face-edge/issues/160) remain open.
+The qualification start is dev `d6123faa56532c9d4fd705302fc4bdc5e03f9907`,
+tree `3e8617e4e918367588c6e642618746a8d9e72b4a`. P1.5 verified the archive,
+reconciled P1.0–P1.4, rechecked both v3.0.0 releases, and passed 171 focused
+Linux checks with one Windows-only skip. See the [qualification matrix](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/README.md)
+and [performance plan](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/performance.md). Candidate Windows parity and
+exact-candidate documentation acceptance remain blocked.
+
+The owner selected an unsigned 3.1.0 Commercial BYOM pilot. Physical hardware
+acceptance is deferred for this pilot. Controlled Windows VM acceptance
+remains mandatory.
+
+## Windows engineering return · 2026-12-16
+
+The original Windows guest was recovered. The one version-only Commercial 3.1.0 checkpoint on d6123fa passed 3,212 value comparisons across three restores. Loaded C++ runtimes differ, so matched parity and all 19 frozen performance gates remain blocked. Of 17 timing diagnostics, 12 crossed a limit. Keep all 13 withheld controls and unmeasured strata open. #168 corrects the unnamed notification close button observed in the installed UI. The correction passed the source browser keyboard regression and requires a corrected installed check. Hold promotion and publication. [Installed results and remaining gates](https://github.com/suraj-singh12/sentri-face-edge/tree/b7f19b812cc5554d25bcfe7b8f03b81181d640b7/evidence/phase-1/P1.5/2026-12-16/windows-engineering)
+
+## Distribution privacy gate (2026-12-17)
+
+The owner designated Suraj Singh as licensor. The first local 3.1.0 checkpoint predates the privacy and accessibility corrections. Its installed EULA, proprietary and third-party notices and uninstaller contain the prior identifier. Keep the original evidence and published pilot intact. Require the [distribution privacy checks](../RELEASE_PROCESS.md#distribution-privacy) on corrected bytes and verify both product and download destinations before approval. Preserve the original [runtime comparison](https://github.com/suraj-singh12/sentri-face-edge/blob/4270120b2b6943a2518021ebab87dab4daf19d33/evidence/phase-1/P1.5/2026-12-16/windows-engineering/runtime-comparison.md) and performance hold.
+
+### P1.5 private installer origin amendment (#160)
+
+The owner designated one private Commercial origin and a branded Worker.
+Authorized Git read verified HEAD and v3.0.0 at
+`126cd9a7b8565209a0fb5fbe238c36626c356f1b`. Preserve #150 and both
+historical asset sets. The [release process](../RELEASE_PROCESS.md#branded-downloads)
+defines pinned latest and previous routes. The owner reported authenticated
+retrieval and checksum success. Independent route verification, formal
+release write preflight and exact installed acceptance remain open. Keep
+promotion and manifest publication under separate explicit owner approvals.
+
+## Branded delivery verification · 2026-12-17
+
+The owner confirmed the holding page is intentional. The Worker defaults to checksum verification with its existing read-only GITHUB_TOKEN. Local replay against retained #150 bytes passed. Live verification awaits owner deployment. Production downloads remain disabled. [Worker procedure](../RELEASE_PROCESS.md#branded-downloads)
+
+## Installed follow-up for #160 · 17 December 2026
+
+[Additional controlled results](https://github.com/suraj-singh12/sentri-face-edge/tree/24c3c091d1c5327bd2abe97f2132307fe7584ade/evidence/phase-1/P1.5/2026-12-17/installed) extend the 66b0ea5 installed checkpoint. Twenty role checks and nine calibrated boundaries passed. The original inventory comparison failed on nine expected additions. All existing pending rows matched and the new vectors matched retained results. Active damage stopped startup and exact lab restoration recovered readiness. Keep the historical strict proof failure. All 24 offline route responses matched #150. The product changes in #168 at bb3cf2e passed nine checks, three skipped. The documentation follow-up requires the applicable PR checks. Hold promotion.
+
+## P1.5 corrected checkpoint - 2026-12-17
+
+Hold merge and promotion. On dev 3c5f521, engineering 78ecd63 produced version-only checkpoint b77a18f, tree 69a99cf35e33c32f18c2f20a3b51d5cd13b73e37. Installer SHA-256 95526714a8a98ff2ec46863d5b8af8a60296db3e568a23f63165051ba764990e. Two test aborts before one corrected build, 1,691 backend passes, 253 skips and 263 frontend passes. Installed lifecycle, Safety Copy recovery, privacy, unnamed-button checks and 3,212 deterministic comparisons passed. Subsequent documentation changes require source reconciliation. Track final hosted checks in the evidence branch. [Windows record and measurements](https://github.com/suraj-singh12/sentri-face-edge/tree/a94c3a4046b8b7f054b40d4af57b824bbdf8fad3/evidence/phase-1/P1.5/2026-12-17/corrected)
+
+Hosted run [50077276018](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/50077276018) on dc7f80f lost macOS runner allocation. Commercial packaging reached companion download then timed out (WinError 10060), failing the downstream gate. The log omits the individual URL. Local FFmpeg and OpenBLAS responded, GNU FTP timed out twice. Switch the GCC archive URL to the GCC project's release server. Its 76,692,288 bytes match the retained source SHA-256 64f404c1a650f27fc33da242e1f2df54952e3963a49e06e73f6940f3223ac344. This changes source attribution metadata and requires hosted package revalidation. Retain the original engineering checkpoint.
+
+## 18 December 2026 · Narrowed engineering return
+
+The [owner decision](DECISIONS.md#18-december-2026--final-pilot-boundary), [47 dispositions](FINDINGS.md#limited-pilot-disposition--18-december-2026) and [carryover](ROADMAP.md#pilot-carryover) govern #168. [Windows return](https://github.com/suraj-singh12/sentri-face-edge/blob/6f0ba27cd45df5ce7c0ab6274373b78d3cd5c590/evidence/phase-1/P1.5/2026-12-18/README.md) resolves the empty retention anchor versus intended restore. All 5087 private and delta pins rechecked. The activation and deletion messages postdate the installer. Review the rebuilt UI and [operator guide](../PILOT.md) against the formal payload. Record exact reviewed and landed checks on the evidence branch before requesting main approval. #155 and #160 retain release obligations.

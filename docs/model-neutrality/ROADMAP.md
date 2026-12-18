@@ -103,3 +103,42 @@ First call reports limits and control_sha256 with NOT RUN for the candidate (exi
 ### Proposed P1.2 slices after acceptance
 
 First review N01–04, N16 and N42 together for file choice, confirmation and truthful calibration with N05–08 and N12–15 frozen. Then group N03, N17–19 and N31 for status, role review, UI, generated assets and guidance. Carry N20 and N36 through local setup compatibility and regression fixtures. Coordinate N18/N42 with P1.3 where authority changes require a distinct decision. Each slice needs its own approval. No implementation authorized here.
+
+## P1.5 qualification execution · 2026-12-16
+
+Apply the existing protocol to the [P1.5 qualification matrix](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/README.md)
+and [matched performance plan](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/performance.md). Keep the exact
+published v3.0.0 as reference. The 2.0.0 engineering build cannot qualify a
+v3.0.0-to-3.1.0 upgrade. Verify the controlled guest and retained reference
+first, then use one 3.1.0 pre-promotion checkpoint. Reuse evidence validated
+for unchanged contracts during the formal artifact review. The owner requires
+[exact pre-promotion review and later manifest approval](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/pre-promotion/README.md).
+
+## Windows engineering return · 2026-12-16
+
+Before timing a corrected candidate, establish a supported matching runtime and recheck sentinel eligibility. Preserve prior limits and failed strata. Require independent boot restores, validated memory sampling, frozen UI interaction traces and authorized scale fixtures. Verify the corrected notification in the installed accessibility tree, resolve upgrade residue, and complete the remaining installed and documentation matrix before exact dev approval. [Installed results and remaining gates](https://github.com/suraj-singh12/sentri-face-edge/tree/b7f19b812cc5554d25bcfe7b8f03b81181d640b7/evidence/phase-1/P1.5/2026-12-16/windows-engineering)
+
+## Branded delivery verification · 2026-12-17
+
+After owner deployment verify the pinned checksum response and disabled slots. After separate publication approval verify all assets including corresponding source on each approved branded route against the private origin. Preserve #150 history. [Worker procedure](../RELEASE_PROCESS.md#branded-downloads)
+
+## Installed follow-up for #160 · 17 December 2026
+
+Before another installed candidate, secure continued controlled custody and evaluation, an authorized matching redistributable, independently restorable boots, authorized scale and model fixtures and a frozen authenticated interaction trace. Validate startup sampler cadence under load. Reconcile the native search mismatch, sentinel drift and all outstanding matrix cases. Verify corrected privacy, UI, upgrade inventory, offline behavior and guidance on the approved bytes. Recheck #170 integration before requesting merge. Require the formal private write probe and exact manifest acceptance in the release workflow.
+
+## P1.5 corrected checkpoint - 2026-12-17
+
+Resume with independent restored boots, stable reference sentinels and compliant sampling, installed scale and repeated UI measurements, real authorized second-space evidence, strict recovery reconciliation and final documentation review. Require exact owner merge approval, separate promotion and formal acceptance before private publication. Live Worker checks await the owner session. [Windows record and measurements](https://github.com/suraj-singh12/sentri-face-edge/tree/a94c3a4046b8b7f054b40d4af57b824bbdf8fad3/evidence/phase-1/P1.5/2026-12-17/corrected)
+
+## Pilot carryover
+
+Owner-approved 18 December 2026. Follow [#155](https://github.com/suraj-singh12/sentri-face-edge/issues/155) and [#160](https://github.com/suraj-singh12/sentri-face-edge/issues/160). All entries are deferred, with no pass credit. Preserve the [original assessment](https://github.com/suraj-singh12/sentri-face-edge/blob/bc84220fe9537b8ddc63e1de545444c954a49f2e/evidence/phase-1/P1.5/2026-12-17/assessment/README.md).
+
+| Return gate | Risk | Required evidence before expansion |
+|---|---|---|
+| Phase 2 model selection and second recognizer, N10–14, N41, N46–47 | Wrong matches or unauthorized use | Document grants and provenance, qualify real independent pairs and calibration, compare decisions and reject incompatible, unknown and synthetic spaces across restart and restore. |
+| Phase 2 migration, N08–11 | Partial conversion or mixed records | Approve a separate design first. Demonstrate atomic recovery, exact lineage, interrupted transitions, replay refusal, rollback and retained original records. |
+| Subsequent performance qualification, N12–14, N30 | Variable startup and unknown latency or memory | Adjudicate all 19 comparisons and 13 withheld limits with restored controls, matching modules, valid cadence and original sentinels. Preserve 16 shared timing misses, blocked Find and peak and the 176.6 ms sampling gap. |
+| Before capacity claims, N14, N30 | Contention and slow or incomplete results | Qualify installed authorized 250, 1000, 5000 and 10000 galleries and sparse and dense World. Compare actual records, graph, decisions and recovery as well as timing. |
+| Before optional HNSW shipment, N14 | Rebuild variability and missed neighbors | Repeat threaded rebuilds and cutoff probes against exact linear results. Resolve decision differences and establish an approved recall contract. Keep native modules excluded in this pilot. |
+| Before signed general availability, N24, N29, N30 | Publisher trust and physical device variation | Verify Authenticode chain, timestamp and exact installed lifecycle on physical Windows. |

@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$DevelopmentBuild,
+    [string]$ReferenceRuntimeDirectory,
     [switch]$ProductionRelease,
     [switch]$UseExistingEnvironment,
     [string]$PythonExecutable = "python",
@@ -27,6 +28,23 @@ if ($DevelopmentBuild -and $ProductionRelease) {
     throw "-DevelopmentBuild and -ProductionRelease cannot be combined."
 }
 $CandidateBuild = -not $ProductionRelease
+if ($ReferenceRuntimeDirectory) {
+    if (-not $DevelopmentBuild -or $ProductionRelease) {
+        throw "Reference runtime matching is restricted to development qualification."
+    }
+    # Pin only the two x64 dependencies that differed from the sealed pilot.
+    $ReferenceRuntime = @{
+        "msvcp140.dll" = "59d325227321d52b9a523ea401ce6787a5d59f78229a0ff3a6f124e5d3445685"
+        "msvcp140_1.dll" = "1c6522f4d005539109aa040f063659704bfda94a224142f50942573cfbcf7ec9"
+    }
+    foreach ($Name in $ReferenceRuntime.Keys) {
+        $SourceDll = Join-Path $ReferenceRuntimeDirectory $Name
+        if ((Get-FileHash -LiteralPath $SourceDll -Algorithm SHA256).Hash -ne $ReferenceRuntime[$Name] -or
+            (Get-AuthenticodeSignature -LiteralPath $SourceDll).Status -ne 'Valid') {
+            throw "Invalid reference runtime input: $Name"
+        }
+    }
+}
 $AnySigningInput = [bool]($SignToolPath -or $CertificateThumbprint -or $CertificateSubject)
 $SigningAvailable = [bool]($SignToolPath -and $CertificateThumbprint -and $CertificateSubject)
 if ($AnySigningInput -and -not $SigningAvailable) {
@@ -300,7 +318,7 @@ try {
         "--output-filename=SentriFaceEdge.exe",
         "--windows-console-mode=disable",
         "--windows-icon-from-ico=packaging\windows\SentriFace.ico",
-        "--company-name=SentriFace",
+        "--company-name=Suraj Singh",
         "--product-name=SentriFace Edge",
         "--file-description=SentriFace Edge offline recognition",
         "--file-version=$VersionQuad",
@@ -319,6 +337,18 @@ try {
         & $ReleasePython -m nuitka @NuitkaArgs
     }
 
+    if ($ReferenceRuntimeDirectory) {
+        foreach ($Name in $ReferenceRuntime.Keys) {
+            $TargetDll = Join-Path $Distribution $Name
+            if (-not (Test-Path -LiteralPath $TargetDll -PathType Leaf)) {
+                throw "Unexpected runtime layout for $Name"
+            }
+            Copy-Item -LiteralPath (Join-Path $ReferenceRuntimeDirectory $Name) -Destination $TargetDll -Force
+            if ((Get-FileHash -LiteralPath $TargetDll -Algorithm SHA256).Hash -ne $ReferenceRuntime[$Name]) {
+                throw "Reference runtime copy mismatch: $Name"
+            }
+        }
+    }
     $NuitkaBuild = Join-Path $BuildRoot "ui.build"
     $UnusedCv2Data = Join-Path $Distribution "cv2\data"
     if (Test-Path -LiteralPath $UnusedCv2Data) {

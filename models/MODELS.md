@@ -11,7 +11,7 @@ for their intended use, and remain responsible for model licensing and biometric
 processing. SentriFace records that assertion but does not authenticate it or grant
 third-party rights.
 
-## Local setup on the development branch
+## Local setup
 
 After sign-in, an ONNX installation with missing or changed files opens Model Setup.
 An administrator chooses non-commercial research, a supplier licence, or a
@@ -33,7 +33,9 @@ candidate storage paths. The CLI instead requires local paths and SHA-256 values
 The historical `scripts/fetch_models.py` entry point still runs local setup.
 It does not download files.
 
-### Library model identity on the P1.3 development branch
+### Library model identity
+
+These steps apply to the 3.1.0 pilot. Choose compatible files while the library is empty. Once embeddings exist, retain the original detector, recognizer and embedding space. The published v3.0.0 pilot predates the verification screen. Before upgrading, keep a verified Safety Copy, both original model files, calibration and the records linking them to this library. If you cannot establish that link, keep recognition paused.
 
 Each library records one embedding space in its encrypted database. The
 identity covers both model SHA-256 hashes, the versioned CPU processing
@@ -86,6 +88,13 @@ The API checks all four activated setup files (`detector.onnx`, `recognizer.onnx
 `calibration.json`, and `model-usage.json`) during use. If one disappears or its
 size/timestamp changes, all recognition/data endpoints fail closed and the UI
 returns to Model Setup. No model download is attempted.
+
+At launch, verification of an already activated bundle can stop startup before
+Model Setup opens. If startup reports a damaged active bundle, preserve the
+library, original model files, Safety Copy and recovery kit. Contact support
+before attempting repair. Keep the managed bundle intact. If only the previous
+bundle fails verification, the current valid bundle can still run, but rollback
+is unavailable.
 Install local files with SHA-256 verification:
 
 ```text
@@ -123,8 +132,7 @@ older terms, or no longer matches either model.
 SentriFace does not upload or authenticate license documents. False declarations
 do not create model rights and may violate the SentriFace terms. Compatibility
 does not imply affiliation, endorsement, or sublicensing. Replacing either model
-requires a new declaration. Before replacing a recognizer on a populated installation, verify embedding-space
-compatibility and calibration. A matching dimension does not establish
+requires a new declaration. For a populated library, reselect only the original pair with verified processing settings. A matching dimension does not establish
 compatibility. Setup does not convert stored embeddings or certify that a
 different recognizer can safely use them.
 

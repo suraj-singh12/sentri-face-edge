@@ -100,6 +100,13 @@ def main() -> int:
             for name, path in evidence_paths.items()
         },
     }
+    # Retain the full checkout context outside the public asset allowlist.
+    private = installer.parent / "private"
+    private.mkdir(exist_ok=True)
+    (private / "engineering-provenance.json").write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    del payload["branch"], payload["tags_at_commit"]
     output = installer.with_suffix(installer.suffix + ".provenance.json")
     output.write_text(
         json.dumps(payload, indent=2, sort_keys=True) + "\n",
