@@ -2182,6 +2182,53 @@ def test_mixed_attachment_retries_only_eligible_photos_after_revision_change(ser
     assert not errors
 
 
+def test_discard_entire_photo_from_faces(app, multi_face):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    paths = [_wide_image(app.tmp / f"photo-{index}.png", 2, 300 + index) for index in range(2)]
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(paths)
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    _event_details(page, page.get_by_role("region", name="Event details"), "Discard photo", "Studio")
+    page.get_by_role("button", name="More review actions").click()
+    page.get_by_role("menuitem", name="Discard photo").click()
+    dialog = page.get_by_role("dialog", name="Discard this photo?")
+    preview = dialog.get_by_role("img", name="Photo to discard")
+    expect(preview).to_be_visible()
+    original = preview.get_attribute("src")
+    expect(page.locator(".review-image-frame img")).to_have_attribute("src", original)
+    selector = dialog.get_by_role("combobox", name="Event photo")
+    other = "Photo 2" if selector.input_value() == "Photo 1" else "Photo 1"
+    selector.click()
+    dialog.get_by_role("option", name=other).click()
+    expect(preview).not_to_have_attribute("src", original)
+    with page.expect_response(lambda r: r.url.endswith("/api/queue-photo-discard")) as response:
+        dialog.get_by_role("button", name="Discard photo", exact=True).click()
+    assert response.value.ok
+    review = response.value.json()["review"]
+    assert len(review["media"]) == 1
+    assert len(review["faces"]) == 2
+    assert review["media"][0]["media_id"] != response.value.request.post_data_json["media_id"]
+    expect(dialog).to_be_hidden()
+    page.reload()
+    expect(page.get_by_text("Photo 1 of 1", exact=False).first).to_be_visible()
+    page.get_by_role("button", name="Discard 1 selected face").click()
+    face_dialog = page.get_by_role("dialog", name="Discard 1 selected face?")
+    expect(face_dialog.get_by_text("The photos stay in the Event.", exact=False)).to_be_visible()
+    face_dialog.get_by_role("button", name="Discard selected").click()
+    expect(page.get_by_text("1 face still needs a decision")).to_be_visible()
+    page.get_by_role("button", name="Create new person").click()
+    _confirm_new_person(page, "Photo survivor")
+    page.get_by_role("button", name="Continue to Relations").click()
+    page.get_by_role("button", name="Complete Review").click()
+    page.get_by_role("button", name="Back to Review photos").click()
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(paths)
+    expect(page.get_by_text("Already finalized — excluded")).to_have_count(1)
+    expect(page.get_by_text("1 of 2 photos will be reviewed")).to_be_visible()
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    expect(page.get_by_role("region", name="Event details")).to_be_visible()
+
+
 def test_regroup_cancel_retry_reload_and_read_only_after_decision(app, multi_face, monkeypatch):
     page = app.page()
     _sign_up(page)
@@ -3909,6 +3956,7 @@ def _model_rollback_server(tmp_path, bundles=2):
     import uuid
     from dataclasses import replace
     from sentriface.api_server import create_server
+    from sentriface.embedding_space import EmbeddingSpace
     from sentriface.model_activation import PreparedRecognitionRuntime
 
     facts = {"runtime": "onnxruntime-cpu", "provider": "CPUExecutionProvider", "detector_input": [1, 3, 640, 640],
@@ -3920,7 +3968,11 @@ def _model_rollback_server(tmp_path, bundles=2):
     def runtime(bundle, base_config):
         usage = json.loads((bundle.directory / "model-usage.json").read_text(encoding="utf-8"))
         config = replace(base_config, detector_model=bundle.directory / "detector.onnx", recognizer_model=bundle.directory / "recognizer.onnx")
-        return PreparedRecognitionRuntime(config=config, detector=server.engine.detector, embedder=server.engine.embedder, usage=usage, facts=dict(facts))
+        space = EmbeddingSpace("scrfd-arcface-cpu-v1", 512, bundle.components["detector"]["sha256"],
+                               bundle.components["recognizer"]["sha256"], 640, 640, 112, 0.55)
+        return PreparedRecognitionRuntime(config=config, detector=server.engine.detector,
+                                          embedder=server.engine.embedder, usage=usage,
+                                          facts=dict(facts), embedding_space=space)
 
     activation.runtime_factory = runtime
     created = []
@@ -3933,7 +3985,7 @@ def _model_rollback_server(tmp_path, bundles=2):
             ids[kind] = server.model_bundles.complete_upload(target, sha256=hashlib.sha256(data).hexdigest(), size=len(data)).upload_id
         bundle = server.model_bundles.create_bundle(
             detector_upload_id=ids["detector"], recognizer_upload_id=ids["recognizer"], calibration_upload_id=None,
-            calibration_profile="buffalo-s-research", usage_basis="noncommercial-research", authorized_by="Owner")
+            calibration_profile=None, usage_basis="noncommercial-research", authorized_by="smoke-owner")
         plan = activation.prepare_model_activation(bundle.bundle_id)
         activation.execute(plan["token"], str(uuid.uuid4()), actor={"user_id": "seed", "username": "seed"})
         created.append(bundle)
@@ -3957,6 +4009,122 @@ def _owner_page(playwright, server):
     page.get_by_role("navigation", name="Main navigation").wait_for()
     _settings(page, "System details")
     return browser, page
+
+
+def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path):
+    from playwright.sync_api import sync_playwright
+    from sentriface.embedding_space import LIBRARY_SPACE_KEY
+
+    server, thread, (older, bundle) = _model_rollback_server(tmp_path)
+    store = server.engine.store
+    try:
+        with sync_playwright() as playwright:
+            browser, page = _owner_page(playwright, server)
+            working_space = store.library_embedding_space()
+            original_space = server.model_activation.runtime_factory(older, server.engine.config).embedding_space
+            person = store.create_person("Synthetic lineage fixture")
+            vector = (1.0,) + (0.0,) * (server.config.embedding_dim - 1)
+            saved = store.add_embedding(person.person_id, vector, 1.0)
+            with store._connect() as conn:
+                conn.execute("DELETE FROM app_settings WHERE key = ?", (LIBRARY_SPACE_KEY,))
+            unknown = server.backups.create_backup(reason="unknown-lineage-fixture")
+            inventory = store.embedding_inventory_fingerprint()
+            with store._connect() as conn:
+                conn.execute("DELETE FROM embeddings WHERE embedding_id = ?", (saved.embedding_id,))
+            working_vector = (0.0, 1.0) + (0.0,) * (server.config.embedding_dim - 2)
+            working = store.add_embedding(person.person_id, working_vector, 1.0)
+            store.require_library_space(working_space, bind=True, evidence="fixture:working",
+                                        verified_inventory=store.embedding_inventory_fingerprint())
+            server.engine.reload_after_restore()
+
+            def restore():
+                dialog = page.get_by_role("dialog", name="Restore from a backup", exact=True)
+                dialog.get_by_role("checkbox", name="I understand that newer records will be replaced.").check()
+                dialog.get_by_role("button", name="Continue…").click()
+                final = page.get_by_role("dialog", name="Restore now?")
+                final.get_by_role("textbox", name="Type RESTORE to confirm").fill("RESTORE")
+                with page.expect_response(lambda reply: reply.url.endswith("/api/backups/restore")) as restored:
+                    final.get_by_role("button", name="Restore", exact=True).click()
+                assert restored.value.ok, restored.value.status
+
+            page.reload()
+            _settings(page, "Backups & restore")
+            page.get_by_role("button", name=re.compile("^Actions for the backup made")).first.click()
+            page.get_by_role("menuitem", name=re.compile("^Restore from Backup")).click()
+            restore()
+            gate = page.get_by_role("region", name="Set up face recognition")
+            expect(gate).to_be_visible()
+            assert not server.models_available()
+            assert not server.engine.index.search(vector, 1)
+
+            gate.get_by_role("button", name="Restore from a backup…").click()
+            page.get_by_role("dialog", name="Backups & restore").get_by_role("button", name=re.compile("^Safety backup")).click()
+            restore()
+            expect(page.get_by_role("navigation", name="Main navigation")).to_be_visible()
+            assert server.models_available()
+            assert server.engine.index.search(working_vector, 1)[0].embedding_id == working.embedding_id
+            assert server.model_activation.active_state().active_bundle_id == bundle.bundle_id
+
+            server.backups.restore_backup(unknown.backup_id, str(uuid.uuid4()), reload_callback=server.engine.reload_after_restore)
+            page.reload()
+            status = _api(page, "/api/models/status")["body"]
+            assert all(item["bundle_id"] != older.bundle_id for item in status["candidate_bundles"])
+            gate.get_by_role("button", name=re.compile("^Non-commercial research")).click()
+            for title, filename in (("Face finder file", "detector.onnx"), ("Face matching file", "recognizer.onnx")):
+                with page.expect_file_chooser() as chooser:
+                    gate.get_by_role("button", name=f"Choose file… for {title}").click()
+                with page.expect_response(lambda reply: "/api/models/upload?" in reply.url):
+                    chooser.value.set_files(str(older.directory / filename))
+            gate.get_by_label(re.compile("^I confirm that I am allowed")).check()
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")) as repeated:
+                gate.get_by_role("button", name="Prepare setup").click()
+            duplicate = repeated.value.json()
+            assert duplicate["code"] == "model_bundle_exists"
+            assert duplicate["candidate_bundle"]["bundle_id"] == older.bundle_id
+
+            gate.get_by_role("button", name="Verify original model files…").click()
+            dialog = page.get_by_role("dialog", name="Verify original model files")
+            expect(dialog.get_by_role("combobox", name="Model files")).to_have_value("Selected copied model files")
+            with page.expect_response(lambda reply: "/api/models/lineage?" in reply.url) as inspected:
+                dialog.get_by_role("button", name="Check file identities").click()
+            assert inspected.value.ok, inspected.value.json()
+            found = inspected.value.json()
+            assert found["space_id"] == original_space.fingerprint and found["inventory"] == inventory
+            assert found["pipeline"]["recognizer_sha256"] == older.components["recognizer"]["sha256"]
+
+            submit = dialog.get_by_role("button", name="Record verified identity")
+            dialog.get_by_role("textbox", name="Verified original model space").fill(original_space.fingerprint)
+            dialog.get_by_role("textbox", name="Verified library inventory").fill("0" * 64)
+            dialog.get_by_role("textbox", name="Evidence reference").fill("fixture:original")
+            expect(submit).to_be_disabled()
+
+            bad = page.request.post(f"http://127.0.0.1:{server.server_port}/api/models/lineage",
+                                    headers={name: inspected.value.request.headers[name]
+                                             for name in ("x-sentriface-session", "x-sentriface-window")},
+                                    data={"bundle_id": older.bundle_id, "space_id": original_space.fingerprint,
+                                          "inventory": "0" * 64, "evidence_reference": "fixture:original"})
+            assert bad.status == 409 and bad.json()["code"] == "model_lineage_mismatch"
+            assert store.library_embedding_space() is None
+            dialog.get_by_role("textbox", name="Verified library inventory").fill(inventory)
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/lineage")) as bound:
+                submit.click()
+            assert bound.value.ok, bound.value.json()
+            assert not bound.value.json()["ready"]
+            assert server.model_activation.active_state().active_bundle_id == bundle.bundle_id
+            assert store.library_embedding_space() == original_space
+            gate.get_by_role("button", name="Check again").click()
+            activate = page.get_by_role("dialog", name="Activate this model?")
+            expect(activate).to_contain_text("original detector and recognizer in the same embedding space")
+            activate.get_by_role("button", name="Activate model").click()
+            expect(page.get_by_role("navigation", name="Main navigation")).to_be_visible()
+            assert server.model_activation.active_state().active_bundle_id == older.bundle_id
+            assert server.engine.index.search(vector, 1)[0].embedding_id == saved.embedding_id
+            assert store.list_embeddings_for_person(person.person_id)[0].vector == vector
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
 
 
 def test_issue122_use_previous_model_files_from_system_details(tmp_path):
@@ -4032,6 +4200,36 @@ def test_issue122_use_previous_model_files_from_system_details(tmp_path):
         thread.join(timeout=5)
 
 
+def test_retained_pair_cannot_replace_the_pair_bound_to_saved_faces(tmp_path):
+    from playwright.sync_api import sync_playwright
+    from sentriface.model_activation import ModelActivationRefused
+
+    server, thread, (first, second) = _model_rollback_server(tmp_path)
+    try:
+        activation = server.model_activation
+        state = activation.active_state()
+        assert state.previous_bundle_id == first.bundle_id
+        assert activation.rollback_status(state)["rollback_available"]
+        store = server.engine.store
+        person = store.create_person("Saved face")
+        store.add_embedding(person.person_id, (1.0,) + (0.0,) * 511, 1.0)
+        with sync_playwright() as playwright:
+            browser, page = _owner_page(playwright, server)
+            section = page.get_by_role("region", name="Face recognition")
+            expect(section.get_by_text("Yes, the previous pair is kept")).to_be_visible()
+            expect(section.get_by_text("this library cannot switch", exact=False)).to_be_visible()
+            expect(section.get_by_role("button", name="Use previous model files…")).to_be_disabled()
+            browser.close()
+        with pytest.raises(ModelActivationRefused, match="saved or staged"):
+            activation.prepare_rollback()
+        assert activation.active_state().active_bundle_id == second.bundle_id
+        assert store.library_embedding_space() == server.engine.embedding_space
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def test_issue122_use_previous_model_files_is_unavailable_without_an_earlier_pair(tmp_path):
     from playwright.sync_api import sync_playwright
 
@@ -4057,14 +4255,14 @@ def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtim
     server = create_server(port=0, data_dir=tmp_path / "data", runtime="onnx")
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    damaged = tmp_path / "det_500m.onnx"
+    damaged = tmp_path / "détecteur.ONNX"
     damaged.write_bytes(b"not an onnx graph" * 64)
-    recognizer = tmp_path / "w600k_r50.onnx"
+    recognizer = tmp_path / "matching.onnx"
     recognizer.write_bytes(b"also not an onnx graph" * 64)
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=os.environ.get("SENTRIFACE_QA_CHROMIUM") or None)
-            page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+            page = browser.new_context(viewport={"width": 390, "height": 1000}).new_page()
             page.set_default_timeout(15000)
             page.goto(f"http://127.0.0.1:{server.server_port}/")
             _field(page, "Account name").fill("smoke-owner")
@@ -4074,14 +4272,26 @@ def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtim
             gate = page.get_by_role("region", name="Set up face recognition")
             expect(gate).to_be_visible()
             expect(gate.get_by_role("list", name="Setup progress")).to_contain_text("2 · Face recognition")
-            gate.get_by_role("button", name=re.compile("^Personal or research")).click()
+            gate.get_by_role("button", name=re.compile("^Non-commercial research")).click()
             for title, path in (("Face finder file", damaged), ("Face matching file", recognizer)):
                 with page.expect_file_chooser() as chooser:
                     gate.get_by_role("button", name=f"Choose file… for {title}").click()
                 with page.expect_response(lambda reply: "/api/models/upload" in reply.url):
                     chooser.value.set_files(str(path))
-            expect(gate.get_by_text("Files recognized.", exact=False)).to_be_visible()
-            gate.get_by_label(re.compile("^I confirm that I am allowed")).check()
+            confirm = gate.get_by_label(re.compile("^I confirm that I am allowed"))
+            confirm.check()
+            gate.get_by_label("Organization or owner", exact=False).fill("Test lab")
+            expect(confirm).not_to_be_checked()
+            confirm.check()
+            with page.expect_file_chooser() as chooser:
+                gate.get_by_role("button", name="Choose file… for Calibration file (optional)").click()
+            with page.expect_response(lambda reply: "/api/models/upload?kind=calibration" in reply.url) as uploaded:
+                chooser.value.set_files({"name": "thresholds.json", "mimeType": "application/json", "buffer": b"{}"})
+            assert uploaded.value.status == 201
+            expect(confirm).not_to_be_checked()
+            gate.get_by_role("button", name="Use built-in thresholds").click()
+            expect(confirm).not_to_be_checked()
+            confirm.check()
             with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")) as installed:
                 gate.get_by_role("button", name="Prepare setup").click()
             assert installed.value.status >= 400
@@ -4097,10 +4307,13 @@ def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtim
                 with page.expect_response(lambda reply: "/api/models/upload" in reply.url) as uploaded:
                     chooser.value.set_files(str(path))
                 assert uploaded.value.status == 201
+            expect(confirm).not_to_be_checked()
+            expect(gate.get_by_role("button", name="Prepare setup")).to_be_disabled()
+            confirm.check()
             # The identical pair was already copied, so setup offers to check that copy again.
             with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")):
                 gate.get_by_role("button", name="Prepare setup").click()
-            expect(gate.get_by_text("These files were copied earlier.", exact=False)).to_be_visible()
+            expect(gate.get_by_text("Model files were copied earlier.", exact=False)).to_be_visible()
             with page.expect_response(lambda reply: reply.url.endswith("/api/models/activation/prepare")) as prepared:
                 gate.get_by_role("button", name="Check again").click()
             assert prepared.value.status >= 400

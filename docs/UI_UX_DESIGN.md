@@ -7,6 +7,8 @@
 
 ## Final r4 corrections (#122, #6 M8)
 
+The notification close icon has the accessible name **Dismiss notification**. It dismisses the individual message. The separate position reset applies to the stack.
+
 The Person **Connections graph** follows r4's portrait graph: circular portraits with names, weighted edges, inactive people shown grey and not selectable, zoom/Fit and a person or connection Inspector whose evidence list opens the Event. Each **Recent sightings** row quotes that person's own Sighting Note. The **World cluster Inspector** follows r4's drill: three metric cards, a collapsed factual explanation, collection tabs with counts and compact rows; its activity figure is labelled **Event appearances** because a person counts once per Event. Supporting and Event **photographs** show the date, Event, place and a plain evidence sentence, never record identifiers.
 
 **Review photos** never shows an empty queue: it says when a batch is opening, offers Try again when it cannot be read, opens Event details, then the next undecided face in photo order. A decided face shows **You chose: …** with Change; a skipped face shows **Left for later** with Decide now. Suggestions use r4's four **similarity bands** (strong, moderate, weak, very weak) mapped from the calibrated server tiers without numeric scores, with r4's decision stack and visible key hints. Paired form fields place hints under their inputs so they line up.
@@ -42,6 +44,8 @@ In Edit face decision, a Defence operator can fill Rank and Country on either fa
 Settings opens to General for signed-in roles. An installation awaiting licence activation opens to License & activation for accounts with access to that section. Section navigation exposes the operations allowed by each account's capabilities and becomes a horizontal rail in narrow layouts. General groups theme and session, with privacy and a lock action for accounts that have access to operational Settings. Backups & restore links to Safety Copy in System details where that section is available. Technical users retain diagnostic report and support package export in About & support.
 
 First-run Safety Copy and Settings → System details share the D-R3-2 drive selector. An Administrator opens the selector, chooses an eligible connected drive, reads its managed `SentriFace Backup` destination and explicitly saves. Refresh checks for newly connected drives. Cancel preserves the current configuration and recovery code. Successful configuration presents the one-time recovery code and the same-drive warning when applicable. Owner setup, sign-in, required password change, recovery and model setup share the gate surface and theme tokens. See the [approved r4 design](https://github.com/suraj-singh12/sentri-face-edge/tree/8bd4c8bcff903d5f40540825d64faa7582e4356a/audit-results/issue-6/2026-11-30-design-final-amendments-r4) and the [approved Safety Copy decision](https://github.com/suraj-singh12/sentri-face-edge/issues/6#issuecomment-7474994966).
+
+The P1.2 development setup retains the r4 admission gate and activation dialog. The purpose and licence choices describe use rights. File rows show the selected detector, recognizer and optional calibration. Changing the selection clears confirmation. System details identifies the declarer separately from the activation time and retains the non-commercial research notice.
 
 ## World investigation (#6 M6)
 
@@ -230,3 +234,20 @@ uses a current proof lookup to describe remaining managed recovery availability.
 Duplicate import remains explicit and repeats consent if the planned removal
 identities change. #115 adds no navigation or destination picker. Reconcile
 these status messages with the restricted local-drive selector after M8.
+
+P1.3 exposes **Restore from a backup…** to administrators from the existing
+model setup gate when recognition is paused. It uses the same acknowledgment
+and typed confirmation as Backups & restore. **Verify original model files…**
+is available for an unbound library with model files ready to inspect. The
+workflow requires independently verified fingerprints and an evidence
+reference before recording lineage.
+
+## 3.1.0 pilot confirmations
+
+**Activate this model?** explains that a library with saved embeddings requires the original detector and recognizer in the same embedding space. In **Delete this backup?**, a verified alternative still carries a caution because its content can be empty or older. Check the date and contents first. Both messages reuse the existing confirmation dialog. See the [operator guide](PILOT.md).
+
+## 18 December 2026 · Pilot photo corrections (unreleased)
+
+The Check a photo drop area forwards clicks to the single-photo picker through one handler. The existing button remains the keyboard target. Review photos uses a directory input without an image filter and a separate multiple-image button. During Faces in a multi-photo batch Event, More review actions opens Discard photo. The standard destructive confirmation shows the selected photograph, permits a different choice and blocks removing the last detected face. Face and group confirmations explain retained photographs. Attach Media retains its separate cancellation flow.
+
+Settings → System details → Face recognition uses the shared Settings row surface around the Installed models definition list. Labels align with the action rows. Thin dividers separate entries. At pane widths up to 480 px, values sit below labels and actions below descriptions. Each role sees the fields supplied by its existing model status.

@@ -8,12 +8,13 @@ import os
 import re
 import threading
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 from sentriface.config import RuntimeConfig
+from sentriface.embedding_space import EmbeddingSpace
 from sentriface.engine import FaceEngine, RecognitionRuntimeSnapshot
 from sentriface.errors import ModelSetupError
 from sentriface.model_bundle import (
@@ -43,7 +44,7 @@ _TOKEN_FIELDS = frozenset({
     "version", "action", "bundle_id", "bundle_fingerprint", "active_bundle_id",
     "active_fingerprint", "manifest_version", "compatibility_version",
     "calibration_fingerprint", "usage_fingerprint", "runtime_facts",
-    "prepared_at", "expires_at",
+    "prepared_at", "expires_at", "embedding_space_id",
 })
 
 
@@ -58,6 +59,7 @@ class PreparedRecognitionRuntime:
     embedder: Any
     usage: dict[str, object]
     facts: dict[str, object]
+    embedding_space: EmbeddingSpace | None = None
 
 
 @dataclass(frozen=True)
@@ -103,6 +105,7 @@ class ModelActivationService:
         self._lock = threading.RLock()
         self.state_path = authority.root / "active.json"
         self.receipts_dir = authority.root / "receipts"
+        self.intent_path = authority.root / "activation-intent.json"
 
     def bootstrap_legacy_state(self) -> ActiveModelState | None:
         """Adopt a complete old live layout once; never repairs an invalid layout."""
@@ -133,7 +136,7 @@ class ModelActivationService:
         return bundle
 
     def active_state(self) -> ActiveModelState | None:
-        if not self.state_path.exists():
+        if not self.state_path.exists() and not self.state_path.is_symlink():
             return None
         payload = _read_json(self.state_path)
         if set(payload) != _ACTIVE_FIELDS or payload.get("version") != MODEL_ACTIVE_STATE_VERSION:
@@ -155,8 +158,6 @@ class ModelActivationService:
         bundle = self.authority.read_bundle(bundle_id)
         if bundle.fingerprint != fingerprint:
             raise ModelSetupError("Active model bundle fingerprint changed")
-        if previous is not None:
-            self.authority.read_bundle(previous)
         return state
 
     def prepare_model_activation(
@@ -177,6 +178,7 @@ class ModelActivationService:
                 if active is None or active.previous_bundle_id != bundle.bundle_id:
                     raise ModelActivationRefused("Rollback target is not the retained previous bundle")
             runtime = self.runtime_factory(bundle, self.engine.config)
+            self._require_runtime_space(runtime)
             facts = _validate_runtime_facts(runtime.facts)
             now = self._now()
             payload = {
@@ -191,6 +193,7 @@ class ModelActivationService:
                 "calibration_fingerprint": bundle.components["calibration"]["sha256"],
                 "usage_fingerprint": bundle.components["model_usage"]["sha256"],
                 "runtime_facts": facts,
+                "embedding_space_id": runtime.embedding_space.fingerprint if runtime.embedding_space else None,
                 "prepared_at": _utc(now),
                 "expires_at": _utc(now + timedelta(seconds=MODEL_PREPARATION_EXPIRY_SECONDS)),
             }
@@ -203,6 +206,30 @@ class ModelActivationService:
                 "expires_at": payload["expires_at"],
                 "confirmation_phrase": "ACTIVATE MODEL" if normalized_action == "ACTIVATE" else "ROLL BACK MODEL",
             }
+
+    def rollback_status(self, state: ActiveModelState | None) -> dict[str, bool]:
+        status = {"previous_bundle_retained": False, "rollback_available": False}
+        if state is None or state.previous_bundle_id is None:
+            return status
+        try:
+            previous = self.authority.read_bundle(state.previous_bundle_id)
+            status["previous_bundle_retained"] = True
+            if self.engine.enforce_space:
+                space = self.engine.embedding_space
+                if space is None or space.pipeline != "scrfd-arcface-cpu-v1":
+                    return status
+                # Check the pair against the current pipeline without loading a second
+                # ONNX runtime. Preparation and execution still verify the full runtime.
+                candidate = replace(
+                    space,
+                    detector_sha256=previous.components["detector"]["sha256"],
+                    recognizer_sha256=previous.components["recognizer"]["sha256"],
+                )
+                self.engine.store.require_library_space(candidate)
+        except ModelSetupError:
+            return status
+        status["rollback_available"] = True
+        return status
 
     def prepare_rollback(self) -> dict[str, object]:
         state = self.active_state()
@@ -225,9 +252,13 @@ class ModelActivationService:
         actor_user_id, actor_username = _actor(actor)
         _optional_bounded(reason, "activation reason", 500)
         with self._lock:
+            if self.intent_path.exists() or self.intent_path.is_symlink():
+                raise ModelActivationRefused("Model activation recovery requires restarting SentriFace")
             existing = self._read_receipt(operation)
             if existing is not None:
-                if existing["bundle_id"] != bundle_id or existing["action"] != action:
+                if (existing["bundle_id"] != bundle_id or existing["action"] != action
+                        or existing["bundle_fingerprint"] != payload["bundle_fingerprint"]
+                        or existing["actor_user_id"] != actor_user_id):
                     raise ModelActivationRefused("Model activation operation ID has conflicting intent")
                 return _receipt_dto(existing, idempotent=True)
             self._require_not_expired(payload)
@@ -238,7 +269,10 @@ class ModelActivationService:
             try:
                 self._checkpoint("before_runtime_construct")
                 runtime = self.runtime_factory(bundle, self.engine.config)
-                if _validate_runtime_facts(runtime.facts) != payload["runtime_facts"]:
+                self._require_runtime_space(runtime)
+                runtime_space_id = runtime.embedding_space.fingerprint if runtime.embedding_space else None
+                if (runtime_space_id != payload["embedding_space_id"]
+                        or _validate_runtime_facts(runtime.facts) != payload["runtime_facts"]):
                     raise ModelActivationRefused("Prepared runtime compatibility facts changed")
                 self._checkpoint("after_runtime_construct")
             except Exception as exc:
@@ -257,7 +291,7 @@ class ModelActivationService:
                     "Model activation failed before publication; the current runtime is unchanged"
                 ) from exc
             old_snapshot: RecognitionRuntimeSnapshot | None = None
-            published = False
+            publishing = False
             swapped = False
             try:
                 new_state = ActiveModelState(
@@ -267,32 +301,37 @@ class ModelActivationService:
                     activated_at=created_at,
                     operation_id=operation,
                 )
+                receipt = _receipt(
+                    operation, action, "COMMITTED", bundle, old_state,
+                    actor_user_id, actor_username, created_at, created_at,
+                    "Recognition runtime activation committed",
+                )
                 self._checkpoint("before_publish")
+                _replace_json(self.intent_path, {
+                    "version": 1,
+                    "before": _active_payload(old_state) if old_state else None,
+                    "after": _active_payload(new_state),
+                    "receipt": receipt,
+                })
+                publishing = True
                 self._write_active_state(new_state)
-                published = True
                 self._checkpoint("after_publish")
                 old_snapshot = self.engine.replace_recognition_runtime(
                     config=runtime.config,
                     detector=runtime.detector,
                     embedder=runtime.embedder,
                     model_usage=runtime.usage,
+                    **({"embedding_space": runtime.embedding_space} if runtime.embedding_space else {}),
                 )
                 swapped = True
                 self._checkpoint("after_runtime_swap")
-                receipt = _receipt(
-                    operation, action, "COMMITTED", bundle, old_state,
-                    actor_user_id, actor_username, created_at, _utc(self._now()),
-                    "Recognition runtime activation committed",
-                )
                 self._checkpoint("before_receipt")
-                self._write_receipt(receipt)
-                return _receipt_dto(receipt, idempotent=False)
             except Exception as exc:
                 rollback_error: Exception | None = None
                 try:
                     if swapped and old_snapshot is not None:
                         self.engine.restore_recognition_runtime(old_snapshot)
-                    if published:
+                    if publishing:
                         self._restore_active_state(old_state)
                 except Exception as rollback_exc:  # pragma: no cover - reported as unsafe.
                     rollback_error = rollback_exc
@@ -307,6 +346,8 @@ class ModelActivationService:
                 )
                 try:
                     self._write_receipt(failed)
+                    if publishing:
+                        _remove_activation_intent(self.intent_path)
                 except Exception:
                     pass
                 if isinstance(exc, ModelActivationRefused):
@@ -314,6 +355,28 @@ class ModelActivationService:
                 raise ModelActivationRefused(
                     "Model activation failed; the previous runtime remains active"
                 ) from exc
+            try:
+                self._write_receipt(receipt)
+            except (OSError, ModelSetupError) as exc:
+                # Publication and the runtime swap completed. Keep the intent
+                # until startup verifies the pointer and the exact receipt.
+                raise ModelActivationRefused("Model activation recovery requires restarting SentriFace") from exc
+            try:
+                _remove_activation_intent(self.intent_path)
+            except OSError:
+                # Pointer and receipt are durable. Startup can remove this intent.
+                pass
+            return _receipt_dto(receipt, idempotent=False)
+
+    def _require_runtime_space(self, runtime: PreparedRecognitionRuntime) -> None:
+        if not getattr(self.engine, "enforce_space", False):
+            return
+        if runtime.embedding_space is None:
+            raise ModelActivationRefused("The prepared runtime has no embedding space")
+        try:
+            self.engine.store.require_library_space(runtime.embedding_space)
+        except ModelSetupError as exc:
+            raise ModelActivationRefused(str(exc)) from exc
 
     def _validate_precondition(self, payload: dict[str, object], bundle: ModelBundle) -> None:
         if payload["bundle_fingerprint"] != bundle.fingerprint:
@@ -337,15 +400,7 @@ class ModelActivationService:
             raise ModelActivationRefused("Prepared rollback target is stale")
 
     def _write_active_state(self, state: ActiveModelState) -> None:
-        payload = {
-            "version": MODEL_ACTIVE_STATE_VERSION,
-            "active_bundle_id": state.active_bundle_id,
-            "active_fingerprint": state.active_fingerprint,
-            "previous_bundle_id": state.previous_bundle_id,
-            "activated_at": state.activated_at,
-            "operation_id": state.operation_id,
-        }
-        _replace_json(self.state_path, payload)
+        _replace_json(self.state_path, _active_payload(state))
 
     def _restore_active_state(self, state: ActiveModelState | None) -> None:
         if state is None:
@@ -356,7 +411,7 @@ class ModelActivationService:
 
     def _read_receipt(self, operation_id: str) -> dict[str, object] | None:
         path = self.receipts_dir / f"{operation_id}.json"
-        if not path.exists():
+        if not path.exists() and not path.is_symlink():
             return None
         payload = _read_json(path)
         if set(payload) != _RECEIPT_FIELDS or payload.get("version") != MODEL_RECEIPT_VERSION:
@@ -366,13 +421,12 @@ class ModelActivationService:
     def _write_receipt(self, payload: dict[str, object]) -> None:
         self.receipts_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         path = self.receipts_dir / f"{payload['operation_id']}.json"
-        if path.exists():
+        if path.exists() or path.is_symlink():
             existing = _read_json(path)
             if existing != payload:
                 raise ModelActivationRefused("Model activation receipt conflicts")
             return
-        _write_json_exclusive(path, payload)
-        _fsync_directory(path.parent)
+        _replace_json(path, payload)
 
     def _encode_token(self, payload: dict[str, object]) -> str:
         body = _canonical(payload)
@@ -424,15 +478,82 @@ class ModelActivationService:
             self._failure_injector(name)
 
 
+def _active_payload(state: ActiveModelState) -> dict[str, object]:
+    return {"version": MODEL_ACTIVE_STATE_VERSION, **state.dto(), "operation_id": state.operation_id}
+
+
+def _remove_activation_intent(path: Path) -> None:
+    path.unlink(missing_ok=True)
+    _fsync_directory(path.parent)
+
+
+def _reconcile_activation_intent(authority: ModelBundleAuthority) -> None:
+    """Reconcile only the exact transition recorded before durable publication."""
+    path = authority.root / "activation-intent.json"
+    if not path.exists() and not path.is_symlink():
+        return
+    intent = _read_json(path)
+    before, after, receipt = (intent.get(key) for key in ("before", "after", "receipt"))
+    if (intent.keys() != {"version", "before", "after", "receipt"} or intent["version"] != 1
+            or not isinstance(after, dict) or after.keys() != _ACTIVE_FIELDS
+            or before is not None and (not isinstance(before, dict) or before.keys() != _ACTIVE_FIELDS)
+            or not isinstance(receipt, dict) or receipt.keys() != _RECEIPT_FIELDS):
+        raise ModelSetupError("Model activation intent is malformed")
+    operation = _operation_id(str(receipt["operation_id"]))
+    if (after["operation_id"] != operation or receipt["status"] != "COMMITTED"
+            or after["active_bundle_id"] != receipt["bundle_id"]
+            or after["active_fingerprint"] != receipt["bundle_fingerprint"]
+            or after["previous_bundle_id"] != receipt["previous_bundle_id"]):
+        raise ModelSetupError("Model activation intent conflicts with its receipt")
+    state_path = authority.root / "active.json"
+    state = _read_json(state_path) if state_path.exists() or state_path.is_symlink() else None
+    receipt_path = authority.root / "receipts" / f"{operation}.json"
+    existing = _read_json(receipt_path) if receipt_path.exists() or receipt_path.is_symlink() else None
+    if state == after:
+        bundle = authority.read_bundle(str(receipt["bundle_id"]))
+        if bundle.fingerprint != receipt["bundle_fingerprint"] or existing not in (None, receipt):
+            raise ModelSetupError("Published model activation intent cannot be reconciled")
+        if existing is None:
+            _replace_json(receipt_path, receipt)
+    elif state == before:
+        if existing is not None and (
+            existing.keys() != _RECEIPT_FIELDS or existing["status"] != "FAILED"
+            or any(existing[key] != receipt[key] for key in (
+                "operation_id", "bundle_id", "bundle_fingerprint", "action", "actor_user_id",
+            ))
+        ):
+            raise ModelSetupError("Unpublished model activation intent conflicts with its receipt")
+    else:
+        raise ModelSetupError("Model activation authority conflicts with its pending intent")
+    _remove_activation_intent(path)
+
+
+def require_synthetic_root(authority: ModelBundleAuthority) -> None:
+    """Keep the synthetic runtime out of roots with operational model authority."""
+    for name in ("active.json", "activation-intent.json"):
+        path = authority.root / name
+        if path.exists() or path.is_symlink():
+            raise ModelSetupError("Synthetic recognition requires a separate data directory")
+
+
 def resolve_startup_model_bundle(
     authority: ModelBundleAuthority,
     *,
     now: Callable[[], datetime] | None = None,
+    reconcile_interrupted: bool = False,
+    adopt_legacy: bool = True,
 ) -> ModelBundle | None:
-    """Resolve or adopt active operational model state before engine construction."""
+    """Resolve active authority. Reconciliation requires the server instance lock."""
+    path = authority.root / "activation-intent.json"
+    if reconcile_interrupted:
+        _reconcile_activation_intent(authority)
+    elif path.exists() or path.is_symlink():
+        raise ModelSetupError("Model activation recovery requires restarting SentriFace")
     clock = now or (lambda: datetime.now(timezone.utc))
     state_path = authority.root / "active.json"
-    if not state_path.exists():
+    if not state_path.exists() and not state_path.is_symlink():
+        if not adopt_legacy:
+            return None
         bundle = authority.adopt_legacy_live_bundle()
         if bundle is None:
             return None
@@ -455,7 +576,6 @@ def resolve_startup_model_bundle(
         previous = _opaque_id(previous, "previous bundle")
         if previous == bundle_id:
             raise ModelSetupError("Active and previous model bundles cannot be identical")
-        authority.read_bundle(previous)
     bundle = authority.read_bundle(bundle_id)
     if bundle.fingerprint != fingerprint:
         raise ModelSetupError("Active model bundle fingerprint changed")

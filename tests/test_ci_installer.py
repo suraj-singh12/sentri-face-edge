@@ -85,7 +85,7 @@ def test_workflow_gates_installer_but_not_failure_reports():
     workflow = (ROOT / '.github/workflows/ci.yml').read_text()
     assert "if: success() && steps.package.outcome == 'success'" in workflow
     assert 'qa-fixtures/installer-public/*\n' not in workflow
-    assert 'qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe\n' in workflow
+    assert 'qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe\n' not in workflow
     assert 'qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe.sha256' in workflow
     assert '.github/actions/windows-acceptance' in workflow
     assert 'dist/windows-x64/2.0.0/*' not in workflow
@@ -94,20 +94,26 @@ def test_workflow_gates_installer_but_not_failure_reports():
     assert 'exit $LASTEXITCODE' in action
     package = (ROOT / 'scripts/ci_package_windows.ps1').read_text()
     assert 'inspect_installed_variant.ps1' in package
-    assert 'installed-inspection-$key.json' in package
+    assert 'installed-inspection-commercial.json' in package
+    assert '"-ExactCleanCommercial"' in package
     release = (ROOT / '.github/workflows/release-candidates.yml').read_text()
     candidate, evidence = release.split('- name: Upload exact candidate acceptance evidence')
     assert 'dist/windows-x64/*/checksums.sha256' in candidate
-    assert 'dist/windows-x64/*/SentriFaceEdge-*-Commercial-x64.exe\n' in candidate
+    assert 'dist/windows-x64/*/SentriFaceEdge-*-Commercial-x64.exe\n' not in candidate
+    assert 'dist/windows-x64/*/commercial-payload.json\n' in candidate
     assert 'qa-fixtures/installer-public/' not in candidate
     assert 'packaging-acceptance.json' in evidence
     assert 'installed-inspection-commercial.json' in release
-    assert 'build.log' in release
+    for path in (ROOT / '.github/workflows').glob('*.yml'):
+        for line in path.read_text().splitlines():
+            assert not line.strip().endswith('Commercial-x64.exe')
+            assert not line.strip().endswith('engineering-provenance.json')
+    assert 'build.log' not in release
     assert 'build-transcript.txt' not in release
 
 @pytest.mark.parametrize('stage,description', [
     ('installer-evidence', 'Verify installer publication inputs'),
-    ('installer-upload', 'Upload validated Windows installer'),
+    ('installer-upload', 'Upload Windows qualification evidence'),
 ])
 def test_publication_failures_are_identified(stage, description, tmp_path):
     spec = importlib.util.spec_from_file_location('ci_report_installer_test', ROOT / 'scripts/ci_report.py')

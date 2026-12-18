@@ -1,4 +1,6 @@
 from __future__ import annotations
+import math
+
 from loguru import logger
 from pathlib import Path
 from typing import Any
@@ -25,8 +27,11 @@ class OnnxRuntimeSession:
             sess_options=options,
             providers=["CPUExecutionProvider"],
         )
-        self.input_name = self.session.get_inputs()[0].name
-        self.input_shape = self.session.get_inputs()[0].shape
+        inputs = self.session.get_inputs()
+        if len(inputs) != 1 or inputs[0].type != "tensor(float)":
+            raise ModelSetupError("ONNX input shape or type is unsupported. Expected one float32 image input.")
+        self.input_name = inputs[0].name
+        self.input_shape = inputs[0].shape
 
     def run(self, input_tensor: Any) -> list[Any]:
         return self.session.run(None, {self.input_name: input_tensor})
@@ -88,8 +93,9 @@ class OnnxArcFaceEmbedder:
         crop = crop_face(image, face, output_size=self.output_size)
         tensor = _arcface_tensor(crop)
         outputs = self.runtime.run(tensor)
-        vector = _flatten(outputs[0])
-        return _normalize(vector)
+        if len(outputs) != 1:
+            raise ModelSetupError("Recognizer embedding output must contain one vector")
+        return _validated_embedding(outputs[0])
 
 
 def validate_onnx_runtime_pair(
@@ -105,6 +111,9 @@ def validate_onnx_runtime_pair(
     recognizer_input = _bounded_shape(embedder.runtime.input_shape, "recognizer")
     if not _channel_first_rgb(detector_input) or not _channel_first_rgb(recognizer_input):
         raise ModelSetupError("Detector and recognizer must use four-dimensional RGB input")
+    crop_size = embedder.output_size
+    if any(size not in (None, "dynamic", crop_size) for size in recognizer_input[2:]):
+        raise ModelSetupError(f"Recognizer input shape must accept {crop_size}x{crop_size} face crops")
     detector_outputs = detector_session.get_outputs()
     detector_output_count = len(detector_outputs)
     simple_output = any(
@@ -158,7 +167,7 @@ def _bounded_shape(value: object, label: str) -> list[object]:
 
 
 def _channel_first_rgb(shape: list[object]) -> bool:
-    return shape[1] in {3, "dynamic", None}
+    return shape[0] in {1, "dynamic", None} and shape[1] in {3, "dynamic", None}
     
 """
 Convert OpenCV image into the exact format the detector model expects.
@@ -564,6 +573,13 @@ Function converts whatever the model returned into a simple 1D Python list of fl
 def _flatten(output: Any) -> list[float]:
     np = _numpy()
     return np.asarray(output, dtype=np.float32).reshape(-1).tolist()
+
+
+def _validated_embedding(output: Any) -> Embedding:
+    vector = _flatten(output)
+    if len(vector) != 512 or not all(math.isfinite(value) for value in vector) or not any(vector):
+        raise ModelSetupError("Recognizer embedding output must be finite, nonzero and 512-dimensional")
+    return _normalize(vector)
 
 
 '''

@@ -1,5 +1,7 @@
 # SentriFace Edge agent handoff
 
+Use the [campaign status](model-neutrality/STATUS.md), [workflow](model-neutrality/WORKFLOW.md) and [release process](RELEASE_PROCESS.md) for current Phase 1 work on `dev`. The [published v3.0.0 pilot](https://github.com/suraj-singh12/sentri-face-edge/releases/tag/v3.0.0) is the compatibility reference. The entries below preserve historical checkpoints, including their original version numbers, branch instructions and pending tasks.
+
 ## M8 implementation and acceptance continuation
 
 PR #120 contains the recovered implementation, generated assets and World refinements on `feature/issue-6-m8-integrated-acceptance`. Start with the [execution checkpoint](../M8-EXECUTION-STATE.md) and [acceptance report](../qa-evidence/m8/acceptance.md). The operation register and authorization matrix point to exact application evidence, and the native checklist identifies the remaining Windows work. Reconcile the original Devin operation IDs if those artifacts become accessible. Issue #6 governs acceptance and the approved r4 scope.
@@ -49,7 +51,6 @@ symbol sets and their regression coverage when moving that logic.
 | Exact-head milestone rehearsal | Use the supported `packaging-acceptance` or `release-validation` label route as appropriate. An independent label event or changed merge tree can require an exact-head run. |
 | Manually selected Commercial candidate | The registered public `release-candidates` workflow takes the selected ref's full SHA and packages Commercial. |
 | Numeric release-branch push | The formal Commercial workflow checks version, ancestry, legal approvals, native qualification and LGPL closure. Its unsigned output can only be published as a pilot prerelease. |
-| Research engineering or pilot qualification | Owner-controlled private workflows require exact model permissions and genuine dual acceptance with installed-model, lifecycle and application-identity evidence. The formal private workflow repackages the exact qualified model-free Commercial payload. |
 
 Accept installer evidence from a successful producer and its matching attempt.
 Read `packaging-acceptance.json` and verify the checkout, tree, scope, input

@@ -234,7 +234,7 @@ function LicensedWorkspace({ user, logout, lock, changePassword, license }) {
     showRecoveryWarning ? { id: "safety-copy", color: "red", title: "Your safety copy needs attention", body: "Your latest external backup is unavailable. The owner can check it in Settings.", actionLabel: "Settings", action: canOpenSettings ? () => navigate("debug") : null } : null,
     showBackupReminder ? { id: "backup", color: "blue", title: "Backup recommended", body: "You have changes since your last backup.", actionLabel: "Back up", action: actions.requestBackup } : null,
     state.profile?.runtime === "dev" ? { id: "demo", color: "yellow", title: "Demo mode", body: "Results are simulated for testing and are not real face matches." } : null,
-    state.profile?.model_usage?.research_only ? { id: "model", color: "orange", title: "Personal or research use only", body: "The selected model files are not approved here for business or paid use." } : null,
+    state.profile?.model_usage?.research_only ? { id: "model", color: "orange", title: "Non-commercial research use", body: "The selected model files are not approved here for business or paid use." } : null,
     state.profile?.index?.degraded_reason ? { id: "compatibility", color: "yellow", title: "Compatibility mode", body: "Face search is still available, but may be slower than usual." } : null,
   ].filter(Boolean);
   const { loadBackups } = actions;
@@ -485,6 +485,7 @@ function LicensedWorkspace({ user, logout, lock, changePassword, license }) {
               const result = await actions.completeQueueEncounter();
               if (state.queueActiveEncounter?.target_observation_id) await openSavedEvent(result.observation_id);
             }}
+            onDiscardPhoto={actions.discardQueuePhoto}
             onDiscardEncounter={guarded(actions.discardQueueEncounter)}
             onFiles={guarded((files) => actions.scanQueueFiles(Array.from(files || [])))}
             onFolder={guarded((files) => actions.scanQueueFiles(Array.from(files || [])))}
@@ -751,7 +752,7 @@ function retentionWarning(duplicate) {
 function backupDeleteNote(target) {
   if (!target) return null;
   if (target.remainingRecovery === "usable") {
-    return { tone: "safe", text: "Another managed backup has passed recovery verification." };
+    return { tone: "caution", text: "Another backup passed verification. It may be empty or lack recent work. Check its date and contents before deleting this copy." };
   }
   return { tone: "danger", text: "Deleting this backup may leave no proven usable managed copy." };
 }

@@ -113,28 +113,16 @@ class P14PackagingContractTest(unittest.TestCase):
         self.assertIn("Cert:\\CurrentUser\\TrustedPublisher", trust)
         self.assertIn("ExpectedSubject", trust)
 
-    def test_variant_packaging_and_research_payload_are_controlled(self) -> None:
-        build = (ROOT / "build_release.ps1").read_text(encoding="utf-8")
-        installer = (ROOT / "installer" / "SentriFaceEdge.iss").read_text(encoding="utf-8")
-        self.assertIn('[ValidateSet("Commercial", "Research", "Both")]', build)
-        self.assertIn("scripts\\acquire_research_models.py", build)
-        self.assertIn("SentriFaceEdge-$Version-$Variant-x64", build)
-        self.assertIn("/DResearchModels", build)
-        self.assertIn("bundled-models", installer)
-        self.assertIn("HideResearchPayloadForCommercialInstall", installer)
-        self.assertIn("Result := RenameFile(Target, Source);", installer)
-        self.assertIn("RestoreHiddenResearchPayload", installer)
-        self.assertIn("RemoveHiddenResearchPayload", installer)
-        self.assertNotIn("[InstallDelete]", installer)
-        self.assertNotIn("ssPostInstall", installer)
-        self.assertIn("'/D /C ' + Command", installer)
-        installed = (ROOT / "scripts" / "inspect_installed_variant.ps1").read_text(encoding="utf-8")
-        self.assertIn("Commercial installation contains", installed)
-        self.assertIn("Research model identity mismatch", installed)
-        self.assertIn("unins000.exe", installed)
-        self.assertIn("installed-variant-inspection", installed)
-        self.assertIn("[IO.File]::WriteAllText(", build)
-        self.assertIn('"$InstallerDigest  $(Split-Path -Leaf $Installer)`n"', build)
+    def test_packaging_has_one_byom_variant_and_preserves_legacy_payloads(self) -> None:
+        build = (ROOT / "build_release.ps1").read_text()
+        installer = (ROOT / "installer/SentriFaceEdge.iss").read_text()
+        installed = (ROOT / "scripts/inspect_installed_variant.ps1").read_text()
+        self.assertIn('[ValidateSet("Commercial")]', build)
+        self.assertNotIn("acquire_research_models", build)
+        self.assertNotIn("bundled-models", installer)
+        self.assertIn("Bundled models are not supported", installer)
+        self.assertIn("ExactCleanCommercial", installed)
+        self.assertIn("must not include a bundled model payload", (ROOT / "scripts/inspect_release_artifacts.py").read_text())
 
     def test_build_excludes_models_and_requires_native_runtime_components(self) -> None:
         build = (ROOT / "build_release.ps1").read_text(encoding="utf-8")
@@ -226,27 +214,28 @@ class P14PackagingContractTest(unittest.TestCase):
     def test_installer_includes_license_notices_and_bounded_verified_shutdown(self) -> None:
         installer = (ROOT / "installer" / "SentriFaceEdge.iss").read_text(encoding="utf-8")
         self.assertIn(
-            "#ifdef ResearchModels\nLicenseFile=..\\LICENSE\n#else\nLicenseFile=..\\EULA.txt\n#endif",
+            "LicenseFile=..\\EULA.txt",
             installer,
         )
         self.assertIn('Source: "..\\EULA.txt"; DestDir: "{app}"', installer)
         self.assertIn('Source: "..\\LICENSE"; DestDir: "{app}"', installer)
         self.assertIn('Source: "..\\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"', installer)
-        self.assertIn('#define MyPublisher "SentriFace"', installer)
+        self.assertIn('#define MyPublisher "Suraj Singh"', installer)
         self.assertIn("VersionInfoCopyright={#MyCopyright}", installer)
-        copyright_notice = "Copyright (c) 2026 suraj-singh12. All rights reserved."
+        copyright_notice = "Copyright (c) 2026 Suraj Singh. All rights reserved."
         self.assertIn(f'#define MyCopyright "{copyright_notice}"', installer)
         proprietary_notice = (ROOT / "LICENSE").read_text(encoding="utf-8")
         self.assertIn(copyright_notice, proprietary_notice)
         self.assertIn("personal, non-commercial", proprietary_notice)
-        self.assertIn("suraj-singh12/sentriface-edge-research-installers", proprietary_notice)
+        self.assertIn("Distribution is restricted to the owner.", proprietary_notice)
         self.assertIn("Keep Microsoft's notices intact.", proprietary_notice)
         eula = (ROOT / "EULA.txt").read_text(encoding="utf-8")
         for required in (
             "contact@sentriface.in",
             "https://sentriface.in",
+            "https://downloads.sentriface.in",
             "BYOM",
-            "suraj-singh12",
+            "Suraj Singh",
             "Keep Microsoft's notices intact.",
             "human verification",
             "LGPL-2.1+",
@@ -413,7 +402,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def test_reused_commercial_reference_passes_the_private_static_inspection_handoff(tmp_path, monkeypatch):
+def test_commercial_publication_checks_exact_inspection_and_provenance(tmp_path, monkeypatch):
     from scripts.prepare_ci_installer import prepare
 
     commands = [("init", "-q"), ("add", "."), ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
@@ -446,7 +435,4 @@ def test_reused_commercial_reference_passes_the_private_static_inspection_handof
     }), encoding="utf8")
     monkeypatch.setenv("SENTRIFACE_CI_VARIANT", "Commercial")
     assert prepare(tmp_path) == installer
-    script = (ROOT / "build_release.ps1").read_text(encoding="utf8")
-    reuse = script.split('$ReferenceInstaller = ', 1)[1].split('} else {', 1)[0]
-    assert 'scripts\\inspect_release_artifacts.py' in reuse
-    assert '"artifact-inspection-commercial.json"' in reuse
+    assert not (tmp_path / "qa-fixtures/installer-public" / installer.replace("Commercial", "Research")).exists()

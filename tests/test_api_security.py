@@ -11,6 +11,22 @@ from sentriface.api_server import create_server
 from tests.api_auth_helpers import bootstrap_admin_cookie
 
 
+class _BufferedTestConnection(http.client.HTTPConnection):
+    """Send a small JSON request in one write, including its original body.
+
+    The server can return 403 immediately after reading the headers. On
+    Windows a second write to the closing connection can abort the read.
+    """
+
+    def request(self, *args, **kwargs):
+        self._pending = bytearray()
+        super().request(*args, **kwargs)
+        super().send(self._pending)
+
+    def send(self, data):
+        self._pending.extend(data)
+
+
 class LocalApiSecurityTest(unittest.TestCase):
     def test_non_local_browser_origin_is_rejected(self) -> None:
         with self._running_server() as server:
@@ -102,7 +118,7 @@ class LocalApiSecurityTest(unittest.TestCase):
         origin: str,
     ) -> tuple[int, dict, dict[str, str]]:
         body = json.dumps(payload).encode("utf-8")
-        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+        connection = _BufferedTestConnection("127.0.0.1", server.server_port, timeout=10)
         try:
             connection.request(
                 method,

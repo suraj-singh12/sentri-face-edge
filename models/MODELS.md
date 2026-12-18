@@ -1,6 +1,9 @@
 # Recognition model policy
 
-Commercial SentriFace Edge distributions do not bundle or download face-recognition weights (bring-your-own-models / BYOM). The separate Research installer is reserved for `suraj-singh12`'s personal, non-commercial research in the owner-only private Research repository. Its model-permission gate is documented in [Licensing and distribution](../docs/LICENSING.md).
+The Commercial SentriFace Edge installer uses bring-your-own-models (BYOM)
+and ships without face-recognition weights. See [private Research continuity](../docs/RELEASE_PROCESS.md#private-research-continuity)
+for the status of the historical route and [Licensing and distribution](../docs/LICENSING.md)
+for the terms governing local model use.
 
 SentriFace sells model-independent recognition software, not model weights or model
 rights. Operators supply their own detector and recognizer, choose the legal basis
@@ -8,34 +11,95 @@ for their intended use, and remain responsible for model licensing and biometric
 processing. SentriFace records that assertion but does not authenticate it or grant
 third-party rights.
 
-After local account login, an ONNX installation with missing or changed model files
-opens the Model Setup screen instead of the main application. The screen presents
-supported combinations in two columns:
+## Local setup
 
-- **Research only:** InsightFace `buffalo_s` (SCRFD-500MF + MobileFaceNet),
-  `buffalo_l` (SCRFD-10GF + ResNet50), and `buffalo_m` (SCRFD-2.5GF +
-  ResNet50). Official downloaded pretrained weights remain non-commercial
-  research-only under the supplier terms.
-- **Commercial use:** commercially licensed InsightFace buffalo/antelope pairs,
-  another supplier-licensed SCRFD + 512-dimensional ArcFace-compatible pair, or
-  a compatible pair whose model licenses explicitly permit commercial use.
+After sign-in, an ONNX installation with missing or changed files opens Model Setup.
+An administrator chooses non-commercial research, a supplier licence, or a
+permissive licence according to the terms that cover the intended use. Choose
+an SCRFD-compatible ONNX detector and an ArcFace-compatible ONNX recognizer
+with 512-dimensional embeddings. Each input height and width must be dynamic
+or fixed at 112 pixels to accept the 112×112 crop.
+Filenames do not select a provider or establish
+compatibility. Preparation checks file identity and the runtime interface.
 
-Compatibility means only that SentriFace can execute the detector/recognizer
-interfaces. It is not an endorsement or a grant of model rights. In the browser,
-the administrator selects local files; the server receives them through opaque,
-expiring, single-use upload IDs, chooses their storage paths, and verifies their
-content before creating an immutable candidate bundle. The command-line setup
-flow instead requires absolute local source paths and SHA-256 values for
-`detector.onnx` and `recognizer.onnx`. A custom `calibration.json` and its SHA-256
-are optional; SentriFace writes hash-bound built-in thresholds when they are
-omitted. Commercial declarations additionally
-require the model licensor and entitlement reference; permissive declarations
-require the model license name.
+You can also select an existing validation calibration JSON bound to the exact
+recognizer SHA-256. Without it, setup uses built-in similarity tiers of 0.40,
+0.50 and 0.60. These tiers carry no validation or false-match-rate claim.
+Supplier licences require the licensor and entitlement reference. Permissive
+licences require the licence name. Confirm the current selection, prepare it
+and then confirm activation. The previous active pair stays in use until
+activation succeeds.
+
+The server stages local uploads under opaque expiring IDs and chooses the
+candidate storage paths. The CLI instead requires local paths and SHA-256 values.
+The historical `scripts/fetch_models.py` entry point still runs local setup.
+It does not download files.
+
+### Library model identity
+
+These steps apply to the 3.1.0 pilot. Choose compatible files while the library is empty. Once embeddings exist, retain the original detector, recognizer and embedding space. The published v3.0.0 pilot predates the verification screen. Before upgrading, keep a verified Safety Copy, both original model files, calibration and the records linking them to this library. If you cannot establish that link, keep recognition paused.
+
+Each library records one embedding space in its encrypted database. The
+identity covers both model SHA-256 hashes, the versioned CPU processing
+pipeline, effective detector image size and confidence, recognizer crop size,
+and embedding dimension. Synthetic development has a separate pipeline
+identity. Similarity calibration and licensing retain their existing
+authorities. A threshold change alone does not change the vector space.
+
+New libraries bind automatically before adding embeddings. Populated libraries
+may use their verified space only. Restore retains the saved binding through
+the existing authenticated database snapshot. Recognition stays paused for
+unknown or mismatched restored libraries. Backup and recovery still use the
+same authority and keep the original rows. A compatible model may be selected
+again using the normal prepare and activate workflow. Historical vector rows
+are neither rewritten nor re-embedded.
+
+To bind a legacy library with verified origin, keep a verified backup first
+and sign in as an administrator. In **Set up face recognition**, retain the
+original active bundle or choose the verified original model files and their
+calibration. Choose **Verify original model files…**, then **Check file
+identities**. Compare the displayed space and inventory fingerprints with the
+controlled record. Enter the verified values and the evidence reference.
+If the verified files were copied during setup, check and activate them
+through the normal confirmation afterward. Use **Restore from a backup…**
+on the same screen to return to a verified safety backup if needed.
+
+For an authorized source installation whose offline runtime policy supports
+administrative CLI access, stop SentriFace first. Use the same data directory,
+original files and processing settings.
+
+```text
+sentriface --runtime onnx --data-dir LOCAL_DATA_DIR --username ADMIN --json inspect-library-model
+sentriface --runtime onnx --data-dir LOCAL_DATA_DIR --username ADMIN bind-library-model --verified-space-id VERIFIED_SPACE_SHA256 --verified-inventory VERIFIED_INVENTORY_SHA256 --evidence-reference CONTROLLED_RECORD
+```
+
+Confirm that the controlled record establishes the original model hashes,
+processing settings and library inventory before binding. Inspection reports
+the loaded identity and inventory but supplies no historical provenance.
+The binding action requires administrator access and checks the exact current
+inventory again before recording evidence. Keep the hashes and
+records private. An existing incompatible populated binding cannot be
+overwritten. Leave genuinely unknown libraries in recovery-only use.
+
+Local setup reports which files it wrote. Back up any existing flat calibration
+and usage record before overwriting them with `--force`. Launch and verify the
+effective runtime independently. The source CLI's ONNX profile and benchmark
+results report the similarity tiers from the verified calibration.
 
 The API checks all four activated setup files (`detector.onnx`, `recognizer.onnx`,
 `calibration.json`, and `model-usage.json`) during use. If one disappears or its
 size/timestamp changes, all recognition/data endpoints fail closed and the UI
 returns to Model Setup. No model download is attempted.
+
+At launch, verification of an already activated bundle can stop startup before
+Model Setup opens. If startup reports a damaged active bundle, preserve the
+library, original model files, Safety Copy and recovery kit. Contact support
+before attempting repair. Keep the managed bundle intact. If only the previous
+bundle fails verification, the current valid bundle can still run, but rollback
+is unavailable. Settings shows whether a verified previous pair is kept
+separately from whether the library allows switching to it. Saved or staged
+faces prevent switching to a different embedding space.
+
 Install local files with SHA-256 verification:
 
 ```text
@@ -73,8 +137,9 @@ older terms, or no longer matches either model.
 SentriFace does not upload or authenticate license documents. False declarations
 do not create model rights and may violate the SentriFace terms. Compatibility
 does not imply affiliation, endorsement, or sublicensing. Replacing either model
-requires a new declaration; replacing the recognizer also requires re-embedding
-enrolled faces and recalibration.
+requires a new declaration. For a populated library, reselect only the original pair with verified processing settings. A matching dimension does not establish
+compatibility. Setup does not convert stored embeddings or certify that a
+different recognizer can safely use them.
 
 The command installs `detector.onnx` and `recognizer.onnx`. Keep the supplier's
 license, invoice, model card, provenance, and redistribution terms with release

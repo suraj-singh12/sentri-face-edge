@@ -108,3 +108,14 @@ test('Issue #122 review: the backup summary is green only when the latest copy c
   assert.match(debug, /const latestUsable = latest && latest\.verified && latest\.complete && latest\.restorable !== false;/);
   assert.match(debug, /This backup cannot be restored because its integrity check found a problem\./);
 });
+
+test('photo discard follows the displayed face and skips undetected leading photos by default', async () => {
+  const { reviewPhotoPath } = await server.ssrLoadModule('/src/components/ReviewPhoto.jsx');
+  const review = {
+    media: ['empty', 'first', 'second'].map(media_path => ({ media_path })),
+    faces: [{ face_id: 'b', source_image: 'second' }, { face_id: 'a', source_image: 'first' }],
+  };
+  assert.equal(reviewPhotoPath(review, null), 'first');
+  assert.equal(reviewPhotoPath(review, 'removed'), 'first');
+  assert.equal(reviewPhotoPath(review, 'b'), 'second');
+});

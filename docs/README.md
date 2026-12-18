@@ -1,5 +1,15 @@
 # SentriFace Edge documentation map
 
+[Windows 3.1.0 pilot release notes, setup and recovery](PILOT.md)
+
+## Active development campaign (2026-12-15)
+
+[CI efficiency and reliability](ci-efficiency/README.md) tracks development qualification routing, platform coverage and evidence.
+
+For model-neutrality Phase 1 and permissible-model Phase 2, start with the [living development record](model-neutrality/README.md). It is mandatory for campaign agents: verified state, accepted decisions, findings, roadmap, engineering workflow and original evidence. The integration branch for this campaign is dev. Keep the canonical product documents below and GitHub Issues authoritative for actual contracts and approved work. Older dated checkpoints below are historical; do not infer present release status from them.
+
+Every applicable implementation PR must update the root README where relevant and all affected product and engineering docs on dev, or explain why they are unaffected. Match actual behavior, compatibility, installation, licensing, security, limitations and support. Preserve history, mandatory attribution and original evidence. Label unreleased changes clearly. Keep the README professional, attractive, accurate and product-first. Before each campaign release, separately check documentation, links, commands, versions, screenshots and examples against the exact qualified candidate and record acceptance. See [the campaign gate](model-neutrality/WORKFLOW.md#documentation-acceptance) and [v3.0.0 pilot scope](model-neutrality/STATUS.md).
+
 ## Current source and qualification (2026-11-04)
 
 World Explore (#13 / merged PR #26) and Connections (formerly the Current World tab) are implemented. Following merged issue-linked [PR #32](https://github.com/suraj-singh12/sentri-face-edge/pull/32), the **Explore | Connections** selector defaults to Explore without altering the backend `view=CURRENT` contract. Foundation #17, Normal #19 / PR #28, Moderate #20 / PR #29 and Advanced #21 / PR #30 were operator-accepted/merged and closed on hardening; correction #22 was fixed by PR #24. Issue #31 is closed after PR #32 merged to hardening at `0c5d451424f56ca236f921c08e3e4d6e09236458`. Identity/evidence authority is unchanged; the current schema is v38 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`, v38 `temporary_name_allocations`). All source/QA acceptance remains bounded: full photographic datasets, current Windows installer lifecycle and production signing are not qualified.
@@ -111,7 +121,7 @@ The historical engineering assessment was written later in wall-clock time than 
 | P14 | [`p14/P14_PACKAGING_LICENSING_DESIGN.md`](p14/P14_PACKAGING_LICENSING_DESIGN.md) | Offline license authority, Windows package layout, installer lifecycle, release versioning, and signing boundary. |
 | P14 | [`p14/P14_RELEASE_ACCEPTANCE.md`](p14/P14_RELEASE_ACCEPTANCE.md) | Passed unsigned Windows acceptance and the remaining production release gates. |
 | Release | [`RELEASE_PROCESS.md`](RELEASE_PROCESS.md) | Three-repository release architecture, version authority, release-branch pipeline and one-time owner setup. |
-| Licensing | [`LICENSING.md`](LICENSING.md) | Commercial BYOM terms, third-party obligations and the private Research permission gate. |
+| Licensing | [`LICENSING.md`](LICENSING.md) | Commercial BYOM terms, third-party obligations and historical Research provenance. |
 | P10 | [`p10/P10_WORLD_ACCEPTANCE.md`](p10/P10_WORLD_ACCEPTANCE.md) | Frozen P10-E World backend PASS/FAIL gates, defect-resolution record, and acceptance decision. |
 | P10 | [`p10/P10_WORLD_PERFORMANCE.md`](p10/P10_WORLD_PERFORMANCE.md) | Final performance method, before/after results, scale conclusions, and passing performance decision. |
 | P10 benchmark | [`p10/benchmarks/P10_WORLD_BENCHMARK_RESULTS_POST_OPT.json`](p10/benchmarks/P10_WORLD_BENCHMARK_RESULTS_POST_OPT.json) | Authoritative machine-readable post-optimization benchmark matrix. |

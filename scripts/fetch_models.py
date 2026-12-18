@@ -1,3 +1,5 @@
+"""Compatibility entry point for local model setup with SHA-256 verification."""
+
 from sentriface.model_setup import main
 
 

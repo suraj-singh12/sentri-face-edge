@@ -27,6 +27,9 @@ scope = load_script("ci_packaging_scope")
     (["src/sentriface/engine.py"], "refs/heads/release-v2.0.0-hardening", "commercial"),
     ([], "refs/heads/main", "commercial"),
     (["frontend/package-lock.json"], "refs/heads/v2-hardening-followups", "commercial"),
+    (["src/sentriface/engine.py"], "refs/heads/dev", "none"),
+    (["frontend/package-lock.json"], "refs/heads/dev", "commercial"),
+    (["scripts/ci_plan.py"], "refs/heads/dev", "dual"),
     (["frontend/index.html"], "refs/heads/v2-hardening-followups", "commercial"),
     (["frontend/public/new-icon.png"], "refs/heads/v2-hardening-followups", "commercial"),
     (["src/sentriface/offline_guard.py"], "refs/heads/v2-hardening-followups", "commercial"),
@@ -180,7 +183,7 @@ def test_scope_entry_point_fails_closed(failure, tmp_path, monkeypatch):
     monkeypatch.setattr(scope, "changed_paths", fail)
     scope.main()
     assert output.read_text() == "mode=dual\n"
-    assert "both variants and lifecycle" in summary.read_text()
+    assert "full BYOM installer and populated lifecycle" in summary.read_text()
 
 
 def test_scope_uses_committed_trees_and_detects_moves(tmp_path, monkeypatch):
@@ -276,9 +279,9 @@ def test_public_ci_never_caches_or_uploads_research_weights():
     action_text = (ROOT / ".github/actions/windows-acceptance/action.yml").read_text(encoding="utf-8")
     assert "actions/cache@" not in action_text
     assert "sentriface-research-models" not in action_text
-    assert "Purge non-distributable Research weights" in action_text
-    assert "SentriFaceEdge-*-Research-x64.exe" in action_text
-    assert '".model-cache"' in action_text
+    assert "Refuse unsupported installer scope before setup" in action_text
+    assert "retain-research" not in action_text
+    assert ".model-cache" not in action_text
 
     for wf in sorted((ROOT / ".github/workflows").glob("*.yml")):
         text = wf.read_text(encoding="utf-8")
@@ -289,15 +292,12 @@ def test_public_ci_never_caches_or_uploads_research_weights():
 
 
 
-@pytest.mark.parametrize("research", [False, True])
-def test_lifecycle_requires_the_actual_edition_hashes(research):
+def test_lifecycle_requires_the_actual_byom_installer_and_application_hashes():
     commercial = {"variant": "Commercial", "sha256": "a" * 64, "application_sha256": "b" * 64}
-    installers = [commercial]
     lifecycle = {"status": "PASS", "commercial_installer_sha256": "a" * 64, "application_sha256": "b" * 64}
-    if research:
-        installers.append({"variant": "Research", "sha256": "c" * 64, "application_sha256": "b" * 64})
-        lifecycle["research_installer_sha256"] = "c" * 64
-    candidate.require_lifecycle_identity(lifecycle, installers)
+    candidate.require_lifecycle_identity(lifecycle, [commercial])
+    with pytest.raises(ValueError, match="exactly one Commercial"):
+        candidate.require_lifecycle_identity(lifecycle, [commercial, {"variant": "Research"}])
     for field in ("commercial_installer_sha256", "research_installer_sha256", "application_sha256"):
         with pytest.raises(ValueError, match=field):
-            candidate.require_lifecycle_identity({**lifecycle, field: "d" * 64}, installers)
+            candidate.require_lifecycle_identity({**lifecycle, field: "d" * 64}, [commercial])

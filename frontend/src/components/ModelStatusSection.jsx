@@ -9,7 +9,7 @@ import { SfKeyValues, SfNote, SfRow, SfRows, SfSection, SfStatusLine, SfTag } fr
 import { formatSystemDate, formatSystemTime } from "../utils.js";
 
 const USE_LABELS = {
-  "noncommercial-research": "Personal or research",
+  "noncommercial-research": "Non-commercial research",
   "commercial-license": "Business or paid use",
   "permissive-license": "Business or paid use (open licence)",
 };
@@ -42,7 +42,7 @@ export function ModelStatusSection({ onChanged }) {
       setRollback({ preparation: next.preparation, operationId: crypto.randomUUID() });
     } catch (failure) {
       setRollbackError(failure?.message || "The earlier model files could not be checked.");
-      if (failure?.code === "model_rollback_unavailable") await refresh();
+      if (failure?.code === "model_rollback_unavailable" || failure?.code === "model_library_incompatible") await refresh();
     } finally {
       setPreparingRollback(false);
     }
@@ -78,7 +78,7 @@ export function ModelStatusSection({ onChanged }) {
   const ready = status.ready;
   const tag = ready ? <SfTag tone="pos" icon={IconCheck}>Ready</SfTag> : <SfTag tone="warn" icon={IconAlertTriangle}>Not ready</SfTag>;
   return (
-    <SfSection title="Face recognition" aria-label="Face recognition">
+    <SfSection className="sf-model-status" title="Face recognition" aria-label="Face recognition">
       <SfStatusLine tone={ready ? "ok" : "warn"} icon={ready ? IconCheck : IconAlertTriangle}
         title={ready ? "Recognition is ready" : "Recognition is not ready"}>
         {!ready ? "A model file changed or is missing. Recognition is paused until the files are replaced."
@@ -88,12 +88,12 @@ export function ModelStatusSection({ onChanged }) {
       {real && active && usage.usage_basis === "noncommercial-research" ? (
         <SfNote tone="warn" role="status">
           <b>Non-commercial research models are active. </b>
-          These model files were declared for personal or non-commercial research use only. SentriFace Commercial does not grant commercial rights to research-only weights; replace them with commercially licensed or permissively licensed models before commercial use.
+          The declaration limits use to non-commercial research. Check the model licence for the uses it permits.
         </SfNote>
       ) : null}
       <SfRows>
-        <SfRow title="Face finder" description={real ? "Finds faces in a photo. Installed and verified." : "Development component."}>{tag}</SfRow>
-        <SfRow title="Face comparer" description={real ? "Compares a face with the people on file. Installed and verified." : "Development component."}>{tag}</SfRow>
+        <SfRow title="Face finder" description={real ? "Finds faces in a photo." : "Development component."}>{tag}</SfRow>
+        <SfRow title="Face comparer" description={real ? "Provides face embeddings for matching." : "Development component."}>{tag}</SfRow>
         {real && status.can_configure ? (
           <SfRow title="Replace model files" description="Models are installed from files you provide. Nothing is downloaded.">
             <Button variant="default" onClick={() => setReplacing(true)}>Show install screen</Button>
@@ -102,7 +102,9 @@ export function ModelStatusSection({ onChanged }) {
         {real && status.can_configure && active ? (
           <SfRow title="Use previous model files" description={status.rollback_available
             ? "Go back to the pair that was active before these files. The current files stay in use until the switch succeeds."
-            : "No earlier model files are kept on this computer."}>
+            : status.previous_bundle_retained
+              ? "The earlier files are kept, but this library cannot switch to that pair."
+              : "No earlier model files are kept on this computer."}>
             <Button ref={rollbackButton} variant="default" loading={preparingRollback} disabled={!status.rollback_available} onClick={prepareRollback}>Use previous model files…</Button>
           </SfRow>
         ) : null}
@@ -123,13 +125,13 @@ export function ModelStatusSection({ onChanged }) {
         onConfirm={executeRollback}
       />
       {real && active ? (
-        <SfKeyValues label="Installed models" rows={[
+        <SfKeyValues className="sf-rows" label="Installed models" rows={[
           ["Use", USE_LABELS[usage.usage_basis] || "Not recorded"],
           usage.licensor ? ["Model supplier", usage.licensor] : null,
           usage.license_name ? ["Model licence", usage.license_name] : null,
           ["Activated", active.activated_at ? `${formatSystemDate(active.activated_at)} · ${formatSystemTime(active.activated_at)}` : "Not recorded"],
-          ["Activated by", usage.authorized_by || "Not recorded"],
-          ["Earlier files kept", status.rollback_available ? "Yes, the previous pair is kept" : "No"],
+          status.can_configure ? ["Declared by", usage.authorized_by || "Not recorded"] : null,
+          ["Earlier files kept", status.previous_bundle_retained ? "Yes, the previous pair is kept" : "No"],
         ].filter(Boolean)} />
       ) : null}
       <Modal opened={replacing} onClose={() => setReplacing(false)} fullScreen withCloseButton={false} padding={0}

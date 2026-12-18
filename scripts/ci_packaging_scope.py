@@ -240,13 +240,14 @@ def main() -> None:
             raise ValueError("The event has no comparison base or target")
         mode = classify(changed_paths(args.base), args.target, args.base)
     except (OSError, ValueError, SyntaxError, subprocess.CalledProcessError):
-        print("Change scope could not be established. Dual-variant acceptance is required.")
+        print("Change scope could not be established. Full BYOM acceptance is required.")
         mode = "dual"
 
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf8") as output:
         output.write(f"mode={mode}\n")
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf8") as summary:
-        scope = {"none": "Not requested", "commercial": "Required (Commercial)", "dual": "Required (both variants and lifecycle)"}
+        scope = {"none": "Not requested", "commercial": "Required (Commercial BYOM)",
+                 "dual": "Required (full BYOM installer and populated lifecycle)"}
         summary.write(f"Windows packaging acceptance: **{scope[mode]}**\n")
 
 

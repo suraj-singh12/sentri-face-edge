@@ -3,14 +3,12 @@ from __future__ import annotations
 import sqlite3
 import tempfile
 import unittest
-from contextvars import ContextVar
 from pathlib import Path
-from types import SimpleNamespace
 
 from sentriface.api_serializers import embedding_record_payload
-from sentriface.engine import FaceEngine
+from sentriface.cli import build_dev_engine
+from sentriface.config import RuntimeConfig
 from sentriface.graph_service import GlobalIdentityGraphService
-from sentriface.metrics import MetricsCollector
 from sentriface.models import (
     DetectedFace,
     FaceBox,
@@ -588,7 +586,11 @@ class MergeFoundationTest(unittest.TestCase):
 
     def test_browse_groups_embeddings_and_exclusions_by_canonical_person(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
-            store = self._store(Path(temp))
+            root = Path(temp)
+            engine = build_dev_engine(root, RuntimeConfig(data_dir=root, embedding_dim=2, top_k=5))
+            self.addCleanup(engine.close)
+            engine.initialize()
+            store = engine.store
             source = store.create_person("Source")
             survivor = store.create_person("Survivor")
             embedding = store.add_embedding(source.person_id, (1.0, 0.0), 0.9)
@@ -610,12 +612,6 @@ class MergeFoundationTest(unittest.TestCase):
                 source.person_id, survivor.person_id, "browse-map",
             )
 
-            engine = object.__new__(FaceEngine)
-            engine.store = store
-            engine._metrics_context = ContextVar(
-                "merge_foundation_metrics", default=MetricsCollector(),
-            )
-            engine.config = SimpleNamespace(top_k=5)
             candidates = engine._rank_people_for_vector((1.0, 0.0))
             survivor_candidate = next(
                 item for item in candidates

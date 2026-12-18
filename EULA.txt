@@ -10,12 +10,10 @@ the Order.
 
 1. PARTIES AND LICENSE
 This agreement is between the customer named in the applicable Order
-("you") and the rights holder or authorized licensor operating under the
-identifier suraj-singh12 ("Licensor"). SentriFace is the public brand. The
-Order identifies the person or entity contracting as Licensor and gives
-the applicable license details. "Order" means a written order, license
-certificate or other licensing agreement issued by Licensor and accepted
-by you.
+("you") and Suraj Singh ("Licensor"). SentriFace is the public brand.
+The Order specifies the applicable license details. "Order" means a
+written order, license certificate or other licensing agreement issued
+by Licensor and accepted by you.
 
 Licensor grants you a limited, non-exclusive, non-transferable license
 to install and use the SentriFace Edge Commercial software ("Software")
@@ -124,3 +122,4 @@ the independent rights granted by third-party licenses.
 9. CONTACT
 For licensing, compliance or support, email contact@sentriface.in.
 Product information is available at https://sentriface.in.
+For downloads, visit https://downloads.sentriface.in.

@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,234 @@ def test_protected_targets_keep_full_checks():
     assert planner.plan(["docs/README.md"], planner.INTEGRATION, "base", "merge_group")[0] == "full"
 
 
+@pytest.mark.parametrize("event,paths,expected", [
+    ("pull_request", sorted(planner.CAMPAIGN_DOCS), ("docs", "none", False)),
+    ("push", ["AGENTS.md"], ("docs", "none", False)),
+    ("merge_group", ["docs/model-neutrality/STATUS.md"], ("full", "none", False)),
+    ("pull_request", ["docs/RELEASE_PROCESS.md"], ("full", "none", False)),
+    ("pull_request", ["docs/model-neutrality/another.md"], ("full", "dual", False)),
+    ("push", ["AGENTS.md", "frontend/src/view.jsx"], ("full", "none", False)),
+    ("push", ["AGENTS.md", "src/sentriface/offline_guard.py"], ("full", "commercial", False)),
+    ("pull_request", ["AGENTS.md", planner.REGISTER], ("full", "dual", True)),
+    ("pull_request", ["AGENTS.md", ".github/workflows/ci.yml"], ("full", "dual", False)),
+])
+def test_dev_plan(event, paths, expected):
+    assert planner.plan(paths, planner.DEV, "base", event) == expected
+
+
+@pytest.fixture
+def dev_repo(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    git = planner.git
+    git("init", "-q", "-b", "dev")
+    git("config", "user.name", "Fixture")
+    git("config", "user.email", "fixture@example.test")
+    Path("AGENTS.md").write_text("Original guidance\n")
+    Path("contract.md").write_text("## Existing section\n")
+    Path("docs").mkdir()
+    Path("docs/README.md").write_text("## Documentation map\n")
+    register = Path(planner.REGISTER)
+    register.parent.mkdir(parents=True)
+    register.write_text(json.dumps({
+        "contract": "sentriface.release-approval-register",
+        "contract_version": 1,
+        "items": [{"id": "blocker", "release_blocking": True, "status": "pending"}],
+    }))
+    git("add", ".")
+    git("commit", "-qm", "Base")
+    return git("rev-parse", "HEAD")
+
+
+def commit_tree(message):
+    planner.git("add", ".")
+    planner.git("commit", "-qm", message)
+    return planner.git("rev-parse", "HEAD")
+
+
+def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags):
+    output = tmp_path / ".actions-output"
+    output.unlink(missing_ok=True)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    monkeypatch.setenv("GITHUB_SHA", checkout)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / ".actions-summary"))
+    monkeypatch.setattr("sys.argv", ["plan", "--base", base, "--target", planner.DEV, *flags])
+    return output
+
+
+@pytest.mark.parametrize("operation,expected,failure", [
+    ("edit", "docs", None),
+    ("broken-link", "docs", "missing local link"),
+    ("broken-section", "docs", "missing local section"),
+    ("broken-list-link", "docs", "missing local link"),
+    ("broken-reference", "docs", "missing local section"),
+    ("broken-footnote", "docs", "missing local section"),
+    ("broken-case-folded-footnote", "docs", "missing local link"),
+    ("broken-accented-footnote", "docs", "missing local link"),
+    ("broken-directory-section", "docs", "missing local section"),
+    ("add", "full", None),
+    ("delete", "full", "regular documentation file"),
+    pytest.param("symlink", "full", "regular documentation file",
+                 marks=pytest.mark.skipif(sys.platform == "win32", reason="POSIX symlink fixture")),
+    ("unknown", "full", None),
+    ("register", "full", "Missing or downgraded blocking approval"),
+    ("register-delete", "full", "regular approval register"),
+])
+def test_dev_push_compares_committed_changes(dev_repo, tmp_path, monkeypatch, operation, expected, failure):
+    if operation in {"edit", "add", "broken-link", "broken-section", "broken-list-link",
+                     "broken-reference", "broken-footnote", "broken-case-folded-footnote", "broken-accented-footnote",
+                     "broken-directory-section"}:
+        pytest.importorskip("cmarkgfm")
+    agents = Path("AGENTS.md")
+    if operation in {"add", "unknown"}:
+        filename = "ROADMAP.md" if operation == "add" else "new-record.md"
+        record = Path("docs/model-neutrality") / filename
+        record.parent.mkdir(parents=True)
+        record.write_text("[Guidance](../../AGENTS.md)\n")
+    elif operation == "delete":
+        agents.unlink()
+    elif operation == "symlink":
+        agents.unlink()
+        agents.symlink_to(planner.REGISTER)
+    elif operation == "register":
+        register = Path(planner.REGISTER)
+        register.write_text(json.dumps(dict(json.loads(register.read_text()), items=[])))
+    elif operation == "register-delete":
+        Path(planner.REGISTER).unlink()
+    elif operation == "broken-section":
+        agents.write_text("[Missing](contract.md#missing-heading)\n")
+    elif operation == "broken-list-link":
+        agents.write_text("10. Read the release notes.\n\n    See [Qualification](missing.md#qualification).\n")
+    elif operation == "broken-reference":
+        agents.write_text("[Qualification][guide]\n\n[guide]: contract.md#missing-heading\n")
+    elif operation == "broken-footnote":
+        agents.write_text("See the contract.[^guide]\n\n[^guide]: [Guide](contract.md#missing-heading)\n")
+    elif operation == "broken-case-folded-footnote":
+        agents.write_text("See the contract.[^GUIDE]\n\n[^guide]: See [Guide](missing.md)\n")
+    elif operation == "broken-accented-footnote":
+        agents.write_text("See the note.[^café]\n\n[^café]: [Missing](missing.md)\n", encoding="utf-8")
+    elif operation == "broken-directory-section":
+        agents.write_text("[Missing](/docs#missing-section)\n")
+    else:
+        agents.write_text("[Register](packaging/compliance/approval-register.json)\n"
+                          if operation == "edit" else "[Missing](missing.md)\n")
+
+    head = commit_tree(operation)
+    output = planner_environment(monkeypatch, tmp_path, dev_repo, head, "push")
+    if failure:
+        with pytest.raises(ValueError, match=failure):
+            planner.main()
+    else:
+        planner.main()
+    values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert values["lane"] == expected
+    assert values["mode"] == ("none" if expected == "docs" else "dual")
+    assert values["formal"] == "false"
+
+
+def test_docs_links_check_rendered_headings_and_custom_anchors(tmp_path, monkeypatch):
+    pytest.importorskip("cmarkgfm")
+    monkeypatch.chdir(tmp_path)
+    Path("AGENTS.md").write_text(
+        "# Guidance\n[Same file](#guidance)\n[Repeated](contract.md#qualification-141-1)\n"
+        "[Explicit](contract.md#custom-anchor)\n[Setext](contract.md#landed-evidence)\n"
+        "[Encoded][example]\n\n[example]: contract.md#caf%C3%A9\n\n"
+        "[Root](/) [Root section](/contract.md#landed-evidence)\n\n"
+        "[Directory section](/docs#documentation-map) [Directory readme](/docs#readme)\n\n"
+        "See the contract.[^GUIDE]\n\n[^guide]: [Guide](contract.md#landed-evidence)\n\n"
+        "See the note.[^café]\n\n[^café]: A plain-text note.\n\n"
+        "To link, write `[Example](#missing-section)`.\n\n"
+        "    [Indented code example](#missing-section)\n",
+        encoding="utf-8",
+    )
+    Path("contract.md").write_text(
+        "## _Qualification_ (#141)\n## Qualification (#141)\n"
+        "<a name='custom-anchor'></a>\n\nLanded Evidence\n---\n\n"
+        "### Café\n\n```markdown\n## Example Only\n```\n",
+        encoding="utf-8",
+    )
+    Path("docs").mkdir()
+    Path("docs/README.md").write_text("## Documentation map\n")
+    planner.validate_docs(["AGENTS.md"], planner.CAMPAIGN_DOCS, sections=True)
+    with Path("AGENTS.md").open("a") as doc:
+        doc.write("[Example](contract.md#example-only)\n")
+    with pytest.raises(ValueError, match="missing local section"):
+        planner.validate_docs(["AGENTS.md"], planner.CAMPAIGN_DOCS, sections=True)
+
+
+@pytest.mark.parametrize("comparison", ["not-a-sha", "zeros", "batched", "unexpected-checkout"])
+def test_invalid_dev_push_keeps_full_jobs_and_fails_scope(dev_repo, tmp_path, monkeypatch, comparison):
+    Path("AGENTS.md").write_text("First edit\n")
+    parent = commit_tree("First")
+    Path("AGENTS.md").write_text("Second edit\n")
+    head = commit_tree("Second")
+    base = {"not-a-sha": comparison, "zeros": "0" * 40, "batched": dev_repo}.get(comparison, parent)
+    event_head = "1" * 40 if comparison == "unexpected-checkout" else head
+    output = planner_environment(monkeypatch, tmp_path, base, event_head, "push")
+    with pytest.raises(ValueError, match="verified comparison"):
+        planner.main()
+    assert "lane=full\nmode=dual\nrehearsal=true\nformal=false" in output.read_text()
+
+
+@pytest.mark.parametrize("action,kind,label,shared", [
+    ("opened", "same", "packaging-acceptance", True),
+    ("synchronize", "same", "release-validation", True),
+    ("reopened", "same", "release-validation", True),
+    ("synchronize", "different-tree", "release-validation", False),
+    ("synchronize", "fork", "release-validation", False),
+    ("synchronize", "wrong-parent", "release-validation", False),
+    ("synchronize", "same", "unrelated", False),
+    ("labeled", "same", "packaging-acceptance", False),
+])
+def test_dev_label_workflow_and_ordinary_planner_share_only_an_exact_candidate(
+    dev_repo, tmp_path, monkeypatch, action, kind, label, shared
+):
+    git = planner.git
+    git("switch", "-qc", "topic")
+    frontend = Path("frontend/src/view.jsx")
+    frontend.parent.mkdir(parents=True)
+    frontend.write_text("export const feature = true;\n")
+    head = commit_tree("Topic")
+    git("switch", "-q", "dev")
+    base = dev_repo
+    if kind == "different-tree":
+        Path("independent.md").write_text("Already on dev\n")
+        base = commit_tree("Independent")
+    git("merge", "--no-ff", "--no-edit", "topic")
+    merge = git("rev-parse", "HEAD")
+    base = head if kind == "wrong-parent" else base
+    repo = {"full_name": planner.SOURCE_REPOSITORY}
+    event = {
+        "action": action,
+        "pull_request": {
+            "base": {"ref": "dev", "sha": base, "repo": repo},
+            "head": {"sha": head, "repo": {"full_name": "fork/edge"} if kind == "fork" else repo},
+            "labels": [{"name": label}],
+        },
+    }
+    event_path = tmp_path / ".actions-event"
+    event_path.write_text(json.dumps(event))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_path))
+    output = planner_environment(monkeypatch, tmp_path, base, merge, "pull_request", "--label-dedup")
+    planner.main()
+    assert output.read_text() == f"separate={str(not shared).lower()}\n"
+    output = planner_environment(monkeypatch, tmp_path, base, merge, "pull_request")
+    if kind == "wrong-parent":
+        with pytest.raises(ValueError, match="verified comparison"):
+            planner.main()
+    else:
+        planner.main()
+    plan = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert plan["candidate"] == (head if shared else merge)
+    if kind == "wrong-parent" or (shared and label == "release-validation"):
+        expected = "dual", "true"
+    elif shared:
+        expected = "commercial", "false"
+    else:
+        expected = "none", "false"
+    assert (plan["mode"], plan["rehearsal"]) == expected
+
+
 def test_register_cannot_lose_blockers():
     register = json.loads(Path(planner.REGISTER).read_text())
     planner.validate_register(register, register)
@@ -54,6 +283,8 @@ def test_initial_register_is_limited_to_reviewed_main_promotion(monkeypatch):
     with pytest.raises(OSError):
         planner.validate_register_change(planner.LEGACY_MAIN, planner.INTEGRATION)
     with pytest.raises(OSError):
+        planner.validate_register_change(planner.LEGACY_MAIN, planner.DEV)
+    with pytest.raises(OSError):
         planner.validate_register_change("a" * 40, "refs/heads/main")
     monkeypatch.setattr(planner, "git", lambda *args: "100644 blob other")
     with pytest.raises(ValueError, match="reviewed initial"):
@@ -68,16 +299,6 @@ def test_private_receipt():
     for key in receipt:
         with pytest.raises(ValueError):
             verify(dict(receipt, **{key: "wrong"}), receipt["commit"], receipt["tree"])
-
-
-def test_public_download_blocked_before_network(monkeypatch, tmp_path):
-    from scripts import acquire_research_models as models
-
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    monkeypatch.setenv("GITHUB_REPOSITORY", "suraj-singh12/sentri-face-edge")
-    monkeypatch.setattr(models.urllib.request, "urlopen", lambda *a, **kw: pytest.fail("network"))
-    with pytest.raises(RuntimeError, match="denied"):
-        models._download("https://example.invalid", tmp_path / "archive", "fixture")
 
 
 def test_merge_tree_and_label_plan(tmp_path, monkeypatch):
@@ -111,3 +332,87 @@ def test_formal_release_route_requires_exact_numeric_push(event, target, formal,
     planner.main()
     result = (tmp_path / "result").read_text()
     assert "formal=" + formal in result and "lane=full" in result
+
+
+@pytest.mark.parametrize("paths,event,lane", [
+    (["docs/ci-efficiency/STATUS.md"], "push", "docs"),
+    (["tests/fixtures/ci-release-checkpoints.json"], "pull_request", "tooling"),
+    (["tests/fixtures/ci-release-checkpoints.json", "docs/ci-efficiency/README.md"], "push", "tooling"),
+    (["scripts/release_pipeline.py"], "push", "full"),
+    (["tests/test_release_pipeline.py"], "push", "full"),
+    (["tests/test_ci_release_checkpoints.py"], "push", "full"),
+    (["tests/fixtures/ci-release-checkpoints.json", "requirements-release.lock"], "push", "full"),
+    (["tests/fixtures/ci-release-checkpoints.json", "packaging/release/destinations.json"], "push", "full"),
+    (["tests/fixtures/ci-release-checkpoints.json", "docs/ci-efficiency/README.md"], "merge_group", "full"),
+])
+def test_dev_only_routes_non_executable_release_fixtures(paths, event, lane):
+    assert planner.plan(paths, planner.DEV, "base", event)[0] == lane
+
+
+@pytest.mark.parametrize("operation,lane", [
+    ("modified", "tooling"),
+    ("removed", "full"),
+    ("renamed", "full"),
+])
+def test_verified_fixture_edit_records_the_tested_tree(dev_repo, tmp_path, monkeypatch, capsys, operation, lane):
+    path = Path("tests/fixtures/ci-release-checkpoints.json")
+    path.parent.mkdir(parents=True)
+    path.write_text("[]\n", encoding="utf-8")
+    base = commit_tree("Add initial fixture")
+    if operation == "removed":
+        path.unlink()
+    elif operation == "renamed":
+        path.rename(path.with_name("another.json"))
+    else:
+        path.write_text('["cancelled"]\n', encoding="utf-8")
+    head = commit_tree(operation)
+    output = planner_environment(monkeypatch, tmp_path, base, head, "push")
+    planner.main()
+    assert f"lane={lane}" in output.read_text()
+    line = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("CI_ROUTE "))
+    record = json.loads(line.removeprefix("CI_ROUTE "))
+    assert record["tested_tree"] == planner.git("rev-parse", "HEAD^{tree}")
+    assert record["base"] == base
+    assert record["candidate"] == head
+    assert record["lane"] == lane
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX Git executable bit fixture")
+def test_dev_changed_fixture_executable_mode_uses_full_qualification(dev_repo, tmp_path, monkeypatch):
+    path = Path("tests/fixtures/ci-release-checkpoints.json")
+    path.parent.mkdir(parents=True)
+    path.write_text("[]\n", encoding="utf-8")
+    base = commit_tree("Add initial fixture")
+    path.chmod(0o755)
+    head = commit_tree("Make fixture executable")
+    output = planner_environment(monkeypatch, tmp_path, base, head, "push")
+    planner.main()
+    assert "lane=full\nmode=dual\nrehearsal=true" in output.read_text()
+
+
+def test_failed_planner_after_diff_does_not_attest_dev_comparison(dev_repo, tmp_path, monkeypatch):
+    Path("AGENTS.md").write_text("Changed guidance\n", encoding="utf-8")
+    head = commit_tree("Edit guidance")
+    output = planner_environment(monkeypatch, tmp_path, dev_repo, head, "push")
+
+    def fail(*_args):
+        raise OSError("Git could not read the qualification input")
+
+    monkeypatch.setattr(planner, "plan", fail)
+    with pytest.raises(ValueError, match="verified comparison"):
+        planner.main()
+    assert "lane=full\nmode=dual\nrehearsal=true" in output.read_text()
+
+
+@pytest.mark.parametrize("entry,expected", [
+    (":100644 100644 abcd abcd M\tfrontend/src/a.js", "eligible-frontend"),
+    (":100644 100755 abcd abcd M\tfrontend/src/a.js", "full"),
+    (":000000 100644 0000 abcd A\tfrontend/src/a.js", "full"),
+    (":100644 000000 abcd 0000 D\tfrontend/src/a.js", "full"),
+])
+def test_native_shadow_frontend_only_compares_regular_git_modifications(monkeypatch, entry, expected):
+    monkeypatch.setattr(planner, "git", lambda *args: entry)
+    assert planner.native_shadow_scope(["frontend/src/a.js"], "base", "pull_request", "full", "none") == expected
+    assert planner.native_shadow_scope(["frontend/src/a.js"], "base", "merge_group", "full", "none") == "full"
+    assert planner.native_shadow_scope(["frontend/src/a.js", "src/unknown.py"], "base", "push", "full", "none") == "full"
+    assert planner.native_shadow_scope(["frontend/src/a.js"], "base", "push", "full", "commercial") == "full"

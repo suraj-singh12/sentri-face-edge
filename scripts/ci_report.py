@@ -33,7 +33,7 @@ STAGES = {
     'package': ('Unsigned Windows installer build', 'unknown'),
     'installed-artifact': ('Inspect installed artifact variant', 'unknown'),
     'installer-evidence': ('Verify installer publication inputs', 'unknown'),
-    'installer-upload': ('Upload validated Windows installer', 'unknown'),
+    'installer-upload': ('Upload Windows qualification evidence', 'unknown'),
 }
 OMITTED = 'Details withheld: not on the public diagnostic allowlist. Inspect the failing step log.'
 
@@ -271,6 +271,18 @@ def make_report(check, status, steps, root=ROOT, private=PRIVATE):
     if status == 'failure' and not failures:
         failures.append(dict(test_id='unavailable', description='CI check failed; detailed diagnostics unavailable', location=None, category='unknown', impact='Impact requires investigation.', next_step='Open the failed step log in this run.', signature='unavailable', **diagnostics('')))
     actual_sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+    tree = subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], cwd=root, text=True).strip()
+    caches = {}
+    for stage in ('python-toolchain', 'node-toolchain'):
+        cache = steps.get(stage, {}).get('outputs', {}).get('cache-hit')
+        if cache in ('true', 'false'):
+            caches[stage] = cache == 'true'
+    upload = steps.get('installer-upload', {}).get('outputs', {})
+    artifact_id = upload.get('artifact-id', '')
+    artifact_digest = upload.get('artifact-digest', '')
+    artifact = None
+    if re.fullmatch(r'[0-9]+', str(artifact_id)) and re.fullmatch(r'[a-f0-9]{64}', str(artifact_digest)):
+        artifact = {'id': str(artifact_id), 'sha256': artifact_digest}
     outcome = 'CANCELLED' if status == 'cancelled' else 'FAILED' if status == 'failure' or failures else 'PASS' if status == 'success' else 'BLOCKED'
     test_job = check in ('backend', 'frontend')
     if outcome == 'PASS' and test_job and (not available or not (counts['passed'] + counts['failed'])):
@@ -285,6 +297,7 @@ def make_report(check, status, steps, root=ROOT, private=PRIVATE):
         groups.setdefault(failure['signature'], f'failure-group-{len(groups) + 1}')
         failure['signature'] = groups[failure['signature']] # Never publish hashes of private error text.
     return dict(schema_version=1, status_scope='Checks at publication; GitHub final job conclusion takes precedence, including later cancellation.', repository=repo, commit=actual_sha,
+        tree=tree, caches=caches, qualification_artifact=artifact,
         run_id=run_id, run_attempt=os.environ.get('GITHUB_RUN_ATTEMPT', '') if os.environ.get('GITHUB_RUN_ATTEMPT', '').isdigit() else '',
         run_url=f'https://github.com/{repo}/actions/runs/{run_id}' if repo and run_id else None,
         platform=sys.platform, check=check, suites=suites, counts=counts, outcome=outcome,

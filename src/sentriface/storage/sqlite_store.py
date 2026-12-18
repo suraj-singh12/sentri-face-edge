@@ -17,7 +17,9 @@ from typing import Callable
 from sentriface.backup_service import BackupError, BackupService
 from sentriface.licensing.profile import FIELDS as RANK_COUNTRY_FIELDS, preserve_fields, require_defence_fields
 from sentriface.event_geometry import display_geometry, finalized_geometry, public_review_metadata, retained_frame
+from sentriface.embedding_space import LIBRARY_SPACE_KEY, EmbeddingSpace
 from sentriface.errors import (
+    ModelSetupError,
     EncounterRelationConflict,
     FaceMoveReviewRequired,
     InputValidationError,
@@ -2674,6 +2676,47 @@ class SQLiteIdentityStore:
         if row["target_observation_id"]:
             _require_encounter_revision(conn, row["target_observation_id"], row["expected_encounter_revision"])
         return review
+
+    def discard_event_photo(self, review_id, session_id, revision, media_id):
+        """Remove a whole photograph from an ordinary draft, retaining its upload provenance."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            review = self._editable_event_review(conn, review_id, session_id, revision, "IDENTITIES")
+            if not session_id or review["target_observation_id"]:
+                raise ValueError("Only a new batch Event can discard photos")
+            photo = next((item for item in review["media"] if item["media_id"] == media_id), None)
+            if not photo:
+                raise ValueError("Select a photo in this Event")
+            removed = [face for face in review["faces"] if face["source_image"] == photo["media_path"]]
+            if len(review["media"]) == 1 or len(removed) == len(review["faces"]):
+                raise ValueError("Keep a photo with a detected face or discard the Event draft")
+
+            result = conn.execute(
+                "UPDATE init_session_media SET excluded=1 WHERE session_id=? AND media_id=? AND media_path=?",
+                (session_id, media_id, photo["media_path"]),
+            )
+            if result.rowcount != 1:
+                raise ValueError("The uploaded photo no longer matches this draft")
+            # Keep the grouping lock even if this removes the last staged decision.
+            conn.execute("INSERT OR IGNORE INTO person_operations(operation_id, operation_type, result, created_at) "
+                         "VALUES (?, 'grouping-lock', '{}', ?)", (f"grouping-locked:{session_id}", utc_now()))
+            for face in removed:
+                conn.execute("DELETE FROM photo_review_faces WHERE review_id=? AND face_id=?",
+                             (review_id, face["face_id"]))
+                conn.execute("DELETE FROM init_faces WHERE session_id=? AND init_face_id=?",
+                             (session_id, face["face_id"]))
+            conn.execute("DELETE FROM photo_review_media WHERE review_id=? AND media_id=?", (review_id, media_id))
+            first = next(item for item in review["media"] if item["media_id"] != media_id)
+            conn.execute("UPDATE photo_reviews SET media_id=?, media_path=? WHERE review_id=?",
+                         (first["media_id"], first["media_path"], review_id))
+            # Reopened reviews can have staged Relations whose supporting frame disappeared.
+            affected = {_review_identity_ref(conn, face) for face in removed}
+            conn.executemany(
+                "UPDATE encounter_relation_decisions SET active=0 WHERE review_id=? AND observation_id IS NULL "
+                "AND (first_ref=? OR second_ref=?)",
+                [(review_id, ref, ref) for ref in affected if ref],
+            )
+            return _encounter_review_read(conn, review_id)
 
     def reopen_event_faces(self, review_id, session_id, revision):
         with self._connect() as conn:
@@ -7708,6 +7751,87 @@ class SQLiteIdentityStore:
             )
             _mark_person_enrolled(conn, person_id)
         return record
+
+    @staticmethod
+    def _has_embedding_data(conn) -> bool:
+        result = conn.execute(
+            """SELECT EXISTS(SELECT 1 FROM embeddings WHERE erased_at IS NULL)
+                   OR EXISTS(SELECT 1 FROM pending_additions)
+                   OR EXISTS(SELECT 1 FROM init_faces)"""
+        ).fetchone()
+        return bool(result[0])
+
+    def library_needs_lineage(self) -> bool:
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            return self._read_library_space(conn) is None and self._has_embedding_data(conn)
+
+    def library_embedding_space(self) -> EmbeddingSpace | None:
+        with self._connect() as conn:
+            space = self._read_library_space(conn)
+        return space
+
+    @staticmethod
+    def _read_library_space(conn) -> EmbeddingSpace | None:
+        row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (LIBRARY_SPACE_KEY,)).fetchone()
+        if row is None:
+            return None
+        try:
+            record = json.loads(row[0])
+            if (type(record) is not dict or record.keys() != {"space", "fingerprint", "evidence", "verified_inventory"}
+                    or not isinstance(record["evidence"], str)):
+                raise ValueError("Invalid library space record")
+            space = EmbeddingSpace.parse(record["space"])
+            if space.fingerprint != record["fingerprint"]:
+                raise ValueError("Library space fingerprint mismatch")
+            return space
+        except (ValueError, TypeError) as exc:
+            raise ModelSetupError("Saved embedding space metadata is invalid") from exc
+
+    def embedding_inventory_fingerprint(self) -> str:
+        """Identify the exact private vector inventory without exposing vector bytes."""
+        with self._connect() as conn:
+            conn.execute("BEGIN")
+            return self._embedding_inventory_fingerprint(conn)
+
+    @staticmethod
+    def _embedding_inventory_fingerprint(conn) -> str:
+        digest = hashlib.sha256(b"sentriface-embedding-inventory-v1")
+        for table, key in (("embeddings", "embedding_id"), ("pending_additions", "pending_id"), ("init_faces", "init_face_id")):
+            live_vectors = " WHERE erased_at IS NULL" if table == "embeddings" else ""
+            for row in conn.execute(f"SELECT {key}, vector FROM {table}{live_vectors} ORDER BY {key}"):
+                encoded_id = json.dumps([table, row[0]], separators=(",", ":")).encode()
+                digest.update(encoded_id + b"\0" + hashlib.sha256(row[1]).digest())
+        return digest.hexdigest()
+
+    def require_library_space(
+        self, space: EmbeddingSpace, *, bind: bool = False, evidence: str | None = None,
+        verified_inventory: str | None = None,
+    ) -> None:
+        """Check all vector-bearing rows under the same lock as any binding."""
+        with self._connect() as conn:
+            if bind:
+                conn.execute("BEGIN IMMEDIATE")
+            current = self._read_library_space(conn)
+            if evidence is not None and (
+                not bind or not evidence or verified_inventory != self._embedding_inventory_fingerprint(conn)
+            ):
+                raise ModelSetupError("The library inventory differs from the verified lineage evidence")
+            if current == space:
+                return
+            if self._has_embedding_data(conn) and (current is not None or not evidence):
+                raise ModelSetupError("Model replacement cannot verify compatibility with saved or staged face embeddings")
+            if bind:
+                payload = json.dumps({
+                    "space": json.loads(space.serialize()), "fingerprint": space.fingerprint,
+                    "evidence": evidence or "empty-library",
+                    "verified_inventory": verified_inventory,
+                }, sort_keys=True)
+                conn.execute(
+                    """INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
+                       ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
+                    (LIBRARY_SPACE_KEY, payload, utc_now()),
+                )
 
     def list_embeddings(self) -> list[EmbeddingRecord]:
         with self._connect() as conn:

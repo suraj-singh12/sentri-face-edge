@@ -13,8 +13,8 @@ them. Operators must obtain compatible ONNX weights and retain provenance and
 license records covering their intended use and any transfer they undertake.
 
 The separate Research edition is for personal, non-commercial use by
-`suraj-singh12` only, through the owner-only private Research repository,
-subject to the applicable model permissions. InsightFace's [v0.7 model
+Suraj Singh only, subject to the applicable model permissions.
+InsightFace's [v0.7 model
 terms](https://github.com/deepinsight/insightface/blob/v0.7/python-package/README.md#license)
 limit its published pretrained weights to non-commercial research. The terms
 for InsightFace source code are separate. No model rights are granted by

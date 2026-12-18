@@ -99,10 +99,10 @@ class _Server:
             ids[kind] = payload["upload_id"]
         return ids
 
-    def install(self, ids):
+    def install(self, ids, **options):
         return self.request("POST", "/api/models/install", {
             "combination_id": "buffalo-s-research", "detector_upload_id": ids["detector"],
-            "recognizer_upload_id": ids["recognizer"], "accept_responsibility": True,
+            "recognizer_upload_id": ids["recognizer"], "accept_responsibility": True, **options,
         })
 
 
@@ -112,6 +112,81 @@ def _assert_clean(payload, root):
     assert not any(term.casefold() in body.casefold() for term in RAW_TERMS), body
 
 
+@pytest.mark.parametrize("role", ["viewer", "technician"])
+def test_legacy_lineage_inspection_and_binding_require_administrator(tmp_path, role):
+    app = _Server(tmp_path)
+    try:
+        owner = app.server.auth.list_users()[0]
+        actor = app.server.auth.get_user(owner["user_id"])
+        user = app.server.auth.create_user(actor, "lineage-fixture", "Lineage fixture", PASSWORD, [role])
+        account, _ = app.server.auth.login(user["username"], PASSWORD)
+        changed_password = PASSWORD + "-changed"
+        app.server.auth.change_password(account, PASSWORD, changed_password)
+        _, token = app.server.auth.login(user["username"], changed_password)
+        app.cookie = f"{AUTH_COOKIE_NAME}={token}"
+        for method, path, payload in (
+            ("GET", "/api/models/lineage?bundle_id=missing", None),
+            ("POST", "/api/models/lineage", {}),
+        ):
+            status, result = app.request(method, path, payload)
+            assert status == 403 and result["required_capability"] == "administer"
+    finally:
+        app.close()
+
+
+def test_custom_calibration_is_preserved_and_checked_before_activation(tmp_path):
+    import hashlib
+
+    pytest.importorskip("onnxruntime")
+    app = _Server(tmp_path)
+    try:
+        def submit(digest):
+            ids = app.upload_pair()
+            data = json.dumps({
+                "recognizer_sha256": digest,
+                "representative_dataset": "synthetic fixture",
+                "target_false_match_rate": 0.001,
+                "thresholds": {"possible": 0.42, "likely": 0.58, "strong": 0.71},
+            }).encode()
+            status, upload = app.request("POST", "/api/models/upload?kind=calibration&filename=custom.json", raw=data)
+            assert status == 201
+            return data, app.install(ids, calibration_upload_id=upload["upload_id"])
+
+        _, (status, failed) = submit("0" * 64)
+        assert status == 422 and failed["code"] == "model_calibration_failed"
+        assert not app.server.model_bundles.list_bundles()
+        digest = hashlib.sha256(b"damaged recognizer graph" * 64).hexdigest()
+        data, (status, failed) = submit(digest)
+        assert status == 422 and failed["code"] == "model_file_unusable"
+        bundle, = app.server.model_bundles.list_bundles()
+        assert (bundle.directory / "calibration.json").read_bytes() == data
+        assert app.server.model_activation.active_state() is None
+    finally:
+        app.close()
+
+
+def test_install_reports_already_active_without_a_retry_candidate(tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    pytest.importorskip("onnxruntime")
+    app = _Server(tmp_path)
+    try:
+        status, _ = app.install(app.upload_pair())
+        assert status == 422
+        bundle, = app.server.model_bundles.list_bundles()
+        active = SimpleNamespace(active_bundle_id=bundle.bundle_id, active_fingerprint=bundle.fingerprint)
+        with patch.object(app.server.model_activation, "active_state", return_value=active):
+            status, response = app.install(app.upload_pair())
+        assert status == 409
+        assert response["code"] == "model_already_active"
+        assert "candidate_bundle" not in response
+        assert response.get("retry", "none") == "none"
+        assert app.server.model_bundles.list_bundles() == (bundle,)
+    finally:
+        app.close()
+
+
 def test_api_returns_codes_and_a_structured_candidate_for_check_again(tmp_path):
     pytest.importorskip("onnxruntime")
     app = _Server(tmp_path)
@@ -119,6 +194,9 @@ def test_api_returns_codes_and_a_structured_candidate_for_check_again(tmp_path):
         status, failed = app.install(app.upload_pair())
         assert status == 422 and failed["code"] == "model_file_unusable" and failed["retry"] == "choose_both_files"
         _assert_clean(failed, tmp_path)
+        bundle, = app.server.model_bundles.list_bundles()
+        calibration = json.loads((bundle.directory / "calibration.json").read_bytes())
+        assert calibration["provider"] is None and calibration["calibration_method"] == "sentriface-default"
         logged = [item for item in app.server.events if item["event"] == "model-setup-refused"]
         assert logged and logged[-1]["code"] == "model_file_unusable" and str(tmp_path) not in json.dumps(logged)
 
@@ -158,11 +236,14 @@ def _qa_models():
     import os
 
     root = Path(os.environ.get("SENTRIFACE_QA_MODELS", "") or "/nonexistent")
-    pair = (root / "det_500m.onnx", root / "w600k_r50.onnx")
+    pair = (
+        root / os.environ.get("SENTRIFACE_QA_DETECTOR", "det_500m.onnx"),
+        root / os.environ.get("SENTRIFACE_QA_RECOGNIZER", "w600k_r50.onnx"),
+    )
     return pair if all(path.is_file() for path in pair) else None
 
 
-@pytest.mark.skipif(_qa_models() is None, reason="Set SENTRIFACE_QA_MODELS to the buffalo_s files")
+@pytest.mark.skipif(_qa_models() is None, reason="Supply an authorized detector and recognizer via SENTRIFACE_QA_MODELS")
 def test_real_models_cancel_reselect_check_again_activate_and_reselect_active(tmp_path):
     """Re-selecting the same files resumes a cancelled replacement through the structured candidate."""
     detector, recognizer = _qa_models()
@@ -189,7 +270,7 @@ def test_real_models_cancel_reselect_check_again_activate_and_reselect_active(tm
             "token": again["preparation"]["token"], "operation_id": "0b7d8c5e-9a41-4d2f-8f53-5b1d0a2c6e77"})
         assert status == 200 and active["ready"] and active["result"]["committed"]
         status, same = app.install(upload_real())
-        assert status == 422 and same["code"] == "model_bundle_exists" and same["candidate_bundle"]["bundle_id"] == candidate
+        assert status == 409 and same["code"] == "model_already_active" and "candidate_bundle" not in same
         status, refused = app.request("POST", "/api/models/activation/prepare", {"bundle_id": candidate})
         assert status == 409 and refused["code"] == "model_already_active"
         _assert_clean(refused, tmp_path)

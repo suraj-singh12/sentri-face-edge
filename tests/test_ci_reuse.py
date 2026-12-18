@@ -77,6 +77,7 @@ def test_verified_landing(evidence):
     (2, "conclusion", "skipped"), (2, "run_id", 777), (2, "run_attempt", 2),
     (3, "expired", True), (3, "digest", "sha256:tampered"),
     (4, "merged_by", {"login": "unknown"}),
+    (4, "base", {"ref": "dev"}),
 ])
 def test_refuse_invalid_evidence(evidence, index, key, value):
     record = evidence[index]
@@ -87,7 +88,7 @@ def test_refuse_invalid_evidence(evidence, index, key, value):
         reuse.verify(*evidence[0])
 
 
-@pytest.mark.parametrize("index,value", [(2, "f" * 64), (3, "dual"), (4, "true")])
+@pytest.mark.parametrize("index,value", [(2, ""), (2, "f" * 64), (3, "dual"), (4, "true")])
 def test_changed_contract(evidence, index, value):
     args = list(evidence[0])
     args[index] = value

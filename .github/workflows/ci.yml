@@ -1,7 +1,7 @@
 name: CI and Windows packaging
 
-# One workflow per PR revision. Direct pushes only run on protected
-# integration branches; feature/bug-fix/docs branches run through PRs only.
+# One ordinary workflow per PR revision. Topic branches qualify through PRs.
+# Push routing does not grant protection, artifact reuse or release authority.
 # All jobs are read-only except artifact upload. No workflow merges or pushes code.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
@@ -13,11 +13,13 @@ on:
       - main
       - 'release-*'
       - v2-hardening-followups
+      - dev
   pull_request:
     branches:
       - main
       - 'release-*'
       - v2-hardening-followups
+      - dev
   merge_group:
     types: [checks_requested]
 
@@ -46,6 +48,9 @@ jobs:
       - id: pip-check
         run: python scripts/ci_report.py run pip-check -- python -m pip check
       - id: tests
+        env:
+          CI_NATIVE_SHADOW: ${{ needs.packaging-scope.outputs.native-shadow }}
+          PYTEST_ADDOPTS: ${{ needs.packaging-scope.outputs.native-shadow && '-p scripts.ci_native_shadow' || '' }}
         run: python scripts/ci_report.py run tests -- python -m pytest -q --junitxml=qa-fixtures/ci/junit.xml
 
       - name: Publish concise QA summary
@@ -64,10 +69,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: qa-backend-${{ runner.os }}
+          name: qa-backend-${{ runner.os }}${{ github.run_attempt > 1 && format('-attempt-{0}', github.run_attempt) || '' }}
           path: |
             qa-fixtures/ci-public/report.json
             qa-fixtures/ci-public/summary.md
+            qa-fixtures/ci-public/native-shadow.json
           retention-days: 7
           if-no-files-found: warn
 
@@ -84,6 +90,8 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Verify branded download routing
+        run: node --test tests/downloads.test.mjs
       - id: npm-install
         run: python ../scripts/ci_report.py run npm-install -- npm ci
         working-directory: frontend
@@ -151,6 +159,8 @@ jobs:
       actions: read
       pull-requests: read
     runs-on: ubuntu-latest
+    env:
+      TARGET_REF: ${{ github.base_ref && format('refs/heads/{0}', github.base_ref) || github.event.merge_group.base_ref || github.ref }}
     outputs:
       verified: ${{ steps.reuse.outputs.verified }}
       candidate: ${{ steps.scope.outputs.candidate }}
@@ -158,6 +168,7 @@ jobs:
       lane: ${{ steps.scope.outputs.lane }}
       rehearsal: ${{ steps.scope.outputs.rehearsal }}
       formal: ${{ steps.scope.outputs.formal }}
+      native-shadow: ${{ steps.scope.outputs.native-shadow }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -166,21 +177,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install dev Markdown validation tooling
+        if: env.TARGET_REF == 'refs/heads/dev'
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r .github/dev-docs-requirements.txt
       - name: Identify required Windows acceptance
         id: scope
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-          TARGET_REF: ${{ github.base_ref && format('refs/heads/{0}', github.base_ref) || github.event.merge_group.base_ref || github.ref }}
         run: python scripts/ci_plan.py --base "$BASE_SHA" --target "$TARGET_REF"
       - name: Validate release orchestration with synthetic destinations
         if: steps.scope.outputs.lane == 'tooling'
         run: |
           python -m pip install -c requirements-release.lock ".[test]"
           python scripts/release_pipeline.py validate --ref "$GITHUB_REF" --rehearsal
-          python -m pytest -q tests/test_release_pipeline.py
+          python -m pytest -q tests/test_release_pipeline.py tests/test_ci_release_checkpoints.py
 
       - name: Verify landed Windows evidence
         id: reuse
+        # Dev has no approved protection and producer policy. Build fresh there.
         if: github.event_name == 'push' && github.ref == 'refs/heads/v2-hardening-followups' && steps.scope.outputs.mode != 'none' && steps.scope.outputs.formal != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -229,14 +244,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts\release_pipeline.py assemble --commit "${{ needs.packaging-scope.outputs.candidate || github.sha }}" --dist $dist --out release-assets --formal --rehearsal
           exit $LASTEXITCODE
-      - name: Upload validated unsigned Commercial Windows candidate
+      - name: Upload Commercial qualification evidence
         id: installer-upload
         if: success() && steps.package.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: SentriFaceEdge-Windows-x64-Commercial-unsigned-engineering-candidate
+          name: SentriFaceEdge-Windows-x64-Commercial-evidence
           path: |
-            qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe
             qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe.sha256
             qa-fixtures/installer-public/manifest-*.json
             qa-fixtures/installer-public/installed-inspection-*.json
@@ -248,6 +262,7 @@ jobs:
             dist/windows-x64/*/artifact-inspection-*.json
             dist/windows-x64/*/dependency-inventory.json
             dist/windows-x64/*/compliance-manifest.json
+            dist/windows-x64/*/commercial-payload.json
             dist/windows-x64/*/packaged-runtime.json
           retention-days: 7
           if-no-files-found: error
@@ -287,9 +302,9 @@ jobs:
 
   formal-commercial-release:
     needs: [packaging-scope, backend, frontend, lint-and-browser-smoke]
-    if: needs.packaging-scope.outputs.formal == 'true'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release-') && needs.packaging-scope.outputs.formal == 'true'
     permissions:
-      contents: write
+      contents: read
       actions: read
     uses: ./.github/workflows/release.yml
     secrets:

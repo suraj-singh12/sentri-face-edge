@@ -70,7 +70,7 @@ def main() -> int:
         "development_build": bool(args.development),
         "authenticode_signed": bool(args.signed),
         "production_accepted": bool(args.signed and not args.development),
-        "models_bundled": args.variant == "Research",
+        "models_bundled": False,
         "private_license_key_bundled": False,
         "target_architecture": inspection.get("expected_architecture"),
         "observed_architectures": inspection.get("architectures", []),
@@ -100,6 +100,13 @@ def main() -> int:
             for name, path in evidence_paths.items()
         },
     }
+    # Retain the full checkout context outside the public asset allowlist.
+    private = installer.parent / "private"
+    private.mkdir(exist_ok=True)
+    (private / "engineering-provenance.json").write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    del payload["branch"], payload["tags_at_commit"]
     output = installer.with_suffix(installer.suffix + ".provenance.json")
     output.write_text(
         json.dumps(payload, indent=2, sort_keys=True) + "\n",

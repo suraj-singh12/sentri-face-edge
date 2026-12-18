@@ -58,6 +58,7 @@ from sentriface.cli import (
 )
 from sentriface.config import HardwareProfile, RuntimeConfig, config_for_hardware
 from sentriface.engine import DomainWorkflowUnavailableError, IMAGE_EXTENSIONS, FaceEngine, _canonical_source_path
+from sentriface.embedding_space import EmbeddingSpace
 from sentriface.errors import (
     EncounterRelationConflict,
     FaceMoveReviewRequired,
@@ -99,6 +100,7 @@ from sentriface.os_network_policy import (
 from sentriface.model_activation import (
     ModelActivationRefused,
     ModelActivationService,
+    require_synthetic_root,
     resolve_startup_model_bundle,
 )
 from sentriface.model_bundle import ModelBundleAuthority, _limit_for_kind
@@ -112,8 +114,7 @@ from sentriface.runtime_hardening import (
     is_restore_staging_name,
     validate_managed_storage,
 )
-from sentriface.model_provisioning import provision_bundled_research_models
-from sentriface.model_setup import MODEL_COMBINATIONS
+from sentriface.model_setup import LEGACY_USAGE_CHOICES, MODEL_COMBINATIONS
 from sentriface.models import (
     EmbeddingRecord,
     FaceBox,
@@ -228,6 +229,7 @@ _UPLOAD_OBJECT_LOCK = threading.Lock()
 MODEL_SETUP_ALLOWED_ENDPOINTS = {
     "/api/health",
     "/api/models/status",
+    "/api/models/lineage",
     "/api/models/upload",
     "/api/models/install",
     "/api/models/activation/prepare",
@@ -330,7 +332,7 @@ def _required_capability(method: str, path: str) -> str | None:
         return "license_administer"
     if path.startswith("/api/users"):
         return "administer"
-    if method == "POST" and path.startswith("/api/models/"):
+    if path == "/api/models/lineage" or (method == "POST" and path.startswith("/api/models/")):
         return "administer"
     if path in INTEGRITY_RECOVERY_ENDPOINTS:
         return "recovery"
@@ -389,7 +391,7 @@ def _required_capability(method: str, path: str) -> str | None:
         "/api/queue-encounters-plan", "/api/queue-encounter-event",
         "/api/queue-encounter-decision", "/api/queue-encounter-identities-complete",
         "/api/queue-encounter-relation", "/api/queue-encounter-complete",
-        "/api/queue-encounter-discard",
+        "/api/queue-encounter-discard", "/api/queue-photo-discard",
         "/api/queue-media-selection", "/api/queue-quality-policy",
         "/api/queue-refresh-suggestions", "/api/queue-discard", "/api/queue-skip",
         "/api/queue-resume-skipped", "/api/queue-reject-match",
@@ -613,9 +615,16 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         self.model_fingerprints = fingerprints
 
     def models_available(self) -> bool:
+        model_space_error = self.engine.recognition_error
+        if self.model_ready and model_space_error is not None:
+            self.model_error = model_space_error
+            return False
         if self.runtime == "dev":
             return True
         if not self.model_ready:
+            return False
+        if self.model_activation.intent_path.exists() or self.model_activation.intent_path.is_symlink():
+            self.model_error = "Model activation recovery requires restarting SentriFace"
             return False
         try:
             for path in self._model_files():
@@ -636,7 +645,12 @@ class SentriFaceApiServer(ThreadingHTTPServer):
 
     def model_status(self, user: AuthUser | None) -> dict[str, Any]:
         ready = self.models_available()
-        active = self.model_activation.active_state()
+        try:
+            active = self.model_activation.active_state()
+        except ModelSetupError as exc:
+            active = None
+            self.model_ready = ready = False
+            self.model_error = redact_log_text(str(exc))
         can_configure = bool(user and user.has("administer"))
         candidates = []
         if can_configure and not ready:
@@ -646,13 +660,25 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 for bundle in self.model_bundles.list_bundles(limit=1)
                 if bundle.bundle_id != active_id
             ]
+        lineage_required = False
+        if can_configure and self.runtime == "onnx" and not ready:
+            try:
+                lineage_required = self.engine.store.library_needs_lineage()
+            except ModelSetupError:
+                # An invalid existing authority must not be treated as unbound.
+                pass
         error_code, error = ("", "") if ready else plain_model_message(self.model_error)
+        usage = None
+        if ready:
+            fields = ("usage_basis", "licensor", "license_name", "authorized_by") if can_configure else ("usage_basis",)
+            usage = {key: self.model_usage[key] for key in fields if key in self.model_usage}
         return {
             "ready": ready,
             "runtime": self.runtime,
             "error": error,
             "error_code": error_code,
             "can_configure": can_configure,
+            "lineage_required": lineage_required,
             "combinations": MODEL_COMBINATIONS,
             "requirements": {
                 "detector": "SCRFD-compatible ONNX detector",
@@ -660,11 +686,22 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                 "calibration": "Optional hash-bound threshold file; built-in thresholds are used when omitted",
                 "checksums": "SHA-256 is required for every supplied file",
             },
-            "usage": self.model_usage if ready else None,
+            "usage": usage,
             "active_bundle": active.dto() if active else None,
-            "rollback_available": bool(active and active.previous_bundle_id),
+            **self.model_activation.rollback_status(active),
             "candidate_bundles": candidates,
         }
+
+    def inspect_model_lineage(self, bundle_id: str) -> tuple[EmbeddingSpace, str]:
+        if self.runtime != "onnx" or not self.engine.store.library_needs_lineage():
+            raise ModelSetupError("Only populated ONNX libraries without a binding can record legacy lineage")
+        if self.model_activation.intent_path.exists() or self.model_activation.intent_path.is_symlink():
+            raise ModelSetupError("Model activation recovery requires restarting SentriFace")
+        bundle = self.model_bundles.read_bundle(bundle_id)
+        runtime = self.model_activation.runtime_factory(bundle, self.engine.config)
+        if runtime.embedding_space is None:
+            raise ModelSetupError("Verified models have no embedding space identity")
+        return runtime.embedding_space, self.engine.store.embedding_inventory_fingerprint()
 
     def recovery_readiness(self) -> dict[str, Any]:
         status = self.recovery.status()
@@ -1190,8 +1227,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
 
     def _reject_model_readiness(self, path: str) -> bool:
         if (
-            self.server.runtime == "dev"
-            or path in MODEL_SETUP_ALLOWED_ENDPOINTS
+            path in MODEL_SETUP_ALLOWED_ENDPOINTS
             or path in LICENSE_ENDPOINTS
             or path in INTEGRITY_RECOVERY_ENDPOINTS
             or path == "/api/backup-db"
@@ -1297,6 +1333,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 "/api/recovery/configure",
                 "/api/license/activate",
                 "/api/models/install",
+                "/api/models/lineage",
                 "/api/models/activation/prepare",
                 "/api/models/activation/execute",
                 "/api/models/rollback/prepare",
@@ -1349,6 +1386,14 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 # Issue #122 B1: a preview for the Name placeholder; nothing is allocated.
                 request_id = parse_qs(parsed.query).get("request_id", [""])[0]
                 self._json(self.server.engine.store.preview_temporary_name(request_id or None))
+                return
+            if parsed.path == "/api/models/lineage":
+                space, inventory = self.server.inspect_model_lineage(_query_value(parsed.query, "bundle_id"))
+                self._json({
+                    "space_id": space.fingerprint,
+                    "inventory": inventory,
+                    "pipeline": json.loads(space.serialize()),
+                })
                 return
             if parsed.path == "/api/models/status":
                 self._json(self.server.model_status(self.auth_user))
@@ -1696,15 +1741,16 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     reviews = self.server.engine.list_init_session_encounter_reviews(session.session_id)
                     if groups or media or reviews or session.target_observation_id:
                         summary = _init_session_summary(session, groups)
-                        eligible = [item for item in media if not item["excluded"] and not item["finalized_encounter"]]
+                        selected_media = [item for item in media if not item["excluded"]]
+                        eligible = [item for item in selected_media if not item["finalized_encounter"]]
                         faces = [face for review in reviews if review["status"] != "CANCELLED" for face in review["faces"]]
                         summary.update({
                             "total_faces": len(faces) if reviews else sum(item["face_count"] for item in eligible),
                             "decided_faces": sum(face["decision"] not in (None, "SKIP") for face in faces),
                             "skipped_faces": sum(face["skipped"] for face in faces),
                             "unresolved_face_count": counts.get(session.session_id, 0),
-                            "photo_count": len(media),
-                            "cover_photos": [item["media_path"] for item in media[:3]],
+                            "photo_count": len(selected_media),
+                            "cover_photos": [item["media_path"] for item in selected_media[:3]],
                             "event_count": len(reviews),
                             "finished_events": sum(item["status"] == "COMPLETED" for item in reviews),
                         })
@@ -2354,6 +2400,23 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self.server.log_event("account-password-reset", actor=self.auth_user.username, target_user_id=target_id)
                 self._json({"password_reset": True})
                 return
+            if parsed.path == "/api/models/lineage":
+                if (payload.keys() != {"bundle_id", "space_id", "inventory", "evidence_reference"}
+                        or any(not isinstance(value, str) for value in payload.values())):
+                    raise ValueError("Legacy binding requires verified model and library identities")
+                reference = _required(payload, "evidence_reference")
+                if len(reference) > 240 or not reference.isprintable():
+                    raise ValueError("Supply a bounded non-secret lineage evidence reference")
+                space, inventory = self.server.inspect_model_lineage(_required(payload, "bundle_id"))
+                if space.fingerprint != _required(payload, "space_id") or inventory != _required(payload, "inventory"):
+                    raise ModelSetupError("The runtime or library differs from verified lineage evidence")
+                self.server.engine.store.require_library_space(
+                    space, bind=True, evidence=reference, verified_inventory=inventory,
+                )
+                self.server.engine.reload_after_restore()
+                self.server.log_event("library-model-lineage-bound", actor=self.auth_user.username, space_id=space.fingerprint)
+                self._json(self.server.model_status(self.auth_user))
+                return
             if parsed.path == "/api/models/install":
                 _validate_model_install_payload(payload)
                 if payload.get("accept_responsibility") is not True:
@@ -2368,14 +2431,18 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     for item in group
                 ]
                 choice = next((item for item in choices if item["id"] == choice_id), None)
-                if choice is None:
+                usage_basis = choice["usage_basis"] if choice else LEGACY_USAGE_CHOICES.get(choice_id)
+                if usage_basis is None:
                     raise InputValidationError("Choose a supported model combination", "unsupported_model_combination")
+                calibration_upload = str(payload.get("calibration_upload_id") or "").strip() or None
+                active = self.server.model_activation.active_state()
                 bundle = self.server.model_bundles.create_bundle(
                     detector_upload_id=_required(payload, "detector_upload_id"),
                     recognizer_upload_id=_required(payload, "recognizer_upload_id"),
-                    calibration_upload_id=str(payload.get("calibration_upload_id") or "").strip() or None,
-                    calibration_profile=choice_id,
-                    usage_basis=choice["usage_basis"],
+                    calibration_upload_id=calibration_upload,
+                    active_identity=(active.active_bundle_id, active.active_fingerprint) if active else None,
+                    calibration_profile=None,
+                    usage_basis=usage_basis,
                     authorized_by=self.auth_user.display_name or self.auth_user.username,
                     organization=str(payload.get("organization") or ""),
                     licensor=str(payload.get("licensor") or ""),
@@ -2390,7 +2457,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     actor=self.auth_user.username,
                     bundle_id=bundle.bundle_id,
                     combination_id=choice_id,
-                    usage_basis=choice["usage_basis"],
+                    usage_basis=usage_basis,
                 )
                 self._json(
                     {
@@ -3128,6 +3195,13 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self.server.log_event("queue-encounter-completed", **result)
                 self._json({"result": result, "review": self.server.engine.get_encounter_review(review_id)})
                 return
+            if parsed.path == "/api/queue-photo-discard":
+                review = self.server.engine.store.discard_event_photo(
+                    _required(payload, "review_id"), _required(payload, "session_id"),
+                    _required(payload, "expected_review_revision"), _required(payload, "media_id"),
+                )
+                self._json({"review": review})
+                return
             if parsed.path == "/api/queue-encounter-discard":
                 review_id = _required(payload, "review_id")
                 self.server.engine.cancel_photo_review(review_id)
@@ -3376,9 +3450,6 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             "model_usage": {
                 "usage_basis": self.server.model_usage.get("usage_basis", "unknown"),
                 "terms_version": self.server.model_usage.get("terms_version", ""),
-                "accepted_at": self.server.model_usage.get("accepted_at", ""),
-                "licensor": self.server.model_usage.get("licensor", ""),
-                "license_name": self.server.model_usage.get("license_name", ""),
                 "research_only": self.server.model_usage.get("usage_basis") == "noncommercial-research",
             },
         }
@@ -3755,6 +3826,8 @@ def create_server(
     owned_lock = instance_lock is None
     runtime_lock = instance_lock or InstanceLock(data_dir).acquire()
     try:
+        if runtime == "dev":
+            require_synthetic_root(ModelBundleAuthority(data_dir / "models"))
         profile = assess_hardware()
         config = config_for_hardware(profile, data_dir=data_dir)
         config = replace(
@@ -3787,7 +3860,9 @@ def create_server(
         protect_existing_managed_data(data_dir, config.storage_key, backup_dir=config.backup_dir)
         authority = ModelBundleAuthority(data_dir / "models")
         authority.cleanup_stale_uploads()
-        startup_bundle = resolve_startup_model_bundle(authority) if runtime == "onnx" else None
+        startup_bundle = (
+            resolve_startup_model_bundle(authority, reconcile_interrupted=True) if runtime == "onnx" else None
+        )
         if startup_bundle is not None:
             config = replace(
                 config,
@@ -3804,7 +3879,7 @@ def create_server(
             except Exception as exc:
                 model_ready = False
                 model_error = redact_log_text(str(exc).strip("'")) or "Recognition models are missing or invalid"
-                engine = build_dev_engine(data_dir, config)
+                engine = build_dev_engine(data_dir, config, recovery_only=True)
         config = engine.config
         engine.initialize()
         server = SentriFaceApiServer(
@@ -3825,15 +3900,6 @@ def create_server(
         if linux_source_onnx:
             server.key_protection = "linux-source-development-file"
         server.log_event("startup", runtime=runtime, port=server.server_port)
-        if not model_ready:
-            try:
-                if provision_bundled_research_models(server):
-                    model_ready = True
-                    model_error = ""
-            except Exception as exc:
-                server.model_ready = False
-                server.model_error = redact_log_text(str(exc).strip("'")) or "Bundled Research model provisioning failed"
-                server.log_event("bundled-research-model-provisioning-failed", error=server.model_error)
         if not server.model_ready:
             server.log_event("model-setup-required", error=server.model_error)
         return server
@@ -4867,8 +4933,6 @@ def _support_diagnostic_report(server: SentriFaceApiServer) -> dict[str, Any]:
             "usage": {
                 "usage_basis": server.model_usage.get("usage_basis", "unknown"),
                 "terms_version": server.model_usage.get("terms_version", ""),
-                "licensor": server.model_usage.get("licensor", ""),
-                "license_name": server.model_usage.get("license_name", ""),
             },
         },
         "offline_enforcement": {

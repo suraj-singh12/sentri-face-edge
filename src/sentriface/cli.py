@@ -22,7 +22,8 @@ from sentriface.config import HardwareProfile, RuntimeConfig, config_for_hardwar
 from sentriface.engine import DomainWorkflowUnavailableError, IMAGE_EXTENSIONS, FaceEngine
 from sentriface.errors import ModelSetupError, SentriFaceError
 from sentriface.model_setup import load_similarity_calibration, require_model_usage_declaration
-from sentriface.model_activation import PreparedRecognitionRuntime, resolve_startup_model_bundle
+from sentriface.embedding_space import EmbeddingSpace
+from sentriface.model_activation import PreparedRecognitionRuntime, require_synthetic_root, resolve_startup_model_bundle
 from sentriface.model_bundle import ModelBundle, ModelBundleAuthority
 from sentriface.hardware import assess_hardware
 from sentriface.models import PersonMatch
@@ -30,10 +31,13 @@ from sentriface.paths import default_data_dir
 from sentriface.offline_guard import install_offline_guard, require_local_path
 from sentriface.os_network_policy import OsNetworkPolicyError, require_os_network_policy
 from sentriface.storage.sqlite_store import SQLiteIdentityStore
+from sentriface.runtime_hardening import InstanceLock, RuntimeReadinessError
 from sentriface.secure_storage import StorageSecurityError, load_or_create_master_key, protect_existing_managed_data
 
 
-def build_dev_engine(data_dir: Path, config: RuntimeConfig | None = None) -> FaceEngine:
+def build_dev_engine(
+    data_dir: Path, config: RuntimeConfig | None = None, *, recovery_only: bool = False,
+) -> FaceEngine:
     config = config or config_for_hardware(assess_hardware(), data_dir=data_dir)
     return FaceEngine(
         config=config,
@@ -41,6 +45,8 @@ def build_dev_engine(data_dir: Path, config: RuntimeConfig | None = None) -> Fac
         embedder=HashFaceEmbedder(config.embedding_dim, config.storage_key),
         index=_face_index(config),
         store=_identity_store(config),
+        embedding_space=None if recovery_only else EmbeddingSpace("sentriface-hash-v1", config.embedding_dim),
+        enforce_space=True,
     )
 
 
@@ -52,6 +58,8 @@ def build_onnx_engine(config: RuntimeConfig) -> FaceEngine:
         embedder=runtime.embedder,
         index=_face_index(runtime.config),
         store=_identity_store(runtime.config),
+        embedding_space=runtime.embedding_space,
+        enforce_space=True,
     )
     engine.model_usage = runtime.usage
     return engine
@@ -102,6 +110,16 @@ def build_onnx_recognition_runtime_from_config(
         embedder=embedder,
         usage=declaration,
         facts=facts,
+        embedding_space=EmbeddingSpace(
+            pipeline="scrfd-arcface-cpu-v1",
+            dimension=config.embedding_dim,
+            detector_sha256=declaration["models"]["detector.onnx"]["sha256"].strip().lower(),
+            recognizer_sha256=declaration["models"]["recognizer.onnx"]["sha256"].strip().lower(),
+            detector_input_width=detector.input_size[0],
+            detector_input_height=detector.input_size[1],
+            recognizer_crop_size=embedder.output_size,
+            detector_confidence=detector.confidence_threshold,
+        ),
     )
 
 
@@ -151,9 +169,17 @@ def _pre_deletion_backup(
     ).create_backup(reason=reason, operation_id=operation_id, rotate=False)
 
 
+_RECOGNITION_COMMANDS = {
+    "recognize", "recognize-batch", "benchmark", "queue-add",
+    "init-scan", "init-groups",
+}
+
+
 _CLI_CAPABILITIES = {
     "backup-db": "backups",
     "profile": "technical",
+    "inspect-library-model": "administer",
+    "bind-library-model": "administer",
     "recognize": "recognize",
     "recognize-batch": "recognize",
     "enroll": "add",
@@ -364,6 +390,12 @@ def main() -> int:
         help="Comma-separated ONNX thread counts to compare, for example 1,2,4",
     )
 
+    subcommands.add_parser("inspect-library-model", help="Report the saved and verified ONNX embedding spaces")
+    bind_model = subcommands.add_parser("bind-library-model", help="Record the verified model identity of a legacy library")
+    bind_model.add_argument("--verified-space-id", required=True, help="Original embedding-space fingerprint from verified evidence")
+    bind_model.add_argument("--verified-inventory", required=True, help="Fingerprint of the library vector inventory covered by the lineage evidence")
+    bind_model.add_argument("--evidence-reference", required=True, help="Non-secret reference to the verified historical lineage record")
+
     args = parser.parse_args()
     if args.runtime == "onnx":
         try:
@@ -372,10 +404,14 @@ def main() -> int:
             return _emit_error(args, str(exc))
     install_offline_guard()
 
+    instance_lock = None
     try:
         for value in vars(args).values():
             if isinstance(value, Path):
                 require_local_path(value)
+        instance_lock = InstanceLock(args.data_dir).acquire()
+        if args.runtime == "dev":
+            require_synthetic_root(ModelBundleAuthority(args.data_dir / "models"))
         profile = _select_profile(args.profile)
         config = config_for_hardware(profile, data_dir=args.data_dir)
         config = replace(
@@ -389,20 +425,46 @@ def main() -> int:
         if args.runtime == "onnx":
             authority = ModelBundleAuthority(args.data_dir / "models")
             authority.cleanup_stale_uploads()
-            active_bundle = resolve_startup_model_bundle(authority)
-            if active_bundle is None:
+            lineage_command = args.command in {"inspect-library-model", "bind-library-model"}
+            active_bundle = resolve_startup_model_bundle(authority, adopt_legacy=not lineage_command)
+            if active_bundle is None and not lineage_command:
                 raise ModelSetupError("An active server-owned model bundle is required")
-            config = replace(
-                config,
-                detector_model=active_bundle.directory / "detector.onnx",
-                recognizer_model=active_bundle.directory / "recognizer.onnx",
-            )
+            if active_bundle is not None:
+                config = replace(
+                    config,
+                    detector_model=active_bundle.directory / "detector.onnx",
+                    recognizer_model=active_bundle.directory / "recognizer.onnx",
+                )
         if args.command == "benchmark" and args.compare_threads and args.runtime != "onnx":
             return _emit_error(args, "--compare-threads requires --runtime onnx")
         identity_store = _identity_store(config)
         identity_store.initialize()
         _authorize_cli(AuthService(config.db_path, config.storage_key), args.command, args.username)
+        if args.command in {"inspect-library-model", "bind-library-model"}:
+            if args.runtime != "onnx":
+                raise ModelSetupError("Library identity inspection and binding require --runtime onnx")
+            runtime = build_onnx_recognition_runtime_from_config(config)
+            space = runtime.embedding_space
+            current = identity_store.library_embedding_space()
+            if args.command == "bind-library-model":
+                reference = args.evidence_reference.strip()
+                if not reference or len(reference) > 240 or not reference.isprintable():
+                    raise ModelSetupError("Supply a bounded non-secret lineage evidence reference")
+                if args.verified_space_id != space.fingerprint:
+                    raise ModelSetupError("The effective runtime differs from the verified embedding space")
+                identity_store.require_library_space(
+                    space, bind=True, evidence=reference, verified_inventory=args.verified_inventory,
+                )
+                current = space
+            return _emit(args, {
+                "verified_runtime": json.loads(space.serialize()),
+                "runtime_space_id": space.fingerprint,
+                "library_space_id": current.fingerprint if current else None,
+                "embedding_inventory": identity_store.embedding_inventory_fingerprint(),
+            })
         if args.command == "profile":
+            if args.runtime == "onnx":
+                config = _apply_similarity_calibration(config)
             return _emit(
                 args,
                 {
@@ -417,6 +479,7 @@ def main() -> int:
                     "batch_size": config.batch_size,
                     "prefer_small_models": config.prefer_small_models,
                     "index_backend": config.index_backend,
+                    "threshold_source": "model-calibration" if args.runtime == "onnx" else "runtime-config",
                     "high_confidence": config.high_confidence,
                     "medium_confidence": config.medium_confidence,
                     "possible_confidence": config.possible_confidence,
@@ -432,6 +495,8 @@ def main() -> int:
 
         engine = build_dev_engine(args.data_dir, config) if args.runtime == "dev" else build_onnx_engine(config)
         engine.initialize()
+        if args.command in _RECOGNITION_COMMANDS:
+            engine.require_recognition()
         if args.metrics:
             engine.reset_metrics()
         cli_actor = {
@@ -709,6 +774,7 @@ def main() -> int:
                 args,
                 engine,
                 {
+                    "effective_thresholds": _effective_thresholds(engine.config),
                     "benchmark": {
                         "images": len(images),
                         "repeat": args.repeat,
@@ -719,10 +785,13 @@ def main() -> int:
             )
 
         return 1
-    except (AuthError, SentriFaceError, StorageSecurityError, OSError, ValueError) as exc:
+    except (AuthError, SentriFaceError, StorageSecurityError, RuntimeReadinessError, OSError, ValueError) as exc:
         return _emit_error(args, str(exc))
     except KeyError as exc:
         return _emit_error(args, str(exc).strip("'"))
+    finally:
+        if instance_lock is not None:
+            instance_lock.release()
 
 
 def _apply_runtime_overrides(config: RuntimeConfig, args: argparse.Namespace) -> RuntimeConfig:
@@ -824,6 +893,7 @@ def _run_thread_comparison(args, base_config: RuntimeConfig) -> int:
         config = RuntimeConfig(**{**base_config.__dict__, "onnx_intra_threads": threads})
         engine = build_onnx_engine(config)
         engine.initialize()
+        engine.require_recognition()
         engine.reset_metrics()
         started = perf_counter()
         faces_seen = 0
@@ -838,6 +908,7 @@ def _run_thread_comparison(args, base_config: RuntimeConfig) -> int:
         results.append(
             {
                 "onnx_intra_threads": threads,
+                "effective_thresholds": _effective_thresholds(engine.config),
                 "benchmark": {
                     "images": len(images),
                     "repeat": args.repeat,
@@ -850,10 +921,19 @@ def _run_thread_comparison(args, base_config: RuntimeConfig) -> int:
     return _emit(args, {"thread_comparison": results})
 
 
+def _effective_thresholds(config: RuntimeConfig) -> dict[str, float]:
+    return {
+        "possible": config.possible_confidence,
+        "likely": config.medium_confidence,
+        "strong": config.high_confidence,
+    }
+
+
 def _print_human(payload: dict[str, Any]) -> None:
     if "thread_comparison" in payload:
         for item in payload["thread_comparison"]:
             print(f"onnx_intra_threads={item['onnx_intra_threads']}")
+            print(f"effective_thresholds={item['effective_thresholds']}")
             benchmark = item["benchmark"]
             print(
                 f"benchmark.images={benchmark['images']} "
@@ -977,6 +1057,7 @@ def _print_human(payload: dict[str, Any]) -> None:
             _print_metrics(payload["metrics"])
         return
     if "benchmark" in payload:
+        print(f"effective_thresholds={payload['effective_thresholds']}")
         benchmark = payload["benchmark"]
         print(
             f"benchmark.images={benchmark['images']} "

@@ -1,22 +1,10 @@
 {
   "destinations": [
     {
-      "key": "source",
-      "repository": "suraj-singh12/sentri-face-edge",
-      "private": false,
-      "edition": "commercial"
-    },
-    {
       "key": "installers",
       "repository": "suraj-singh12/sentriface-edge-installers",
-      "private": false,
-      "edition": "commercial"
-    },
-    {
-      "key": "research",
-      "repository": "suraj-singh12/sentriface-edge-research-installers",
       "private": true,
-      "edition": "research"
+      "edition": "commercial"
     }
   ]
 }
