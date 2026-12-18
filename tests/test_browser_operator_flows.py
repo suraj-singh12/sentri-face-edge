@@ -2182,6 +2182,52 @@ def test_mixed_attachment_retries_only_eligible_photos_after_revision_change(ser
     assert not errors
 
 
+def test_discard_entire_photo_from_faces(app, multi_face):
+    page = app.page()
+    _sign_up(page)
+    _tab(page, "Review photos")
+    paths = [_wide_image(app.tmp / f"photo-{index}.png", 2, 300 + index) for index in range(2)]
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(paths)
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    _event_details(page, page.get_by_role("region", name="Event details"), "Discard photo", "Studio")
+    page.get_by_role("button", name="More review actions").click()
+    page.get_by_role("menuitem", name="Discard photo").click()
+    dialog = page.get_by_role("dialog", name="Discard this photo?")
+    preview = dialog.get_by_role("img", name="Photo to discard")
+    expect(preview).to_be_visible()
+    original = preview.get_attribute("src")
+    selector = dialog.get_by_role("combobox", name="Event photo")
+    other = "Photo 2" if selector.input_value() == "Photo 1" else "Photo 1"
+    selector.click()
+    dialog.get_by_role("option", name=other).click()
+    expect(preview).not_to_have_attribute("src", original)
+    with page.expect_response(lambda r: r.url.endswith("/api/queue-photo-discard")) as response:
+        dialog.get_by_role("button", name="Discard photo", exact=True).click()
+    assert response.value.ok
+    review = response.value.json()["review"]
+    assert len(review["media"]) == 1
+    assert len(review["faces"]) == 2
+    assert review["media"][0]["media_id"] != response.value.request.post_data_json["media_id"]
+    expect(dialog).to_be_hidden()
+    page.reload()
+    expect(page.get_by_text("Photo 1 of 1", exact=False).first).to_be_visible()
+    page.get_by_role("button", name="Discard 1 selected face").click()
+    face_dialog = page.get_by_role("dialog", name="Discard 1 selected face?")
+    expect(face_dialog.get_by_text("The photos stay in the Event.", exact=False)).to_be_visible()
+    face_dialog.get_by_role("button", name="Discard selected").click()
+    expect(page.get_by_text("1 face still needs a decision")).to_be_visible()
+    page.get_by_role("button", name="Create new person").click()
+    _confirm_new_person(page, "Photo survivor")
+    page.get_by_role("button", name="Continue to Relations").click()
+    page.get_by_role("button", name="Complete Review").click()
+    page.get_by_role("button", name="Back to Review photos").click()
+    page.locator("input[type=file][multiple]:not([webkitdirectory])").set_input_files(paths)
+    expect(page.get_by_text("Already finalized — excluded")).to_have_count(1)
+    expect(page.get_by_text("1 of 2 photos will be reviewed")).to_be_visible()
+    page.get_by_role("button", name="Confirm Event grouping").click()
+    expect(page.get_by_role("region", name="Event details")).to_be_visible()
+
+
 def test_regroup_cancel_retry_reload_and_read_only_after_decision(app, multi_face, monkeypatch):
     page = app.page()
     _sign_up(page)

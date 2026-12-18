@@ -179,7 +179,7 @@ export function useQueueController({
     return { ...payload, encounters };
   }, [apiGet, loadQueueEncounters, queueSelectedGroupId, queueSessionId, setQueueSessionId]);
 
-  const loadQueueSessions = useCallback(async (preferredSessionId = queueSessionId) => {
+  const loadQueueSessions = useCallback(async (preferredSessionId = queueSessionId, options = {}) => {
     const generation = queueLoadGeneration.current;
     let payload;
     try {
@@ -217,7 +217,7 @@ export function useQueueController({
       setQueueSelectedGroupId("");
       resetQueueDecision();
     }
-    await loadQueueGroups(selected.session_id);
+    await loadQueueGroups(selected.session_id, options);
     return payload;
   }, [apiGet, loadQueueGroups, queueSessionId, setQueueSelectedGroupId, setQueueSessionId, setRegroupedDrafts]);
 
@@ -1384,6 +1384,20 @@ export function useQueueController({
         });
         showToast(activeEncounter.target_observation_id ? "Media attached to the existing Event" : "Event finalized");
         return payload.result;
+      },
+      discardQueuePhoto: async (review, mediaId) => {
+        if (queueDecisionBlocked()) throw new Error("Wait for the current decision to finish.");
+        const result = await apiPost("/api/queue-photo-discard", {
+          review_id: review.review_id, session_id: review.session_id,
+          expected_review_revision: review.revision, media_id: mediaId,
+        });
+        if (queueSessionIdRef.current !== review.session_id) return;
+        setQueueEncounterReviews(current => current.map(item => item.review_id === review.review_id ? result.review : item));
+        setQueueSelectedGroup(null);
+        selectedGroupIdRef.current = "";
+        setQueueSelectedGroupId("");
+        resetQueueDecision();
+        await loadQueueSessions(review.session_id, { fresh: true });
       },
       discardQueueEncounter: async () => {
         await apiPost("/api/queue-encounter-discard", { review_id: activeEncounter.review_id });

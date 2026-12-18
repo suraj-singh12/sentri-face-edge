@@ -63,11 +63,15 @@ Check a photo exposes **Finish enrollment** only for a staged explicit Person ta
 
 ## Check a photo (`recognize`)
 
+Click anywhere on the drop area, activate **Choose a photo** with the keyboard or drop a single image.
+
 **Meaning and purpose:** upload local media, ask which existing Person each detected face might be, then make an explicit operator decision. **Implemented:** local face detection, quality assessment, candidate ranking, face comparison, Browse People, results before registration, New/Existing Person resolution, Sighting Notes, selected-ID mentions, quality warning, and complete review. The preference **Prefer quality photos for recognition** controls stored candidate references; it does not judge or store the incoming face. Normal Browse defaults to **Biometric Available Profiles**, preserving backend rank and percentage; **No Biometric Profiles** deliberately lists only ACTIVE `NO_FACE` people, with no invented score. On Create New Person, a separate proof-only duplicate check can suggest an existing Person; using one or creating anyway remains an operator decision.
 
 **Authority:** pending recognition and review are proposals. Completion atomically writes one finalized observation/Encounter, accepted participants, managed media, embeddings, Sighting Notes, any Person creation/update, permitted evidence, and the journal. Viewer and Technician checks return inspection results without creating an editable draft. Cancelling an in-flight check dismisses its progress panel and releases its staging when the server responds. An operator with add permission opens Event details through **Save as an Event…** after inspecting the results. The Event date defaults to today. A browser file modification date appears as an informational hint only. Confirmed Event metadata is inherited read-only by Person resolution. **Boundary:** a match or duplicate hint alone creates no Person, participant, note evidence, or graph edge. Poor faces remain historical even when `PROOF_ONLY` excludes normal matching. Access: recognition for all roles; finalized changes require `add`.
 
 ## Review photos (`queue`)
+
+**Choose a folder** includes nested photographs with their relative paths. Use **Choose photos** if directory selection is unavailable. **Skip for now** preserves photo membership and leaves identities pending. **Discard selected** applies to faces. To exclude a whole photograph during Faces, follow the [photo discard procedure](PILOT.md#review-photographs).
 
 When Check a photo or Review photos suggests a Person, **Compare photos** opens the incoming face beside the reference image. Zoom in, Zoom out and Fit apply to both images. Open profile leads to the Person, and Reference gallery opens their other saved images. Inspecting or zooming photographs leaves the staged decision intact. The comparison sheet follows r4's proportions (#122 A10): a 4:5 face beside a fixed photo stage, the facts column and actions on the right, with a short reference ID. Short and compact windows reduce the photo stage so faces stay uncropped and actions stay reachable. Closing returns focus to the control that opened it.
 

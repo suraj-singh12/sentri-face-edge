@@ -625,6 +625,42 @@ def test_failed_attach_media_keeps_retry_and_cancel_until_cancelled(served_app):
     assert errors == []
 
 
+def test_photo_drop_area_opens_one_single_file_picker(app):
+    page, errors, tmp, _server = app
+    _sign_up(page)
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).click()
+    area = page.locator(".identify-drop")
+    button = area.get_by_role("button", name="Choose a photo")
+    page.evaluate("""() => {
+        window.pickerClicks = 0;
+        document.addEventListener('click', e => { if (e.target.matches('input[type=file]')) window.pickerClicks++; });
+    }""")
+    for count, click in enumerate((lambda: area.click(position={"x": 8, "y": 8}), button.click,
+                                   lambda: button.press("Enter")), 1):
+        with page.expect_file_chooser() as picker:
+            click()
+        assert not picker.value.is_multiple()
+        assert page.evaluate("window.pickerClicks") == count
+        picker.value.set_files(_image(tmp / "chosen.png", 67) if count == 3 else [])
+    expect(page.get_by_role("button", name="Save as an Event")).to_be_visible()
+    assert errors == []
+
+
+def test_folder_selection_fallback_and_invalid_input(app):
+    page, errors, tmp, _server = app
+    _sign_up(page)
+    page.evaluate("delete HTMLInputElement.prototype.webkitdirectory")
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Review photos", exact=True).click()
+    expect(page.get_by_text("Folder selection is unavailable", exact=False)).to_be_visible()
+    with page.expect_file_chooser() as picker:
+        page.get_by_role("button", name="Choose photos").click()
+    assert picker.value.is_multiple()
+    picker.value.set_files({"name": "invalid.txt", "mimeType": "text/plain", "buffer": b"invalid"})
+    expect(page.get_by_text("Invalid input skipped")).to_be_visible()
+    expect(page.get_by_role("button", name="Confirm Event grouping")).to_have_count(0)
+    assert errors == []
+
+
 def test_nested_folder_upload_suggests_one_encounter_per_subfolder(app):
     page, errors, tmp, _server = app
     _sign_up(page)
@@ -633,7 +669,16 @@ def test_nested_folder_upload_suggests_one_encounter_per_subfolder(app):
         target.parent.mkdir(parents=True, exist_ok=True)
         _image(target, seed)
     page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Review photos", exact=True).click()
-    page.locator("input[type=file][webkitdirectory]").set_input_files(str(tmp / "folder" / "Trip"))
+    choose = page.get_by_role("button", name="Choose a folder")
+    for cancel in (True, False):
+        with page.expect_file_chooser() as picker:
+            choose.click()
+        folder = picker.value
+        assert folder.element.evaluate("input => input.webkitdirectory && !input.accept")
+        if cancel:
+            folder.element.dispatch_event("cancel")
+        else:
+            folder.set_files(str(tmp / "folder" / "Trip"))
     page.get_by_role("button", name="Confirm Event grouping").wait_for()
     suggest = page.get_by_role("button", name="Suggest from 2 subfolders")
     expect(suggest).to_be_enabled()

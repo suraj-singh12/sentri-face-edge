@@ -129,3 +129,7 @@ Use hash-pinned, signed Microsoft 14.52 inputs only for matched development qual
 The owner approved unsigned Windows x64 Commercial BYOM with no weights. Choose lawful compatible files on an empty library. Preserve the original model pair and embedding space once populated. Same-space correctness, intact records, intended recovery, licence, access controls, offline operation, lifecycle and basic accessible workflows remain mandatory at every supported size. The [carryover register](ROADMAP.md#pilot-carryover) supersedes broader qualification sequencing for this pilot. Failures and blocked results retain their original labels.
 
 Conditional integration of #168 into dev requires engineering acceptance and successful checks and review. Main requires a separate decision on the exact landed revision. Publication requires independent formal acceptance and approval of the actual artifact and manifest. Customer access requires separate approval. Historical 3.0.0 stays excluded.
+
+## 18 December 2026 · Pilot photo corrections (unreleased)
+
+Owner requires #179 and #181 together before pilot promotion. #180 similarity percentages are development-only and excluded from the Commercial candidate. Exact integration, promotion and publication approvals remain separate.

@@ -391,7 +391,7 @@ def _required_capability(method: str, path: str) -> str | None:
         "/api/queue-encounters-plan", "/api/queue-encounter-event",
         "/api/queue-encounter-decision", "/api/queue-encounter-identities-complete",
         "/api/queue-encounter-relation", "/api/queue-encounter-complete",
-        "/api/queue-encounter-discard",
+        "/api/queue-encounter-discard", "/api/queue-photo-discard",
         "/api/queue-media-selection", "/api/queue-quality-policy",
         "/api/queue-refresh-suggestions", "/api/queue-discard", "/api/queue-skip",
         "/api/queue-resume-skipped", "/api/queue-reject-match",
@@ -1741,15 +1741,16 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     reviews = self.server.engine.list_init_session_encounter_reviews(session.session_id)
                     if groups or media or reviews or session.target_observation_id:
                         summary = _init_session_summary(session, groups)
-                        eligible = [item for item in media if not item["excluded"] and not item["finalized_encounter"]]
+                        selected_media = [item for item in media if not item["excluded"]]
+                        eligible = [item for item in selected_media if not item["finalized_encounter"]]
                         faces = [face for review in reviews if review["status"] != "CANCELLED" for face in review["faces"]]
                         summary.update({
                             "total_faces": len(faces) if reviews else sum(item["face_count"] for item in eligible),
                             "decided_faces": sum(face["decision"] not in (None, "SKIP") for face in faces),
                             "skipped_faces": sum(face["skipped"] for face in faces),
                             "unresolved_face_count": counts.get(session.session_id, 0),
-                            "photo_count": len(media),
-                            "cover_photos": [item["media_path"] for item in media[:3]],
+                            "photo_count": len(selected_media),
+                            "cover_photos": [item["media_path"] for item in selected_media[:3]],
                             "event_count": len(reviews),
                             "finished_events": sum(item["status"] == "COMPLETED" for item in reviews),
                         })
@@ -3193,6 +3194,13 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 )
                 self.server.log_event("queue-encounter-completed", **result)
                 self._json({"result": result, "review": self.server.engine.get_encounter_review(review_id)})
+                return
+            if parsed.path == "/api/queue-photo-discard":
+                review = self.server.engine.store.discard_event_photo(
+                    _required(payload, "review_id"), _required(payload, "session_id"),
+                    _required(payload, "expected_review_revision"), _required(payload, "media_id"),
+                )
+                self._json({"review": review})
                 return
             if parsed.path == "/api/queue-encounter-discard":
                 review_id = _required(payload, "review_id")

@@ -449,3 +449,7 @@ Request `as_of`, date filters and cursor dates still use strict validation. Tole
 source parsing catches only malformed/out-of-range date errors, with unknown
 results included in the same bounded request-local memoization. No source rewrite,
 migration, persistent cache or additional authority is introduced.
+
+## 18 December 2026 · Pilot photo corrections (unreleased)
+
+A queue draft owns its selected photographs independently of face decisions. A skipped group remains unresolved. EXCLUDE affects only the selected face, including the last face in a photograph. Whole-photo discard during IDENTITIES requires add capability and the current ordinary draft revision. One transaction excludes the upload, removes its staged faces and draft membership, rebinds the primary photograph and invalidates affected provisional Relations. It preserves the upload record, unrelated drafts and finalized history. Finalized membership by media ID or historical path still blocks reimport.

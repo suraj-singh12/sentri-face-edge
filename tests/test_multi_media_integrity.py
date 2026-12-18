@@ -11,7 +11,7 @@ from sentriface.graph_service import GlobalIdentityGraphService
 from sentriface.backup_service import BackupService, BackupError
 
 
-def multi_photo(store, root, people, prefix):
+def multi_photo(store, root, people, prefix, *, discard_first=False):
     session = store.create_init_session(str(root))
     paths = []
     faces = []
@@ -36,6 +36,14 @@ def multi_photo(store, root, people, prefix):
     review = store.complete_encounter_identity_review(rid)
     for pair in review['relation_candidates']:
         store.set_encounter_relation_decision(rid, pair['first_ref'], pair['second_ref'], 'INCLUDE')
+    if discard_first:
+        reopened = store.reopen_event_faces(rid, session.session_id, store.get_encounter_review(rid)["revision"])
+        revised = store.discard_event_photo(rid, session.session_id, reopened["revision"], reopened["media"][0]["media_id"])
+        assert not revised["relations"]
+        assert len(revised["faces"]) == 4
+        review = store.complete_encounter_identity_review(rid)
+        for pair in review["relation_candidates"]:
+            store.set_encounter_relation_decision(rid, pair["first_ref"], pair["second_ref"], "INCLUDE")
     return store.complete_photo_review(rid, prefix+'-complete')['observation_id']
 
 
@@ -65,6 +73,25 @@ def test_reused_samples_and_multi_photo_provenance_survive_rebuild_restore(tmp_p
     assert len(restored.list_observation_media(oid)) == 3
     assert len(restored.list_observation_media(second)) == 3
     assert ReadOnlyIntegrityChecker(store.db_path).run().status == 'PASS'
+
+
+def test_discarded_frame_stays_out_through_graph_rebuild_and_restore(tmp_path):
+    store, people, original = authority(tmp_path)
+    before = store.get_encounter_read(original)
+    oid = multi_photo(store, tmp_path, people, "edited", discard_first=True)
+    expected = {m.media_id for m in store.list_observation_media(oid)}
+    assert len(expected) == 2
+    GlobalIdentityGraphService(store).rebuild_projection("after-discard")
+    assert store.get_encounter_read(original) == before
+    service = BackupService(store.db_path, tmp_path / "backups")
+    backup = service.create_backup()
+    assert backup.restorable and backup.complete
+    service.restore_backup(backup.backup_id, str(uuid.uuid4()))
+    restored = SQLiteIdentityStore(store.db_path, embedding_dim=2)
+    restored.initialize()
+    assert {m.media_id for m in restored.list_observation_media(oid)} == expected
+    assert len(restored.list_observation_media(original)) == 3
+    assert ReadOnlyIntegrityChecker(restored.db_path).run().status == "PASS"
 
 
 def test_registered_media_cannot_prove_an_unrelated_face_binding(tmp_path):

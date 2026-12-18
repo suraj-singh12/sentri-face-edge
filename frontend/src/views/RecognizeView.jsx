@@ -268,7 +268,7 @@ export function RecognizeView({
     {!checkingPhoto && recognition && <Alert color="orange" title="No faces were detected">
       Choose a clearer photo to try again. <Button variant="subtle" onClick={onClearResult}>Clear</Button>
     </Alert>}
-    <div className="identify-drop" data-dragging={draggingPhoto || undefined}
+    <div className="identify-drop" onClick={onLoadAnother} data-dragging={draggingPhoto || undefined}
       onDragOver={event => { event.preventDefault(); setDraggingPhoto(true); }}
       onDragLeave={() => setDraggingPhoto(false)} onDrop={(event) => {
       event.preventDefault();
@@ -276,7 +276,7 @@ export function RecognizeView({
       if (event.dataTransfer.files.length === 1) onRecognizeFile(event.dataTransfer.files[0]);
     }}>
       <span className="identify-drop-icon"><IconPhoto size={26} aria-hidden="true" /></span><h3>Drop a photo here</h3><p>One photo, with one person or several.</p>
-      <Button className="identify-choose" onClick={onLoadAnother}>Choose a photo…</Button>
+      <Button className="identify-choose" type="button">Choose a photo…</Button>
       <Text size="sm" c="dimmed">Checking a photo adds nothing to People or Events.</Text>
     </div>
     <div className="review-how">

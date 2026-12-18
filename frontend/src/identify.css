@@ -322,8 +322,7 @@ i[data-decision="EXCLUDE"] { background:var(--sf-muted); }
 .review-receipt-mark { width: 48px; height: 48px; display: grid; place-items: center; margin: auto; border-radius: 50%; color: var(--sf-positive); background: color-mix(in srgb, var(--sf-positive) 14%, transparent); }
 .review-receipt .review-chips { justify-content: center; margin-top: 18px; }
 
-.identify-choose { position: static; }
-.identify-choose::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.identify-drop { cursor: pointer; }
 .identify-drop:hover, .identify-drop:focus-within, .identify-drop[data-dragging] {
   border-color: var(--sf-accent);
   background: color-mix(in srgb, var(--sf-accent) 7%, var(--sf-surface));

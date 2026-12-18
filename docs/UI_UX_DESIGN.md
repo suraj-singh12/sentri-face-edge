@@ -245,3 +245,7 @@ reference before recording lineage.
 ## 3.1.0 pilot confirmations
 
 **Activate this model?** explains that a library with saved embeddings requires the original detector and recognizer in the same embedding space. In **Delete this backup?**, a verified alternative still carries a caution because its content can be empty or older. Check the date and contents first. Both messages reuse the existing confirmation dialog. See the [operator guide](PILOT.md).
+
+## 18 December 2026 · Pilot photo corrections (unreleased)
+
+The Check a photo drop area forwards clicks to the single-photo picker through one handler. The existing button remains the keyboard target. Review photos uses a directory input without an image filter and a separate multiple-image button. During Faces in a multi-photo batch Event, More review actions opens Discard photo. The standard destructive confirmation shows the selected photograph, permits a different choice and blocks removing the last detected face. Face and group confirmations explain retained photographs. Attach Media retains its separate cancellation flow.
