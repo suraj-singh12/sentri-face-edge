@@ -78,7 +78,7 @@ export function ModelStatusSection({ onChanged }) {
   const ready = status.ready;
   const tag = ready ? <SfTag tone="pos" icon={IconCheck}>Ready</SfTag> : <SfTag tone="warn" icon={IconAlertTriangle}>Not ready</SfTag>;
   return (
-    <SfSection title="Face recognition" aria-label="Face recognition">
+    <SfSection className="sf-model-status" title="Face recognition" aria-label="Face recognition">
       <SfStatusLine tone={ready ? "ok" : "warn"} icon={ready ? IconCheck : IconAlertTriangle}
         title={ready ? "Recognition is ready" : "Recognition is not ready"}>
         {!ready ? "A model file changed or is missing. Recognition is paused until the files are replaced."
@@ -123,7 +123,7 @@ export function ModelStatusSection({ onChanged }) {
         onConfirm={executeRollback}
       />
       {real && active ? (
-        <SfKeyValues label="Installed models" rows={[
+        <SfKeyValues className="sf-rows" label="Installed models" rows={[
           ["Use", USE_LABELS[usage.usage_basis] || "Not recorded"],
           usage.licensor ? ["Model supplier", usage.licensor] : null,
           usage.license_name ? ["Model licence", usage.license_name] : null,

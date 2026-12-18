@@ -131,6 +131,7 @@ class AuthenticationApiTest(unittest.TestCase):
             self.assertEqual(self._request(server, "POST", "/api/person-restore", {"person_id": "missing"}, cookie=login("viewer"))[0], 403)
             self.assertEqual(self._request(server, "POST", "/api/backups/restore", {"backup_id": "missing"}, cookie=login("viewer"))[0], 403)
             self.assertEqual(self._request(server, "GET", "/api/encounters", cookie=login("operator"))[0], 200)
+            self.assertEqual(self._request(server, "POST", "/api/queue-photo-discard", {}, cookie=login("viewer"))[0], 403)
             self.assertEqual(self._request(server, "POST", "/api/queue-cancel", {"job_id": "role-test"}, cookie=login("operator"))[0], 200)
             self.assertEqual(self._request(server, "POST", "/api/person-archive", {"person_id": "missing"}, cookie=login("operator"))[0], 403)
             self.assertEqual(self._request(server, "POST", "/api/backups/restore", {"backup_id": "missing"}, cookie=login("operator"))[0], 403)

@@ -4,7 +4,7 @@ import { ReviewSuggestion } from "../components/ReviewSuggestion.jsx";
 import { PhotoPreparation } from "../components/PhotoPreparation.jsx";
 import { ReviewReceipt } from "../components/ReviewReceipt.jsx";
 import { ReviewPeoplePicker } from "../components/ReviewPeoplePicker.jsx";
-import { ReviewPhoto, facesInPhoto } from "../components/ReviewPhoto.jsx";
+import { ReviewPhoto, facesInPhoto, reviewPhotoPath } from "../components/ReviewPhoto.jsx";
 import { ReviewSteps } from "../components/ReviewSteps.jsx";
 import { SfNote } from "../components/R4Layout.jsx";
 import { Kbd } from "../components/Kbd.jsx";
@@ -130,6 +130,7 @@ export function QueueView({
   onOpenEvent,
   onCompleteEncounter,
   onDiscardEncounter,
+  onDiscardPhoto,
   onFiles,
   onFolder,
   onDrop,
@@ -166,6 +167,9 @@ export function QueueView({
   onLoadGrouping,
 }) {
   const rankCountry = useRankCountry();
+  const [photoDiscard, setPhotoDiscard] = useState(null);
+  const [discardingPhoto, setDiscardingPhoto] = useState(false);
+  const keepsDetectedFace = photoDiscard?.review.faces.some(face => face.source_image !== photoDiscard.photo.media_path);
   const [discardSessionId, setDiscardSessionId] = useState(null);
   const [discardEncounterOpen, setDiscardEncounterOpen] = useState(false);
   const [groupPendingDiscard, setGroupPendingDiscard] = useState(null);
@@ -259,7 +263,10 @@ export function QueueView({
   const pendingFaceIds = new Set(pendingGroups.flatMap(group => group.faces.map(face => face.init_face_id)));
   // r4: selecting a decided or skipped face shows that decision; Next face continues.
   const [viewingFaceId, setViewingFaceId] = useState(null);
-  useEffect(() => { setViewingFaceId(null); }, [activeEncounter?.review_id, activeEncounter?.phase]);
+  useEffect(() => {
+    setViewingFaceId(null);
+    setPhotoDiscard(null);
+  }, [activeEncounter?.review_id, activeEncounter?.phase]);
   const viewingFace = faceReview && viewingFaceId && !pendingFaceIds.has(viewingFaceId)
     ? activeEncounter.faces.find(face => face.face_id === viewingFaceId) || null : null;
   // While a decision is settling the face list may be out of date, so the next face opens after it.
@@ -340,6 +347,12 @@ export function QueueView({
           {activeEncounter && !viewingGrouping && activeEncounter.phase !== "RELATIONS" && <Menu position="bottom-end" returnFocus>
             <Menu.Target><ActionIcon variant="subtle" color="gray" size="sm" aria-label="More review actions" title="More" disabled={Boolean(queueFollowup) || processing || decisionPending}><IconDots size={15} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
+              {faceReview && !attaching && activeEncounter.media?.length > 1 &&
+                <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => {
+                  const path = reviewPhotoPath(activeEncounter, selectedId);
+                  const photo = activeEncounter.media.find(item => item.media_path === path);
+                  afterMenuReturnsFocus(() => setPhotoDiscard({ review: activeEncounter, photo: photo || activeEncounter.media[0] }));
+                }}>Discard photo…</Menu.Item>}
               <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => afterMenuReturnsFocus(() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true))}>
                 {attaching ? "Cancel attachment…" : "Discard Event…"}
               </Menu.Item>
@@ -466,6 +479,31 @@ export function QueueView({
           </div>
         </Stage>}
       </section>
+      {photoDiscard && <ConfirmDialog
+        opened={active && photoDiscard.review.review_id === activeEncounter?.review_id && faceReview}
+        title="Discard this photo?"
+        message="This removes the photo, its face decisions and draft sighting notes from the Event. Review affected Relations again. You can reimport the photo. Saved people and the original file stay."
+        actionLabel="Discard photo"
+        confirmDisabled={decisionPending || !keepsDetectedFace}
+        onClose={() => setPhotoDiscard(null)}
+        onConfirm={async () => {
+          setDiscardingPhoto(true);
+          try {
+            await onDiscardPhoto(photoDiscard.review, photoDiscard.photo.media_id);
+          } finally {
+            setDiscardingPhoto(false);
+          }
+          setViewingFaceId(null);
+          setPhotoDiscard(null);
+        }}
+      >
+        <Select label="Event photo" disabled={discardingPhoto} comboboxProps={{ withinPortal: false }} allowDeselect={false} value={photoDiscard.photo.media_id}
+          data={photoDiscard.review.media.map((item, index) => ({ value: item.media_id, label: `Photo ${index + 1}` }))}
+          onChange={id => setPhotoDiscard({ ...photoDiscard, photo: photoDiscard.review.media.find(item => item.media_id === id) })} />
+        <Image key={photoDiscard.photo.media_id} src={mediaUrl(photoDiscard.photo.media_path)} alt="Photo to discard" h={180} fit="contain" />
+        {!keepsDetectedFace &&
+          <Text size="sm">Keep a photo with a detected face or discard the Event draft.</Text>}
+      </ConfirmDialog>}
       <ConfirmDialog
         opened={active && Boolean(discardSessionId)}
         title="Discard this session?"
@@ -480,7 +518,7 @@ export function QueueView({
       <ConfirmDialog
         opened={active && Boolean(groupPendingDiscard)}
         title="Discard this group?"
-        message={(groupPendingDiscard?.faces?.length || 0) === 1
+        message={activeEncounter ? "Only the faces in this group are excluded. The photos stay in the Event." : (groupPendingDiscard?.faces?.length || 0) === 1
           ? "The 1 pending face in this group is removed. Saved people stay."
           : `The ${groupPendingDiscard?.faces?.length || 0} pending faces in this group are removed. Saved people stay.`}
         actionLabel="Discard group"
@@ -676,13 +714,14 @@ function QueueInputPanel({ sessions, sessionId, recoveryPanel, qualityOnly, onQu
       if (request === previewRequest.current) setPreview({ session, error: error.message });
     }
   };
+  const supportsFolder = typeof HTMLInputElement !== "undefined" && "webkitdirectory" in HTMLInputElement.prototype;
   const [uploadInputVersion, setUploadInputVersion] = useState(0);
   const chooseFiles = (handler) => (selection) => {
     const files = Array.from(selection || []);
     // Remount the native file input after every choice so selecting the same
     // image or folder again always emits a change event.
     setUploadInputVersion((current) => current + 1);
-    handler(files);
+    if (files.length) handler(files);
   };
   return (
     <Stack className="queue-sidebar">
@@ -714,15 +753,14 @@ function QueueInputPanel({ sessions, sessionId, recoveryPanel, qualityOnly, onQu
               <FileButton key={`images-${uploadInputVersion}`} onChange={chooseFiles(onFiles)} accept="image/*" multiple>
                 {(props) => <Button {...props} size="sm" leftSection={<IconPhotoUp size={15} />}>Choose photos…</Button>}
               </FileButton>
-              <FileButton
+              {supportsFolder ? <FileButton
                 key={`folder-${uploadInputVersion}`}
                 onChange={chooseFiles(onFolder)}
-                accept="image/*"
                 multiple
-                inputProps={{ webkitdirectory: "", directory: "" }}
+                inputProps={{ webkitdirectory: "webkitdirectory" }}
               >
                 {(props) => <Button {...props} size="sm" variant="default" leftSection={<IconFolderOpen size={15} />}>Choose a folder…</Button>}
-              </FileButton>
+              </FileButton> : <Text size="sm">Folder selection is unavailable here. Use Choose photos instead.</Text>}
           </Group>
           {!sessions?.length && <p>Nothing waiting. Unfinished batches appear here so you can pick up where you left off.</p>}
         </div>
@@ -1346,7 +1384,7 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
       <ConfirmDialog
         opened={discardFacesOpen}
         title={selectedCount === 1 ? "Discard 1 selected face?" : `Discard ${selectedCount} selected faces?`}
-        message="Only the selected faces are removed from this group. Unselected faces and saved people stay."
+        message={review ? "Only the selected faces are excluded. The photos stay in the Event." : "Only the selected faces are removed from this group. Unselected faces and saved people stay."}
         actionLabel="Discard selected"
         onClose={() => setDiscardFacesOpen(false)}
         onConfirm={async () => {

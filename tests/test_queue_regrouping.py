@@ -46,6 +46,66 @@ class QueueRegroupingTest(unittest.TestCase):
             cluster_faces=values.pop("cluster", lambda faces: _assign_groups(faces, .9)), **values,
         )
 
+    def test_skip_discard_and_reimport_ten_photos(self):
+        session = self.store.create_init_session("/managed/ten").session_id
+        paths = [f"/managed/ten/{index}.jpg" for index in range(10)]
+        self.store.save_init_session_media(session, paths)
+        self.store.save_init_faces([InitFace(
+            init_face_id=f"ten-{index}", session_id=session, group_id=f"group-{index}",
+            source_image=path, face=DetectedFace(FaceBox(1, 2, 10, 12, .99), .9),
+            vector=(1., 0.), quality=QualityReport(QualityStatus.GOOD, .9),
+        ) for index, path in enumerate(paths + [paths[9]])])
+        ids = {item["media_path"]: item["media_id"] for item in self.store.list_init_session_media(session)}
+        review_id = self.store.plan_init_session_encounters(session, [list(ids.values())])[0]["review_id"]
+        self.store.save_encounter_review_event(review_id, {"date": "2026-12-03"})
+        self.store.mark_init_group_status(session, "group-5", "skipped")
+        self.store.set_photo_review_face_decision(review_id, "ten-0", "ACCEPT_NEW_PERSON", new_person_name="Removed")
+        self.store.set_photo_review_face_decision(review_id, "ten-9", "EXCLUDE")
+        review = self.store.get_encounter_review(review_id)
+        original = review["revision"]
+        for path in paths[:5]:
+            review = self.store.discard_event_photo(review_id, session, review["revision"], ids[path])
+        self.assertEqual({item["media_path"] for item in review["media"]}, set(paths[5:]))
+        self.assertTrue(next(face for face in review["faces"] if face["face_id"] == "ten-5")["skipped"])
+        with self.assertRaisesRegex(ValueError, "changed"):
+            self.store.discard_event_photo(review_id, session, original, ids[paths[5]])
+        for index in (6, 7, 8, 10):
+            self.store.set_photo_review_face_decision(review_id, f"ten-{index}", "EXCLUDE")
+        with self.assertRaisesRegex(ValueError, "final identity"):
+            self.store.complete_encounter_identity_review(review_id)
+        review = self.store.get_encounter_review(review_id)
+        self.store.discard_event_photo(review_id, session, review["revision"], ids[paths[5]])
+        self.store.set_photo_review_face_decision(review_id, "ten-10", "ACCEPT_NEW_PERSON", new_person_name="Retained")
+        self.store.complete_encounter_identity_review(review_id)
+        result = self.store.complete_photo_review(review_id, "finish-ten")
+        self.assertEqual(len(result["participant_ids"]), 1)
+        self.assertEqual({item.media_path for item in self.store.list_observation_media(result["observation_id"])}, set(paths[6:]))
+        with self.assertRaises(ValueError):
+            self.store.discard_event_photo(review_id, session, review["revision"], ids[paths[6]])
+        again = self.store.create_init_session("/managed/reimport").session_id
+        self.store.save_init_session_media(again, paths)
+        media = self.store.list_init_session_media(again)
+        self.assertEqual({item["media_path"] for item in media if item["finalized_encounter"]}, set(paths[6:]))
+        with self.store._connect() as conn:
+            self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(), [])
+            self.assertEqual(conn.execute("SELECT name FROM persons").fetchone()[0], "Retained")
+
+    def test_discard_photo_rollback_and_sibling_isolation(self):
+        first, second = self.reviews
+        review = self.store.save_encounter_review_event(first["review_id"], {"date": "2026-12-03"})
+        args = (first["review_id"], self.session, review["revision"])
+        before = self.snapshot()
+        with self.assertRaises(ValueError):
+            self.store.discard_event_photo(*args, self.ids[2])
+        with patch("sentriface.storage.sqlite_store._encounter_review_read", side_effect=[review, RuntimeError]):
+            with self.assertRaises(RuntimeError):
+                self.store.discard_event_photo(*args, self.ids[0])
+        self.assertEqual(self.snapshot(), before)
+        remaining = self.store.discard_event_photo(*args, self.ids[0])
+        self.assertEqual(self.snapshot()["reviews"][1], second)
+        with self.assertRaisesRegex(ValueError, "Keep a photo"):
+            self.store.discard_event_photo(first["review_id"], self.session, remaining["revision"], self.ids[1])
+
     def test_preserves_exact_draft_when_reordered_and_reconfirms_changed_details(self):
         first = self.reviews[0]
         details = {"date": "2026-12-03", "event_occasion": "Briefing", "place_seen": "Studio", "event_notes": "Keep this note"}

@@ -485,6 +485,7 @@ function LicensedWorkspace({ user, logout, lock, changePassword, license }) {
               const result = await actions.completeQueueEncounter();
               if (state.queueActiveEncounter?.target_observation_id) await openSavedEvent(result.observation_id);
             }}
+            onDiscardPhoto={actions.discardQueuePhoto}
             onDiscardEncounter={guarded(actions.discardQueueEncounter)}
             onFiles={guarded((files) => actions.scanQueueFiles(Array.from(files || [])))}
             onFolder={guarded((files) => actions.scanQueueFiles(Array.from(files || [])))}

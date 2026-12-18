@@ -2677,6 +2677,47 @@ class SQLiteIdentityStore:
             _require_encounter_revision(conn, row["target_observation_id"], row["expected_encounter_revision"])
         return review
 
+    def discard_event_photo(self, review_id, session_id, revision, media_id):
+        """Remove a whole photograph from an ordinary draft, retaining its upload provenance."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            review = self._editable_event_review(conn, review_id, session_id, revision, "IDENTITIES")
+            if not session_id or review["target_observation_id"]:
+                raise ValueError("Only a new batch Event can discard photos")
+            photo = next((item for item in review["media"] if item["media_id"] == media_id), None)
+            if not photo:
+                raise ValueError("Select a photo in this Event")
+            removed = [face for face in review["faces"] if face["source_image"] == photo["media_path"]]
+            if len(review["media"]) == 1 or len(removed) == len(review["faces"]):
+                raise ValueError("Keep a photo with a detected face or discard the Event draft")
+
+            result = conn.execute(
+                "UPDATE init_session_media SET excluded=1 WHERE session_id=? AND media_id=? AND media_path=?",
+                (session_id, media_id, photo["media_path"]),
+            )
+            if result.rowcount != 1:
+                raise ValueError("The uploaded photo no longer matches this draft")
+            # Keep the grouping lock even if this removes the last staged decision.
+            conn.execute("INSERT OR IGNORE INTO person_operations(operation_id, operation_type, result, created_at) "
+                         "VALUES (?, 'grouping-lock', '{}', ?)", (f"grouping-locked:{session_id}", utc_now()))
+            for face in removed:
+                conn.execute("DELETE FROM photo_review_faces WHERE review_id=? AND face_id=?",
+                             (review_id, face["face_id"]))
+                conn.execute("DELETE FROM init_faces WHERE session_id=? AND init_face_id=?",
+                             (session_id, face["face_id"]))
+            conn.execute("DELETE FROM photo_review_media WHERE review_id=? AND media_id=?", (review_id, media_id))
+            first = next(item for item in review["media"] if item["media_id"] != media_id)
+            conn.execute("UPDATE photo_reviews SET media_id=?, media_path=? WHERE review_id=?",
+                         (first["media_id"], first["media_path"], review_id))
+            # Reopened reviews can have staged Relations whose supporting frame disappeared.
+            affected = {_review_identity_ref(conn, face) for face in removed}
+            conn.executemany(
+                "UPDATE encounter_relation_decisions SET active=0 WHERE review_id=? AND observation_id IS NULL "
+                "AND (first_ref=? OR second_ref=?)",
+                [(review_id, ref, ref) for ref in affected if ref],
+            )
+            return _encounter_review_read(conn, review_id)
+
     def reopen_event_faces(self, review_id, session_id, revision):
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")

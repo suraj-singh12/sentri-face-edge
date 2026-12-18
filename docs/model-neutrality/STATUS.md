@@ -211,3 +211,7 @@ Hosted run [50077276018](https://github.com/suraj-singh12/sentri-face-edge/actio
 ## 18 December 2026 · Narrowed engineering return
 
 The [owner decision](DECISIONS.md#18-december-2026--final-pilot-boundary), [47 dispositions](FINDINGS.md#limited-pilot-disposition--18-december-2026) and [carryover](ROADMAP.md#pilot-carryover) govern #168. [Windows return](https://github.com/suraj-singh12/sentri-face-edge/blob/6f0ba27cd45df5ce7c0ab6274373b78d3cd5c590/evidence/phase-1/P1.5/2026-12-18/README.md) resolves the empty retention anchor versus intended restore. All 5087 private and delta pins rechecked. The activation and deletion messages postdate the installer. Review the rebuilt UI and [operator guide](../PILOT.md) against the formal payload. Record exact reviewed and landed checks on the evidence branch before requesting main approval. #155 and #160 retain release obligations.
+
+## 18 December 2026 · Pilot photo corrections (unreleased)
+
+[Previous landing](https://github.com/suraj-singh12/sentri-face-edge/blob/3fb1415b2d87702d0ed8629696c38277e1873282/evidence/phase-1/P1.5/2026-12-18/landing.md) at 7b1f549 is the base. #179 and #181 supersede the prior promotion recommendation. Reuse unaffected P1.5 evidence. Check the [corrective record](https://github.com/suraj-singh12/sentri-face-edge/tree/evidence/model-neutrality/evidence/phase-1/P1.5/2026-12-18/corrections) for exact checks and revision before owner approval. Repeat the affected workflows on the formal Windows artifact.

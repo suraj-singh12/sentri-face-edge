@@ -9,13 +9,20 @@ export function facesInPhoto(review, path) {
     .sort((left, right) => (left.box?.x ?? Infinity) - (right.box?.x ?? Infinity));
 }
 
+export function reviewPhotoPath(review, selectedId) {
+  const selected = review.faces.find(face => face.face_id === selectedId);
+  if (selected) return selected.source_image;
+  const detected = new Set(review.faces.map(face => face.source_image));
+  return review.media?.find(item => detected.has(item.media_path))?.media_path
+    ?? review.faces[0]?.source_image ?? review.media?.[0]?.media_path;
+}
+
 export function ReviewPhoto({ review, people, annotations, selectedId, disabled, onFace }) {
   const [loaded, setLoaded] = useState(null);
   const [failed, setFailed] = useState(null);
   const paths = [...new Set([...(review.media || []).map(item => item.media_path), ...review.faces.map(face => face.source_image)])];
   const groups = paths.map((path, index) => ({ path, number: index + 1, faces: facesInPhoto(review, path) }));
-  const selected = review.faces.find(face => face.face_id === selectedId);
-  const path = selected ? selected.source_image : groups.find(group => group.faces.length)?.path || paths[0];
+  const path = reviewPhotoPath(review, selectedId);
   const photo = groups.find(group => group.path === path);
   const ready = loaded?.path === path && loaded?.width > 0;
   return <section className="review-evidence" aria-label="Photographs and faces">

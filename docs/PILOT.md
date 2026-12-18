@@ -13,6 +13,14 @@ The unsigned Windows x64 Commercial 3.1.0 prerelease is in qualification. It add
 5. Once embeddings exist, the original detector, recognizer and embedding space are required. Keep the processing settings. Equal vector lengths or filenames alone cannot establish compatibility. For older data follow [original model verification](../models/MODELS.md#library-model-identity). Stop if the evidence is missing. Never guess fingerprints.
 6. Check People and Events against known records. Review recognition suggestions and explicitly confirm each face before finalizing an Encounter. Check that the saved participants and media match your decisions.
 
+## Review photographs
+
+Click anywhere in the **Check a photo** drop area to choose one image. In **Review photos**, use **Choose a folder** for a directory and its subfolders, or **Choose photos** to select individual images. Check the grouping before continuing.
+
+**Skip for now** keeps the photograph in the Event. Resolve each skipped face before finishing. **Discard selected** excludes only the selected faces. To remove an entire photograph during Faces, open **More review actions → Discard photo**, select its number, check the preview and confirm. This removes its draft decisions and sighting notes. Review affected Relations again. Keep at least one photograph with a detected face or use **Discard Event** to abandon the draft.
+
+You can import discarded photographs again. A photo retained in a finalized Event remains excluded from new imports.
+
 ## Recover a library
 
 Select the intended backup by date and source. A verified managed copy can be an empty pre-restore snapshot. Verification confirms that a copy can be restored. Check the expected people and latest covered work before deleting any other copy. Keep newer work separately before restoring. A restore returns the library to the selected point.
