@@ -1,0 +1,21 @@
+rule, profiles, loopback and endpoint samples passed
+skip retained after reload
+individual discard
+retained media and faces 1 1
+person finalized and duplicate protection confirmed
+Escape returned keyboard focus
+Escape returned keyboard focus
+nested folder and whole photo discard passed
+errors 0 external 0
+Counter({'PASS': 3207})
+tampered Safety Copy refused on import True
+wrong code refused on import True
+authentic Safety Copy imported and restored True
+restart after restore True
+activation/execute 200 None True
+faces 1
+fixed 160 422 model_pair_unsupported
+activation/execute 200 None True
+activation/execute 200 None True
+staged real face rollback refused 409 model_library_incompatible
+disabled previous pair correct

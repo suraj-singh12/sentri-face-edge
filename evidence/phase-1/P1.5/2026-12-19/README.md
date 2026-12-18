@@ -1,3 +1,5 @@
+**Current decision → [Installed 3.1.0 acceptance and owner checklist](installed.md).** The access and guest results below describe the earlier checkpoint.
+
 # Phase 1 · Windows 3.1.0 Commercial BYOM · 19 December 2026 IST
 
 **BLOCKED for publication.** The unsigned private pilot passed hosted qualification. Exact guest acceptance requires the staged bytes. Preserve the [original matrix](../2026-12-16/README.md), [accepted engineering scope](../2026-12-18/landing.md), [focus history](../2026-12-18/corrections/promotion-184-retry.md) and [earlier main failure](../2026-12-18/corrections/promoted.md).

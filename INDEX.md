@@ -102,3 +102,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [P1.5 owner corrections accepted · #179 and #181 closed · promotion handoff](evidence/phase-1/P1.5/2026-12-18/corrections/accepted.md) · Git blob contents SHA-256 `072ca000ffa98a442948ef8e4beb1aab1360af21ba3d9670c8c3acf725ef029b`
 
 - [P1.5 formal 3.1.0 receipts, Windows matrix and distribution gates](evidence/phase-1/P1.5/2026-12-19/README.md)
+
+- [3.1.0 installed acceptance, reboot and distribution decision](evidence/phase-1/P1.5/2026-12-19/installed.md)
