@@ -1,5 +1,7 @@
 # SentriFace Edge documentation map
 
+[Windows 3.1.0 pilot release notes, setup and recovery](PILOT.md)
+
 ## Active development campaign (2026-12-15)
 
 [CI efficiency and reliability](ci-efficiency/README.md) tracks development qualification routing, platform coverage and evidence.

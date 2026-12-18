@@ -91,7 +91,7 @@ The owner reported no customer deployments or external model-import history.
 Historical use, if any, used the existing InsightFace models. The approval
 allows persistent exact library identity, evidence-backed binding of known
 legacy data and safe preservation of unknown libraries. See [#164](https://github.com/suraj-singh12/sentri-face-edge/issues/164#issuecomment-7761929839)
-and the [model identity procedure](../../models/MODELS.md#library-model-identity-on-the-p13-development-branch).
+and the [model identity procedure](../../models/MODELS.md#library-model-identity).
 
 The candidate replaces the provisional pointer-only guard with a library-wide
 binding in the protected database. The same portable backup path carries it
@@ -207,3 +207,7 @@ The owner confirmed the holding page is intentional. The Worker defaults to chec
 Hold merge and promotion. On dev 3c5f521, engineering 78ecd63 produced version-only checkpoint b77a18f, tree 69a99cf35e33c32f18c2f20a3b51d5cd13b73e37. Installer SHA-256 95526714a8a98ff2ec46863d5b8af8a60296db3e568a23f63165051ba764990e. Two test aborts before one corrected build, 1,691 backend passes, 253 skips and 263 frontend passes. Installed lifecycle, Safety Copy recovery, privacy, unnamed-button checks and 3,212 deterministic comparisons passed. Subsequent documentation changes require source reconciliation. Track final hosted checks in the evidence branch. [Windows record and measurements](https://github.com/suraj-singh12/sentri-face-edge/tree/a94c3a4046b8b7f054b40d4af57b824bbdf8fad3/evidence/phase-1/P1.5/2026-12-17/corrected)
 
 Hosted run [50077276018](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/50077276018) on dc7f80f lost macOS runner allocation. Commercial packaging reached companion download then timed out (WinError 10060), failing the downstream gate. The log omits the individual URL. Local FFmpeg and OpenBLAS responded, GNU FTP timed out twice. Switch the GCC archive URL to the GCC project's release server. Its 76,692,288 bytes match the retained source SHA-256 64f404c1a650f27fc33da242e1f2df54952e3963a49e06e73f6940f3223ac344. This changes source attribution metadata and requires hosted package revalidation. Retain the original engineering checkpoint.
+
+## 18 December 2026 · Narrowed engineering return
+
+The [owner decision](DECISIONS.md#18-december-2026--final-pilot-boundary), [47 dispositions](FINDINGS.md#limited-pilot-disposition--18-december-2026) and [carryover](ROADMAP.md#pilot-carryover) govern #168. [Windows return](https://github.com/suraj-singh12/sentri-face-edge/blob/6f0ba27cd45df5ce7c0ab6274373b78d3cd5c590/evidence/phase-1/P1.5/2026-12-18/README.md) resolves the empty retention anchor versus intended restore. All 5087 private and delta pins rechecked. The activation and deletion messages postdate the installer. Review the rebuilt UI and [operator guide](../PILOT.md) against the formal payload. Record exact reviewed and landed checks on the evidence branch before requesting main approval. #155 and #160 retain release obligations.

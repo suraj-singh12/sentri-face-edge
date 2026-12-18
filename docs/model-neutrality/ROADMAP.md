@@ -129,3 +129,16 @@ Before another installed candidate, secure continued controlled custody and eval
 ## P1.5 corrected checkpoint - 2026-12-17
 
 Resume with independent restored boots, stable reference sentinels and compliant sampling, installed scale and repeated UI measurements, real authorized second-space evidence, strict recovery reconciliation and final documentation review. Require exact owner merge approval, separate promotion and formal acceptance before private publication. Live Worker checks await the owner session. [Windows record and measurements](https://github.com/suraj-singh12/sentri-face-edge/tree/a94c3a4046b8b7f054b40d4af57b824bbdf8fad3/evidence/phase-1/P1.5/2026-12-17/corrected)
+
+## Pilot carryover
+
+Owner-approved 18 December 2026. Follow [#155](https://github.com/suraj-singh12/sentri-face-edge/issues/155) and [#160](https://github.com/suraj-singh12/sentri-face-edge/issues/160). All entries are deferred, with no pass credit. Preserve the [original assessment](https://github.com/suraj-singh12/sentri-face-edge/blob/bc84220fe9537b8ddc63e1de545444c954a49f2e/evidence/phase-1/P1.5/2026-12-17/assessment/README.md).
+
+| Return gate | Risk | Required evidence before expansion |
+|---|---|---|
+| Phase 2 model selection and second recognizer, N10–14, N41, N46–47 | Wrong matches or unauthorized use | Document grants and provenance, qualify real independent pairs and calibration, compare decisions and reject incompatible, unknown and synthetic spaces across restart and restore. |
+| Phase 2 migration, N08–11 | Partial conversion or mixed records | Approve a separate design first. Demonstrate atomic recovery, exact lineage, interrupted transitions, replay refusal, rollback and retained original records. |
+| Subsequent performance qualification, N12–14, N30 | Variable startup and unknown latency or memory | Adjudicate all 19 comparisons and 13 withheld limits with restored controls, matching modules, valid cadence and original sentinels. Preserve 16 shared timing misses, blocked Find and peak and the 176.6 ms sampling gap. |
+| Before capacity claims, N14, N30 | Contention and slow or incomplete results | Qualify installed authorized 250, 1000, 5000 and 10000 galleries and sparse and dense World. Compare actual records, graph, decisions and recovery as well as timing. |
+| Before optional HNSW shipment, N14 | Rebuild variability and missed neighbors | Repeat threaded rebuilds and cutoff probes against exact linear results. Resolve decision differences and establish an approved recall contract. Keep native modules excluded in this pilot. |
+| Before signed general availability, N24, N29, N30 | Publisher trust and physical device variation | Verify Authenticode chain, timestamp and exact installed lifecycle on physical Windows. |

@@ -241,3 +241,7 @@ and typed confirmation as Backups & restore. **Verify original model files…**
 is available for an unbound library with model files ready to inspect. The
 workflow requires independently verified fingerprints and an evidence
 reference before recording lineage.
+
+## 3.1.0 pilot confirmations
+
+**Activate this model?** explains that a library with saved embeddings requires the original detector and recognizer in the same embedding space. In **Delete this backup?**, a verified alternative still carries a caution because its content can be empty or older. Check the date and contents first. Both messages reuse the existing confirmation dialog. See the [operator guide](PILOT.md).

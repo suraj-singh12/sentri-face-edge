@@ -103,3 +103,30 @@ Distribution verification used the retained 3.0.0 manifest and checksum bytes wi
 ## P1.5 corrected checkpoint - 2026-12-17
 
 P1.5 timing remains open. Both checkpoint and same-boot reference crossed the same 16 of 18 timing limits. World HTTP stayed inside, Find lacks sentinel clearance, peak remains blocked and 13 limits remain withheld. Startup sampling reached 176.6 ms. Strict proof bytes changed on both versions despite authenticated targets. Parallel native index construction varied at 10k, single-thread approximation still missed neighbors. Commercial linear fallback matched exactly. Synthetic incompatible-space refusal passed. [Windows record and measurements](https://github.com/suraj-singh12/sentri-face-edge/tree/a94c3a4046b8b7f054b40d4af57b824bbdf8fad3/evidence/phase-1/P1.5/2026-12-17/corrected)
+
+## Limited pilot disposition · 18 December 2026
+
+This update supersedes the original OPEN column for pilot engineering only. Read each ID with its [original disposition and earlier checks](https://github.com/suraj-singh12/sentri-face-edge/blob/d8dbc1ba99b1d54b458fa5d49d935bc538760f3c/evidence/phase-1/P1.5/2026-12-16/findings.md), [installed evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/6f0ba27cd45df5ce7c0ab6274373b78d3cd5c590/evidence/phase-1/P1.5/2026-12-18/README.md) and [carryover](ROADMAP.md#pilot-carryover). Formal checks remain mandatory for every shipped asset.
+
+| IDs | Disposition | Basis and boundary |
+|---|---|---|
+| N01 N02 N03 N04 | Verified and accepted | Rights-based choices, content admission, neutral setup and hash-bound defaults. |
+| N05 N06 N07 N08 N09 | Limited pilot | Preserve calibration readers, declarations, component identity, activation receipts and rollback. Same-pair startup, corruption and restoration covered. Advanced transitions deferred. |
+| N10 N11 | Limited pilot | Incompatible replacement refused. Legacy verification, authentic import, relocated media and last committed note restored. Empty retention anchor risk documented. |
+| N12 N13 N14 | Limited pilot | Fixed pipeline, structural validation, real same-pair comparisons and threshold boundaries. Linear fallback only. |
+| N15 N16 N17 N18 | Limited pilot | Separate flat and active authorities, calibration and usage restrictions retained. Role-scoped status tested. No broader model assurance. |
+| N19 N20 N21 N22 N23 | Verified and accepted | Rebuilt neutral interface, local setup and acquisition retirement. No automatic weight provisioning. |
+| N24 | Limited pilot | Corrected x64 populated upgrade, repair, downgrade refusal, uninstall and reinstall. |
+| N25 | Verified and accepted | Private Research workflow disable verified and historical custody retained. |
+| N26 N27 N28 N29 | Release blockers | Private origin replaces dual publication. Require actual write and cleanup, numeric route, approved input and payload closure, formal producer and exact private readback. |
+| N30 N31 | Limited pilot | Licensed Windows lifecycle, operator screens, guidance and confirmation test. Repeat actual formal install and documentation gate. |
+| N32 N33 | Verified and accepted | Current BYOM guidance and historical declaration custody. |
+| N34 N35 | Release blockers | Reconcile actual installer legal text, authority and runtime redistribution, replacement terms, notices and corresponding source. |
+| N36 N37 | Verified and accepted | Synthetic fixtures distinguished from real evidence. Original audit and dated results retained. |
+| N38 | Release blocker | Repeat full toolchain, dependency and installed inventory check on formal bytes. |
+| N39 | Verified and accepted | Owner-authorized retirement and continuity record retained. |
+| N40 | Release blocker | Formal approvals, private publication and branded download verification remain open. |
+| N41 | Deferred | Establish legal rights, suitability and independent calibration before Phase 2 selection. |
+| N42 N43 N44 | Limited pilot | Confirmation invalidation, service argument and flat-authority checks credited at source. Linux service deployment is outside the Windows pilot. |
+| N45 | Verified and accepted | Dev routing qualified under #156. Require current checks on each integration. |
+| N46 N47 | Limited pilot | Synthetic isolation and effective tier reporting retained. Only the tested real pair has installed comparison credit. |

@@ -101,11 +101,11 @@ readiness and operator records after startup. A Safety Copy excludes model
 files. Keep your licensed BYOM files separately and select both again after
 recovery onto a fresh installation.
 
-For development builds with library model verification, retain the original
+For the 3.1.0 pilot, retain the original
 calibration and independent evidence linking the model pair to the library
 before upgrading. After a restore, a populated legacy library may pause
 recognition even after you select both files. Follow the
-[verified library procedure](../models/MODELS.md#library-model-identity-on-the-p13-development-branch)
+[verified library procedure](../models/MODELS.md#library-model-identity)
 before activating the pair. Leave recognition paused if the evidence is missing.
 
 ## Private Research continuity
@@ -173,7 +173,13 @@ set only latest.version to 3.1.0 and latest.sha256 to the approved formal
 manifest digest. Omit previous. Keep 3.0.0 verification-only until its
 customer privacy and compliance review and separate owner approval.
 Test both prefixes after deployment. Expect 404 for every unconfigured slot.
-Keep the prior configuration for rollback.
+Use this configuration template only after replacing the placeholder with the approved 64-character lowercase manifest SHA-256.
+
+```json
+{"latest":{"version":"3.1.0","sha256":"REPLACE_WITH_APPROVED_MANIFEST_SHA256"}}
+```
+
+If verification fails, remove both variables together and redeploy verification mode. Confirm the holding page and 404 on both download prefixes. Preserve the private release, provenance and observed hashes. Reopen access only after resolving the discrepancy and reconfirming approval. Never roll back to a historical public asset.
 The handler checks the published prerelease, pinned manifest and GitHub
 asset digests before streaming. It withholds drafts and unlisted files.
 The first pin leaves previous unavailable until another release is approved.

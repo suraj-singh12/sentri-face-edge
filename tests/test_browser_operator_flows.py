@@ -4067,6 +4067,7 @@ def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path
             assert store.library_embedding_space() == original_space
             gate.get_by_role("button", name="Check again").click()
             activate = page.get_by_role("dialog", name="Activate this model?")
+            expect(activate).to_contain_text("original detector and recognizer in the same embedding space")
             activate.get_by_role("button", name="Activate model").click()
             expect(page.get_by_role("navigation", name="Main navigation")).to_be_visible()
             assert server.model_activation.active_state().active_bundle_id == older.bundle_id

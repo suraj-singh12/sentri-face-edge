@@ -18,7 +18,13 @@ The application uses Python, React, ONNX Runtime CPU, SQLite/SQLCipher and a loc
 
 The Windows x64 Commercial 3.1.0 pilot is in qualification. The [SentriFace](https://sentriface.in) [download page](https://downloads.sentriface.in) will list approved releases once distribution opens. This unsigned prerelease requires a licence and locally supplied model files. Verify the installer checksum before running it. Before upgrading, make a verified Safety Copy and retain the recovery kit and model files separately. After restoring a library, supply the original models. Recognition pauses until the application can verify that the models match the stored embeddings.
 
-[Installation and upgrade steps](docs/RELEASE_PROCESS.md#install-or-upgrade-an-existing-windows-installation) · [Model setup](models/MODELS.md) · [Licensing](docs/LICENSING.md)
+[Windows installation and recovery](docs/PILOT.md) · [Model setup](models/MODELS.md) · [Licensing](docs/LICENSING.md)
+
+### Choose models before saving faces
+
+An administrator can choose a compatible, licensed detector and recognizer while the library is empty. Once it holds face embeddings, keep the original pair and processing settings. A different pair can produce incompatible matches even with the same vector length. This pilot supports one embedding space per library. Keep both original files, their hashes, calibration and licence records for recovery.
+
+[3.1.0 pilot release notes and limitations](docs/PILOT.md#release-notes)
 
 ## Get started
 

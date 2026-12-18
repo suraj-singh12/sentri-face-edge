@@ -161,7 +161,7 @@ Explore starts with the first backend-ranked cluster and discloses how much of i
 
 For an eligible backup, an Administrator chooses **Restore from Backup…**, acknowledges that newer records will be replaced, and then types `RESTORE`. Cancel at either step keeps the current data. The restore validates the encrypted data, creates a backup of the current state first, and reloads the application when it succeeds.
 
-If recognition pauses after restoring a library with an unknown or different model identity, **Restore from a backup…** remains available to an Administrator in **Set up face recognition**. A legacy library with verified origin can use **Verify original model files…** to record that identity. Recognition stays paused while the library and model identity are incompatible. See the [model identity procedure](../models/MODELS.md#library-model-identity-on-the-p13-development-branch).
+If recognition pauses after restoring a library with an unknown or different model identity, **Restore from a backup…** remains available to an Administrator in **Set up face recognition**. A legacy library with verified origin can use **Verify original model files…** to record that identity. Recognition stays paused while the library and model identity are incompatible. See the [model identity procedure](../models/MODELS.md#library-model-identity).
 
 Backup/restore uses the portable authority closure. Integrity & recovery exposes the guarded P11 commands. Activity log shows operational records. **One operator, one window (#54):** a new sign-in ends every other session. A second window is blocked until **Use this window**, and a window silent for 45 seconds counts as closed. Reload preserves the active tab's identity within the same sign-in (#72). Administrator-created accounts and accounts with administrator-reset passwords show **Must change password** and must choose their own password before continuing. The owner account and command-line emergency reset are exempt. Backup rows show why the backup was made, mark imported copies with their original date, and provide **Copy reference for support**. Duplicate imports require confirmation and show any retention removal. A changed retention list reopens the confirmation (#51). **Delete backup** names the backup, says whether another verified backup remains, and requires typing `DELETE` (#57).
 
@@ -254,3 +254,7 @@ verification, storage pressure or paused cleanup. An over-limit collection can
 include protected or unconfirmed copies. Keep the existing recovery code when
 moving Safety Copy to a different drive. The previous kit and archive stay
 available with their original code.
+
+## 3.1.0 pilot confirmations
+
+**Activate this model?** explains that a library with saved embeddings requires the original detector and recognizer in the same embedding space. In **Delete this backup?**, a verified alternative still carries a caution because its content can be empty or older. Check the date and contents first. Both messages reuse the existing confirmation dialog. See the [operator guide](PILOT.md).

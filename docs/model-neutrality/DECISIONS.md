@@ -123,3 +123,9 @@ The owner deferred live Worker deployment and verification to the owner session.
 ## P1.5 corrected checkpoint - 2026-12-17
 
 Use hash-pinned, signed Microsoft 14.52 inputs only for matched development qualification. Recheck formal loaded modules independently. Retire only the two exact obsolete UI bundles after successful upgrade. Preserve linear fallback and frozen limits. Historical 3.0.0 remains excluded from both branded slots pending separate privacy, compliance and access approval. [Windows record and measurements](https://github.com/suraj-singh12/sentri-face-edge/tree/a94c3a4046b8b7f054b40d4af57b824bbdf8fad3/evidence/phase-1/P1.5/2026-12-17/corrected)
+
+## 18 December 2026 · Final pilot boundary
+
+The owner approved unsigned Windows x64 Commercial BYOM with no weights. Choose lawful compatible files on an empty library. Preserve the original model pair and embedding space once populated. Same-space correctness, intact records, intended recovery, licence, access controls, offline operation, lifecycle and basic accessible workflows remain mandatory at every supported size. The [carryover register](ROADMAP.md#pilot-carryover) supersedes broader qualification sequencing for this pilot. Failures and blocked results retain their original labels.
+
+Conditional integration of #168 into dev requires engineering acceptance and successful checks and review. Main requires a separate decision on the exact landed revision. Publication requires independent formal acceptance and approval of the actual artifact and manifest. Customer access requires separate approval. Historical 3.0.0 stays excluded.

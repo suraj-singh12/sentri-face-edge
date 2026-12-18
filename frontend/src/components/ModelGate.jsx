@@ -261,7 +261,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
         opened={Boolean(preparation)}
         tone="safe"
         title="Activate this model?"
-        message="This model will be used for all recognition from now on."
+        message="Choose your model files while the library is empty. Once face embeddings are saved, this library requires the original detector and recognizer in the same embedding space. Keep both files for recovery."
         item={{
           name: form.detectorName && form.recognizerName ? `${form.detectorName} and ${form.recognizerName}` : componentSummary(preparation?.bundle),
           detail: preparation?.expires_at ? `All checks passed · Confirm before ${new Date(preparation.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "All checks passed",
