@@ -10,8 +10,8 @@ runs on PRs and integration pushes. A numeric release-branch push calls the Comm
 | `suraj-singh12/sentri-face-edge` | public | Source and CI evidence only for new releases. |
 | Commercial installer origin | private | Sole Commercial origin for qualified drafts and approved prereleases. |
 
-The destination list is `packaging/release/destinations.json`. Preserve both
-historical v3.0.0 releases, tags and their original evidence.
+The destination list is `packaging/release/destinations.json`. Preserve all
+historical releases, tags and their original evidence.
 
 See the [release index](RELEASES.md) for published versions, exact source revisions and customer availability.
 
@@ -110,7 +110,7 @@ checkout tags stay with engineering. Clean installation checks scan the
 installed resources including the uninstaller. Assembly and publication
 check the installer, public sidecars, notes and LGPL ZIP entries for internal
 references. Inspect the rendered installer and actual release text as well.
-Preserve the published 3.0.0 assets and historical verification records.
+Preserve the published assets and historical verification records.
 
 ## Install or upgrade an existing Windows installation
 
@@ -180,7 +180,7 @@ For initial verification deploy the module to **sentriface-downloads** on the
 existing custom domain with its read-only secret. Leave DOWNLOADS_ENABLED
 and APPROVED_RELEASES unset. The root retains the holding page. GET
 `https://downloads.sentriface.in/verify-checksum` must return 200 with
-`verified: true`, version 3.0.0 and SHA-256
+`verified: true`, the exact version pinned in the [verification fixture](../packaging/release/downloads.mjs) and SHA-256
 `2e41c42fcfab3f79d0c5b860e774aadd89acef22192c690954d46aa94f91a154`.
 This checks private repository metadata, the pinned release manifest and
 the actual 1,006 checksum bytes. A failure returns 502. A repeated check
@@ -194,7 +194,7 @@ deployment. The root lists the configured slots and links to the installer,
 notices, checksums and corresponding source. This retires the verification endpoint. Remove the flag to
 restore verification mode. For the first approved 3.1.0 release,
 set only latest.version to 3.1.0 and latest.sha256 to the approved formal
-manifest digest. Omit previous. Keep 3.0.0 verification-only until its
+manifest digest. Omit previous. Keep the historical verification fixture out of customer slots until its
 customer privacy and compliance review and separate owner approval.
 Test both prefixes after deployment. Expect 404 for every unconfigured slot.
 Use this configuration template only after replacing the placeholder with the approved 64-character lowercase manifest SHA-256.

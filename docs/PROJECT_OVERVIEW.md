@@ -1024,9 +1024,7 @@ intelligence reads, Person Graph, World v2 UI, integrity/recovery, portable
 backup/restore, runtime hardening, local model authority, and offline Windows
 licensing/packaging are present.
 
-The [published v3.0.0 Commercial pilot](https://github.com/suraj-singh12/sentri-face-edge/releases/tag/v3.0.0)
-is an unsigned Windows x64 prerelease. The [Windows VM acceptance record](https://github.com/suraj-singh12/sentri-face-edge/issues/150)
-covers that installer. The [3.1.0 pilot](PILOT.md) was published privately as one model-free Commercial package. See the [release index](RELEASES.md) for customer availability and limitations.
+The [3.1.0 pilot](PILOT.md) was published privately as one model-free Commercial package. See the [release index](RELEASES.md) for customer availability and limitations.
 Each new release requires its own installed checks and publication approval.
 See [campaign status](model-neutrality/STATUS.md) and the
 [installation and release process](RELEASE_PROCESS.md).

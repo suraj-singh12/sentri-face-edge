@@ -45,12 +45,11 @@ The React interface talks to a Python service over loopback. ONNX Runtime runs t
 
 ## Release history
 
-Both Windows x64 pilots are unsigned. The public 3.0.0 release is historical. See the [release index](docs/RELEASES.md) for known limitations and the status of current and previous customer downloads.
+The [release index](docs/RELEASES.md) covers qualification, known limitations and the status of current and previous customer downloads.
 
 | Windows x64 | Published | Source |
 | :--- | :--- | :--- |
 | [3.1.0](docs/RELEASES.md#310) · Private pilot | 19 Dec 2026 | [Browse 3.1.0 source](https://github.com/suraj-singh12/sentri-face-edge/tree/588f04728b02132f08fb2aa68bef5ca03d01873e) |
-| [3.0.0](docs/RELEASES.md#300) · Public pilot | 15 Dec 2026 | [Browse 3.0.0 source](https://github.com/suraj-singh12/sentri-face-edge/tree/461759dbd62420e599a00ce7f2e028488594ec3f) |
 
 ## Developer resources
 

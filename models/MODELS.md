@@ -39,7 +39,7 @@ It does not download files.
 
 ### Library model identity
 
-These steps apply to the 3.1.0 pilot. Choose compatible files while the library is empty. Once embeddings exist, retain the original detector, recognizer and embedding space. The published v3.0.0 pilot predates the verification screen. Before upgrading, keep a verified Safety Copy, both original model files, calibration and the records linking them to this library. If you cannot establish that link, keep recognition paused.
+These steps apply to the 3.1.0 pilot. Choose compatible files while the library is empty. Once embeddings exist, retain the original detector, recognizer and embedding space. Earlier libraries may predate the verification screen. Before upgrading, keep a verified Safety Copy, both original model files, calibration and the records linking them to this library. If you cannot establish that link, keep recognition paused.
 
 Each library records one embedding space in its encrypted database. The
 identity covers both model SHA-256 hashes, the versioned CPU processing

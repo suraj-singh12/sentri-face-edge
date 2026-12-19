@@ -10,10 +10,6 @@ Published privately for Windows x64.
 - Choose individual photos or a folder, including nested folders. Skip a face to revisit it, discard a face or remove a whole photo from an Event draft. You can import discarded photos again.
 - Check [Windows installation and recovery](docs/PILOT.md) before upgrading. The unsigned x64 installer requires separately supplied model files.
 
-## 3.0.0 Commercial pilot · 15 December 2026
-
-- Historical unsigned Windows x64 pilot with offline licensing, operator-supplied models and a matching LGPL source companion. See the [3.0.0 release record](docs/RELEASES.md#300).
-
 ## 2.0.0 - Unreleased
 
 - Issue #114: canonical identity is independent of survivor lifecycle. `P11-IDENTITY-003` accepts legally shaped `ARCHIVED` and `DELETED` (including expired) terminal survivors, so backups containing them are restorable with the survivor's lifecycle, recovery deadline, aliases, history and recognition exclusion intact; no implicit unarchive. Backups recorded under the former active-only rule authenticate by exact legacy recomputation without manifest rewrite, and eligibility is re-evaluated under the current contract (API adds `recorded_restorable`/`recorded_integrity_status`). R01 is retired from recovery actions; historical R01 operations remain valid. New merges still require an active target. No schema change.
