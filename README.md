@@ -1,74 +1,74 @@
-# SentriFace Edge
+# <img src="frontend/public/apple-touch-icon.png" width="36" height="36" align="absmiddle" alt=""> SentriFace Edge
 
-**Offline, CPU-first face recognition and evidence-based identity management.**
+Offline face recognition and photo review for Windows. Compare possible matches, confirm identities and trace connections across Events.
 
-SentriFace Edge helps operators review local photographs, identify people, confirm who appears in an Encounter, and explore the supporting history and relationships. Recognition results are **suggestions**; operator decisions and recorded evidence determine durable identity and Encounter history. The application is designed to run locally without cloud recognition services.
+![Windows x64 · CPU only · Commercial pilot](docs/images/platform.svg)
 
-## What it does
+[Overview](docs/PROJECT_OVERVIEW.md#the-project-in-one-paragraph) · [Setup](docs/PILOT.md) · [Releases](#release-history) · [Docs](docs/README.md) · [Security](SECURITY.md)
 
-- **Recognize and review:** Detect faces in photographs, assess quality, suggest matches and review grouped images.
-- **Manage people:** Maintain identity profiles, authorized reference photographs, lifecycle history and controlled merges.
-- **Record Encounters:** Confirm participants, preserve source media, location and time, and make auditable corrections.
-- **Investigate evidence:** Inspect People, Events, Person Graph and World relationships with their supporting records.
-- **Keep data under local control:** Encrypted storage, role-based permissions, offline operation, recovery and backup tools.
+---
 
-The application uses Python, React, ONNX Runtime CPU, SQLite/SQLCipher and a local image store. No GPU or external recognition API is required.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/compare-dark.webp">
+  <img src="docs/images/compare-light.webp" alt="Check a photo with Compare photos open. An operator compares a face in the selected photo with a suggested profile portrait side by side.">
+</picture>
 
-## Install on Windows
+<p align="center"><em>Compare photos · Fictional portraits and a synthetic match suggestion.</em></p>
 
-The Windows x64 Commercial 3.1.0 pilot is in qualification. The [SentriFace](https://sentriface.in) [download page](https://downloads.sentriface.in) will list approved releases once distribution opens. This unsigned prerelease requires a licence and locally supplied model files. Verify the installer checksum before running it. Before upgrading, make a verified Safety Copy and retain the recovery kit and model files separately. After restoring a library, supply the original models. Recognition pauses until the application can verify that the models match the stored embeddings.
+## What you can do
 
-[Windows installation and recovery](docs/PILOT.md) · [Model setup](models/MODELS.md) · [Licensing](docs/LICENSING.md)
+- **Review photos** individually or by folder. Revisit skipped faces before you finish an Event.
+- **Manage People** with reference photos, corrections and a history of each person’s Encounters.
+- **Explore connections** in Person Graph and World. See the Events, mentions and associations behind a link.
+- **Protect your work** with a verified external Safety Copy and a recovery kit.
 
-### Choose models before saving faces
+## Getting started
 
-An administrator can choose a compatible, licensed detector and recognizer while the library is empty. Once it holds face embeddings, keep the original pair and processing settings. A different pair can produce incompatible matches even with the same vector length. This pilot supports one embedding space per library. Keep both original files, their hashes, calibration and licence records for recovery.
+The Windows x64 Commercial pilot is an **unsigned prerelease**. Customer downloads are pending approval.
 
-[3.1.0 pilot release notes and limitations](docs/PILOT.md#release-notes)
+1. Check the [Windows prerequisites](docs/PILOT.md#before-you-install). You need a [software licence](docs/LICENSING.md#offline-activation) and your own [licensed ONNX models](models/MODELS.md#local-setup).
+2. Before upgrading, verify a [Safety Copy](docs/PILOT.md#before-you-upgrade). Keep the recovery code separately from the kit and retain the original models and calibration.
+3. When an approved installer is available, [verify its checksum](docs/PILOT.md#verify-the-installer) and follow the [installation guide](docs/PILOT.md#install-or-upgrade).
 
-## Get started
+## How it works
 
-### Run from source
+<picture>
+  <source media="(max-width: 680px)" srcset="docs/images/workflow-compact.svg">
+  <img src="docs/images/workflow.svg" alt="Local photos pass through CPU inference and operator review before People and Events are recorded.">
+</picture>
 
-**Requirements:** Git and **Python 3.12**. The supported source workflow runs on macOS and Windows; Linux has a source-development path. Node.js is needed when rebuilding/testing the frontend, not for an ordinary source launch. On Linux, `./run.sh` also needs `zsh` and a running Secret Service keyring (for example GNOME Keyring); see [Linux synthetic development](docs/DEVELOPMENT_MODE.md#linux-synthetic-development).
+Even a strong resemblance can lead to a wrong suggestion. Review each face, then choose **Complete Review** to save the Event and its participants.
 
-From the root of your source checkout, run
+### Architecture
 
-```bash
-./run.sh                 # macOS / Linux source mode
-```
+The React interface talks to a Python service over loopback. ONNX Runtime runs the face models on the CPU. The service saves confirmed decisions, supporting evidence and an audit entry together in encrypted SQLite. Person Graph and World read the same evidence.
 
-On Windows, use `./run.ps1` from PowerShell instead. Open **http://127.0.0.1:8765** and create the first local administrator.
+## Release history
 
-The default source launch uses **synthetic recognition** for development and does not establish real face-identification performance.
+The [release index](docs/RELEASES.md) covers qualification, known limitations and the status of current and previous customer downloads.
 
-For genuine recognition, supply an appropriately licensed SCRFD-compatible ONNX detector and 512-dimensional ArcFace-compatible ONNX recognizer through the existing Model Setup process, then launch `./run.sh onnx` or `./run.ps1 onnx`. SentriFace does **not** bundle or grant rights to model weights. Keep the synthetic and ONNX data roots separate. See the [source-development guide](docs/DEVELOPMENT_MODE.md) and [model policy](models/MODELS.md) for platform-specific steps, admission requirements and data isolation.
+| Windows x64 | Published | Source |
+| :--- | :--- | :--- |
+| [3.1.0](docs/RELEASES.md#310) · Private pilot | 19 Dec 2026 | [Browse 3.1.0 source](https://github.com/suraj-singh12/sentri-face-edge/tree/588f04728b02132f08fb2aa68bef5ca03d01873e) |
 
-On the development branch, Windows packaging uses one model-free BYOM
-installer. Existing lawfully held model files can be selected locally. The
-[release process](docs/RELEASE_PROCESS.md) records the packaging and compatibility gates.
+## Developer resources
 
-## Testing and QA
+Source development uses Python 3.12. The default launch uses synthetic recognition. Backend CI runs on Windows, macOS and Ubuntu. The pilot installer targets Windows x64 only.
 
-```bash
-python -m pytest -q
-npm --prefix frontend test
-npm --prefix frontend run build
-```
+| Guide | What you’ll find |
+| :--- | :--- |
+| <img src="docs/images/architecture.svg" alt="" align="absmiddle">  **[Architecture](docs/ARCHITECTURE_STATE.md)** | Service boundaries, storage and evidence |
+| <img src="docs/images/terminal.svg" alt="" align="absmiddle">  **[Development setup](docs/DEVELOPMENT_MODE.md)** | Run locally on Windows, macOS or Linux |
+| <img src="docs/images/test.svg" alt="" align="absmiddle">  **[Build and test](docs/DEVELOPMENT_MODE.md#build-and-test)** | Rebuild the interface and run local tests |
+| <img src="docs/images/release.svg" alt="" align="absmiddle">  **[Release process](docs/RELEASE_PROCESS.md)** | Qualify, archive and distribute a build |
+| <img src="docs/images/guide.svg" alt="" align="absmiddle">  **[Documentation index](docs/README.md)** | Product guides and engineering records |
 
-The reusable QA foundation includes isolated test data, real-photo fixture validation, a browser/ONNX acceptance journey, independent People/Events/World checks and failure evidence. Its complete setup and command are in [Development Mode — QA Foundation](docs/DEVELOPMENT_MODE.md#qa-foundation-17).
+## Security and privacy
 
-## Documentation
+Photos and face comparisons stay local. The operating system protects the library key. Keep the workstation locked and secure your [recovery materials](docs/PILOT.md#recover-a-library). See the [privacy guide](PRIVACY.md) for storage and retention details.
 
-| Read | Purpose |
-| --- | --- |
-| [Project overview](docs/PROJECT_OVERVIEW.md) | Product concepts, capabilities and workflows |
-| [Development mode](docs/DEVELOPMENT_MODE.md) | Source setup, genuine ONNX admission, QA and troubleshooting |
-| [Documentation map](docs/README.md) | Canonical architecture, domain and maintenance reading order |
-| [Contributor rules](AGENTS.md) | Required engineering, security and GitHub workflow |
-| [Privacy](PRIVACY.md) · [Security](SECURITY.md) | Data handling and security boundaries |
-| [Release acceptance](docs/p14/P14_RELEASE_ACCEPTANCE.md) · [Changelog](CHANGELOG.md) | Release qualification and changes |
+Report vulnerabilities privately through the [security guide](SECURITY.md#reporting-a-vulnerability).
 
-## License
+## Licence
 
-Proprietary software. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
+SentriFace Edge is [proprietary](LICENSE). The [Commercial EULA](EULA.txt) covers the software. See the [third-party notices](THIRD_PARTY_NOTICES.md) and [LGPL source companion](docs/RELEASE_PROCESS.md#lgpl-companion) for dependency licences and corresponding source.

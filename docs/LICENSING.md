@@ -3,7 +3,7 @@
 The public brand is **SentriFace**, the application name is **SentriFace Edge**
 and the legal licensor is **Suraj Singh**. Starting with the 3.1.0 pilot,
 Windows publisher and copyright metadata identify Suraj Singh.
-[Product information](https://sentriface.in) · [Downloads](https://downloads.sentriface.in)
+[Product overview](PROJECT_OVERVIEW.md#the-project-in-one-paragraph) · [Release availability](RELEASES.md)
 
 ## Commercial software-only BYOM
 
@@ -49,6 +49,12 @@ deployment and jurisdiction.
 [India's 2011 sensitive-data rules, rule 3](https://www.indiacode.nic.in/handle/123456789/1362/simple-search?query=The+Information+Technology+%28Reasonable+Security+Practices+and+Procedures+and+Sensitive+Personal+Data+or+Information%29+Rules%2C+2011.&searchradio=rules)
 · [India's DPDP commencement notification, G.S.R. 843(E)](https://egazette.gov.in/WriteReadData/2025/267647.pdf)
 · [GDPR arts. 4(14), 6 and 9](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng)
+
+## Offline activation
+
+To use the installed Windows application, obtain a software licence for the target computer. An administrator can copy the **Machine ID** for the supplier, paste the complete issued licence into **Offline license** and choose **Activate**. The installed application checks it locally. Keep the issued licence private. The supplier’s software licence and your [model permissions](../models/MODELS.md) cover different rights.
+
+Check [customer availability](RELEASES.md) before obtaining an installer. Each approved download must include the applicable terms, notices and matching source companion.
 
 ## Third-party distribution conditions
 

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="104" viewBox="0 0 360 104" role="img" aria-labelledby="title">
+  <title id="title">Local photos, CPU inference, operator review, then saved People and Events</title>
+  <style>
+    .ink { stroke: #193963 }
+    .label { fill: #152b4a }
+    @media (prefers-color-scheme: dark) {
+      .ink { stroke: #bedbff }
+      .label { fill: #e5efff }
+    }
+  </style>
+  <g fill="none" stroke="#808d9f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M75 35h25l-5-5m5 5-5 5m70-5h25l-5-5m5 5-5 5m70-5h25l-5-5m5 5-5 5"/>
+  </g>
+  <g class="ink" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(17 9) scale(.85)">
+      <path d="M18 5V2h46v37h-3M9 14v-3h46v37h-3"/>
+      <rect x="0" y="20" width="46" height="37" rx="3"/>
+      <circle cx="34" cy="31" r="4" stroke="none" fill="#2bb4a5"/>
+      <path stroke="none" fill="#22877c" d="M5 52l11-15 14 15z"/>
+      <path stroke="none" fill="#41c1b1" d="M21 52l10-12 11 12z"/>
+    </g>
+    <g transform="translate(109 9) scale(.85)">
+      <rect x="9" y="9" width="42" height="42" rx="7"/>
+      <path d="M18 1v8m12-8v8m12-8v8m0 42v8m-12-8v8m-12-8v8M1 18h8M1 30h8M1 42h8m42 0h8m-8-12h8m-8-12h8"/>
+      <rect x="20" y="20" width="20" height="20" rx="3" stroke="none" fill="#2bb4a5"/>
+    </g>
+    <g transform="translate(196 9) scale(.85)">
+      <circle cx="23" cy="15" r="13"/>
+      <path d="M0 58a23 23 0 0 1 46 0"/>
+      <circle cx="52" cy="46" r="16" stroke="none" fill="#16887d"/>
+      <path stroke="#fff" d="M45 46l5 5 9-11"/>
+    </g>
+    <g transform="translate(286 9) scale(.85)">
+      <path d="M11 36L44 10M11 36l46 13"/>
+      <g fill="#64d4c4">
+        <circle cx="11" cy="36" r="10"/>
+        <circle cx="44" cy="10" r="10"/>
+        <circle cx="57" cy="49" r="10"/>
+      </g>
+    </g>
+  </g>
+  <g class="label" font-family="Arial, sans-serif" font-size="14" font-weight="bold" text-anchor="middle">
+    <text x="44" y="80">Local<tspan x="44" dy="17">photos</tspan></text>
+    <text x="134" y="80">CPU<tspan x="134" dy="17">inference</tspan></text>
+    <text x="224" y="80">Operator<tspan x="224" dy="17">review</tspan></text>
+    <text x="314" y="80">People<tspan x="314" dy="17">&amp; Events</tspan></text>
+  </g>
+</svg>

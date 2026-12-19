@@ -2,16 +2,37 @@
 
 ## Release notes
 
-The unsigned Windows x64 Commercial 3.1.0 prerelease is in qualification. It adds model setup by usage rights, verification of the original model space for older libraries and clearer recovery guidance. The installer contains no model weights. This pilot uses linear search. Start-up time can vary. The pilot offers no performance, gallery size or broad model compatibility guarantee. Migration between embedding spaces is outside this release.
+The unsigned Windows x64 Commercial 3.1.0 prerelease was published privately. Customer downloads are pending approval. Check [availability and known limitations](RELEASES.md#310) before planning an installation.
+
+Version 3.1.0 adds model setup by usage rights, verification of the original model space for older libraries and clearer recovery guidance. The installer contains no model weights. This pilot uses linear search. Start-up time can vary. The pilot offers no performance, gallery size or broad model compatibility guarantee. Migration between embedding spaces is outside this release.
+
+In Settings, open **System details → Face recognition** to check whether earlier files are retained. **Use previous model files** is available only if those files pass verification and are compatible with the library. The recognizer must accept 112 × 112 face crops on both fixed and dynamic input axes.
+
+## Before you install
+
+You need an x64 Windows computer, administrator permission for Setup, Windows Firewall enabled, a [licence for this computer](LICENSING.md#offline-activation) and [two compatible local model files](../models/MODELS.md#local-setup). Setup requires Windows build 17763 or later. The minimum build check alone does not establish support for every Windows edition.
+
+## Before you upgrade
+
+Finish pending work. Make and verify an external Safety Copy. Record its time and the last saved change. Keep the recovery kit and protect the code separately. Retain both original models, licensing evidence, SHA-256 values, calibration and independent records linking the model space and embedding inventory to the library. A Safety Copy excludes the model files.
+
+## Verify the installer
+
+Once available, obtain the installer, checksums, notices and corresponding source from the same approved [customer download](https://downloads.sentriface.in). Check the [publisher](LICENSING.md) and release details. In PowerShell, use the exact filename for the approved version.
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\SentriFaceEdge-3.1.0-Commercial-x64.exe'
+```
+
+Compare the entire digest with the installer line in `SHA256SUMS.txt`. Stop on a mismatch. A checksum verifies the bytes against that list. This pilot has no Authenticode signature.
 
 ## Install or upgrade
 
-1. Obtain the installer, checksums, notices and corresponding source from the same approved [download](https://downloads.sentriface.in). Check the installer in PowerShell with `Get-FileHash -Algorithm SHA256 -LiteralPath '.\your-installer.exe'`, substituting its actual filename. Compare the entire digest with its line in SHA256SUMS.txt. Stop on a mismatch. Check the [publisher](https://sentriface.in) and release details before running unsigned software.
-2. Before upgrading, finish pending work, make a verified external Safety Copy and record its time and the last saved change. Retain the recovery kit, protect the code separately and keep both original model files, licensing evidence, SHA-256 values and calibration. Preserve independent records linking the model space and embedding inventory to the library. Close the app. Use the same Windows account and installation location.
-3. Run Setup, review the EULA and follow the prompts. Keep Windows Firewall enabled. Launch the installed application, create the first administrator on a new installation or sign in with the existing account. Complete licence activation when prompted. Check licence and offline enforcement in System details.
-4. Before saving faces, select local, authorized SCRFD-compatible ONNX detector and 512-dimensional ArcFace-compatible ONNX recognizer files. Declare the permitted use and check the pair before confirming activation. The Commercial software licence grants no rights to third-party weights. A research declaration permits only the declared research use.
-5. Once embeddings exist, the original detector, recognizer and embedding space are required. Keep the processing settings. Equal vector lengths or filenames alone cannot establish compatibility. For older data follow [original model verification](../models/MODELS.md#library-model-identity). Stop if the evidence is missing. Never guess fingerprints.
-6. Check People and Events against known records. Review recognition suggestions and explicitly confirm each face before finalizing an Encounter. Check that the saved participants and media match your decisions.
+1. Close SentriFace Edge. For an upgrade, use the same Windows account and installation location. Preserve the data directory and install over the existing version.
+2. Run Setup, review the EULA and follow the prompts. Keep Windows Firewall enabled. Launch the installed application, create the first administrator on a new installation or sign in with the existing account. Complete licence activation when prompted. Check licence and offline enforcement in System details.
+3. Before saving faces, select local, authorized SCRFD-compatible ONNX detector and 512-dimensional ArcFace-compatible ONNX recognizer files. Declare the permitted use and check the pair before confirming activation. The Commercial software licence grants no rights to third-party weights. A research declaration permits only the declared research use.
+4. Once embeddings exist, the original detector, recognizer and embedding space are required. Keep the processing settings. Equal vector lengths or filenames alone cannot establish compatibility. For older data follow [original model verification](../models/MODELS.md#library-model-identity). Stop if the evidence is missing. Never guess fingerprints.
+5. Check People and Events against known records. Review recognition suggestions and explicitly confirm each face before finalizing an Encounter. Check that the saved participants and media match your decisions.
 
 ## Review photographs
 
@@ -31,7 +52,7 @@ Use Backups & restore for managed backups. If recognition is paused, an administ
 Start-Process "$env:ProgramFiles\SentriFace Edge\SentriFaceEdge.exe" -ArgumentList '--recover-kit "R:\SentriFace Backup\sentriface-recovery-kit.json"' -RedirectStandardInput code.txt
 ```
 
-Restart and sign in with the restored account. Supply the original model files separately and verify their identity. Check the last covered note, people, events and linked photographs. If any check fails, preserve the copies and contact [SentriFace](https://sentriface.in) without sharing biometric records, licence keys or recovery codes.
+Restart and sign in with the restored account. Supply the original model files separately and verify their identity. Check the last covered note, people, events and linked photographs. If any check fails, preserve the copies and contact your SentriFace supplier without sharing biometric records, licence keys or recovery codes.
 
 For a damaged installation use the same approved installer to repair it. Setup refuses an in-place downgrade. For an unsuccessful model change, **Use previous model files…** is available in System details only when the previous files are retained and usable. Keep the original library binding. Before uninstalling, verify your external recovery materials.
 
