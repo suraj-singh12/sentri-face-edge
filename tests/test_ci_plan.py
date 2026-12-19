@@ -461,6 +461,23 @@ def test_release_refresh_compares_candidate_to_current_main(
     assert f"formal={formal}" in result
 
 
+@pytest.mark.parametrize("main", ["stale", "missing"])
+def test_release_push_still_validates_register_without_main_ancestry(
+        main, dev_repo, tmp_path, monkeypatch):
+    if main == "stale":
+        planner.git("switch", "-qc", "main", dev_repo)
+        Path("app.py").write_text("pass")
+        planner.git("update-ref", "refs/remotes/origin/main", commit_tree("Advance main"))
+        planner.git("switch", "-q", "dev")
+    register = Path(planner.REGISTER)
+    register.write_text(json.dumps(dict(json.loads(register.read_text()), items=[])))
+    head = commit_tree("Remove a blocking approval")
+    planner_environment(monkeypatch, tmp_path, dev_repo, head, "push", "--route-only",
+                        target="refs/heads/release-3.1.4")
+    with pytest.raises(ValueError, match="Missing or downgraded blocking approval"):
+        planner.main()
+
+
 @pytest.mark.parametrize("event,target,formal", [
     ("push", "refs/heads/release-3.1.4", "true"),
     ("push", "refs/heads/release-v2.0.0-hardening", "false"),

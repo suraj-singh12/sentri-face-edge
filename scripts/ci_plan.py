@@ -375,7 +375,6 @@ def main():
     candidate = git("rev-parse", "HEAD")
     payload = {}
     paths = None
-    formal = False
     reason = "full-engineering-diff"
     try:
         payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
@@ -396,13 +395,6 @@ def main():
                 reason = "unsafe-document-change"
         elif lane == "tooling":
             reason = "synthetic-release-fixtures" if dev else "legacy-release-tooling"
-        elif paths and event == "push" and RELEASE_REF_RE.fullmatch(args.target):
-            # A refresh can bring in main's code without editing the version.
-            # Keep the push delta for engineering checks and the docs veto.
-            main_head = git("rev-parse", "origin/main")
-            git("merge-base", "--is-ancestor", main_head, "HEAD")
-            formal = (scope.changed_paths(main_head) == [VERSION_FILE]
-                      and git("ls-tree", "HEAD", "--", VERSION_FILE).startswith("100644 blob "))
         if lane == "tooling" and any(
             not git("ls-tree", ref, "--", path).startswith("100644 ")
             for path in paths for ref in (base, "HEAD")
@@ -452,6 +444,21 @@ def main():
             rehearsal = True
         elif mode == "none":
             mode = "commercial"
+
+    # A refresh can bring in main's code without editing the version. Compare
+    # separately so stale main ancestry cannot discard the verified push delta
+    # used for register validation and documentation routing.
+    formal = False
+    if (event == "push" and RELEASE_REF_RE.fullmatch(args.target)
+            and paths and reason == "full-engineering-diff"):
+        try:
+            main_head = git("rev-parse", "origin/main")
+            git("merge-base", "--is-ancestor", main_head, "HEAD")
+            formal = (scope.changed_paths(main_head) == [VERSION_FILE]
+                      and git("ls-tree", "HEAD", "--", VERSION_FILE).startswith("100644 blob "))
+        except (OSError, subprocess.CalledProcessError):
+            mode, rehearsal = "dual", True
+            reason = "unverified-release-baseline"
 
     result = {"candidate": candidate, "lane": lane, "mode": mode, "rehearsal": str(rehearsal).lower(),
               "formal": str(formal).lower()}
