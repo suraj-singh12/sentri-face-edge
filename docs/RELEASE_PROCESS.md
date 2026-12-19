@@ -1,7 +1,7 @@
 # Release process
 
 How a SentriFace Edge version is built, gated and published. Development CI
-runs on PRs and integration pushes. A numeric release-branch push calls the Commercial release workflow. The development branch builds one model-free BYOM installer.
+runs on PRs and integration pushes. A version-only numeric release-branch push calls the Commercial release workflow. The development branch builds one model-free BYOM installer.
 
 ## Repositories
 
@@ -26,7 +26,7 @@ After owner approval, promote the qualified integration revision to `main`.
 Create `release-X.Y.Z` from the current `main` head, change only
 `APP_VERSION` in `src/sentriface/_version.py`, then push the release branch.
 
-1. The CI graph runs the platform, frontend, browser and asset checks. A numeric
+1. The CI graph runs the platform, frontend, browser and asset checks. A version-only numeric
    release push selects the formal Commercial route and leaves the engineering
    installer job skipped. Validation checks the exact release ref, version,
    current release head and ancestry from `main`. Any existing source tag
@@ -200,29 +200,9 @@ The archive is published beside the installer through each approved branded rout
 
 ## Development qualification (#141)
 
-The integration workflow plans against the complete committed base-to-checkout
-diff, with rename detection off. Only existing regular files on the reviewed
-prose and orchestration lists can take a fast path. Docs check local links and
-content. Orchestration runs register checks, version validation and the release
-pipeline fixture suite. CI policy, installer, lifecycle and unknown inputs
-require full verification. Review workflow and planner changes as security
-boundaries. Keep all existing required contexts and verify actual rules before
-extending this policy to any other target.
+The [CI routing guide](ci-efficiency/README.md#development-qualification) explains the complete committed comparison, local Markdown checks and protected inputs. All configured targets share the documentation-only path. Verify every side of an addition, deletion or rename. The Linux router records the tested tree and route. An unverifiable dev comparison fails the scope gate. Application changes, distributed assets and workflow edits retain engineering checks. Validate the approval register whenever it changes.
 
-For the model-neutrality campaign, [#156](https://github.com/suraj-singh12/sentri-face-edge/issues/156)
-routes ordinary PRs targeting `dev` and pushes to `dev` through the same workflow.
-On dev, only edits to the finite set of campaign Markdown, contributor guidance
-and the documentation map can use the docs lane. The planner checks the
-committed paths and validates the changed records and their local links.
-Local links to Markdown files or directory READMEs must resolve to the named
-section when they include one. The dev scope job installs the hash-pinned GFM renderer from
-`.github/dev-docs-requirements.txt` independently of the application and
-release toolchains.
-Adds, deletes and file-type changes do not qualify for that lane. Mixed and
-unknown changes use full engineering checks and the applicable native scope.
-A comparison without verifiable dev event identity fails the scope gate and
-requests full qualification; it cannot waive approval-register validation.
-Topic and evidence pushes do not start ordinary CI.
+A formal Commercial qualification requires a numeric release push with a version-only delta. New release refs use the current main baseline. A verified documentation edit on a release branch skips builds. Keep qualified release refs fixed for publication and recovery.
 
 PR rehearsal consumes the same Commercial bytes as engineering acceptance.
 Commercial lifecycle and native checks apply to packaging candidates. A release
