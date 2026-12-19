@@ -419,6 +419,39 @@ def test_merge_tree_and_label_plan(tmp_path, monkeypatch):
     assert "candidate=" + "b" * 40 in result and "mode=dual" in result
 
 
+@pytest.mark.parametrize("change,expected_lane,formal", [
+    ("app.py", "full", "true"),
+    ("contract.md", "docs", "false"),
+    ("extra-release-input", "full", "false"),
+    ("stale-release", "full", "false"),
+])
+def test_release_refresh_compares_candidate_to_current_main(
+        change, expected_lane, formal, tmp_path, monkeypatch, dev_repo):
+    git = planner.git
+    path = Path(planner.VERSION_FILE)
+    path.parent.mkdir(parents=True)
+    path.write_text('APP_VERSION = "3.1.4"\n')
+    base = commit_tree("Initial release cut")
+    git("switch", "-qc", "main", dev_repo)
+    Path("contract.md" if change == "contract.md" else "app.py").write_text("updated")
+    git("update-ref", "refs/remotes/origin/main", commit_tree("Advance main"))
+    git("switch", "-q", "dev")
+    if change == "stale-release":
+        path.write_text('APP_VERSION = "3.1.4"\n# revision\n')
+        commit_tree("Version change on stale base")
+    else:
+        git("merge", "--no-edit", "main")
+        if change == "extra-release-input":
+            Path("extra.py").write_text("pass")
+            commit_tree("Additional release change")
+    output = planner_environment(monkeypatch, tmp_path, base, git("rev-parse", "HEAD"),
+                                 "push", "--route-only", target="refs/heads/release-3.1.4")
+    planner.main()
+    result = output.read_text().splitlines()
+    assert f"lane={expected_lane}" in result
+    assert f"formal={formal}" in result
+
+
 @pytest.mark.parametrize("event,target,formal", [
     ("push", "refs/heads/release-3.1.4", "true"),
     ("push", "refs/heads/release-v2.0.0-hardening", "false"),
