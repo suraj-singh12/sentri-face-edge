@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
 import runpy
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -470,8 +472,27 @@ class GitHub:
         return self._call(repository, "GET", f"https://api.github.com/repos/{repository}")
 
     def releases(self, repository: str) -> list[dict]:
-        return self._call(repository, "GET", f"https://api.github.com/repos/{repository}/releases?per_page=100",
-                          expected_status=200)
+        releases = []
+        page = 1
+        while True:
+            batch = self._call(repository, "GET",
+                               f"https://api.github.com/repos/{repository}/releases?per_page=100&page={page}",
+                               expected_status=200)
+            releases.extend(batch)
+            if len(batch) < 100:
+                return releases
+            page += 1
+
+    def qualification_artifacts(self, run_id: str) -> list[dict]:
+        url = f"https://api.github.com/repos/{SOURCE_REPOSITORY}/actions/runs/{run_id}/artifacts?per_page=100"
+        data = self._call(SOURCE_REPOSITORY, "GET", url, expected_status=200)
+        if len(data["artifacts"]) != data["total_count"]:
+            raise ReleaseError("Incomplete qualification inventory")
+        return data["artifacts"]
+
+    def qualification_zip(self, artifact_id: int) -> bytes:
+        url = f"https://api.github.com/repos/{SOURCE_REPOSITORY}/actions/artifacts/{artifact_id}/zip"
+        return self._call(SOURCE_REPOSITORY, "GET", url, accept="application/octet-stream", expected_status=200)
 
     def tag_commit(self, repository: str, tag: str) -> str | None:
         """Resolve an existing lightweight or annotated release tag."""
@@ -658,6 +679,124 @@ def preserve_provenance(github: Any, directory: Path, version: str, commit: str,
     validate(held)
     if private_file and held != private_file.read_bytes():
         raise ReleaseError("Stored checkout evidence differs from this build")
+
+
+FORMAL_QA = {
+    "qa-backend-Linux": ("backend", "linux"),
+    "qa-backend-macOS": ("backend", "darwin"),
+    "qa-backend-Windows": ("backend", "win32"),
+    "qa-frontend-Linux": ("frontend", "linux"),
+}
+
+
+def check_qa_zip(data: bytes, filename: str, run_id: str, commit: str) -> str:
+    match = re.fullmatch(r"(qa-[a-z]+-[a-zA-Z]+)(?:-attempt-([1-9][0-9]*))?\.zip", filename)
+    if not match or match[1] not in FORMAL_QA:
+        raise ReleaseError("Unexpected qualification report")
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            if archive.namelist().count("report.json") != 1 or "summary.md" not in archive.namelist():
+                raise ReleaseError("Incomplete QA report")
+            report = json.loads(archive.read("report.json"))
+    except zipfile.BadZipFile as exc:
+        raise ReleaseError("Invalid QA archive") from exc
+    if ((report["repository"], report["run_id"], report["commit"], report["outcome"])
+            != (SOURCE_REPOSITORY, run_id, commit, "PASS")
+            or report["run_attempt"] != (match[2] or "1")
+            or (report["check"], report["platform"]) != FORMAL_QA[match[1]]):
+        raise ReleaseError("QA evidence does not match the formal run")
+    return match[1]
+
+
+def formal_reports(github: Any, run_id: str, commit: str) -> dict[str, bytes]:
+    # Failed-jobs-only retries may reuse a passing job from a previous attempt.
+    reports = {}
+    artifacts = github.qualification_artifacts(run_id)
+    for name in FORMAL_QA:
+        attempts = {}
+        for item in artifacts:
+            match = re.fullmatch(name + r"(?:-attempt-([1-9][0-9]*))?", item["name"])
+            if match:
+                attempts.setdefault(int(match[1] or 1), []).append(item)
+        latest = attempts[max(attempts)] if attempts else []
+        if len(latest) != 1 or latest[0]["expired"]:
+            raise ReleaseError(f"Missing or ambiguous formal evidence for {name}")
+        artifact = latest[0]
+        data = github.qualification_zip(int(artifact["id"]))
+        if not data or "sha256:" + hashlib.sha256(data).hexdigest() != artifact["digest"]:
+            raise ReleaseError("Formal QA archive digest mismatch")
+        filename = artifact["name"] + ".zip"
+        check_qa_zip(data, filename, run_id, commit)
+        reports[filename] = data
+    return reports
+
+
+def qualification_body(commit: str, evidence: dict[str, bytes]) -> str:
+    records = [f"{hashlib.sha256(data).hexdigest()}  {name}" for name, data in sorted(evidence.items())]
+    return f"Source {commit}. Never publish.\n\n```\n" + "\n".join(records) + "\n```"
+
+
+def preserve_qualification(github: Any, directory: Path, version: str, commit: str, run_id: str,
+                           *, attempt: str | None = None) -> None:
+    """Only formal staging writes. Publication verifies the private copy after Actions expiry."""
+    if not re.fullmatch("[1-9][0-9]*", run_id):
+        raise ReleaseError("Invalid qualification run")
+    require_private_origin(github, INSTALLER_ORIGIN)
+    repository = INSTALLER_ORIGIN.repository
+    prefix = f"qualification-{version}-{run_id}-"
+    manifest = directory / "release-manifest.json"
+    title = f"Private qualification {version} · Windows x64 Commercial · run {run_id}"
+    if attempt is not None:
+        if not re.fullmatch("[1-9][0-9]*", attempt):
+            raise ReleaseError("Invalid qualification attempt")
+        reports = formal_reports(github, run_id, commit)
+        reports[manifest.name] = manifest.read_bytes()
+        body = qualification_body(commit, reports)
+        tag = prefix + attempt
+        draft = find_release(github, repository, tag)
+        if draft is None:
+            draft = github.create_draft(repository, tag, title, body, None)
+        if (draft.get("draft") is not True or draft.get("name") != title
+                or draft.get("body", "").replace("\r\n", "\n") != body
+                or draft.get("tag_name") != tag):
+            raise ReleaseError("Unexpected qualification draft")
+        with tempfile.TemporaryDirectory() as tmp:
+            existing = {asset["name"] for asset in draft["assets"]}
+            for name, data in reports.items():
+                if name not in existing:
+                    path = Path(tmp) / name
+                    path.write_bytes(data)
+                    github.upload(repository, draft, name, path)
+    else:
+        attempts = [int(match[1]) for item in github.releases(repository)
+                    if (match := re.fullmatch(re.escape(prefix) + "([1-9][0-9]*)", item["tag_name"]))]
+        if not attempts:
+            raise ReleaseError("Missing permanent qualification evidence")
+        tag = prefix + str(max(attempts))
+    draft = find_release(github, repository, tag)
+    if (not draft or draft.get("draft") is not True or draft.get("name") != title
+            or len(draft["assets"]) != len(FORMAL_QA) + 1):
+        raise ReleaseError("Incomplete private qualification draft")
+    assets = _uploaded(draft)
+    if len(assets) != len(draft["assets"]) or manifest.name not in assets:
+        raise ReleaseError("Incomplete qualification inventory")
+    held = {}
+    checks = set()
+    for name, asset in assets.items():
+        data = github.download(repository, asset)
+        if not data or "sha256:" + hashlib.sha256(data).hexdigest() != asset["digest"]:
+            raise ReleaseError("Private qualification digest mismatch")
+        held[name] = data
+        if name == manifest.name:
+            if data != manifest.read_bytes():
+                raise ReleaseError("Qualification manifest mismatch")
+            continue
+        checks.add(check_qa_zip(data, name, run_id, commit))
+    if checks != set(FORMAL_QA):
+        raise ReleaseError("Wrong qualification report set")
+    if (draft.get("body", "").replace("\r\n", "\n") != qualification_body(commit, held)
+            or (attempt is not None and held != reports)):
+        raise ReleaseError("Stored evidence differs from the original")
 
 
 def stage(github: Any, destination: Destination, version: str, commit: str, directory: Path,
@@ -944,6 +1083,7 @@ def main(argv: list[str] | None = None) -> int:
             sub.add_argument("--private-provenance", type=Path)
         if name == "publish":
             sub.add_argument("--approved-manifest-sha256", required=True)
+            sub.add_argument("--run-id", required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "publication-checkpoint":
@@ -998,12 +1138,15 @@ def main(argv: list[str] | None = None) -> int:
             require_source_tag(github, SOURCE_REPOSITORY, version, args.commit)
             preserve_provenance(github, args.commercial, version, args.commit, args.private_provenance)
             stage(github, installer_origin(destinations), version, args.commit, args.commercial, names)
+            preserve_qualification(github, args.commercial, version, args.commit, os.environ["GITHUB_RUN_ID"],
+                                   attempt=os.environ["GITHUB_RUN_ATTEMPT"])
             print("Private checkpoint manifest SHA-256:", sha256(args.commercial / "release-manifest.json"))
         elif args.command == "recover":
             recover_commercial(github, destinations, version, args.commit, args.commercial)
         elif args.command == "publish":
             require_reviewed_manifest(args.commercial, args.approved_manifest_sha256)
             preserve_provenance(github, args.commercial, version, args.commit)
+            preserve_qualification(github, args.commercial, version, args.commit, args.run_id)
             result = publish_commercial(github, destinations, version, args.commit, args.commercial,
                                         source_repository=args.source_repository, require_current=require_current)
             print(json.dumps(result, indent=2))
