@@ -9,15 +9,15 @@ import re
 import subprocess
 import unicodedata
 from html.parser import HTMLParser
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
 
 if __package__:
     from . import ci_packaging_scope as scope
-    from .release_pipeline import RELEASE_REF_RE, SOURCE_REPOSITORY
+    from .release_pipeline import RELEASE_REF_RE, SOURCE_REPOSITORY, VERSION_FILE
 else:
     import ci_packaging_scope as scope
-    from release_pipeline import RELEASE_REF_RE, SOURCE_REPOSITORY
+    from release_pipeline import RELEASE_REF_RE, SOURCE_REPOSITORY, VERSION_FILE
 
 INTEGRATION = "refs/heads/v2-hardening-followups"
 DEV = "refs/heads/dev"
@@ -56,18 +56,67 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
+DOCUMENT_MEDIA = {
+    ".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg", ".pdf",
+    ".drawio", ".mmd", ".mermaid", ".puml", ".excalidraw",
+}
+# These locations feed the product, workflows, distribution or qualification.
+# In particular, release notes are read verbatim by assemble_commercial.
+PROTECTED_PREFIXES = (
+    ".github/actions/", ".github/workflows/", "docs/releases/", "docs/p14/",
+    "frontend/public/", "src/sentriface/ui_static/", "installer/",
+    "packaging/compliance/", "packaging/lgpl/", "packaging/release/", "qa-fixtures/",
+)
+
+
+def documentation_path(path):
+    name = path.casefold()
+    if (name.startswith(PROTECTED_PREFIXES) or name == "third_party_notices.md"
+            or "\\" in name or not name.isprintable()):
+        return False
+    file = PurePosixPath(name)
+    if file.suffix in {".md", ".markdown", ".mdown", ".rst"}:
+        return True
+    if name.startswith(("frontend/", "src/", "packaging/", "tests/", "models/")):
+        return False
+    return file.suffix in DOCUMENT_MEDIA and bool(
+        {"docs", "documentation", "screenshots", "diagrams", "qa-evidence"} & set(file.parts[:-1])
+    )
+
+
+def regular_document_changes(base, paths):
+    # Read the entire committed delta in one call, including both sides of moves.
+    # Only an absent side or a non-executable regular blob is eligible.
+    raw = subprocess.check_output([
+        "git", "diff", "--raw", "-z", "--no-renames", "--ignore-submodules=none",
+        "--no-ext-diff", base, "HEAD", "--",
+    ])
+    entries = raw.split(b"\0")
+    if len(entries) != 2 * len(paths) + 1 or entries[-1]:
+        return False
+    for index, path in enumerate(paths):
+        header, filename = entries[2 * index:2 * index + 2]
+        old, new, _, _, status = header.removeprefix(b":").split()
+        if filename != os.fsencode(path) or (old, new, status) not in {
+            (b"100644", b"100644", b"M"),
+            (b"000000", b"100644", b"A"),
+            (b"100644", b"000000", b"D"),
+        }:
+            return False
+    return bool(paths)
+
+
 def plan(paths, target, base, event):
     files = set(paths)
+    if (event in {"pull_request", "push", "merge_group"} and files
+            and all(map(documentation_path, files))):
+        return "docs", "none", False
     if target == DEV and event in {"pull_request", "push"} and files:
-        if files <= CAMPAIGN_DOCS:
-            return "docs", "none", False
         # Only non-executable synthetic fixture inputs. Production release
         # code, approvals, payloads and fixture configuration remain full.
         if files <= CAMPAIGN_DOCS | DEV_SYNTHETIC_FIXTURES:
             return "tooling", "none", False
     if target == INTEGRATION and event in {"pull_request", "push"} and files:
-        if files <= PROSE:
-            return "docs", "none", False
         if files <= PROSE | TOOLS:
             return "tooling", "none", False
 
@@ -232,15 +281,15 @@ def validate_register_change(base, target):
                       json.loads(Path(REGISTER).read_text(encoding="utf-8")))
 
 
-def dev_pr_head(base, payload, checkout):
+def pr_head(base, payload, checkout, target):
     pr = payload["pull_request"]
     head = pr["head"]["sha"]
-    if (pr["base"]["ref"] != "dev" or pr["base"]["sha"] != base
+    if ("refs/heads/" + pr["base"]["ref"] != target or pr["base"]["sha"] != base
             or not re.fullmatch("[a-f0-9]{40}", base)
             or not re.fullmatch("[a-f0-9]{40}", head)
             or checkout != os.environ["GITHUB_SHA"]
             or git("show", "-s", "--format=%P", "HEAD").split() != [base, head]):
-        raise ValueError("Unexpected dev pull request checkout or parents")
+        raise ValueError("Unexpected pull request checkout or parents")
     return head
 
 
@@ -254,7 +303,7 @@ def dev_label_candidate(base, payload, checkout):
                 or pr["base"]["repo"]["full_name"] != SOURCE_REPOSITORY
                 or not ACCEPTANCE_LABELS.intersection(item["name"] for item in pr["labels"])):
             return None
-        head = dev_pr_head(base, payload, checkout)
+        head = pr_head(base, payload, checkout, DEV)
         if git("rev-parse", head + "^{tree}") == git("rev-parse", "HEAD^{tree}"):
             return head
     except (KeyError, TypeError, ValueError, OSError, subprocess.CalledProcessError):
@@ -282,46 +331,59 @@ def native_shadow_scope(paths, base, event, lane, mode):
     return "full"
 
 
+def verified_paths(base, target, event, payload, checkout):
+    if (not re.fullmatch("[a-f0-9]{40}", base) or not target.startswith("refs/heads/")
+            or checkout != os.environ["GITHUB_SHA"]):
+        raise ValueError("Missing comparison identity")
+    if event == "pull_request":
+        pr_head(base, payload, checkout, target)
+    elif event == "merge_group":
+        group = payload["merge_group"]
+        if (group["base_sha"], group["head_sha"], group["base_ref"]) != (base, checkout, target):
+            raise ValueError("Unexpected merge group")
+    elif event == "push":
+        if (payload["after"], payload["ref"]) != (checkout, target):
+            raise ValueError("Unexpected push")
+    else:
+        raise ValueError("Unknown comparison event")
+    git("merge-base", "--is-ancestor", base, "HEAD")
+    return scope.changed_paths(base)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", required=True)
     parser.add_argument("--target", required=True)
     parser.add_argument("--label-dedup", action="store_true")
+    parser.add_argument("--route-only", action="store_true", help="Leave Markdown rendering to local review")
     args = parser.parse_args()
     base = args.base
     event = os.environ["GITHUB_EVENT_NAME"]
     dev = args.target == DEV
     candidate = git("rev-parse", "HEAD")
     payload = {}
-    if event == "pull_request" and (dev or args.target == INTEGRATION):
-        payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-    if args.label_dedup:
-        shared = event == "pull_request" and dev and dev_label_candidate(base, payload, candidate)
-        with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
-            print(f"separate={str(not shared).lower()}", file=output)
-        if shared:
-            print(f"Ordinary CI owns matching exact PR head {shared}.")
-        return
-
     paths = None
     reason = "full-engineering-diff"
     try:
-        if not re.fullmatch("[a-f0-9]{40}", base) or not args.target:
-            raise ValueError("Missing comparison identity")
-        if dev and candidate != os.environ["GITHUB_SHA"]:
-            raise ValueError("Checkout does not match the event")
-        if dev and event == "pull_request":
-            dev_pr_head(base, payload, candidate)
-        git("merge-base", "--is-ancestor", base, "HEAD")
-        if event == "push" and git("rev-parse", "HEAD^1") != base:
-            raise ValueError("Batched or non-linear update")
-        paths = scope.changed_paths(base)
+        payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+        if event == "push":
+            if payload["before"] != base:
+                raise ValueError("Unexpected push base")
+            # GitHub sends a null before SHA when the release ref is created.
+            # Release cuts have an independent, mandatory main baseline.
+            if base == "0" * 40 and payload.get("created") and RELEASE_REF_RE.fullmatch(args.target):
+                base = git("rev-parse", "origin/main")
+        paths = verified_paths(base, args.target, event, payload, candidate)
         lane, mode, rehearsal = plan(paths, args.target, base, event)
         if lane == "docs":
-            reason = "reviewed-documentation"
+            if regular_document_changes(base, paths):
+                reason = "verified-documentation"
+            else:
+                lane, mode, rehearsal = "full", "dual", True
+                reason = "unsafe-document-mode"
         elif lane == "tooling":
             reason = "synthetic-release-fixtures" if dev else "legacy-release-tooling"
-        if lane != "full" and any(
+        if lane == "tooling" and any(
             not git("ls-tree", ref, "--", path).startswith("100644 ")
             for path in paths for ref in (base, "HEAD")
         ):
@@ -331,24 +393,37 @@ def main():
         print("Ambiguous comparison. Require full qualification.")
         lane, mode, rehearsal = "full", "dual", True
         reason = "unverified-comparison"
-        if dev:
-            paths = None
+        paths = None
+
+    if args.label_dedup:
+        shared = False
+        if paths is not None and event == "pull_request":
+            if lane == "docs":
+                shared = True
+            elif dev:
+                shared = bool(dev_label_candidate(base, payload, candidate))
+            elif args.target == INTEGRATION and payload["action"] != "labeled":
+                head = payload["pull_request"]["head"]["sha"]
+                shared = git("rev-parse", head + "^{tree}") == git("rev-parse", "HEAD^{tree}")
+        with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+            print(f"separate={str(not shared).lower()}", file=output)
+        return
 
     if not dev:
-        if lane != "full":
+        if lane != "full" and not args.route_only:
             validate_docs(paths)
         if lane == "tooling" or REGISTER in (paths or []):
             validate_register_change(base, args.target)
     head = None
     if event == "pull_request" and dev:
         head = dev_label_candidate(base, payload, candidate)
-    elif event == "pull_request" and args.target == INTEGRATION:
+    elif event == "pull_request" and args.target == INTEGRATION and paths is not None:
         pr = payload["pull_request"]
         labels = {item["name"] for item in pr["labels"]}
         pr_head = pr["head"]["sha"]
         if labels & ACCEPTANCE_LABELS and git("rev-parse", pr_head + "^{tree}") == git("rev-parse", "HEAD^{tree}"):
             head = pr_head
-    if head and reason != "unverified-comparison":
+    if head and lane != "docs" and paths is not None:
         candidate = head
         reason = "explicit-acceptance-label"
         labels = {item["name"] for item in payload["pull_request"]["labels"]}
@@ -358,7 +433,8 @@ def main():
         elif mode == "none":
             mode = "commercial"
 
-    formal = event == "push" and RELEASE_REF_RE.fullmatch(args.target) is not None
+    formal = (event == "push" and RELEASE_REF_RE.fullmatch(args.target) is not None
+              and lane == "full" and paths == [VERSION_FILE])
     result = {"candidate": candidate, "lane": lane, "mode": mode, "rehearsal": str(rehearsal).lower(),
               "formal": str(formal).lower()}
     if dev:
@@ -380,7 +456,8 @@ def main():
         if paths is None:
             # Preserve the full job plan, but never attest an unverified register delta.
             raise ValueError("Cannot validate dev approval-register changes without a verified comparison")
-        validate_docs(paths, CAMPAIGN_DOCS, sections=True)
+        if not args.route_only:
+            validate_docs([p for p in paths if Path(p).exists()], CAMPAIGN_DOCS, sections=True)
         if REGISTER in paths:
             if not git("ls-tree", "HEAD", "--", REGISTER).startswith("100644 blob "):
                 raise ValueError("Expected a regular approval register")
