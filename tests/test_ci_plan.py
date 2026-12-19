@@ -42,6 +42,15 @@ def test_documentation_routing_across_targets(target, event):
         assert planner.plan([*paths, path], target, "base", event)[0] == "full", path
 
 
+@pytest.mark.parametrize("path", [
+    "docs/Setup: Windows.md", "docs/guide?.md", "docs/a*b.svg", "AUX.md",
+    "docs/con.txt/guide.md", "docs/Com1/guide.md", "docs/trailing./test.md",
+    "docs/trailing /test.md", "docs/quotes\".md", "docs/a|b.md", "docs/a<b>.md",
+])
+def test_windows_incompatible_document_paths_require_engineering(path):
+    assert planner.plan([path], planner.DEV, "base", "pull_request") == ("full", "dual", False)
+
+
 @pytest.mark.parametrize("event,paths,expected", [
     ("pull_request", sorted(planner.CAMPAIGN_DOCS), ("docs", "none", False)),
     ("push", ["AGENTS.md"], ("docs", "none", False)),
@@ -417,6 +426,56 @@ def test_merge_tree_and_label_plan(tmp_path, monkeypatch):
     planner.main()
     result = (tmp_path / "result").read_text()
     assert "candidate=" + "b" * 40 in result and "mode=dual" in result
+
+
+@pytest.mark.parametrize("change,expected_lane,formal", [
+    ("app.py", "full", "true"),
+    ("contract.md", "docs", "false"),
+    ("extra-release-input", "full", "false"),
+    ("stale-release", "full", "false"),
+])
+def test_release_refresh_compares_candidate_to_current_main(
+        change, expected_lane, formal, tmp_path, monkeypatch, dev_repo):
+    git = planner.git
+    path = Path(planner.VERSION_FILE)
+    path.parent.mkdir(parents=True)
+    path.write_text('APP_VERSION = "3.1.4"\n')
+    base = commit_tree("Initial release cut")
+    git("switch", "-qc", "main", dev_repo)
+    Path("contract.md" if change == "contract.md" else "app.py").write_text("updated")
+    git("update-ref", "refs/remotes/origin/main", commit_tree("Advance main"))
+    git("switch", "-q", "dev")
+    if change == "stale-release":
+        path.write_text('APP_VERSION = "3.1.4"\n# revision\n')
+        commit_tree("Version change on stale base")
+    else:
+        git("merge", "--no-edit", "main")
+        if change == "extra-release-input":
+            Path("extra.py").write_text("pass")
+            commit_tree("Additional release change")
+    output = planner_environment(monkeypatch, tmp_path, base, git("rev-parse", "HEAD"),
+                                 "push", "--route-only", target="refs/heads/release-3.1.4")
+    planner.main()
+    result = output.read_text().splitlines()
+    assert f"lane={expected_lane}" in result
+    assert f"formal={formal}" in result
+
+
+@pytest.mark.parametrize("main", ["stale", "missing"])
+def test_release_push_still_validates_register_without_main_ancestry(
+        main, dev_repo, tmp_path, monkeypatch):
+    if main == "stale":
+        planner.git("switch", "-qc", "main", dev_repo)
+        Path("app.py").write_text("pass")
+        planner.git("update-ref", "refs/remotes/origin/main", commit_tree("Advance main"))
+        planner.git("switch", "-q", "dev")
+    register = Path(planner.REGISTER)
+    register.write_text(json.dumps(dict(json.loads(register.read_text()), items=[])))
+    head = commit_tree("Remove a blocking approval")
+    planner_environment(monkeypatch, tmp_path, dev_repo, head, "push", "--route-only",
+                        target="refs/heads/release-3.1.4")
+    with pytest.raises(ValueError, match="Missing or downgraded blocking approval"):
+        planner.main()
 
 
 @pytest.mark.parametrize("event,target,formal", [

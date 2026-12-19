@@ -1,7 +1,9 @@
 # Release process
 
 How a SentriFace Edge version is built, gated and published. Development CI
-runs on PRs and integration pushes. A version-only numeric release-branch push calls the Commercial release workflow. The development branch builds one model-free BYOM installer.
+runs on PRs and integration pushes. A numeric release candidate must differ
+from current main only by its version to enter the Commercial release workflow.
+The development branch builds one model-free BYOM installer.
 
 ## Repositories
 
@@ -50,7 +52,7 @@ After owner approval, promote the qualified integration revision to `main`.
 Create `release-X.Y.Z` from the current `main` head, change only
 `APP_VERSION` in `src/sentriface/_version.py`, then push the release branch.
 
-1. The CI graph runs the platform, frontend, browser and asset checks. A version-only numeric
+1. The CI graph runs the platform, frontend, browser and asset checks. A qualifying
    release push selects the formal Commercial route and leaves the engineering
    installer job skipped. Validation checks the exact release ref, version,
    current release head and ancestry from `main`. Any existing source tag
@@ -228,7 +230,11 @@ The archive is published beside the installer through each approved branded rout
 
 The [CI routing guide](ci-efficiency/README.md#development-qualification) explains the complete committed comparison, local Markdown checks and protected inputs. All configured targets share the documentation-only path. Verify every side of an addition, deletion or rename. The Linux router records the tested tree and route. An unverifiable dev comparison fails the scope gate. Application changes, distributed assets and workflow edits retain engineering checks. Validate the approval register whenever it changes.
 
-A formal Commercial qualification requires a numeric release push with a version-only delta. New release refs use the current main baseline. A verified documentation edit on a release branch skips builds. Keep qualified release refs fixed for publication and recovery.
+A verified documentation edit on a release branch skips builds. For other
+pushes to a numeric release branch, compare the candidate against current
+main, including when an unqualified branch incorporates newer main commits.
+Formal qualification requires main ancestry and a version-only difference.
+Keep qualified release refs fixed for publication and recovery.
 
 PR rehearsal consumes the same Commercial bytes as engineering acceptance.
 Commercial lifecycle and native checks apply to packaging candidates. A release
