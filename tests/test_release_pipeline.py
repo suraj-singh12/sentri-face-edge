@@ -6,6 +6,7 @@ Nothing here contacts GitHub or publishes anything.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import subprocess
 import sys
@@ -314,6 +315,113 @@ def test_private_checkout_evidence_survives_recovery_outside_customer_assets(ass
     github.blobs[evidence["assets"][0]["id"]] = b"{}"
     with pytest.raises(rp.ReleaseError, match="Checkout evidence"):
         rp.preserve_provenance(github, directory, VERSION, COMMIT)
+
+
+@pytest.fixture
+def formal_run():
+    github = FakeGitHub()
+    archives = {}
+    artifacts = []
+    for name, (check, platform) in rp.FORMAL_QA.items():
+        attempt = "2" if check == "frontend" else "1"
+        report = dict(repository=SOURCE, run_id="99", run_attempt=attempt, commit=COMMIT,
+                      check=check, platform=platform, outcome="PASS")
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr("report.json", json.dumps(report))
+            archive.writestr("summary.md", "PASS")
+        key = len(archives) + 1
+        archives[key] = data.getvalue()
+        artifacts.append(dict(id=key, name=name if attempt == "1" else name + "-attempt-2",
+                              digest="sha256:" + hashlib.sha256(archives[key]).hexdigest(), expired=False))
+    github.qualification_artifacts = lambda run_id: artifacts
+    github.qualification_zip = archives.__getitem__
+    return github
+
+
+def test_qa_archive_round_trip_after_expiry_and_new_attempt(assets, formal_run):
+    github = formal_run
+    args = github, assets["commercial"], VERSION, COMMIT, "99"
+    rp.preserve_qualification(*args, attempt="2")
+    rp.preserve_qualification(*args, attempt="2")
+    assert len(github.uploads) == 5
+    first = github.releases(ORIGIN)[0]
+    assert first["draft"] and first["tag_name"] == f"qualification-{VERSION}-99-2"
+    # A release-only retry can inherit jobs whose original ZIPs have expired.
+    artifacts = github.qualification_artifacts("99")
+    artifacts.pop()
+    for item in artifacts:
+        item["expired"] = True
+    github.qualification_zip = lambda _: pytest.fail("Retry downloaded an expired ZIP")
+    rp.preserve_qualification(*args, attempt="3")
+    assert github.releases(ORIGIN)[0] == first
+    assert len(github.uploads) == 10
+    artifacts[0]["digest"] = "sha256:" + "0" * 64
+    with pytest.raises(rp.ReleaseError, match="Expired report differs"):
+        rp.preserve_qualification(*args, attempt="4")
+    github.qualification_artifacts = lambda _: pytest.fail("Publication accessed expired Actions QA")
+    rp.preserve_qualification(*args)
+    with pytest.raises(rp.ReleaseError, match="Missing permanent"):
+        rp.preserve_qualification(*args[:-1], "100")
+    latest = github.store[ORIGIN][-1]
+    github.blobs[latest["assets"][0]["id"]] = b"changed"
+    with pytest.raises(rp.ReleaseError, match="digest mismatch"):
+        rp.preserve_qualification(*args)
+    assert not github.published_order and len(github.uploads) == 10
+
+
+def test_retry_after_expiry_and_interrupted_qualification_upload(assets, formal_run):
+    github = formal_run
+    args = github, assets["commercial"], VERSION, COMMIT, "99"
+    rp.preserve_qualification(*args, attempt="2")
+    github.qualification_artifacts = lambda _: []
+    github.fail_upload = ORIGIN, "release-manifest.json"
+    with pytest.raises(rp.ReleaseError, match="interrupted upload"):
+        rp.preserve_qualification(*args, attempt="3")
+    with pytest.raises(rp.ReleaseError, match="Incomplete"):
+        rp.preserve_qualification(*args)
+    interrupted = github.store[ORIGIN][-1]
+    original = interrupted["body"]
+    interrupted["body"] = "different inventory"
+    with pytest.raises(rp.ReleaseError):
+        rp.preserve_qualification(*args, attempt="4")
+    interrupted["body"] = original
+    before = github.releases(ORIGIN)
+    rp.preserve_qualification(*args, attempt="4")
+    assert github.releases(ORIGIN)[:-1] == before
+    rp.preserve_qualification(*args)
+
+
+@pytest.mark.parametrize("problem", ["missing", "duplicate", "expired", "digest", "commit", "public"])
+def test_formal_qa_fails_closed_before_archiving(assets, formal_run, problem):
+    github = formal_run
+    artifacts = github.qualification_artifacts("99")
+    if problem == "missing":
+        artifacts.pop()
+    elif problem == "duplicate":
+        artifacts.append(artifacts[0])
+    elif problem == "expired":
+        artifacts[0]["expired"] = True
+    elif problem == "digest":
+        artifacts[0]["digest"] = "sha256:" + "0" * 64
+    elif problem == "public":
+        github.repos[ORIGIN]["private"] = False
+    with pytest.raises(rp.ReleaseError):
+        rp.preserve_qualification(github, assets["commercial"], VERSION,
+                                  "b" * 40 if problem == "commit" else COMMIT, "99", attempt="2")
+    assert not github.uploads and not github.store[ORIGIN]
+
+
+def test_release_lookup_paginates_past_one_hundred_private_records(monkeypatch):
+    github = rp.GitHub({})
+    pages = [[{"tag_name": f"engineering-{index}"} for index in range(100)], [{"tag_name": "old"}]]
+
+    def fetch(repository, method, url, **kwargs):
+        assert method == "GET" and url.endswith(f"&page={3 - len(pages)}")
+        return pages.pop(0)
+
+    monkeypatch.setattr(github, "_call", fetch)
+    assert rp.find_release(github, ORIGIN, "old") == {"tag_name": "old"}
 
 
 def test_publishes_commercial_bytes_only_to_private_origin(assets):
@@ -1051,7 +1159,7 @@ def test_pending_approval_refuses_distribution_before_network(command, tmp_path,
     if command != "preflight":
         args += ["--commercial", "release-assets"]
     if command == "publish":
-        args += ["--approved-manifest-sha256", "a" * 64]
+        args += ["--approved-manifest-sha256", "a" * 64, "--run-id", "99"]
     assert rp.main(args) == 1
     assert "Commercial approval outstanding: commercial-eula-legal-approval" in capsys.readouterr().err
 

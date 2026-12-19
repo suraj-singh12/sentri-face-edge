@@ -57,6 +57,7 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -158,6 +159,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_PUBLISH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
           APPROVED_MANIFEST_SHA256: ${{ inputs.approved_manifest_sha256 }}
+          QUALIFICATION_RUN: ${{ inputs.qualification_run }}
         run: >-
           python scripts/release_pipeline.py publish --commit "$GITHUB_SHA" --source-repository "$GITHUB_REPOSITORY"
-          --commercial release-assets --approved-manifest-sha256 "$APPROVED_MANIFEST_SHA256"
+          --commercial release-assets --approved-manifest-sha256 "$APPROVED_MANIFEST_SHA256" --run-id "$QUALIFICATION_RUN"

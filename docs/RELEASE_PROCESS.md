@@ -94,6 +94,39 @@ Create `release-X.Y.Z` from the current `main` head, change only
    publish job reads back and hashes the staged files before publishing the
    private prerelease. It has no build step.
 
+## Permanent owner retention
+
+Keep every published version, edition and platform indefinitely, including
+withdrawn releases. The approved private origin holds the original named
+assets, source association, version and digests. Preserve installers, application
+bundles and packages, checksums, manifests, dependency inventories, SBOMs,
+provenance, compliance evidence, corresponding source, licences, notices and
+release notes whenever produced. Preserve historical distribution copies too.
+Never replace, expire or delete these records. A rebuild cannot recover an original.
+
+Formal Commercial staging reads back every distribution asset and the separate
+engineering provenance. It also verifies the original GitHub Actions ZIP digest
+and passing run, source, check and platform for each backend and frontend report.
+It retains those four ZIPs plus the exact release manifest in a permanent private
+qualification draft per version, run and staging attempt. The draft body records
+the source and SHA-256 inventory. Keep this draft unpublished. Publication reads
+the latest attempt for the approved run back from private storage, verifies its
+inventory and compares the manifest again. A missing, ambiguous or mismatched
+record stops the operation. On retries, recover expired reports from the verified
+private archive for that run and match any surviving digest. If staging was
+interrupted, a new attempt can reuse a complete archive with the identical
+recorded inventory. Publication requires a complete latest attempt. Keep
+earlier attempts intact. Ordinary diagnostics and source receipt copies may expire.
+
+Record each release in the private chronological index with the platform,
+edition, date, source, formal and publication runs, approval, release and evidence
+links, file names, sizes, digests and retrieval result. Keep original installed
+acceptance records in controlled custody. Recheck the complete inventory after
+publication and before reuse. Retain the archive branch and all evidence drafts
+independently of access to the two customer slots. Withdrawal changes only
+the approved customer pins. Require separate owner approval to activate either
+slot. Apply equivalent retention checks before authorizing another edition or platform.
+
 ## Distribution privacy
 
 Starting with 3.1.0, identify Suraj Singh as licensor and Windows publisher.
