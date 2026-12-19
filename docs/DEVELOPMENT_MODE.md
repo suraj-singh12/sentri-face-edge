@@ -1,5 +1,32 @@
 # SentriFace Edge — source development
 
+## Run from source
+
+Use Git and Python 3.12. From the checkout root, launch the synthetic development app using the command for your platform. The launchers use the checked-in interface. Open `http://127.0.0.1:8765` and create a local administrator.
+
+| Platform | Launch | Setup notes |
+| --- | --- | --- |
+| Windows x64 | `.\run.ps1` | [PowerShell and Python](#windows) |
+| macOS | `./run.sh` | [Python and Keychain](#macos) |
+| Linux | `./run.sh` | [zsh and Secret Service](#linux-synthetic-development) |
+
+Synthetic mode treats the whole image as one face and uses the image bytes to produce a test vector. Keep this library separate from ONNX data. See the platform instructions below before switching runtimes. For a packaged Windows installation use the [pilot guide](PILOT.md).
+
+## Build and test
+
+For backend tests use an isolated Python 3.12 environment with its interpreter active. For frontend work use Node.js 22 and npm. Run the applicable commands from the repository root.
+
+```sh
+python -m pip install -c requirements-release.lock -e ".[test]"
+python -m pytest -q
+
+npm --prefix frontend ci
+npm --prefix frontend test
+npm --prefix frontend run build
+```
+
+The build regenerates `src/sentriface/ui_static/`. Review generated changes with their frontend sources. The [QA guide](#qa-foundation-17) covers optional Playwright and real-model fixtures. The [packaging guide](../packaging/README.md#windows) covers Windows build prerequisites. The [release process](RELEASE_PROCESS.md) governs distribution.
+
 ## Current source QA / World navigation status
 
 Foundation #17, Normal #19, Moderate #20 and Advanced #21 were

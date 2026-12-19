@@ -40,12 +40,16 @@ It does not defend against code already running as the same
 unlocked OS user. Operating-system disk encryption and account access controls
 remain defense-in-depth requirements.
 
+## Reporting a vulnerability
+
 Report suspected vulnerabilities privately to contact@sentriface.in.
 Include the SentriFace version, operating system, reproduction steps, and
 whether any real biometric data was involved. Do not attach real face images,
 database files, or backup archives to a public issue.
 
-The scripts documented in `tools/dangerous_scripts.md` are destructive local
+## Recovery safeguards
+
+The scripts documented in [the destructive tools guide](tools/dangerous_scripts.md) are destructive local
 support utilities, not normal uninstall steps. Removing the OS-vault storage
 credential can make encrypted SentriFace data permanently inaccessible.
 
