@@ -184,14 +184,16 @@ if (-not (Test-SupportedPython $Python @())) {
 
 $DependencyFiles = @(
     "pyproject.toml",
-    "requirements-runtime.txt",
-    "requirements-test.txt",
-    "requirements-index.txt",
+    "requirements/requirements-runtime.txt",
+    "requirements/requirements-test.txt",
+    "requirements/requirements-index.txt",
     "requirements-release.lock"
 )
 $FingerprintMaterial = foreach ($file in $DependencyFiles) {
     $digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
-    "$file=$digest"
+    # Keep existing development environments valid when files move between directories.
+    $name = Split-Path -Leaf $file
+    "$name=$digest"
 }
 $sha256 = [Security.Cryptography.SHA256]::Create()
 try {

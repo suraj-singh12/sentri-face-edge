@@ -4,7 +4,7 @@
 - **Size and checksum:** 79,986,883 bytes, SHA-256 `a220f4d73e7e185aed0f5ca0bedb1c1b3909116ac3c1669c2d2560fb8498fc44`. It holds 102 files; `SHA256SUMS` lists the other 101. After publication the ZIP was downloaded again from the raw URL below: its SHA-256 matched and all 101 inner checksums passed.
 - **Recorded on:** `bd84e6814c9e2e259685fadadaa80d1fd31f559d` (tree `c9af8414…`). Its application code (`src/`, `frontend/`) is that of `e3331e6`; later commits change only evidence and documentation.
 - **Video:** `SentriFace-Edge-Issue-123-Whole-Application.mp4`, 27:36, 260 chapters, 26 groups, frozen r4 on the left and the running application on the right. Every group was recorded on the same commit.
-- **Indexes in this checkout:** [chapters](issue-122-followup/CHAPTERS.md), [requirements](issue-122-followup/REQUIREMENTS.md), [operation coverage](issue-122-followup/OPERATION-COVERAGE.md). The ledger is [FOLLOWUP-EXECUTION-STATE.md](../FOLLOWUP-EXECUTION-STATE.md).
+- **Indexes in this checkout:** [chapters](issue-122-followup/CHAPTERS.md), [requirements](issue-122-followup/REQUIREMENTS.md), [operation coverage](issue-122-followup/OPERATION-COVERAGE.md). The ledger is [FOLLOWUP-EXECUTION-STATE.md](../docs/historical/FOLLOWUP-EXECUTION-STATE.md).
 
 To retrieve it:
 

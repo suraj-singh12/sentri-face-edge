@@ -77,7 +77,7 @@ Run the paired Cloud Chromium audit against immutable r4 and the recovered app. 
 ## Unit 7 — Final package
 
 - Seven verified paired Chromium videos total 08:04. The local archive is `/workspace/shared/downloads/m8-continuation/SentriFace-Edge-M8-Review.zip` and its SHA-256 is `de9dc10f672b859c0148a958786105e019c53f899b38c41a2e140c8a182b0cc8`. Each file also has a package checksum.
-- The archive is retained at immutable commit `b07c10912a6ef783ae0650b8efcff6f88cf1429f`. The next commit removes the binary from the checked-out tree and retains the [download index](qa-evidence/m8/downloads.md), chapter list, reports and source.
+- The archive is retained at immutable commit `b07c10912a6ef783ae0650b8efcff6f88cf1429f`. The next commit removes the binary from the checked-out tree and retains the [download index](../../qa-evidence/m8/downloads.md), chapter list, reports and source.
 - Next: push this final checkpoint, verify the branch, PR and tree against GitHub, download and hash the published ZIP, apply the PR's existing `release-validation` label, and record hosted and native follow-through in the issue/PR and local durable checkpoint.
 
 ## Unit 8 — Remote publication verified

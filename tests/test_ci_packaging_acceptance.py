@@ -61,6 +61,8 @@ def test_data_lifecycle_and_ci_execution_require_dual_acceptance(path):
 @pytest.mark.parametrize("path", [
     "LICENSE", "THIRD_PARTY_NOTICES.md", "requirements-runtime.txt",
     "requirements-test.txt", "requirements-index.txt", "setup.cfg", "setup.py",
+    "requirements/requirements-runtime.txt", "requirements/requirements-test.txt",
+    "requirements/requirements-index.txt",
     ".npmrc", "frontend/.npmrc", "frontend/vite.config.ts",
     "scripts/reset_windows_dev_credentials.py",
     "src/sentriface/__init__.py", "src/sentriface/__main__.py",
