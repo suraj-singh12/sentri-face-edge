@@ -226,6 +226,21 @@ def test_whole_document_delta_and_late_code(dev_repo, tmp_path, monkeypatch, eve
     assert "formal=false" in output.read_text()
 
 
+@pytest.mark.parametrize("content,lane", [(b"Guide", "docs"), (b"\xff", "full"), (None, "full")])
+def test_package_readme_must_remain_utf8(dev_repo, tmp_path, monkeypatch, content, lane):
+    readme = Path("README.md")
+    readme.write_text("Source")
+    base = commit_tree("Add package description")
+    if content is None:
+        readme.unlink()
+    else:
+        readme.write_bytes(content)
+    head = commit_tree("Change package description")
+    output = planner_environment(monkeypatch, tmp_path, base, head, "push", "--route-only")
+    planner.main()
+    assert f"lane={lane}\n" in output.read_text()
+
+
 @pytest.mark.parametrize("operation", ["from-code", "to-code", "executable", "symlink", "gitlink"])
 def test_unsafe_document_transitions_use_full_checks(dev_repo, tmp_path, monkeypatch, operation):
     path = Path("contract.md")

@@ -103,6 +103,14 @@ def regular_document_changes(base, paths):
             (b"100644", b"000000", b"D"),
         }:
             return False
+        # setuptools reads the root README as UTF-8 for package metadata.
+        if path == "README.md":
+            if status == b"D":
+                return False
+            try:
+                subprocess.check_output(["git", "show", "HEAD:README.md"]).decode("utf-8")
+            except UnicodeDecodeError:
+                return False
     return bool(paths)
 
 
@@ -380,7 +388,7 @@ def main():
                 reason = "verified-documentation"
             else:
                 lane, mode, rehearsal = "full", "dual", True
-                reason = "unsafe-document-mode"
+                reason = "unsafe-document-change"
         elif lane == "tooling":
             reason = "synthetic-release-fixtures" if dev else "legacy-release-tooling"
         if lane == "tooling" and any(
