@@ -9,7 +9,7 @@ import re
 import subprocess
 import unicodedata
 from html.parser import HTMLParser
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from urllib.parse import unquote, urlsplit
 
 if __package__:
@@ -72,7 +72,11 @@ PROTECTED_PREFIXES = (
 def documentation_path(path):
     name = path.casefold()
     if (name.startswith(PROTECTED_PREFIXES) or name == "third_party_notices.md"
-            or "\\" in name or not name.isprintable()):
+            or not name.isprintable() or re.search(r'[<>:"\\|?*]', name)):
+        return False
+    # Linux accepts names that prevent Git for Windows from checking out the tree.
+    if any(part.endswith((" ", ".")) or PureWindowsPath(part).is_reserved()
+           or len(part.encode("utf-16-le")) > 510 for part in path.split("/")):
         return False
     file = PurePosixPath(name)
     if file.suffix in {".md", ".markdown", ".mdown", ".rst"}:

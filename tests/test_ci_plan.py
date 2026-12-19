@@ -42,6 +42,15 @@ def test_documentation_routing_across_targets(target, event):
         assert planner.plan([*paths, path], target, "base", event)[0] == "full", path
 
 
+@pytest.mark.parametrize("path", [
+    "docs/Setup: Windows.md", "docs/guide?.md", "docs/a*b.svg", "AUX.md",
+    "docs/con.txt/guide.md", "docs/Com1/guide.md", "docs/trailing./test.md",
+    "docs/trailing /test.md", "docs/quotes\".md", "docs/a|b.md", "docs/a<b>.md",
+])
+def test_windows_incompatible_document_paths_require_engineering(path):
+    assert planner.plan([path], planner.DEV, "base", "pull_request") == ("full", "dual", False)
+
+
 @pytest.mark.parametrize("event,paths,expected", [
     ("pull_request", sorted(planner.CAMPAIGN_DOCS), ("docs", "none", False)),
     ("push", ["AGENTS.md"], ("docs", "none", False)),
