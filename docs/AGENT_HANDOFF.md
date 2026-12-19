@@ -1,6 +1,6 @@
 # SentriFace Edge agent handoff
 
-Use the [campaign status](model-neutrality/STATUS.md), [workflow](model-neutrality/WORKFLOW.md) and [release process](RELEASE_PROCESS.md) for current Phase 1 work on `dev`. The [published v3.0.0 pilot](https://github.com/suraj-singh12/sentri-face-edge/releases/tag/v3.0.0) is the compatibility reference. The entries below preserve historical checkpoints, including their original version numbers, branch instructions and pending tasks.
+Use the [campaign status](model-neutrality/STATUS.md), [workflow](model-neutrality/WORKFLOW.md) and [release process](RELEASE_PROCESS.md) for current Phase 1 work on `dev`. The [original Commercial pilot](https://github.com/suraj-singh12/sentri-face-edge/issues/150) is the compatibility reference. Check the [release index](RELEASES.md) for later publication and customer status. The entries below preserve historical checkpoints, including their original version numbers, branch instructions and pending tasks.
 
 ## M8 implementation and acceptance continuation
 

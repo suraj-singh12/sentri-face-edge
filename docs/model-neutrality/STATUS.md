@@ -2,6 +2,10 @@
 
 Foundation checkpoint: 2026-12-15. The starting references below describe the pre-merge state. Read live refs, PR and issue status before resuming.
 
+## 19 December 2026 · Release and documentation reconciliation
+
+[Issue #185](https://github.com/suraj-singh12/sentri-face-edge/issues/185) starts from dev `ec0dd186d381d2fcf38b0b8ae96d8423c0b425a6` and main `1a4b7a16e06e5153a20e26884818c04d971cfc1d`, both tree `6d5a023d6b5cb71b6fabecc7045a8fe699b03821`. The 3.1.0 release changed only the version. The [release record](../RELEASES.md#310) links the exact build, installed findings and subsequent private publication. At review the branded site showed a holding page and both manifest routes returned 404. Customer activation requires separate approval. Carry the recorded findings and deferrals forward. See #185 for documentation previews, checks and landing revisions.
+
 ## Historical starting references
 | Item | Observed state |
 |---|---|

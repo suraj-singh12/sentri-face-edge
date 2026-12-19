@@ -22,25 +22,41 @@ from scripts.ci_private_acceptance import verify
     (["src/sentriface/offline_guard.py"], "full", "commercial", False),
     (["frontend/src/app.jsx"], "full", "none", False),
     (["docs/README.md", "unknown"], "full", "dual", False),
-    (["Docs/README.md"], "full", "dual", False),
+    (["Docs/README.md"], "docs", "none", False),
     ([], "full", "dual", False),
 ])
 def test_plan(paths, lane, mode, rehearsal):
     assert planner.plan(paths, planner.INTEGRATION, "base", "pull_request") == (lane, mode, rehearsal)
 
 
-def test_protected_targets_keep_full_checks():
-    for target in ("refs/heads/main", "refs/heads/release-2.0.0"):
-        assert planner.plan(["docs/README.md"], target, "base", "push")[:2] == ("full", "commercial")
-    assert planner.plan(["docs/README.md"], planner.INTEGRATION, "base", "merge_group")[0] == "full"
+@pytest.mark.parametrize("target", [planner.DEV, planner.INTEGRATION, "refs/heads/main",
+                                   "refs/heads/feature/topic", "refs/heads/release-3.1.4"])
+@pytest.mark.parametrize("event", ["push", "pull_request", "merge_group"])
+def test_documentation_routing_across_targets(target, event):
+    paths = ["README.md", "CHANGELOG.md", "nested/Guide.MD", "docs/images/demo.webp",
+             "docs/images/workflow.svg", "documentation/diagrams/a.mmd", "docs/screenshots/x.png"]
+    assert planner.plan(paths, target, "base", event) == ("docs", "none", False)
+    for path in ["frontend/src/app.jsx", "frontend/public/logo.svg", "src/sentriface/ui_static/assets/a.md",
+                 ".github/workflows/ci.yml", "packaging/lgpl/REPLACEMENT.md", "THIRD_PARTY_NOTICES.md",
+                 "docs/releases/3.1.4.md", "installer/icon.png", "docs/example.py", "unknown.png"]:
+        assert planner.plan([*paths, path], target, "base", event)[0] == "full", path
+
+
+@pytest.mark.parametrize("path", [
+    "docs/Setup: Windows.md", "docs/guide?.md", "docs/a*b.svg", "AUX.md",
+    "docs/con.txt/guide.md", "docs/Com1/guide.md", "docs/trailing./test.md",
+    "docs/trailing /test.md", "docs/quotes\".md", "docs/a|b.md", "docs/a<b>.md",
+])
+def test_windows_incompatible_document_paths_require_engineering(path):
+    assert planner.plan([path], planner.DEV, "base", "pull_request") == ("full", "dual", False)
 
 
 @pytest.mark.parametrize("event,paths,expected", [
     ("pull_request", sorted(planner.CAMPAIGN_DOCS), ("docs", "none", False)),
     ("push", ["AGENTS.md"], ("docs", "none", False)),
-    ("merge_group", ["docs/model-neutrality/STATUS.md"], ("full", "none", False)),
-    ("pull_request", ["docs/RELEASE_PROCESS.md"], ("full", "none", False)),
-    ("pull_request", ["docs/model-neutrality/another.md"], ("full", "dual", False)),
+    ("merge_group", ["docs/model-neutrality/STATUS.md"], ("docs", "none", False)),
+    ("pull_request", ["docs/RELEASE_PROCESS.md"], ("docs", "none", False)),
+    ("pull_request", ["docs/model-neutrality/another.md"], ("docs", "none", False)),
     ("push", ["AGENTS.md", "frontend/src/view.jsx"], ("full", "none", False)),
     ("push", ["AGENTS.md", "src/sentriface/offline_guard.py"], ("full", "commercial", False)),
     ("pull_request", ["AGENTS.md", planner.REGISTER], ("full", "dual", True)),
@@ -79,14 +95,21 @@ def commit_tree(message):
     return planner.git("rev-parse", "HEAD")
 
 
-def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags):
+def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags, target=planner.DEV):
     output = tmp_path / ".actions-output"
     output.unlink(missing_ok=True)
     monkeypatch.setenv("GITHUB_EVENT_NAME", event)
     monkeypatch.setenv("GITHUB_SHA", checkout)
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / ".actions-summary"))
-    monkeypatch.setattr("sys.argv", ["plan", "--base", base, "--target", planner.DEV, *flags])
+    if event != "pull_request":
+        payload = {"before": base, "after": checkout, "ref": target, "created": base == "0" * 40}
+        if event == "merge_group":
+            payload = {"merge_group": {"base_sha": base, "head_sha": checkout, "base_ref": target}}
+        event_path = tmp_path / ".actions-event"
+        event_path.write_text(json.dumps(payload))
+        monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_path))
+    monkeypatch.setattr("sys.argv", ["plan", "--base", base, "--target", target, *flags])
     return output
 
 
@@ -100,11 +123,11 @@ def planner_environment(monkeypatch, tmp_path, base, checkout, event, *flags):
     ("broken-case-folded-footnote", "docs", "missing local link"),
     ("broken-accented-footnote", "docs", "missing local link"),
     ("broken-directory-section", "docs", "missing local section"),
-    ("add", "full", None),
-    ("delete", "full", "regular documentation file"),
+    ("add", "docs", None),
+    ("delete", "docs", None),
     pytest.param("symlink", "full", "regular documentation file",
                  marks=pytest.mark.skipif(sys.platform == "win32", reason="POSIX symlink fixture")),
-    ("unknown", "full", None),
+    ("unknown", "docs", None),
     ("register", "full", "Missing or downgraded blocking approval"),
     ("register-delete", "full", "regular approval register"),
 ])
@@ -190,13 +213,102 @@ def test_docs_links_check_rendered_headings_and_custom_anchors(tmp_path, monkeyp
         planner.validate_docs(["AGENTS.md"], planner.CAMPAIGN_DOCS, sections=True)
 
 
-@pytest.mark.parametrize("comparison", ["not-a-sha", "zeros", "batched", "unexpected-checkout"])
+@pytest.mark.parametrize("event", ["push", "merge_group"])
+def test_whole_document_delta_and_late_code(dev_repo, tmp_path, monkeypatch, event):
+    Path("AGENTS.md").rename("Guide with spaces.md")
+    Path("contract.md").unlink()
+    Path("docs/diagram.svg").write_text("<svg/>")
+    commit_tree("Move, delete and add documentation")
+    for index in range(305):
+        Path(f"docs/guide-{index}.md").write_text("Guide")
+    head = commit_tree("Documentation past the workflow path limit")
+    target = "refs/heads/release-3.1.4"
+    output = planner_environment(monkeypatch, tmp_path, dev_repo, head, event, "--route-only", target=target)
+    planner.main()
+    assert "lane=docs\nmode=none\nrehearsal=false\nformal=false" in output.read_text()
+
+    Path("zzz.py").write_text("pass")
+    head = commit_tree("Include code after documentation")
+    output = planner_environment(monkeypatch, tmp_path, dev_repo, head, event, "--route-only", target=target)
+    planner.main()
+    assert "lane=full\nmode=dual" in output.read_text()
+    assert "formal=false" in output.read_text()
+
+
+@pytest.mark.parametrize("content,lane", [(b"Guide", "docs"), (b"\xff", "full"), (None, "full")])
+def test_package_readme_must_remain_utf8(dev_repo, tmp_path, monkeypatch, content, lane):
+    readme = Path("README.md")
+    readme.write_text("Source")
+    base = commit_tree("Add package description")
+    if content is None:
+        readme.unlink()
+    else:
+        readme.write_bytes(content)
+    head = commit_tree("Change package description")
+    output = planner_environment(monkeypatch, tmp_path, base, head, "push", "--route-only")
+    planner.main()
+    assert f"lane={lane}\n" in output.read_text()
+
+
+@pytest.mark.parametrize("operation", ["from-code", "to-code", "executable", "symlink", "gitlink"])
+def test_unsafe_document_transitions_use_full_checks(dev_repo, tmp_path, monkeypatch, operation):
+    path = Path("contract.md")
+    if operation == "from-code":
+        path.rename("source.py")
+        dev_repo = commit_tree("Add source")
+        Path("source.py").rename("guide.md")
+    elif operation == "to-code":
+        path.rename("source.py")
+    elif operation == "gitlink":
+        planner.git("update-index", "--add", "--cacheinfo", f"160000,{dev_repo},nested.md")
+    elif operation == "symlink":
+        blob = planner.git("hash-object", "-w", "AGENTS.md")
+        planner.git("update-index", "--add", "--cacheinfo", f"120000,{blob},link.md")
+    else:
+        planner.git("update-index", "--chmod=+x", str(path))
+    if operation in {"from-code", "to-code"}:
+        planner.git("add", "-A")
+    planner.git("commit", "-qm", operation)
+    head = planner.git("rev-parse", "HEAD")
+    output = planner_environment(monkeypatch, tmp_path, dev_repo, head, "push", "--route-only")
+    planner.main()
+    assert "lane=full\nmode=dual" in output.read_text()
+
+
+@pytest.mark.parametrize("target", [planner.DEV, "refs/heads/main", "refs/heads/feature/docs"])
+def test_labeled_docs_do_not_start_windows(dev_repo, tmp_path, monkeypatch, target):
+    planner.git("switch", "-qc", "topic")
+    Path("README.md").write_text("Welcome")
+    head = commit_tree("Add README")
+    planner.git("switch", "-q", "dev")
+    planner.git("merge", "--no-ff", "--no-edit", "topic")
+    merge = planner.git("rev-parse", "HEAD")
+    repo = {"full_name": planner.SOURCE_REPOSITORY}
+    event = {"action": "labeled", "pull_request": {
+        "head": {"sha": head, "repo": repo},
+        "base": {"ref": target.removeprefix("refs/heads/"), "sha": dev_repo, "repo": repo},
+        "labels": [{"name": "release-validation"}],
+    }}
+    event_file = tmp_path / ".actions-event"
+    event_file.write_text(json.dumps(event))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_file))
+    output = planner_environment(monkeypatch, tmp_path, dev_repo, merge, "pull_request", "--label-dedup", target=target)
+    planner.main()
+    assert output.read_text() == "separate=false\n"
+    event["action"] = "synchronize"
+    event_file.write_text(json.dumps(event))
+    output = planner_environment(monkeypatch, tmp_path, dev_repo, merge, "pull_request", "--route-only", target=target)
+    planner.main()
+    assert "lane=docs\nmode=none\nrehearsal=false\nformal=false" in output.read_text()
+
+
+@pytest.mark.parametrize("comparison", ["not-a-sha", "zeros", "unexpected-checkout"])
 def test_invalid_dev_push_keeps_full_jobs_and_fails_scope(dev_repo, tmp_path, monkeypatch, comparison):
     Path("AGENTS.md").write_text("First edit\n")
     parent = commit_tree("First")
     Path("AGENTS.md").write_text("Second edit\n")
     head = commit_tree("Second")
-    base = {"not-a-sha": comparison, "zeros": "0" * 40, "batched": dev_repo}.get(comparison, parent)
+    base = {"not-a-sha": comparison, "zeros": "0" * 40}.get(comparison, parent)
     event_head = "1" * 40 if comparison == "unexpected-checkout" else head
     output = planner_environment(monkeypatch, tmp_path, base, event_head, "push")
     with pytest.raises(ValueError, match="verified comparison"):
@@ -307,7 +419,7 @@ def test_merge_tree_and_label_plan(tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "result"))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
     monkeypatch.setattr("sys.argv", ["plan", "--base", "a" * 40, "--target", planner.INTEGRATION])
-    monkeypatch.setattr(planner.scope, "changed_paths", lambda base: ["frontend/src/view.jsx"])
+    monkeypatch.setattr(planner, "verified_paths", lambda *args: ["frontend/src/view.jsx"])
     monkeypatch.setattr(planner, "git", lambda *args: "m" * 40)
     pr = {"head": {"sha": "b" * 40}, "labels": [{"name": "release-validation"}]}
     (tmp_path / "event").write_text(json.dumps({"pull_request": pr}))
@@ -316,21 +428,82 @@ def test_merge_tree_and_label_plan(tmp_path, monkeypatch):
     assert "candidate=" + "b" * 40 in result and "mode=dual" in result
 
 
+@pytest.mark.parametrize("change,expected_lane,formal", [
+    ("app.py", "full", "true"),
+    ("contract.md", "docs", "false"),
+    ("extra-release-input", "full", "false"),
+    ("stale-release", "full", "false"),
+])
+def test_release_refresh_compares_candidate_to_current_main(
+        change, expected_lane, formal, tmp_path, monkeypatch, dev_repo):
+    git = planner.git
+    path = Path(planner.VERSION_FILE)
+    path.parent.mkdir(parents=True)
+    path.write_text('APP_VERSION = "3.1.4"\n')
+    base = commit_tree("Initial release cut")
+    git("switch", "-qc", "main", dev_repo)
+    Path("contract.md" if change == "contract.md" else "app.py").write_text("updated")
+    git("update-ref", "refs/remotes/origin/main", commit_tree("Advance main"))
+    git("switch", "-q", "dev")
+    if change == "stale-release":
+        path.write_text('APP_VERSION = "3.1.4"\n# revision\n')
+        commit_tree("Version change on stale base")
+    else:
+        git("merge", "--no-edit", "main")
+        if change == "extra-release-input":
+            Path("extra.py").write_text("pass")
+            commit_tree("Additional release change")
+    output = planner_environment(monkeypatch, tmp_path, base, git("rev-parse", "HEAD"),
+                                 "push", "--route-only", target="refs/heads/release-3.1.4")
+    planner.main()
+    result = output.read_text().splitlines()
+    assert f"lane={expected_lane}" in result
+    assert f"formal={formal}" in result
+
+
+@pytest.mark.parametrize("main", ["stale", "missing"])
+def test_release_push_still_validates_register_without_main_ancestry(
+        main, dev_repo, tmp_path, monkeypatch):
+    if main == "stale":
+        planner.git("switch", "-qc", "main", dev_repo)
+        Path("app.py").write_text("pass")
+        planner.git("update-ref", "refs/remotes/origin/main", commit_tree("Advance main"))
+        planner.git("switch", "-q", "dev")
+    register = Path(planner.REGISTER)
+    register.write_text(json.dumps(dict(json.loads(register.read_text()), items=[])))
+    head = commit_tree("Remove a blocking approval")
+    planner_environment(monkeypatch, tmp_path, dev_repo, head, "push", "--route-only",
+                        target="refs/heads/release-3.1.4")
+    with pytest.raises(ValueError, match="Missing or downgraded blocking approval"):
+        planner.main()
+
+
 @pytest.mark.parametrize("event,target,formal", [
     ("push", "refs/heads/release-3.1.4", "true"),
     ("push", "refs/heads/release-v2.0.0-hardening", "false"),
     ("push", planner.INTEGRATION, "false"),
     ("pull_request", "refs/heads/release-3.1.4", "false"),
 ])
-def test_formal_release_route_requires_exact_numeric_push(event, target, formal, tmp_path, monkeypatch):
-    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
-    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "result"))
-    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
-    monkeypatch.setattr("sys.argv", ["plan", "--base", "a" * 40, "--target", target])
-    monkeypatch.setattr(planner.scope, "changed_paths", lambda base: ["src/sentriface/_version.py"])
-    monkeypatch.setattr(planner, "git", lambda *args: "a" * 40)
+def test_formal_release_route_requires_exact_numeric_push(event, target, formal, tmp_path, monkeypatch, dev_repo):
+    path = Path(planner.VERSION_FILE)
+    path.parent.mkdir(parents=True)
+    path.write_text('APP_VERSION = "3.1.4"\n')
+    head = commit_tree("Version")
+    base = dev_repo
+    if event == "pull_request":
+        planner.git("switch", "-qc", "integration", dev_repo)
+        planner.git("merge", "--no-ff", "--no-edit", head)
+        payload = {"pull_request": {"head": {"sha": head}, "base": {"ref": target[11:], "sha": base}}}
+        event_file = tmp_path / ".actions-event"
+        event_file.write_text(json.dumps(payload))
+        monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_file))
+        head = planner.git("rev-parse", "HEAD")
+    elif formal == "true":
+        planner.git("update-ref", "refs/remotes/origin/main", base)
+        base = "0" * 40
+    output = planner_environment(monkeypatch, tmp_path, base, head, event, target=target)
     planner.main()
-    result = (tmp_path / "result").read_text()
+    result = output.read_text()
     assert "formal=" + formal in result and "lane=full" in result
 
 

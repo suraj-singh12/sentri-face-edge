@@ -1,5 +1,22 @@
 # SentriFace Edge architecture state
 
+## Local architecture
+
+The interface sends requests to a loopback service. The service checks session, role and operation preconditions. In the Windows pilot it asks the CPU runtime for suggestions using the [library’s verified model space](../models/MODELS.md#library-model-identity).
+
+```mermaid
+flowchart TD
+    UI["React interface"] <-->|Loopback HTTP| API["Python service"]
+    API <-->|Local inference| CPU["ONNX Runtime"]
+    API -->|Confirmed Event| DB["SQLCipher database"]
+    API <-->|Managed images| Media["Encrypted media store"]
+    DB -->|Evidence| Graph["Person Graph and World"]
+```
+
+Review drafts can survive a restart. Finalization writes the participants, supporting evidence and operation journal in one transaction. Both graph views read projections of that evidence. Vector indexes can be rebuilt. The database retains the embedding-space identity while the model files stay outside the backup. See the [domain model](DOMAIN_MODEL.md), [architecture rationale](ARCHITECTURE_EXPLANATION.md) and [recovery procedure](PILOT.md#recover-a-library).
+
+The dated checkpoints below record the schema, tests and release gates at each stage. Check [release history](RELEASES.md) for current availability.
+
 ## Issue #6 M8 read paths
 
 The full People collection keeps its existing summary, historical, count and order contract. The presentation layer can use the empty portrait state for ordinary active records when encrypted storage establishes that the library has no live portrait source. Libraries with live sources and historical records keep the existing portrait resolution. The Events controller publishes the authorized page before completing People enrichment. The full collection still provides representative portraits and the active-People options needed by Events filters and corrections.

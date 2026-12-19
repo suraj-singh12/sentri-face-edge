@@ -1,6 +1,15 @@
 # SentriFace Edge documentation map
 
-[Windows 3.1.0 pilot release notes, setup and recovery](PILOT.md)
+| Start here | Guides |
+| --- | --- |
+| Windows pilot | [Release index](RELEASES.md), [installation and recovery](PILOT.md), [licensing](LICENSING.md) and [local model setup](../models/MODELS.md) |
+| Operators | [Features by tab](FEATURES_BY_TAB.md), [privacy](../PRIVACY.md) and [security reporting](../SECURITY.md#reporting-a-vulnerability) |
+| Developers | [Source setup](DEVELOPMENT_MODE.md), [build and test](DEVELOPMENT_MODE.md#build-and-test), [architecture](ARCHITECTURE_STATE.md) and [contributor rules](../AGENTS.md) |
+| Maintainers | [Release process](RELEASE_PROCESS.md), [changelog](../CHANGELOG.md) and [engineering records](#engineering-records) |
+
+## Engineering records
+
+The root execution logs preserve the original checkpoints for [M8](../M8-EXECUTION-STATE.md), [finishing](../FINISHING-EXECUTION-STATE.md), [follow-up](../FOLLOWUP-EXECUTION-STATE.md), [Pass 1](../PASS1-EXECUTION-STATE.md) and [final corrections](../FINAL-CORRECTIONS-STATE.md). Use the [handoff](AGENT_HANDOFF.md) and [campaign status](model-neutrality/STATUS.md) to resume work.
 
 ## Active development campaign (2026-12-15)
 
@@ -8,9 +17,9 @@
 
 For model-neutrality Phase 1 and permissible-model Phase 2, start with the [living development record](model-neutrality/README.md). It is mandatory for campaign agents: verified state, accepted decisions, findings, roadmap, engineering workflow and original evidence. The integration branch for this campaign is dev. Keep the canonical product documents below and GitHub Issues authoritative for actual contracts and approved work. Older dated checkpoints below are historical; do not infer present release status from them.
 
-Every applicable implementation PR must update the root README where relevant and all affected product and engineering docs on dev, or explain why they are unaffected. Match actual behavior, compatibility, installation, licensing, security, limitations and support. Preserve history, mandatory attribution and original evidence. Label unreleased changes clearly. Keep the README professional, attractive, accurate and product-first. Before each campaign release, separately check documentation, links, commands, versions, screenshots and examples against the exact qualified candidate and record acceptance. See [the campaign gate](model-neutrality/WORKFLOW.md#documentation-acceptance) and [v3.0.0 pilot scope](model-neutrality/STATUS.md).
+Every applicable implementation PR must update the root README where relevant and all affected product and engineering docs on dev, or explain why they are unaffected. Match actual behavior, compatibility, installation, licensing, security, limitations and support. Preserve history, mandatory attribution and original evidence. Label unreleased changes clearly. Keep the README professional, attractive, accurate and product-first. Before each campaign release, separately check documentation, links, commands, versions, screenshots and examples against the exact qualified candidate and record acceptance. See [the campaign gate](model-neutrality/WORKFLOW.md#documentation-acceptance) and [compatibility baseline](model-neutrality/STATUS.md).
 
-## Current source and qualification (2026-11-04)
+## Source and qualification checkpoint (2026-11-04)
 
 World Explore (#13 / merged PR #26) and Connections (formerly the Current World tab) are implemented. Following merged issue-linked [PR #32](https://github.com/suraj-singh12/sentri-face-edge/pull/32), the **Explore | Connections** selector defaults to Explore without altering the backend `view=CURRENT` contract. Foundation #17, Normal #19 / PR #28, Moderate #20 / PR #29 and Advanced #21 / PR #30 were operator-accepted/merged and closed on hardening; correction #22 was fixed by PR #24. Issue #31 is closed after PR #32 merged to hardening at `0c5d451424f56ca236f921c08e3e4d6e09236458`. Identity/evidence authority is unchanged; the current schema is v38 (v35 `embeddings.erased_at`, v36 `app_users.must_change_password`, v37 `persons.restore_until`, v38 `temporary_name_allocations`). All source/QA acceptance remains bounded: full photographic datasets, current Windows installer lifecycle and production signing are not qualified.
 
@@ -28,7 +37,7 @@ Historical macOS Foundation evidence remains in [DEVELOPMENT_MODE](DEVELOPMENT_M
 - P10 through P13 are complete and frozen, including all of P11-A through P11-E.
 - Historical P14 unsigned Windows 11 x64 installer lifecycle acceptance passed
   for an earlier artifact. Its source, build, inspection and packaged runtime
-  results remain historical; the latest unsigned CI result is linked above.
+  results remain historical; the [release index](RELEASES.md) links the later unsigned pilot results.
 - Production P14 acceptance remains pending verified signatures, the current
   artifact's disposable-Windows installer and packaged model lifecycle, and a
   clean exact `rc-v2.0.0` or `release-v2.0.0` rebuild.
@@ -37,7 +46,7 @@ Historical macOS Foundation evidence remains in [DEVELOPMENT_MODE](DEVELOPMENT_M
 
 ## Start here
 
-1. Repository-root `AGENTS.md` — product and safety rules.
+1. [Repository-root contributor rules](../AGENTS.md) — product and safety rules.
 2. [Repository README](../README.md) — newcomer overview and first run; this map owns deeper reading.
 3. [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) — canonical tracker, current batch and next work.
 4. [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) — complete product mental model.
@@ -120,7 +129,7 @@ The historical engineering assessment was written later in wall-clock time than 
 | P12 | [`p12/P12_BACKUP_RESTORE_ACCEPTANCE.md`](p12/P12_BACKUP_RESTORE_ACCEPTANCE.md) | Frozen backup/restore verification matrix and acceptance result. |
 | P14 | [`p14/P14_PACKAGING_LICENSING_DESIGN.md`](p14/P14_PACKAGING_LICENSING_DESIGN.md) | Offline license authority, Windows package layout, installer lifecycle, release versioning, and signing boundary. |
 | P14 | [`p14/P14_RELEASE_ACCEPTANCE.md`](p14/P14_RELEASE_ACCEPTANCE.md) | Passed unsigned Windows acceptance and the remaining production release gates. |
-| Release | [`RELEASE_PROCESS.md`](RELEASE_PROCESS.md) | Three-repository release architecture, version authority, release-branch pipeline and one-time owner setup. |
+| Release | [`RELEASE_PROCESS.md`](RELEASE_PROCESS.md) | Public source, private Commercial origin, version authority, asset verification and customer slots. |
 | Licensing | [`LICENSING.md`](LICENSING.md) | Commercial BYOM terms, third-party obligations and historical Research provenance. |
 | P10 | [`p10/P10_WORLD_ACCEPTANCE.md`](p10/P10_WORLD_ACCEPTANCE.md) | Frozen P10-E World backend PASS/FAIL gates, defect-resolution record, and acceptance decision. |
 | P10 | [`p10/P10_WORLD_PERFORMANCE.md`](p10/P10_WORLD_PERFORMANCE.md) | Final performance method, before/after results, scale conclusions, and passing performance decision. |
