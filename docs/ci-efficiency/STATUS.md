@@ -18,3 +18,10 @@ The [machine-readable findings](https://github.com/suraj-singh12/sentri-face-edg
 Local replay used PR head `19d72965960ba9df441149ba17916dbc53d6d9ec`, merge `74336847fa2d6206b7ca2962a8d46de266a29285` and tree `27875113ea2aa37e2818b58e6b88d1796b5a1a01`. Dev `ec0dd186d381d2fcf38b0b8ae96d8423c0b425a6` and main `1a4b7a16e06e5153a20e26884818c04d971cfc1d` share the baseline tree. The main replay used a local merge object with the same tested tree and main as first parent. For each base, the PR, landed push and merge group selected `docs`, `mode=none`, `formal=false` and `rehearsal=false`. These outputs skip all application jobs and allocate zero Windows and macOS runners.
 
 Run `python -m pytest -q tests/test_ci_plan.py tests/test_ci_packaging_acceptance.py` for classification, committed modes, large diffs, labels, mixed changes, release cuts and fallback behavior. Record actual hosted jobs, revisions and remaining gates under [#169](https://github.com/suraj-singh12/sentri-face-edge/issues/169). Verify the implementation PR itself receives full engineering CI before checking a documentation-only revision.
+
+After [#187](https://github.com/suraj-singh12/sentri-face-edge/pull/187) landed,
+the [hosted documentation check](https://github.com/suraj-singh12/sentri-face-edge/pull/186/checks?check_run_id=155814396948)
+classified all 26 changes against `ead28a6` as documentation. Only the Ubuntu
+router ran. GitHub skipped the required Windows context, application tests and
+packaging. Review of the main promotion added regression cases for Windows
+filename restrictions and refreshed candidates based on newer main commits.
