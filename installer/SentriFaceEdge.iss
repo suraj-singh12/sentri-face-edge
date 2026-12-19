@@ -37,8 +37,13 @@ LicenseFile=..\EULA.txt
 UninstallDisplayIcon={app}\{#MyExeName}
 PrivilegesRequired=admin
 SetupArchitecture=x64
+#ifdef TranslatedX64Development
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+#else
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
+#endif
 OutputDir=..\installer_output
 OutputBaseFilename=SentriFaceEdge-{#MyAppVersion}-{#MyVariant}-x64
 Compression=lzma2

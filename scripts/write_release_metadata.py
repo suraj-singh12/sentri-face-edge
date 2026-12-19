@@ -8,6 +8,11 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
+if __package__:
+    from .verify_release_lock import verify_architecture
+else:
+    from verify_release_lock import verify_architecture
+
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -36,9 +41,13 @@ def main() -> int:
     parser.add_argument("--dependencies", type=Path, required=True)
     parser.add_argument("--lockfile", type=Path, required=True)
     parser.add_argument("--development", action="store_true")
+    parser.add_argument("--translated-x64", action="store_true")
     parser.add_argument("--signed", action="store_true")
     parser.add_argument("--variant", default="Commercial")
     args = parser.parse_args()
+    if args.translated_x64 and (not args.development or args.signed):
+        parser.error("Translated x64 requires an unsigned development build")
+    host = verify_architecture(translated_x64=args.translated_x64)
 
     installer = args.installer.resolve(strict=True)
     application = args.application.resolve(strict=True)
@@ -66,6 +75,9 @@ def main() -> int:
         "working_tree_clean": not bool(_git("status", "--porcelain")),
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "builder_platform": platform.platform(),
+        "builder_host_architecture": host,
+        "builder_python_architecture": "AMD64",
+        "builder_translated_x64": args.translated_x64,
         "builder_python": platform.python_version(),
         "development_build": bool(args.development),
         "authenticode_signed": bool(args.signed),

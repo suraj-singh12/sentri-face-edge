@@ -701,17 +701,20 @@ def test_commercial_payload_requires_independently_approved_runtime_ui_and_compl
         release_payload.authorize_commercial(dist, root, compliance)
 
 
-def test_public_provenance_retains_digests_and_archives_checkout_details(tmp_path, monkeypatch):
+@pytest.mark.parametrize("translated", [False, True])
+def test_public_provenance_retains_digests_and_archives_checkout_details(tmp_path, monkeypatch, translated):
     from scripts import write_release_metadata as metadata
 
     installer = tmp_path / "installer.exe"
     installer.write_bytes(b"fixture")
     report = tmp_path / "report.json"
-    report.write_text('{"status":"PASS"}')
+    report.write_text('{"status":"PASS","expected_architecture":"AMD64","architectures":["AMD64"]}')
+    monkeypatch.setattr(metadata, "verify_architecture", lambda translated_x64: "ARM64" if translated_x64 else "AMD64")
     monkeypatch.setattr(sys, "argv", [
         "metadata", "--version", VERSION, "--installer", str(installer),
         "--application", str(installer), "--inspection", str(report),
         "--runtime-report", str(report), "--dependencies", str(report), "--lockfile", str(report),
+        *(["--development", "--translated-x64"] if translated else []),
     ])
     monkeypatch.setattr(metadata, "_git", lambda command, *args: {
         "rev-parse": COMMIT, "branch": "internal", "tag": "private-tag", "status": "",
@@ -723,6 +726,11 @@ def test_public_provenance_retains_digests_and_archives_checkout_details(tmp_pat
     assert private.pop("tags_at_commit") == ["private-tag"]
     assert public == private
     assert public["commit"] == COMMIT
+    assert public["builder_host_architecture"] == ("ARM64" if translated else "AMD64")
+    assert public["builder_translated_x64"] is translated
+    assert public["builder_python_architecture"] == public["target_architecture"] == "AMD64"
+    assert public["observed_architectures"] == ["AMD64"]
+    assert public["production_accepted"] is False
     assert public["artifacts"][0]["sha256"] == rp.sha256(installer)
 
 

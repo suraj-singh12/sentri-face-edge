@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$DevelopmentBuild,
+    [switch]$AllowTranslatedX64,
     [string]$ReferenceRuntimeDirectory,
     [switch]$ProductionRelease,
     [switch]$UseExistingEnvironment,
@@ -159,12 +160,18 @@ function Assert-SigningCertificate {
     }
 }
 
-if (
-    -not [Environment]::Is64BitOperatingSystem -or
-    [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne
-        [Runtime.InteropServices.Architecture]::X64
-) {
-    throw "The supported release target is Windows x86-64 / AMD64 only."
+$ArchitectureArgs = @()
+if ($AllowTranslatedX64) {
+    if (-not $DevelopmentBuild -or $ProductionRelease -or $AnySigningInput) {
+        throw "-AllowTranslatedX64 requires an unsigned -DevelopmentBuild."
+    }
+    $ArchitectureArgs += "--translated-x64"
+}
+# Probe the selected Python before clearing any outputs. The lock check repeats
+# this with the actual release interpreter, including an isolated venv.
+$LockVerifier = Join-Path $Root "scripts\verify_release_lock.py"
+Invoke-Checked "Verify Windows x64 build architecture" {
+    & $PythonExecutable $LockVerifier --architecture-only @ArchitectureArgs
 }
 
 $VersionSource = Get-Content -LiteralPath "src\sentriface\_version.py" -Raw
@@ -281,7 +288,7 @@ try {
     }
 
     Invoke-Checked "Verify locked AMD64 release environment" {
-        & $ReleasePython scripts\verify_release_lock.py --lock requirements-release.lock
+        & $ReleasePython $LockVerifier --lock requirements-release.lock @ArchitectureArgs
     }
     Invoke-Checked "Verify installed Python dependency consistency" {
         & $ReleasePython -m pip check
@@ -417,6 +424,9 @@ try {
         "/O$OutputRoot",
         "/F$ArtifactBase"
     )
+    if ($AllowTranslatedX64) {
+        $InnoArguments += "/DTranslatedX64Development"
+    }
     $InnoArguments += "installer\SentriFaceEdge.iss"
     Invoke-Checked "Build Inno Setup $Variant installer" {
         & $InnoCompiler @InnoArguments
@@ -456,7 +466,7 @@ try {
         $MetadataArguments += "--signed"
     }
     Invoke-Checked "Write $Variant release provenance" {
-        & $ReleasePython @MetadataArguments
+        & $ReleasePython @MetadataArguments @ArchitectureArgs
     }
 
     $InstallerDigest = (Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -483,7 +493,9 @@ try {
     $Succeeded = $true
     Write-Host ""
     Write-Host "Validated Windows x64 installers: $($Installers -join ', ')"
-    if ($CandidateBuild) {
+    if ($AllowTranslatedX64) {
+        Write-Host "Acceptance class: unsigned engineering build (x64 on ARM64)"
+    } elseif ($CandidateBuild) {
         Write-Host "Acceptance class: pre-tag RC-ready candidate (not the canonical rc-v$Version artifact)"
     } else {
         Write-Host "Acceptance class: exact-tag Authenticode-signed production artifact"

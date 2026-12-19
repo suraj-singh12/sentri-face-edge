@@ -1,17 +1,22 @@
 from __future__ import annotations
 
 import json
+import shutil
 import struct
 import subprocess
 import tempfile
 import unittest
 from email.message import Message
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 from sentriface import __version__
 from sentriface._version import APP_VERSION
 from sentriface.licensing.public_keys import production_public_keys
 from sentriface.runtime_hardening import WindowsShutdownSignal
+from scripts import verify_release_lock as lock
 from scripts.inspect_release_artifacts import inspect, inspect_distribution
 from scripts.write_dependency_inventory import _frontend_runtime_packages, _package_record
 
@@ -32,6 +37,84 @@ class _DistributionFixture:
     def __init__(self, metadata: Message, version: str = "1.0") -> None:
         self.metadata = metadata
         self.version = version
+
+
+@pytest.mark.parametrize(
+    "guest,host,translated,expected_host",
+    [
+        (0, lock.AMD64, False, "AMD64"),
+        (lock.AMD64, lock.ARM64, True, "ARM64"),
+        (0, lock.ARM64, True, "ARM64"),
+        (lock.AMD64, lock.ARM64, False, None),
+        (0, lock.ARM64, False, None),
+        (0x014C, lock.ARM64, True, None),
+        (lock.AMD64, 0, True, None),
+        (0, lock.AMD64, True, None),
+    ],
+)
+def test_windows_x64_build_hosts(tmp_path, monkeypatch, guest, host, translated, expected_host):
+    _mock_windows_python(tmp_path, monkeypatch, guest=guest, host=host)
+    if expected_host:
+        assert lock.verify_architecture(translated_x64=translated) == expected_host
+    else:
+        with pytest.raises(ValueError):
+            lock.verify_architecture(translated_x64=translated)
+
+
+@pytest.mark.parametrize("overrides", [
+    {"image": lock.ARM64, "abi": "win-arm64"},
+    {"image": lock.ARM64},
+    {"abi": "win-arm64"},
+    {"bits": 32},
+    {"build": 19045},
+])
+def test_translation_rejects_incompatible_or_conflicting_evidence(tmp_path, monkeypatch, overrides):
+    _mock_windows_python(tmp_path, monkeypatch, guest=0, host=lock.ARM64, **overrides)
+    with pytest.raises(ValueError):
+        lock.verify_architecture(translated_x64=True)
+
+
+def _mock_windows_python(
+    tmp_path, monkeypatch, *, guest, host, image=lock.AMD64, abi="win-amd64", bits=64, build=22631
+):
+    python = tmp_path / "python.exe"
+    _write_pe(python, image)
+    monkeypatch.setattr(lock.sys, "executable", str(python))
+    monkeypatch.setattr(lock.sys, "getwindowsversion", lambda: SimpleNamespace(build=build), raising=False)
+    monkeypatch.setattr(lock, "_windows_machines", lambda: (guest, host))
+    monkeypatch.setattr(lock.sysconfig, "get_platform", lambda: abi)
+    monkeypatch.setattr(lock, "struct", SimpleNamespace(calcsize=lambda _: bits // 8))
+
+
+def test_failed_machine_query_and_mismatched_lock_both_block_translation(tmp_path, monkeypatch):
+    def failed_query():
+        raise OSError("IsWow64Process2 failed")
+
+    monkeypatch.setattr(lock, "_windows_machines", failed_query)
+    pins = tmp_path / "requirements.lock"
+    pins.write_text("example==1.0\n")
+    monkeypatch.setattr(lock.importlib.metadata, "distributions", lambda: [])
+    errors = lock.verify(pins, translated_x64=True)
+    assert any("IsWow64Process2 failed" in error for error in errors)
+    assert "locked package is missing: example==1.0" in errors
+
+
+@pytest.mark.parametrize("options", [
+    [],
+    ["-ProductionRelease"],
+    ["-DevelopmentBuild", "-SignToolPath", "tool", "-CertificateSubject", "name", "-CertificateThumbprint", "id"],
+])
+def test_translation_switch_requires_unsigned_development(options):
+    shell = shutil.which("powershell") or shutil.which("pwsh")
+    if not shell:
+        pytest.skip("PowerShell is required")
+    result = subprocess.run(
+        [shell, "-NoProfile", "-NonInteractive", "-File", str(ROOT / "build_release.ps1"),
+         "-AllowTranslatedX64", "-PythonExecutable", "missing-python", *options],
+        capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode != 0
+    assert "requires an unsigned" in result.stderr
 
 
 class P14PackagingContractTest(unittest.TestCase):
@@ -80,6 +163,9 @@ class P14PackagingContractTest(unittest.TestCase):
         self.assertIn("frontend\\package-lock.json", build)
         self.assertIn("npm --prefix frontend ci", build)
         self.assertIn("scripts\\verify_release_lock.py", build)
+        self.assertIn("$PythonExecutable $LockVerifier --architecture-only @ArchitectureArgs", build)
+        self.assertIn("$ReleasePython $LockVerifier --lock requirements-release.lock @ArchitectureArgs", build)
+        self.assertIn("$ReleasePython @MetadataArguments @ArchitectureArgs", build)
         self.assertIn("scripts\\inspect_release_artifacts.py", build)
         self.assertIn("scripts\\windows_packaged_smoke.py", build)
         self.assertIn("scripts\\write_dependency_inventory.py", build)
@@ -132,14 +218,19 @@ class P14PackagingContractTest(unittest.TestCase):
         self.assertNotIn("packaging\\runtime\\core", build)
         self.assertNotIn("--include-data-file", build)
 
-    def test_installer_is_native_amd64_and_excludes_arm64_hosts(self) -> None:
+    def test_amd64_installer_allows_emulation_only_for_translated_development(self) -> None:
         installer_source = (ROOT / "installer" / "SentriFaceEdge.iss").read_text(
             encoding="utf-8"
         )
         self.assertIn("SetupArchitecture=x64", installer_source)
-        self.assertIn("ArchitecturesAllowed=x64os", installer_source)
-        self.assertIn("ArchitecturesInstallIn64BitMode=x64os", installer_source)
-        self.assertNotIn("x64compatible", installer_source)
+        translated, default = installer_source.split("#ifdef TranslatedX64Development")[1].split("#else", 1)
+        self.assertIn("ArchitecturesAllowed=x64compatible", translated)
+        self.assertIn("ArchitecturesInstallIn64BitMode=x64compatible", translated)
+        self.assertIn("ArchitecturesAllowed=x64os", default)
+        self.assertIn("ArchitecturesInstallIn64BitMode=x64os", default)
+        self.assertNotIn("x64compatible", default)
+        build = (ROOT / "build_release.ps1").read_text(encoding="utf-8")
+        self.assertIn('if ($AllowTranslatedX64) {\n        $InnoArguments += "/DTranslatedX64Development"', build)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             distribution = root / "distribution"
@@ -170,6 +261,11 @@ class P14PackagingContractTest(unittest.TestCase):
             self.assertTrue(
                 any("installer architecture I386" in error for error in report["errors"])
             )
+            _write_pe(setup, lock.ARM64)
+            _write_pe(distribution / "cv2.pyd", lock.ARM64)
+            errors = inspect_distribution(distribution, APP_VERSION, installer=setup)["errors"]
+            self.assertTrue(any("installer architecture ARM64" in error for error in errors))
+            self.assertTrue(any("PE architecture ARM64: cv2.pyd" in error for error in errors))
 
     def test_firewall_install_is_exact_and_self_verifying(self) -> None:
         script = (ROOT / "packaging" / "windows" / "Install-OfflinePolicy.ps1").read_text(encoding="utf-8")
