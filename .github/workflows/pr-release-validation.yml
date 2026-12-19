@@ -28,24 +28,9 @@ jobs:
           persist-credentials: false
       - id: compare
         env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          ACTION: ${{ github.event.action }}
         run: |
-          separate=true
-          if [[ "$GITHUB_BASE_REF" == dev && "$ACTION" != labeled ]]; then
-            python3 scripts/ci_plan.py --base "$BASE_SHA" --target refs/heads/dev --label-dedup
-            exit 0
-          fi
-          if [[ "$GITHUB_BASE_REF" == v2-hardening-followups && "$ACTION" != labeled ]]; then
-            head_tree=$(git rev-parse "$HEAD_SHA^{tree}")
-            merge_tree=$(git rev-parse "HEAD^{tree}")
-            if [[ "$head_tree" == "$merge_tree" ]]; then
-              separate=false
-              echo "CI owns the exact head for this matching merge tree." >> "$GITHUB_STEP_SUMMARY"
-            fi
-          fi
-          echo "separate=$separate" >> "$GITHUB_OUTPUT"
+          python3 scripts/ci_plan.py --base "$BASE_SHA" --target "refs/heads/$GITHUB_BASE_REF" --label-dedup
 
   validate:
     needs: decide
