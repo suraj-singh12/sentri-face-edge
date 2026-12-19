@@ -12,9 +12,10 @@ The application stores sensitive biometric-related information, including:
 - local account names, Argon2id password hashes, roles, login state, and authentication audit records;
 - portable backups containing the database and referenced image files.
 
-By default these files live in the current user's SentriFace application-data
-directory. The exact path is shown in the Debug/Profile view and can be changed
-with `--data-dir` or `SENTRIFACE_DATA_DIR`.
+The installed Windows library normally lives under `%LOCALAPPDATA%\SentriFace`
+for the current user. External Safety Copies and exports reside at the chosen
+destinations. [Source development](docs/DEVELOPMENT_MODE.md) uses separate data
+directories. Keep [recovery materials](docs/PILOT.md#recover-a-library) secure.
 
 SentriFace encrypts the live SQLite database with SQLCipher and encrypts managed
 images, face crops, backup assets, and persistent log records with authenticated
