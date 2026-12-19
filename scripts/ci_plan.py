@@ -9,7 +9,7 @@ import re
 import subprocess
 import unicodedata
 from html.parser import HTMLParser
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from urllib.parse import unquote, urlsplit
 
 if __package__:
@@ -72,7 +72,11 @@ PROTECTED_PREFIXES = (
 def documentation_path(path):
     name = path.casefold()
     if (name.startswith(PROTECTED_PREFIXES) or name == "third_party_notices.md"
-            or "\\" in name or not name.isprintable()):
+            or not name.isprintable() or re.search(r'[<>:"\\|?*]', name)):
+        return False
+    # Linux accepts names that prevent Git for Windows from checking out the tree.
+    if any(part.endswith((" ", ".")) or PureWindowsPath(part).is_reserved()
+           or len(part.encode("utf-16-le")) > 510 for part in path.split("/")):
         return False
     file = PurePosixPath(name)
     if file.suffix in {".md", ".markdown", ".mdown", ".rst"}:
@@ -441,8 +445,21 @@ def main():
         elif mode == "none":
             mode = "commercial"
 
-    formal = (event == "push" and RELEASE_REF_RE.fullmatch(args.target) is not None
-              and lane == "full" and paths == [VERSION_FILE])
+    # A refresh can bring in main's code without editing the version. Compare
+    # separately so stale main ancestry cannot discard the verified push delta
+    # used for register validation and documentation routing.
+    formal = False
+    if (event == "push" and RELEASE_REF_RE.fullmatch(args.target)
+            and paths and reason == "full-engineering-diff"):
+        try:
+            main_head = git("rev-parse", "origin/main")
+            git("merge-base", "--is-ancestor", main_head, "HEAD")
+            formal = (scope.changed_paths(main_head) == [VERSION_FILE]
+                      and git("ls-tree", "HEAD", "--", VERSION_FILE).startswith("100644 blob "))
+        except (OSError, subprocess.CalledProcessError):
+            mode, rehearsal = "dual", True
+            reason = "unverified-release-baseline"
+
     result = {"candidate": candidate, "lane": lane, "mode": mode, "rehearsal": str(rehearsal).lower(),
               "formal": str(formal).lower()}
     if dev:
