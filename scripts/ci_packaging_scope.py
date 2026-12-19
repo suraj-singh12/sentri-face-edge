@@ -223,7 +223,8 @@ def classify(paths: list[str], target: str, base: str = "") -> str:
 def changed_paths(base: str) -> list[str]:
     # Disable rename detection so a moved contract is checked at both paths.
     diff = subprocess.check_output(
-        ["git", "diff", "--name-only", "--no-renames", "-z", base, "HEAD", "--"],
+        ["git", "diff", "--name-only", "--no-renames", "--ignore-submodules=none",
+         "--no-ext-diff", "-z", base, "HEAD", "--"],
         stderr=subprocess.DEVNULL,
     )
     return os.fsdecode(diff.rstrip(b"\0")).split("\0") if diff else []
