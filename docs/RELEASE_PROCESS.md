@@ -8,17 +8,41 @@ runs on PRs and integration pushes. A numeric release-branch push calls the Comm
 | Repository | Visibility | Receives |
 | --- | --- | --- |
 | `suraj-singh12/sentri-face-edge` | public | Source and CI evidence only for new releases. |
-| `suraj-singh12/sentriface-edge-installers` | private | Sole Commercial origin for qualified drafts and approved prereleases. |
+| Commercial installer origin | private | Sole Commercial origin for qualified drafts and approved prereleases. |
 
 The destination list is `packaging/release/destinations.json`. Preserve both
 historical v3.0.0 releases, tags and their original evidence.
+
+See the [release index](RELEASES.md) for published versions, exact source revisions and customer availability.
+
+## Release records
+
+Use the [3.1.0 entry](RELEASES.md#310) as a worked example. Start each release note with the version, edition, platform, channel and publication date in UTC. Describe changes, prerequisites, upgrade and recovery steps, known findings and deferred coverage. Link the exact source, formal run, installed acceptance, publication result and approved availability. Mark pending steps explicitly.
+
+| When | Responsible person and record |
+| --- | --- |
+| Branch cut | The maintainer records the release SHA and version-only diff against the promoted source. Check the README, release index, changelog, pilot guide and model instructions against the candidate. |
+| Qualification | The reviewer records the formal run and attempt, manifest and installer digests, installed matrix, failures and deferrals. Keep original evidence and acceptance decisions. |
+| Private publication | The owner approves the exact manifest. The maintainer records the publish run, private prerelease status and asset readback in the owner archive. Update the public history with the publication date. |
+| Customer decision | The owner approves each slot separately. After route verification the maintainer updates the public availability, setup instructions and release note together. Repeat on withdrawal or rollback. |
+
+Before merging, check all version links, render both themes at desktop and phone widths, and validate local targets and sections with the existing [documentation checker](../scripts/ci_plan.py). Compare the live customer routes and public Releases page against the wording. Keep the [documentation acceptance gate](model-neutrality/WORKFLOW.md#documentation-acceptance) for every candidate.
+
+### Owner archive and retrieval
+
+With authorized access, open **Releases** at the private Commercial origin. Locate the exact version and edition, including historical entries. Keep a newest-first private index with a link to each retained release, publication date, platform, source SHA, formal run, manifest digest and a row per asset with filename, size, SHA-256 and last verification result. Record restricted engineering provenance separately. Keep operational links in the private index.
+
+1. Match the source, edition and version against the accepted formal record. Retrieve the release manifest and compare its full SHA-256 against the independently approved digest.
+2. Retrieve the listed assets from that same release. Compare the complete file set, sizes and SHA-256 values, including the installer, sidecars, notices, terms and LGPL companion. Record the date and outcome. Preserve discrepancies for owner review.
+3. Keep the original assets at the origin. CI artifacts and receipts can expire. Neither a temporary artifact nor a new build replaces a retained release.
 
 ## Version authority
 
 `src/sentriface/_version.py` (`APP_VERSION`) is the only version. The application,
 API, About screen, diagnostics, executable and installer metadata, file names,
-manifests and the `vX.Y.Z` release tag all derive from it. A release branch may
-differ from `main` only in that file.
+manifests and the `vX.Y.Z` release tag all derive from it. At the branch cut, a release branch may
+differ from its approved `main` base only in that file. Later development
+can move ahead independently. The installer tag belongs at the private origin.
 
 ## Commercial pilot qualification and publication
 
@@ -71,7 +95,7 @@ Create `release-X.Y.Z` from the current `main` head, change only
 ## Distribution privacy
 
 Starting with 3.1.0, identify Suraj Singh as licensor and Windows publisher.
-Use https://sentriface.in and https://downloads.sentriface.in for customers.
+Use the [branded download site](https://downloads.sentriface.in) for approved customer distribution.
 Check the branded routes and preserve upstream attribution, licence links,
 recipes and corresponding source.
 
@@ -90,7 +114,7 @@ Preserve the published 3.0.0 assets and historical verification records.
 
 ## Install or upgrade an existing Windows installation
 
-Download the Commercial x64 installer, checksum and companion source from the
+Check [customer availability](RELEASES.md) first. Once approved, download the Commercial x64 installer, checksum and companion source from the
 same pilot release. Compare the installer's SHA-256 with `SHA256SUMS.txt` using
 `Get-FileHash -Algorithm SHA256`. The pilot installer is unsigned. Verify the
 download before running it. For a supported upgrade, make a verified Safety
@@ -183,6 +207,8 @@ If verification fails, remove both variables together and redeploy verification 
 The handler checks the published prerelease, pinned manifest and GitHub
 asset digests before streaming. It withholds drafts and unlisted files.
 The first pin leaves previous unavailable until another release is approved.
+
+Treat each Windows slot as an independent version and manifest pin. GitHub Latest, publication order and CI completion never select either slot. For a distribution rollback, require owner approval of the exact replacement pin and verify every asset again, or withdraw access using the procedure above. Changing a download route cannot downgrade an installed library. Setup refuses in-place downgrades.
 
 Verify each slot by downloading release-manifest.json without redirects,
 checking its approved SHA-256 and comparing every listed download's size and

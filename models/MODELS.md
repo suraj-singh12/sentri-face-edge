@@ -11,13 +11,15 @@ for their intended use, and remain responsible for model licensing and biometric
 processing. SentriFace records that assertion but does not authenticate it or grant
 third-party rights.
 
+For the Windows pilot, start with [installation and recovery](../docs/PILOT.md) and check [release availability](../docs/RELEASES.md). Keep the licensed files independently of backups. Saved and staged faces can prevent a model change even when Settings shows that previous files are retained.
+
 ## Local setup
 
 After sign-in, an ONNX installation with missing or changed files opens Model Setup.
 An administrator chooses non-commercial research, a supplier licence, or a
 permissive licence according to the terms that cover the intended use. Choose
 an SCRFD-compatible ONNX detector and an ArcFace-compatible ONNX recognizer
-with 512-dimensional embeddings. Each input height and width must be dynamic
+with 512-dimensional embeddings. Each recognizer input height and width must be dynamic
 or fixed at 112 pixels to accept the 112×112 crop.
 Filenames do not select a provider or establish
 compatibility. Preparation checks file identity and the runtime interface.

@@ -65,7 +65,7 @@ The post-Batch-2 usability pass makes the order visible: inspect individual fina
 ## The project in one paragraph
 
 SentriFace Edge is a CPU-first, fully offline face identification and identity
-intelligence application for Windows, macOS, and Linux. It lets an authorized
+intelligence application with a Windows x64 pilot installer. Source development also runs on macOS and Linux. It lets an authorized
 operator process local photographs, find faces, compare them with a locally
 managed gallery, review possible matches, build durable person and event
 records, and explore evidence-backed connections between people. All models,
@@ -745,7 +745,7 @@ SentriFace never downloads model weights. An administrator supplies local ONNX
 files, and the server creates an immutable candidate with hashes, calibration,
 usage declaration, compatibility metadata, and a strict manifest. Activation
 is a prepare/confirm operation that verifies CPU compatibility and retains the
-previous known-good bundle for explicit rollback.
+previous known-good bundle. Rollback is available only when those files pass verification and match the embedding space required by saved and staged faces.
 
 Packaged Windows licensing is also offline. A signed license is verified against
 an embedded public-key registry and a local machine fingerprint. Unlicensed
@@ -1026,7 +1026,7 @@ licensing/packaging are present.
 
 The [published v3.0.0 Commercial pilot](https://github.com/suraj-singh12/sentri-face-edge/releases/tag/v3.0.0)
 is an unsigned Windows x64 prerelease. The [Windows VM acceptance record](https://github.com/suraj-singh12/sentri-face-edge/issues/150)
-covers that installer. Phase 1 uses one model-free Commercial package.
+covers that installer. The [3.1.0 pilot](PILOT.md) was published privately as one model-free Commercial package. See the [release index](RELEASES.md) for customer availability and limitations.
 Each new release requires its own installed checks and publication approval.
 See [campaign status](model-neutrality/STATUS.md) and the
 [installation and release process](RELEASE_PROCESS.md).
