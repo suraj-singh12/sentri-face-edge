@@ -370,6 +370,28 @@ def test_qa_archive_round_trip_after_expiry_and_new_attempt(assets, formal_run):
     assert not github.published_order and len(github.uploads) == 10
 
 
+def test_retry_after_expiry_and_interrupted_qualification_upload(assets, formal_run):
+    github = formal_run
+    args = github, assets["commercial"], VERSION, COMMIT, "99"
+    rp.preserve_qualification(*args, attempt="2")
+    github.qualification_artifacts = lambda _: []
+    github.fail_upload = ORIGIN, "release-manifest.json"
+    with pytest.raises(rp.ReleaseError, match="interrupted upload"):
+        rp.preserve_qualification(*args, attempt="3")
+    with pytest.raises(rp.ReleaseError, match="Incomplete"):
+        rp.preserve_qualification(*args)
+    interrupted = github.store[ORIGIN][-1]
+    original = interrupted["body"]
+    interrupted["body"] = "different inventory"
+    with pytest.raises(rp.ReleaseError):
+        rp.preserve_qualification(*args, attempt="4")
+    interrupted["body"] = original
+    before = github.releases(ORIGIN)
+    rp.preserve_qualification(*args, attempt="4")
+    assert github.releases(ORIGIN)[:-1] == before
+    rp.preserve_qualification(*args)
+
+
 @pytest.mark.parametrize("problem", ["missing", "duplicate", "expired", "digest", "commit", "public"])
 def test_formal_qa_fails_closed_before_archiving(assets, formal_run, problem):
     github = formal_run

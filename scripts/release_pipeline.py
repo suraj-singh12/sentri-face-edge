@@ -758,12 +758,32 @@ def preserve_qualification(github: Any, directory: Path, version: str, commit: s
     manifest = directory / "release-manifest.json"
     title = f"Private qualification {version} · Windows x64 Commercial · run {run_id}"
 
-    def recover():
-        attempts = [int(match[1]) for item in github.releases(repository)
-                    if (match := re.fullmatch(re.escape(prefix) + "([1-9][0-9]*)", item["tag_name"]))]
-        if not attempts:
-            raise ReleaseError("Missing permanent qualification evidence")
-        return read_qualification(github, prefix + str(max(attempts)), title, manifest, run_id, commit)
+    def recover() -> dict[str, bytes]:
+        attempts = {}
+        for item in github.releases(repository):
+            match = re.fullmatch(re.escape(prefix) + "([1-9][0-9]*)", item["tag_name"])
+            if match:
+                number = int(match[1])
+                if number in attempts:
+                    raise ReleaseError("Ambiguous qualification attempt")
+                attempts[number] = item
+        inventory = None
+        for number in sorted(attempts, reverse=True):
+            item = attempts[number]
+            body = item.get("body", "").replace("\r\n", "\n")
+            if (item.get("draft") is not True or item.get("name") != title
+                    or (inventory is not None and inventory != body)):
+                raise ReleaseError("Unexpected qualification draft or inventory")
+            # Only staging can recover past an interrupted upload. The complete
+            # copy must attest to the same bytes as every interrupted attempt.
+            if attempt is not None and len(_uploaded(item)) < len(FORMAL_QA) + 1:
+                inventory = body
+                continue
+            held = read_qualification(github, item["tag_name"], title, manifest, run_id, commit)
+            if inventory is not None and qualification_body(commit, held) != inventory:
+                raise ReleaseError("Qualification inventory changed during recovery")
+            return held
+        raise ReleaseError("Missing permanent qualification evidence")
 
     if attempt is None:
         recover()
