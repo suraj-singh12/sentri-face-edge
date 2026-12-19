@@ -708,9 +708,10 @@ def check_qa_zip(data: bytes, filename: str, run_id: str, commit: str) -> str:
     return match[1]
 
 
-def formal_reports(github: Any, run_id: str, commit: str) -> dict[str, bytes]:
+def formal_reports(github: Any, run_id: str, commit: str, recover) -> dict[str, bytes]:
     # Failed-jobs-only retries may reuse a passing job from a previous attempt.
     reports = {}
+    archived = None
     artifacts = github.qualification_artifacts(run_id)
     for name in FORMAL_QA:
         attempts = {}
@@ -719,8 +720,18 @@ def formal_reports(github: Any, run_id: str, commit: str) -> dict[str, bytes]:
             if match:
                 attempts.setdefault(int(match[1] or 1), []).append(item)
         latest = attempts[max(attempts)] if attempts else []
-        if len(latest) != 1 or latest[0]["expired"]:
-            raise ReleaseError(f"Missing or ambiguous formal evidence for {name}")
+        if len(latest) > 1:
+            raise ReleaseError(f"Ambiguous formal evidence for {name}")
+        if not latest or latest[0]["expired"]:
+            if archived is None:
+                archived = recover()
+            filename = next(key for key in archived if key.startswith(name + ".") or key.startswith(name + "-"))
+            data = archived[filename]
+            if latest and (filename != latest[0]["name"] + ".zip"
+                           or "sha256:" + hashlib.sha256(data).hexdigest() != latest[0]["digest"]):
+                raise ReleaseError("Expired report differs from the retained evidence")
+            reports[filename] = data
+            continue
         artifact = latest[0]
         data = github.qualification_zip(int(artifact["id"]))
         if not data or "sha256:" + hashlib.sha256(data).hexdigest() != artifact["digest"]:
@@ -746,33 +757,44 @@ def preserve_qualification(github: Any, directory: Path, version: str, commit: s
     prefix = f"qualification-{version}-{run_id}-"
     manifest = directory / "release-manifest.json"
     title = f"Private qualification {version} · Windows x64 Commercial · run {run_id}"
-    if attempt is not None:
-        if not re.fullmatch("[1-9][0-9]*", attempt):
-            raise ReleaseError("Invalid qualification attempt")
-        reports = formal_reports(github, run_id, commit)
-        reports[manifest.name] = manifest.read_bytes()
-        body = qualification_body(commit, reports)
-        tag = prefix + attempt
-        draft = find_release(github, repository, tag)
-        if draft is None:
-            draft = github.create_draft(repository, tag, title, body, None)
-        if (draft.get("draft") is not True or draft.get("name") != title
-                or draft.get("body", "").replace("\r\n", "\n") != body
-                or draft.get("tag_name") != tag):
-            raise ReleaseError("Unexpected qualification draft")
-        with tempfile.TemporaryDirectory() as tmp:
-            existing = {asset["name"] for asset in draft["assets"]}
-            for name, data in reports.items():
-                if name not in existing:
-                    path = Path(tmp) / name
-                    path.write_bytes(data)
-                    github.upload(repository, draft, name, path)
-    else:
+
+    def recover():
         attempts = [int(match[1]) for item in github.releases(repository)
                     if (match := re.fullmatch(re.escape(prefix) + "([1-9][0-9]*)", item["tag_name"]))]
         if not attempts:
             raise ReleaseError("Missing permanent qualification evidence")
-        tag = prefix + str(max(attempts))
+        return read_qualification(github, prefix + str(max(attempts)), title, manifest, run_id, commit)
+
+    if attempt is None:
+        recover()
+        return
+    if not re.fullmatch("[1-9][0-9]*", attempt):
+        raise ReleaseError("Invalid qualification attempt")
+    reports = formal_reports(github, run_id, commit, recover)
+    reports[manifest.name] = manifest.read_bytes()
+    body = qualification_body(commit, reports)
+    tag = prefix + attempt
+    draft = find_release(github, repository, tag)
+    if draft is None:
+        draft = github.create_draft(repository, tag, title, body, None)
+    if (draft.get("draft") is not True or draft.get("name") != title
+            or draft.get("body", "").replace("\r\n", "\n") != body
+            or draft.get("tag_name") != tag):
+        raise ReleaseError("Unexpected qualification draft")
+    with tempfile.TemporaryDirectory() as tmp:
+        existing = {asset["name"] for asset in draft["assets"]}
+        for name, data in reports.items():
+            if name not in existing:
+                path = Path(tmp) / name
+                path.write_bytes(data)
+                github.upload(repository, draft, name, path)
+    if read_qualification(github, tag, title, manifest, run_id, commit) != reports:
+        raise ReleaseError("Stored evidence differs from the original")
+
+
+def read_qualification(github: Any, tag: str, title: str, manifest: Path, run_id: str,
+                       commit: str) -> dict[str, bytes]:
+    repository = INSTALLER_ORIGIN.repository
     draft = find_release(github, repository, tag)
     if (not draft or draft.get("draft") is not True or draft.get("name") != title
             or len(draft["assets"]) != len(FORMAL_QA) + 1):
@@ -794,9 +816,9 @@ def preserve_qualification(github: Any, directory: Path, version: str, commit: s
         checks.add(check_qa_zip(data, name, run_id, commit))
     if checks != set(FORMAL_QA):
         raise ReleaseError("Wrong qualification report set")
-    if (draft.get("body", "").replace("\r\n", "\n") != qualification_body(commit, held)
-            or (attempt is not None and held != reports)):
+    if draft.get("body", "").replace("\r\n", "\n") != qualification_body(commit, held):
         raise ReleaseError("Stored evidence differs from the original")
+    return held
 
 
 def stage(github: Any, destination: Destination, version: str, commit: str, directory: Path,

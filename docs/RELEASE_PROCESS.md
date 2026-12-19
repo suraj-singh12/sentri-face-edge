@@ -86,7 +86,8 @@ qualification draft per version, run and staging attempt. The draft body records
 the source and SHA-256 inventory. Keep this draft unpublished. Publication reads
 the latest attempt for the approved run back from private storage, verifies its
 inventory and compares the manifest again. A missing, ambiguous or mismatched
-record stops the operation. Recover the original checkpoint on retry. Keep
+record stops the operation. On retries, recover expired reports from the verified
+private archive for that run and match any surviving digest. Keep
 earlier attempts intact. Ordinary diagnostics and source receipt copies may expire.
 
 Record each release in the private chronological index with the platform,

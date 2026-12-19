@@ -347,9 +347,18 @@ def test_qa_archive_round_trip_after_expiry_and_new_attempt(assets, formal_run):
     assert len(github.uploads) == 5
     first = github.releases(ORIGIN)[0]
     assert first["draft"] and first["tag_name"] == f"qualification-{VERSION}-99-2"
+    # A release-only retry can inherit jobs whose original ZIPs have expired.
+    artifacts = github.qualification_artifacts("99")
+    artifacts.pop()
+    for item in artifacts:
+        item["expired"] = True
+    github.qualification_zip = lambda _: pytest.fail("Retry downloaded an expired ZIP")
     rp.preserve_qualification(*args, attempt="3")
     assert github.releases(ORIGIN)[0] == first
     assert len(github.uploads) == 10
+    artifacts[0]["digest"] = "sha256:" + "0" * 64
+    with pytest.raises(rp.ReleaseError, match="Expired report differs"):
+        rp.preserve_qualification(*args, attempt="4")
     github.qualification_artifacts = lambda _: pytest.fail("Publication accessed expired Actions QA")
     rp.preserve_qualification(*args)
     with pytest.raises(rp.ReleaseError, match="Missing permanent"):
