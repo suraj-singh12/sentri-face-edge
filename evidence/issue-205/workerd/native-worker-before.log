@@ -1,0 +1,6 @@
+workerd/server/server.c++:5594: debug: [ TEST ] routes
+workerd/io/worker.c++:2276: info: uncaught exception; source = Uncaught (in promise); stack = Error: unexpected status 502
+    at Object.test (test.mjs:8:42)
+workerd/io/io-context.c++:422: info: uncaught exception; exception = workerd/jsg/_virtual_includes/iterator\workerd/jsg/value.h:1487: failed: jsg.Error: unexpected status 502
+workerd/server/server.c++:5608: debug: [ FAIL ] routes (129.9392ms)
+Tests failed!

@@ -1,0 +1,4 @@
+workerd/server/server.c++:5594: debug: [ TEST ] routes
+valid transfer 9437184
+corrupt stream aborted
+workerd/server/server.c++:5608: debug: [ PASS ] routes (417.1682ms)
