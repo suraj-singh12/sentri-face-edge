@@ -201,3 +201,18 @@ replacement, rollback, restart and same-version repair. No genuine licence avail
 Fixed formal companion instructions to survive native build cleanup by retaining the
 collected file per distribution. Next exercise formal rehearsal on actual installed reports,
 then cross-install Edge while Flex remains registered. Local Edge packaging only.
+
+### Both compiled · 03:20 UTC
+
+From 2bee3c691da75b577e20231ed19ddbd9d255f0b4. Edge 2.0.0 SHA256
+10865048de3f624769870474cab38cc62af65f037bac81ac1089cf8fb8ac2ee9 passed metadata,
+native runtime and inspection. On Flex run cross.py flex INSTALL_DIR ACTIVATED_DATA
+FLEX_INSTALLER EDGE_INSTALLER. Inno refused Edge with both present and absent Flex
+markers and preserved both application and DB digests. Actual Flex setup accepted the
+synthetic unmarked 1.9.9 registry fixture. Run installed.py flex INSTALL_DIR NEW_DIR
+FLEX_INSTALLER --legacy to exercise an unmarked encrypted DB. Historical 3.1.0 exceeds
+the development 2.0.0 version, so historical installer upgrade still needs a newer formal cut.
+Rehearsal requires updated issue packaging tools with the combined root and local Actions
+metadata. The old runner expected Commercial filenames, then lacked GITHUB_REPOSITORY.
+Next uninstall the disposable Flex application and run clean inspection and lifecycle for
+Edge. No hosted jobs.
