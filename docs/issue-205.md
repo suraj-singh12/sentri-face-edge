@@ -216,3 +216,44 @@ Rehearsal requires updated issue packaging tools with the combined root and loca
 metadata. The old runner expected Commercial filenames, then lacked GITHUB_REPOSITORY.
 Next uninstall the disposable Flex application and run clean inspection and lifecycle for
 Edge. No hosted jobs.
+
+### M6 Windows acceptance · 03:23 UTC
+
+From ed31b3a154efb36f739d15e5893e74bbb5de74db. [Original evidence and drivers](https://github.com/suraj-singh12/sentri-face-edge/tree/4ba2c6eeeaa63065a311de9b629390f3b2e75771/evidence/issue-205).
+Reconstruct the exact disposable application by applying combined.patch with git apply --index
+to fb35e964ee3b96e3b4ed35be747b11932c2880f6. git write-tree must be
+e4f1b2dcba9dd118f8ce71f69bc80d94084ae64d. This includes #203 scripts and tests.
+Use the later issue packaging scripts for inspection, assembly and metadata gates as recorded above.
+Development 2.0.0 at a25906d367f1353e7f66667a9d6ad3c6223d6351, unsigned, synthetic data only.
+
+| Expected | Edge observed | Flex observed |
+|---|---|---|
+| Exact clean payload, metadata and uninstall | PASS 67a6c48983b802723d101d25d80618f7675e3b325bec5c8edd98558a63b3bc61 app | PASS 796aed5232f64869f3b822a3a75f8523978e94fdaf710126f3498780926c5294 app |
+| Invalid setup leaves retry, preparation requires confirmation, conflicting token refused | 422, ready after execute, 409 stale | Same |
+| Recognition changes | Upload 409, rollback 409, deleted detector paused recognition, different detector 409, renamed original restored readiness | Replaced, previous pair available and original restored |
+| Restart and same-version repair | Ready and protected | Ready and configurable |
+| Populated repair, uninstall, reinstall, offline, licence, downgrade | Both state comparisons and firewall passed, unlicensed read 402, downgrade refused | Same after enabling firewall |
+| Other installer refuses without changing program or database | PASS | PASS with and without edition marker |
+| Earlier version registry simulation | 1.9.9 → 2.0.0 data preserved | Same, legacy library retained replacement |
+| Matching source inference using activated bundles | Synthetic 640px noise, one box and 512D output | Identical box, vector, space ID and high threshold |
+| Formal rehearsal, private storage fixture | 12 files, readback and private provenance passed | Independent 12 files, readback and private provenance passed |
+
+From Windows PowerShell, set PYTHONPATH to src;tests plus the opt-in browser dependencies.
+For each edition use a distinct directory. Substitute actual paths for uppercase arguments.
+
+    powershell -File scripts/inspect_installed_variant.ps1 -Installer EXE -Variant Commercial -InstallDir CLEAN -ReportPath REPORT -PayloadManifest DIST/commercial-payload.json -ExactCleanCommercial
+    powershell -File scripts/rehearse_windows_installer_lifecycle.ps1 -CommercialInstaller EXE -Edition EDITION -InstallDir APP -DataDir DATA -Workspace RESULTS -PythonExecutable PYTHON -CreateSyntheticFixture
+    python installed.py EDITION APP NEW_DIR EXE
+    python cross.py EDITION APP NEW_DIR EXE OTHER_EXE
+    python parity.py EDGE_NEW_DIR FLEX_NEW_DIR
+    python scripts/ci_candidate.py manifest --commit SHA --scope commercial --edition EDITION
+    python scripts/release_pipeline.py assemble --formal --rehearsal --commit SHA --dist DIST --edition EDITION --out ASSETS
+    python archive.py EDGE_ASSETS EDGE_PRIVATE_PROVENANCE FLEX_ASSETS FLEX_PRIVATE_PROVENANCE
+
+Use the workflow's companion builder before assembly with installed replacement instructions,
+the release lock and a shared source cache. Rehearsal used local Actions identifiers and in-memory
+storage. Both receipts have publishable=false. The installer and source packages differ.
+Licensed in-app recognition, genuine prior-release upgrade, separate Windows host recovery and
+hosted formal publication remain outside the measured results. No active hosted run.
+Next check #203 previous eligibility and paired approval against the disposable coordinator,
+then run python -m pytest -q tests/test_release_pipeline.py and node --test tests/downloads.test.mjs.
