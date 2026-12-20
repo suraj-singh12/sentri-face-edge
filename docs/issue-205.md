@@ -179,3 +179,11 @@ the policy accessor. Added it to the test double. python -m pytest -q tests/test
 passed all four. No application changes. Next resume Edge at source whitespace validation
 on a25906d367f1353e7f66667a9d6ad3c6223d6351 with -UseExistingEnvironment -Edition edge.
 Flex local inspection in progress. No hosted CI.
+
+### Windows profile prerequisite · 03:16 UTC
+
+81a73fd60285693d7d4f4b3988f70f0b624f2d06. Exact Flex clean inspection passed with
+uninstaller exit 0. Populated repair comparison passed. First reinstalled startup failed
+closed because all Windows Defender Firewall profiles on the VM were disabled. The exact
+application rule was present but DisabledInProfile. Enable the profiles in the disposable VM
+and resume at Invoke-AppBriefly with the existing 02 and 08 state. Edge compilation local.
