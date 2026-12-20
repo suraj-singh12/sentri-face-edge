@@ -1,0 +1,17 @@
+﻿{
+    "contract":  "sentriface.installed-variant-inspection",
+    "contract_version":  1,
+    "status":  "PASS",
+    "variant":  "Commercial",
+    "installer":  "SentriFaceEdge-2.0.0-x64.exe",
+    "installer_sha256":  "10865048de3f624769870474cab38cc62af65f037bac81ac1089cf8fb8ac2ee9",
+    "application_sha256":  "67a6c48983b802723d101d25d80618f7675e3b325bec5c8edd98558a63b3bc61",
+    "authorized_payload_sha256":  "66cce5ed27a23546b67fd4b8de2888fca3f8bdbbff5560ec4342d273589636a1",
+    "uninstall_exit_code":  0,
+    "model_payload":  [
+
+                      ],
+    "errors":  [
+
+               ]
+}
