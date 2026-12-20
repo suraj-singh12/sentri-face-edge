@@ -105,4 +105,6 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 
 - [3.1.0 installed acceptance, reboot and distribution decision](evidence/phase-1/P1.5/2026-12-19/installed.md)
 
-- [P2.2–P2.3 #177 MAPIR pose comparison, operating points and limits](evidence/phase-2/p2.2-p2.3/2026-12-20/README.md) · [Offline illustrated report](evidence/phase-2/p2.2-p2.3/2026-12-20/report.html) · [SHA-256](evidence/phase-2/p2.2-p2.3/2026-12-20/SHA256SUMS)
+- [P2.2–P2.3 #177 MAPIR initial run · superseded performance measurements](evidence/phase-2/p2.2-p2.3/2026-12-20/README.md) · [Offline illustrated report](evidence/phase-2/p2.2-p2.3/2026-12-20/report.html) · [SHA-256](evidence/phase-2/p2.2-p2.3/2026-12-20/SHA256SUMS)
+
+- [P2.2–P2.3 #177 MAPIR revision 2 · corrected runtime lifetime, memory and timings](evidence/phase-2/p2.2-p2.3/2026-12-20-r2/README.md) · [Revised illustrated report](evidence/phase-2/p2.2-p2.3/2026-12-20-r2/report.html) · [SHA-256](evidence/phase-2/p2.2-p2.3/2026-12-20-r2/SHA256SUMS)

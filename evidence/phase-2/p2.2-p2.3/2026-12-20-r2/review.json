@@ -1,0 +1,7 @@
+{
+  "conservative_rejected": true,
+  "sensitive_skipped_and_cancelled": true,
+  "degraded_probe": "warn",
+  "other_pipeline_blocked": true,
+  "restart_references": 12
+}
