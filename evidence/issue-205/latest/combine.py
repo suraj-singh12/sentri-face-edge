@@ -17,9 +17,9 @@ with tempfile.TemporaryDirectory() as folder:
         git("apply", "--cached", *filters, "-", payload=path.read_bytes().replace(b"\r\n", b"\n"))
 
     git("read-tree", base)
+    git("restore", "--staged", "--source=" + ui, "--", "src/sentriface", "frontend", "tests")
     git("restore", "--staged", "--source=" + coordinator, "--", "scripts/release_cut.py", "tests/test_release_cut.py")
     patch(proof / "after-203.patch")
-    git("restore", "--staged", "--source=" + ui, "--", "src/sentriface", "frontend", "tests")
     current = proof.parent / "issue-207"
     patch(current / "edition-backend.patch")
     patch(current / "edition-browser.patch")
