@@ -525,7 +525,7 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     expect(admin.get_by_role("heading", name="What each role can do")).to_be_visible()
 
     # One sign-in at a time: each account signs in after the previous one.
-    viewer = app.page()
+    viewer = app.page(permissions=["clipboard-read", "clipboard-write"])
     _sign_in(viewer, "reg-viewer", PASSWORD)
     _choose_own_password(viewer)
     viewer.get_by_role("navigation", name="Main navigation").get_by_role("button", name="Check a photo", exact=True).wait_for()
@@ -533,6 +533,13 @@ def test_roles_limit_navigation_and_disabled_accounts_cannot_sign_in(app, multi_
     assert nav.locator(".shell-destination").all_inner_texts() == ["Check a photo", "People", "Events", "World", "Settings"]
     _settings(viewer, "General")
     assert viewer.get_by_role("navigation", name="Settings sections").get_by_role("button").all_inner_texts() == ["General", "About & support"]
+    viewer.get_by_role("button", name="About & support").click()
+    contact = viewer.get_by_role("link", name="support@sentriface.in", exact=True)
+    expect(contact).to_have_attribute("href", "mailto:support@sentriface.in")
+    viewer.get_by_role("button", name="Copy email").click()
+    expect(viewer.get_by_role("button", name="Email copied")).to_be_visible()
+    assert viewer.evaluate("navigator.clipboard.readText()") == "support@sentriface.in"
+    expect(viewer.get_by_role("button", name="Copy report")).to_have_count(0)
     _tab(viewer, "Check a photo")
     expect(nav.get_by_role("button", name=re.compile(r"^Removed faces"))).to_have_count(0)
     assert _api(viewer, "/api/backups")["status"] == 403
