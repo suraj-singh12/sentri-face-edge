@@ -1,0 +1,15 @@
+✔ verification mode withholds both slots even with valid release pins (24.5441ms)
+✔ latest streams only the approved prerelease through the branded URL (13.2075ms)
+✔ previous streams only the approved prerelease through the branded URL (9.9176ms)
+✔ withhold wrong products, unsafe redirects, corrupt receipts and disabled slots (3.1862ms)
+✔ historical checksum reference cannot become a customer pin (0.6896ms)
+✔ even a pinned Edge manifest must exclude private metadata and match installer bytes (4.9071ms)
+✔ large downloads abort on corrupt or truncated upstream bytes (59.354ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 192.1674

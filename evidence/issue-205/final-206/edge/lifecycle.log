@@ -1,0 +1,3 @@
+Commercial installed-artifact inspection passed
+Installer lifecycle rehearsal passed. Evidence: C:/Users/Administrator/check206/edge/results
+Not automated here: interrupted installation, deliberately failed migration, and supported-earlier-release upgrade rehearsal; record those separately before release acceptance.

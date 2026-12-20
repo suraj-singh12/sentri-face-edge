@@ -1,0 +1,40 @@
+Installed edge 629cb60cb6eb67430584e3537a3f3455875fe683c67a0eaf4e8327bdbc2c7c95
+persons 402 license_required
+edge ready False protected False
+models/install 422 model_file_unusable
+Runtime {'runtime': 'onnxruntime-cpu', 'provider': 'CPUExecutionProvider', 'detector_input': [1, 3, 640, 640], 'detector_outputs': 1, 'recognizer_input': [1, 3, 112, 112], 'embedding_dimension': 512, 'calibration_valid': True, 'usage_valid': True, 'compatible': True}
+models/activation/execute 409 model_preparation_stale
+models/rollback/prepare 409 model_rollback_unavailable
+models/upload 409 recognition_protected
+persons 402 license_required
+edge ready True protected True
+persons 402 license_required
+edge ready False protected True
+models/install 409 recognition_protected
+Mismatched refusal and renamed repair PASS
+persons 402 license_required
+edge ready True protected True
+edge installed activation, restart, same-version repair PASS
+Installed edge 629cb60cb6eb67430584e3537a3f3455875fe683c67a0eaf4e8327bdbc2c7c95
+persons 402 license_required
+edge ready False protected False
+persons 402 license_required
+edge ready True protected True
+Pre-activation restore, restart and policy PASS
+[32m19:49:18[0m | [1mINFO    [0m | [36mapi_server.py:829[0m | [36mlog_event[0m | [1m{"event":"startup","port":18765,"runtime":"onnx","timestamp":"2026-12-20T19:49:18.138235+00:00"}[0m
+[32m19:49:18[0m | [1mINFO    [0m | [36mapi_server.py:829[0m | [36mlog_event[0m | [1m{"error":"Model file not found","event":"model-setup-required","timestamp":"2026-12-20T19:49:18.152305+00:00"}[0m
+[32m19:49:18[0m | [1mINFO    [0m | [36mapi_server.py:829[0m | [36mlog_event[0m | [1m{"event":"initial-admin-created","timestamp":"2026-12-20T19:49:18.253048+00:00","username":"sample-owner"}[0m
+persons 402 license_required
+edge ready False protected False
+[32m19:49:18[0m | [1mINFO    [0m | [36mapi_server.py:829[0m | [36mlog_event[0m | [1m{"backup_id":"backup_2026-12-20_19-49-18_imported-backup-2026-12-20-19-49-13","complete":true,"event":"backup-imported","source_backup_id":"backup_2026-12-20_19-49-13","timestamp":"2026-12-20T19:49:18.554749+00:00"}[0m
+[32m19:49:18[0m | [1mINFO    [0m | [36mapi_server.py:829[0m | [36mlog_event[0m | [1m{"backup_id":"backup_2026-12-20_19-49-18_before-restore-backup-2026-12-20-19-49-1","complete":true,"event":"backup-created","file_count":0,"missing_file_count":0,"operation_id":"restore-safety-035e6652-af12-4953-8a2d-19f662fe9cd8","reason":"before-restore-backup_2026-12-20_19-49-18_imported-backup-2026-12-20-19-49-13","size_bytes":667648,"timestamp":"2026-12-20T19:49:18.670376+00:00"}[0m
+[32m19:49:18[0m | [1mINFO    [0m | [36mapi_server.py:829[0m | [36mlog_event[0m | [1m{"backup_id":"backup_2026-12-20_19-49-18_imported-backup-2026-12-20-19-49-13","candidate_database_fingerprint":"aee3411d7d2b50eb00d841924b1405f3b57797ec3592be656134b1eadd06833a","committed":true,"complete":true,"event":"backup-restored","final_database_fingerprint":"2f74bca236dc7a402418de77eece3566540ff24b4ad9bf6173360d3671c082ba","final_integrity_fingerprint":"7513b0b15e7a7b9b585233236a2d4e5335dd618382bcf9161d383b7eeccedb02","final_schema":38,"graph_changed":false,"graph_revision":"g1","manifest_fingerprint":"8a87272078c3187037814dc1a99def9903ce879527886a91bb81f19033b2ac3a","media_fingerprint":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","missing_files":0,"operation_id":"035e6652-af12-4953-8a2d-19f662fe9cd8","outcome":"COMMITTED","restored":true,"restored_at":"2026-12-20T19:49:18+00:00","restored_files":0,"safety_backup_id":"backup_2026-12-20_19-49-18_before-restore-backup-2026-12-20-19-49-1","source_schema":38,"staged_integrity_fingerprint":"7513b0b15e7a7b9b5852…[0m
+SentriFace UI running at http://127.0.0.1:18765
+persons 402 license_required
+edge ready False protected True
+models/install 409 recognition_protected
+persons 402 license_required
+edge ready True protected True
+Fresh directory import, restore, repair, restart PASS
+edge incompatible installer refused before changes 1 629cb60cb6eb67430584e3537a3f3455875fe683c67a0eaf4e8327bdbc2c7c95
+edge prior version registry fixture upgrade passed. Legacy marker absent: False

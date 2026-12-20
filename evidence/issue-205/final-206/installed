@@ -1,0 +1,32 @@
+# Run from sf206-edge (edge) or sf206-flex (flex) after building both from faf6488f.
+set -eu -o pipefail
+export HOME=/c/Users/Administrator
+product=$1
+phase=${2:-all}
+skip=${3:-}
+proof=../sf205-proof/evidence/issue-205
+logs=$proof/final-206/$product
+root=C:/Users/Administrator/check206
+mkdir -p "$logs" "$proof/final-206/installed-screens"
+export PYTHONPATH="src;tests;C:/Users/Administrator/qa205"
+export MSYS2_ARG_CONV_EXCL='/VERY;/SUPP;/NORE;/DIR='
+function fixture {
+    local script
+    script=$(sed -e "s#~/#/c/Users/Administrator/#g" -e 's/check205/check206/g' -e 's/sf205-finalflex/sf206-flex/g' -e 's/sf205-final/sf206-edge/g' -e 's@issue-205/installed-screens@issue-205/final-206/installed-screens@g' "$proof/$1")
+    "$BASH" -c "$script" "$1" "$product"
+}
+if test "$phase" != post; then
+test "$skip" || fixture final-check > "$logs/lifecycle.log" 2>&1
+fixture final-browser > "$logs/browser.log" 2>&1
+fixture final-assemble > "$logs/assembly.log" 2>&1
+fi
+test "$phase" = pre && exit 0
+fixture final-accept > "$logs/installed.log" 2>&1
+for test in sessions damaged
+do
+    ~/py312/python -u "$proof/$test.py" "$root" "$product" > "$logs/$test.log" 2>&1
+done
+if test "$product" = flex
+then
+    ~/py312/python "$proof/reopen.py" "$root" "$product" > "$logs/reopen.log" 2>&1
+fi

@@ -1,0 +1,12 @@
+Successful compile (47.203 sec). Resulting Setup program filename is:
+C:\Users\Administrator\repos\sf206-flex\dist\flex\windows-x64\2.0.0\SentriFaceEdgeFlex-2.0.0-x64.exe
+
+==> Inspect AMD64 Commercial installer and release content closure
+
+==> Write Commercial release provenance
+
+Validated Windows x64 installers: C:\Users\Administrator\repos\sf206-flex\dist\flex\windows-x64\2.0.0\SentriFaceEdgeFlex-2.0.0-x64.exe
+Acceptance class: pre-tag RC-ready candidate (not the canonical rc-v2.0.0 artifact)
+External model session acceptance: PENDING_NO_INPUTS
+Packaged model onboarding/activation/rollback: PENDING_NOT_EXERCISED
+EXIT 0

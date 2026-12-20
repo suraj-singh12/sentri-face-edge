@@ -1,0 +1,2 @@
+edge missing recognition_policy_v1 startup refused, absent record not silently recreated PASS
+edge missing recognition_check_v1 startup refused, absent record not silently recreated PASS
