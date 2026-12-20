@@ -1,0 +1,11 @@
+flex verified installer f8b0813dc8f3dd5b10d068795e77c799e2aeb22367263c88c7aaf31301dbb91b
+Interrupted during extraction with 10 entries. No registration, database identical.
+Retry installed expected executable 3a70cd6f51703a3ebfcc416719c893739e8cbdd7fb70c6412ced28e3f2f5691e database identical
+Initial startup exit 1 reported injected failure True
+Verified pre-migration backup, v36 rollback, absent v37 column, preserved person and edition policy
+Retry v38 startup, history, allocation, foreign keys, policy and original backup PASS
+Registered uninstaller unins001.exe
+Uninstalled with preserved policy. Residual interrupted setup files 3 including unexpected files 0
+is-5CVA9KRN69.tmp 6945272 b787286b4a8450349e4b9bc1d41b9e2afd0add7492c82e363204fa60c7ec62a1
+unins000.dat 0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+unins000.exe 6958822 1fdfa3e148711e6afac1900b366ca97413c6abceed5f8e55218e02effc98c84a
