@@ -170,3 +170,12 @@ Edge full test output showed a failure at 94%, pending terminal diagnostics. No 
 Next run clean installed inspection and populated lifecycle with -Edition flex -CleanAfter.
 Both packaging runs use the same pinned detached tree with corrected external PowerShell
 orchestration. Preserve this scope when interpreting installer evidence.
+
+### M6 backend result · 03:15 UTC
+
+a020ae7c2936cd819ad89a1adb190d825c97f296. Combined regression ended with 1766 passed,
+258 skipped, 184 passing subtests and one failure. The isolated CLI test double lacked
+the policy accessor. Added it to the test double. python -m pytest -q tests/test_test_isolation.py
+passed all four. No application changes. Next resume Edge at source whitespace validation
+on a25906d367f1353e7f66667a9d6ad3c6223d6351 with -UseExistingEnvironment -Edition edge.
+Flex local inspection in progress. No hosted CI.

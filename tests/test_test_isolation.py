@@ -47,6 +47,9 @@ def test_cli_without_data_dir_uses_the_isolated_default(
     initialized_database_paths: list[Path] = []
 
     class _Store:
+        def recognition_policy(self) -> None:
+            return None
+
         def initialize(self) -> None:
             return None
 
