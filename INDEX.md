@@ -110,3 +110,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [P2.2–P2.3 #177 MAPIR revision 2 · corrected runtime lifetime, memory and timings](evidence/phase-2/p2.2-p2.3/2026-12-20-r2/README.md) · [Revised illustrated report](evidence/phase-2/p2.2-p2.3/2026-12-20-r2/report.html) · [SHA-256](evidence/phase-2/p2.2-p2.3/2026-12-20-r2/SHA256SUMS)
 
 - [P2.2–P2.3 #197 and #198 · Detection and review validation](evidence/phase-2/p2.2-p2.3/2026-12-20-validation/README.md) · [Offline report](evidence/phase-2/p2.2-p2.3/2026-12-20-validation/report.html) · [SHA-256](evidence/phase-2/p2.2-p2.3/2026-12-20-validation/SHA256SUMS)
+
+- [P2.2–P2.3 #197 and #198 · Independent trial access decision](evidence/phase-2/p2.2-p2.3/2026-12-20-independent/README.md) · [Offline report](evidence/phase-2/p2.2-p2.3/2026-12-20-independent/report.html) · [SHA-256](evidence/phase-2/p2.2-p2.3/2026-12-20-independent/SHA256SUMS)

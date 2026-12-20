@@ -1,0 +1,87 @@
+{
+  "revision_2": "e895ae7a866cd6ac2b267407d912be1f54763059",
+  "parent": "18e37fe8a7924ea053051deb24cd8881d345ccec",
+  "preprocessing": {
+    "candidate": "YuNet BGR fit <=640, NMS .30, 5-point similarity, RGB (x-127.5)/127.5, L2",
+    "baseline": "SCRFD letterbox 640, LMedS with crop fallback, RGB (x-127.5)/128, L2"
+  },
+  "settings": {
+    "threads": 1,
+    "index": "linear",
+    "top_k": 5,
+    "iou": 0.5,
+    "duplicate": 0.9999,
+    "confirmation_required": true
+  },
+  "proposed_targets": {
+    "detection_min": 0.99,
+    "fnir_max": 0.05,
+    "fpir_upper_95_max": 0.001,
+    "approved": false
+  },
+  "arms": {
+    "baseline": {
+      "pipeline": {
+        "detector_confidence": 0.55,
+        "detector_input_height": 640,
+        "detector_input_width": 640,
+        "detector_sha256": "5e4447f50245bbd7966bd6c0fa52938c61474a04ec7def48753668a9d8b4ea3a",
+        "dimension": 512,
+        "pipeline": "scrfd-arcface-cpu-v1",
+        "recognizer_crop_size": 112,
+        "recognizer_sha256": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43"
+      },
+      "fingerprint": "077ea1d5b5591fab04394645ff15822f3b98af699403a5b59e22c7d04a5a242b",
+      "source_calibration_sha256": "37e4b50752594e7474db5f6a7de461c2eedfb90c62c9e16a0bd013e22a984dff",
+      "policy": {
+        "possible": 0.4,
+        "likely": 0.5,
+        "strong": 0.6,
+        "margin": 0.0
+      },
+      "trial_calibration_sha256": "37e4b50752594e7474db5f6a7de461c2eedfb90c62c9e16a0bd013e22a984dff"
+    },
+    "candidate_090": {
+      "pipeline": {
+        "detector_confidence": 0.9,
+        "detector_input_height": 640,
+        "detector_input_width": 640,
+        "detector_sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+        "dimension": 512,
+        "pipeline": "yunet-auraface-cpu-v1",
+        "recognizer_crop_size": 112,
+        "recognizer_sha256": "a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60"
+      },
+      "fingerprint": "fec6404e27f90fe71811fd346cb8eb4cd4b2ade4570240f650d816451d0695a3",
+      "source_calibration_sha256": "a817aff8c1beb3d20fd8e9a9fd12165c486dd9c471e6611d0367afe91a08a9e7",
+      "policy": {
+        "possible": 0.47,
+        "likely": 0.52,
+        "strong": 0.57,
+        "margin": 0.21
+      },
+      "trial_calibration_sha256": "0738704e1008ab948e2af128387c8197b0a43bb6aee63f6abf32fe8805a5c856"
+    },
+    "exploratory_080": {
+      "pipeline": {
+        "detector_confidence": 0.8,
+        "detector_input_height": 640,
+        "detector_input_width": 640,
+        "detector_sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+        "dimension": 512,
+        "pipeline": "yunet-auraface-cpu-v1",
+        "recognizer_crop_size": 112,
+        "recognizer_sha256": "a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60"
+      },
+      "fingerprint": "bf3b350b629e94f2f05680adfaed24b4e9382df919449122f7a728a1eb3727f9",
+      "source_calibration_sha256": "3a55225ec73926bffc731ad16d5075d5bb23fc8b5fc1bba06fcc80782d9975da",
+      "policy": {
+        "possible": 0.47,
+        "likely": 0.52,
+        "strong": 0.57,
+        "margin": 0.21
+      },
+      "trial_calibration_sha256": "e85e4776f631cfb9545ff0288e4b2ceed417cdc100e431ac61fc90f0dc2b2feb"
+    }
+  }
+}
