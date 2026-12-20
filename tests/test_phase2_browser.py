@@ -51,12 +51,13 @@ def check_result(page, path):
     )),
     reason="Requires the opted-in browser, pinned local weights and existing r4 synthetic image directory",
 )
-def test_phase2_browser_onboards_checks_enrolls_reviews_and_restarts(tmp_path):
+@pytest.mark.parametrize("profile", ["models/phase2-evaluation-v1.json", "qa-evidence/phase2/mapir-conservative-v1.json"])
+def test_phase2_browser_onboards_checks_enrolls_reviews_and_restarts(tmp_path, profile):
     from playwright.sync_api import sync_playwright
 
     weights = Path(os.environ["SENTRIFACE_PHASE2_MODELS"])
     photos = Path(os.environ["SENTRIFACE_PHASE2_SYNTHETIC"])
-    calibration = Path(__file__).resolve().parents[1] / "models" / "phase2-evaluation-v1.json"
+    calibration = Path(__file__).resolve().parents[1] / profile
     data_dir = tmp_path / "only-phase2"
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.environ.get("SENTRIFACE_QA_CHROMIUM") or None)
@@ -87,7 +88,7 @@ def test_phase2_browser_onboards_checks_enrolls_reviews_and_restarts(tmp_path):
                 page.get_by_role("button", name="Skip for now", exact=True).click()
                 _settings(page, "System details")
                 expect(page.get_by_text("OpenCV YuNet + fal/AuraFace-v1", exact=True)).to_be_visible()
-                expect(page.get_by_text("Evaluation only · phase2-evaluation-v1", exact=True)).to_be_visible()
+                expect(page.get_by_text(f"Evaluation only · {calibration.stem}", exact=True)).to_be_visible()
                 assert server.engine.store.library_embedding_space().pipeline == PIPELINE
 
                 _check_photo(page, photos / "p29.jpg", occasion="Phase 2 enrollment")

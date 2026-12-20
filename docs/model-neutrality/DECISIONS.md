@@ -99,3 +99,7 @@ reference sealed. [#165](https://github.com/suraj-singh12/sentri-face-edge/issue
 ## Phase 2.0–2.3 isolated development
 
 The owner authorized a separate source candidate while P1.5 remains active. Base the branch on the landed embedding-space protections in dev. Use exact weight digests, the existing model authority and an evaluation-only calibration, with documented biometric-use authorization before real-photo evaluation. [Decision context and implementation](PHASE2.md) · [#177](https://github.com/suraj-singh12/sentri-face-edge/issues/177)
+
+## #177 · Experimental choice pending owner acceptance
+
+Choose [conservative review](PHASE2.md#mapir-pose-study) for the next isolated trial. Conservative tied Balanced at 44/65 known suggestions and retained more separation from the hardest observed negative. Sensitive admitted an unknown. The 0.80 detector experiment requires fresh validation and its own space. Hold commercial adoption.

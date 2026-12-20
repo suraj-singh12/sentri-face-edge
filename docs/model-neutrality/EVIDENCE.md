@@ -71,3 +71,7 @@ Authorized operators should request that reference from the owner and locate the
 ## Phase 2.0–2.3
 
 [Sanitized archive](https://github.com/suraj-singh12/sentri-face-edge/tree/evidence/model-neutrality/evidence/phase-2/p2.0-p2.3) · [Source record](PHASE2.md). Preserve exact model and calibration pins, synthetic measurement aggregates and test scopes. Earlier Phase 1 evidence retains its own origin and limits. Keep authorized photographic evaluation inputs, individual outcomes and face vectors in controlled local custody.
+
+## P2.2–P2.3 · MAPIR · 20 December 2026
+
+[Immutable comparison, illustrated HTML, licence, commands, diagnostic and checksums](https://github.com/suraj-singh12/sentri-face-edge/tree/e895ae7a866cd6ac2b267407d912be1f54763059/evidence/phase-2/p2.2-p2.3/2026-12-20-r2). All seven archived files verified against SHA-256 on Git blob bytes. Experiment `1b45d28094bcf39405a6b29dea05f5283acd46d3`. Retain local control of authorized files, labels and review records. Rebuild from the exact deposited archive using the [protocol](PHASE2.md#mapir-pose-study).

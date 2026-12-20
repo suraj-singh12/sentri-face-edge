@@ -163,3 +163,7 @@ legacy sibling alongside the ordinary data, licensing and firewall checks.
 ## Phase 2.0–2.3 owner evaluation
 
 [#177](https://github.com/suraj-singh12/sentri-face-edge/issues/177) follows the owner-approved isolated development boundary while Phase 1 remains active. [The Phase 2 record](PHASE2.md) captures verified refs, scope, source provenance, local tests, fixture authorization, evaluation-only calibration and handoff. The next action is isolated owner testing and provision of the authorized held-out inputs.
+
+## #177 · 20 December 2026
+
+[Photographic comparison](PHASE2.md#mapir-pose-study) on engine `1591852`, experiment `1b45d28094bcf39405a6b29dea05f5283acd46d3`. Live dev observed at `ac83b11c20a8e30691a49fa9edc53fbcbf883b0d`. Keep review on the isolated candidate line. 86 distinct backend tests, nine subtests and both Edge browser profiles passed locally with short test paths. Longer Windows upload paths, independent validation, owner targets, Mac verification and rights review remain open. [Evidence](https://github.com/suraj-singh12/sentri-face-edge/tree/e895ae7a866cd6ac2b267407d912be1f54763059/evidence/phase-2/p2.2-p2.3/2026-12-20-r2)

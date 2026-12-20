@@ -78,3 +78,7 @@ The [installed evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/
 ## Mandatory per-finding closure record
 
 Read the exact CSV row AND applicable full report section, evidence excerpts and current source. Reproduce or otherwise substantiate the observation; record impact, root cause, authorized issue, proposed change and compatibility/security consequences. Preserve original description even if disproved. Update the row or link a dated finding record with issue, exact base/head/tree, branch/PR, tests and evidence commit, acceptance outcome and residual risks. Use states OPEN, INVESTIGATING, APPROVED, IN PROGRESS, IMPLEMENTED (not accepted), VERIFIED, RELEASED, PRESERVED (with verification), NOT APPLICABLE (with evidence), or DEFERRED (explicit rationale, dependency and owner decision). Never mark static inspection as a passing runtime test. No silent deletion, renumbering, or closure from summary alone. New findings use N48 onward and trace to new original evidence. A Phase 1 release must account for every row; Phase 2-only obligations stay visible.
+
+## N41 · 20 December 2026 · OPEN
+
+[Direct publisher evidence and measured pose limitations](https://github.com/suraj-singh12/sentri-face-edge/tree/e895ae7a866cd6ac2b267407d912be1f54763059/evidence/phase-2/p2.2-p2.3/2026-12-20-r2) establish a material detection and identification shortfall for the pinned candidate. Verify third-party rights and training provenance, the lower-confidence detector on fresh identities and agreed operational targets before disposition.

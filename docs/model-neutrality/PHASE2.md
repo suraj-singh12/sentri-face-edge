@@ -12,6 +12,78 @@ source candidate. The [18 December pilot evidence](https://github.com/suraj-sing
 retains pending Windows and distribution obligations. The owner authorized
 this isolated engineering branch while Phase 1 remains active.
 
+## MAPIR pose study
+
+20 December 2026 · [#177](https://github.com/suraj-singh12/sentri-face-edge/issues/177) · [Protocol](https://github.com/suraj-singh12/sentri-face-edge/issues/177#issuecomment-7877964464) · [Report, reproduction commands, curves and aggregate data](https://github.com/suraj-singh12/sentri-face-edge/tree/e895ae7a866cd6ac2b267407d912be1f54763059/evidence/phase-2/p2.2-p2.3/2026-12-20-r2)
+
+**Hold commercial adoption.** The isolated engine at `1591852b0b72a3576ece02ec69e34350cd0793cd`
+was measured using the [paired runner](../../qa-evidence/phase2/compare.py)
+and the accepted InsightFace research pairing. This entry supersedes the
+original access gaps below for this trial. Direct retrieval confirmed the
+pinned YuNet MIT and fal Apache-2.0 records, with no separate NOTICE listed at
+the pinned fal revision. Review training provenance, downstream component
+rights, attribution and redistribution obligations before release. N41 stays open.
+
+The [MAPIR study](https://doi.org/10.3390/s21020659) reports informed consent
+and participant submissions for pose research. The [manifest builder](../../qa-evidence/phase2/mapir.py)
+uses curator folders and boxes from the [deposit](https://doi.org/10.5281/zenodo.4311765).
+Record the local authorization and label review before running it. The same
+202 selected captures served both models. Each partition had six gallery
+people with two reference attempts apiece plus two distinct unknown people.
+Separate encrypted stores, identical CPU settings and a frozen manifest
+isolated recognition spaces. The baseline excluded one validation reference
+on quality. The candidate confirmed all attempts. Both enrolled all 12 people.
+
+| Held-out measure | InsightFace | YuNet + AuraFace conservative | Difference |
+|---|---:|---:|---:|
+| Located | 89/89 | 71/89 | −18 |
+| Correct suggestions | 62/65 | 44/65 | −18 |
+| FNIR | 4.62% | 32.31% | +27.69 pp |
+| FPIR | 0/24 | 0/24 | 0 pp |
+| End-to-end median | 224.29 ms | 142.51 ms | −81.77 ms |
+| Peak process memory | 412.86 MiB | 577.75 MiB | +164.89 MiB |
+
+Revision 2 supersedes the [initial performance measurements](https://github.com/suraj-singh12/sentri-face-edge/tree/2159b49c082b32ee721ab373da1972ccd309fc73/evidence/phase-2/p2.2-p2.3/2026-12-20/).
+The first runner retained the calibration engine during validation startup.
+After releasing each engine before the next load, we repeated the paired run
+and 0.80 diagnostic. All non-performance fields matched the original results.
+
+All detected known probes ranked first. Sixteen known faces and two unknowns
+had no YuNet detection. Early exits lower the overall median. The baseline
+had one extra box. Candidate median embedding cost was 116.30 ms versus
+197.78 ms on the same single-thread CPU configuration. Deltas use unrounded inputs.
+
+The [fitting rules](../../qa-evidence/phase2/operating_points.py) use calibration
+negatives only, with the highest score 0.417628. Unknown gap percentiles
+control abstention. Guard bands are hypotheses pending owner acceptance.
+Freeze all three policies before validation. Reject below Possible. Defer
+for review when the runner-up is missing or the gap falls below the floor.
+
+| Policy | Possible / Likely / Strong | Gap | Correct calibration / 63 | Correct validation / 65 | False validation / 24 |
+|---|---|---:|---:|---:|---:|
+| Original candidate | .65 / .80 / 1.00 | — | 21 | 27 | 0 |
+| Conservative | .47 / .52 / .57 | .21 | 41 | 44 | 0 |
+| Balanced | .42 / .47 / .52 | .16 | 42 | 44 | 0 |
+| Sensitive | .36 / .43 / .48 | .08 | 44 | 47 | 1 |
+
+For isolated experiments use [mapir-conservative-v1](../../qa-evidence/phase2/mapir-conservative-v1.json).
+It retains the larger safety buffer at equal held-out retrieval to Balanced.
+The app reads only the three cutoffs. The margin is a research rule applied
+by the evaluator, with zero pinned abstentions. Human confirmation is mandatory.
+The [detector-only sweep](../../qa-evidence/phase2/detector_sweep.py) motivated a
+[separate 0.80 experiment](../../qa-evidence/phase2/diagnostic.py) that regenerated
+all vectors under a new fingerprint. It detected 89/89 and returned 52/65
+correct conservative suggestions. Both splits had informed that experiment.
+Require fresh identities to validate it.
+
+Two unknown identities cannot support a low false-identification claim.
+Proposed next gates pending owner approval are a one-sided 95% FPIR upper
+bound ≤0.1%, FNIR ≤5% and detection ≥99%. Obtain independent sessions,
+larger galleries, vetted lookalikes, real groups, varied devices, lighting,
+expression and age. Check the Windows deep-path upload failure and run
+Mac owner acceptance. To roll back, discard the isolated evaluation library
+and return to the original checkout and matching library.
+
 ## P2.0 · Model files and rights
 
 | Purpose | Publisher, file and revision | Bytes and SHA-256 | Redistribution finding |
@@ -198,8 +270,8 @@ approximate one-sided 95% upper bound of 0.1%. Correlated pairs do not
 supply that trial count. The immediate missing input is a reviewed,
 authorized set of separate calibration and validation identities with
 independent gallery/probe captures, held-out unknowns and challenging
-lookalikes at meaningful gallery sizes. The original authorized quartet
-is also required for matched comparison.
+lookalikes at meaningful gallery sizes. The matched pose study above
+establishes feasibility for that limited population.
 
 ## Mac owner acceptance
 
