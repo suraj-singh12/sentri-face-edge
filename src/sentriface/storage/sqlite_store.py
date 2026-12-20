@@ -7781,6 +7781,14 @@ class SQLiteIdentityStore:
             raise ModelSetupError("Recognition protection could not be verified. Contact support.")
         return value
 
+    def holds_records(self) -> bool:
+        """Whether accounts, people or face data exist beyond an initialized schema."""
+        with self._connect() as conn:
+            return any(
+                conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+                for table in ("app_users", "persons", "embeddings")
+            )
+
     def recognition_policy(self) -> str | None:
         with self._connect() as conn:
             return self._read_recognition_policy(conn)

@@ -177,3 +177,29 @@ def test_malformed_protected_metadata_reaches_repair(tmp_path):
     with pytest.raises(ModelSetupError, match="malformed"):
         _read_json(path)
 
+
+def test_interrupted_first_edge_launch_is_not_a_legacy_library(tmp_path, monkeypatch):
+    monkeypatch.setattr(policy, "BUILD_EDITION", "edge")
+    data = tmp_path / "data"
+
+    def launch():
+        server = create_server(port=0, data_dir=data, runtime="onnx")
+        config = server.config
+        return server, SQLiteIdentityStore(config.db_path, database_key=config.storage_key)
+
+    def interrupt(store):
+        with store._connect() as conn:
+            conn.execute("DELETE FROM app_settings WHERE key IN ('recognition_policy_v1', 'recognition_check_v1')")
+
+    server, store = launch()
+    server.server_close()
+    interrupt(store)
+    server, store = launch()
+    try:
+        assert store.recognition_policy() == policy.SETUP
+        server.auth.signup_initial("owner", "Owner", "Correct-horse-battery-9")
+    finally:
+        server.server_close()
+    interrupt(store)
+    with pytest.raises(ModelSetupError, match="original edition"):
+        launch()

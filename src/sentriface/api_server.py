@@ -3902,8 +3902,9 @@ def create_server(
                 raise ModelSetupError(policy.PROTECTED)
         else:
             store = _identity_store(config)
-            existing = config.db_path.exists() or (authority.root / "active.json").exists()
+            had_library = config.db_path.exists()
             store.initialize()
+            existing = (authority.root / "active.json").exists() or (had_library and store.holds_records())
             binding = policy.admit(store, existing=existing)
             config = policy.restore_profile(binding, config)
             try:
