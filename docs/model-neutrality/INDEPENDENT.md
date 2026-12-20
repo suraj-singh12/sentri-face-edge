@@ -71,3 +71,44 @@ FNIR ≤5%, one-sided 95% FPIR upper bound ≤0.1% and mandatory human confirmat
 No commercial adoption, release or redistribution. Baseline authorization
 is separate. If infeasible, archive exact blockers and complete independent
 engineering checks without substituting fictional results.
+
+## I1 · Data and model access audit
+
+**No admissible cohort.** The Cloud machine has no authorized inventory,
+private cross-study exclusion record or participant-level MAPIR crosswalk.
+The archived counts cannot verify a person's absence. A new inventory must
+come with a custodian's private exclusion check, or independently documented
+non-overlap. Do not acquire prior face templates to make this comparison.
+No photographic data were downloaded, processed or scored in this follow-up.
+
+| Source reviewed | Research value and actual access finding |
+|---|---|
+| [Sony FHIBE](https://github.com/SonyResearch/fhibe_evaluation_api/blob/0afa53322f3a6073d166d39015ccce36c5a0eed9/README.md) | Approximately 10,000 one- or two-person images. The authors describe verification and require the latest version because consent can be withdrawn monthly. [Registration](https://fairnessbenchmark.ai.sony/register) blocked. The software licence does not establish permission for this open-set identification task. Recheck version, use scope, independent sessions and withdrawal handling. An aligned derivative is not a second capture. |
+| [Idiap MOBIO](https://github.com/bioidiap/bob.db.mobio/blob/9dd6fa0ea3c3e9b7cc52f7297364f967f3d2ca11/doc/guide.rst) | Prioritize session variation. The authors' protocol package directs researchers to [Idiap](https://www.idiap.ch/dataset/mobio) for the original data. No agreement or local copy. Check whether frame extraction and identification are permitted. |
+| [Multi-PIE](https://github.com/bioidiap/bob.db.multipie/blob/874b75636f71150b762b5fa0f5c31057900b9d34/doc/guide.rst) and [SCface](https://github.com/bioidiap/bob.db.scface/blob/036167140683fcd5ef10880f365a65bcfbdcb914/doc/guide.rst) | Investigate pose, lighting and camera variation respectively. The protocol packages provide interfaces only. [Multi-PIE](https://www.multipie.org/) and [SCface](https://www.scface.org/) terms and no-cost eligibility could not be established. |
+| [Color FERET](https://www.nist.gov/itl/products-and-services/color-feret-database), [AT&T/ORL](https://www.cl.cam.ac.uk/research/dtg/attarchive/facedatabase.html), [FEI](https://www.fei.edu.br/~cet/facedatabase.html) | Publisher documentation unreachable. No verified terms covering this use, session inventory or participant exclusion evidence. Do not rely on repackaged samples. |
+| [Human similarity judgments](https://github.com/AliMoharramipour/Human-Face-Similarity-Judgment-Dataset/blob/63ece015cdecf15e20876846baa5c84f23a5cb2d/README.md) | Possible lead for hard negatives only. Repeated sessions refer to raters, not repeat captures of the depicted subjects. Source databases require separate access review. No verified challenging negatives. |
+
+The Cloud CONNECT proxy returned 403 on the listed publisher portals
+including on retry. No host grants changed. This describes this environment,
+not a publisher refusal. Reproduce with the metadata-only command below
+for each linked provider page. No mirrors, participant images, logins,
+applications or licence acceptances were used.
+
+~~~sh
+curl -sS --max-time 15 -o /dev/null -w '%{http_code}\n' "$PROVIDER_PAGE"
+python scripts/prepare_phase2_models.py "$PRIVATE/weights" --offline
+~~~
+
+YuNet and AuraFace sizes and hashes passed offline verification. The
+[InsightFace licence](https://github.com/deepinsight/insightface/blob/c183a873e3c9e049d384ecb4c819da0da9b3084b/README.md#license)
+limits pretrained models to non-commercial research. There is no authorized
+local SCRFD-500MF / R50 quartet or operator declaration for this comparison.
+A reachable release URL does not establish that this project qualifies.
+No baseline weights were fetched or authorization asserted. Reuse an
+authorized local bundle in a permitted environment after verification.
+No baseline substitution. The candidate-only study also needs data clearance.
+
+Next run evaluator regressions and reconcile prior aggregates only.
+Photographic partitions, participant counts and the private lock remain
+unset until a reviewed cohort exists. No approval inferred.
