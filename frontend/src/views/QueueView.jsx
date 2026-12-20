@@ -172,6 +172,17 @@ export function QueueView({
   const keepsDetectedFace = photoDiscard?.review.faces.some(face => face.source_image !== photoDiscard.photo.media_path);
   const [discardSessionId, setDiscardSessionId] = useState(null);
   const [discardEncounterOpen, setDiscardEncounterOpen] = useState(false);
+  const reviewActions = useRef(null);
+
+  function openReviewConfirmation(open) {
+    afterMenuReturnsFocus(() => {
+      // Fast keyboard selection can leave focus inside the closing menu.
+      // Let the dialog remember the persistent button for Cancel and Escape.
+      reviewActions.current?.focus({ preventScroll: true });
+      open();
+    });
+  }
+
   const [groupPendingDiscard, setGroupPendingDiscard] = useState(null);
   const [attachmentToClose, setAttachmentToClose] = useState(null);
   const recoveryState = attachment?.session_id === queueSessionId ? attachment?.recovery_state : null;
@@ -345,15 +356,15 @@ export function QueueView({
           {/* Issue #122 review: r4 review header "More actions". Discard Event and Cancel attachment stay
               reachable during Event details and Faces; both keep their existing confirmations. */}
           {activeEncounter && !viewingGrouping && activeEncounter.phase !== "RELATIONS" && <Menu position="bottom-end" returnFocus>
-            <Menu.Target><ActionIcon variant="subtle" color="gray" size="sm" aria-label="More review actions" title="More" disabled={Boolean(queueFollowup) || processing || decisionPending}><IconDots size={15} /></ActionIcon></Menu.Target>
+            <Menu.Target><ActionIcon ref={reviewActions} variant="subtle" color="gray" size="sm" aria-label="More review actions" title="More" disabled={Boolean(queueFollowup) || processing || decisionPending}><IconDots size={15} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
               {faceReview && !attaching && activeEncounter.media?.length > 1 &&
                 <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => {
                   const path = reviewPhotoPath(activeEncounter, selectedId);
                   const photo = activeEncounter.media.find(item => item.media_path === path);
-                  afterMenuReturnsFocus(() => setPhotoDiscard({ review: activeEncounter, photo: photo || activeEncounter.media[0] }));
+                  openReviewConfirmation(() => setPhotoDiscard({ review: activeEncounter, photo: photo || activeEncounter.media[0] }));
                 }}>Discard photo…</Menu.Item>}
-              <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => afterMenuReturnsFocus(() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true))}>
+              <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => openReviewConfirmation(() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true))}>
                 {attaching ? "Cancel attachment…" : "Discard Event…"}
               </Menu.Item>
             </Menu.Dropdown>
@@ -1240,7 +1251,7 @@ function QueueGroupReview({ active, targetDetails = null, review, focusedId,
           face={<Portrait path={face?.crop_path} label="Selected face" large />} onOpenProfile={onOpenProfile}
           onSelect={setManualPerson} onGallery={compareAvailable ? openCompare : null}
           onReject={automaticKnown && !manualPerson && !automaticBest?.draft_created && !acceptedDecision ? onRejectSuggestedMatch : null} rejectDisabled={decisionPending} /> :
-          <div className="review-context"><IconInfoCircle size={17} aria-hidden="true" /><span>{weakMatch ? "The closest person on file is below the suggestion threshold. Compare the face before choosing anyone." : "Nobody on file looks similar to this face. Add them as a new person, or look through People yourself."}</span></div>}
+          <div className="review-context"><IconInfoCircle size={17} aria-hidden="true" /><span>{weakMatch ? "The closest match is too weak to suggest. Compare the face before choosing anyone." : "Nobody on file looks similar to this face. Add them as a new person, or look through People yourself."}</span></div>}
         {lowQuality && <SfNote tone="warn" className="review-lowq">This face is small or blurred, so suggestions are less reliable.</SfNote>}
         {group.faces.length > 1 && <details className="batch-group-selection"><summary>{selectedCount} of {group.faces.length} group faces selected</summary>
           <p>Each selected face receives this decision.</p>
@@ -1488,7 +1499,7 @@ function QueueSuggestedMatch({ best, weakMatch, manual, onBrowse, onCompare }) {
           <ThemeIcon size={46} radius="xl" variant="light" color={noCandidate ? "gray" : "orange"}><IconAlertTriangle size={25} /></ThemeIcon>
           <Text size="xl" fw={900} ta="center">{noCandidate ? "No match found" : "No reliable match"}</Text>
           <Text size="xs" c="dimmed" ta="center">
-            {noCandidate ? "No candidate in People." : "Closest candidate below threshold."}
+            {noCandidate ? "No candidate in People." : "The closest match is too weak to suggest."}
           </Text>
           <Text size="xs" c="dimmed" ta="center">
             {noCandidate ? "Browse manually or create a new person." : "Choose manually only if you already know this person."}

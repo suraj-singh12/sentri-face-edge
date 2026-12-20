@@ -37,7 +37,7 @@ MODEL_COMPONENT_LIMIT_BYTES = 2_000_000_000
 CALIBRATION_LIMIT_BYTES = 1_000_000
 MODEL_METADATA_LIMIT_BYTES = 1_000_000
 
-_UPLOAD_KINDS = frozenset({"detector", "recognizer", "calibration"})
+_UPLOAD_KINDS = frozenset({"detector", "recognizer", "calibration", "model"})
 _UPLOAD_FIELDS = frozenset(
     {"format_version", "upload_id", "kind", "filename", "size", "sha256", "created_at", "expires_at", "consumed_at"}
 )
@@ -183,11 +183,24 @@ class ModelBundleAuthority:
             if expected.parent == self.uploads_dir and expected.exists() and not expected.is_symlink():
                 shutil.rmtree(expected)
 
+    def _identify_uploads(self, upload_ids: list[str], embedding_dim: int) -> dict[str, UploadReference]:
+        from sentriface.components.onnx_components import identify_detector
+
+        pair = [self._load_upload(upload_id, "model") for upload_id in upload_ids]
+        if pair[0].sha256 == pair[1].sha256:
+            raise ModelSetupError("Duplicate recognition files")
+        finder = identify_detector(
+            self._upload_content(pair[0]), self._upload_content(pair[1]), embedding_dim=embedding_dim,
+        )
+        return {"detector": pair[finder], "recognizer": pair[1 - finder]}
+
     def create_bundle(
         self,
         *,
-        detector_upload_id: str,
-        recognizer_upload_id: str,
+        detector_upload_id: str = "",
+        recognizer_upload_id: str = "",
+        model_upload_ids: list[str] | None = None,
+        embedding_dim: int = 512,
         calibration_upload_id: str | None,
         calibration_profile: str | None,
         usage_basis: str,
@@ -201,10 +214,15 @@ class ModelBundleAuthority:
     ) -> ModelBundle:
         with self._lock:
             self._prepare_roots()
-            references = {
-                "detector": self._load_upload(detector_upload_id, "detector"),
-                "recognizer": self._load_upload(recognizer_upload_id, "recognizer"),
-            }
+            if model_upload_ids is not None:
+                if len(model_upload_ids) != 2 or detector_upload_id or recognizer_upload_id:
+                    raise ModelSetupError("Unsupported recognition file pair")
+                references = self._identify_uploads(model_upload_ids, embedding_dim)
+            else:
+                references = {
+                    "detector": self._load_upload(detector_upload_id, "detector"),
+                    "recognizer": self._load_upload(recognizer_upload_id, "recognizer"),
+                }
             if calibration_upload_id:
                 references["calibration"] = self._load_upload(
                     calibration_upload_id, "calibration"

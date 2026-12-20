@@ -33,7 +33,7 @@ import {
   IconUsers,
 } from "@tabler/icons-react";
 import { backupLabel, formatSystemDate, formatSystemTime } from "../utils.js";
-import { LEVEL_LABELS, activityActor, activityDetails, activityLevel, activitySearchText, activityTitle } from "../utils/activityLog.js";
+import { LEVEL_LABELS, activityActor, activityDetails, activityLevel, activitySearchText, activityTitle, displayActivity } from "../utils/activityLog.js";
 import { roleSummary } from "../utils/roles.js";
 import { SfEmpty, SfNote, SfPageHead, SfRow, SfRows, SfSection, SfSheetSub, SfStatusLine, SfTag } from "../components/R4Layout.jsx";
 import { AccountsPanel } from "./AccountsPanel.jsx";
@@ -691,7 +691,8 @@ function backupStatus(backup) {
   return { tone: undefined, icon: null, label: "Database only" };
 }
 
-function normalizeEvent(event, index) {
+function normalizeEvent(record, index) {
+  const event = displayActivity(record);
   const eventName = String(event.event || event.type || "event");
   const level = activityLevel(event);
   const timestamp = event.timestamp || event.created_at || event.time || event.ts || "";

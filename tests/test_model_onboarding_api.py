@@ -184,7 +184,9 @@ class ModelOnboardingApiTest(unittest.TestCase):
                 )
                 self.assertEqual(status, 428)
                 self.assertEqual(payload["code"], "models_required")
-                self.assertIn("detector.onnx", payload["error"])
+                self.assertEqual(payload["reason"], "model_file_missing")
+                self.assertIn("Choose both files again", payload["error"])
+                self.assertNotIn("detector.onnx", payload["error"])
             finally:
                 server.shutdown()
                 server.server_close()

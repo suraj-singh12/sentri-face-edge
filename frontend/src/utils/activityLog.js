@@ -1,5 +1,5 @@
 // Plain-language summaries for the Activity log (r4 settings.js panes.activity).
-// The raw sanitized record stays available in the row's technical details.
+import { hasRecognitionDetails, recognitionGuidance } from "./recognitionCopy.js";
 
 const TITLES = {
   startup: "SentriFace started",
@@ -54,10 +54,16 @@ const TITLES = {
   "upload-batch": "Added photos",
   "input-rejected": "Skipped unusable files",
   "model-setup-required": "Face recognition needs setup",
+  "model-file-selected": "Recognition file chosen",
+  "model-bundle-prepared": "Recognition files prepared",
+  "model-setup-refused": "Recognition setup stopped",
+  "models-activated": "Recognition files activated",
+  "model-runtime-operation": "Recognition file change",
+  "library-model-lineage-bound": "Original files verified",
   "deleted-face-retention": "Cleaned up removed faces",
   "deleted-face-retention-failed": "Removed-face cleanup failed",
   "startup-scavenge-failed": "Startup cleanup failed",
-  "bundled-research-model-provisioning-failed": "Model setup failed",
+  "bundled-research-model-provisioning-failed": "Recognition setup failed",
   error: "Something went wrong",
 };
 
@@ -66,6 +72,7 @@ const LEVELS = {
   "disaster-recovery-risk-acknowledged": "warning",
   "input-rejected": "warning",
   "model-setup-required": "warning",
+  "model-setup-refused": "error",
   "backup-restore-interrupted-recovered": "warning",
   "person-archive": "warning",
   "person-purge": "warning",
@@ -86,6 +93,42 @@ const LEVELS = {
 };
 
 export const LEVEL_LABELS = { info: "Info", success: "Success", warning: "Warning", error: "Error" };
+
+// Use the same projection for the table, detail dialog, search and JSONL.
+export function displayActivity(record) {
+  const name = String(record.event || record.type || "event");
+  const recognition = hasRecognitionDetails(name) || name.startsWith("models-")
+    || String(record.endpoint || "").startsWith("/api/models/");
+  if (recognition) {
+    const event = supportEventName(name);
+    let message;
+    if (name === "model-setup-refused") message = recognitionGuidance(record.code);
+    if (name === "model-file-selected") {
+      const roles = { detector: "Face finder file", recognizer: "Face matching file", calibration: "Matching settings" };
+      if (Object.hasOwn(roles, record.kind)) message = roles[record.kind];
+    }
+    if (name === "model-runtime-operation") {
+      message = record.status === "COMMITTED" ? "Change completed" : "Check the current files in System details.";
+    }
+    return { event, timestamp: record.timestamp, actor: record.actor, level: activityLevel(record), message };
+  }
+  const { runtime, ...display } = record;
+  if (name === "startup" && runtime === "dev") display.message = "Demo mode";
+  for (const [key, value] of Object.entries(display)) {
+    if (["actor", "username", "occasion", "notes", "filename"].includes(key)) continue;
+    if (hasRecognitionDetails(key) || hasRecognitionDetails(JSON.stringify(value))) delete display[key];
+  }
+  if (name === "error") {
+    delete display.error;
+    display.message = "The request failed. Copy the reference if you need support.";
+  }
+  if (name === "input-rejected") delete display.message;
+  return display;
+}
+
+export function supportEventName(name) {
+  return Object.hasOwn(TITLES, name) ? TITLES[name] : "Other activity";
+}
 
 export function activityTitle(name) {
   const key = String(name || "event");
@@ -124,7 +167,7 @@ export function activityDetails(event, describeBackupReason = () => "") {
   const name = String(event.event || "");
   if (event.message) return String(event.message);
   if (event.error) return String(event.error);
-  if (name === "startup") return event.runtime === "dev" ? "Development runtime" : "";
+  if (name === "startup") return "";
   if (name === "account-created" || name === "account-updated") {
     const roles = Array.isArray(event.roles) ? event.roles.map(role => role[0].toUpperCase() + role.slice(1)).join(", ") : "";
     return [event.target_username || event.account || "", roles].filter(Boolean).join(" · ");
