@@ -1,3 +1,21 @@
+## Review fixes and Edge requalification for #206 · 6cb10b209454bb9b05552a66956fd01f9dd9d926
+
+Devin Review raised five findings on `bff992ac` and `f5c7da31`. Each was fixed in its own commit with a focused regression test and resolved:
+
+| Commit | Correction |
+| --- | --- |
+| `2ecd6863` | Manual publication requires and checks the owner-archived Flex manifest digest (`approved_flex_manifest_sha256`). |
+| `60696bbd` | Protected readiness compares the verified binding instead of re-reading the model bundle on every request. |
+| `bc027cc9` | Undecodable model metadata is reported as malformed, which leads to protected repair. |
+| `f5c7da31` | An interrupted first Edge launch that left only an empty schema is admitted as new setup; populated unmarked libraries are still refused. |
+| `6cb10b20` | Readiness also tracks the active pointer and sealed manifest, so deleting or changing either while running leads to repair. |
+
+Focused Python checks passed: 194 (2 skipped, 3 subtests), 303 backend/support/backup/isolation (147 skipped, 65 subtests) and 99 for the final finding (1 skipped, 68 subtests). Devin Review on `6cb10b20` reported no findings.
+
+These fixes change Edge startup, readiness and admission, so the Edge installer was rebuilt once from `6cb10b20` (tree `f457ee8579ba541a043df7b4782497b8b10c475b`). SHA-256 `65ab2fa42d348b50c4e049694475a3166676fd52e5743cb33f79f0d328cae18b`. It passed clean inspection, the installer lifecycle, installed activation failure and retry, rollback and upload refusal, mismatched repair refusal, renamed repair, restart and the installed keyboard browser flow. Flex keeps its `faf6488f` installed qualification below, because the fixes do not change its replacement and rollback path.
+
+[Review-fix Edge evidence and screenshots](https://github.com/suraj-singh12/sentri-face-edge/tree/e54aa2d6476de3c594a1616ee5459acd9608b9a2/evidence/issue-205/review-fix-6cb10b20)
+
 ## Final installed qualification for #206 · faf6488f8205a9b4a88fb8b678a0388843ae1da3
 
 Both unsigned Commercial BYOM 2.0.0 installers were built on one Windows Server 2022 host from `faf6488f8205a9b4a88fb8b678a0388843ae1da3` (tree `fed1ab5d39164b91845e9a8f8f7a3971bf9b95e8`), based on dev `11e534b21c02eb6394514c533ff8a736906692c4`. The runs included the restored declaration and the keyboard-focus correction. This record supersedes the installer results below. The earlier installers came from disposable combinations.
