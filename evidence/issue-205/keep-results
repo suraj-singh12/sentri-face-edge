@@ -1,0 +1,14 @@
+set -e
+edition=$1
+output="refreshed/$edition"
+mkdir -p "$output"
+dist=../../../sf205-final/dist/windows-x64/2.0.0
+if test "$edition" = flex
+then
+    dist=../../../sf205-finalflex/dist/flex/windows-x64/2.0.0
+fi
+run="$HOME/check205/$edition"
+cp "$dist"/packaged-runtime.json "$dist"/artifact-inspection-commercial.json "$output"
+cp "$run"/inspection.json "$run"/results/*comparison.json "$run"/results/installer-lifecycle-rehearsal.json "$output"
+cp "$run"/assets/{*.exe.sha256,*.provenance.json,release-manifest.json,SHA256SUMS.txt} "$output"
+cp ~/check-"$edition".log ~/assembly-"$edition".log ~/installed-ui-"$edition".log "$output"
