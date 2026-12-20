@@ -351,3 +351,87 @@ workerd 2025-12-02. Node routing tests passed seven. Flex installer completed at
 f8b0813dc8f3dd5b10d068795e77c799e2aeb22367263c88c7aaf31301dbb91b and Edge at
 989b60dc8534944cae3f9f16c323c34300361813ee99f11c8fcbb42eea5973b9. Both on the disposable
 combined revision. Windows acceptance running, next source final-browser edge from #205 checkout.
+
+## Review handoff · 2026-12-20 03:51 UTC
+
+**Draft for #205.** Application and distribution implementation through 03ae340afeb3a61cfb89ba42f5b92089043287f6
+on feature/issue-205-editions from dev 2c75ce7383e539ad48340a53df2e626d7b574d5e.
+[Issue checkpoint and current SHA](https://github.com/suraj-singh12/sentri-face-edge/issues/205) ·
+[Original results](https://github.com/suraj-singh12/sentri-face-edge/tree/6fc7e7bdc3470a97b3674ae897529ec5338129fa/evidence/issue-205/refreshed) ·
+[Installed screenshots](https://github.com/suraj-singh12/sentri-face-edge/tree/6fc7e7bdc3470a97b3674ae897529ec5338129fa/evidence/issue-205/installed-screens) ·
+[Scripts and dependency reconciliation](https://github.com/suraj-singh12/sentri-face-edge/tree/6fc7e7bdc3470a97b3674ae897529ec5338129fa/evidence/issue-205).
+
+| Gate | Evidence and remaining work |
+| --- | --- |
+| M0 | Audit and transitions above. Legacy Commercial retains change rights through Flex. |
+| M1 | Build stamp, encrypted commitment, failure and interruption tests passed. |
+| M2 | Both installed recovery flows passed on one host. Verify transfer to a separate machine and upgrade from a supported release. |
+| M3 | Installed confirmation, Settings, keyboard, compact layout and recovery passed with #204 wording. Owner visual review and real integration pending. |
+| M4 | Two unsigned 2.0.0 candidates, same disposable source and version. Formal paired workflow and private origin checks pending. |
+| M5 | Edge allowlist, manifest, local readback and stream tests passed. Apply the coordinator delta after #203. |
+| M6 | Engineering matrix below. Require licensed in-app comparison and the remaining installed cases before acceptance. |
+| M7 | Product and engineering records updated. Keep the PR draft and issue open. Track hosted PR checks on the issue. |
+
+### Refreshed engineering artifacts
+
+Both builds used disposable commit 6af119019b1d330358c9d2c93b9f46113d3b6742,
+tree 46293089f3c0acf690b15c5f8451d88b272cf7d8. The application includes the reconciled #204 screens.
+Later #205 changes cover tests, release privacy validation, routing and documentation.
+Use the retained reproduce.py from a clone containing parent 8ed5254ad58097326126db1b3335c02e4e3c0a80
+to reconstruct the exact commit without updating a ref. The reconstruction verified both IDs.
+The full Windows backend run there passed 1,776 tests and 184 subtests with 260 skips.
+Nonpublishable manifests and original Windows reports are retained by edition.
+
+| SHA-256 | SentriFace Edge | SentriFace Edge Flex |
+| --- | --- | --- |
+| Installer | 989b60dc8534944cae3f9f16c323c34300361813ee99f11c8fcbb42eea5973b9 | f8b0813dc8f3dd5b10d068795e77c799e2aeb22367263c88c7aaf31301dbb91b |
+| Installed executable | 9b85fe5be9bfdd9c74760099fc5c3bb755158c5febe43aa57cadd5ed74ea10b0 | 3a70cd6f51703a3ebfcc416719c893739e8cbdd7fb70c6412ced28e3f2f5691e |
+| Release manifest | 5f56262f23d08883cbc4b65bbc7defde39497b2f2dd35e8692af1f46f7b4041d | 69468a61db2998fdb32ab8008c1cc955685a8c7a7cbfc5848f4949b3cccb0250 |
+| LGPL source | 0cd312eac31810d4cb57709940d01bef018720a7c3bf76d36e3c0f6bb25b0378 | 4229dc14ad636bc90e6058cf89eaf20210361b171cc484d3dd865c8e1190454d |
+
+| Expected installed behavior | Edge observation | Flex observation |
+| --- | --- | --- |
+| Exact clean payload and metadata, no weights | Passed | Passed |
+| Invalid files rejected, retry succeeds, stale activation refused | 422, activated, 409 | 422, activated, 409 |
+| Confirm choice, then show authorized controls only | Protected, upload and rollback refused, no change controls | Replacement and confirmed rollback passed |
+| Reopen, repair and reconnect after uninstall without data loss | Passed populated comparisons and protected reopen | Passed populated comparisons and configurable reopen |
+| Missing either policy record blocks startup | Both cases exit 2 | Both cases exit 2 |
+| Preserve rights on pre-activation restore and recovery kit import into empty directory | Protected after restart, refused different pair, accepted renamed originals | Remained configurable, repaired and restarted |
+| Refuse opposite installer before executable or database changes | Both hashes preserved | Both hashes preserved, including unmarked registration |
+| Reject other edition's library | Exit 2, policy preserved | Exit 2, policy preserved |
+| Simulated 1.9.9 registration to 2.0.0, no downgrade | Data preserved, downgrade refused | Unmarked registration accepted, data preserved, downgrade refused |
+| Unmarked encrypted library retains change rights via Flex | Existing unmarked library rejected by admission test | Installed replacement and rollback passed |
+| Require Commercial licence and offline policy | Protected endpoint returned 402, offline checks passed | Same. Startup refused with firewall profiles disabled again. Enabled the three profiles on the isolated VM and repeated the affected cases successfully. |
+| Identical external model sessions | Native CPU session checks passed | Same two input hashes and CPU session checks passed |
+
+The packaged runtime build reports mark external inputs pending. Later installed sessions.py reports cover
+those inputs. The installed browser and API runs cover onboarding. The shared source runtime read both
+installed bundles and produced identical detection, embedding, space and threshold on a seeded synthetic
+image. The vector digest was 79a71b6ec0f2a6bb2f6bf8a55f9834d88287e3c7240f5f5c98049162ef23641b.
+Licensed end-to-end recognition and final operator review inside each executable remain open.
+Also outstanding are a second Windows host, a genuine earlier release upgrade (3.1.0 exceeds 2.0.0),
+interrupted setup of the installer itself and deliberately failed migration.
+
+### Reproduction and landing
+
+1. Fetch dev, both PR heads and the issue and evidence branches. Compare live heads with the references below.
+   Run the retained Windows Git Bash scripts from the indicated checkouts on a disposable host.
+   Adapt the checkout, CPython, cached dependencies and scratch locations in the scripts.
+2. Use final-check, final-browser, final-assemble and final-accept with edge then flex, uninstalling
+   Edge before Flex. Run final-browser from the issue branch, the other scripts from each combined
+   build checkout. Keep the two onboard data directories. Run damaged.py ROOT EDITION while each
+   product is installed, reopen.py ROOT flex, then source reconnect. Use compare.py for the contact sheet.
+3. Use parity.py with both onboard directories. Run archive.py as above from the issue branch with
+   both asset directories and private provenance inputs. Local fixture readback matched all 24 assets
+   including separate LGPL archives. routes.mjs rejected the rehearsal receipt and verified all twelve
+   files per simulated approved slot, then disabled routing. No private service participated.
+4. Land [#203](https://github.com/suraj-singh12/sentri-face-edge/pull/203) at reviewed revision
+   762447b2807831414526092f1a6e9ada4708bc9b first, then [#204](https://github.com/suraj-singh12/sentri-face-edge/pull/204)
+   fb35e964ee3b96e3b4ed35be747b11932c2880f6 after separate approvals. Reconcile #205 with actual dev,
+   apply the retained after-203.patch to the coordinator and tests, resolve wording in favor of #204,
+   preserve both sets of living records and regenerate the frontend. The disposable patch records
+   the tested combination. Verify the real source, installed cases and both archive digests before approval.
+5. Hold release and customer activation. On failure keep the known working registration and library,
+   restore the verified matching Safety Copy if needed and retry with the original edition and files.
+   Disable affected download slots or restore only a verified approved Edge pin. Preserve every archive.
+   An earlier configurable executable cannot enforce Edge protection. Avoid rolling it over protected data.
