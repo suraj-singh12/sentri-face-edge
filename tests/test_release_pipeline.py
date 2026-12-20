@@ -46,6 +46,7 @@ class FakeGitHub:
         self.corrupt: tuple[str, str] | None = None
         self.published_order: list[str] = []
         self.uploads: list[tuple[str, str]] = []
+        self.release_uploads: list[tuple[str, str]] = []
         self._id = 0
 
     def _next(self):
@@ -89,6 +90,7 @@ class FakeGitHub:
                  "digest": "sha256:" + hashlib.sha256(data).hexdigest()}
         self.blobs[asset["id"]] = data
         target["assets"].append(asset)
+        self.release_uploads.append((release["tag_name"], name))
         self.uploads.append((repository, name))
 
     def download(self, repository, asset):
@@ -308,8 +310,10 @@ def test_private_checkout_evidence_survives_recovery_outside_customer_assets(ass
     rp.preserve_provenance(github, directory, VERSION, COMMIT, private)
     rp.preserve_provenance(github, directory, VERSION, COMMIT)
     assert github.uploads == [(ORIGIN, private.name)]
+    stage_pair(github, assets, tmp_path)
     run(github, assets)
-    evidence, release = github.store[ORIGIN]
+    evidence = github.store[ORIGIN][0]
+    release = rp.find_release(github, ORIGIN, "v" + VERSION)
     assert evidence["draft"] and not release["draft"]
     assert private.name not in {item["name"] for item in release["assets"]}
     github.blobs[evidence["assets"][0]["id"]] = b"{}"
@@ -424,8 +428,9 @@ def test_release_lookup_paginates_past_one_hundred_private_records(monkeypatch):
     assert rp.find_release(github, ORIGIN, "old") == {"tag_name": "old"}
 
 
-def test_publishes_commercial_bytes_only_to_private_origin(assets):
+def test_publishes_commercial_bytes_only_to_private_origin(assets, tmp_path):
     github = FakeGitHub()
+    stage_pair(github, assets, tmp_path)
     result = run(github, assets)
     assert result["status"] == "PUBLISHED"
     release = github.store[ORIGIN][0]
@@ -450,8 +455,9 @@ def test_resume_refuses_unqualified_release_notes(assets):
     assert not github.published_order
 
 
-def test_already_published_version_is_verified_and_untouched(assets):
+def test_already_published_version_is_verified_and_untouched(assets, tmp_path):
     github = FakeGitHub()
+    stage_pair(github, assets, tmp_path)
     run(github, assets)
     before = json.dumps(github.store, sort_keys=True)
     probes, uploads, published = list(github.write_probes), list(github.uploads), list(github.published_order)
@@ -460,8 +466,9 @@ def test_already_published_version_is_verified_and_untouched(assets):
     assert (probes, uploads, published) == (github.write_probes, github.uploads, github.published_order)
 
 
-def test_same_version_from_another_revision_is_rejected(assets):
+def test_same_version_from_another_revision_is_rejected(assets, tmp_path):
     github = FakeGitHub()
+    stage_pair(github, assets, tmp_path)
     run(github, assets)
     with pytest.raises(rp.ReleaseError, match="manifest"):
         run(github, assets, commit="b" * 40)
@@ -601,16 +608,17 @@ def test_corrupted_upload_is_detected_before_anything_is_public(assets):
 
 # ---- recovery
 
-def test_interrupted_upload_resumes_without_republishing(assets):
+def test_interrupted_upload_resumes_without_republishing(assets, tmp_path):
     github = FakeGitHub()
     github.fail_upload = (ORIGIN, rp.commercial_assets(VERSION)[3])
     with pytest.raises(rp.ReleaseError, match="interrupted"):
         run(github, assets)
     assert github.published_order == []
-    first = list(github.uploads)
+    archive_pair(github, assets, tmp_path)
+    first = list(github.release_uploads)
     assert run(github, assets)["status"] == "PUBLISHED"
-    assert len(github.uploads) == len(set(github.uploads))  # nothing uploaded twice
-    assert set(first) < set(github.uploads)
+    assert len(github.release_uploads) == len(set(github.release_uploads))  # nothing uploaded twice
+    assert set(first) < set(github.release_uploads)
 
 
 def test_visibility_change_before_publication_blocks_private_draft(assets):
@@ -626,8 +634,9 @@ def test_visibility_change_before_publication_blocks_private_draft(assets):
     assert not github.published_order
 
 
-def test_published_release_missing_an_asset_is_never_altered(assets):
+def test_published_release_missing_an_asset_is_never_altered(assets, tmp_path):
     github = FakeGitHub()
+    stage_pair(github, assets, tmp_path)
     run(github, assets)
     github.store[ORIGIN][0]["assets"].pop()
     with pytest.raises(rp.ReleaseError, match="cannot be altered"):
@@ -645,6 +654,11 @@ def rebuilt(assets, tmp_path):
     return {**assets, "commercial": out}
 
 
+def stage_pair(github, assets, tmp_path):
+    rp.stage(github, rp.INSTALLER_ORIGIN, VERSION, COMMIT, assets["commercial"], rp.commercial_assets(VERSION))
+    archive_pair(github, assets, tmp_path)
+
+
 def archive_pair(github, assets, tmp_path):
     root, dist = write_commercial(tmp_path / "owner", edition="flex")
     flex = tmp_path / "flex"
@@ -657,10 +671,31 @@ def archive_pair(github, assets, tmp_path):
     return flex
 
 
+@pytest.mark.parametrize("version", ["3.0.0", "3.1.0"])
+def test_historical_installer_identity(version):
+    assert rp.commercial_assets(version)[0] == f"SentriFaceEdge-{version}-Commercial-x64.exe"
+    with pytest.raises(rp.ReleaseError, match="Historical"):
+        rp.commercial_assets(version, "flex")
+
+
+def test_retry_interrupted_owner_upload_reuses_verified_pair(assets, tmp_path):
+    github = FakeGitHub()
+    github.fail_upload = (ORIGIN, rp.commercial_assets(VERSION, "flex")[3])
+    with pytest.raises(rp.ReleaseError, match="interrupted"):
+        archive_pair(github, assets, tmp_path)
+    flex = tmp_path / "flex"
+    assert "SentriFace Edge Flex" in (flex / "RELEASE-NOTES.md").read_text()
+    rp.owner_checkpoint(github, assets["commercial"], VERSION, COMMIT, flex)
+    assert len(github.release_uploads) == len(set(github.release_uploads))
+
+
 def test_owner_readback_required_for_recovery(assets, tmp_path):
     github = FakeGitHub()
     edge = assets["commercial"]
     rp.stage(github, rp.INSTALLER_ORIGIN, VERSION, COMMIT, edge, rp.commercial_assets(VERSION))
+    with pytest.raises(rp.ReleaseError, match="Flex archive"):
+        run(github, assets)
+    assert not github.published_order
     with pytest.raises(rp.ReleaseError, match="Flex archive"):
         rp.recover_commercial(github, DESTINATIONS, VERSION, COMMIT, tmp_path / "missing")
     flex = archive_pair(github, assets, tmp_path)
@@ -697,8 +732,8 @@ def test_rerun_recovers_the_original_qualified_assets_instead_of_a_rebuild(asset
 
 def test_published_copy_can_be_recovered_without_mutation(assets, tmp_path):
     github = FakeGitHub()
+    stage_pair(github, assets, tmp_path)
     run(github, assets)
-    archive_pair(github, assets, tmp_path)
     before = json.dumps(github.store[ORIGIN], sort_keys=True)
     assert rp.plan_commercial(github, DESTINATIONS, VERSION, COMMIT) == "recover"
     recovered = tmp_path / "recovered"
@@ -729,21 +764,23 @@ def test_partial_private_draft_blocks_rebuild(assets):
     assert rp.plan_commercial(FakeGitHub(), DESTINATIONS, VERSION, COMMIT) == "build"
 
 
-def test_commercial_interruption_uses_same_run_checkpoint(assets):
+def test_commercial_interruption_uses_same_run_checkpoint(assets, tmp_path):
     github = FakeGitHub()
     github.fail_upload = (ORIGIN, rp.commercial_assets(VERSION)[3])
     with pytest.raises(rp.ReleaseError, match="interrupted"):
         run(github, assets)
+    archive_pair(github, assets, tmp_path)
     held = list(github.uploads)
     assert github.uploads == held and github.store[ORIGIN]
     assert run(github, assets)["status"] == "PUBLISHED"
-    assert len(github.uploads) == len(set(github.uploads))
+    assert len(github.release_uploads) == len(set(github.release_uploads))
 
 
 def test_only_published_identical_commercial_bytes_can_supply_the_shared_app(assets, tmp_path):
     github = FakeGitHub()
     with pytest.raises(rp.ReleaseError, match="not published"):
         rp.published_commercial_reference(github, DESTINATIONS, VERSION, COMMIT, tmp_path / "out")
+    stage_pair(github, assets, tmp_path)
     run(github, assets)
     github.store[ORIGIN][0]["assets"][0]["digest"] = "sha256:" + "1" * 64
     with pytest.raises(rp.ReleaseError, match="differs from the published bytes"):
@@ -1308,8 +1345,9 @@ iWJaTPEByjyY9HObh+tZK8GM49ElwBV0
         release_payload.snapshot(tmp_path)
 
 
-def test_unsigned_pilot_cannot_overwrite_canonical_release(assets):
+def test_unsigned_pilot_cannot_overwrite_canonical_release(assets, tmp_path):
     github = FakeGitHub()
+    stage_pair(github, assets, tmp_path)
     run(github, assets)
     github.store[ORIGIN][0]["prerelease"] = False
     snapshots = json.dumps(github.store, sort_keys=True)

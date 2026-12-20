@@ -144,3 +144,19 @@ test("withhold wrong products, unsafe redirects, corrupt receipts and disabled s
   cut = fixture("3.0.0");
   assert.equal((await request()).status, 502);
 });
+
+test("historical checksum reference cannot become a customer pin", async t => {
+  const reference = {
+    version: "3.0.0",
+    sha256: "c8150c17c72d126ecf95dfbdcd528c93302ced13b69b96e5a7cc5b05483fce0b",
+  };
+  const upstream = t.mock.method(globalThis, "fetch", async () => Response.json(repo));
+  for (const pin of [reference, fixture("3.1.0").pin]) {
+    const env = { DOWNLOADS_ENABLED: "true", GITHUB_TOKEN: "fixture",
+      APPROVED_RELEASES: JSON.stringify({ latest: pin, previous: pin }) };
+    for (const path of ["/", "/latest/SHA256SUMS.txt", "/previous/release-manifest.json"]) {
+      assert.equal((await worker.fetch(new Request(origin + path), env)).status, 502);
+    }
+  }
+  assert.equal(upstream.mock.callCount(), 0);
+});

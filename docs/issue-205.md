@@ -257,3 +257,21 @@ Licensed in-app recognition, genuine prior-release upgrade, separate Windows hos
 hosted formal publication remain outside the measured results. No active hosted run.
 Next check #203 previous eligibility and paired approval against the disposable coordinator,
 then run python -m pytest -q tests/test_release_pipeline.py and node --test tests/downloads.test.mjs.
+
+### M4–5 publication guard · 03:26 UTC
+
+From f5b62f6d6c733909a4976fa42932250728baf55a. Moved mandatory paired readback
+to the publication function itself, distinguished release notes, fixed the PR rehearsal
+companion path and made the historical checksum probe explicit. A release note argument
+mismatch and a malformed newline initially broke the release fixture. The retry assertion
+then counted equal companion names in different drafts as duplicates. Count by tag and
+name. python -m pytest -q tests/test_release_pipeline.py tests/test_ci_release_checkpoints.py
+tests/test_ci_installer.py passed 138 with one skip. node --test tests/downloads.test.mjs
+passed five, including rejection of both historical releases as customer pins.
+#203 owns the entire coordinator and its tests, absent on dev. In a disposable checkout
+of 762447b2807831414526092f1a6e9ada4708bc9b use this branch's release_pipeline.py and
+git apply after-203.patch from evidence/issue-205. It requires both installed results and
+the Flex manifest digest, checks the product and rejects promoting 3.1.0. python -m pytest
+-q tests/test_release_cut.py passed eight including rollback. Apply this reviewed delta to
+the real combined tree before merge. No hosted CI. Next run the installed opposite-library
+and reinstall checks, finish docs and apply the combined-tree focused regression.

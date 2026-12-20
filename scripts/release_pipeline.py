@@ -153,9 +153,10 @@ def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: 
         raise ReleaseError("Commercial installer provenance does not match the release revision and version")
     if provenance.get("working_tree_clean") is not True:
         raise ReleaseError("Commercial installer was not built from a clean checkout")
-    notes = root / "docs" / "releases" / f"{version}.md"
+    notes_name = f"{version}-flex.md" if edition == "flex" else f"{version}.md"
+    notes = root / "docs" / "releases" / notes_name
     (out / "RELEASE-NOTES.md").write_text(
-        notes.read_text(encoding="utf-8") if notes.is_file() else default_release_notes(version),
+        notes.read_text(encoding="utf-8") if notes.is_file() else default_release_notes(version, edition),
         encoding="utf-8",
     )
     hashed = [name for name in names if name not in {"SHA256SUMS.txt", "release-manifest.json"}]
@@ -301,15 +302,21 @@ def verify_commercial_provenance(directory: Path, manifest: dict, hashes: dict, 
         raise ReleaseError("Commercial provenance no longer matches the release payload")
 
 
-def default_release_notes(version: str) -> str:
+def default_release_notes(version: str, edition: str = "edge") -> str:
+    product = "SentriFace Edge Flex" if edition == "flex" else "SentriFace Edge"
+    setup = (
+        "An administrator may replace recognition files or return to compatible previous files."
+        if edition == "flex" else
+        "The first successful activation protects this library. Keep the original files and usage details."
+    )
     return (
-        f"# SentriFace Edge {version}\n\n"
+        f"# {product} {version}\n\n"
         "Unsigned Commercial pilot prerelease for Windows x64. Bring your own licensed "
-        "face-recognition models.\n\n"
+        f"face-recognition files. {setup}\n\n"
         "- Verify the installer against `SHA256SUMS.txt` before installing.\n"
-        "- For an upgrade, verify a Safety Copy and run the installer over the existing installation. "
+        "- For an upgrade, verify a Safety Copy and use the compatible edition for this installation. "
         "Keep your current data directory and model files.\n"
-        "- After a fresh recovery, select both separately retained model files in Model Setup.\n"
+        "- After recovery, supply the original recognition files, matching settings and usage details.\n"
         "- The LGPL corresponding-source archive in this release accompanies the installer.\n"
         "- Licence terms: `EULA.txt`. Third-party notices: `THIRD_PARTY_NOTICES.md`.\n\n"
         "Licensed by Suraj Singh. [Product](https://sentriface.in) | "
@@ -944,6 +951,9 @@ def owner_checkpoint(github: Any, edge: Path, version: str, commit: str, flex: P
                 or not set(_uploaded(release)) <= set(names)):
             raise ReleaseError("Owner archive belongs to another qualified pair")
         held = _uploaded(release)
+        for asset in release["assets"]:
+            if asset.get("state") == "starter" and asset["name"] in names:
+                github.delete_asset(repository, asset)
         for filename in names:
             if filename not in held:
                 github.upload(repository, release, filename, flex / filename)
@@ -1042,6 +1052,8 @@ def publish_commercial(github: Any, destinations: list[Destination], version: st
         name: f"sha256:{value}" for name, value in verified.items()
     }:
         raise ReleaseError("Private checkpoint changed after staging")
+    owner_checkpoint(github, directory, version, commit)
+    require_current()
     if release.get("draft"):
         github.publish(destination.repository, release)
     final = find_release(github, destination.repository, f"v{version}")
@@ -1271,7 +1283,6 @@ def main(argv: list[str] | None = None) -> int:
             recover_commercial(github, destinations, version, args.commit, args.commercial)
         elif args.command == "publish":
             require_reviewed_manifest(args.commercial, args.approved_manifest_sha256)
-            owner_checkpoint(github, args.commercial, version, args.commit)
             preserve_provenance(github, args.commercial, version, args.commit)
             preserve_qualification(github, args.commercial, version, args.commit, args.run_id)
             result = publish_commercial(github, destinations, version, args.commit, args.commercial,

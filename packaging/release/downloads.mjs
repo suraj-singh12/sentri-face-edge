@@ -32,11 +32,12 @@ async function github(path, token, binary = false) {
   return response;
 }
 
-function filenames(pin) {
+function filenames(pin, probe = false) {
   if (typeof pin.version !== "string" || !/^\d+\.\d+\.\d+$/.test(pin.version) ||
       !/^[a-f0-9]{64}$/.test(pin.sha256)) throw Error();
-  if (pin !== reference && [reference.version, "3.1.0"].includes(pin.version)) throw Error();
-  const suffix = pin === reference ? "-Commercial-x64.exe" : "-x64.exe";
+  if (probe ? pin.version !== reference.version || pin.sha256 !== reference.sha256
+            : [reference.version, "3.1.0"].includes(pin.version)) throw Error();
+  const suffix = probe ? "-Commercial-x64.exe" : "-x64.exe";
   const installer = "SentriFaceEdge-" + pin.version + suffix;
   return [
     installer, installer + ".sha256", installer + ".provenance.json",
@@ -72,16 +73,16 @@ function privateMetadata(value) {
   return /edge[ -]?flex|sentriface-edge-installers|owner-[0-9]+[.]/i.test(JSON.stringify(value));
 }
 
-async function download(pin, filename, token) {
+async function download(pin, filename, token, probe = false) {
   if (!token) throw Error();
-  if (!filenames(pin).includes(filename)) return new Response(null, { status: 404 });
+  if (!filenames(pin, probe).includes(filename)) return new Response(null, { status: 404 });
   const tag = "v" + pin.version;
   const info = await (await github("", token)).json();
   if (info.full_name !== repository || info.private !== true || info.archived || info.disabled) throw Error();
   const release = await (await github("/releases/tags/" + tag, token)).json();
   if (release.draft !== false || release.prerelease !== true || release.tag_name !== tag) throw Error();
   const assets = new Map(release.assets.map(asset => [asset.name, asset]));
-  if (pin !== reference) {
+  if (!probe) {
     const names = filenames(pin);
     if (assets.size !== names.length || !names.every(name => assets.has(name))) throw Error();
   }
@@ -93,7 +94,7 @@ async function download(pin, filename, token) {
   const bytes = await receipt.arrayBuffer();
   if (bytes.byteLength !== manifest.size || await sha256(bytes) !== pin.sha256) throw Error();
   const data = JSON.parse(new TextDecoder().decode(bytes));
-  if (pin !== reference && (data.product !== "edge" || privateMetadata(data))) throw Error();
+  if (!probe && (data.product !== "edge" || privateMetadata(data))) throw Error();
   if (data.contract !== "sentriface.release-manifest" || data.contract_version !== 1 ||
       data.edition !== "commercial" || data.version !== pin.version || data.tag !== tag ||
       data.qualification?.publishable !== true || data.assets.length + 1 !== assets.size) throw Error();
@@ -149,7 +150,7 @@ async function verifyChecksum(token) {
     if (await cache.match(key)) return busy();
     await cache.put(key, new Response("busy", { headers: { "Cache-Control": "public, max-age=60" } }));
   }
-  const response = await download(reference, "SHA256SUMS.txt", token);
+  const response = await download(reference, "SHA256SUMS.txt", token, true);
   const bytes = await response.arrayBuffer();
   const digest = await sha256(bytes);
   if (bytes.byteLength !== 1006 ||
