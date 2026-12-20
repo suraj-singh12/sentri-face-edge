@@ -107,3 +107,7 @@ Choose [conservative review](PHASE2.md#mapir-pose-study) for the next isolated t
 ## #197 and #198 · 20 December 2026
 
 [Research recommendation](VALIDATION.md) pending owner acceptance. Qualify .80 independently with the same conservative cuts. Keep .21 evaluator-only and require explicit operator confirmation. No threshold, UI or release decision inferred.
+
+## #197 and #198 · Independent study checkpoint
+
+[Recommendation A](INDEPENDENT.md) keeps .80 as an independent research arm. No new data support changing review policy, commercial status or production settings. Owner acceptance remains open.

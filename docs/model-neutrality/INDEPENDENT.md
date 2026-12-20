@@ -183,3 +183,22 @@ R2 diagnostic calibration digest regenerated from the original evaluation
 profile. This verifies the rebound bytes and policy, without claiming new
 accuracy. The next action is authorized custody and eligibility screening,
 not another replay of the exploratory cohort.
+
+## I3 · Handoff
+
+**A · Candidate warrants further qualification only.** The existing .80
+result still falls ten correct prompts short of the proposed FNIR goal on
+65 known attempts. The data do not show whether the advantage over .90
+generalizes. Do not alter default behavior or promote the candidate.
+[Permanent report, machine-readable aggregates and commands](https://github.com/suraj-singh12/sentri-face-edge/tree/41bd592934d76278316cb58ae7ffa39fd97fbe3d/evidence/phase-2/p2.2-p2.3/2026-12-20-independent)
+record 76 focused passes and two separate fictional worker configurations
+on Linux, including synthetic Chromium. No hosted qualification claimed.
+
+Resume after the [I0 registration](https://github.com/suraj-singh12/sentri-face-edge/commit/4a8576e91f5dac4d1e173e8576ed4f921c7ac04d),
+[I1 access audit](https://github.com/suraj-singh12/sentri-face-edge/commit/dc9f5d320a97f5d260d92ab0fe2c1dab1b150cc5)
+and [I2 evaluator](https://github.com/suraj-singh12/sentri-face-edge/commit/8f23ac0cc7665d6de18172b15a455b67bf1c1915).
+Only tests, research tools and engineering records changed. Product README,
+operator guidance, licensing, storage and distribution remain unchanged.
+Do not repeat R2 or tune against either historical partition. Obtain the
+two private prerequisites, agree targets, document eligible counts and
+apply the local freeze before first inference.

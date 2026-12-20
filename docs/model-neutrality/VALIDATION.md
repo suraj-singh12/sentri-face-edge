@@ -212,3 +212,7 @@ instructions, production configuration or activation changes are needed.
 Next obtain a custodian-reviewed cohort and authorized local research quartet.
 Have the owner approve operating targets and review dispositions, then freeze
 and run M3. Preserve isolated libraries and evidence separation.
+
+## #197 and #198 · Independent study checkpoint
+
+Continue with the [independent study](INDEPENDENT.md) and its versioned registration. The prior checks remain historical controls.
