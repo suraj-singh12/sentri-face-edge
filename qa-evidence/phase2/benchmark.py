@@ -6,7 +6,6 @@ import argparse
 import hashlib
 import json
 import platform
-import resource
 import secrets
 import tempfile
 from collections import Counter, defaultdict
@@ -31,6 +30,18 @@ from sentriface.models import EmbeddingRecord, FaceBox
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def peak_memory_mib():
+    if platform.system() == "Windows":
+        import psutil
+
+        return psutil.Process().memory_info().peak_wset / 1024**2
+    import resource
+
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (
+        1024**2 if platform.system() == "Darwin" else 1024
+    )
 
 
 def load_manifest(path):
@@ -282,9 +293,7 @@ def main():
                     previous.close()
                     engine.initialize()
                 partitions[split] = score_partition(engine, samples, stages)
-            peak_rss_mib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (
-                1024**2 if platform.system() == "Darwin" else 1024
-            )
+            peak_rss_mib = peak_memory_mib()
             output = {
                 "pipeline": json.loads(engine.embedding_space.serialize()),
                 "calibration_sha256": digest(model_dir / "calibration.json"),
