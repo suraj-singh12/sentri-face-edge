@@ -1,0 +1,24 @@
+# From sf205-new (edge) or sf205-newflex (flex), after building both from the same revision.
+set -eu -o pipefail
+product=$1
+proof=../sf205-proof/evidence/issue-205
+logs=$proof/latest/$product
+root=C:/Users/Administrator/check207pair
+mkdir -p "$logs" "$proof/latest/installed-screens"
+export PYTHONPATH="src;tests;C:/Users/Administrator/qa205"
+export MSYS2_ARG_CONV_EXCL='/VERY;/SUPP;/NORE;/DIR='
+function fixture {
+    sed -e 's/check205/check207pair/g' -e 's/sf205-final/sf205-new/g' -e 's@issue-205/installed-screens@issue-205/latest/installed-screens@g' "$proof/$1" | bash -s -- "$product"
+}
+fixture final-check > "$logs/lifecycle.log" 2>&1
+fixture final-browser > "$logs/browser.log" 2>&1
+fixture final-assemble > "$logs/assembly.log" 2>&1
+fixture final-accept > "$logs/installed.log" 2>&1
+for test in sessions damaged
+do
+    ~/py312/python -u "$proof/$test.py" "$root" "$product" > "$logs/$test.log" 2>&1
+done
+if test "$product" = flex
+then
+    ~/py312/python "$proof/reopen.py" "$root" "$product" > "$logs/reopen.log" 2>&1
+fi

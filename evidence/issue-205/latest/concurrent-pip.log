@@ -1,0 +1,6 @@
+Successfully built sentriface-edge
+Installing collected packages: sentriface-edge
+  Attempting uninstall: sentriface-edge
+    Found existing installation: sentriface-edge 2.0.0
+    Uninstalling sentriface-edge-2.0.0:
+ERROR: Could not install packages due to an OSError: [WinError 2] The system cannot find the file specified
