@@ -1,6 +1,7 @@
 """Run the two pinned pipelines sequentially against one private pose inventory."""
 
 import argparse
+import gc
 import json
 import platform
 import secrets
@@ -224,6 +225,10 @@ def run(name, directory, manifest, scratch, *, pins=None):
                 data["policies"] = {key: evaluate(probes, policy) for key, policy in policies.items()}
                 data.update(enrollment=counts, init_ms=round(init, 2), enrollment_ms=round(enrollment, 2))
                 output[split] = data
+        # close() releases the store only. Drop the runtime and collect cycles
+        # before loading the next pair so peak RSS reflects one engine at a time.
+        del engine
+        gc.collect()
     output["peak_mib"] = round(peak_memory_mib(), 2)
     return output
 
