@@ -1,0 +1,53 @@
+Installed flex 3a70cd6f51703a3ebfcc416719c893739e8cbdd7fb70c6412ced28e3f2f5691e
+Traceback (most recent call last):
+  File "C:\Users\Administrator\repos\sf205-proof\evidence\issue-205\installed.py", line 157, in <module>
+    with app(True) as (call, state):
+         ^^^^^^^^^
+  File "C:\Users\Administrator\py312\Lib\contextlib.py", line 137, in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\repos\sf205-proof\evidence\issue-205\installed.py", line 44, in app
+    assert process.poll() is None, process.returncode
+           ^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2
+Installed flex 3a70cd6f51703a3ebfcc416719c893739e8cbdd7fb70c6412ced28e3f2f5691e
+Traceback (most recent call last):
+  File "C:\Users\Administrator\repos\sf205-proof\evidence\issue-205\installed.py", line 112, in <module>
+    with app(True) as (call, state):
+         ^^^^^^^^^
+  File "C:\Users\Administrator\py312\Lib\contextlib.py", line 137, in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\repos\sf205-proof\evidence\issue-205\installed.py", line 44, in app
+    assert process.poll() is None, process.returncode
+           ^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2
+Installed flex 3a70cd6f51703a3ebfcc416719c893739e8cbdd7fb70c6412ced28e3f2f5691e
+Existing unmarked encrypted library
+Traceback (most recent call last):
+  File "C:\Users\Administrator\repos\sf205-proof\evidence\issue-205\installed.py", line 157, in <module>
+    with app(True) as (call, state):
+         ^^^^^^^^^
+  File "C:\Users\Administrator\py312\Lib\contextlib.py", line 137, in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\repos\sf205-proof\evidence\issue-205\installed.py", line 44, in app
+    assert process.poll() is None, process.returncode
+           ^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2
+Traceback (most recent call last):
+  File "C:\Users\Administrator\repos\sf205-proof\evidence\issue-205\cross.py", line 35, in <module>
+    incompatible()
+  File "C:\Users\Administrator\repos\sf205-proof\evidence\issue-205\cross.py", line 22, in incompatible
+    before = digest(exe), digest(db)
+                          ^^^^^^^^^^
+  File "C:\Users\Administrator\repos\sf205-proof\evidence\issue-205\cross.py", line 18, in digest
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+                          ^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\py312\Lib\pathlib.py", line 1019, in read_bytes
+    with self.open(mode='rb') as f:
+         ^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\py312\Lib\pathlib.py", line 1013, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\Administrator\\check205\\flex\\onboard\\sentriface.db'
