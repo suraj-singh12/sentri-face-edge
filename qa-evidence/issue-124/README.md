@@ -1,7 +1,7 @@
 # Issue #124 evidence: Skip for now guard in Review photos
 
 Starting head `cc29518a2e09038d454a91af8946266ee944e98c`. The requirement-by-requirement record is
-in [FOLLOWUP-EXECUTION-STATE.md](../../FOLLOWUP-EXECUTION-STATE.md) § Issue #124.
+in [FOLLOWUP-EXECUTION-STATE.md](../../docs/historical/FOLLOWUP-EXECUTION-STATE.md) § Issue #124.
 
 ## Before and after
 

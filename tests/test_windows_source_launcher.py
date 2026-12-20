@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -16,7 +17,9 @@ POWERSHELL = shutil.which("powershell") or shutil.which("pwsh")
 
 @unittest.skipUnless(os.name == "nt" and POWERSHELL, "Windows PowerShell is required")
 class WindowsSourceLauncherTest(unittest.TestCase):
-    def _run(self, *arguments: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    def _run(
+        self, *arguments: str, env: dict[str, str], script: Path = LAUNCHER
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [
                 POWERSHELL,
@@ -25,7 +28,7 @@ class WindowsSourceLauncherTest(unittest.TestCase):
                 "-ExecutionPolicy",
                 "Bypass",
                 "-File",
-                str(LAUNCHER),
+                str(script),
                 *arguments,
             ],
             cwd=ROOT,
@@ -45,6 +48,34 @@ class WindowsSourceLauncherTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("dev|onnx|models|reset|help", result.stdout)
         self.assertIn("installed-product", result.stdout)
+
+    def test_moved_requirements_preserve_existing_dependency_fingerprint(self) -> None:
+        # Run the launcher's fingerprint calculation without installing packages or starting the UI.
+        launcher = LAUNCHER.read_text(encoding="utf-8")
+        start = launcher.index("$DependencyFiles =")
+        end = launcher.index("$FingerprintFile =", start)
+        with tempfile.TemporaryDirectory() as temporary:
+            script = Path(temporary) / "fingerprint.ps1"
+            script.write_text(
+                "$ErrorActionPreference = 'Stop'\n"
+                "$ProjectDir = $PWD.Path\n"
+                + launcher[start:end]
+                + "\n$DependencyFingerprint\n",
+                encoding="utf-8-sig",
+            )
+            result = self._run(env=dict(os.environ), script=script)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        files = [
+            ROOT / "pyproject.toml",
+            ROOT / "requirements/requirements-runtime.txt",
+            ROOT / "requirements/requirements-test.txt",
+            ROOT / "requirements/requirements-index.txt",
+            ROOT / "requirements-release.lock",
+        ]
+        material = "\n".join(
+            f"{path.name}={hashlib.sha256(path.read_bytes()).hexdigest().upper()}" for path in files
+        )
+        self.assertEqual(result.stdout.strip(), hashlib.sha256(material.encode()).hexdigest())
 
     def test_reset_helper_is_exactly_scoped_to_windows_development_credentials(self) -> None:
         helper = (ROOT / "scripts" / "reset_windows_dev_credentials.py").read_text(
