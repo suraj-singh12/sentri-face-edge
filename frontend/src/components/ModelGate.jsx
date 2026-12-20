@@ -148,12 +148,10 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       }
       if (failure.code === "model_calibration_failed") setAdvanced(true);
       if (candidate && failure.payload?.retry === "choose_both_files") setCandidate(null);
-      if (!replacing && failure.code === "model_library_incompatible") {
-        const next = await apiGet("/api/models/status", { silent: true, dedupe: false }).catch(() => null);
-        if (next) {
-          onStatus?.(next);
-          setCandidate(next.candidate_bundles?.[0] || null);
-        }
+      // A recheck must retain the original settings and declaration. Only the
+      // install response can identify a newly copied pair for verification.
+      if (!replacing && !candidate && failure.code === "model_library_incompatible" && failure.payload?.candidate_bundle?.bundle_id) {
+        setCandidate(failure.payload.candidate_bundle);
       }
       setError(recognitionGuidance(failure.code));
     } finally {

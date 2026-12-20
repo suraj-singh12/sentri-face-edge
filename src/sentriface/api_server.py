@@ -2452,9 +2452,11 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     license_reference=str(payload.get("license_reference") or ""),
                     license_name=str(payload.get("license_name") or ""),
                 )
-                preparation = self.server.model_activation.prepare_model_activation(
-                    bundle.bundle_id
-                )
+                try:
+                    preparation = self.server.model_activation.prepare_model_activation(bundle.bundle_id)
+                except ModelActivationRefused as exc:
+                    self._model_route_error(exc, candidate=bundle.dto())
+                    return
                 self.server.log_event(
                     "model-bundle-prepared",
                     actor=self.auth_user.username,
@@ -3738,7 +3740,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             payload["committed"] = exc.committed
         self._json(payload, status=status)
 
-    def _model_route_error(self, exc: Exception) -> bool:
+    def _model_route_error(self, exc: Exception, *, candidate: dict[str, object] | None = None) -> bool:
         """Issue #122 A12: model setup failures return a stable code, never runtime text or paths."""
         endpoint = urlparse(self.path).path
         if not endpoint.startswith("/api/models/") or isinstance(
@@ -3751,6 +3753,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             detail=sanitized_model_detail(exc),
         )
         payload = failure.payload()
+        if failure.code == "model_library_incompatible" and candidate is not None:
+            # Legacy verification needs the exact copy, including its declaration.
+            payload["candidate_bundle"] = candidate
         if endpoint.endswith("/execute"):
             payload["committed"] = False
         status = HTTPStatus.CONFLICT if failure.conflict else HTTPStatus.UNPROCESSABLE_ENTITY

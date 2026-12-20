@@ -2,6 +2,8 @@
 
 ## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
 
+Recovery regression on `1906c69910ffedab010983d6c19a0df89cd6ab26` exposed a second ambiguity. Two copies of the same pair can have different declarations. A failed recheck offered the newest copy for legacy verification. The install response now identifies its exact candidate on library mismatch. Rechecking preserves that candidate through independent verification and activation. The restored-library browser test reproduced the wrong ID before the fix and passed on both the PR source and the isolated edition backend afterward.
+
 Two distinct matching graphs can each satisfy the simple detection output rule. A first-success strategy could silently reverse roles. [Focused experiment](https://github.com/suraj-singh12/sentri-face-edge/issues/207#issuecomment-7881144189) and [synthetic journeys](https://github.com/suraj-singh12/sentri-face-edge/tree/457ec4b0f78c54806220742738cb9b9170f72e74/evidence/issue-207) cover both orders, duplicates, zero matches and ambiguity. These checks establish interface compatibility only. Real-file qualification and the original N01–03 and N16–19 obligations carry forward.
 
 ## Recognition display · [#202](https://github.com/suraj-singh12/sentri-face-edge/issues/202)

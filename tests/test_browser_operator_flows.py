@@ -4204,12 +4204,29 @@ def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path
                 gate.get_by_role("button", name="Choose models…").click()
             chooser.value.set_files([older.directory / "detector.onnx", older.directory / "recognizer.onnx"])
             gate.get_by_role("button", name=re.compile("^Non-commercial research")).click()
+            # Same embedding space, different declaration. The most recent copy
+            # must not replace the selected original during a failed recheck.
+            owner = gate.get_by_label("Organization or owner", exact=False)
+            owner.fill("Other lab")
+            gate.get_by_label(re.compile("^I confirm that I am allowed")).check()
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")) as copied:
+                gate.get_by_role("button", name="Check files").click()
+            assert copied.value.json()["code"] == "model_library_incompatible"
+            alternate = server.model_bundles.list_bundles(limit=1)[0]
+            assert alternate.bundle_id not in {older.bundle_id, bundle.bundle_id}
+            assert copied.value.json()["candidate_bundle"]["bundle_id"] == alternate.bundle_id
+            expect(gate.get_by_role("button", name="Check again")).to_be_visible()
+            owner.fill("")
             gate.get_by_label(re.compile("^I confirm that I am allowed")).check()
             with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")) as repeated:
                 gate.get_by_role("button", name="Check files").click()
             duplicate = repeated.value.json()
             assert duplicate["code"] == "model_bundle_exists"
             assert duplicate["candidate_bundle"]["bundle_id"] == older.bundle_id
+            with page.expect_response(lambda reply: reply.url.endswith("/api/models/activation/prepare")) as rechecked:
+                gate.get_by_role("button", name="Check again").click()
+            assert rechecked.value.json()["code"] == "model_library_incompatible"
+            expect(gate.get_by_role("alert")).to_contain_text("do not match this library")
 
             gate.get_by_role("button", name="Verify original files…").click()
             dialog = page.get_by_role("dialog", name="Verify original files")
@@ -4217,6 +4234,7 @@ def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path
             with page.expect_response(lambda reply: "/api/models/lineage?" in reply.url) as inspected:
                 dialog.get_by_role("button", name="Check files").click()
             assert inspected.value.ok, inspected.value.json()
+            assert f"bundle_id={older.bundle_id}" in inspected.value.url
             found = inspected.value.json()
             assert found["space_id"] == original_space.fingerprint and found["inventory"] == inventory
             assert found["pipeline"]["recognizer_sha256"] == older.components["recognizer"]["sha256"]
