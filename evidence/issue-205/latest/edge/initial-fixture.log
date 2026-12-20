@@ -1,0 +1,14 @@
+Commercial installed-artifact inspection passed
+Traceback (most recent call last):
+  File "C:\Users\Administrator\repos\sf205-new\scripts\create_synthetic_installation_fixture.py", line 14, in <module>
+    from sentriface.backup_service import BackupService
+  File "C:\Users\Administrator\py312\Lib\site-packages\sentriface\backup_service.py", line 20, in <module>
+    from sentriface import __version__
+ImportError: cannot import name '__version__' from 'sentriface' (unknown location)
+Could not create the disposable synthetic fixture
+At C:\Users\Administrator\repos\sf205-new\scripts\rehearse_windows_installer_lifecycle.ps1:123 char:32
++ ... DE -ne 0) { throw "Could not create the disposable synthetic fixture" ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Could not creat...nthetic fixture:String) [], RuntimeException
+    + FullyQualifiedErrorId : Could not create the disposable synthetic fixture
+ 
