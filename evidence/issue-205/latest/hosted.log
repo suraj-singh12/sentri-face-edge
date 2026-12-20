@@ -1,0 +1,11 @@
+2026-12-20T04:41:34.8325970Z CI acceptance stage elapsed: 4.8s (Create isolated release environment)
+2026-12-20T04:41:53.0892465Z CI acceptance stage elapsed: 18.3s (Install exact release dependency lock)
+2026-12-20T05:35:36.9114278Z CI acceptance stage elapsed: 3223.8s (Build unsigned acceptance installer)
+2026-12-20T05:35:57.0720065Z Commercial installed-artifact inspection passed
+2026-12-20T05:35:57.1025234Z CI acceptance stage elapsed: 20.2s (Inspect installed Commercial BYOM artifact)
+2026-12-20T05:35:57.3519752Z Validated installer: SentriFaceEdge-2.0.0-x64.exe
+2026-12-20T05:35:57.3520783Z Installer SHA-256: 662c5c60fae4cea6c24b946e1e6c4760bd885f814a449553f29378be9000783d
+2026-12-20T05:35:57.3624614Z CI acceptance stage elapsed: 0.3s (Verify Commercial installer publication inputs)
+2026-12-20T05:37:10.7142828Z Installer lifecycle rehearsal passed. Evidence: D:\a\_temp\sentriface-acceptance-03e0398a-30ef-4326-9704-17fa1e7bd926\lifecycle
+2026-12-20T05:37:10.7458057Z CI acceptance stage elapsed: 73.4s (Run populated installer lifecycle rehearsal)
+      "artifact-digest": "ee4cb80d41cea00688fd9eae3d199244db73ca330f504a50057faa2e5443177a",
