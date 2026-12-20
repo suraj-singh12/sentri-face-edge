@@ -1,0 +1,5 @@
+# Retain exact candidate bytes on Windows and Unix.
+*.exe.provenance.json -text
+*.exe.sha256 -text
+SHA256SUMS.txt -text
+release-manifest.json -text
