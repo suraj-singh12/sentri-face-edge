@@ -1,0 +1,1 @@
+SentriFace could not start safely: SentriFace refused real-model startup because OS-enforced offline mode is not active: Windows Defender Firewall is disabled for profile(s): Domain, Private, Public; outbound block rule is not effectively enforced
