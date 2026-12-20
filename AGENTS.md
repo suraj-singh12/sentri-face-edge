@@ -1,5 +1,9 @@
 # SentriFace Edge contributor guidance
 
+## Standing development and release flow
+
+Follow [release cut](docs/RELEASE_PROCESS.md#release-cut) for explicit owner release requests. Start every change with a self-contained issue and latest dev. Keep ordinary development separate from release. Update and review all applicable docs before promotion. A cut ends with verified Windows downloads, retained owner assets, current records and clean repository state. Preserve exact approvals and stop on material blockers. No release from a discussion or ordinary merge.
+
 ## Active model-neutrality campaign (Phase 1 and Phase 2; owner-approved 2026-12-15)
 
 For this campaign, **dev is the integration branch**; this explicitly supersedes the historical `v2-hardening-followups` default for its work only. Read [docs/model-neutrality/README.md](docs/model-neutrality/README.md) and all linked living records before beginning or resuming a task. Read the original applicable audit finding, full report and supporting evidence at the pinned links, not merely a summary. Reconcile live refs, issues, PRs, CI and release state against STATUS. Follow [#155](https://github.com/suraj-singh12/sentri-face-edge/issues/155) and [#156](https://github.com/suraj-singh12/sentri-face-edge/issues/156); the published #150 unsigned pilot is the reference for [P1.1 #160](https://github.com/suraj-singh12/sentri-face-edge/issues/160).
