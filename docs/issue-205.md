@@ -43,3 +43,15 @@ Initial commands git diff --stat origin/dev...origin/feature/issue-201-release-c
 origin/dev...origin/fix/issue-202-recognition-copy confirmed overlap. Windows VM initially lacked gh, rg, Python 3.12,
 Inno Setup and MSVC. Use GitHub integration, git grep and verified Python 3.12.10.
 Next run python -m pip install -r requirements-release.lock under Python 3.12 and implement M1–M2.
+
+### M1 · 02:54 UTC
+
+Added recognition_policy, encrypted app_settings compare-and-set, activation commitment after runtime swap,
+restart reconciliation for interrupted first setup, staged restore protection and API readiness checks.
+The digest covers detector, recognizer, calibration bytes, use details and recognition config. The new confirming
+actor and timestamp may differ on repair. Existing vector lineage checks still apply. No schema change.
+Python 3.12.10 pip install -r requirements-release.lock succeeded. pip check clean. npm ci --ignore-scripts
+succeeded via node and npm-cli.js after the Git Bash npm shim failed.
+PYTHONPATH=src python -m pytest -q tests/test_model_activation.py passed 13, including failed publication,
+competing plans, encrypted reopen and config mismatch. See evidence/issue-205/activation.txt.
+Next cover CLI, repair, old/fresh restore, startup and API. No CI yet.

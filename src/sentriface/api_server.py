@@ -51,7 +51,9 @@ from sentriface.backup_service import (
     BackupRestoreError,
     BackupService,
 )
+from sentriface import recognition_policy as policy
 from sentriface.cli import (
+    _identity_store,
     build_dev_engine,
     build_onnx_engine,
     build_onnx_recognition_runtime,
@@ -627,6 +629,12 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             self.model_error = "Model activation recovery requires restarting SentriFace"
             return False
         try:
+            binding = self.model_activation.policy()
+            if policy.protected(binding):
+                bundle = self.model_activation.startup_bundle()
+                if bundle is None or bundle.directory != self.config.detector_model.parent:
+                    raise ModelSetupError(policy.PROTECTED)
+                policy.require_match(binding, bundle.components, self.model_usage, self.config)
             for path in self._model_files():
                 try:
                     stat = path.stat()
@@ -636,7 +644,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                     ) from exc
                 if self.model_fingerprints.get(str(path.resolve())) != (stat.st_size, stat.st_mtime_ns):
                     raise OSError(f"Model setup file changed or was replaced: {path.name}")
-        except OSError as exc:
+        except (OSError, ModelSetupError) as exc:
             self.model_ready = False
             self.model_error = redact_log_text(str(exc))
             self.log_event("model-setup-required", error=self.model_error)
@@ -651,9 +659,10 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             active = None
             self.model_ready = ready = False
             self.model_error = redact_log_text(str(exc))
+        protected = policy.protected(self.model_activation.policy())
         can_configure = bool(user and user.has("administer"))
         candidates = []
-        if can_configure and not ready:
+        if can_configure and not ready and not protected:
             active_id = active.active_bundle_id if active else None
             candidates = [
                 bundle.dto()
@@ -678,6 +687,8 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             "error": error,
             "error_code": error_code,
             "can_configure": can_configure,
+            "protected": protected,
+            "edition": policy.edition(),
             "lineage_required": lineage_required,
             "combinations": MODEL_COMBINATIONS,
             "requirements": {
@@ -699,6 +710,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             raise ModelSetupError("Model activation recovery requires restarting SentriFace")
         bundle = self.model_bundles.read_bundle(bundle_id)
         runtime = self.model_activation.runtime_factory(bundle, self.engine.config)
+        policy.require_match(self.model_activation.policy(), bundle.components, runtime.usage, runtime.config)
         if runtime.embedding_space is None:
             raise ModelSetupError("Verified models have no embedding space identity")
         return runtime.embedding_space, self.engine.store.embedding_inventory_fingerprint()
@@ -1880,6 +1892,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 )
                 return
             if parsed.path == "/api/models/upload":
+                if policy.protected(self.server.model_activation.policy()) and self.server.models_available():
+                    raise ModelSetupError(policy.PROTECTED)
                 _validate_model_upload_query(parsed.query)
                 kind = _query_value(parsed.query, "kind").strip().casefold()
                 if kind not in {"detector", "recognizer", "calibration"}:
@@ -2435,8 +2449,13 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 if usage_basis is None:
                     raise InputValidationError("Choose a supported model combination", "unsupported_model_combination")
                 calibration_upload = str(payload.get("calibration_upload_id") or "").strip() or None
+                binding = self.server.model_activation.policy()
+                if policy.protected(binding) and self.server.models_available():
+                    raise ModelSetupError(policy.PROTECTED)
                 active = self.server.model_activation.active_state()
                 bundle = self.server.model_bundles.create_bundle(
+                    repair_policy=binding if policy.protected(binding) else None,
+                    config=self.server.config,
                     detector_upload_id=_required(payload, "detector_upload_id"),
                     recognizer_upload_id=_required(payload, "recognizer_upload_id"),
                     calibration_upload_id=calibration_upload,
@@ -3860,22 +3879,32 @@ def create_server(
         protect_existing_managed_data(data_dir, config.storage_key, backup_dir=config.backup_dir)
         authority = ModelBundleAuthority(data_dir / "models")
         authority.cleanup_stale_uploads()
-        startup_bundle = (
-            resolve_startup_model_bundle(authority, reconcile_interrupted=True) if runtime == "onnx" else None
-        )
-        if startup_bundle is not None:
-            config = replace(
-                config,
-                detector_model=startup_bundle.directory / "detector.onnx",
-                recognizer_model=startup_bundle.directory / "recognizer.onnx",
-            )
         model_ready = True
         model_error = ""
         if runtime == "dev":
             engine = build_dev_engine(data_dir, config)
         else:
+            store = _identity_store(config)
+            existing = config.db_path.exists() or (authority.root / "active.json").exists()
+            store.initialize()
+            binding = policy.admit(store, existing=existing)
             try:
+                bundle = resolve_startup_model_bundle(
+                    authority, reconcile_interrupted=True,
+                    adopt_legacy=binding in (None, policy.FLEX),
+                    setup_pending=binding == policy.SETUP,
+                )
+                if binding == policy.SETUP or (policy.protected(binding) and bundle is None):
+                    raise ModelSetupError(policy.PROTECTED if policy.protected(binding) else "Model file not found")
+                if bundle is not None:
+                    config = replace(
+                        config,
+                        detector_model=bundle.directory / "detector.onnx",
+                        recognizer_model=bundle.directory / "recognizer.onnx",
+                    )
                 engine = build_onnx_engine(config)
+                if policy.protected(binding):
+                    policy.require_match(binding, bundle.components, engine.model_usage, engine.config)
             except Exception as exc:
                 model_ready = False
                 model_error = redact_log_text(str(exc).strip("'")) or "Recognition models are missing or invalid"

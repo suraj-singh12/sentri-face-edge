@@ -198,6 +198,8 @@ class ModelBundleAuthority:
         license_name: str = "",
         operator_declaration: str | None = None,
         active_identity: tuple[str, str] | None = None,
+        repair_policy: str | None = None,
+        config=None,
     ) -> ModelBundle:
         with self._lock:
             self._prepare_roots()
@@ -235,8 +237,19 @@ class ModelBundleAuthority:
                     license_name=license_name,
                     operator_declaration=operator_declaration,
                 )
-                del declaration
                 components = _component_records(staging)
+                if repair_policy is not None:
+                    from sentriface.recognition_policy import require_match
+                    from dataclasses import replace
+
+                    thresholds = load_similarity_calibration(
+                        staging / CALIBRATION_FILENAME, staging / "recognizer.onnx",
+                    )["thresholds"]
+                    calibrated = replace(
+                        config, high_confidence=thresholds["strong"],
+                        medium_confidence=thresholds["likely"], possible_confidence=thresholds["possible"],
+                    )
+                    require_match(repair_policy, components, declaration, calibrated)
                 fingerprint = _bundle_fingerprint(components)
                 identity = _bundle_identity(staging, components)
                 if active_identity and calibration is None:
@@ -248,7 +261,8 @@ class ModelBundleAuthority:
                     if (active and active.fingerprint == active_fingerprint
                             and _matches_legacy_default(staging, components, active)):
                         raise ModelSetupError("The selected model bundle is already active")
-                matches = self._bundles_with_identity(identity)
+                # A damaged immutable directory must not prevent a verified repair.
+                matches = [] if repair_policy else self._bundles_with_identity(identity)
                 if len(matches) > 1:
                     raise ModelSetupError("Existing model bundle authority is ambiguous")
                 if len(matches) == 1:

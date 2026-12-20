@@ -7766,6 +7766,30 @@ class SQLiteIdentityStore:
             conn.execute("BEGIN")
             return self._read_library_space(conn) is None and self._has_embedding_data(conn)
 
+    def recognition_policy(self) -> str | None:
+        from sentriface.recognition_policy import validate_policy
+
+        with self._connect() as conn:
+            row = conn.execute("SELECT value FROM app_settings WHERE key='recognition_policy_v1'").fetchone()
+        return validate_policy(row[0] if row else None)
+
+    def commit_recognition_policy(self, expected: str | None, value: str) -> None:
+        from sentriface.recognition_policy import SETUP, protected, validate_policy
+
+        validate_policy(value)
+        if expected is not None and (expected != SETUP or not protected(value)):
+            raise ModelSetupError("Recognition configuration is protected.")
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT value FROM app_settings WHERE key='recognition_policy_v1'").fetchone()
+            if (row[0] if row else None) != expected:
+                raise ModelSetupError("Recognition setup was already completed.")
+            conn.execute(
+                """INSERT INTO app_settings (key, value, updated_at) VALUES ('recognition_policy_v1', ?, ?)
+                   ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
+                (value, utc_now()),
+            )
+
     def library_embedding_space(self) -> EmbeddingSpace | None:
         with self._connect() as conn:
             space = self._read_library_space(conn)
