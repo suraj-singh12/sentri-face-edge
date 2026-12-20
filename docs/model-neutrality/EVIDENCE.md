@@ -1,5 +1,9 @@
 # Original evidence custody and verification
 
+## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
+
+[Originals, comparisons, runner, combined patch and verification](https://github.com/suraj-singh12/sentri-face-edge/tree/457ec4b0f78c54806220742738cb9b9170f72e74/evidence/issue-207) cover 267 frontend tests and seven focused browser flows on the PR source. With the edition backend, 103 Python tests, 88 subtests and two browser journeys passed. One optional authorized-pair test skipped. [Download 81 PNGs](https://github.com/suraj-singh12/sentri-face-edge/blob/457ec4b0f78c54806220742738cb9b9170f72e74/evidence/issue-207/SentriFace-207.zip) and verify SHA-256 `d5ae0fcf9a4ef276dc39bf8d1c7b07a96683ff9b8bd283b0c607d6610eaea85b`.
+
 ## Recognition display · [#202](https://github.com/suraj-singh12/sentri-face-edge/issues/202)
 
 [Updated captures and checks](https://github.com/suraj-singh12/sentri-face-edge/tree/81b1fc35864e2ecfe77ddf9ac29cc7743b814d2f/evidence/issue-202) include the landed Settings support address and the Attach Media validation regression. [#204](https://github.com/suraj-singh12/sentri-face-edge/pull/204) contains the implementation and rollback steps.

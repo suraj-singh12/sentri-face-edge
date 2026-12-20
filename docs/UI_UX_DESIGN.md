@@ -13,7 +13,7 @@ The Person **Connections graph** follows r4's portrait graph: circular portraits
 
 **Review photos** never shows an empty queue: it says when a batch is opening, offers Try again when it cannot be read, opens Event details, then the next undecided face in photo order. A decided face shows **You chose: …** with Change; a skipped face shows **Left for later** with Decide now. Suggestions use r4's four **similarity bands** (strong, moderate, weak, very weak) mapped from the calibrated server tiers without numeric scores, with r4's decision stack and visible key hints. Paired form fields place hints under their inputs so they line up.
 
-**Model setup** uses the shared admission gate with setup steps. A failed check asks for both files again and explains the failure in plain words. **System details → Face recognition** shows whether recognition is ready and, for an Administrator on the ONNX runtime, opens the same verified screen to replace the files; the current files stay active until the new pair passes and is confirmed.
+**Model setup** uses the shared admission gate and setup steps. Preserve safe selections after a failed check. A replacement requires administrator access, an eligible configuration and explicit confirmation. The current files stay active during preparation.
 
 ## Approved follow-up (#123, #6 M8)
 
@@ -45,7 +45,9 @@ Settings opens to General for signed-in roles. An installation awaiting licence 
 
 First-run Safety Copy and Settings → System details share the D-R3-2 drive selector. An Administrator opens the selector, chooses an eligible connected drive, reads its managed `SentriFace Backup` destination and explicitly saves. Refresh checks for newly connected drives. Cancel preserves the current configuration and recovery code. Successful configuration presents the one-time recovery code and the same-drive warning when applicable. Owner setup, sign-in, required password change, recovery and model setup share the gate surface and theme tokens. See the [approved r4 design](https://github.com/suraj-singh12/sentri-face-edge/tree/8bd4c8bcff903d5f40540825d64faa7582e4356a/audit-results/issue-6/2026-11-30-design-final-amendments-r4) and the [approved Safety Copy decision](https://github.com/suraj-singh12/sentri-face-edge/issues/6#issuecomment-7474994966).
 
-**Recognition copy (#202, unreleased).** The r4 gate uses the same file rows, choice cards, icons, confirmation and keyboard order. Each row identifies a task and shows **Chosen** after selection. **Use these recognition files?** identifies both roles and the confirmation deadline. System details shows actual readiness, the research warning, declaration status and activation time. Recognition errors use fixed instructions across alerts, notifications and dialogs. Display the same plain wording in the activity table, detail view and export. Preserve typed declarations, required notices and operator-authored records.
+**Recognition setup (#202 and #207, unreleased).** The r4 gate leads with finding people and confirming matches. **Choose models…** opens a multiple-file picker. One file reveals **Add file…**. Two reveal usage and the relevant licence fields. Keep the optional settings collapsed, restore secondary and help available. **Check files** prepares a pair for explicit confirmation. Cancel returns focus to **Check again**. Activation advances to Safety Copy when required.
+
+Show readiness once in System details and preserve the research warning. Edge protection and Flex eligibility come from the edition backend. **Switch back?** uses the shared confirmation with Cancel focused. Return focus to the original action, or to Refresh after an uncertain outcome. Fixed instructions protect alerts, notifications, activity details and exports. Keep required notices and operator-authored records.
 
 ## World investigation (#6 M6)
 

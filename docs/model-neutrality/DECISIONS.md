@@ -1,5 +1,9 @@
 # Accepted decisions and architectural invariants
 
+## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
+
+The single **Choose models…** picker supersedes #202’s two rows. Check both possible assignments using the existing CPU interfaces and require exactly one. Retain the explicit-role API for existing callers. Keep setup and previous-file confirmation explicit. Report a switch only when the committed receipt and a fresh ready status agree on the target identity. Block further changes pending a successful status refresh after an uncertain outcome.
+
 ## Recognition display · [#202](https://github.com/suraj-singh12/sentri-face-edge/issues/202)
 
 Use file roles and selection status throughout the approved r4 screens. Mask independent verification entries and retain both comparisons. Project recognition details when displaying activity and building support files. Preserve licence declarations, actual research restrictions, source records and archive integrity.

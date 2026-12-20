@@ -1,5 +1,9 @@
 # Finding register — living, not a substitute for original evidence
 
+## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
+
+Two distinct matching graphs can each satisfy the simple detection output rule. A first-success strategy could silently reverse roles. [Focused experiment](https://github.com/suraj-singh12/sentri-face-edge/issues/207#issuecomment-7881144189) and [synthetic journeys](https://github.com/suraj-singh12/sentri-face-edge/tree/457ec4b0f78c54806220742738cb9b9170f72e74/evidence/issue-207) cover both orders, duplicates, zero matches and ambiguity. These checks establish interface compatibility only. Real-file qualification and the original N01–03 and N16–19 obligations carry forward.
+
 ## Recognition display · [#202](https://github.com/suraj-singh12/sentri-face-edge/issues/202)
 
 N01–03 and N16–19 relate to file selection, compatibility wording, restrictions, role visibility and compiled assets. The [display inventory and comparisons](EVIDENCE.md#recognition-display--202) cover the presentation follow-up. Existing qualification obligations carry forward.
