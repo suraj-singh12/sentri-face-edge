@@ -3958,6 +3958,19 @@ def test_issue122_check_photo_records_an_existing_sighting_inline(app, multi_fac
     expect(page.get_by_role("button", name="Review decisions")).to_be_enabled()
 
 
+def _model_graph(kind, generation):
+    """Two synthetic Constant graphs from #205 graph(role, 0), without a test-time ONNX compiler."""
+    import base64
+    import zlib
+
+    graphs = {
+        "detector": "eJzj4LDqZ+RyFWLLLy0pKC1R4nDOzysuScwr0TLkYi1LzClN1VLlYORgFWBUEmFgKHBkYFgAxFucGBhOOKWlpdk7sadlVpSUFqUuYGQR4oSydQ2iFLlYM/OABgpJcIlxMAoJcTFxMAIxMxczRwMrmEiS4IJaKsTHxQNUwwFVw+rEwsUgIAgAJBUf1Q==",
+        "recognizer": "eJzj4LD6L8C1VUCILb+0pKC0RInDOT+vuCQxr0RrgQAXa1liTmmq1mQBDkaOBhYBRqUGAQYGBvtRPIpH8SgexaN4FI8s7MSelllRUlqUuoCRRYgTytY1iJLnYs3MAzYghMS4RDgYhQS4mDgYgZgZiAtAOEmSC9rEEOLn4gWq4ASrYAa2K5xYuBgEBAG7SpwZ",
+    }
+    assert 0 <= generation < 10
+    return zlib.decompress(base64.b64decode(graphs[kind])).replace(b"fixture-0", f"fixture-{generation}".encode())
+
+
 def _model_rollback_server(tmp_path, bundles=2):
     """A real model authority whose runtime factory skips ONNX, so hosted CI can run the flow."""
     import uuid
@@ -3986,7 +3999,7 @@ def _model_rollback_server(tmp_path, bundles=2):
     for index in range(bundles):
         ids = {}
         for kind in ("detector", "recognizer"):
-            data = f"{kind} pair {index}".encode() * (200 + index)
+            data = _model_graph(kind, index)
             target = server.model_bundles.begin_upload(kind, f"{kind}-{index}.onnx")
             target.path.write_bytes(data)
             ids[kind] = server.model_bundles.complete_upload(target, sha256=hashlib.sha256(data).hexdigest(), size=len(data)).upload_id
@@ -4035,19 +4048,22 @@ def test_issue202_recognition_setup_replacement_and_support(tmp_path):
             "nodes => nodes.every(n => n.scrollWidth <= n.clientWidth + 2)")
 
     def select_pair(page, version):
-        for index, title in enumerate(("Face finder file", "Face matching file")):
-            button = page.get_by_role("button", name=f"Choose file… for {title}")
-            with page.expect_file_chooser() as chooser:
-                button.press("Enter")
-            with page.expect_response(lambda response: "/api/models/upload?" in response.url):
-                chooser.value.set_files({"name": f"DummyVendor-secret-202-{index}.onnx",
-                                         "mimeType": "application/octet-stream", "buffer": bytes([version + index]) * 3000})
-            expect(page.get_by_role("button", name=f"Choose a different file for {title}")).to_be_visible()
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role("button", name="Choose models…").press("Enter")
+        assert chooser.value.is_multiple()
+        chooser.value.set_files([
+            {"name": f"DummyVendor-secret-202-{index}.onnx", "mimeType": "application/octet-stream",
+             "buffer": _model_graph(kind, version)}
+            for index, kind in enumerate(("recognizer", "detector"))
+        ])
+        expect(page.get_by_text("2 files selected")).to_be_visible()
         check_display(page)
+
+    def consent_and_check(page):
         consent = page.get_by_label(re.compile("^I confirm that I am allowed"))
         expect(consent).not_to_be_checked()
         consent.check()
-        page.get_by_role("button", name="Prepare setup").press("Enter")
+        page.get_by_role("button", name="Check files").press("Enter")
 
     server, thread, _ = _model_rollback_server(tmp_path, bundles=0)
     try:
@@ -4059,20 +4075,21 @@ def test_issue202_recognition_setup_replacement_and_support(tmp_path):
             _field(page, "Password").fill(PASSWORD)
             _field(page, "Confirm password").fill(PASSWORD)
             page.get_by_role("button", name="Create account", exact=True).click()
+            select_pair(page, 1)
             page.get_by_role("button", name=re.compile("^Non-commercial research")).press("Enter")
             page.route("**/api/models/install", lambda route: route.fulfill(status=500, json={
                 "code": "model_unknown", "error": "UnexpectedError /fixture/DummyVendor-secret-202.onnx",
             }), times=1)
-            select_pair(page, 11)
+            consent_and_check(page)
             gate = page.get_by_role("region", name="Set up face recognition")
-            expect(gate.get_by_role("alert")).to_contain_text("Choose both files again.")
+            expect(gate.get_by_role("alert")).to_contain_text("Check the selected files")
             check_display(page)
-            select_pair(page, 11)
-            confirm = page.get_by_role("dialog", name="Use these recognition files?")
+            gate.get_by_role("button", name="Check files").click()
+            confirm = page.get_by_role("dialog", name="Turn on face recognition?")
             expect(confirm).to_be_visible()
             check_display(page)
             assert not server.models_available()
-            confirm.get_by_role("button", name="Use these files").press("Enter")
+            confirm.get_by_role("button", name="Turn on").press("Enter")
             page.set_viewport_size({"width": 1440, "height": 1000})
             page.get_by_label("I understand that my data may not be recoverable without a safety copy.").check()
             page.get_by_role("button", name="Skip for now", exact=True).click()
@@ -4080,16 +4097,18 @@ def test_issue202_recognition_setup_replacement_and_support(tmp_path):
             section = page.get_by_role("region", name="Face recognition")
             expect(section.get_by_text("Non-commercial research only.", exact=False)).to_be_visible()
             first = server.model_activation.active_state().active_bundle_id
-            section.get_by_role("button", name="Show install screen").press("Enter")
+            section.get_by_role("button", name="Change recognition files…").press("Enter")
+            select_pair(page, 2)
             page.get_by_role("button", name=re.compile("^Business or paid use")).click()
             page.get_by_role("button", name="Supplier licence").click()
             page.get_by_label("Model supplier").fill("Example supplier")
             page.get_by_label("Licence or invoice number").fill("Example licence")
-            select_pair(page, 15)
+            consent_and_check(page)
+            confirm = page.get_by_role("dialog", name="Change recognition files?")
             expect(confirm).to_be_visible()
             check_display(page)
             assert server.model_activation.active_state().active_bundle_id == first
-            confirm.get_by_role("button", name="Use these files").press("Enter")
+            confirm.get_by_role("button", name="Change files", exact=True).press("Enter")
             expect(section.get_by_role("button", name="Use previous files…")).to_be_enabled()
             assert server.model_activation.active_state().previous_bundle_id == first
             expect(section.get_by_text("Recognition is ready")).to_be_visible()
@@ -4181,15 +4200,13 @@ def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path
             page.reload()
             status = _api(page, "/api/models/status")["body"]
             assert all(item["bundle_id"] != older.bundle_id for item in status["candidate_bundles"])
+            with page.expect_file_chooser() as chooser:
+                gate.get_by_role("button", name="Choose models…").click()
+            chooser.value.set_files([older.directory / "detector.onnx", older.directory / "recognizer.onnx"])
             gate.get_by_role("button", name=re.compile("^Non-commercial research")).click()
-            for title, filename in (("Face finder file", "detector.onnx"), ("Face matching file", "recognizer.onnx")):
-                with page.expect_file_chooser() as chooser:
-                    gate.get_by_role("button", name=f"Choose file… for {title}").click()
-                with page.expect_response(lambda reply: "/api/models/upload?" in reply.url):
-                    chooser.value.set_files(str(older.directory / filename))
             gate.get_by_label(re.compile("^I confirm that I am allowed")).check()
             with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")) as repeated:
-                gate.get_by_role("button", name="Prepare setup").click()
+                gate.get_by_role("button", name="Check files").click()
             duplicate = repeated.value.json()
             assert duplicate["code"] == "model_bundle_exists"
             assert duplicate["candidate_bundle"]["bundle_id"] == older.bundle_id
@@ -4228,9 +4245,9 @@ def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path
             assert server.model_activation.active_state().active_bundle_id == bundle.bundle_id
             assert store.library_embedding_space() == original_space
             gate.get_by_role("button", name="Check again").click()
-            activate = page.get_by_role("dialog", name="Use these recognition files?")
+            activate = page.get_by_role("dialog", name="Turn on face recognition?")
             expect(activate).to_contain_text("you need both original files")
-            activate.get_by_role("button", name="Use these files").click()
+            activate.get_by_role("button", name="Turn on").click()
             expect(page.get_by_role("navigation", name="Main navigation")).to_be_visible()
             assert server.model_activation.active_state().active_bundle_id == older.bundle_id
             assert server.engine.index.search(vector, 1)[0].embedding_id == saved.embedding_id
@@ -4254,18 +4271,18 @@ def test_issue122_use_previous_model_files_from_system_details(tmp_path):
             browser, page = _owner_page(playwright, server)
             section = page.get_by_role("region", name="Face recognition")
             use = section.get_by_role("button", name="Use previous files…")
-            expect(section.get_by_text("Yes, the previous pair is kept")).to_be_visible()
-            dialog = page.get_by_role("dialog", name="Use the previous files?")
+            expect(use).to_be_enabled()
+            dialog = page.get_by_role("dialog", name="Switch back?")
 
             # Stale: another activation lands between the check and the confirmation.
             use.click()
-            expect(dialog.get_by_text("Previous face finder and face matching files")).to_be_visible()
+            expect(dialog).to_contain_text("use your previous files")
             def switch_back():
                 plan = activation.prepare_rollback()
                 activation.execute(plan["token"], str(uuid.uuid4()), actor={"user_id": "other", "username": "other"})
             switch_back()
             assert activation.active_state().active_bundle_id == first.bundle_id
-            dialog.get_by_role("button", name="Use previous files").click()
+            dialog.get_by_role("button", name="Switch back").click()
             expect(dialog).to_be_hidden()
             expect(section.get_by_role("alert")).to_contain_text("The files changed after they were checked.")
             assert activation.active_state().active_bundle_id == first.bundle_id
@@ -4277,7 +4294,7 @@ def test_issue122_use_previous_model_files_from_system_details(tmp_path):
             expect(dialog).to_be_visible()
             real_now = activation._now
             activation._now = lambda: datetime.now(timezone.utc) + timedelta(hours=1)
-            dialog.get_by_role("button", name="Use previous files").click()
+            dialog.get_by_role("button", name="Switch back").click()
             expect(section.get_by_role("alert")).to_contain_text("The check expired before it was confirmed.")
             activation._now = real_now
             assert activation.active_state().active_bundle_id == second.bundle_id
@@ -4286,7 +4303,7 @@ def test_issue122_use_previous_model_files_from_system_details(tmp_path):
             use.click()
             expect(dialog).to_be_visible()
             activation._failure_injector = lambda checkpoint: (_ for _ in ()).throw(RuntimeError(f"injected at {tmp_path}")) if checkpoint == "after_runtime_swap" else None
-            dialog.get_by_role("button", name="Use previous files").click()
+            dialog.get_by_role("button", name="Switch back").click()
             expect(section.get_by_role("alert")).to_contain_text("Check the pair again.")
             expect(section.get_by_role("alert")).not_to_contain_text(str(tmp_path))
             activation._failure_injector = None
@@ -4302,7 +4319,7 @@ def test_issue122_use_previous_model_files_from_system_details(tmp_path):
             # Success.
             use.click()
             with page.expect_response(lambda reply: reply.url.endswith("/api/models/rollback/execute")) as executed:
-                dialog.get_by_role("button", name="Use previous files").click()
+                dialog.get_by_role("button", name="Switch back").click()
             assert executed.value.ok and executed.value.json()["result"]["committed"]
             expect(dialog).to_be_hidden()
             assert activation.active_state().active_bundle_id == first.bundle_id
@@ -4331,8 +4348,7 @@ def test_retained_pair_cannot_replace_the_pair_bound_to_saved_faces(tmp_path):
         with sync_playwright() as playwright:
             browser, page = _owner_page(playwright, server)
             section = page.get_by_role("region", name="Face recognition")
-            expect(section.get_by_text("Yes, the previous pair is kept")).to_be_visible()
-            expect(section.get_by_text("this library cannot switch", exact=False)).to_be_visible()
+            expect(section.get_by_text("The previous files don’t work", exact=False)).to_be_visible()
             expect(section.get_by_role("button", name="Use previous files…")).to_be_disabled()
             browser.close()
         with pytest.raises(ModelActivationRefused, match="saved or staged"):
@@ -4353,7 +4369,7 @@ def test_issue122_use_previous_model_files_is_unavailable_without_an_earlier_pai
         with sync_playwright() as playwright:
             browser, page = _owner_page(playwright, server)
             section = page.get_by_role("region", name="Face recognition")
-            expect(section.get_by_text("No earlier files are kept on this computer.")).to_be_visible()
+            expect(section.get_by_text("No previous files are available.")).to_be_visible()
             expect(section.get_by_role("button", name="Use previous files…")).to_be_disabled()
             browser.close()
     finally:
@@ -4362,8 +4378,8 @@ def test_issue122_use_previous_model_files_is_unavailable_without_an_earlier_pai
         thread.join(timeout=5)
 
 
-def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtime_text(tmp_path):
-    """Issue #122 A8: a damaged model file fails the real ONNX check; the retry starts cleanly."""
+def test_model_gate_retains_files_and_rejects_invalid_pairs_without_runtime_text(tmp_path):
+    """Issue #122 A8: a damaged model file fails the real ONNX check; a retry checks fresh uploads."""
     from playwright.sync_api import sync_playwright
     from sentriface.api_server import create_server
 
@@ -4387,53 +4403,57 @@ def test_issue122_model_gate_failed_check_asks_for_both_files_without_raw_runtim
             gate = page.get_by_role("region", name="Set up face recognition")
             expect(gate).to_be_visible()
             expect(gate.get_by_role("list", name="Setup progress")).to_contain_text("2 · Face recognition")
-            gate.get_by_role("button", name=re.compile("^Non-commercial research")).click()
-            for title, path in (("Face finder file", damaged), ("Face matching file", recognizer)):
+            gate.get_by_role("button", name="I need help").press("Enter")
+            expect(page.get_by_role("dialog")).to_contain_text("support@sentriface.in")
+            page.keyboard.press("Escape")
+            expect(gate.get_by_role("button", name="I need help")).to_be_focused()
+
+            def choose(label, files):
                 with page.expect_file_chooser() as chooser:
-                    gate.get_by_role("button", name=f"Choose file… for {title}").click()
-                with page.expect_response(lambda reply: "/api/models/upload" in reply.url):
-                    chooser.value.set_files(str(path))
+                    gate.get_by_role("button", name=label, exact=True).press("Enter")
+                chooser.value.set_files(files)
+
+            choose("Choose models…", [damaged])
+            expect(gate.get_by_text("1 of 2 files selected")).to_be_visible()
+            choose("Add file…", [recognizer])
+            gate.get_by_role("button", name="Non-commercial research").click()
             confirm = gate.get_by_label(re.compile("^I confirm that I am allowed"))
             confirm.check()
             gate.get_by_label("Organization or owner", exact=False).fill("Test lab")
             expect(confirm).not_to_be_checked()
             confirm.check()
-            with page.expect_file_chooser() as chooser:
-                gate.get_by_role("button", name="Choose file… for Matching settings (optional)").click()
-            with page.expect_response(lambda reply: "/api/models/upload?kind=calibration" in reply.url) as uploaded:
-                chooser.value.set_files({"name": "thresholds.json", "mimeType": "application/json", "buffer": b"{}"})
-            assert uploaded.value.status == 201
+            gate.get_by_role("button", name="Advanced options").click()
+            choose("Choose settings…", {"name": "thresholds.json", "mimeType": "application/json", "buffer": b"{}"})
             expect(confirm).not_to_be_checked()
             gate.get_by_role("button", name="Use default settings").click()
-            expect(confirm).not_to_be_checked()
-            confirm.check()
-            with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")) as installed:
-                gate.get_by_role("button", name="Prepare setup").click()
-            assert installed.value.status >= 400
+            check = gate.get_by_role("button", name="Check files")
             alert = gate.get_by_role("alert")
-            expect(alert).to_contain_text("A file may be damaged or incomplete. Choose both files again.")
-            expect(alert).not_to_contain_text(re.compile("ONNXRuntime|protobuf|/data/|\\.model-authority", re.I))
-            expect(gate.get_by_role("button", name="Choose file… for Face finder file")).to_be_visible()
-            expect(gate.get_by_role("button", name="Choose file… for Face matching file")).to_be_visible()
-            # Choosing the very same files again still uploads them (the native inputs are reset).
-            for title, path in (("Face finder file", damaged), ("Face matching file", recognizer)):
-                with page.expect_file_chooser() as chooser:
-                    gate.get_by_role("button", name=f"Choose file… for {title}").click()
-                with page.expect_response(lambda reply: "/api/models/upload" in reply.url) as uploaded:
-                    chooser.value.set_files(str(path))
-                assert uploaded.value.status == 201
-            expect(confirm).not_to_be_checked()
-            expect(gate.get_by_role("button", name="Prepare setup")).to_be_disabled()
+            for attempt in range(2):
+                if attempt:
+                    choose("Change…", [damaged, recognizer])
+                expect(confirm).not_to_be_checked()
+                expect(check).to_be_disabled()
+                confirm.check()
+                with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")) as installed:
+                    check.click()
+                assert installed.value.status >= 400
+                expect(alert).to_contain_text("A file may be damaged or incomplete.")
+                expect(alert).not_to_contain_text(re.compile("ONNXRuntime|protobuf|/data/|\\.model-authority", re.I))
+                expect(gate.get_by_text("2 files selected")).to_be_visible()
+
+            def graph(index):
+                return {"name": f"sample-{index}.onnx", "mimeType": "application/octet-stream",
+                        "buffer": _model_graph("recognizer", index)}
+
+            choose("Change…", [graph(1), graph(1)])
             confirm.check()
-            # The identical pair was already copied, so setup offers to check that copy again.
-            with page.expect_response(lambda reply: reply.url.endswith("/api/models/install")):
-                gate.get_by_role("button", name="Prepare setup").click()
-            expect(gate.get_by_text("Recognition files were copied earlier.", exact=False)).to_be_visible()
-            with page.expect_response(lambda reply: reply.url.endswith("/api/models/activation/prepare")) as prepared:
-                gate.get_by_role("button", name="Check again").click()
-            assert prepared.value.status >= 400
-            expect(gate.get_by_role("alert")).to_contain_text("A file may be damaged or incomplete.")
-            expect(gate.get_by_role("alert")).not_to_contain_text(re.compile("ONNXRuntime|protobuf|/data/", re.I))
+            check.click()
+            expect(alert).to_contain_text("same file twice")
+            choose("Add file…", [graph(2)])
+            confirm.check()
+            check.click()
+            expect(alert).to_contain_text("can’t tell")
+            assert not server.model_bundles.list_bundles()
             assert not server.model_ready
             browser.close()
     finally:

@@ -7,7 +7,7 @@ import { RestoreBackupDialog } from "./RestoreBackupDialog.jsx";
 import { SfNote } from "./R4Layout.jsx";
 import { recognitionGuidance } from "../utils/recognitionCopy.js";
 
-export function ModelRecoveryActions({ user, status, candidateBundle, onStatus }) {
+export function ModelRecoveryActions({ user, status, candidateBundle, onStatus, disabled }) {
   const { apiGet, apiPost } = useApiClient();
   const [panel, setPanel] = useState("");
   const [busy, setBusy] = useState(false);
@@ -64,8 +64,8 @@ export function ModelRecoveryActions({ user, status, candidateBundle, onStatus }
   return (
     <>
       <Group>
-        {canRestore ? <Button variant="default" onClick={openBackups}>Restore from a backup…</Button> : null}
-        {canBind ? <Button variant="default" onClick={() => {
+        {canRestore ? <Button variant="subtle" size="compact-sm" disabled={disabled} onClick={openBackups}>Restore from a backup…</Button> : null}
+        {canBind ? <Button variant="default" disabled={disabled} onClick={() => {
           setError(""); setBundleId(candidates[0].value); setPanel("lineage"); setDetails(null);
           setVerifiedSpace(""); setVerifiedInventory(""); setEvidence("");
         }}>Verify original files…</Button> : null}

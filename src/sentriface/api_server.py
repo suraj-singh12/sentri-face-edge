@@ -246,6 +246,7 @@ MODEL_OPERATION_REQUEST_FIELDS = {
 }
 MODEL_INSTALL_REQUEST_FIELDS = frozenset({
     "combination_id",
+    "model_upload_ids",
     "detector_upload_id",
     "recognizer_upload_id",
     "calibration_upload_id",
@@ -1882,9 +1883,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/models/upload":
                 _validate_model_upload_query(parsed.query)
                 kind = _query_value(parsed.query, "kind").strip().casefold()
-                if kind not in {"detector", "recognizer", "calibration"}:
+                if kind not in {"detector", "recognizer", "calibration", "model"}:
                     raise InputValidationError(
-                        "Model upload kind must be detector, recognizer, or calibration",
+                        "Unsupported model upload kind",
                         "invalid_model_kind",
                     )
                 target = self.server.model_bundles.begin_upload(
@@ -2437,8 +2438,10 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 calibration_upload = str(payload.get("calibration_upload_id") or "").strip() or None
                 active = self.server.model_activation.active_state()
                 bundle = self.server.model_bundles.create_bundle(
-                    detector_upload_id=_required(payload, "detector_upload_id"),
-                    recognizer_upload_id=_required(payload, "recognizer_upload_id"),
+                    model_upload_ids=payload.get("model_upload_ids"),
+                    embedding_dim=self.server.config.embedding_dim,
+                    detector_upload_id=payload.get("detector_upload_id", ""),
+                    recognizer_upload_id=payload.get("recognizer_upload_id", ""),
                     calibration_upload_id=calibration_upload,
                     active_identity=(active.active_bundle_id, active.active_fingerprint) if active else None,
                     calibration_profile=None,
@@ -4316,8 +4319,14 @@ def _validate_model_install_payload(payload: dict[str, Any]) -> None:
             "Model installation accepts only server-defined bundle fields",
             "unsupported_model_install_fields",
         )
-    for field in ("detector_upload_id", "recognizer_upload_id"):
-        value = payload.get(field)
+    role_fields = ("detector_upload_id", "recognizer_upload_id")
+    if "model_upload_ids" in payload:
+        references = payload["model_upload_ids"]
+        if not isinstance(references, list) or len(references) != 2 or any(key in payload for key in role_fields):
+            raise InputValidationError("Choose exactly two recognition files", "invalid_model_upload_reference")
+    else:
+        references = [payload.get(field) for field in role_fields]
+    for value in references:
         if not isinstance(value, str) or not value.strip() or len(value) > 64:
             raise InputValidationError(
                 "Model installation requires opaque detector and recognizer upload IDs",

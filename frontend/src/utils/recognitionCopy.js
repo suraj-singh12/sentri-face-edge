@@ -1,6 +1,9 @@
 // Display only trusted copy for recognition failures. Server details may include
 // supplier names, local paths or exception text even when the code is familiar.
 const guidance = new Map([
+  ["model_duplicate", "You chose the same file twice. Add the other file."],
+  ["model_ambiguous", "We can’t tell which file does what. Ask your supplier for the correct pair."],
+  ["recognition_protected", "Choose the original files and enter the same settings and licence details."],
   ["models_required", "Ask an administrator to check the face recognition files."],
   ["model_bundle_exists", "These files are already here. Choose Check again."],
   ["model_already_active", "These files are already in use. Choose a different pair to replace them."],
@@ -20,7 +23,7 @@ const guidance = new Map([
   ["model_lineage_unavailable", "This library cannot be checked. Contact support before continuing."],
   ["model_activation_recovery_required", "Restart SentriFace to finish recovering face recognition."],
   ["model_calibration_failed", "Choose settings for this face matching file or use the default settings."],
-  ["model_pair_unsupported", "These files cannot work together. Check the face finder and face matching files."],
+  ["model_pair_unsupported", "These files don’t work together. Choose the two files supplied as a pair."],
   ["model_file_unusable", "A file may be damaged or incomplete. Choose both files again."],
   ["model_file_missing", "A file is missing or has changed. Choose both files again."],
   ["model_runtime_unavailable", "Recognition is unavailable. Restart SentriFace. If this continues, contact support."],
@@ -28,6 +31,19 @@ const guidance = new Map([
   ["request_timeout", "The check took too long. Check the current status before trying again."],
   ["engine_busy", "Recognition is busy. Wait a moment and try again."],
 ]);
+
+// An operation receipt alone can be replayed after a later switch. Check the
+// current active files against the confirmed selection as well.
+export function verifiedRecognitionChange(preparation, operationId, result, status) {
+  const target = preparation?.bundle;
+  const active = status?.active_bundle;
+  return Boolean(target?.bundle_id && target.fingerprint && operationId
+    && result?.committed && result.operation_id === operationId
+    && result.action === preparation.action && result.bundle_id === target.bundle_id
+    && result.bundle_fingerprint === target.fingerprint
+    && status?.ready && active?.active_bundle_id === target.bundle_id
+    && active.active_fingerprint === target.fingerprint);
+}
 
 export function recognitionGuidance(code, fallback = "Check the selected files and try again.") {
   return guidance.get(code) || fallback;

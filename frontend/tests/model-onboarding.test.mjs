@@ -8,28 +8,26 @@ test("signed-in model onboarding browses local files and automates verification"
   const app = await readFile(new URL("../src/SentriFaceApp.jsx", import.meta.url), "utf8");
   assert.match(gate, /Non-commercial research/);
   assert.match(gate, /Business or paid use/);
-  assert.match(gate, /Choose file…/);
+  assert.match(gate, /Choose models…/);
   assert.match(gate, /<SetupSteps current=\{1\} \/>/);
   assert.match(gate, /<AdmissionGate icon=\{IconFaceId\}/);
   assert.match(gate, /\/api\/models\/upload/);
-  assert.match(gate, /detector_upload_id/);
-  assert.match(gate, /recognizer_upload_id/);
+  assert.match(gate, /model_upload_ids: ids/);
+  assert.doesNotMatch(gate, /detector_upload_id|recognizer_upload_id/);
   assert.doesNotMatch(gate, /detector_path|recognizer_path|uploaded\.path/);
-  assert.match(gate, /Prepare setup/);
+  assert.match(gate, /Check files/);
   assert.match(gate, /\/api\/models\/activation\/execute/);
   assert.match(gate, /\/api\/models\/activation\/prepare/);
   assert.match(gate, /candidate_bundles/);
   assert.match(gate, /token: preparation\.token/);
-  assert.match(gate, /actionLabel="Use these files"/);
-  assert.match(gate, /preparation\?\.expires_at \? `Files checked · Confirm before/);
-  // Issue #122 A8: a failed check asks for both files again and never shows raw runtime text.
-  assert.match(gate, /setForm\(\(current\) => \(\{ \.\.\.EMPTY_FORM, organization: current\.organization/);
+  assert.match(gate, /Turn on face recognition\?/);
+  assert.doesNotMatch(gate, /expires_at|Confirm before/);
   assert.doesNotMatch(gate, /requestError\.message|status\.error\b|form\.detectorName|form\.recognizerName/);
   assert.doesNotMatch(gate, /Prepare a fresh compatibility token|immutable server-owned bundle/);
   assert.doesNotMatch(gate, /actor:/);
   assert.doesNotMatch(gate, /setInterval|setTimeout/);
   assert.doesNotMatch(gate, /researchMatch|insightface|w600k_/i);
-  assert.match(gate, /calibration_upload_id: form.calibrationUploadId/);
+  assert.match(gate, /calibration_upload_id: await upload\(settings/);
   assert.doesNotMatch(gate, /digest=\{/);
   assert.doesNotMatch(gate, /Calibration is automatic/);
   assert.doesNotMatch(gate, /Local file path/);
@@ -41,11 +39,25 @@ test("signed-in model onboarding browses local files and automates verification"
 
 test("Issue #122 review: model files can be chosen again and an identical copy is checked again", async () => {
   const gate = await readFile(new URL("../src/components/ModelGate.jsx", import.meta.url), "utf8");
-  assert.match(gate, /<FileButton resetRef=\{resetRef\} onChange=\{\(file\) => \{ resetRef\.current\?\.\(\); onSelect\(file\); \}\}/);
+  assert.match(gate, /resetRef\.current\?\.\(\)/);
   // Issue #122 A12: the duplicate is a structured code with a candidate reference, not message text.
   assert.doesNotMatch(gate, /existing\[1\]|already exists:\\s/);
-  assert.match(gate, /requestError\?\.code === "model_bundle_exists" \? requestError\.payload\?\.candidate_bundle/);
-  assert.match(gate, /setCandidateBundle\(existing\)/);
+  assert.match(gate, /failure\.code === "model_bundle_exists" \? failure\.payload\?\.candidate_bundle/);
+  assert.match(gate, /setCandidate\(existing\)/);
+});
+
+test("Issue #207: a switch requires the confirmed operation and the active files to agree", async () => {
+  const { verifiedRecognitionChange } = await import("../src/utils/recognitionCopy.js");
+  const plan = { action: "ROLLBACK", bundle: { bundle_id: "before", fingerprint: "checked" } };
+  const result = { action: "ROLLBACK", operation_id: "op", committed: true, bundle_id: "before", bundle_fingerprint: "checked" };
+  const status = { ready: true, active_bundle: { active_bundle_id: "before", active_fingerprint: "checked" } };
+  assert.ok(verifiedRecognitionChange(plan, "op", result, status));
+  for (const changed of [{ committed: false }, { action: "ACTIVATE" }, { bundle_id: "other" }, { operation_id: "other" }]) {
+    assert.equal(verifiedRecognitionChange(plan, "op", { ...result, ...changed }, status), false);
+  }
+  for (const changed of [null, { ready: false }, { ready: true, active_bundle: { ...status.active_bundle, active_fingerprint: "changed" } }]) {
+    assert.equal(verifiedRecognitionChange(plan, "op", result, changed), false);
+  }
 });
 
 test("Issue #202: setup, shared errors and activity use trusted display copy", async () => {

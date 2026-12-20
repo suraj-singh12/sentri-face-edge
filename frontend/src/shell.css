@@ -598,6 +598,15 @@ span.sf-pchip:not([data-inactive]) { cursor: default; }
 .sf-model-files .sf-r b { font-size: 13px; }
 .sf-model-files .sf-cap { overflow-wrap: anywhere; }
 .sf-model-files .sf-grow { min-width: 0; }
+.sf-model-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; font-size: 14px; }
+.sf-model-advanced { margin: 12px 0 18px; font-size: 13px; }
+.sf-model-disclosure { background: transparent; color: var(--sf-muted); border: 0; padding: 4px 0; font: inherit; cursor: pointer; margin-right: 12px; }
+.sf-model-disclosure::before { content: ""; display: inline-block; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); margin: 0 9px 1px 2px; }
+.sf-model-disclosure[aria-expanded="true"]::before { transform: rotate(45deg); }
+.sf-model-disclosure:focus-visible { outline: 2px solid var(--sf-focus); outline-offset: 2px; }
+.sf-model-recovery:not(:empty) { border-top: 1px solid var(--sf-line); margin-top: 16px; padding-top: 12px; }
+.sf-model-advanced .sf-r { flex-wrap: wrap; gap: 8px; padding: 8px 0; }
+.sf-model-status > .mantine-Group-root { margin-top: 12px; }
 /* System details: size the rows to the available Settings pane. */
 .sf-model-status { container-type: inline-size; }
 .sf-model-status .sf-kv {
