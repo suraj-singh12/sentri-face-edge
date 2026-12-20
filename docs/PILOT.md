@@ -26,6 +26,8 @@ Both editions share a Windows installation location. Check the edition and versi
 
 For support, use **About & support** or [support@sentriface.in](mailto:support@sentriface.in). Include the edition, version, last successful step and the displayed message. Keep photographs, recognition files, licence keys and recovery codes private.
 
+For the unreleased interface, see the [combined file selection and confirmation steps](../models/MODELS.md#local-setup) and [masked recovery entries](../models/MODELS.md#library-model-identity). The steps below describe the published pilot.
+
 ## Before you install
 
 You need an x64 Windows computer, administrator permission for Setup, Windows Firewall enabled, a [licence for this computer](LICENSING.md#offline-activation) and [two compatible local model files](../models/MODELS.md#local-setup). Setup requires Windows build 17763 or later. The minimum build check alone does not establish support for every Windows edition.

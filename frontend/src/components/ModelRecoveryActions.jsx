@@ -5,8 +5,9 @@ import { restoreBackupAndReload } from "../hooks/useAppData.js";
 import { formatBackupDateTime } from "../utils.js";
 import { RestoreBackupDialog } from "./RestoreBackupDialog.jsx";
 import { SfNote } from "./R4Layout.jsx";
+import { recognitionGuidance } from "../utils/recognitionCopy.js";
 
-export function ModelRecoveryActions({ user, status, candidateBundle, onStatus }) {
+export function ModelRecoveryActions({ user, status, candidateBundle, onStatus, disabled }) {
   const { apiGet, apiPost } = useApiClient();
   const [panel, setPanel] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,16 +25,16 @@ export function ModelRecoveryActions({ user, status, candidateBundle, onStatus }
   const selectedId = candidateBundle?.bundle_id;
   const candidates = [];
   if (selectedId && selectedId !== activeId) {
-    candidates.push({ value: selectedId, label: "Selected copied model files" });
+    candidates.push({ value: selectedId, label: "Copied recognition files" });
   }
-  if (activeId) candidates.push({ value: activeId, label: "Active model files" });
+  if (activeId) candidates.push({ value: activeId, label: "Current recognition files" });
   const canBind = status?.lineage_required && status?.can_configure && candidates.length > 0;
 
   const run = async (action) => {
     setError("");
     setBusy(true);
     try { await action(); }
-    catch (failure) { setError(failure?.message || "The recovery action could not be completed."); }
+    catch (failure) { setError(recognitionGuidance(failure?.code, "Recovery could not be completed. Check the record and try again.")); }
     finally { setBusy(false); }
   };
   const openBackups = () => {
@@ -63,11 +64,11 @@ export function ModelRecoveryActions({ user, status, candidateBundle, onStatus }
   return (
     <>
       <Group>
-        {canRestore ? <Button variant="default" onClick={openBackups}>Restore from a backup…</Button> : null}
-        {canBind ? <Button variant="default" onClick={() => {
+        {canRestore ? <Button variant="subtle" size="compact-sm" disabled={disabled} onClick={openBackups}>Restore from a backup…</Button> : null}
+        {canBind ? <Button variant="default" disabled={disabled} onClick={() => {
           setError(""); setBundleId(candidates[0].value); setPanel("lineage"); setDetails(null);
           setVerifiedSpace(""); setVerifiedInventory(""); setEvidence("");
-        }}>Verify original model files…</Button> : null}
+        }}>Verify original files…</Button> : null}
       </Group>
       <Modal opened={panel === "backups"} onClose={() => setPanel("")} title="Backups & restore" closeOnEscape={!busy} closeOnClickOutside={!busy} withCloseButton={!busy}>
         <Stack>
@@ -91,21 +92,21 @@ export function ModelRecoveryActions({ user, status, candidateBundle, onStatus }
           try { await restoreBackupAndReload(apiPost, restore.backup_id); }
           finally { setBusy(false); }
         }} />
-      <Modal opened={panel === "lineage"} onClose={() => setPanel("")} title="Verify original model files"
+      <Modal opened={panel === "lineage"} onClose={() => setPanel("")} title="Verify original files"
         size="lg" closeOnEscape={!busy} closeOnClickOutside={!busy} withCloseButton={!busy}>
         <Stack>
-          <Text size="sm">Use a verified record of the model files and face data from this library. If the origin is unknown, keep recognition paused.</Text>
-          <Select label="Model files" data={candidates} value={bundleId} disabled={busy} allowDeselect={false}
+          <Text size="sm">Use the original record for both recognition files and this library. If the origin is unknown, keep recognition paused.</Text>
+          <Select label="Recognition files" data={candidates} value={bundleId} disabled={busy} allowDeselect={false}
             onChange={(value) => {
               setBundleId(value); setDetails(null); setVerifiedSpace(""); setVerifiedInventory(""); setError("");
             }} />
-          <Button variant="default" loading={busy && !details} onClick={inspect}>Check file identities</Button>
+          <Button variant="default" loading={busy && !details} onClick={inspect}>Check files</Button>
           {details ? (
             <>
-              <Text size="xs" style={{ overflowWrap: "anywhere" }}>Current model space {details.space_id}</Text>
-              <Text size="xs" style={{ overflowWrap: "anywhere" }}>Current library inventory {details.inventory}</Text>
-              <TextInput label="Verified original model space" value={verifiedSpace} maxLength={64} disabled={busy} onChange={(event) => setVerifiedSpace(event.currentTarget.value)} />
-              <TextInput label="Verified library inventory" value={verifiedInventory} maxLength={64} disabled={busy} onChange={(event) => setVerifiedInventory(event.currentTarget.value)} />
+              <Text size="xs">Enter both codes from your verified record.</Text>
+              <Text size="xs">The button becomes available when both match and you add a reference.</Text>
+              <TextInput type="password" autoComplete="off" label="Original file pair code" value={verifiedSpace} maxLength={64} disabled={busy} onChange={(event) => setVerifiedSpace(event.currentTarget.value)} />
+              <TextInput type="password" autoComplete="off" label="Library code" value={verifiedInventory} maxLength={64} disabled={busy} onChange={(event) => setVerifiedInventory(event.currentTarget.value)} />
               <TextInput label="Evidence reference" value={evidence} maxLength={240} disabled={busy} onChange={(event) => setEvidence(event.currentTarget.value)} />
               <Button loading={busy} disabled={verifiedSpace.trim() !== details.space_id
                 || verifiedInventory.trim() !== details.inventory || !evidence.trim()} onClick={bind}>Record verified identity</Button>

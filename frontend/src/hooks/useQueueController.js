@@ -1474,7 +1474,7 @@ function normalizeQueueProgress(progress) {
     startedAt: progress.startedAt || progress.started_at || Date.now(),
     finishedAt: progress.finishedAt || progress.finished_at || null,
     elapsedSeconds: Number(progress.elapsedSeconds ?? progress.elapsed_seconds ?? 0),
-    error: progress.error || "",
+    error: progress.error ? "The photos could not be processed. Check the files and try again." : "",
   };
 }
 

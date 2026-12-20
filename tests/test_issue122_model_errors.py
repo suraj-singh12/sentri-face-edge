@@ -23,6 +23,23 @@ def _ort_error(path: str) -> Exception:
     return error_type(f"[ONNXRuntimeError] : 7 : INVALID_PROTOBUF : Load model from {path} failed:Protobuf parsing failed.")
 
 
+@pytest.mark.parametrize("error_type", [ModelSetupError, OSError])
+def test_launch_warning_omits_unexpected_details(monkeypatch, error_type):
+    from sentriface import api_server
+
+    def fail_startup(*args, **kwargs):
+        raise error_type("UnexpectedError /fixture/DummyVendor-secret-202.onnx")
+
+    warnings = []
+    monkeypatch.setattr("sys.argv", ["sentriface"])
+    monkeypatch.setattr(api_server, "_startup_network_policy", fail_startup)
+    monkeypatch.setattr(api_server, "_show_packaged_startup_error", warnings.append)
+    assert api_server.main() == 2
+    assert len(warnings) == 1
+    assert not any(term in warnings[0] for term in ("UnexpectedError", "fixture", "DummyVendor", "onnx"))
+    assert "try again" in warnings[0] or "Restart" in warnings[0]
+
+
 @pytest.mark.parametrize(("exc", "code", "retry"), [
     (_ort_error("/home/operator/.sentriface/models/.model-authority/bundles/abc/detector.onnx"), "model_file_unusable", "choose_both_files"),
     (ModelSetupError("Recognizer must expose exactly one embedding output"), "model_pair_unsupported", "choose_both_files"),
@@ -59,7 +76,7 @@ def test_runtime_cause_is_classified_and_detail_is_sanitized():
 
 def test_missing_file_status_message_names_only_the_bundle_file():
     code, message = plain_model_message("Model setup file is missing or unreadable: detector.onnx")
-    assert code == "model_file_missing" and "detector.onnx" in message and "/" not in message
+    assert code == "model_file_missing" and "detector.onnx" not in message and "/" not in message
 
 
 class _Server:

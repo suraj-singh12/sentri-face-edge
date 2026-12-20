@@ -1,3 +1,22 @@
+## Integration checkpoint for #206 against dev 11e534b21c02eb6394514c533ff8a736906692c4
+
+This supersedes the dependency list below. #210, #203 and #204 have landed.
+The companion patch applies to that dev revision, incorporating draft 2c0ab2b44356406fa9ee401918e9182345c141f4.
+Keep the merged chooser and CI routing. Preserve the full approved slot comparison on resume and verify any retained previous Edge distribution and its paired archive. Both edition manifests and both installed approvals are required.
+
+Linux source checks with synthetic files passed. The frontend rebuilt with the same active assets.
+267 frontend tests, 7 Worker tests, 418 focused Python tests and 75 subtests passed with two skips. The Python count includes 9 coordinator tests. Two Chromium 143 edition journeys passed. The attached screenshots show source runs, not installed Windows builds.
+
+Reproduce with isolated Python 3.12 dependencies, Playwright, ONNX, Chromium and the repository frontend lockfile.
+Run from the root with PYTHONPATH=src:. and set SENTRIFACE_QA_CHROMIUM to the browser executable.
+
+    (cd frontend && npm run build && npm test)
+    node --test tests/downloads.test.mjs
+    python -m pytest -q tests/{test_recognition_policy,test_model_activation,test_backup_service,test_ci_installer,test_ci_packaging_acceptance,test_ci_reuse,test_release_pipeline,test_release_cut,test_p14_packaging,test_model_onboarding_api,test_model_bundle_authority,test_issue122_model_errors}.py
+    SENTRIFACE_EDITION_SMOKE=1 python -m pytest -q tests/test_edition_browser.py -k issue205
+
+Keep draft pending hosted qualification and installed checks on the combined revision. Repeat both installers, including restored declaration and keyboard focus, genuine pilot upgrade, second-host restore and licensed matching through operator confirmation. Formal paired workflow, private archive readback and controlled Cloudflare rehearsal remain pending. No publication or release authorization.
+
 # #205 Windows editions · unreleased
 
 ## Resume · M0 · 2026-12-20 02:50 UTC

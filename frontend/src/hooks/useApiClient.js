@@ -2,6 +2,7 @@ import { createElement, useCallback } from "react";
 import { Button } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { ToastContent } from "../components/ToastStack.jsx";
+import { requestErrorText } from "../utils/recognitionCopy.js";
 
 // Semantic toast colors: red failed, orange caution, teal done, gray neutral.
 const TOAST_COLORS = { red: "red", orange: "orange", yellow: "orange", teal: "teal", gray: "gray" };
@@ -76,7 +77,7 @@ export function useApiClient() {
       ? await response.json()
       : { error: await response.text() || response.statusText };
     if (!response.ok) {
-      const error = new Error(payload.error || "Request failed");
+      const error = new Error(requestErrorText(payload, response.status, response.url));
       error.status = response.status;
       error.code = payload.code;
       error.reason = payload.reason;
@@ -102,7 +103,7 @@ export function useApiClient() {
       }
       if (!options.silent) {
         showToast(error.message, "red", {
-          title: error.code === "engine_busy" ? "Face engine is busy" : "Request failed",
+          title: error.code === "engine_busy" ? "Recognition is busy" : "Request failed",
         });
         error.notified = true;
       }

@@ -636,5 +636,5 @@ function qualityReasonLabel(reason) {
     too_dark: "Too dark",
     too_bright: "Too bright",
     missing_landmarks: "Missing landmarks",
-  }[reason] || String(reason || "").replaceAll("_", " ");
+  }[reason] || (reason ? "Unclear face" : "");
 }

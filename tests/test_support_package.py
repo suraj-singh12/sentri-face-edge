@@ -67,7 +67,8 @@ class SupportPackageTests(unittest.TestCase):
                 serialized = "\n".join(archive.read(name).decode("utf-8", "replace") for name in archive.namelist())
 
             self.assertEqual(report["events"]["history"][0]["event"], "person-update")
-            self.assertEqual(report["models"]["detector"], "detector.onnx")
+            self.assertEqual(report["recognition"], {"ready": True, "demo": False, "research_only": True})
+            self.assertNotIn(".onnx", serialized)
             self.assertNotIn("private-person-id", serialized)
             self.assertNotIn("private-operator-name", serialized)
             self.assertNotIn(str(root), serialized)

@@ -23,6 +23,16 @@ from sentriface.model_bundle import ModelBundleAuthority
 
 
 class ModelBundleAuthorityTest(unittest.TestCase):
+    def test_automatic_selection_rejects_incomplete_mixed_and_malformed_references(self):
+        ids = ["a" * 32, "b" * 32]
+        _validate_model_install_payload({"model_upload_ids": ids})
+        for invalid in (None, [], ids[:1], ids + ids, "ab", [ids[0], {}], ["", ids[1]]):
+            with self.subTest(reference=invalid), self.assertRaises(InputValidationError):
+                _validate_model_install_payload({"model_upload_ids": invalid})
+        for role in ("detector_upload_id", "recognizer_upload_id"):
+            with self.assertRaises(InputValidationError):
+                _validate_model_install_payload({"model_upload_ids": ids, role: ids[0]})
+
     def test_valid_bundle_is_immutable_bounded_and_does_not_mutate_database(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

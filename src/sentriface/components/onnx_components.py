@@ -105,13 +105,35 @@ def validate_onnx_runtime_pair(
     expected_embedding_dimension: int,
 ) -> dict[str, object]:
     """Prove the bounded CPU ONNX interfaces used by SentriFace."""
-    detector_session = detector.runtime.session
-    recognizer_session = embedder.runtime.session
-    detector_input = _bounded_shape(detector.runtime.input_shape, "detector")
-    recognizer_input = _bounded_shape(embedder.runtime.input_shape, "recognizer")
+    return _validate_interfaces(detector.runtime, embedder.runtime, embedder.output_size, expected_embedding_dimension)
+
+
+def identify_detector(first: Path, second: Path, *, embedding_dim: int) -> int:
+    """Accept exactly one assignment. A single vector can also satisfy the simple detector contract."""
+    sessions = (OnnxRuntimeSession(first), OnnxRuntimeSession(second))
+    matches = []
+    for finder, matcher in ((0, 1), (1, 0)):
+        try:
+            _validate_interfaces(sessions[finder], sessions[matcher], 112, embedding_dim)
+        except ModelSetupError:
+            continue
+        matches.append(finder)
+    if not matches:
+        raise ModelSetupError("Unsupported recognition file pair")
+    if len(matches) != 1:
+        raise ModelSetupError("Ambiguous recognition file pair")
+    return matches[0]
+
+
+def _validate_interfaces(
+    detector: OnnxRuntimeSession, recognizer: OnnxRuntimeSession, crop_size: int, expected_embedding_dimension: int,
+) -> dict[str, object]:
+    detector_session = detector.session
+    recognizer_session = recognizer.session
+    detector_input = _bounded_shape(detector.input_shape, "detector")
+    recognizer_input = _bounded_shape(recognizer.input_shape, "recognizer")
     if not _channel_first_rgb(detector_input) or not _channel_first_rgb(recognizer_input):
         raise ModelSetupError("Detector and recognizer must use four-dimensional RGB input")
-    crop_size = embedder.output_size
     if any(size not in (None, "dynamic", crop_size) for size in recognizer_input[2:]):
         raise ModelSetupError(f"Recognizer input shape must accept {crop_size}x{crop_size} face crops")
     detector_outputs = detector_session.get_outputs()

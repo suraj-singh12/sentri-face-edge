@@ -1,5 +1,9 @@
 # SentriFace Edge contributor guidance
 
+## Standing development and release flow
+
+Follow [release cut](docs/RELEASE_PROCESS.md#release-cut) for explicit owner release requests. Start every change with a self-contained issue and latest dev. Keep ordinary development separate from release. Update and review all applicable docs before promotion. A cut ends with verified Windows downloads, retained owner assets, current records and clean repository state. Preserve exact approvals and stop on material blockers. No release from a discussion or ordinary merge.
+
 ## Active model-neutrality campaign (Phase 1 and Phase 2; owner-approved 2026-12-15)
 
 For this campaign, **dev is the integration branch**; this explicitly supersedes the historical `v2-hardening-followups` default for its work only. Read [docs/model-neutrality/README.md](docs/model-neutrality/README.md) and all linked living records before beginning or resuming a task. Read the original applicable audit finding, full report and supporting evidence at the pinned links, not merely a summary. Reconcile live refs, issues, PRs, CI and release state against STATUS. Follow [#155](https://github.com/suraj-singh12/sentri-face-edge/issues/155) and [#156](https://github.com/suraj-singh12/sentri-face-edge/issues/156); the published #150 unsigned pilot is the reference for [P1.1 #160](https://github.com/suraj-singh12/sentri-face-edge/issues/160).
@@ -59,6 +63,12 @@ Batch related questions together.
 ### Resource efficiency
 
 Use one agent per assignment. Check preserved evidence before commissioning measurements. Reuse valid results within their verified scope. Never repeat baseline collection or comprehensive qualification without first documenting the technical necessity and affected cases in the issue. Select tests from the change and affected contracts, consolidate changes before CI and avoid unnecessary installer builds. Preserve actual inputs where authorized, outputs, failures, revisions, checksums and retrieval instructions for future agents and releases under the [custody policy](docs/model-neutrality/EVIDENCE.md). Required CI and release gates still apply.
+
+### Standing CI routing policy (owner-approved, #208)
+
+On verified dev/main changes, select the checks by affected layer. Documentation only requires no application CI (retain the lightweight routing check). UI-only changes run frontend build, frontend tests and browser smoke. Backend-only changes run backend tests on the supported platform matrix. Changes to both run both suites. Include the affected cross-layer tests in the same change. Owner-side release coordination uses its focused offline tests. Ordinary development does not build installers.
+
+Build and qualify Windows installers for an explicit formal release cut, an explicitly requested packaging acceptance, or changes to packaging, build dependencies or protected installed-runtime/security contracts. Retain full qualification for CI-policy changes and unsafe or unverified scope. Never skip a required release gate. Formal release cuts use the full platform and UI suites before the installer and publication stages. Preserve historical qualification evidence, exact approvals and permanent release assets. See [CI routing](docs/ci-efficiency/README.md#development-qualification).
 
 ### Submission
 

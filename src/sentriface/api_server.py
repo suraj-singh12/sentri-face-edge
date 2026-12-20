@@ -248,6 +248,7 @@ MODEL_OPERATION_REQUEST_FIELDS = {
 }
 MODEL_INSTALL_REQUEST_FIELDS = frozenset({
     "combination_id",
+    "model_upload_ids",
     "detector_upload_id",
     "recognizer_upload_id",
     "calibration_upload_id",
@@ -1896,9 +1897,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     raise ModelSetupError(policy.PROTECTED)
                 _validate_model_upload_query(parsed.query)
                 kind = _query_value(parsed.query, "kind").strip().casefold()
-                if kind not in {"detector", "recognizer", "calibration"}:
+                if kind not in {"detector", "recognizer", "calibration", "model"}:
                     raise InputValidationError(
-                        "Model upload kind must be detector, recognizer, or calibration",
+                        "Unsupported model upload kind",
                         "invalid_model_kind",
                     )
                 target = self.server.model_bundles.begin_upload(
@@ -2454,10 +2455,12 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     raise ModelSetupError(policy.PROTECTED)
                 active = self.server.model_activation.active_state()
                 bundle = self.server.model_bundles.create_bundle(
+                    model_upload_ids=payload.get("model_upload_ids"),
+                    embedding_dim=self.server.config.embedding_dim,
+                    detector_upload_id=payload.get("detector_upload_id", ""),
+                    recognizer_upload_id=payload.get("recognizer_upload_id", ""),
                     repair_policy=binding if policy.protected(binding) else None,
                     config=self.server.config,
-                    detector_upload_id=_required(payload, "detector_upload_id"),
-                    recognizer_upload_id=_required(payload, "recognizer_upload_id"),
                     calibration_upload_id=calibration_upload,
                     active_identity=(active.active_bundle_id, active.active_fingerprint) if active else None,
                     calibration_profile=None,
@@ -2468,9 +2471,11 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     license_reference=str(payload.get("license_reference") or ""),
                     license_name=str(payload.get("license_name") or ""),
                 )
-                preparation = self.server.model_activation.prepare_model_activation(
-                    bundle.bundle_id
-                )
+                try:
+                    preparation = self.server.model_activation.prepare_model_activation(bundle.bundle_id)
+                except ModelActivationRefused as exc:
+                    self._model_route_error(exc, candidate=bundle.dto())
+                    return
                 self.server.log_event(
                     "model-bundle-prepared",
                     actor=self.auth_user.username,
@@ -3757,7 +3762,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             payload["committed"] = exc.committed
         self._json(payload, status=status)
 
-    def _model_route_error(self, exc: Exception) -> bool:
+    def _model_route_error(self, exc: Exception, *, candidate: dict[str, object] | None = None) -> bool:
         """Issue #122 A12: model setup failures return a stable code, never runtime text or paths."""
         endpoint = urlparse(self.path).path
         if not endpoint.startswith("/api/models/") or isinstance(
@@ -3770,6 +3775,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             detail=sanitized_model_detail(exc),
         )
         payload = failure.payload()
+        if failure.code == "model_library_incompatible" and candidate is not None:
+            # Legacy verification needs the exact copy, including its declaration.
+            payload["candidate_bundle"] = candidate
         if endpoint.endswith("/execute"):
             payload["committed"] = False
         status = HTTPStatus.CONFLICT if failure.conflict else HTTPStatus.UNPROCESSABLE_ENTITY
@@ -4134,7 +4142,7 @@ def main() -> int:
             runtime_lock.release()
         message = f"SentriFace could not start: {exc}"
         print(message)
-        _show_packaged_startup_error(message)
+        _show_packaged_startup_error(classify_model_failure(exc).message)
         print("Install verified models with: sentriface-models")
         return 2
     except (
@@ -4150,7 +4158,7 @@ def main() -> int:
             runtime_lock.release()
         message = f"SentriFace could not start safely: {exc}"
         print(message)
-        _show_packaged_startup_error(message)
+        _show_packaged_startup_error("SentriFace could not start safely. Restart the app. If this continues, contact support.")
         return 2
     print(f"SentriFace UI running at http://{args.host}:{server.server_port}")
     previous_handlers = _install_shutdown_signal_handlers(server)
@@ -4354,8 +4362,14 @@ def _validate_model_install_payload(payload: dict[str, Any]) -> None:
             "Model installation accepts only server-defined bundle fields",
             "unsupported_model_install_fields",
         )
-    for field in ("detector_upload_id", "recognizer_upload_id"):
-        value = payload.get(field)
+    role_fields = ("detector_upload_id", "recognizer_upload_id")
+    if "model_upload_ids" in payload:
+        references = payload["model_upload_ids"]
+        if not isinstance(references, list) or len(references) != 2 or any(key in payload for key in role_fields):
+            raise InputValidationError("Choose exactly two recognition files", "invalid_model_upload_reference")
+    else:
+        references = [payload.get(field) for field in role_fields]
+    for value in references:
         if not isinstance(value, str) or not value.strip() or len(value) > 64:
             raise InputValidationError(
                 "Model installation requires opaque detector and recognizer upload IDs",
@@ -4923,13 +4937,15 @@ def _duplicate_embedding(vector: tuple[float, ...], embeddings: list[EmbeddingRe
 
 def _support_diagnostic_report(server: SentriFaceApiServer) -> dict[str, Any]:
     """Return troubleshooting facts without identity data or local paths."""
+    from sentriface.diagnostics import support_event_name
+
     config = server.config
     with server.events_lock:
         events = list(server.events)
     event_counts: dict[str, int] = {}
     event_history: list[dict[str, str]] = []
     for item in events:
-        event_name = str(item.get("event") or "unknown")
+        event_name = support_event_name(item.get("event"))
         event_counts[event_name] = event_counts.get(event_name, 0) + 1
         event_history.append({
             "timestamp": str(item.get("timestamp") or ""),
@@ -4949,29 +4965,15 @@ def _support_diagnostic_report(server: SentriFaceApiServer) -> dict[str, Any]:
             "version": __version__,
             "database_schema_version": SCHEMA_VERSION,
         },
-        "runtime": server.runtime,
         "hardware": {
-            "tier": config.hardware_tier,
             "cpu_count": server.hardware_profile.cpu_count,
             "memory_gb": server.hardware_profile.memory_gb,
             "operating_system": platform.system(),
-            "architecture": platform.machine(),
         },
-        "processing": {
-            "max_workers": config.max_workers,
-            "onnx_intra_threads": config.onnx_intra_threads,
-            "max_image_edge": config.max_image_edge,
-            "detector_input_size": config.detector_input_size,
-            "batch_size": config.batch_size,
-            "prefer_small_models": config.prefer_small_models,
-        },
-        "models": {
+        "recognition": {
             "ready": server.models_available(),
-            **_model_file_names(config, server.runtime),
-            "usage": {
-                "usage_basis": server.model_usage.get("usage_basis", "unknown"),
-                "terms_version": server.model_usage.get("terms_version", ""),
-            },
+            "demo": server.runtime == "dev",
+            "research_only": server.model_usage.get("usage_basis") == "noncommercial-research",
         },
         "offline_enforcement": {
             "loopback_only": True,
@@ -4989,8 +4991,6 @@ def _support_diagnostic_report(server: SentriFaceApiServer) -> dict[str, Any]:
             }
         },
         "index": {
-            "requested": server.engine.index_status.get("requested"),
-            "actual": server.engine.index_status.get("actual"),
             "degraded": bool(server.engine.index_status.get("degraded_reason")),
         },
         "events": {

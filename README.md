@@ -26,7 +26,7 @@ Offline face recognition and photo review for Windows. Compare possible matches,
 
 The Windows x64 Commercial pilot is an **unsigned prerelease**. Customer downloads are pending approval.
 
-1. Check the [Windows prerequisites](docs/PILOT.md#before-you-install). You need a [software licence](docs/LICENSING.md#offline-activation) and your own [licensed ONNX models](models/MODELS.md#local-setup).
+1. Check the [Windows prerequisites](docs/PILOT.md#before-you-install). You need a [software licence](docs/LICENSING.md#offline-activation) and your own [two licensed face recognition files](models/MODELS.md#local-setup).
 2. Before upgrading, verify a [Safety Copy](docs/PILOT.md#before-you-upgrade). Keep the recovery code separately from the kit and retain the original models and calibration.
 3. When an approved installer is available, [verify its checksum](docs/PILOT.md#verify-the-installer) and follow the [installation guide](docs/PILOT.md#install-or-upgrade).
 

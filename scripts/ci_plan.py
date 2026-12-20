@@ -21,6 +21,14 @@ else:
 
 INTEGRATION = "refs/heads/v2-hardening-followups"
 DEV = "refs/heads/dev"
+LAYER_TARGETS = {DEV, "refs/heads/main"}
+LAYER_EVENTS = {"pull_request", "push", "merge_group"}
+LAYER_LANES = {"frontend", "backend", "both", "release-tooling", "frontend-tooling"}
+COORDINATOR = {"scripts/release_cut.py", "tests/test_release_cut.py"}
+FRONTEND_FILES = {"frontend/index.html", "frontend/eslint.config.js",
+                  "tests/test_browser_smoke.py", "tests/test_browser_operator_flows.py"}
+FRONTEND_PREFIXES = ("frontend/src/", "frontend/tests/", "frontend/public/",
+                     "src/sentriface/ui_static/")
 ACCEPTANCE_LABELS = {"packaging-acceptance", "release-validation"}
 CAMPAIGN_DOCS = {
     "AGENTS.md",
@@ -69,14 +77,16 @@ PROTECTED_PREFIXES = (
 )
 
 
+def portable_path(path):
+    # Linux accepts names that prevent Git for Windows from checking out the tree.
+    return (path.isprintable() and not re.search(r'[<>:"\\|?*]', path)
+            and not any(part.endswith((" ", ".")) or PureWindowsPath(part).is_reserved()
+                        or len(part.encode("utf-16-le")) > 510 for part in path.split("/")))
+
+
 def documentation_path(path):
     name = path.casefold()
-    if (name.startswith(PROTECTED_PREFIXES) or name == "third_party_notices.md"
-            or not name.isprintable() or re.search(r'[<>:"\\|?*]', name)):
-        return False
-    # Linux accepts names that prevent Git for Windows from checking out the tree.
-    if any(part.endswith((" ", ".")) or PureWindowsPath(part).is_reserved()
-           or len(part.encode("utf-16-le")) > 510 for part in path.split("/")):
+    if name.startswith(PROTECTED_PREFIXES) or name == "third_party_notices.md" or not portable_path(name):
         return False
     file = PurePosixPath(name)
     if file.suffix in {".md", ".markdown", ".mdown", ".rst"}:
@@ -88,7 +98,7 @@ def documentation_path(path):
     )
 
 
-def regular_document_changes(base, paths):
+def regular_file_changes(base, paths):
     # Read the entire committed delta in one call, including both sides of moves.
     # Only an absent side or a non-executable regular blob is eligible.
     raw = subprocess.check_output([
@@ -118,6 +128,41 @@ def regular_document_changes(base, paths):
     return bool(paths)
 
 
+def layer_plan(files, base):
+    """Return a narrower route only when every non-document path is understood.
+
+    Preserve the existing native/installed contracts and protected release
+    inputs. The classifier's main-promotion default does not apply to a
+    verified layer-only delta; exact formal releases still use the full lane.
+    """
+    layers = set()
+    backend = []
+    for path in sorted(files):
+        if not portable_path(path):
+            return None
+        if documentation_path(path):
+            continue
+        if path in COORDINATOR:
+            layers.add("release-tooling")
+        elif path in FRONTEND_FILES or path.startswith(FRONTEND_PREFIXES):
+            layers.add("frontend")
+        elif (path.startswith(("src/sentriface/", "tests/test_"))
+              and path.endswith(".py") and path not in REHEARSAL
+              and path != "tests/test_ci_release_checkpoints.py"):
+            backend.append(path)
+            layers.add("backend")
+        else:
+            return None
+    if not layers or scope.classify(backend, DEV, base) != "none":
+        return None
+    if "backend" in layers:
+        # The backend pytest suite also collects the coordinator's unittest cases.
+        return ("both" if "frontend" in layers else "backend"), "none", False
+    if "frontend" in layers:
+        return ("frontend-tooling" if "release-tooling" in layers else "frontend"), "none", False
+    return "release-tooling", "none", False
+
+
 def plan(paths, target, base, event):
     files = set(paths)
     if (event in {"pull_request", "push", "merge_group"} and files
@@ -131,6 +176,12 @@ def plan(paths, target, base, event):
     if target == INTEGRATION and event in {"pull_request", "push"} and files:
         if files <= PROSE | TOOLS:
             return "tooling", "none", False
+    if target in LAYER_TARGETS and event in LAYER_EVENTS:
+        if not all(map(portable_path, files)):
+            return "full", "dual", False
+        selected = layer_plan(files, base)
+        if selected is not None:
+            return selected
 
     rehearsal = any(p in REHEARSAL or p.startswith(
         ("packaging/compliance/", "packaging/lgpl/", "packaging/release/")
@@ -388,11 +439,22 @@ def main():
         paths = verified_paths(base, args.target, event, payload, candidate)
         lane, mode, rehearsal = plan(paths, args.target, base, event)
         if lane == "docs":
-            if regular_document_changes(base, paths):
+            if regular_file_changes(base, paths):
                 reason = "verified-documentation"
             else:
                 lane, mode, rehearsal = "full", "dual", True
                 reason = "unsafe-document-change"
+        elif lane in LAYER_LANES:
+            # Added/deleted regular source is eligible. Symlinks, executable
+            # modes and incomplete coordinator/test pairs never narrow CI.
+            if (regular_file_changes(base, paths)
+                    and (not COORDINATOR.intersection(paths) or all(
+                        git("ls-tree", "HEAD", "--", path).startswith("100644 blob ")
+                        for path in COORDINATOR))):
+                reason = "verified-layer-diff"
+            else:
+                lane, mode, rehearsal = "full", "dual", True
+                reason = "unsafe-layer-change"
         elif lane == "tooling":
             reason = "synthetic-release-fixtures" if dev else "legacy-release-tooling"
         if lane == "tooling" and any(
@@ -421,24 +483,38 @@ def main():
             print(f"separate={str(not shared).lower()}", file=output)
         return
 
+    # Keep release checks tied to the verified scope before labels promote
+    # engineering coverage or change the Windows acceptance producer.
+    release_cli = lane == "tooling"
     if not dev:
         if lane != "full" and not args.route_only:
             validate_docs(paths)
-        if lane == "tooling" or REGISTER in (paths or []):
+        if release_cli or REGISTER in (paths or []):
             validate_register_change(base, args.target)
+
+    # Explicit acceptance requests require both engineering suites even
+    # when the separate exact-head workflow owns Windows acceptance.
+    # Keep verified documentation exempt; installer producer dedup is
+    # independent of engineering coverage.
+    labels = set()
+    if event == "pull_request" and paths is not None:
+        labels = {item["name"] for item in payload["pull_request"].get("labels", [])}
+        if labels & ACCEPTANCE_LABELS and lane != "docs":
+            lane = "full"
+            reason = "explicit-acceptance-label"
+
     head = None
     if event == "pull_request" and dev:
         head = dev_label_candidate(base, payload, candidate)
     elif event == "pull_request" and args.target == INTEGRATION and paths is not None:
         pr = payload["pull_request"]
-        labels = {item["name"] for item in pr["labels"]}
         pr_head = pr["head"]["sha"]
         if labels & ACCEPTANCE_LABELS and git("rev-parse", pr_head + "^{tree}") == git("rev-parse", "HEAD^{tree}"):
             head = pr_head
     if head and lane != "docs" and paths is not None:
         candidate = head
+        lane = "full"
         reason = "explicit-acceptance-label"
-        labels = {item["name"] for item in payload["pull_request"]["labels"]}
         if "release-validation" in labels:
             mode = "dual"
             rehearsal = True
@@ -461,7 +537,7 @@ def main():
             reason = "unverified-release-baseline"
 
     result = {"candidate": candidate, "lane": lane, "mode": mode, "rehearsal": str(rehearsal).lower(),
-              "formal": str(formal).lower()}
+              "formal": str(formal).lower(), "release-cli": str(release_cli).lower()}
     if dev:
         result["native-shadow"] = native_shadow_scope(paths, base, event, lane, mode)
     # The log is a routing observation. The scope job conclusion and

@@ -149,7 +149,12 @@ def test_workflow_preserves_checks_and_publication_allowlist():
     assert 'continue-on-error' not in text
     assert text.count('if: always()') == 6
     assert text.count('retention-days: 7') == 4
-    assert text.count('python-version: "3.12"') == 3
+    assert text.count('python-version: "3.12"') == 4
+    tooling = text.split("  release-tooling:\n", 1)[1].split("  commercial-candidate:\n", 1)[0]
+    assert tooling.count('python-version: "3.12"') == 1
+    assert 'persist-credentials: false' in tooling
+    assert 'test_release_cut.py' in tooling
+    assert 'upload-artifact' not in tooling and 'secrets.' not in tooling
     assert 'os: [ubuntu-latest, macos-latest, windows-latest]' in text
     assert '.github/actions/windows-acceptance' in text
     assert 'dist/windows-x64/2.0.0/*' not in text
