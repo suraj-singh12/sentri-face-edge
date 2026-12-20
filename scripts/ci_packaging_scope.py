@@ -59,7 +59,7 @@ DUAL_FILES = {
     "tests/test_runtime_hardening.py",
     "tests/test_startup_domain_validation.py",
 }
-COMMERCIAL_PREFIXES = ("frontend/public/", "frontend/vite.config.", "requirements-")
+COMMERCIAL_PREFIXES = ("frontend/public/", "frontend/vite.config.", "requirements-", "requirements/")
 COMMERCIAL_FILES = {
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",

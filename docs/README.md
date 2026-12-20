@@ -9,7 +9,7 @@
 
 ## Engineering records
 
-The root execution logs preserve the original checkpoints for [M8](../M8-EXECUTION-STATE.md), [finishing](../FINISHING-EXECUTION-STATE.md), [follow-up](../FOLLOWUP-EXECUTION-STATE.md), [Pass 1](../PASS1-EXECUTION-STATE.md) and [final corrections](../FINAL-CORRECTIONS-STATE.md). Use the [handoff](AGENT_HANDOFF.md) and [campaign status](model-neutrality/STATUS.md) to resume work.
+The historical execution logs preserve the checkpoints for [M8](historical/M8-EXECUTION-STATE.md), [finishing](historical/FINISHING-EXECUTION-STATE.md), [follow-up](historical/FOLLOWUP-EXECUTION-STATE.md), [Pass 1](historical/PASS1-EXECUTION-STATE.md) and [final corrections](historical/FINAL-CORRECTIONS-STATE.md). Use the [handoff](AGENT_HANDOFF.md) and [campaign status](model-neutrality/STATUS.md) to resume work.
 
 ## Active development campaign (2026-12-15)
 

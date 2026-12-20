@@ -101,7 +101,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recordings", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--state", type=Path, default=Path("FINISHING-EXECUTION-STATE.md"))
+    parser.add_argument("--state", type=Path, default=Path("docs/historical/FINISHING-EXECUTION-STATE.md"))
     parser.add_argument("--inventory", type=Path, default=Path("qa-evidence/m8/operation-register.md"))
     parser.add_argument("--name", default="SentriFace-Edge-Finishing-Master.mp4")
     args = parser.parse_args()
