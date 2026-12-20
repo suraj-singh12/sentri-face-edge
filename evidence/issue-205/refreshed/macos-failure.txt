@@ -1,0 +1,2 @@
+2026-12-20T03:59:33.3198760Z >           (first.directory / "recognizer.onnx").unlink()
+2026-12-20T03:59:33.3226860Z FAILED tests/test_recognition_policy.py::test_protected_repair_requires_original_inputs - PermissionError: [Errno 13] Permission denied: '/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-0/test_protected_repair_requires0/data/models/.model-authority/bundles/722a32504b744216ae3ec99b22babbc7/recognizer.onnx'
