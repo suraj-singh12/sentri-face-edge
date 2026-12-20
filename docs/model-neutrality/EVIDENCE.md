@@ -2,6 +2,8 @@
 
 ## Recognition display · [#202](https://github.com/suraj-singh12/sentri-face-edge/issues/202)
 
+[Updated captures and checks](https://github.com/suraj-singh12/sentri-face-edge/tree/81b1fc35864e2ecfe77ddf9ac29cc7743b814d2f/evidence/issue-202) include the landed Settings support address and the Attach Media validation regression. [#204](https://github.com/suraj-singh12/sentri-face-edge/pull/204) contains the implementation and rollback steps.
+
 [Operator surface inventory, screenshots, checksums, local results and limitations](https://github.com/suraj-singh12/sentri-face-edge/tree/b29a1f83a25c26769282a6c1cc53a0c17c67e639/evidence/issue-202) cover the dev baseline and rebuilt implementation. The [issue](https://github.com/suraj-singh12/sentri-face-edge/issues/202) tracks PR qualification and review.
 
 [Evidence branch](https://github.com/suraj-singh12/sentri-face-edge/tree/evidence/model-neutrality) · [Initial immutable index](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/INDEX.md) · [Foundation issue #155](https://github.com/suraj-singh12/sentri-face-edge/issues/155)

@@ -2,7 +2,7 @@
 
 ## Recognition display · [#202](https://github.com/suraj-singh12/sentri-face-edge/issues/202)
 
-Unreleased work starts at dev `cffcfb1f61abae56bf5b5672edf3c7f27daf0dc3`. Implementation `0a134dbf528d95d30296240e3dbeaeaaedfa3da5` passed 265 frontend, 90 focused Python and seven browser tests. One optional real-file test skipped. Hosted qualification and owner review follow. See the [local evidence](EVIDENCE.md#recognition-display--202).
+Unreleased work started at dev `cffcfb1f61abae56bf5b5672edf3c7f27daf0dc3`. The first run passed 90 focused Python and seven browser tests. One optional real-file test skipped. After the Attach Media review fix and the support correction on dev `2c75ce7383e539ad48340a53df2e626d7b574d5e`, implementation `8fc8c80b436ddefe5e1e9a630cf7be76f8437108` passed 266 frontend tests and both targeted browser flows. [#204](https://github.com/suraj-singh12/sentri-face-edge/pull/204) tracks hosted qualification and owner review. See the [local evidence](EVIDENCE.md#recognition-display--202).
 
 Foundation checkpoint: 2026-12-15. The starting references below describe the pre-merge state. Read live refs, PR and issue status before resuming.
 
