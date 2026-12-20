@@ -1,5 +1,9 @@
 # Accepted decisions and architectural invariants
 
+## Recognition display · [#202](https://github.com/suraj-singh12/sentri-face-edge/issues/202)
+
+Use file roles and selection status throughout the approved r4 screens. Mask independent verification entries and retain both comparisons. Project recognition details when displaying activity and building support files. Preserve licence declarations, actual research restrictions, source records and archive integrity.
+
 Decision entries distinguish owner-approved strategy from proposals. Initial entries transcribe the owner's campaign direction agreed on 2026-12-15, not blanket authorization for implementation or release. Issue [#155](https://github.com/suraj-singh12/sentri-face-edge/issues/155) records the foundation scope.
 
 | ID | Status | Decision and rationale |

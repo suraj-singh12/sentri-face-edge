@@ -1,5 +1,9 @@
 # Original evidence custody and verification
 
+## Recognition display · [#202](https://github.com/suraj-singh12/sentri-face-edge/issues/202)
+
+[Operator surface inventory, screenshots, checksums, local results and limitations](https://github.com/suraj-singh12/sentri-face-edge/tree/b29a1f83a25c26769282a6c1cc53a0c17c67e639/evidence/issue-202) cover the dev baseline and rebuilt implementation. The [issue](https://github.com/suraj-singh12/sentri-face-edge/issues/202) tracks PR qualification and review.
+
 [Evidence branch](https://github.com/suraj-singh12/sentri-face-edge/tree/evidence/model-neutrality) · [Initial immutable index](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/INDEX.md) · [Foundation issue #155](https://github.com/suraj-singh12/sentri-face-edge/issues/155)
 
 Original Astra ZIP was published at commit `5737e842e01c3d40f1efd0080f38c0cae80886e6`. The evidence branch was based on that evidence-only commit, not product source. Original archive Git blob `ba4349b2b854c1484ec8eec9f5d8aabfe7d3ae5f`, 159277 bytes, SHA-256 `cce9c01c877c237bfcab3dbc431c5ab07b12b7398c11915bf058dd7a8a11fa50`. All four members were extracted without text conversion, checked against ZIP member length/CRC, uploaded as blobs and their remote tree entries verified. Index records the individual SHA-256 hashes. No new audit or real runtime verification is implied.

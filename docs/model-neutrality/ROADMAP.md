@@ -1,5 +1,9 @@
 # Campaign roadmap and acceptance gates
 
+## Recognition display · [#202](https://github.com/suraj-singh12/sentri-face-edge/issues/202)
+
+The display follow-up uses the current compatibility rules. Review the hosted checks and all [13 running comparisons](EVIDENCE.md#recognition-display--202) before owner acceptance. Separate installed-build and release gates still apply.
+
 Owner direction: independently release Phase 1 before commencing Phase 2. The #150 unsigned pilot is published. Both phases require [documentation acceptance](WORKFLOW.md#documentation-acceptance) before release. Milestone boundaries below are proposed execution organization, not blanket code/merge/publish approval. Confirm actual finding disposition from [FINDINGS](FINDINGS.md) and original report for each issue.
 
 | Milestone | Scope and prerequisites | Completion evidence |
