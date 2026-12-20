@@ -5,6 +5,66 @@ runs on PRs and integration pushes. A numeric release candidate must differ
 from current main only by its version to enter the Commercial release workflow.
 The development branch builds one model-free BYOM installer.
 
+## Release cut
+
+[Standing instruction #201](https://github.com/suraj-singh12/sentri-face-edge/issues/201)
+
+**Development**
+
+```mermaid
+flowchart LR
+ A[Issue] --> B[Branch from dev] --> C[Change, docs and tests] --> D[Review PR] --> E[Merge to dev]
+```
+
+**Release**
+
+```mermaid
+flowchart TD
+ A[Review dev and all docs] --> B[Promote and verify main]
+ B --> C[Cut branch and qualify once]
+ C --> D[Publish and verify private archive]
+ D --> E[Activate and verify Windows downloads]
+```
+
+The owner command **release cut** requests this whole sequence. One coordinator handles routine steps, reuses evidence and reports only a blocker or the verified result. Discussions and ordinary merges never request a release. Existing exact merge, installed acceptance, environment and publication controls apply. Never infer approval from a successful job.
+
+1. Reconcile live work with the intended scope. Review all affected guides, README, pilot, release index, changelog, licensing and support before promotion. Include the intended version in the four versioned entry points checked by the coordinator. Label pending facts accurately. Use the normal reviewed dev → main PR. Verify the landed tree and checks. Stop for unrelated changes, missing rights or incomplete acceptance.
+2. From a clean trusted checkout of that exact main, the owner-side coordinator creates the final version commit and only then creates its branch. A single push event starts formal CI. Keep original assets and every historical owner release indefinitely. Never use expiring receipts as the archive.
+3. Independent installed acceptance supplies a private record for the exact draft. The coordinator checks the run and bytes, dispatches the existing publication workflow, reads back every published asset, stages a Worker version and checks the bindings. It switches traffic only after successful private verification. It hashes all enabled downloads and checks disabled slots. On verification failure it attempts to restore and verify the previous Worker version. On interrupted or ambiguous deployments inspect live traffic before proceeding.
+4. Record the acceptance, publication run, verified pins, deployment IDs and checksums in permanent evidence. Reconcile the owner index and public availability in a reviewed documentation-only follow-up through dev and main. Verify clean state. Never rewrite historical release branches.
+
+### Coordinator setup and rehearsal
+
+Status: pending live rehearsal. Do not enable unattended delivery until a controlled qualification has proved private readback, Worker staging, activation and rollback. No deployment runs on PRs. Keep the existing manual procedure below for recovery.
+
+Use a trusted owner workstation with Python 3.12, Git, authenticated GitHub CLI for source refs and dispatch, Wrangler 4 on PATH and the existing dedicated downloads Worker. Supply INSTALLER_READ_TOKEN with private installer read access including draft visibility, CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN for Worker versions and deployments through a local secret store. Keep the Worker's existing GITHUB_TOKEN secret in Cloudflare. Never expose secrets to PR jobs. Use a single coordinator and exclude concurrent manual edits.
+
+Read-only main check and offline tests:
+
+```sh
+python3 scripts/release_cut.py "$VERSION" "$MAIN_SHA"
+python3 -m unittest discover -s tests -p test_release_cut.py
+node --test tests/downloads.test.mjs
+```
+
+For an authorized cut only, the coordinator runs:
+
+```sh
+python3 scripts/release_cut.py "$VERSION" "$MAIN_SHA" --execute --await-receipt "$RECEIPT"
+```
+
+Use a new path outside the checkout in an owner-only directory. The independent acceptance operator writes a mode-600 JSON file atomically from actual evidence. This trusted local handoff is not a signature. Never accept a receipt from a PR or generate approvals from CI status. Required fields:
+
+| Field | Value |
+| --- | --- |
+| commit, run, manifest_sha256 | Exact release SHA, formal push run ID and SHA-256 of release-manifest.json |
+| installed, evidence | pass and permanent acceptance reference |
+| publication_approved, customer_approved | Separate recorded owner decisions, both true for automated delivery |
+| prior | Exact current slot object or an empty object in verification mode |
+| retain_latest_as_previous | True only if the current latest is approved for rollback |
+
+The wait ends after two hours. If acceptance or publication is still pending, inspect existing runs and resume with --accepted in place of --await-receipt. Resume requires both live slots to match the receipt’s prior state or its full approved target. Reconcile any missing or unexpected previous download before continuing. Never recut. Without either option --execute only creates the branch. The coordinator does not merge PRs, perform Windows acceptance, manufacture approvals or edit release history. The release coordinator remains responsible for those checks and final documentation.
+
 ## Repositories
 
 | Repository | Visibility | Receives |
