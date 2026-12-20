@@ -1,0 +1,17 @@
+﻿{
+    "contract":  "sentriface.installed-variant-inspection",
+    "contract_version":  1,
+    "status":  "PASS",
+    "variant":  "Commercial",
+    "installer":  "SentriFaceEdgeFlex-2.0.0-x64.exe",
+    "installer_sha256":  "bb9e1ffa4ab6a36d27e53717ffe02431163c09b906f44d0e6c869b832165c322",
+    "application_sha256":  "796aed5232f64869f3b822a3a75f8523978e94fdaf710126f3498780926c5294",
+    "authorized_payload_sha256":  "98790b0cebfaa4c3008bac673559b8e868562235ea94cbed325fae8a6c5cd40e",
+    "uninstall_exit_code":  0,
+    "model_payload":  [
+
+                      ],
+    "errors":  [
+
+               ]
+}
