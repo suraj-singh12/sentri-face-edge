@@ -750,7 +750,7 @@ def _read_json(path: Path) -> dict[str, object]:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except ModelSetupError:
         raise
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise ModelSetupError("Model operational metadata is malformed") from exc
     if not isinstance(payload, dict):
         raise ModelSetupError("Model operational metadata must be an object")

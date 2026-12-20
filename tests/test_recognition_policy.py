@@ -168,3 +168,12 @@ def test_command_line_cannot_override_or_replace_protected_inputs(tmp_path, monk
     assert not (data / "models" / "detector.onnx").exists()
     assert store.recognition_policy() == binding
 
+
+def test_malformed_protected_metadata_reaches_repair(tmp_path):
+    from sentriface.model_activation import _read_json
+
+    path = tmp_path / "active.json"
+    path.write_bytes(bytes([0xFF, 0xFE]) + b"{")
+    with pytest.raises(ModelSetupError, match="malformed"):
+        _read_json(path)
+
