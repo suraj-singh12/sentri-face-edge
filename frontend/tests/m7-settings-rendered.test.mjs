@@ -50,7 +50,7 @@ test("personal About exposes version and contact without privileged diagnostics"
   const profile = { application: { version: "2.0.0" }, models: { detector: "secret-model.onnx" }, data_dir: "/private/data" };
   const html = render(AboutSupportPanel, { profile });
   assert.match(html, /2\.0\.0/);
-  assert.match(html, /sentriface-support@gmail.com/);
+  assert.match(html, /support@sentriface\.in/);
   assert.doesNotMatch(html, /Diagnostic report|Copy report|Save support file|secret-model|private\/data/);
   assert.match(html, /Ctrl\+Space/);
   const technical = render(AboutSupportPanel, { profile, canSupport: true });
