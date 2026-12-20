@@ -14,7 +14,7 @@ this isolated engineering branch while Phase 1 remains active.
 
 ## MAPIR pose study
 
-20 December 2026 · [#177](https://github.com/suraj-singh12/sentri-face-edge/issues/177) · [Protocol](https://github.com/suraj-singh12/sentri-face-edge/issues/177#issuecomment-7877964464) · [Report, reproduction commands, curves and aggregate data](https://github.com/suraj-singh12/sentri-face-edge/tree/2159b49c082b32ee721ab373da1972ccd309fc73/evidence/phase-2/p2.2-p2.3/2026-12-20)
+20 December 2026 · [#177](https://github.com/suraj-singh12/sentri-face-edge/issues/177) · [Protocol](https://github.com/suraj-singh12/sentri-face-edge/issues/177#issuecomment-7877964464) · [Report, reproduction commands, curves and aggregate data](https://github.com/suraj-singh12/sentri-face-edge/tree/e895ae7a866cd6ac2b267407d912be1f54763059/evidence/phase-2/p2.2-p2.3/2026-12-20-r2)
 
 **Hold commercial adoption.** The isolated engine at `1591852b0b72a3576ece02ec69e34350cd0793cd`
 was measured using the [paired runner](../../qa-evidence/phase2/compare.py)
@@ -40,13 +40,18 @@ on quality. The candidate confirmed all attempts. Both enrolled all 12 people.
 | Correct suggestions | 62/65 | 44/65 | −18 |
 | FNIR | 4.62% | 32.31% | +27.69 pp |
 | FPIR | 0/24 | 0/24 | 0 pp |
-| End-to-end median | 226.3 ms | 144.9 ms | −81.4 ms |
-| Peak process memory | 632 MiB | 867 MiB | +235 MiB |
+| End-to-end median | 224.29 ms | 142.51 ms | −81.77 ms |
+| Peak process memory | 412.86 MiB | 577.75 MiB | +164.89 MiB |
+
+Revision 2 supersedes the [initial performance measurements](https://github.com/suraj-singh12/sentri-face-edge/tree/2159b49c082b32ee721ab373da1972ccd309fc73/evidence/phase-2/p2.2-p2.3/2026-12-20/).
+The first runner retained the calibration engine during validation startup.
+After releasing each engine before the next load, we repeated the paired run
+and 0.80 diagnostic. All non-performance fields matched the original results.
 
 All detected known probes ranked first. Sixteen known faces and two unknowns
 had no YuNet detection. Early exits lower the overall median. The baseline
-had one extra box. Candidate median embedding cost was 117.7 ms versus
-199.8 ms on the same single-thread CPU configuration.
+had one extra box. Candidate median embedding cost was 116.30 ms versus
+197.78 ms on the same single-thread CPU configuration. Deltas use unrounded inputs.
 
 The [fitting rules](../../qa-evidence/phase2/operating_points.py) use calibration
 negatives only, with the highest score 0.417628. Unknown gap percentiles

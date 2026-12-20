@@ -81,4 +81,4 @@ Read the exact CSV row AND applicable full report section, evidence excerpts and
 
 ## N41 · 20 December 2026 · OPEN
 
-[Direct publisher evidence and measured pose limitations](https://github.com/suraj-singh12/sentri-face-edge/tree/2159b49c082b32ee721ab373da1972ccd309fc73/evidence/phase-2/p2.2-p2.3/2026-12-20) establish a material detection and identification shortfall for the pinned candidate. Verify third-party rights and training provenance, the lower-confidence detector on fresh identities and agreed operational targets before disposition.
+[Direct publisher evidence and measured pose limitations](https://github.com/suraj-singh12/sentri-face-edge/tree/e895ae7a866cd6ac2b267407d912be1f54763059/evidence/phase-2/p2.2-p2.3/2026-12-20-r2) establish a material detection and identification shortfall for the pinned candidate. Verify third-party rights and training provenance, the lower-confidence detector on fresh identities and agreed operational targets before disposition.
