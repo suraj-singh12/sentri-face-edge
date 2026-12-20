@@ -1,5 +1,5 @@
 diff --git a/frontend/src/components/ModelGate.jsx b/frontend/src/components/ModelGate.jsx
-index 132a8499..4ce93b91 100644
+index 132a8499..f89e378d 100644
 --- a/frontend/src/components/ModelGate.jsx
 +++ b/frontend/src/components/ModelGate.jsx
 @@ -1,28 +1,13 @@
@@ -47,7 +47,7 @@ index 132a8499..4ce93b91 100644
      } catch {
        setError("Recognition status is unavailable. Try again or restart SentriFace.");
      } finally {
-@@ -59,324 +46,307 @@ export function useModelStatus() {
+@@ -59,324 +46,315 @@ export function useModelStatus() {
    return { status, setStatus, loading, refresh, error };
  }
  
@@ -98,6 +98,7 @@ index 132a8499..4ce93b91 100644
 -    setCandidateBundle(null); setError(""); setRetryBoth(false);
 -  };
 +  const [preparation, setPreparation] = useState(null);
++  const [cancelled, setCancelled] = useState(false);
 +  const [candidate, setCandidate] = useState(() =>
 +    replacing || repairing ? null : status?.candidate_bundles?.[0] || null);
 +  const checkButton = useRef(null);
@@ -118,6 +119,7 @@ index 132a8499..4ce93b91 100644
 -    setCandidateBundle(null);
 +  function edit() {
 +    setAccepted(false);
++    setCancelled(false);
 +    setCandidate(null);
      setError("");
 -    setRetryBoth(false);
@@ -145,12 +147,12 @@ index 132a8499..4ce93b91 100644
 +
 +  function chooseFiles(selection) {
 +    if (!selection.length) return;
++    edit();
 +    if (selection.length > 2 || selection.some((file) => !/\.onnx$/i.test(file.name) || !file.size)) {
-+      setError("Choose the two model files supplied for face recognition.");
++      setError("Choose the two model files supplied for face recognition. Your previous selection is unchanged.");
 +      return;
      }
 -  };
-+    edit();
 +    setFiles(files.length === 1 && selection.length === 1 ? [...files, ...selection] : selection);
 +  }
 +
@@ -175,6 +177,7 @@ index 132a8499..4ce93b91 100644
 +  async function checkFiles() {
 +    if (busy || (!candidate && !canCheck)) return;
 +    setProgress("Checking files…");
++    setCancelled(false);
      setError("");
      try {
 +      if (candidate) {
@@ -225,6 +228,7 @@ index 132a8499..4ce93b91 100644
 -        setError("");
 -        setRetryBoth(false);
 +        setCandidate(existing);
++        setError("These files were copied earlier. Choose Check again to continue.");
          return;
        }
 -      if (!replacing && requestError?.code === "model_library_incompatible") {
@@ -281,7 +285,8 @@ index 132a8499..4ce93b91 100644
 -  };
 +  }
 +
-+  function closeConfirmation() {
++  function closeConfirmation(wasCancelled = false) {
++    setCancelled(wasCancelled);
 +    setPreparation(null);
 +    requestAnimationFrame(() => checkButton.current?.focus());
 +  }
@@ -317,7 +322,9 @@ index 132a8499..4ce93b91 100644
 -      setPreparation(null);
 -      setError(recognitionGuidance(requestError?.code));
 +    } catch (failure) {
-+      setError(recognitionGuidance(failure.code, "We couldn’t confirm the change. Restart SentriFace to check."));
++      setError(failure.payload?.committed === false
++        ? recognitionGuidance(failure.code)
++        : "We couldn’t confirm the change. Restart SentriFace to check.");
      } finally {
 -      setInstalling(false);
 +      setProgress("");
@@ -441,7 +448,7 @@ index 132a8499..4ce93b91 100644
 -                  loading={uploading === "detector"} disabled={Boolean(uploading) || installing} onSelect={selectModel("detector")} />
 -                <ModelFileRow title="Face matching file" description="Compares faces across photos." chosen={Boolean(form.recognizerUploadId)}
 -                  loading={uploading === "recognizer"} disabled={Boolean(uploading) || installing} onSelect={selectModel("recognizer")} />
-+              <FileChoice multiple accept=".onnx" disabled={busy} onSelect={chooseFiles}
++              <FileChoice multiple primary={files.length < 2} accept=".onnx" disabled={busy} onSelect={chooseFiles}
 +                label={files.length === 2 ? "Change…" : files.length ? "Add file…" : "Choose models…"} />
 +            </div>
 +          </div>
@@ -536,6 +543,7 @@ index 132a8499..4ce93b91 100644
          </>
        )}
 +      {permanent && !repairing ? <SfNote tone="warn">This library will always use these files and settings. Keep the originals for recovery.</SfNote> : null}
++      {cancelled && candidate ? <SfNote tone="info" role="status">Cancelled. Your files are still selected. Choose Check again to continue.</SfNote> : null}
 +      {error ? <SfNote tone="crit" role="alert">{error}</SfNote> : null}
 +      {progress && !preparation ? <Text size="sm" role="status">{progress}</Text> : null}
 +      <GateActions align="between">
@@ -566,7 +574,7 @@ index 132a8499..4ce93b91 100644
 +          : permanent ? "These files and settings will be permanent for this library. Keep the originals for recovery."
 +            : "Once you save faces, you need both original files to use them again. Keep both files for recovery."}
 +        actionLabel={repairing ? "Restore" : replacing ? "Change files" : "Turn on"}
-+        onClose={closeConfirmation} onConfirm={activate}>
++        onClose={() => closeConfirmation(true)} onConfirm={activate}>
 +        {progress ? <Text role="status" size="sm">{progress}</Text> : null}
 +      </ConfirmDialog>
      </AdmissionGate>
@@ -586,7 +594,7 @@ index 132a8499..4ce93b91 100644
 -function ModelFileRow({ title, description, chosen, loading, disabled, onSelect, accept = ".onnx,application/octet-stream" }) {
 -  // The native input is cleared after every choice, so choosing the same file again (for example
 -  // after a failed check consumed its upload) still uploads it.
-+function FileChoice({ label, multiple = false, accept, disabled, onSelect }) {
++function FileChoice({ label, multiple = false, primary = false, accept, disabled, onSelect }) {
    const resetRef = useRef(null);
    return (
 -    <div className="sf-r">
@@ -607,7 +615,7 @@ index 132a8499..4ce93b91 100644
 +      resetRef.current?.();
 +      onSelect(selection);
 +    }}>
-+      {(props) => <Button {...props} size="compact-sm" variant="default" disabled={disabled}>{label}</Button>}
++      {(props) => <Button {...props} size="sm" variant={primary ? "filled" : "default"} disabled={disabled}>{label}</Button>}
 +    </FileButton>
    );
  }
@@ -636,10 +644,10 @@ index 612af842..a2aa4a50 100644
            setVerifiedSpace(""); setVerifiedInventory(""); setEvidence("");
          }}>Verify original files…</Button> : null}
 diff --git a/frontend/src/components/ModelStatusSection.jsx b/frontend/src/components/ModelStatusSection.jsx
-index a9464201..83b64a3f 100644
+index a9464201..e192075e 100644
 --- a/frontend/src/components/ModelStatusSection.jsx
 +++ b/frontend/src/components/ModelStatusSection.jsx
-@@ -1,151 +1,127 @@
+@@ -1,151 +1,134 @@
  import { useRef, useState } from "react";
 -import { Button, Modal } from "@mantine/core";
 +import { Button, Group, Modal, Text } from "@mantine/core";
@@ -683,14 +691,16 @@ index a9464201..83b64a3f 100644
 +  const [notice, setNotice] = useState("");
    const rollbackButton = useRef(null);
 -  const closeRollback = () => {
++  const refreshButton = useRef(null);
 +
 +  function closeRollback() {
      setRollback(null);
-     requestAnimationFrame(() => rollbackButton.current?.focus());
+-    requestAnimationFrame(() => rollbackButton.current?.focus());
 -  };
 -  const prepareRollback = async () => {
 -    setPreparingRollback(true);
 -    setRollbackError("");
++    requestAnimationFrame(() => (refreshButton.current || rollbackButton.current)?.focus());
 +  }
 +
 +  async function prepareRollback() {
@@ -765,7 +775,7 @@ index a9464201..83b64a3f 100644
 +    return error ? (
 +      <SfSection title="Face recognition">
 +        <SfNote tone="warn" role="alert">{notice || "Recognition status is unavailable."}{" "}
-+          <Button variant="subtle" size="compact-xs" onClick={() => refresh()}>Refresh</Button>
++          <Button ref={refreshButton} variant="subtle" size="compact-xs" onClick={() => refresh()}>Refresh</Button>
 +        </SfNote>
 +      </SfSection>
 +    ) : null;
@@ -842,21 +852,24 @@ index a9464201..83b64a3f 100644
 +      {canChange ? (
 +        <>
 +          <Group gap="sm">
-+            <Button variant="default" disabled={checking} onClick={() => { setNotice(""); setReplacing(true); }}>
++            <Button variant="default" disabled={checking || notice === UNKNOWN} onClick={() => { setNotice(""); setReplacing(true); }}>
 +              Change recognition files…
 +            </Button>
 +            <Button variant="default" ref={rollbackButton} loading={checking}
-+              disabled={!status.rollback_available} onClick={prepareRollback}>Use previous files…</Button>
++              disabled={!status.rollback_available || notice === UNKNOWN} onClick={prepareRollback}>Use previous files…</Button>
 +          </Group>
 +          {checking ? <Text role="status" size="sm">Checking the previous files…</Text> : null}
 +          {!status.rollback_available && !notice ? (
 +            <Text size="sm" c="dimmed">{status.previous_bundle_retained
-+              ? "The previous files don’t work with the saved faces in this library."
-+              : "No previous files are available."}</Text>
++              ? "The previous files don’t work with this library. Keep using your current files."
++              : "No previous files are available. You can choose new files instead."}</Text>
 +          ) : null}
 +          <ConfirmDialog opened={Boolean(rollback)} tone="caution" title="Switch back?"
 +            message="SentriFace will use your previous files to find and compare faces in photos."
-+            actionLabel="Switch back" returnFocus={false} onClose={closeRollback} onConfirm={executeRollback}>
++            actionLabel="Switch back" returnFocus={false} onClose={() => {
++              closeRollback();
++              showToast("Cancelled. Your current files are still in use.");
++            }} onConfirm={executeRollback}>
 +            {switching ? <Text role="status" size="sm">Switching back…</Text> : null}
 +          </ConfirmDialog>
 +          <Modal opened={replacing} onClose={() => setReplacing(false)} fullScreen withCloseButton={false}
@@ -872,21 +885,42 @@ index a9464201..83b64a3f 100644
 -          onActivated={async () => { setReplacing(false); await refresh(); onChanged?.(); }} /> : null}
 -      </Modal>
 +      {notice ? <SfNote tone="warn" role="alert">{notice}{" "}
-+        {notice === UNKNOWN ? <Button variant="subtle" size="compact-xs" onClick={async () => {
-+          if (await refresh()) setNotice("");
++        {notice === UNKNOWN ? <Button ref={refreshButton} variant="subtle" size="compact-xs" onClick={async () => {
++          if (await refresh()) {
++            setNotice("");
++            requestAnimationFrame(() => rollbackButton.current?.focus());
++          }
 +        }}>Refresh</Button> : null}
 +      </SfNote> : null}
      </SfSection>
    );
  }
 diff --git a/frontend/src/shell.css b/frontend/src/shell.css
-index 4243e116..7b5a371a 100644
+index 4243e116..040eb95c 100644
 --- a/frontend/src/shell.css
 +++ b/frontend/src/shell.css
-@@ -598,6 +598,15 @@ span.sf-pchip:not([data-inactive]) { cursor: default; }
+@@ -598,30 +598,20 @@ span.sf-pchip:not([data-inactive]) { cursor: default; }
  .sf-model-files .sf-r b { font-size: 13px; }
  .sf-model-files .sf-cap { overflow-wrap: anywhere; }
  .sf-model-files .sf-grow { min-width: 0; }
+-/* System details: size the rows to the available Settings pane. */
+-.sf-model-status { container-type: inline-size; }
+-.sf-model-status .sf-kv {
+-  grid-template-columns: clamp(160px, 26%, 208px) minmax(0, 1fr);
+-  gap: 0;
+-  margin: 16px 0 0;
+-  font-size: 13px;
+-  line-height: 20px;
+-}
+-.sf-model-status .sf-kv > * { padding: 10px 16px; }
+-.sf-model-status .sf-kv > :where(:nth-child(n+3)) { border-top: 1px solid var(--sf-line); }
+-.sf-model-status .sf-kv dd { font-weight: 500; }
+-@container (max-width: 480px) {
+-  .sf-model-status .sf-r:has(button) { flex-direction: column; align-items: flex-start; gap: 10px; }
+-  .sf-model-status .sf-kv { grid-template-columns: minmax(0, 1fr); }
+-  .sf-model-status .sf-kv dt { padding-bottom: 0; font-size: 12px; line-height: 16px; }
+-  .sf-model-status .sf-kv dd { padding-top: 2px; border-top: 0; }
+-}
 +.sf-model-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; font-size: 14px; }
 +.sf-model-advanced { margin: 12px 0 18px; font-size: 13px; }
 +.sf-model-disclosure { background: transparent; color: var(--sf-muted); border: 0; padding: 4px 0; font: inherit; cursor: pointer; margin-right: 12px; }
@@ -894,16 +928,22 @@ index 4243e116..7b5a371a 100644
 +.sf-model-disclosure[aria-expanded="true"]::before { transform: rotate(45deg); }
 +.sf-model-disclosure:focus-visible { outline: 2px solid var(--sf-focus); outline-offset: 2px; }
 +.sf-model-recovery:not(:empty) { border-top: 1px solid var(--sf-line); margin-top: 16px; padding-top: 12px; }
-+.sf-model-advanced .sf-r { flex-wrap: wrap; gap: 8px; padding: 8px 0; }
-+.sf-model-status > .mantine-Group-root { margin-top: 12px; }
- /* System details: size the rows to the available Settings pane. */
- .sf-model-status { container-type: inline-size; }
- .sf-model-status .sf-kv {
++.sf-model-advanced .sf-r { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
++.sf-model-status .mantine-Group-root { margin-block: 12px; }
+ 
+ .sf-model-replace .sf-gate { min-height: 100dvh; }
+ .sf-model-licence { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+ .sf-model-confirm { margin: 2px 0 12px; }
+ .sf-model-confirm .mantine-Checkbox-label { font-size: 13px; }
+-.sf-model-user { text-align: right; }
+ @media (max-width: 560px) {
+   .sf-model-cards, .sf-model-cards[data-count="3"], .sf-model-licence { grid-template-columns: 1fr; }
+ }
 diff --git a/frontend/src/utils/recognitionCopy.js b/frontend/src/utils/recognitionCopy.js
-index e7b65f3a..4c559c79 100644
+index e7b65f3a..f220eaca 100644
 --- a/frontend/src/utils/recognitionCopy.js
 +++ b/frontend/src/utils/recognitionCopy.js
-@@ -1,6 +1,9 @@
+@@ -1,10 +1,13 @@
  // Display only trusted copy for recognition failures. Server details may include
  // supplier names, local paths or exception text even when the code is familiar.
  const guidance = new Map([
@@ -913,6 +953,20 @@ index e7b65f3a..4c559c79 100644
    ["models_required", "Ask an administrator to check the face recognition files."],
    ["model_bundle_exists", "These files are already here. Choose Check again."],
    ["model_already_active", "These files are already in use. Choose a different pair to replace them."],
+-  ["model_rollback_unavailable", "The previous pair is unavailable. Check which files are in use."],
++  ["model_rollback_unavailable", "The previous files are unavailable. Keep using your current files."],
+   ["model_preparation_expired", "The check expired before it was confirmed. Check the files again."],
+   ["model_preparation_stale", "The files changed after they were checked. Check them again."],
+   ["model_activation_unproven", "The change could not be confirmed. Check System details before continuing."],
+@@ -12,7 +15,7 @@ const guidance = new Map([
+   ["model_upload_unavailable", "The selection expired. Choose both files again."],
+   ["model_upload_incomplete", "The file could not be read completely. Choose it again."],
+   ["model_storage_full", "Free up space on this computer, then try again."],
+-  ["model_file_type", "This file type is unsupported. Choose a file for the indicated role."],
++  ["model_file_type", "This file type is unsupported. Choose a file provided for this step."],
+   ["model_bundle_unavailable", "The saved copies are unavailable. Choose both files again."],
+   ["model_file_changed", "A file changed. Choose both files again."],
+   ["model_library_incompatible", "These files do not match this library. Choose the original face finder and face matching files."],
 @@ -20,7 +23,7 @@ const guidance = new Map([
    ["model_lineage_unavailable", "This library cannot be checked. Contact support before continuing."],
    ["model_activation_recovery_required", "Restart SentriFace to finish recovering face recognition."],
@@ -1194,13 +1248,14 @@ index e0a32394..369ad077 100644
      ("model_already_active", r"already active"),
      ("model_rollback_unavailable", r"no previous known-good|rollback target is not the retained"),
 diff --git a/tests/test_browser_operator_flows.py b/tests/test_browser_operator_flows.py
-index 56722715..fb176342 100644
+index 56722715..5bc0f336 100644
 --- a/tests/test_browser_operator_flows.py
 +++ b/tests/test_browser_operator_flows.py
-@@ -3958,6 +3958,19 @@ def test_issue122_check_photo_records_an_existing_sighting_inline(app, multi_fac
+@@ -3958,7 +3958,20 @@ def test_issue122_check_photo_records_an_existing_sighting_inline(app, multi_fac
      expect(page.get_by_role("button", name="Review decisions")).to_be_enabled()
  
  
+-def _model_rollback_server(tmp_path, bundles=2):
 +def _model_graph(kind, generation):
 +    """Two synthetic Constant graphs from #205 graph(role, 0), without a test-time ONNX compiler."""
 +    import base64
@@ -1214,15 +1269,16 @@ index 56722715..fb176342 100644
 +    return zlib.decompress(base64.b64decode(graphs[kind])).replace(b"fixture-0", f"fixture-{generation}".encode())
 +
 +
- def _model_rollback_server(tmp_path, bundles=2):
++def _model_rollback_server(tmp_path, bundles=2, *, use_graphs=False):
      """A real model authority whose runtime factory skips ONNX, so hosted CI can run the flow."""
      import uuid
+     from dataclasses import replace
 @@ -3986,7 +3999,7 @@ def _model_rollback_server(tmp_path, bundles=2):
      for index in range(bundles):
          ids = {}
          for kind in ("detector", "recognizer"):
 -            data = f"{kind} pair {index}".encode() * (200 + index)
-+            data = _model_graph(kind, index)
++            data = _model_graph(kind, index) if use_graphs else f"{kind} pair {index}".encode() * (200 + index)
              target = server.model_bundles.begin_upload(kind, f"{kind}-{index}.onnx")
              target.path.write_bytes(data)
              ids[kind] = server.model_bundles.complete_upload(target, sha256=hashlib.sha256(data).hexdigest(), size=len(data)).upload_id
@@ -1307,6 +1363,15 @@ index 56722715..fb176342 100644
              expect(section.get_by_role("button", name="Use previous files…")).to_be_enabled()
              assert server.model_activation.active_state().previous_bundle_id == first
              expect(section.get_by_text("Recognition is ready")).to_be_visible()
+@@ -4127,7 +4146,7 @@ def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path
+     from playwright.sync_api import sync_playwright
+     from sentriface.embedding_space import LIBRARY_SPACE_KEY
+ 
+-    server, thread, (older, bundle) = _model_rollback_server(tmp_path)
++    server, thread, (older, bundle) = _model_rollback_server(tmp_path, use_graphs=True)
+     store = server.engine.store
+     try:
+         with sync_playwright() as playwright:
 @@ -4181,15 +4200,13 @@ def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path
              page.reload()
              status = _api(page, "/api/models/status")["body"]
@@ -1514,6 +1579,27 @@ index 56722715..fb176342 100644
              assert not server.model_ready
              browser.close()
      finally:
+diff --git a/tests/test_model_bundle_authority.py b/tests/test_model_bundle_authority.py
+index dd3b8035..2dd07caa 100644
+--- a/tests/test_model_bundle_authority.py
++++ b/tests/test_model_bundle_authority.py
+@@ -23,6 +23,16 @@ from sentriface.model_bundle import ModelBundleAuthority
+ 
+ 
+ class ModelBundleAuthorityTest(unittest.TestCase):
++    def test_automatic_selection_rejects_incomplete_mixed_and_malformed_references(self):
++        ids = ["a" * 32, "b" * 32]
++        _validate_model_install_payload({"model_upload_ids": ids})
++        for invalid in (None, [], ids[:1], ids + ids, "ab", [ids[0], {}], ["", ids[1]]):
++            with self.subTest(reference=invalid), self.assertRaises(InputValidationError):
++                _validate_model_install_payload({"model_upload_ids": invalid})
++        for role in ("detector_upload_id", "recognizer_upload_id"):
++            with self.assertRaises(InputValidationError):
++                _validate_model_install_payload({"model_upload_ids": ids, role: ids[0]})
++
+     def test_valid_bundle_is_immutable_bounded_and_does_not_mutate_database(self) -> None:
+         with tempfile.TemporaryDirectory() as temporary:
+             root = Path(temporary)
 diff --git a/tests/test_onnx_compatibility.py b/tests/test_onnx_compatibility.py
 index 207682d4..8e645ebf 100644
 --- a/tests/test_onnx_compatibility.py
