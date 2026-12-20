@@ -4096,7 +4096,7 @@ def main() -> int:
             runtime_lock.release()
         message = f"SentriFace could not start: {exc}"
         print(message)
-        _show_packaged_startup_error(message)
+        _show_packaged_startup_error(classify_model_failure(exc).message)
         print("Install verified models with: sentriface-models")
         return 2
     except (
@@ -4112,7 +4112,7 @@ def main() -> int:
             runtime_lock.release()
         message = f"SentriFace could not start safely: {exc}"
         print(message)
-        _show_packaged_startup_error(message)
+        _show_packaged_startup_error("SentriFace could not start safely. Restart the app. If this continues, contact support.")
         return 2
     print(f"SentriFace UI running at http://{args.host}:{server.server_port}")
     previous_handlers = _install_shutdown_signal_handlers(server)
@@ -4885,13 +4885,15 @@ def _duplicate_embedding(vector: tuple[float, ...], embeddings: list[EmbeddingRe
 
 def _support_diagnostic_report(server: SentriFaceApiServer) -> dict[str, Any]:
     """Return troubleshooting facts without identity data or local paths."""
+    from sentriface.diagnostics import support_event_name
+
     config = server.config
     with server.events_lock:
         events = list(server.events)
     event_counts: dict[str, int] = {}
     event_history: list[dict[str, str]] = []
     for item in events:
-        event_name = str(item.get("event") or "unknown")
+        event_name = support_event_name(item.get("event"))
         event_counts[event_name] = event_counts.get(event_name, 0) + 1
         event_history.append({
             "timestamp": str(item.get("timestamp") or ""),
@@ -4911,29 +4913,15 @@ def _support_diagnostic_report(server: SentriFaceApiServer) -> dict[str, Any]:
             "version": __version__,
             "database_schema_version": SCHEMA_VERSION,
         },
-        "runtime": server.runtime,
         "hardware": {
-            "tier": config.hardware_tier,
             "cpu_count": server.hardware_profile.cpu_count,
             "memory_gb": server.hardware_profile.memory_gb,
             "operating_system": platform.system(),
-            "architecture": platform.machine(),
         },
-        "processing": {
-            "max_workers": config.max_workers,
-            "onnx_intra_threads": config.onnx_intra_threads,
-            "max_image_edge": config.max_image_edge,
-            "detector_input_size": config.detector_input_size,
-            "batch_size": config.batch_size,
-            "prefer_small_models": config.prefer_small_models,
-        },
-        "models": {
+        "recognition": {
             "ready": server.models_available(),
-            **_model_file_names(config, server.runtime),
-            "usage": {
-                "usage_basis": server.model_usage.get("usage_basis", "unknown"),
-                "terms_version": server.model_usage.get("terms_version", ""),
-            },
+            "demo": server.runtime == "dev",
+            "research_only": server.model_usage.get("usage_basis") == "noncommercial-research",
         },
         "offline_enforcement": {
             "loopback_only": True,
@@ -4951,8 +4939,6 @@ def _support_diagnostic_report(server: SentriFaceApiServer) -> dict[str, Any]:
             }
         },
         "index": {
-            "requested": server.engine.index_status.get("requested"),
-            "actual": server.engine.index_status.get("actual"),
             "degraded": bool(server.engine.index_status.get("degraded_reason")),
         },
         "events": {

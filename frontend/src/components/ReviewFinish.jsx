@@ -4,6 +4,7 @@ import { IconCalendarEvent, IconDots, IconInfoCircle } from "@tabler/icons-react
 import { ReviewPhoto } from "./ReviewPhoto.jsx";
 import { ReviewSteps } from "./ReviewSteps.jsx";
 import { eventContextLabel, formatEventWhen } from "../utils.js";
+import { REFERENCE_QUALITY_LABELS } from "../utils/operatorLanguage.js";
 import { faceLabel, faceRef, Portrait } from "./ReviewFaces.jsx";
 
 const pairKey = (pair) => JSON.stringify([pair.first_ref, pair.second_ref]);
@@ -78,7 +79,8 @@ export function ReviewFinish({ review, people, steps, onDecide, onComplete, onBa
         <div><dt>New People</dt><dd>{created.size}</dd></div><div><dt>Relationships included</dt><dd>{included} of {candidates.length}</dd></div></dl>
       <Text>{accepted} accepted · {excluded} excluded</Text>
       <details><summary>Face decisions</summary>{review.faces.map((face, index) => <Text key={face.face_id} size="sm">Face {index + 1} · {face.decision === "EXCLUDE" ? "Excluded" : face.new_person_name || peopleById.get(face.person_id) || face.person_id}
-        {face.recognition_detail?.embedding_state ? ` · ${face.recognition_detail.embedding_state}` : ""}</Text>)}</details>
+        {Object.hasOwn(REFERENCE_QUALITY_LABELS, face.recognition_detail?.embedding_state)
+          ? ` · ${REFERENCE_QUALITY_LABELS[face.recognition_detail.embedding_state]}` : ""}</Text>)}</details>
       {candidates.map(pair => <Group justify="space-between" key={pairKey(pair)}>{pairNames(pair)}<Text size="sm">{decisions.get(pairKey(pair)).disposition === "INCLUDE" ? "Included" : "Excluded"}</Text></Group>)}
       {!candidates.length && <Text>No new relationship pairs.</Text>}
     </> : <>

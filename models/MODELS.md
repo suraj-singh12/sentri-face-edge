@@ -15,6 +15,8 @@ For the Windows pilot, start with [installation and recovery](../docs/PILOT.md) 
 
 ## Local setup
 
+**Unreleased interface (#202).** The detector is the **Face finder file** and the recognizer is the **Face matching file**. Use **Matching settings** for an optional calibration file. **Chosen** records selection. Choose **Prepare setup**, then confirm **Use these files** after the check. Keep both originals and the independent recovery records. **Use previous files…** in System details checks the retained pair before asking for confirmation.
+
 After sign-in, an ONNX installation with missing or changed files opens Model Setup.
 An administrator chooses non-commercial research, a supplier licence, or a
 permissive licence according to the terms that cover the intended use. Choose
@@ -56,7 +58,9 @@ same authority and keep the original rows. A compatible model may be selected
 again using the normal prepare and activate workflow. Historical vector rows
 are neither rewritten nor re-embedded.
 
-To bind a legacy library with verified origin, keep a verified backup first
+**Unreleased recovery (#202).** In **Verify original files…**, choose **Check files**. Enter the verified space fingerprint in **Original file pair code** and the verified inventory fingerprint in **Library code**. Both entries are masked. Use the independent records for this library. Add the evidence reference. The app enables confirmation only when both entries match. If the records are missing, keep recognition paused.
+
+**3.1.0 pilot.** To bind a legacy library with verified origin, keep a verified backup first
 and sign in as an administrator. In **Set up face recognition**, retain the
 original active bundle or choose the verified original model files and their
 calibration. Choose **Verify original model files…**, then **Check file

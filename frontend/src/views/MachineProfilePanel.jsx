@@ -122,7 +122,7 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
       <ModelStatusSection onChanged={onRefresh} />
       <ProfileRows title="Machine" items={[
         ["Operating system", hardware.operating_system || "Unknown"],
-        ["Architecture", hardware.architecture || "Unknown"],
+        ["System type", systemType(hardware.architecture)],
         ["Logical CPU threads", hardware.cpu_count ?? "Unknown"],
         ["Physical memory", hardware.memory_gb == null ? "Unavailable" : `${hardware.memory_gb} GB`],
       ]} />
@@ -136,13 +136,19 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
         ["Network boundary", offline.os_network_enforced
           ? `Enforced (${offline.os_network_mechanism})`
           : offline.source_runtime_admitted
-            ? `Source ONNX ${offline.real_model_running ? "running" : "admitted"} — packaged OS boundary not verified`
-            : "Not verified — packaged real-model startup requires OS policy"],
+            ? `Recognition ${offline.real_model_running ? "running" : "allowed"} — installed app protection not verified`
+            : "Not verified — the installed app requires network protection"],
         ["Application socket guard", offline.outbound_socket_guard ? "Blocked except loopback" : "Guard unavailable"],
       ]} />
       <Button variant="default" leftSection={<IconRefresh size={14} />} onClick={onRefresh}>Refresh</Button>
     </div>
   );
+}
+
+function systemType(architecture) {
+  if (/^(x86_64|amd64|arm64|aarch64)$/i.test(architecture)) return "64-bit computer";
+  if (/^(x86|i[3-6]86|armv7l)$/i.test(architecture)) return "32-bit computer";
+  return "Unknown";
 }
 
 function profileReason(hardware, tier) {

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "@mantine/core";
 import { IconCheck, IconClipboard, IconDownload } from "@tabler/icons-react";
+import { supportEventName } from "../utils/activityLog.js";
 import { SfNote, SfRow, SfRows, SfSection } from "../components/R4Layout.jsx";
 
 export function AboutSupportPanel({ profile, events = [], onExportSupportPackage, canSupport = false }) {
@@ -93,7 +94,7 @@ const SUPPORT_EMAIL = "sentriface-support@gmail.com";
 export function buildDiagnosticReport(profile, events = []) {
   const eventCounts = {};
   const eventHistory = events.map((item) => {
-    const event = String(item?.event || "unknown");
+    const event = supportEventName(item?.event);
     eventCounts[event] = (eventCounts[event] || 0) + 1;
     return { timestamp: String(item?.timestamp || ""), event };
   });
@@ -102,29 +103,26 @@ export function buildDiagnosticReport(profile, events = []) {
   const readiness = profile?.recovery_readiness || {};
   return {
     generated_at: new Date().toISOString(),
-    application: profile?.application || {},
-    runtime: profile?.runtime || "unknown",
+    application: {
+      name: "SentriFace Edge",
+      version: profile?.application?.version,
+      database_schema_version: profile?.application?.database_schema_version,
+    },
     hardware: {
-      tier: profile?.hardware_tier || "unknown",
       cpu_count: hardware.cpu_count ?? null,
       memory_gb: hardware.memory_gb ?? null,
       operating_system: hardware.operating_system || "unknown",
-      architecture: hardware.architecture || "unknown",
     },
-    processing: {
-      max_workers: profile?.max_workers ?? null,
-      onnx_intra_threads: profile?.onnx_intra_threads ?? null,
-      max_image_edge: profile?.max_image_edge ?? null,
-      detector_input_size: profile?.detector_input_size ?? null,
-      batch_size: profile?.batch_size ?? null,
-      prefer_small_models: Boolean(profile?.prefer_small_models),
+    recognition: {
+      demo: profile?.runtime === "dev",
+      running: Boolean(profile?.offline_enforcement?.real_model_running),
+      research_only: Boolean(profile?.model_usage?.research_only),
     },
-    models: {
-      detector: fileName(profile?.models?.detector) || "not configured",
-      recognizer: fileName(profile?.models?.recognizer) || "not configured",
-      usage: profile?.model_usage || {},
+    offline_enforcement: {
+      loopback_only: Boolean(profile?.offline_enforcement?.loopback_only),
+      os_network_enforced: Boolean(profile?.offline_enforcement?.os_network_enforced),
+      outbound_socket_guard: Boolean(profile?.offline_enforcement?.outbound_socket_guard),
     },
-    offline_enforcement: profile?.offline_enforcement || {},
     storage_security: {
       database_encrypted: Boolean(storage.database_encrypted),
       managed_files_encrypted: Boolean(storage.managed_files_encrypted),
@@ -142,11 +140,6 @@ export function buildDiagnosticReport(profile, events = []) {
     },
     events: { total: eventHistory.length, counts: eventCounts, history: eventHistory },
   };
-}
-
-function fileName(value) {
-  if (!value) return "";
-  return String(value).split(/[\\/]/).pop();
 }
 
 async function copyText(value) {

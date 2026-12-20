@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Center, Checkbox, FileButton, Loader, Stack, Text, TextInput } from "@mantine/core";
 import { IconCheck, IconFaceId, IconLock } from "@tabler/icons-react";
 
+import { recognitionGuidance } from "../utils/recognitionCopy.js";
 import { useApiClient } from "../hooks/useApiClient.js";
 import { AdmissionGate, GateActions, SetupSteps } from "./AdmissionGate.jsx";
 import { ConfirmDialog } from "./ConfirmDialog.jsx";
@@ -11,17 +12,11 @@ import { SfNote, SfTag } from "./R4Layout.jsx";
 const EMPTY_FORM = {
   detectorUploadId: "",
   detectorSha256: "",
-  detectorName: "",
-  detectorSize: 0,
   recognizerUploadId: "",
   recognizerSha256: "",
-  recognizerName: "",
-  recognizerSize: 0,
   calibrationUploadId: "",
   calibrationFailed: false,
   calibrationSha256: "",
-  calibrationName: "",
-  calibrationSize: 0,
   organization: "",
   licensor: "",
   licenseReference: "",
@@ -40,7 +35,7 @@ export function ModelGate({ user, logout, children }) {
   if (loading) {
     return <Center mih="100vh"><Stack align="center"><Loader /><Text c="dimmed">Preparing face recognition...</Text></Stack></Center>;
   }
-  if (status?.ready) return children;
+  if (status?.ready && !error) return children;
   return <ModelSetup user={user} status={status} statusError={error} onStatus={setStatus} onCancel={logout} cancelLabel="Sign out" />;
 }
 
@@ -54,8 +49,8 @@ export function useModelStatus() {
     try {
       setStatus(await apiGet("/api/models/status", { silent: true }));
       setError("");
-    } catch (requestError) {
-      setError(requestError?.message || "Model status is unavailable");
+    } catch {
+      setError("Recognition status is unavailable. Try again or restart SentriFace.");
     } finally {
       setLoading(false);
     }
@@ -76,7 +71,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
   const [uploading, setUploading] = useState("");
   const [preparation, setPreparation] = useState(null);
   const [candidateBundle, setCandidateBundle] = useState(() => (replacing ? null : status?.candidate_bundles?.[0] || null));
-  const [error, setError] = useState(statusError);
+  const [error, setError] = useState("");
   const [retryBoth, setRetryBoth] = useState(false);
   useEffect(() => {
     if (!replacing && status?.candidate_bundles?.[0]) setCandidateBundle((current) => current || status.candidate_bundles[0]);
@@ -115,16 +110,13 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
         ...(kind === "calibration" ? { calibrationFailed: false } : {}),
         [`${kind}UploadId`]: uploaded.upload_id,
         [`${kind}Sha256`]: uploaded.sha256,
-        [`${kind}Name`]: uploaded.filename,
-        [`${kind}Size`]: uploaded.size,
       }));
     } catch (requestError) {
       setForm((current) => ({
         ...current, ...(kind === "calibration" ? { calibrationFailed: true } : {}),
         [`${kind}UploadId`]: "", [`${kind}Sha256`]: "",
-        [`${kind}Name`]: "", [`${kind}Size`]: 0,
       }));
-      setError(setupErrorText(requestError, `The ${kind} file could not be read`));
+      setError(recognitionGuidance(requestError?.code, "This file could not be read. Choose it again."));
     } finally {
       setUploading("");
     }
@@ -151,7 +143,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
     } catch (requestError) {
       if (requestError?.code === "model_already_active") {
         setForm((current) => ({ ...current, accepted: false }));
-        setError(setupErrorText(requestError, "These files are the ones already in use."));
+        setError(recognitionGuidance(requestError?.code));
         setRetryBoth(false);
         return;
       }
@@ -168,7 +160,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       if (!replacing && requestError?.code === "model_library_incompatible") {
         const next = await apiGet("/api/models/status", { silent: true }).catch(() => null);
         if (next) onStatus?.(next);
-        setError(setupErrorText(requestError, "These files could not be used with the saved face data."));
+        setError(recognitionGuidance(requestError?.code));
         return;
       }
       // Issue #122 A8: a failed check consumes the staged uploads on the server, so a retry with
@@ -176,7 +168,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       // chosen again; the usage choice, licence fields are kept. Confirmation must be made again.
       setForm((current) => ({ ...EMPTY_FORM, organization: current.organization, licensor: current.licensor,
         licenseReference: current.licenseReference, licenseName: current.licenseName, accepted: false, calibrationFailed: Boolean(current.calibrationUploadId) }));
-      setError(setupErrorText(requestError, "The model bundle could not be activated"));
+      setError(recognitionGuidance(requestError?.code));
       setRetryBoth(true);
     } finally {
       setInstalling(false);
@@ -199,7 +191,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
         setForm(EMPTY_FORM);
         setRetryBoth(true);
       }
-      setError(setupErrorText(requestError, "The model bundle could not be prepared again"));
+      setError(recognitionGuidance(requestError?.code));
     } finally {
       setInstalling(false);
     }
@@ -218,11 +210,11 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       setPreparation(null);
       setCandidateBundle(null);
       onStatus?.(next);
-      showToast("Face recognition is ready");
+      if (next.ready) showToast("Face recognition is ready");
       onActivated?.(next);
     } catch (requestError) {
       setPreparation(null);
-      setError(setupErrorText(requestError, "The prepared model activation was refused"));
+      setError(recognitionGuidance(requestError?.code));
     } finally {
       setInstalling(false);
     }
@@ -236,19 +228,26 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
     && (selected.usage_basis !== "commercial-license" || (form.licensor && form.licenseReference))
     && (selected.usage_basis !== "permissive-license" || form.licenseName);
   const steps = replacing ? null : <SetupSteps current={1} />;
-  const title = replacing ? "Replace model files" : "Set up face recognition";
+  const title = replacing ? "Replace recognition files" : "Set up face recognition";
   const text = replacing
-    ? "Choose the two new model files. The current files stay active until you confirm a checked pair. Use a recognizer compatible with the saved face data."
-    : "Choose the two model files on this computer. SentriFace checks, copies, and configures them for you.";
+    ? "Choose files that work with the faces saved in this library. The current pair stays in use until you confirm the change."
+    : "Choose two files on this computer. SentriFace checks them before you confirm.";
   const errorNote = error ? (
     <SfNote tone="crit" role="alert"><b>{retryBoth || selected || candidateBundle ? "Setup could not be finished. " : "This file could not be used. "}</b>
-      {friendlySetupError(error)}{retryBoth && !/choose both files again/i.test(friendlySetupError(error)) ? " Choose both files again." : ""}</SfNote>
+      {error}{retryBoth && !/choose both files again/i.test(error) ? " Choose both files again." : ""}</SfNote>
   ) : null;
   const fileStep = usageMode === "commercial" ? 3 : 2;
 
+  if (statusError) {
+    return (
+      <AdmissionGate icon={IconLock} title="Recognition status is unavailable" text="Sign in again. If this continues, restart SentriFace." steps={steps}>
+        <GateActions><Button variant="default" onClick={onCancel}>{cancelLabel}</Button></GateActions>
+      </AdmissionGate>
+    );
+  }
   if (!status?.can_configure) {
     return (
-      <AdmissionGate icon={IconLock} title="The owner account is needed" text="Ask the person who set up SentriFace to sign in and choose the two model files." steps={steps}>
+      <AdmissionGate icon={IconLock} title="The owner account is needed" text="Ask an administrator to sign in and check the face recognition files." steps={steps}>
         <GateActions><Button variant="default" onClick={onCancel}>{cancelLabel}</Button></GateActions>
       </AdmissionGate>
     );
@@ -260,24 +259,24 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       <ConfirmDialog
         opened={Boolean(preparation)}
         tone="safe"
-        title="Activate this model?"
-        message="Choose your model files while the library is empty. Once face embeddings are saved, this library requires the original detector and recognizer in the same embedding space. Keep both files for recovery."
+        title="Use these recognition files?"
+        message="Choose the pair while the library is empty. Once you save faces, you need both original files to use them again. Keep both files for recovery."
         item={{
-          name: form.detectorName && form.recognizerName ? `${form.detectorName} and ${form.recognizerName}` : componentSummary(preparation?.bundle),
-          detail: preparation?.expires_at ? `All checks passed · Confirm before ${new Date(preparation.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "All checks passed",
+          name: "Face finder and face matching files",
+          detail: preparation?.expires_at ? `Files checked · Confirm before ${new Date(preparation.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Files checked",
         }}
-        actionLabel="Activate model"
+        actionLabel="Use these files"
         busy={installing}
         onClose={() => setPreparation(null)}
         onConfirm={activate}
       />
-      {!replacing && status?.active_bundle ? (
-        <SfNote tone="warn"><b>Recognition paused. </b>{status.error || "Check the model files before using recognition again."}</SfNote>
+      {!replacing && (status?.active_bundle || status?.lineage_required || (status?.error_code && !["models_required", "model_file_missing"].includes(status.error_code))) ? (
+        <SfNote tone="warn"><b>Recognition paused. </b>{recognitionGuidance(status.error_code, "Check the original files before continuing.")}</SfNote>
       ) : null}
       {candidateBundle ? (
         <>
-          <SfNote tone="info"><b>Model files were copied earlier. </b>They have not been activated. Check them again to continue, or choose different files.</SfNote>
-          <p className="sf-gate-cap sf-cap">{componentSummary(candidateBundle)}</p>
+          <SfNote tone="info"><b>Recognition files were copied earlier. </b>Check them again to continue, or choose different files.</SfNote>
+          <p className="sf-gate-cap sf-cap">Face finder and face matching files</p>
           {errorNote}
           <GateActions align="between">
             <Button variant="default" onClick={() => { setCandidateBundle(null); setForm(EMPTY_FORM); setError(""); }}>Choose different files</Button>
@@ -288,16 +287,16 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
         <>
           <p className="sf-gate-label">1. How will you use SentriFace?</p>
           <div className="sf-model-cards" role="group" aria-label="How will you use SentriFace?">
-            <ChoiceCard disabled={installing || Boolean(uploading)} selected={usageMode === "research"} title="Non-commercial research" description="Your model licence permits your research use." onClick={() => chooseUse("research")} />
-            <ChoiceCard disabled={installing || Boolean(uploading)} selected={usageMode === "commercial"} title="Business or paid use" description="You have model files whose licence allows this use." onClick={() => chooseUse("commercial")} />
+            <ChoiceCard disabled={installing || Boolean(uploading)} selected={usageMode === "research"} title="Non-commercial research" description="Your licence permits this research." onClick={() => chooseUse("research")} />
+            <ChoiceCard disabled={installing || Boolean(uploading)} selected={usageMode === "commercial"} title="Business or paid use" description="Your licence permits this use." onClick={() => chooseUse("commercial")} />
           </div>
 
           {usageMode === "commercial" ? (
             <>
-              <p className="sf-gate-label">2. Which licence covers your model files?</p>
-              <div className="sf-model-cards" data-count="2" role="group" aria-label="Which licence covers your model files?">
+              <p className="sf-gate-label">2. Which licence covers these files?</p>
+              <div className="sf-model-cards" data-count="2" role="group" aria-label="Which licence covers these files?">
                 {(status?.combinations?.commercial || []).map((item) => (
-                  <ChoiceCard key={item.id} disabled={installing || Boolean(uploading)} selected={selectedId === item.id} title={item.name} description={item.note}
+                  <ChoiceCard key={item.id} disabled={installing || Boolean(uploading)} selected={selectedId === item.id} title={item.usage_basis === "commercial-license" ? "Supplier licence" : "Permissive licence"}
                     onClick={() => { setSelectedId(item.id); setForm((current) => ({ ...current, accepted: false })); }} />
                 ))}
               </div>
@@ -306,22 +305,22 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
 
           {usageMode ? (
             <>
-              <p className="sf-gate-label">{fileStep}. Choose the two model files on this computer</p>
+              <p className="sf-gate-label">{fileStep}. Choose the two files on this computer</p>
               <div className="sf-rows sf-model-files">
-                <ModelFileRow title="Face finder file" description="Choose a compatible ONNX detector." filename={form.detectorName} size={form.detectorSize}
+                <ModelFileRow title="Face finder file" description="Finds faces in photos." chosen={Boolean(form.detectorUploadId)}
                   loading={uploading === "detector"} disabled={Boolean(uploading) || installing} onSelect={selectModel("detector")} />
-                <ModelFileRow title="Face matching file" description="Choose a compatible 512-dimensional ONNX recognizer." filename={form.recognizerName} size={form.recognizerSize}
+                <ModelFileRow title="Face matching file" description="Compares faces across photos." chosen={Boolean(form.recognizerUploadId)}
                   loading={uploading === "recognizer"} disabled={Boolean(uploading) || installing} onSelect={selectModel("recognizer")} />
               </div>
               <div className="sf-rows sf-model-files">
-                <ModelFileRow title="Calibration file (optional)" description="Choose a calibration JSON for this recognizer. Otherwise setup uses built-in thresholds."
-                  filename={form.calibrationName} size={form.calibrationSize} accept=".json,application/json"
+                <ModelFileRow title="Matching settings (optional)" description="Use settings for this face matching file or keep the defaults."
+                  chosen={Boolean(form.calibrationUploadId)} accept=".json,application/json"
                   loading={uploading === "calibration"} disabled={Boolean(uploading) || installing} onSelect={selectModel("calibration")} />
-                {form.calibrationName || form.calibrationFailed ? (
+                {form.calibrationUploadId || form.calibrationFailed ? (
                   <Button variant="subtle" disabled={Boolean(uploading) || installing} onClick={() => {
-                    setForm((current) => ({ ...current, calibrationUploadId: "", calibrationSha256: "", calibrationName: "", calibrationSize: 0, calibrationFailed: false, accepted: false }));
+                    setForm((current) => ({ ...current, calibrationUploadId: "", calibrationSha256: "", calibrationFailed: false, accepted: false }));
                     setError("");
-                  }}>Use built-in thresholds</Button>
+                  }}>Use default settings</Button>
                 ) : null}
               </div>
 
@@ -360,7 +359,7 @@ function ChoiceCard({ selected, title, description, disabled, onClick }) {
   );
 }
 
-function ModelFileRow({ title, description, filename, size, loading, disabled, onSelect, accept = ".onnx,application/octet-stream" }) {
+function ModelFileRow({ title, description, chosen, loading, disabled, onSelect, accept = ".onnx,application/octet-stream" }) {
   // The native input is cleared after every choice, so choosing the same file again (for example
   // after a failed check consumed its upload) still uploads it.
   const resetRef = useRef(null);
@@ -368,57 +367,16 @@ function ModelFileRow({ title, description, filename, size, loading, disabled, o
     <div className="sf-r">
       <div className="sf-grow">
         <b>{title}</b>
-        <div className="sf-cap">{filename ? `${filename} · ${formatBytes(size)}` : description}</div>
+        <div className="sf-cap">{description}</div>
       </div>
-      {filename ? <SfTag tone="pos" icon={IconCheck}>Chosen</SfTag> : null}
+      {chosen ? <SfTag tone="pos" icon={IconCheck}>Chosen</SfTag> : null}
       <FileButton resetRef={resetRef} onChange={(file) => { resetRef.current?.(); onSelect(file); }} accept={accept}>
         {(props) => (
-          <Button {...props} size="compact-sm" variant="default" loading={loading} disabled={disabled} aria-label={`${filename ? "Choose a different file" : "Choose file…"} for ${title}`}>
-            {filename ? "Choose a different file" : "Choose file…"}
+          <Button {...props} size="compact-sm" variant="default" loading={loading} disabled={disabled} aria-label={`${chosen ? "Choose a different file" : "Choose file…"} for ${title}`}>
+            {chosen ? "Choose a different file" : "Choose file…"}
           </Button>
         )}
       </FileButton>
     </div>
   );
-}
-
-// Issue #122 A8: server and runtime messages are turned into plain sentences. Raw ONNX Runtime
-// text, which includes internal file locations, is never shown.
-// Issue #122 A12: model routes return a stable code with a plain message; that message is shown as
-// it is. Text from anything else (a network failure, an older server) still goes through the
-// pattern fallback, which never shows a path.
-export function setupErrorText(error, fallback) {
-  const code = String(error?.code || "");
-  if (code.startsWith("model_") || code === "models_required") return { plain: true, message: error.message || fallback };
-  return error?.message || fallback;
-}
-
-export function friendlySetupError(message) {
-  if (message && typeof message === "object") return message.plain ? message.message : friendlySetupError(message.message);
-  const text = String(message || "");
-  if (/onnxruntime|protobuf|load model|invalid_graph|model file not found/i.test(text)) return "One of the files is not a usable model file. It may be damaged or incomplete.";
-  if (/four-dimensional|input shape|output contract|embedding output|512-dimensional|scrfd/i.test(text)) return "These files are not a supported face finder and face matching pair.";
-  if (/already consumed|reference expired|unknown or already|upload changed/i.test(text)) return "The chosen files are no longer ready for setup.";
-  if (/identical model bundle already exists/i.test(text)) return "These exact files are already copied to this computer. Choose Check again.";
-  if (/already active/i.test(text)) return "These files are the ones already in use.";
-  if (/upload is empty|ended unexpectedly|invalid model upload length/i.test(text)) return "The file could not be read completely.";
-  if (/disk space/i.test(text)) return "There is not enough free disk space to copy these files.";
-  if (/must be a \.onnx file|bounded metadata/i.test(text)) return "Choose a model file that ends in .onnx.";
-  if (/hash|sha-?256|checksum/i.test(text)) return "One of the files changed while it was being checked. Choose both files again.";
-  if (/not found|path|staged/i.test(text)) return "One of the selected files is no longer available. Choose both files again.";
-  if (/calibrat/i.test(text)) return "The calibration could not be used. Choose a valid calibration for this recognizer, or use built-in thresholds.";
-  return text.replace(/(?:[A-Za-z]:\\|\/)[^\s,;]+/g, "a file on this computer") || "Check the selected files and try again.";
-}
-
-export function componentSummary(bundle) {
-  const parts = [["detector", "Face finder"], ["recognizer", "Face matching"]]
-    .map(([kind, label]) => bundle?.components?.[kind]?.size ? `${label} · ${formatBytes(bundle.components[kind].size)}` : null).filter(Boolean);
-  return parts.length ? parts.join(" · ") : "Prepared model files";
-}
-
-export function formatBytes(value) {
-  if (!Number.isFinite(value) || value <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  const exponent = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
-  return `${(value / (1024 ** exponent)).toFixed(exponent ? 1 : 0)} ${units[exponent]}`;
 }

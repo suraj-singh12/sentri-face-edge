@@ -20,11 +20,11 @@ test("signed-in model onboarding browses local files and automates verification"
   assert.match(gate, /\/api\/models\/activation\/prepare/);
   assert.match(gate, /candidate_bundles/);
   assert.match(gate, /token: preparation\.token/);
-  assert.match(gate, /actionLabel="Activate model"/);
-  assert.match(gate, /preparation\?\.expires_at \? `All checks passed · Confirm before/);
+  assert.match(gate, /actionLabel="Use these files"/);
+  assert.match(gate, /preparation\?\.expires_at \? `Files checked · Confirm before/);
   // Issue #122 A8: a failed check asks for both files again and never shows raw runtime text.
   assert.match(gate, /setForm\(\(current\) => \(\{ \.\.\.EMPTY_FORM, organization: current\.organization/);
-  assert.match(gate, /onnxruntime\|protobuf\|load model/);
+  assert.doesNotMatch(gate, /requestError\.message|status\.error\b|form\.detectorName|form\.recognizerName/);
   assert.doesNotMatch(gate, /Prepare a fresh compatibility token|immutable server-owned bundle/);
   assert.doesNotMatch(gate, /actor:/);
   assert.doesNotMatch(gate, /setInterval|setTimeout/);
@@ -48,15 +48,38 @@ test("Issue #122 review: model files can be chosen again and an identical copy i
   assert.match(gate, /setCandidateBundle\(existing\)/);
 });
 
-test("Issue #122 A12: structured model setup messages are shown as sent, other text is still filtered", async () => {
+test("Issue #202: setup, shared errors and activity use trusted display copy", async () => {
+  const { recognitionGuidance, requestErrorText } = await import("../src/utils/recognitionCopy.js");
+  const { displayActivity } = await import("../src/utils/activityLog.js");
+  const error = "DummyVendor /fixture/secret-202.onnx INVALID_PROTOBUF";
+  for (const code of ["model_file_missing", "model_unexpected", "models_required", "invalid_input"]) {
+    assert.doesNotMatch(requestErrorText({ error, code }, 422), /DummyVendor|fixture|onnx|PROTOBUF/);
+  }
+  assert.match(recognitionGuidance("model_library_incompatible"), /original face finder and face matching files/);
+  const event = { event: "model-file-selected", filename: error, sha256: "a".repeat(64), kind: "recognizer" };
+  assert.doesNotMatch(JSON.stringify(displayActivity(event)), /DummyVendor|sha256|recognizer/);
+  assert.equal(event.filename, error);
+  const failure = { error: "DummyVendor /fixture/private.bin", code: "invalid_input", reason: "invalid_request" };
+  assert.doesNotMatch(requestErrorText(failure, 400, "/api/recognize"), /DummyVendor/);
+  assert.equal(requestErrorText({ error: "Enter an Event date." }, 400, "/api/photo-review"), "Enter an Event date.");
+  assert.equal(displayActivity({ event: "photo-review-completed", occasion: error }).occasion, error);
+  assert.doesNotMatch(JSON.stringify(displayActivity({ event: "input-rejected", message: failure.error })), /DummyVendor/);
+});
+
+test("Issue #202: copied report omits file, runtime and nested details while retaining restrictions", async () => {
   const { createServer } = await import("vite");
   const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });
-  let friendlySetupError, setupErrorText;
-  try { ({ friendlySetupError, setupErrorText } = await server.ssrLoadModule("/src/components/ModelGate.jsx")); }
-  finally { await server.close(); }
-  const plain = setupErrorText({ code: "model_file_unusable", message: "One of the files is not a usable model file. It may be damaged or incomplete." });
-  assert.equal(friendlySetupError(plain), "One of the files is not a usable model file. It may be damaged or incomplete.");
-  const legacy = setupErrorText({ message: "Load model from /home/me/models/detector.onnx failed: INVALID_PROTOBUF" });
-  assert.equal(friendlySetupError(legacy), "One of the files is not a usable model file. It may be damaged or incomplete.");
-  assert.doesNotMatch(friendlySetupError("Could not open C:\\Users\\me\\x.onnx"), /Users|\\/);
+  try {
+    const { buildDiagnosticReport } = await server.ssrLoadModule("/src/views/AboutSupportPanel.jsx");
+    const secret = "DummyVendor /fixture/secret-202.onnx";
+    const report = buildDiagnosticReport({
+      runtime: "onnx", models: { detector: secret }, application: { version: "3", details: secret },
+      model_usage: { licensor: secret, research_only: true }, offline_enforcement: { details: secret },
+    }, [{ event: "model-file-selected", filename: secret }, { event: secret }]);
+    assert.equal(report.recognition.research_only, true);
+    assert.equal(report.events.total, 2);
+    assert.doesNotMatch(JSON.stringify(report), /DummyVendor|fixture|onnx|detector|runtime|secret-202/);
+  } finally {
+    await server.close();
+  }
 });

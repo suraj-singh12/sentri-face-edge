@@ -79,7 +79,7 @@ test('old cached Person enrollment cannot bypass shared Reference Only admission
 });
 test('source real-model status remains distinct from packaged network-boundary verification', () => {
   const html=render(MachineProfilePanel,{profile:{runtime:'onnx',hardware:{},index:{},offline_enforcement:{source_runtime_admitted:true,real_model_running:true,outbound_socket_guard:true,os_network_enforced:false}}});
-  assert.match(html,/Source ONNX running/);assert.match(html,/not verified/);
+  assert.match(html,/Recognition running/);assert.match(html,/not verified/);
   assert.doesNotMatch(html,/real-model startup blocked/);
 });
 

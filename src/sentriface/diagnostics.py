@@ -81,14 +81,44 @@ _SAFE_TEXT = re.compile(r"^[A-Za-z0-9_.:+\-]{0,80}$")
 _SAFE_PHRASE = re.compile(r"^[A-Za-z0-9 _.:+,()\-]{0,120}$")
 _PATHLIKE = re.compile(r"[\\/]|^[A-Za-z]:")
 _SAFE_KEYS = {
-    "event", "timestamp", "level", "code", "status", "outcome", "action", "kind", "mode", "runtime",
+    "event", "timestamp", "level", "code", "status", "outcome", "action", "kind", "mode",
     "collection", "decision", "phase", "usage_basis", "recoverability", "automatic_backup_status",
     "reason", "retry", "source", "endpoint", "client_side", "committed", "repeated", "idempotent",
     "integrity_status", "complete", "verified", "restorable", "portable", "format_version",
     "database_version", "app_version", "count", "size", "size_bytes", "number", "file_count",
-    "missing_file_count", "rejected_count", "accepted_count", "port", "combination_id",
+    "missing_file_count", "rejected_count", "accepted_count", "port",
     "attempt", "elapsed_seconds", "duration_ms", "severity", "invariant_id", "operation_type",
 }
+
+
+_RECOGNITION_EVENTS = {
+    "model-setup-required": "Recognition setup needed",
+    "model-setup-refused": "Recognition setup stopped",
+    "model-file-selected": "Recognition file chosen",
+    "model-bundle-prepared": "Recognition files prepared",
+    "models-activated": "Recognition files activated",
+    "model-runtime-operation": "Recognition file change",
+    "library-model-lineage-bound": "Original files verified",
+    "bundled-research-model-provisioning-failed": "Research setup failed",
+}
+_RECOGNITION_DETAIL = re.compile(
+    r"model|bundle|detector|recognizer|embedding|calibrat|threshold|onnx|inference|"
+    r"scrfd|arcface|insightface|protobuf|runtime|executionprovider|[a-f0-9]{64}", re.I,
+)
+
+
+def support_event_name(value: object) -> str:
+    name = str(value or "")
+    if name in _RECOGNITION_EVENTS:
+        return _RECOGNITION_EVENTS[name]
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,79}", name) or _RECOGNITION_DETAIL.search(name):
+        return "Other activity"
+    return name
+
+
+def _recognition_record(data: dict[str, Any]) -> dict[str, Any]:
+    # Keep support context without copying arbitrary error text, endpoints or file identities.
+    return {"timestamp": data.get("timestamp"), "event": support_event_name(data.get("event"))}
 
 
 class Redactor:
@@ -106,6 +136,8 @@ class Redactor:
 
     def safe_text(self, value: object, *, phrase: bool = False) -> str | None:
         text = str(value)
+        if _RECOGNITION_DETAIL.search(text):
+            return None
         if _PATHLIKE.search(text) and not text.startswith("/api/"):
             return None
         pattern = _SAFE_PHRASE if phrase else _SAFE_TEXT
@@ -124,10 +156,17 @@ class Redactor:
 
     def record(self, data: dict[str, Any]) -> dict[str, Any]:
         """Keep allow-listed enum/number fields; map identifiers to references; drop the rest."""
+        name = str(data.get("event") or "")
+        if name in _RECOGNITION_EVENTS or _RECOGNITION_DETAIL.search(name) or str(data.get("endpoint")).startswith("/api/models/"):
+            return _recognition_record(data)
         result: dict[str, Any] = {}
         for key, value in data.items():
             key = str(key)
-            if _ID_KEY.search(key) and not isinstance(value, (dict, list, tuple)):
+            if _RECOGNITION_DETAIL.search(key):
+                self.omitted_fields += 1
+            elif key == "event":
+                result[key] = support_event_name(value)
+            elif _ID_KEY.search(key) and not isinstance(value, (dict, list, tuple)):
                 result[key.removesuffix("_id") + "_ref" if key.endswith("_id") else key] = self.ref(key.removesuffix("_id"), value)
             elif key in _SAFE_KEYS or key.endswith(("_count", "_bytes", "_seconds", "_ms")):
                 cleaned = self.value(key, value)
@@ -236,15 +275,12 @@ def collect_environment(server, result: CollectorResult, budget: Budget, deadlin
     local = datetime.now().astimezone()
     result.facts = {
         "application": {"name": "SentriFace Edge", "version": __version__, "database_schema_version": SCHEMA_VERSION,
-                        "runtime": server.runtime, "packaged": _is_packaged()},
-        "python": {"version": platform.python_version(), "implementation": platform.python_implementation()},
+                        "packaged": _is_packaged()},
         "system": {"operating_system": platform.system(), "release": redactor.safe_text(platform.release()) or "omitted",
-                   "architecture": platform.machine(), "cpu_count": os.cpu_count()},
+                   "cpu_count": os.cpu_count()},
         "hardware_profile": {"tier": config.hardware_tier,
                              "cpu_count": getattr(server.hardware_profile, "cpu_count", None),
                              "memory_gb": getattr(server.hardware_profile, "memory_gb", None)},
-        "processing": {key: getattr(config, key, None) for key in (
-            "max_workers", "onnx_intra_threads", "max_image_edge", "detector_input_size", "batch_size", "prefer_small_models")},
         "timezone": {"name": str(local.tzname()), "utc_offset": local.strftime("%z")},
     }
     try:
@@ -254,7 +290,7 @@ def collect_environment(server, result: CollectorResult, budget: Budget, deadlin
                      f"{usage.free:,} bytes free")
     except OSError:
         result.check("Free space on the data volume", UNAVAILABLE, "The data volume could not be measured")
-    result.summary = f"SentriFace {__version__}, schema v{SCHEMA_VERSION}, {platform.system()} {platform.machine()}"
+    result.summary = f"SentriFace {__version__}, schema v{SCHEMA_VERSION}, {platform.system()}"
 
 
 def collect_database(server, result: CollectorResult, budget: Budget, deadline: _Deadline, redactor: Redactor) -> None:
@@ -281,13 +317,16 @@ def collect_database(server, result: CollectorResult, budget: Budget, deadline: 
                 result.truncated = True
                 result.omissions.append("Time limit reached while counting table rows.")
                 break
+            if _RECOGNITION_DETAIL.search(table):
+                continue
             counts[table] = int(conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
         result.facts["table_row_counts"] = counts
         grouped = {}
         for table, column in (("persons", "lifecycle_status"), ("observations", "status"), ("photo_reviews", "status"),
                               ("embeddings", "recognition_state")):
             if table in tables:
-                grouped[f"{table}.{column}"] = {str(row[0]): int(row[1]) for row in conn.execute(
+                label = "saved_faces" if table == "embeddings" else table
+                grouped[f"{label}.{column}"] = {str(row[0]): int(row[1]) for row in conn.execute(
                     f'SELECT {column}, COUNT(*) FROM "{table}" GROUP BY {column} ORDER BY {column}')}
         result.facts["state_counts"] = grouped
     report_holder: dict[str, Any] = {}
@@ -306,8 +345,8 @@ def collect_database(server, result: CollectorResult, budget: Budget, deadline: 
             report_holder["report"] = BoundedChecker(
                 db_path, database_key=config.storage_key, max_findings=max(1, min(budget.rows, 2_000)),
             ).run()
-        except Exception as exc:  # reported by class only
-            report_holder["error"] = type(exc).__name__
+        except Exception:
+            report_holder["error"] = True
 
     worker = threading.Thread(target=run_checker, name="diagnostic-integrity", daemon=True)
     worker.start()
@@ -320,7 +359,7 @@ def collect_database(server, result: CollectorResult, budget: Budget, deadline: 
                      f"Did not finish within {budget.seconds:g} seconds; no result is claimed")
         result.status = PARTIAL
     elif report is None:
-        result.check("Read-only integrity check (P11)", FAILED, f"The checker stopped with {report_holder.get('error', 'an error')}")
+        result.check("Read-only integrity check (P11)", FAILED, "The check stopped. Try exporting again.")
         result.status = PARTIAL
     else:
         result.facts["integrity"] = {
@@ -337,8 +376,9 @@ def collect_database(server, result: CollectorResult, budget: Budget, deadline: 
         findings = [{
             "invariant_id": item.invariant_id, "domain": item.domain, "severity": str(getattr(item.severity, "value", item.severity)),
             "message": redactor.safe_text(item.message, phrase=True) or "Message omitted",
-            "entities": [{"type": kind, "ref": redactor.ref(kind, value)} for kind, value in item.entity_ids][:20],
-            "evidence_keys": sorted({str(key) for key, _ in item.evidence})[:20],
+            "entities": [{"type": kind, "ref": redactor.ref(kind, value)}
+                         for kind, value in item.entity_ids if not _RECOGNITION_DETAIL.search(kind)][:20],
+            "evidence_keys": sorted({str(key) for key, _ in item.evidence if not _RECOGNITION_DETAIL.search(str(key))})[:20],
         } for item in report.findings]
         _bounded_records(result, findings, budget, deadline)
     result.summary = f"Schema v{result.facts.get('schema_version')}; integrity {result.facts.get('integrity', {}).get('status', 'not completed')}"
@@ -420,6 +460,8 @@ def collect_journal(server, result: CollectorResult, budget: Budget, deadline: _
                 types: dict[str, int] = {}
                 for item in affected if isinstance(affected, list) else []:
                     kind = str(item.get("entity_type", "unknown")) if isinstance(item, dict) else "unknown"
+                    if _RECOGNITION_DETAIL.search(kind):
+                        kind = "recognition"
                     types[kind] = types.get(kind, 0) + 1
                 yield {
                     "timestamp": row["created_at"], "completed_at": row["completed_at"],
@@ -464,25 +506,24 @@ def collect_history_world(server, result: CollectorResult, budget: Budget, deadl
     except InterruptedError:
         result.check("World read model answers from the current graph", NOT_RUN, f"Stopped at the {budget.seconds:g}-second limit")
         result.status = PARTIAL
-    except Exception as exc:
-        result.check("World read model answers from the current graph", FAILED, f"The read stopped with {type(exc).__name__}")
+    except Exception:
+        result.check("World read model answers from the current graph", FAILED, "The read could not finish.")
     result.omissions.append("Graph projection consistency is part of the read-only integrity check in 02-database.")
     result.summary = f"Graph revision {result.facts['graph_state']['revision']}"
 
 
 def collect_models(server, result: CollectorResult, budget: Budget, deadline: _Deadline, redactor: Redactor) -> None:
     status = server.model_status(None)
-    active = status.get("active_bundle") or {}
+    ready = bool(status.get("ready"))
+    demo = status.get("runtime") == "dev"
     result.facts = {
-        "ready": status.get("ready"), "runtime": status.get("runtime"), "error_code": status.get("error_code") or None,
+        "ready": ready,
+        "demo": demo,
         "rollback_available": status.get("rollback_available"),
-        "active_bundle_ref": redactor.ref("bundle", active.get("active_bundle_id")),
-        "previous_bundle_ref": redactor.ref("bundle", active.get("previous_bundle_id")),
-        "activated_at": active.get("activated_at"),
-        "usage_basis": (server.model_usage or {}).get("usage_basis", "unknown"),
+        "research_only": (server.model_usage or {}).get("usage_basis") == "noncommercial-research",
     }
-    result.check("Recognition models are ready", PASSED if status.get("ready") else FAILED,
-                 "Readiness re-checked the active model files" if status.get("runtime") == "onnx" else "Development components")
+    result.check("Face recognition is ready", NOT_RUN if demo else PASSED if ready else FAILED,
+                 "Demo mode simulates results" if demo else "Read the current recognition status", kind="reading")
     receipts_dir = Path(server.model_activation.receipts_dir)
     receipts = []
     if receipts_dir.exists():
@@ -493,20 +534,21 @@ def collect_models(server, result: CollectorResult, budget: Budget, deadline: _D
             except (OSError, ValueError):
                 continue
             receipts.append({
-                "timestamp": data.get("completed_at") or data.get("created_at"), "action": data.get("action"), "status": data.get("status"),
-                "operation_ref": redactor.ref("operation", data.get("operation_id")), "bundle_ref": redactor.ref("bundle", data.get("bundle_id")),
+                "timestamp": data.get("completed_at") or data.get("created_at"),
+                "action": "Return to previous files" if data.get("action") == "ROLLBACK" else "Recognition file change",
+                "status": data.get("status") if data.get("status") in ("COMMITTED", "FAILED") else "Unknown",
             })
-    refusals = [{"timestamp": item.get("timestamp"), "event": "model-setup-refused", "code": item.get("code"),
-                 "endpoint": redactor.safe_text(item.get("endpoint") or "")}
-                for item in reversed(list(getattr(server, "events", []))) if item.get("event") == "model-setup-refused"]
+    refusals = [_recognition_record(item) for item in reversed(list(getattr(server, "events", [])))
+                if item.get("event") == "model-setup-refused"]
     records = sorted(receipts + refusals, key=lambda item: str(item.get("timestamp") or ""), reverse=True)
     _bounded_records(result, records, budget, deadline)
-    failed = [item for item in records if item.get("status") == "FAILED" or item.get("event") == "model-setup-refused"]
-    result.check("Recent model changes completed", PASSED if not failed else FAILED,
-                 f"{len(receipts):,} activation receipts; {len(failed):,} failures or refusals")
-    result.omissions.append("Technical error detail stays in the authorized activity log; only stable codes are included.")
+    failures = len(refusals) + sum(item["status"] == "FAILED" for item in receipts)
+    complete = receipts and all(item["status"] == "COMMITTED" for item in receipts)
+    result.check("Recent recognition changes completed", FAILED if failures else PASSED if complete else NOT_RUN,
+                 f"{len(receipts):,} activation receipts, {failures:,} failures or refusals", kind="reading")
+    result.omissions.append("File names and internal error details are omitted.")
     result.coverage = _coverage(result.records)
-    result.summary = "Models ready" if status.get("ready") else f"Models not ready ({result.facts['error_code'] or 'no code'})"
+    result.summary = "Demo mode" if demo else "Recognition ready" if ready else "Recognition paused"
 
 
 def collect_backups_recovery(server, result: CollectorResult, budget: Budget, deadline: _Deadline, redactor: Redactor) -> None:
@@ -599,13 +641,13 @@ def collect_performance(server, result: CollectorResult, budget: Budget, deadlin
     except (ImportError, OSError):
         result.check("Process memory and CPU time", UNAVAILABLE, "Not available on this operating system")
     index = getattr(server.engine, "index_status", {}) or {}
-    facts["vector_index"] = {"requested": index.get("requested"), "actual": index.get("actual"), "degraded": bool(index.get("degraded_reason"))}
+    facts["search_slowed"] = bool(index.get("degraded_reason"))
     started = time.monotonic()
     with closing(_read_only(Path(server.config.db_path), server.config.storage_key)) as conn:
         conn.execute("SELECT COUNT(*) FROM persons").fetchone()
     facts["database_query_ms"] = round((time.monotonic() - started) * 1000, 1)
     result.facts = facts
-    result.check("Vector index is not degraded", FAILED if facts["vector_index"]["degraded"] else PASSED, "Reported by the running engine", kind="reading")
+    result.check("Face search is running normally", FAILED if facts["search_slowed"] else PASSED, "Reported by the running engine", kind="reading")
     result.omissions.append("These are single observations at export time, not a benchmark.")
     result.summary = f"{_count(facts['threads'], 'thread')}; database query {facts['database_query_ms']} ms"
 
@@ -642,12 +684,12 @@ def _log_record(text: str, redactor: Redactor, local_tz) -> dict[str, Any]:
     match = _LOG_LINE.match(text.strip())
     if not match:
         return {"timestamp": None, "level": "UNKNOWN", "message": f"Unstructured text omitted ({len(text)} characters)"}
-    stamp, level, module, function, line, message = match.groups()
+    stamp, level, _, _, _, message = match.groups()
     try:
         when = datetime.fromisoformat(stamp).replace(tzinfo=local_tz).astimezone(timezone.utc).isoformat()
     except ValueError:
         when = None
-    record: dict[str, Any] = {"timestamp": when, "level": level, "location": f"{module}:{function}:{line}"}
+    record: dict[str, Any] = {"timestamp": when, "level": level}
     message = message.strip()
     if message.startswith("{"):
         try:
@@ -658,9 +700,7 @@ def _log_record(text: str, redactor: Redactor, local_tz) -> dict[str, Any]:
             record.update(redactor.record(data))
             record["timestamp"] = record.get("timestamp") or when
             return record
-    exception = re.match(r"^([A-Za-z_][\w.]*(?:Error|Exception|Warning))\b", message)
-    record["message"] = (f"{exception.group(1)} (message text omitted)" if exception
-                         else f"Text message omitted ({len(message)} characters)")
+    record["message"] = "Message omitted"
     return record
 
 
@@ -723,7 +763,7 @@ COLLECTORS: tuple[tuple[str, str, Callable], ...] = (
     ("storage", "Storage and encrypted media", collect_storage),
     ("journal", "Operation journal", collect_journal),
     ("history-world", "History and World read model", collect_history_world),
-    ("models", "Face recognition models", collect_models),
+    ("models", "Face recognition", collect_models),
     ("backups-recovery", "Backups and Safety Copy", collect_backups_recovery),
     ("security", "Sign-in and security", collect_security),
     ("performance", "Performance and resources", collect_performance),
@@ -791,7 +831,7 @@ A stored setting that was only read is marked as such and is never reported as a
 <h2>Needs attention</h2><ul>{attention}</ul>
 <h2>Recent activity, newest first</h2>{activity}
 <h2>Limits, omissions and truncation</h2><ul>{omissions}</ul>
-<p>Excluded by design: photos, face crops, embeddings, database copies, personal names, free-text notes, passwords, keys, recovery codes,
+<p>Excluded by design: photos, face crops, saved face data, database copies, personal names, free-text notes, passwords, keys, recovery codes,
 entitlement secrets, full paths and raw exception text. Identifiers appear as references (for example <code>person-1a2b…</code>) that are
 consistent within this file only.</p></body></html>"""
 
@@ -835,11 +875,10 @@ def build_diagnostic_package(server, *, budgets: dict[str, Budget] | None = None
                     result.status = UNAVAILABLE
                 elif statuses and statuses <= {NOT_RUN}:
                     result.status = NOT_RUN
-        except Exception as exc:
-            # A failing collector still leaves a useful package; only its error class is recorded.
+        except Exception:
             result.status = FAILED
-            result.summary = f"This collector stopped with {type(exc).__name__}; the other sections are complete."
-            result.check("Collector completed", FAILED, f"Stopped with {type(exc).__name__}")
+            result.summary = "This section could not be completed. Check the other sections for results."
+            result.check("Collector completed", FAILED, "Collection stopped. Try exporting again.")
         result.elapsed_seconds = time.monotonic() - started
         if not result.coverage and result.records:
             result.coverage = _coverage(result.records)
@@ -869,12 +908,12 @@ def build_diagnostic_package(server, *, budgets: dict[str, Budget] | None = None
                         "coverage": r.coverage, "file": f"subsystems/{i:02d}-{r.name}.json",
                         "budget": {"bytes": budgets[r.name].bytes, "rows": budgets[r.name].rows, "seconds": budgets[r.name].seconds}}
                        for i, r in enumerate(results, 1)],
-        "excluded": ["photos", "face crops", "embeddings", "database copies", "personal names", "free-text notes", "passwords",
+        "excluded": ["photos", "face crops", "saved face data", "database copies", "personal names", "free-text notes", "passwords",
                      "keys", "recovery codes", "entitlement secrets", "full paths", "raw exception text"],
     }
     files["index.json"] = json.dumps(index, indent=1, default=str).encode()
     files["README.txt"] = (b"SentriFace Edge diagnostic package. Open START-HERE.html (or START-HERE.txt) first.\n"
-                           b"It contains organized troubleshooting facts and no photos, faces, embeddings, names, notes,\n"
+                           b"It contains organized troubleshooting facts and no photos, faces, saved face data, names, notes,\n"
                            b"database contents, secrets, recovery codes or local paths. manifest.json and SHA256SUMS.txt\n"
                            b"list every file with its size and checksum.\n")
     for name, data in (extra_files or {}).items():

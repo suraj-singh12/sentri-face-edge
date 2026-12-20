@@ -8,6 +8,8 @@ Version 3.1.0 adds model setup by usage rights, verification of the original mod
 
 In Settings, open **System details → Face recognition** to check whether earlier files are retained. **Use previous model files** is available only if those files pass verification and are compatible with the library. The recognizer must accept 112 × 112 face crops on both fixed and dynamic input axes.
 
+For the unreleased interface, see the [new setup labels](../models/MODELS.md#local-setup) and [masked recovery entries](../models/MODELS.md#library-model-identity). The steps below describe the published pilot.
+
 ## Before you install
 
 You need an x64 Windows computer, administrator permission for Setup, Windows Firewall enabled, a [licence for this computer](LICENSING.md#offline-activation) and [two compatible local model files](../models/MODELS.md#local-setup). Setup requires Windows build 17763 or later. The minimum build check alone does not establish support for every Windows edition.
