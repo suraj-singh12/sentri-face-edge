@@ -433,6 +433,9 @@ try {
         & $ReleasePython scripts\release_payload.py authorize-commercial --input "$Distribution" --compliance "$ComplianceManifest" --manifest (Join-Path $OutputRoot "commercial-payload.json")
     }
 
+    if ($RecordPayload) {
+        Copy-Item -LiteralPath (Join-Path $LicenseBundleDir "LGPL_SOURCE_AND_REPLACEMENT.md") -Destination $OutputRoot
+    }
     $Installers = @()
     $Variant = "Commercial"
     $ArtifactBase = "$Stem-$Version-x64"

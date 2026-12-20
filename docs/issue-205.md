@@ -187,3 +187,17 @@ uninstaller exit 0. Populated repair comparison passed. First reinstalled startu
 closed because all Windows Defender Firewall profiles on the VM were disabled. The exact
 application rule was present but DisabledInProfile. Enable the profiles in the disposable VM
 and resume at Invoke-AppBriefly with the existing 02 and 08 state. Edge compilation local.
+
+### Flex installed · 03:18 UTC
+
+dafe25aaaece5c780331c52b598b8d400c0fb069. After enabling all Windows Firewall
+profiles, resumed the existing reinstall. Passed populated repair and reinstall comparisons,
+offline rule binding, unlicensed HTTP 402, inert sibling preservation and downgrade refusal.
+From the issue checkout with src, tests and isolated ONNX tools on PYTHONPATH, run the
+evidence script installed.py flex INSTALL_DIR FRESH_DATA FLEX_INSTALLER. The exact installed
+executable (796aed5232f64869f3b822a3a75f8523978e94fdaf710126f3498780926c5294) passed
+invalid upload pair, retry, explicit confirmation, stale competing activation rejection,
+replacement, rollback, restart and same-version repair. No genuine licence available.
+Fixed formal companion instructions to survive native build cleanup by retaining the
+collected file per distribution. Next exercise formal rehearsal on actual installed reports,
+then cross-install Edge while Flex remains registered. Local Edge packaging only.

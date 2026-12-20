@@ -97,12 +97,12 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $dist = "dist\windows-x64\$env:RELEASE_VERSION"
-          python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc build\third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md
+          python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc "$dist\LGPL_SOURCE_AND_REPLACEMENT.md"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts\release_pipeline.py assemble --formal --commit "$env:GITHUB_SHA" --dist $dist --out release-assets
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $dist = "dist\flex\windows-x64\$env:RELEASE_VERSION"
-          python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc build\third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md
+          python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc "$dist\LGPL_SOURCE_AND_REPLACEMENT.md"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts\release_pipeline.py assemble --formal --commit "$env:GITHUB_SHA" --dist $dist --edition flex --out owner-assets
           exit $LASTEXITCODE
