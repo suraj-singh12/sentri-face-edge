@@ -100,8 +100,15 @@ def changed_from_main(root: Path = ROOT, main: str = "origin/main") -> list[str]
 
 # ---------------------------------------------------------------- asset allowlists
 
-def commercial_assets(version: str) -> list[str]:
-    installer = f"SentriFaceEdge-{version}-Commercial-x64.exe"
+HISTORICAL_COMMERCIAL = {"3.0.0"}
+
+
+def commercial_assets(version: str, edition: str = "edge") -> list[str]:
+    if edition not in ("edge", "flex"):
+        raise ReleaseError("Unknown product edition")
+    stem = "SentriFaceEdgeFlex" if edition == "flex" else "SentriFaceEdge"
+    suffix = "-Commercial" if version in HISTORICAL_COMMERCIAL else ""
+    installer = f"{stem}-{version}{suffix}-x64.exe"
     return [
         installer,
         f"{installer}.sha256",
@@ -119,12 +126,12 @@ def commercial_assets(version: str) -> list[str]:
 
 
 def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: Path,
-                        *, formal: bool = False, rehearsal: bool = False) -> dict[str, Any]:
+                        *, formal: bool = False, rehearsal: bool = False, edition: str = "edge") -> dict[str, Any]:
     """Collect exactly the allowlisted Commercial assets and write their manifest."""
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         raise ReleaseError(f"{out} must be empty")
-    names = commercial_assets(version)
+    names = commercial_assets(version, edition)
     sources = {name: dist / name for name in names}
     sources["THIRD_PARTY_NOTICES.md"] = root / "THIRD_PARTY_NOTICES.md"
     sources["EULA.txt"] = root / "EULA.txt"
@@ -157,6 +164,7 @@ def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: 
         "contract": "sentriface.release-manifest",
         "contract_version": 1,
         "edition": "commercial",
+        "product": edition,
         "version": version,
         "tag": f"v{version}",
         "commit": commit,
@@ -168,7 +176,7 @@ def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: 
     }
     if formal:
         gate = compliance_gate(version, dist, root, rehearsal=rehearsal)
-        evidence = root / "qa-fixtures/installer-public"
+        evidence = root / "qa-fixtures" / ("installer-flex" if edition == "flex" else "installer-public")
         acceptance = read_json(evidence / "packaging-acceptance.json")
         installed_path = evidence / "installed-inspection-commercial.json"
         installed = read_json(installed_path)
@@ -231,7 +239,8 @@ def verify_lifecycle(report: dict, commercial: str, application: str) -> None:
 
 def verify_commercial_qualification(manifest: dict, version: str, *, rehearsal: bool = False) -> dict:
     qualification = manifest.get("qualification") or {}
-    installer = commercial_assets(version)[0]
+    product = manifest.get("product", "edge")
+    installer = commercial_assets(version, product)[0]
     recorded = {asset["name"]: asset["sha256"] for asset in manifest["assets"]}
     if (qualification.get("contract_version") != 1 or qualification.get("publishable") is not (not rehearsal)
             or manifest.get("authenticode_signed") is not False):
@@ -242,14 +251,20 @@ def verify_commercial_qualification(manifest: dict, version: str, *, rehearsal: 
         if qualification["authorized_payload_sha256"] != hashlib.sha256(release_payload.encode_inventory(payload)).hexdigest():
             raise ReleaseError("Formal Commercial payload differs from its authorized inventory")
     verify_lifecycle(qualification["lifecycle"], recorded[installer], payload[release_payload.APP])
-    if json.loads(qualification["runtime"]).get("status") != "PASS":
+    runtime = json.loads(qualification["runtime"])
+    if version not in HISTORICAL_COMMERCIAL and runtime.get("edition") != product:
+        raise ReleaseError("Native runtime and release edition differ")
+    if runtime.get("status") != "PASS":
         raise ReleaseError("Formal native runtime did not pass")
     return qualification
 
 
-def verify_commercial(directory: Path, version: str, commit: str, *, rehearsal: bool = False) -> dict[str, str]:
-    hashes = verify_asset_directory(directory, commercial_assets(version), public=True)
+def verify_commercial(directory: Path, version: str, commit: str, *, rehearsal: bool = False,
+                      edition: str = "edge") -> dict[str, str]:
+    hashes = verify_asset_directory(directory, commercial_assets(version, edition), public=True)
     manifest = read_json(directory / "release-manifest.json")
+    if version not in HISTORICAL_COMMERCIAL and manifest.get("product") != edition:
+        raise ReleaseError("Release manifest edition mismatch")
     recorded = manifest.get("assets") or []
     if ((manifest.get("contract"), manifest.get("contract_version"), manifest.get("tag"),
          manifest.get("version"), manifest.get("commit"), manifest.get("edition"))
@@ -266,8 +281,11 @@ def verify_commercial(directory: Path, version: str, commit: str, *, rehearsal: 
 def verify_commercial_provenance(directory: Path, manifest: dict, hashes: dict, version: str, commit: str,
                                  *, rehearsal: bool = False) -> None:
     qualification = verify_commercial_qualification(manifest, version, rehearsal=rehearsal)
-    installer, checksum, provenance_file = commercial_assets(version)[:3]
+    product = manifest.get("product", "edge")
+    installer, checksum, provenance_file = commercial_assets(version, product)[:3]
     provenance = read_json(directory / provenance_file)
+    if version not in HISTORICAL_COMMERCIAL and provenance.get("edition") != product:
+        raise ReleaseError("Provenance edition mismatch")
     expected = {"packaged_runtime": hashlib.sha256(qualification["runtime"].encode()).hexdigest(),
                 "dependency_inventory": hashes["dependency-inventory.json"]}
     app = [item.get("sha256") for item in provenance.get("artifacts", [])
@@ -310,6 +328,9 @@ def verify_distribution_privacy(directory: Path, names: list[str]) -> None:
             else:
                 with path.open("rb") as source:
                     release_payload.check_public_content(name, source)
+            if (not names[0].startswith("SentriFaceEdgeFlex") and path.suffix in {".json", ".md", ".txt", ".sha256"}
+                    and re.search(rb"edge[ -]?flex|sentriface-edge-installers|owner-[0-9]+\.", path.read_bytes(), re.I)):
+                raise ReleaseError("Customer metadata contains private archive information")
             if name.endswith(".provenance.json"):
                 if {"branch", "tags_at_commit", "repository", "workflow"} & read_json(path).keys():
                     raise ReleaseError("Public provenance contains private checkout metadata")
@@ -647,7 +668,8 @@ def preserve_provenance(github: Any, directory: Path, version: str, commit: str,
     """Keep checkout evidence in a separate, permanently unpublished origin draft."""
     require_private_origin(github, INSTALLER_ORIGIN)
     repository = INSTALLER_ORIGIN.repository
-    sidecar = directory / commercial_assets(version)[2]
+    product = read_json(directory / "release-manifest.json").get("product", "edge")
+    sidecar = directory / commercial_assets(version, product)[2]
     public = read_json(sidecar)
     if public.get("commit") != commit or public.get("version") != version:
         raise ReleaseError("Unexpected provenance revision")
@@ -899,12 +921,61 @@ def _uploaded(release: dict) -> dict[str, dict]:
             if asset.get("state", "uploaded") == "uploaded"}
 
 
+def owner_checkpoint(github: Any, edge: Path, version: str, commit: str, flex: Path | None = None) -> None:
+    """Pin the private Flex manifest to the exact approved Edge manifest, then read back both."""
+    require_private_origin(github, INSTALLER_ORIGIN)
+    if version in HISTORICAL_COMMERCIAL:
+        raise ReleaseError("Historical configurable releases cannot become paired releases")
+    repository = INSTALLER_ORIGIN.repository
+    edge_hashes = verify_commercial(edge, version, commit)
+    tag = "owner-" + version
+    name = "SentriFace Edge Flex " + version
+    prefix = f"Permanent owner archive. Never publish. {commit} {edge_hashes['release-manifest.json']} "
+    names = commercial_assets(version, "flex")
+    release = find_release(github, repository, tag)
+    if flex is not None:
+        hashes = verify_commercial(flex, version, commit, edition="flex")
+        body = prefix + hashes["release-manifest.json"]
+        if release is None:
+            release = github.create_draft(repository, tag, name, body, None)
+        if (release.get("draft") is not True or release.get("body") != body or release.get("name") != name
+                or not set(_uploaded(release)) <= set(names)):
+            raise ReleaseError("Owner archive belongs to another qualified pair")
+        held = _uploaded(release)
+        for filename in names:
+            if filename not in held:
+                github.upload(repository, release, filename, flex / filename)
+        release = find_release(github, repository, tag)
+    if (not release or release.get("draft") is not True or release.get("name") != name
+            or set(_uploaded(release)) != set(names) or len(release["assets"]) != len(names)):
+        raise ReleaseError("Missing or incomplete private Flex archive")
+    with tempfile.TemporaryDirectory() as scratch:
+        recovered = Path(scratch)
+        for filename, asset in _uploaded(release).items():
+            data = github.download(repository, asset)
+            if asset.get("size") != len(data) or asset.get("digest") != "sha256:" + hashlib.sha256(data).hexdigest():
+                raise ReleaseError("Private archive asset digest mismatch")
+            (recovered / filename).write_bytes(data)
+        hashes = verify_commercial(recovered, version, commit, edition="flex")
+        if release.get("body") != prefix + hashes["release-manifest.json"]:
+            raise ReleaseError("Owner archive differs from the qualified pair")
+        if hashes[names[0]] == edge_hashes[commercial_assets(version)[0]]:
+            raise ReleaseError("Edition installers must be distinct")
+        app = release_payload.APP
+        if (read_json(edge / "release-manifest.json")["qualification"]["payload"][app]
+                == read_json(recovered / "release-manifest.json")["qualification"]["payload"][app]):
+            raise ReleaseError("Edition applications must be distinct")
+        preserve_provenance(github, recovered, version, commit)
+
+
 def plan_commercial(github: Any, destinations: list[Destination], version: str, commit: str) -> str:
     """Reuse a complete private checkpoint. Never rebuild over partial uploads."""
     destination = installer_origin(destinations)
     require_private_origin(github, destination)
     release = find_release(github, destination.repository, f"v{version}")
     if release is None:
+        if find_release(github, destination.repository, "owner-" + version):
+            raise ReleaseError("Existing owner archive requires reconciliation before rebuilding")
         return "build"
     if read_marker(release) != {"version": version, "commit": commit, "edition": "commercial"}:
         raise ReleaseError("Installer checkpoint belongs to a different revision or process")
@@ -930,7 +1001,10 @@ def recover_commercial(github: Any, destinations: list[Destination], version: st
         raise ReleaseError(f"{out} must be empty")
     for name in names:
         (out / name).write_bytes(github.download(destination.repository, assets[name]))
-    return verify_commercial(out, version, commit)
+    verified = verify_commercial(out, version, commit)
+    if version not in HISTORICAL_COMMERCIAL:
+        owner_checkpoint(github, out, version, commit)
+    return verified
 
 
 def verify_publication_metadata(release: dict, version: str, commit: str, edition: str, hashes: dict) -> None:
@@ -1116,6 +1190,7 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_argument("--out", type=Path, required=True)
         sub.add_argument("--rehearsal", action="store_true")
         sub.add_argument("--formal", action="store_true")
+        sub.add_argument("--edition", choices=("edge", "flex"), default="edge")
     for name in ("preflight", "stage", "recover", "publish"):
         sub = commands.add_parser(name)
         sub.add_argument("--commit", required=True)
@@ -1123,6 +1198,7 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_argument("--commercial", type=Path, required=name != "preflight")
         if name == "stage":
             sub.add_argument("--private-provenance", type=Path)
+            sub.add_argument("--owner-assets", type=Path)
         if name == "publish":
             sub.add_argument("--approved-manifest-sha256", required=True)
             sub.add_argument("--run-id", required=True)
@@ -1151,11 +1227,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "assemble":
             manifest = assemble_commercial(version, args.commit, args.dist, ROOT, args.out,
-                                           formal=args.formal, rehearsal=args.rehearsal)
+                                           formal=args.formal, rehearsal=args.rehearsal, edition=args.edition)
             if args.formal:
                 if not args.rehearsal:
                     require_commercial_approvals(ROOT)
-                verify_commercial(args.out, version, args.commit, rehearsal=args.rehearsal)
+                verify_commercial(args.out, version, args.commit, rehearsal=args.rehearsal, edition=args.edition)
             print(f"Assembled Commercial {manifest['version']} for {manifest['commit']}")
             return 0
 
@@ -1178,6 +1254,10 @@ def main(argv: list[str] | None = None) -> int:
             names = commercial_assets(version)
             verify_distribution_privacy(args.commercial, names)
             require_source_tag(github, SOURCE_REPOSITORY, version, args.commit)
+            if args.owner_assets:
+                flex_private = ROOT / "dist/flex/windows-x64" / version / "private/engineering-provenance.json"
+                preserve_provenance(github, args.owner_assets, version, args.commit, flex_private)
+            owner_checkpoint(github, args.commercial, version, args.commit, args.owner_assets)
             preserve_provenance(github, args.commercial, version, args.commit, args.private_provenance)
             stage(github, installer_origin(destinations), version, args.commit, args.commercial, names)
             preserve_qualification(github, args.commercial, version, args.commit, os.environ["GITHUB_RUN_ID"],
@@ -1187,6 +1267,7 @@ def main(argv: list[str] | None = None) -> int:
             recover_commercial(github, destinations, version, args.commit, args.commercial)
         elif args.command == "publish":
             require_reviewed_manifest(args.commercial, args.approved_manifest_sha256)
+            owner_checkpoint(github, args.commercial, version, args.commit)
             preserve_provenance(github, args.commercial, version, args.commit)
             preserve_qualification(github, args.commercial, version, args.commit, args.run_id)
             result = publish_commercial(github, destinations, version, args.commit, args.commercial,

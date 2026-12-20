@@ -102,3 +102,18 @@ Restored the broad wildcard rejection and strengthened the executable suffix che
 No hosted runs. Next run the native stages of build_release.ps1 -Edition flex in a separate detached
 worktree at the same SHA, reusing the combined UI build and shared regression run. Investigate native
 inventory differences before installation. Formal release orchestration, readback and routing pending.
+
+### M4c · 03:06 UTC
+
+On top of e0f14b71fcbf518a82a63b4a900742a203bd709f. Formal release workflow qualifies
+both Windows products sequentially from GITHUB_SHA. scripts/release_pipeline.py checks
+the exact installer, native runtime, provenance, lifecycle, independent compliance and payload
+for each. Edge uses the existing private release. The unpublished owner-VERSION draft holds
+all Flex companions and binds both manifest digests and source revision. Checkout evidence
+is retained by sidecar hash. Refuse partial remote sets and wrong bytes. Recovery reads both
+sets before publication. Preserve the existing v3.0.0 Commercial filename.
+python -m pytest -q tests/test_release_pipeline.py initially refused two Edge-only recovery
+fixtures as intended, then 113 passed and one skipped after paired fixture coverage.
+Detached Windows Edge regression and Flex native compilation still running. No hosted CI.
+Next run node --test tests/downloads.test.mjs with an exact customer asset set and check #203
+through recover_commercial. Neither installer nor the hosted workflow is qualified.

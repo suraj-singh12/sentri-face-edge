@@ -79,6 +79,16 @@ jobs:
           commit: ${{ github.sha }}
           scope: commercial
           formal-commercial: "true"
+      - name: Qualify Flex on the same checkout after Edge teardown
+        if: needs.preflight.outputs.commercial == 'build'
+        shell: powershell
+        run: |
+          python scripts/ci_candidate.py checkout --commit "$env:GITHUB_SHA"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -File .\scripts\ci_package_windows.ps1 -Scope commercial -Edition flex -FormalCommercial
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/ci_candidate.py manifest --commit "$env:GITHUB_SHA" --scope commercial --edition flex
+          exit $LASTEXITCODE
       - name: Qualify and assemble Commercial publication bytes
         if: needs.preflight.outputs.commercial == 'build'
         shell: powershell
@@ -90,6 +100,11 @@ jobs:
           python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc build\third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts\release_pipeline.py assemble --formal --commit "$env:GITHUB_SHA" --dist $dist --out release-assets
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dist = "dist\flex\windows-x64\$env:RELEASE_VERSION"
+          python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc build\third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts\release_pipeline.py assemble --formal --commit "$env:GITHUB_SHA" --dist $dist --edition flex --out owner-assets
           exit $LASTEXITCODE
       - name: Stage the qualified checkpoint in the private installer draft
         shell: powershell
@@ -101,7 +116,7 @@ jobs:
         run: |
           $checkout = @()
           if ($env:PLAN -eq "build") {
-            $checkout = @("--private-provenance", "dist/windows-x64/$env:RELEASE_VERSION/private/engineering-provenance.json")
+            $checkout = @("--owner-assets", "owner-assets", "--private-provenance", "dist/windows-x64/$env:RELEASE_VERSION/private/engineering-provenance.json")
           }
           python scripts/release_pipeline.py stage --commit "$env:GITHUB_SHA" --source-repository "$env:GITHUB_REPOSITORY" --commercial release-assets @checkout
           exit $LASTEXITCODE

@@ -113,16 +113,16 @@ class FakeGitHub:
         self.dispatched.append((repository, event, payload))
 
 
-def write_commercial(tmp_path: Path, commit: str = COMMIT, version: str = VERSION) -> tuple[Path, Path]:
+def write_commercial(tmp_path: Path, commit: str = COMMIT, version: str = VERSION, edition="edge") -> tuple[Path, Path]:
     root = tmp_path / "root"
     dist = tmp_path / "dist"
     (root / "docs").mkdir(parents=True)
     dist.mkdir()
     for name in ("THIRD_PARTY_NOTICES.md", "EULA.txt", "LICENSE"):
         (root / name).write_text(name)
-    installer = f"SentriFaceEdge-{version}-Commercial-x64.exe"
-    (dist / installer).write_bytes(b"commercial installer")
-    digest = hashlib.sha256(b"commercial installer").hexdigest()
+    installer = rp.commercial_assets(version, edition)[0]
+    (dist / installer).write_bytes(b"commercial installer" if edition == "edge" else b"flex installer")
+    digest = rp.sha256(dist / installer)
     (dist / f"{installer}.sha256").write_text(f"{digest}  {installer}\n")
     (dist / f"{installer}.provenance.json").write_text(json.dumps(
         {"commit": commit, "version": version, "working_tree_clean": True, "authenticode_signed": False}))
@@ -152,24 +152,24 @@ def fake_lifecycle(commercial, app):
             "scenarios": sorted(rp.COMMERCIAL_SCENARIOS | {"legacy-sibling-payload-preserved-and-ignored"})}
 
 
-def write_formal_commercial(root, dist, out, *, rehearsal=False):
-    name = rp.commercial_assets(VERSION)[0]
+def write_formal_commercial(root, dist, out, *, rehearsal=False, edition="edge"):
+    name = rp.commercial_assets(VERSION, edition)[0]
     installer_digest = rp.sha256(dist / name)
-    app = hashlib.sha256(b"fixture app").hexdigest()
+    app = hashlib.sha256(b"fixture app" if edition == "edge" else b"flex app").hexdigest()
     payload = dist / release_payload.PAYLOAD
     payload.write_bytes((json.dumps({release_payload.APP: app}, indent=2, sort_keys=True) + "\n").encode("utf-8"))
     runtime = dist / "packaged-runtime.json"
-    runtime.write_text('{"status": "PASS"}')
+    runtime.write_text(json.dumps({"status": "PASS", "edition": edition}))
     inventory = dist / "dependency-inventory.json"
     provenance = dist / (name + ".provenance.json")
     provenance.write_text(json.dumps({
         "commit": COMMIT, "version": VERSION, "working_tree_clean": True, "target_architecture": "AMD64",
-        "variant": "Commercial", "authenticode_signed": False, "models_bundled": False,
+        "edition": edition, "variant": "Commercial", "authenticode_signed": False, "models_bundled": False,
         "artifacts": [{"kind": "standalone-application", "sha256": app}],
         "evidence": {"dependency_inventory": {"sha256": rp.sha256(inventory)},
                      "packaged_runtime": {"sha256": rp.sha256(runtime)}},
     }))
-    evidence = root / "qa-fixtures/installer-public"
+    evidence = root / "qa-fixtures" / ("installer-flex" if edition == "flex" else "installer-public")
     evidence.mkdir(parents=True)
     inspection = evidence / "installed-inspection-commercial.json"
     inspection.write_text(json.dumps({
@@ -185,7 +185,7 @@ def write_formal_commercial(root, dist, out, *, rehearsal=False):
                         "variant": "Commercial", "provenance_sha256": rp.sha256(provenance),
                         "inspection_sha256": rp.sha256(inspection)}],
     }))
-    rp.assemble_commercial(VERSION, COMMIT, dist, root, out, formal=True, rehearsal=rehearsal)
+    rp.assemble_commercial(VERSION, COMMIT, dist, root, out, formal=True, rehearsal=rehearsal, edition=edition)
 
 
 @pytest.fixture
@@ -645,10 +645,40 @@ def rebuilt(assets, tmp_path):
     return {**assets, "commercial": out}
 
 
+def archive_pair(github, assets, tmp_path):
+    root, dist = write_commercial(tmp_path / "owner", edition="flex")
+    flex = tmp_path / "flex"
+    write_formal_commercial(root, dist, flex, edition="flex")
+    provenance = rp.read_json(flex / rp.commercial_assets(VERSION, "flex")[2])
+    private = tmp_path / "private.json"
+    private.write_text(json.dumps(dict(provenance, branch="fixture", tags_at_commit=[])))
+    rp.preserve_provenance(github, flex, VERSION, COMMIT, private)
+    rp.owner_checkpoint(github, assets["commercial"], VERSION, COMMIT, flex)
+    return flex
+
+
+def test_owner_readback_required_for_recovery(assets, tmp_path):
+    github = FakeGitHub()
+    edge = assets["commercial"]
+    rp.stage(github, rp.INSTALLER_ORIGIN, VERSION, COMMIT, edge, rp.commercial_assets(VERSION))
+    with pytest.raises(rp.ReleaseError, match="Flex archive"):
+        rp.recover_commercial(github, DESTINATIONS, VERSION, COMMIT, tmp_path / "missing")
+    flex = archive_pair(github, assets, tmp_path)
+    uploads = list(github.uploads)
+    rp.owner_checkpoint(github, edge, VERSION, COMMIT, flex)
+    assert uploads == github.uploads
+    owner = rp.find_release(github, ORIGIN, "owner-" + VERSION)
+    assert owner["draft"]
+    github.blobs[owner["assets"][0]["id"]] += b"!"
+    with pytest.raises(rp.ReleaseError):
+        rp.recover_commercial(github, DESTINATIONS, VERSION, COMMIT, tmp_path / "damaged")
+
+
 def test_rerun_recovers_the_original_qualified_assets_instead_of_a_rebuild(assets, tmp_path):
     github = FakeGitHub()
     rp.stage(github, rp.INSTALLER_ORIGIN, VERSION, COMMIT, assets["commercial"], rp.commercial_assets(VERSION))
     assert github.store[ORIGIN][0]["draft"]
+    archive_pair(github, assets, tmp_path)
     original = {name: rp.sha256(assets["commercial"] / name) for name in rp.commercial_assets(VERSION)}
     # A rebuild would not match what is already uploaded, and is refused.
     with pytest.raises(rp.ReleaseError, match="differs from the qualified artifact"):
@@ -661,12 +691,14 @@ def test_rerun_recovers_the_original_qualified_assets_instead_of_a_rebuild(asset
     assert result["status"] == "PUBLISHED" and result["commercial_sha256"] == original
     held = {a["name"]: hashlib.sha256(github.blobs[a["id"]]).hexdigest() for a in github.store[ORIGIN][0]["assets"]}
     assert held == original
-    assert len(github.uploads) == len(set(github.uploads))
+    for record in github.store[ORIGIN]:
+        assert len(record["assets"]) == len({item["name"] for item in record["assets"]})
 
 
 def test_published_copy_can_be_recovered_without_mutation(assets, tmp_path):
     github = FakeGitHub()
     run(github, assets)
+    archive_pair(github, assets, tmp_path)
     before = json.dumps(github.store[ORIGIN], sort_keys=True)
     assert rp.plan_commercial(github, DESTINATIONS, VERSION, COMMIT) == "recover"
     recovered = tmp_path / "recovered"
@@ -960,7 +992,7 @@ def test_assembly_rejects_wrong_revision_and_tampered_installer(tmp_path):
     root, dist = write_commercial(tmp_path)
     with pytest.raises(rp.ReleaseError, match="provenance"):
         rp.assemble_commercial(VERSION, "b" * 40, dist, root, tmp_path / "o1")
-    (dist / f"SentriFaceEdge-{VERSION}-Commercial-x64.exe").write_bytes(b"other")
+    (dist / rp.commercial_assets(VERSION)[0]).write_bytes(b"other")
     with pytest.raises(rp.ReleaseError, match="recorded SHA-256"):
         rp.assemble_commercial(VERSION, COMMIT, dist, root, tmp_path / "o2")
 
