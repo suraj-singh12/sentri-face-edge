@@ -64,6 +64,13 @@ def test_protected_repair_requires_original_inputs(tmp_path, monkeypatch):
         verified, server.verified_binding = server.verified_binding, "edge-v1:960:linear:" + "9" * 64
         assert not server.models_available()
         server.verified_binding = verified
+        pointer = server.model_activation.state_path
+        saved = pointer.read_bytes()
+        pointer.unlink()
+        assert not server.models_available()
+        status = server.model_status(None)
+        assert status["protected"] and not status["ready"]
+        pointer.write_bytes(saved)
         authority = server.model_bundles
         with pytest.raises(ModelSetupError):
             policy.require_match(binding, first.components, server.model_usage,

@@ -505,14 +505,6 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             "terms_version": "development",
             "accepted_at": "",
         }
-        # Startup and activation verify the loaded runtime against this binding.
-        store = getattr(engine, "store", None)
-        self.verified_binding = (
-            store.recognition_policy()
-            if self.model_ready and self.runtime != "dev" and hasattr(store, "recognition_policy") else None
-        )
-        if self.model_ready and self.runtime != "dev":
-            self._capture_model_fingerprints()
         self.debug = debug
         self.session_token = secrets.token_urlsafe(32)
         self.events: list[dict[str, Any]] = []
@@ -540,6 +532,14 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             build_onnx_recognition_runtime,
             token_secret=secrets.token_urlsafe(32),
         )
+        # Startup and activation verify the loaded runtime against this binding.
+        store = getattr(engine, "store", None)
+        self.verified_binding = (
+            store.recognition_policy()
+            if self.model_ready and self.runtime != "dev" and hasattr(store, "recognition_policy") else None
+        )
+        if self.model_ready and self.runtime != "dev":
+            self._capture_model_fingerprints()
         self.inference_semaphore = threading.BoundedSemaphore(max(1, config.max_workers))
         self.request_semaphore = threading.BoundedSemaphore(MAX_HTTP_HANDLERS)
         self.backups = BackupService(
@@ -616,9 +616,13 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             model_dir / "model-usage.json",
         )
 
+    def _model_metadata(self) -> tuple[Path, ...]:
+        """The active pointer and sealed manifest that protected readiness also depends on."""
+        return (self.model_activation.state_path, self.config.detector_model.parent / "manifest.json")
+
     def _capture_model_fingerprints(self) -> None:
         fingerprints: dict[str, tuple[int, int]] = {}
-        for path in self._model_files():
+        for path in (*self._model_files(), *(path for path in self._model_metadata() if path.exists())):
             stat = path.stat()
             fingerprints[str(path.resolve())] = (stat.st_size, stat.st_mtime_ns)
         self.model_fingerprints = fingerprints
@@ -637,9 +641,12 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             return False
         try:
             binding = self.model_activation.policy()
-            if policy.protected(binding) and binding != self.verified_binding:
-                raise ModelSetupError(policy.PROTECTED)
-            for path in self._model_files():
+            files = self._model_files()
+            if policy.protected(binding):
+                if binding != self.verified_binding:
+                    raise ModelSetupError(policy.PROTECTED)
+                files += self._model_metadata()
+            for path in files:
                 try:
                     stat = path.stat()
                 except OSError as exc:
