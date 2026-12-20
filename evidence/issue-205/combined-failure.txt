@@ -1,0 +1,20 @@
+store = <test_test_isolation.test_cli_without_data_dir_uses_the_isolated_default.<locals>._Store object at 0x000001389C042D20>
+existing = False
+
+    def admit(store, *, existing: bool) -> str | None:
+        """Run under the data directory instance lock before live bundle adoption."""
+>       policy = store.recognition_policy()
+                 ^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: '_Store' object has no attribute 'recognition_policy'
+
+src\sentriface\recognition_policy.py:41: AttributeError
+=========================== short test summary info ===========================
+FAILED tests/test_test_isolation.py::test_cli_without_data_dir_uses_the_isolated_default
+1 failed, 1766 passed, 258 skipped, 184 subtests passed in 811.45s (0:13:31)
+Run backend regression suite failed with exit code 1.
+At C:\Users\Administrator\repos\sf205-combined\build_release.ps1:85 char:9
++         throw "$Stage failed with exit code $LASTEXITCODE."
++         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Run backend reg...th exit code 1.:String) [], RuntimeException
+    + FullyQualifiedErrorId : Run backend regression suite failed with exit code 1.
+ 
