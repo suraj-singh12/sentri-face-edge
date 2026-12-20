@@ -9,6 +9,8 @@ param(
     [string]$OwnerUsername = "fixture-owner",
     [string]$OwnerPassword = "fixture-owner-passphrase-1",
     [switch]$SkipInitialInstall,
+    [ValidateSet("edge", "flex")][string]$Edition = "edge",
+    [switch]$CleanAfter,
     [switch]$CreateSyntheticFixture
 )
 
@@ -117,7 +119,7 @@ if (-not $SkipInitialInstall) {
     Invoke-Setup $CommercialInstaller "01-fresh-commercial"
 }
 if ($CreateSyntheticFixture) {
-    & $PythonExecutable (Join-Path $Root "scripts\create_synthetic_installation_fixture.py") --data-dir $DataDir | Out-Null
+    & $PythonExecutable (Join-Path $Root "scripts\create_synthetic_installation_fixture.py") --data-dir $DataDir --edition $Edition | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Could not create the disposable synthetic fixture" }
 }
 if ($CreateSyntheticFixture) {
@@ -193,5 +195,6 @@ $summary = [ordered]@{
 $summaryPath = Join-Path $Workspace "installer-lifecycle-rehearsal.json"
 [IO.File]::WriteAllText($summaryPath, ($summary | ConvertTo-Json -Depth 5) + "`n", [Text.Encoding]::ASCII)
 
+if ($CleanAfter) { Invoke-Uninstall "10-cleanup" }
 Write-Host "Installer lifecycle rehearsal passed. Evidence: $Workspace"
 Write-Host "Not automated here: interrupted installation, deliberately failed migration, and supported-earlier-release upgrade rehearsal; record those separately before release acceptance."

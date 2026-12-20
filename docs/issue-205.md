@@ -89,3 +89,16 @@ Missing policy on existing Edge data blocks startup. MSVC 2022 and SDK installed
 --lock requirements-release.lock passed. Next compile both in the disposable #204 + #203 code tree with
 powershell -File build_release.ps1 -UseExistingEnvironment -PythonExecutable <locked python> -Edition edge
 then flex. No #205 CI. Archive, Worker, installed matrix and documents outstanding.
+
+### M4b · 03:02 UTC
+
+Detached a25906d367f1353e7f66667a9d6ad3c6223d6351 from #204 with #203 coordinator/tests
+and #205 application + build code. Edge command above running backend regression on Windows.
+ci_candidate, prepare_ci_installer, lifecycle and Windows acceptance now use separate output paths,
+check edition, clean up before the other install and mark the populated synthetic fixture.
+Ordinary PRs still build once. python -m pytest -q tests/test_{ci_installer,ci_packaging_acceptance,ci_reuse,p14_packaging}.py
+first 171 passed, one failed because the edited wildcard assertion also rejected checksum-only uploads.
+Restored the broad wildcard rejection and strengthened the executable suffix check. Rerun 172 passed.
+No hosted runs. Next run the native stages of build_release.ps1 -Edition flex in a separate detached
+worktree at the same SHA, reusing the combined UI build and shared regression run. Investigate native
+inventory differences before installation. Formal release orchestration, readback and routing pending.

@@ -247,7 +247,7 @@ jobs:
         with:
           name: SentriFaceEdge-Windows-x64-Commercial-evidence
           path: |
-            qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe.sha256
+            qa-fixtures/installer-public/SentriFaceEdge-[0-9]*.[0-9]*.[0-9]*-x64.exe.sha256
             qa-fixtures/installer-public/manifest-*.json
             qa-fixtures/installer-public/installed-inspection-*.json
             qa-fixtures/installer-public/packaging-acceptance.json

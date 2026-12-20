@@ -420,7 +420,7 @@ def test_commercial_publication_checks_exact_inspection_and_provenance(tmp_path,
         _write_pe(reference / name)
     dist = tmp_path / "dist/windows-x64" / APP_VERSION
     dist.mkdir(parents=True)
-    installer = f"SentriFaceEdge-{APP_VERSION}-Commercial-x64.exe"
+    installer = f"SentriFaceEdge-{APP_VERSION}-x64.exe"
     _write_pe(dist / installer)
     report = inspect_distribution(reference, APP_VERSION, installer=dist / installer)
     assert report["status"] == "PASS"
@@ -429,10 +429,10 @@ def test_commercial_publication_checks_exact_inspection_and_provenance(tmp_path,
     (dist / f"{installer}.sha256").write_text(f"{digest}  {installer}\n", encoding="ascii")
     (dist / f"{installer}.provenance.json").write_text(json.dumps({
         "commit": sha, "version": APP_VERSION, "working_tree_clean": True, "development_build": True,
-        "authenticode_signed": False, "variant": "Commercial",
+        "authenticode_signed": False, "variant": "Commercial", "edition": "edge",
         "artifacts": [{"kind": "installer", "name": installer, "sha256": digest,
                        "size": (dist / installer).stat().st_size}],
     }), encoding="utf8")
     monkeypatch.setenv("SENTRIFACE_CI_VARIANT", "Commercial")
     assert prepare(tmp_path) == installer
-    assert not (tmp_path / "qa-fixtures/installer-public" / installer.replace("Commercial", "Research")).exists()
+    assert not (tmp_path / "qa-fixtures/installer-public" / installer.replace("Edge", "EdgeFlex")).exists()

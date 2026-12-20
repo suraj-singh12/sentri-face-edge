@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory=$true)]
     [ValidateSet("commercial")]
     [string]$Scope,
+    [ValidateSet("edge", "flex")][string]$Edition = "edge",
     [switch]$FormalCommercial
 )
 
@@ -30,8 +31,14 @@ if ($LASTEXITCODE -ne 0 -or $version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
 }
 $dist = Join-Path "dist\windows-x64" $version
 $public = "qa-fixtures\installer-public"
+$stem = "SentriFaceEdge"
+if ($Edition -eq "flex") {
+    $dist = Join-Path "dist\flex\windows-x64" $version
+    $public = "qa-fixtures\installer-flex"
+    $stem = "SentriFaceEdgeFlex"
+}
 $scratch = Join-Path $env:RUNNER_TEMP ("sentriface-acceptance-" + [guid]::NewGuid())
-$build = @("-NoProfile", "-File", ".\build_release.ps1")
+$build = @("-NoProfile", "-File", ".\build_release.ps1", "-Edition", $Edition)
 if ($FormalCommercial) { $build += "-RecordPayload" }
 
 try {
@@ -46,7 +53,7 @@ try {
     $build += @("-UseExistingEnvironment", "-PythonExecutable", $releasePython)
     Invoke-Stage "Build unsigned acceptance installer" "powershell" $build
 
-    $installer = Join-Path $dist "SentriFaceEdge-$version-Commercial-x64.exe"
+    $installer = Join-Path $dist "$stem-$version-x64.exe"
     $report = "installed-inspection-commercial.json"
     $inspection = @(
         "-NoProfile", "-File", ".\scripts\inspect_installed_variant.ps1",
@@ -57,7 +64,7 @@ try {
     )
     Invoke-Stage "Inspect installed Commercial BYOM artifact" "powershell" $inspection
     $env:SENTRIFACE_CI_VARIANT = "Commercial"
-    Invoke-Stage "Verify Commercial installer publication inputs" "python" @("scripts\prepare_ci_installer.py")
+    Invoke-Stage "Verify Commercial installer publication inputs" "python" @("scripts\prepare_ci_installer.py", "--edition", $Edition)
     Copy-Item -LiteralPath (Join-Path $public $report) -Destination $dist
 
     $rehearsal = Join-Path $scratch "lifecycle"
@@ -65,8 +72,9 @@ try {
         $lifecycle = @(
             "-NoProfile", "-ExecutionPolicy", "Bypass",
             "-File", ".\scripts\rehearse_windows_installer_lifecycle.ps1",
-            "-CommercialInstaller", (Join-Path $dist "SentriFaceEdge-$version-Commercial-x64.exe"),
-            "-PythonExecutable", $releasePython, "-Workspace", $rehearsal, "-CreateSyntheticFixture"
+            "-CommercialInstaller", (Join-Path $dist "$stem-$version-x64.exe"),
+            "-PythonExecutable", $releasePython, "-Workspace", $rehearsal, "-CreateSyntheticFixture",
+            "-Edition", $Edition, "-DataDir", (Join-Path $scratch "data"), "-CleanAfter"
         )
         Invoke-Stage "Run populated installer lifecycle rehearsal" "powershell" $lifecycle
     } finally {

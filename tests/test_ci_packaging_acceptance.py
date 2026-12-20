@@ -250,7 +250,7 @@ def test_checkout_rejects_stale_revision_and_dirty_generated_assets(tmp_path):
 
 
 def test_inspected_installer_must_match_published_bytes(tmp_path):
-    name = "SentriFaceEdge-2.0.0-Commercial-x64.exe"
+    name = "SentriFaceEdge-2.0.0-x64.exe"
     dist = tmp_path / "2.0.0"
     dist.mkdir()
     installer = tmp_path / name
@@ -268,7 +268,7 @@ def test_inspected_installer_must_match_published_bytes(tmp_path):
         "application_sha256": "b" * 64,
     }), encoding="utf-8-sig")
     (dist / f"{name}.provenance.json").write_text(json.dumps({
-        "artifacts": [{"kind": "standalone-application", "sha256": "b" * 64}],
+        "edition": "edge", "artifacts": [{"kind": "standalone-application", "sha256": "b" * 64}],
     }))
     record, _ = candidate.installer_record(tmp_path, dist, "Commercial", commit)
     assert record["sha256"] == sha

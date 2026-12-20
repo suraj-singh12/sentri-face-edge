@@ -2,6 +2,10 @@ name: Windows installer acceptance
 description: Build, inspect and record the exact unsigned Windows candidate
 
 inputs:
+  edition:
+    description: Commercial product to compile and inspect
+    default: edge
+    required: false
   scope:
     description: commercial BYOM installer lifecycle
     required: true
@@ -46,6 +50,7 @@ runs:
       shell: powershell
       env:
         ACCEPTANCE_COMMIT: ${{ inputs.commit }}
+        BUILD_EDITION: ${{ inputs.edition }}
         ACCEPTANCE_SCOPE: ${{ inputs.scope }}
       run: |
         python scripts/ci_candidate.py checkout --commit "$env:ACCEPTANCE_COMMIT"
@@ -62,20 +67,22 @@ runs:
     - name: Build and validate Windows installer
       shell: powershell
       env:
+        BUILD_EDITION: ${{ inputs.edition }}
         ACCEPTANCE_SCOPE: ${{ inputs.scope }}
         FORMAL_COMMERCIAL: ${{ inputs.formal-commercial }}
       run: |
-        $arguments = @("-NoProfile", "-File", ".\scripts\ci_package_windows.ps1", "-Scope", "$env:ACCEPTANCE_SCOPE")
+        $arguments = @("-NoProfile", "-File", ".\scripts\ci_package_windows.ps1", "-Scope", "$env:ACCEPTANCE_SCOPE", "-Edition", "$env:BUILD_EDITION")
         if ($env:FORMAL_COMMERCIAL -eq "true") { $arguments += "-FormalCommercial" }
         python scripts/ci_report.py run package -- powershell @arguments
         exit $LASTEXITCODE
     - name: Verify installer publication inputs
       shell: powershell
       env:
+        BUILD_EDITION: ${{ inputs.edition }}
         ACCEPTANCE_SCOPE: ${{ inputs.scope }}
         ACCEPTANCE_COMMIT: ${{ inputs.commit }}
         ACCEPTANCE_PR_HEAD: ${{ inputs.pr-head }}
         ACCEPTANCE_BASE: ${{ inputs.base }}
       run: |
-        python scripts/ci_candidate.py manifest --commit "$env:ACCEPTANCE_COMMIT" --scope "$env:ACCEPTANCE_SCOPE" "--pr-head=$env:ACCEPTANCE_PR_HEAD" "--base=$env:ACCEPTANCE_BASE"
+        python scripts/ci_candidate.py manifest --edition "$env:BUILD_EDITION" --commit "$env:ACCEPTANCE_COMMIT" --scope "$env:ACCEPTANCE_SCOPE" "--pr-head=$env:ACCEPTANCE_PR_HEAD" "--base=$env:ACCEPTANCE_BASE"
         exit $LASTEXITCODE

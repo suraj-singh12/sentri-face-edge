@@ -27,7 +27,7 @@ def _operation(label: str) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"sentriface-fixture:{label}"))
 
 
-def create_fixture(data_dir: Path) -> dict[str, object]:
+def create_fixture(data_dir: Path, edition: str | None = None) -> dict[str, object]:
     data_dir = data_dir.resolve()
     database = data_dir / "sentriface.db"
     if database.exists():
@@ -38,6 +38,9 @@ def create_fixture(data_dir: Path) -> dict[str, object]:
     key = load_or_create_master_key(data_dir)
     store = SQLiteIdentityStore(database, database_key=key)
     store.initialize()
+    if edition:
+        from sentriface.recognition_policy import FLEX, SETUP
+        store.commit_recognition_policy(None, FLEX if edition == "flex" else SETUP)
     try:
         people = {
             name: store.create_person(name, metadata={"role": "synthetic-release-fixture"})
@@ -143,8 +146,9 @@ def create_fixture(data_dir: Path) -> dict[str, object]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", type=Path, required=True)
+    parser.add_argument("--edition", choices=["edge", "flex"])
     args = parser.parse_args()
-    result = create_fixture(args.data_dir)
+    result = create_fixture(args.data_dir, args.edition)
     print("Created disposable synthetic SentriFace fixture:")
     for key, value in result.items():
         print(f"  {key}: {value}")
