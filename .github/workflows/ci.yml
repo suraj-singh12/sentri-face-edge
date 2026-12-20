@@ -29,7 +29,7 @@ permissions:
 jobs:
   backend:
     needs: packaging-scope
-    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.lane == 'full') }}
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || !contains(fromJSON('["docs","tooling","release-tooling","frontend","frontend-tooling"]'), needs.packaging-scope.outputs.lane)) }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -79,7 +79,7 @@ jobs:
 
   frontend:
     needs: packaging-scope
-    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.lane == 'full') }}
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || !contains(fromJSON('["docs","tooling","release-tooling","backend"]'), needs.packaging-scope.outputs.lane)) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -132,7 +132,7 @@ jobs:
 
   lint-and-browser-smoke:
     needs: packaging-scope
-    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.lane == 'full') }}
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || !contains(fromJSON('["docs","tooling","release-tooling","backend"]'), needs.packaging-scope.outputs.lane)) }}
     # Ruff is report-only for now. The smoke test uses synthetic dev mode with an
     # in-memory test key vault: UI workflow wiring only, not recognition accuracy.
     runs-on: ubuntu-latest
@@ -183,7 +183,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: python scripts/ci_plan.py --route-only --base "$BASE_SHA" --target "$TARGET_REF"
       - name: Validate release orchestration with synthetic destinations
-        if: steps.scope.outputs.lane == 'tooling'
+        if: steps.scope.outputs.release-cli == 'true'
         run: |
           python -m pip install -c requirements-release.lock ".[test]"
           python scripts/release_pipeline.py validate --ref "$GITHUB_REF" --rehearsal
@@ -200,6 +200,24 @@ jobs:
           REHEARSAL: ${{ steps.scope.outputs.rehearsal }}
           WINDOWS_POLICY: ${{ vars.WINDOWS_QUALIFICATION_ENVIRONMENT }}
         run: python scripts/ci_reuse.py
+
+  release-tooling:
+    needs: packaging-scope
+    if: ${{ !cancelled() && needs.packaging-scope.result == 'success' && contains(fromJSON('["release-tooling","frontend-tooling"]'), needs.packaging-scope.outputs.lane) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test the owner-side release coordinator offline
+        run: >-
+          python -c "import unittest;
+          suite = unittest.defaultTestLoader.discover('tests', pattern='test_release_cut.py');
+          assert suite.countTestCases() > 0, 'Missing release coordinator tests';
+          raise SystemExit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())"
 
   commercial-candidate:
     env:

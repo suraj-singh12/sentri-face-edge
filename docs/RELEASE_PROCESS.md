@@ -63,7 +63,7 @@ Use a new path outside the checkout in an owner-only directory. The independent 
 | prior | Exact current slot object or an empty object in verification mode |
 | retain_latest_as_previous | True only if the current latest is approved for rollback |
 
-The wait ends after two hours. If acceptance or publication is still pending, inspect existing runs and resume with --accepted in place of --await-receipt. Resume requires both live slots to match the receipt’s prior state or its full approved target. Reconcile any missing or unexpected previous download before continuing. Never recut. Without either option --execute only creates the branch. The coordinator does not merge PRs, perform Windows acceptance, manufacture approvals or edit release history. The release coordinator remains responsible for those checks and final documentation.
+The wait ends after two hours. If acceptance or publication is still pending, inspect existing runs and resume with --accepted in place of --await-receipt. Resume requires both live slots to match the receiptâ€™s prior state or its full approved target. Reconcile any missing or unexpected previous download before continuing. Never recut. Without either option --execute only creates the branch. The coordinator does not merge PRs, perform Windows acceptance, manufacture approvals or edit release history. The release coordinator remains responsible for those checks and final documentation.
 
 ## Repositories
 
@@ -321,7 +321,7 @@ The archive is published beside the installer through each approved branded rout
 
 ## Development qualification (#141)
 
-The [CI routing guide](ci-efficiency/README.md#development-qualification) explains the complete committed comparison, local Markdown checks and protected inputs. All configured targets share the documentation-only path. Verify every side of an addition, deletion or rename. The Linux router records the tested tree and route. An unverifiable dev comparison fails the scope gate. Application changes, distributed assets and workflow edits retain engineering checks. Validate the approval register whenever it changes.
+The [CI routing guide](ci-efficiency/README.md#development-qualification) explains the complete committed comparison, local Markdown checks and protected inputs. All configured targets share the documentation-only path. Verify every side of an addition, deletion or rename. The Linux router records the tested tree and route. An unverifiable dev comparison fails the scope gate. Verified dev/main application changes run the affected backend and/or frontend and browser suites. Owner-side coordinator changes run their offline tests. Packaging inputs, installed-runtime and security contracts, and workflow changes retain applicable Windows qualification. Formal releases still run full engineering and Windows qualification, and keep the existing approvals and custody procedure. Validate the approval register whenever it changes. See the [standing layer policy](ci-efficiency/README.md#owner-approved-layer-routing-208).
 
 A verified documentation edit on a release branch skips builds. For other
 pushes to a numeric release branch, compare the candidate against current
