@@ -143,7 +143,7 @@ async function download(pin, filename, token, probe = false) {
     const binary = filename.endsWith(".exe") || filename.endsWith(".zip");
     if (binary && asset.size > 8 * 1024 * 1024) {
       const length = response.headers.get("Content-Length");
-      if (!response.body || Number(length) !== asset.size) throw Error();
+      if (!response.body || (length !== null && Number(length) !== asset.size)) throw Error();
       body = verifiedBody(response.body, asset);
     } else {
       if (asset.size > 8 * 1024 * 1024) throw Error();

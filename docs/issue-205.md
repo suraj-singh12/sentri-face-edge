@@ -338,3 +338,16 @@ Nine offline coordinator tests passed with python -m pytest -q tests/test_releas
 #203 checkout with the #205 pipeline and delta. Worker node --test tests/downloads.test.mjs passed seven,
 including large corrupt and truncated binaries with valid upstream metadata. Node uses a DigestStream
 stand-in. The native Worker runtime and production service remain outside this local rehearsal.
+
+### Native Cloudflare runtime · 03:42 UTC
+
+[Fixture and original outputs](https://github.com/suraj-singh12/sentri-face-edge/tree/e1b7586ccdb5e5ff29006fc37fc8d1e7b2e51ade/evidence/issue-205/workerd).
+In this fixture directory copy packaging/release/downloads.mjs beside test.mjs, extract
+npm pack @cloudflare/workerd-windows-64@1.20251202.0 --ignore-scripts, then run
+`package/bin/workerd.exe test worker-test.capnp`. All outbound fetches go to an isolated service.
+The initial run returned 502 because the runtime omitted Content-Length. Check the header when present
+and always verify actual size and SHA-256. Valid 9 MiB transfer and corrupt stream abort passed in
+workerd 2025-12-02. Node routing tests passed seven. Flex installer completed at
+f8b0813dc8f3dd5b10d068795e77c799e2aeb22367263c88c7aaf31301dbb91b and Edge at
+989b60dc8534944cae3f9f16c323c34300361813ee99f11c8fcbb42eea5973b9. Both on the disposable
+combined revision. Windows acceptance running, next source final-browser edge from #205 checkout.
