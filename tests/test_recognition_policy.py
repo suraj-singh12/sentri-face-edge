@@ -57,6 +57,13 @@ def test_protected_repair_requires_original_inputs(tmp_path, monkeypatch):
         binding = server.model_activation.policy()
         assert server.model_status(None)["protected"]
         assert server.models_available()
+        with monkeypatch.context() as patch:
+            # Ordinary requests rely on the startup verification, not repeated model hashing.
+            patch.setattr(server.model_activation, "startup_bundle", lambda: pytest.fail("rehashed"))
+            assert server.models_available()
+        verified, server.verified_binding = server.verified_binding, "edge-v1:960:linear:" + "9" * 64
+        assert not server.models_available()
+        server.verified_binding = verified
         authority = server.model_bundles
         with pytest.raises(ModelSetupError):
             policy.require_match(binding, first.components, server.model_usage,
@@ -160,3 +167,4 @@ def test_command_line_cannot_override_or_replace_protected_inputs(tmp_path, monk
     assert policy.PROTECTED in capsys.readouterr().out
     assert not (data / "models" / "detector.onnx").exists()
     assert store.recognition_policy() == binding
+

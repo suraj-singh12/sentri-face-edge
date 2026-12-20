@@ -505,6 +505,12 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             "terms_version": "development",
             "accepted_at": "",
         }
+        # Startup and activation verify the loaded runtime against this binding.
+        store = getattr(engine, "store", None)
+        self.verified_binding = (
+            store.recognition_policy()
+            if self.model_ready and self.runtime != "dev" and hasattr(store, "recognition_policy") else None
+        )
         if self.model_ready and self.runtime != "dev":
             self._capture_model_fingerprints()
         self.debug = debug
@@ -631,11 +637,8 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             return False
         try:
             binding = self.model_activation.policy()
-            if policy.protected(binding):
-                bundle = self.model_activation.startup_bundle()
-                if bundle is None or bundle.directory != self.config.detector_model.parent:
-                    raise ModelSetupError(policy.PROTECTED)
-                policy.require_match(binding, bundle.components, self.model_usage, self.config)
+            if policy.protected(binding) and binding != self.verified_binding:
+                raise ModelSetupError(policy.PROTECTED)
             for path in self._model_files():
                 try:
                     stat = path.stat()
@@ -742,6 +745,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         self.model_usage = declaration if isinstance(declaration, dict) else {}
         self.model_error = ""
         self.model_ready = True
+        self.verified_binding = self.model_activation.policy()
         self._capture_model_fingerprints()
         self.log_event(
             "models-activated",
