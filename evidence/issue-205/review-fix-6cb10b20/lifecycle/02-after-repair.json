@@ -1,0 +1,1709 @@
+{
+  "contract": "sentriface.installation-state",
+  "contract_version": 1,
+  "data_dir": "C:\\Users\\Administrator\\check206r\\data",
+  "files": {
+    "backups/.managed-recovery-proof": {
+      "sha256": "2078fad457d607900524ad7fdf36e6e5c879832e4e5b6e38063d738d5e1c3d49",
+      "size": 565
+    },
+    "backups/.sentriface-backup.lock": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "backups/backup_2026-12-20_20-39-29_installer-rehearsal-fixture/backup.json": {
+      "sha256": "3a33b69525c9e88db97042e3e75b651bc23d7e2afc309e4ed2f7c4048c0b3474",
+      "size": 6735
+    },
+    "backups/backup_2026-12-20_20-39-29_installer-rehearsal-fixture/files/1a/1a25bb1c3e64bad8a0c65bb7e60a084150c0c08ff654e77fca6444d516283b46.png": {
+      "sha256": "1a25bb1c3e64bad8a0c65bb7e60a084150c0c08ff654e77fca6444d516283b46",
+      "size": 261
+    },
+    "backups/backup_2026-12-20_20-39-29_installer-rehearsal-fixture/files/b6/b65be89c7c827d5f972e160955e48b1ada7ff744d596f9f89afff7da818be807.png": {
+      "sha256": "b65be89c7c827d5f972e160955e48b1ada7ff744d596f9f89afff7da818be807",
+      "size": 261
+    },
+    "backups/backup_2026-12-20_20-39-29_installer-rehearsal-fixture/files/cf/cfdd35ac8c1f4e31898b9b2ccbe9afda4e9d079beab82e8ffa4ad5ea0229f632.png": {
+      "sha256": "cfdd35ac8c1f4e31898b9b2ccbe9afda4e9d079beab82e8ffa4ad5ea0229f632",
+      "size": 261
+    },
+    "backups/backup_2026-12-20_20-39-29_installer-rehearsal-fixture/files/e4/e4e83e21865ff749fd77cad202555e6c0ff9438de848c56fca37e951c80ab40b.png": {
+      "sha256": "e4e83e21865ff749fd77cad202555e6c0ff9438de848c56fca37e951c80ab40b",
+      "size": 261
+    },
+    "backups/backup_2026-12-20_20-39-29_installer-rehearsal-fixture/files/e9/e95db25a0faf709033664d4d7900b0ea853a2e41001777737c66a57931e3fe3c.png": {
+      "sha256": "e95db25a0faf709033664d4d7900b0ea853a2e41001777737c66a57931e3fe3c",
+      "size": 261
+    },
+    "backups/backup_2026-12-20_20-39-29_installer-rehearsal-fixture/sentriface.db": {
+      "sha256": "bf9ad3196ea1e07d2a90cea442bedc90de1c069ab93bc79fccd6d698415aa287",
+      "size": 688128
+    },
+    "faces/fixture/1-avery-stone.png": {
+      "sha256": "1a25bb1c3e64bad8a0c65bb7e60a084150c0c08ff654e77fca6444d516283b46",
+      "size": 261
+    },
+    "faces/fixture/2-blair-rivers.png": {
+      "sha256": "cfdd35ac8c1f4e31898b9b2ccbe9afda4e9d079beab82e8ffa4ad5ea0229f632",
+      "size": 261
+    },
+    "faces/fixture/3-casey-morgan.png": {
+      "sha256": "e95db25a0faf709033664d4d7900b0ea853a2e41001777737c66a57931e3fe3c",
+      "size": 261
+    },
+    "faces/fixture/4-devon-archived.png": {
+      "sha256": "b65be89c7c827d5f972e160955e48b1ada7ff744d596f9f89afff7da818be807",
+      "size": 261
+    },
+    "faces/fixture/5-emery-deleted.png": {
+      "sha256": "e4e83e21865ff749fd77cad202555e6c0ff9438de848c56fca37e951c80ab40b",
+      "size": 261
+    }
+  },
+  "schema_version": 38,
+  "tables": {
+    "app_settings": {
+      "columns": [
+        "key",
+        "value",
+        "updated_at",
+        "updated_by_user_id"
+      ],
+      "primary_key": [
+        "key"
+      ],
+      "row_count": 3,
+      "rows": [
+        {
+          "rowid": 2,
+          "values": {
+            "key": "recognition_check_v1",
+            "updated_at": "2026-12-20T20:39:29.585262+00:00",
+            "updated_by_user_id": null,
+            "value": "2fec37f3a62daa2dafdfeb60d37f133caa3664faf3d9ac65844611e54658c1a9"
+          }
+        },
+        {
+          "rowid": 1,
+          "values": {
+            "key": "recognition_policy_v1",
+            "updated_at": "2026-12-20T20:39:29.585262+00:00",
+            "updated_by_user_id": null,
+            "value": "edge-setup"
+          }
+        },
+        {
+          "rowid": 3,
+          "values": {
+            "key": "recovery_without_disaster_recovery_acknowledgement",
+            "updated_at": "2026-12-20T20:39:29+00:00",
+            "updated_by_user_id": "7663b33e-d414-4cc3-a780-bc8f7072676a",
+            "value": "{\"acknowledged_at\":\"2026-12-20T20:39:29+00:00\",\"acknowledged_by\":\"Synthetic Fixture Owner\",\"acknowledged_by_user_id\":\"7663b33e-d414-4cc3-a780-bc8f7072676a\",\"version\":\"2026-07-30-v1\"}"
+          }
+        }
+      ]
+    },
+    "app_users": {
+      "columns": [
+        "user_id",
+        "username",
+        "username_norm",
+        "display_name",
+        "password_hash",
+        "roles",
+        "disabled",
+        "failed_attempts",
+        "locked_until",
+        "created_at",
+        "updated_at",
+        "last_login_at",
+        "must_change_password"
+      ],
+      "primary_key": [
+        "user_id"
+      ],
+      "row_count": 1,
+      "rows": [
+        {
+          "rowid": 1,
+          "values": {
+            "created_at": "2026-12-20T20:39:29+00:00",
+            "disabled": 0,
+            "display_name": "Synthetic Fixture Owner",
+            "failed_attempts": 0,
+            "last_login_at": "2026-12-20T20:39:29+00:00",
+            "locked_until": null,
+            "must_change_password": 0,
+            "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rQFz9HyT5cvu5MhStZ8REQ$JakuVG2D9y9FSE326Pb9rbB/uXmid4ntUrAoFVnNFyY",
+            "roles": "[\"administrator\"]",
+            "updated_at": "2026-12-20T20:39:29+00:00",
+            "user_id": "7663b33e-d414-4cc3-a780-bc8f7072676a",
+            "username": "fixture-owner",
+            "username_norm": "fixture-owner"
+          }
+        }
+      ]
+    },
+    "auth_audit": {
+      "columns": [
+        "audit_id",
+        "actor_user_id",
+        "target_user_id",
+        "action",
+        "details",
+        "created_at"
+      ],
+      "primary_key": [
+        "audit_id"
+      ],
+      "row_count": 2,
+      "rows": [
+        {
+          "rowid": 1,
+          "values": {
+            "action": "initial-signup",
+            "actor_user_id": "7663b33e-d414-4cc3-a780-bc8f7072676a",
+            "audit_id": "435b0424-9bb4-465d-a896-9d2aaabd3646",
+            "created_at": "2026-12-20T20:39:29+00:00",
+            "details": "{}",
+            "target_user_id": "7663b33e-d414-4cc3-a780-bc8f7072676a"
+          }
+        },
+        {
+          "rowid": 2,
+          "values": {
+            "action": "disaster-recovery-risk-acknowledged",
+            "actor_user_id": "7663b33e-d414-4cc3-a780-bc8f7072676a",
+            "audit_id": "68df8034-496b-4ba9-8c95-97808e3bfe73",
+            "created_at": "2026-12-20T20:39:29+00:00",
+            "details": "{\"version\":\"2026-07-30-v1\"}",
+            "target_user_id": "7663b33e-d414-4cc3-a780-bc8f7072676a"
+          }
+        }
+      ]
+    },
+    "biometric_enrollment_history": {
+      "columns": [
+        "enrollment_id",
+        "embedding_id",
+        "person_id",
+        "review_id",
+        "operation_id",
+        "created_at",
+        "source_media_id",
+        "source_image",
+        "crop_path",
+        "recognition_state",
+        "no_context_declared"
+      ],
+      "primary_key": [
+        "enrollment_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "embeddings": {
+      "columns": [
+        "embedding_id",
+        "person_id",
+        "vector",
+        "quality_score",
+        "source_image",
+        "crop_path",
+        "created_at",
+        "deleted_at",
+        "purge_after",
+        "recognition_state",
+        "erased_at"
+      ],
+      "primary_key": [
+        "embedding_id"
+      ],
+      "row_count": 5,
+      "rows": [
+        {
+          "rowid": 3,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.667930+00:00",
+            "crop_path": "C:\\Users\\Administrator\\check206r\\data\\faces\\fixture\\3-casey-morgan.png",
+            "deleted_at": null,
+            "embedding_id": "0786f349-14b1-44b9-882e-d002d58882aa",
+            "erased_at": null,
+            "person_id": "eb90e94a-a6e5-408d-b28c-b040246de927",
+            "purge_after": null,
+            "quality_score": 0.91,
+            "recognition_state": "GOOD",
+            "source_image": "C:\\Users\\Administrator\\check206r\\data\\faces\\fixture\\3-casey-morgan.png",
+            "vector": {
+              "__blob__": "j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9TyPwvU8j8L1PI/C9Tw="
+            }
+          }
+        },
+        {
+          "rowid": 4,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.680099+00:00",
+            "crop_path": "C:\\Users\\Administrator\\check206r\\data\\faces\\fixture\\4-devon-archived.png",
+            "deleted_at": null,
+            "embedding_id": "190eb355-e5b9-4446-80c7-5b97b7195009",
+            "erased_at": null,
+            "person_id": "4faac3b2-e96a-4d05-9c87-ee0cf31c9427",
+            "purge_after": null,
+            "quality_score": 0.91,
+            "recognition_state": "GOOD",
+            "source_image": "C:\\Users\\Administrator\\check206r\\data\\faces\\fixture\\4-devon-archived.png",
+            "vector": {
+              "__blob__": "CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0K1yM9CtcjPQrXIz0="
+            }
+          }
+        },
+        {
+          "rowid": 5,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.690172+00:00",
+            "crop_path": "C:\\Users\\Administrator\\check206r\\data\\faces\\fixture\\5-emery-deleted.png",
+            "deleted_at": null,
+            "embedding_id": "2f7e589a-c643-4780-a4e9-4e85b35840ef",
+            "erased_at": null,
+            "person_id": "04489658-804b-4281-9e85-2526c5c1af86",
+            "purge_after": null,
+            "quality_score": 0.91,
+            "recognition_state": "GOOD",
+            "source_image": "C:\\Users\\Administrator\\check206r\\data\\faces\\fixture\\5-emery-deleted.png",
+            "vector": {
+              "__blob__": "zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD3NzEw9zcxMPc3MTD0="
+            }
+          }
+        },
+        {
+          "rowid": 1,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.632612+00:00",
+            "crop_path": "C:\\Users\\Administrator\\check206r\\data\\faces\\fixture\\1-avery-stone.png",
+            "deleted_at": null,
+            "embedding_id": "9c882c5a-1cf0-4f85-98f8-46defe91fa4c",
+            "erased_at": null,
+            "person_id": "51b8f91a-0b02-4e16-ad2c-7770c5afafdd",
+            "purge_after": null,
+            "quality_score": 0.91,
+            "recognition_state": "GOOD",
+            "source_image": "C:\\Users\\Administrator\\check206r\\data\\faces\\fixture\\1-avery-stone.png",
+            "vector": {
+              "__blob__": "CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzwK1yM8CtcjPArXIzw="
+            }
+          }
+        },
+        {
+          "rowid": 2,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.648283+00:00",
+            "crop_path": "C:\\Users\\Administrator\\check206r\\data\\faces\\fixture\\2-blair-rivers.png",
+            "deleted_at": null,
+            "embedding_id": "c761a0e8-da72-439e-8d1a-719fee9c575d",
+            "erased_at": null,
+            "person_id": "1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338",
+            "purge_after": null,
+            "quality_score": 0.91,
+            "recognition_state": "GOOD",
+            "source_image": "C:\\Users\\Administrator\\check206r\\data\\faces\\fixture\\2-blair-rivers.png",
+            "vector": {
+              "__blob__": "CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozwK16M8CtejPArXozw="
+            }
+          }
+        }
+      ]
+    },
+    "encounter_metadata_revisions": {
+      "columns": [
+        "revision_id",
+        "observation_id",
+        "observed_at",
+        "location",
+        "context",
+        "operation_id",
+        "created_at"
+      ],
+      "primary_key": [
+        "revision_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "encounter_participant_revisions": {
+      "columns": [
+        "revision_id",
+        "observation_id",
+        "person_id",
+        "disposition",
+        "operation_id",
+        "created_at"
+      ],
+      "primary_key": [
+        "revision_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "encounter_relation_decisions": {
+      "columns": [
+        "decision_id",
+        "review_id",
+        "observation_id",
+        "first_ref",
+        "second_ref",
+        "first_person_id",
+        "second_person_id",
+        "disposition",
+        "support",
+        "active",
+        "supersedes_decision_id",
+        "operation_id",
+        "decided_at"
+      ],
+      "primary_key": [
+        "decision_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "graph_connections": {
+      "columns": [
+        "source_person_id",
+        "target_person_id",
+        "relationship_type",
+        "directionality",
+        "evidence_count",
+        "evidence_types",
+        "last_evidence_at"
+      ],
+      "primary_key": [
+        "source_person_id",
+        "target_person_id",
+        "relationship_type",
+        "directionality"
+      ],
+      "row_count": 4,
+      "rows": [
+        {
+          "rowid": 1,
+          "values": {
+            "directionality": "UNDIRECTED",
+            "evidence_count": 2,
+            "evidence_types": "[\"CO_OBSERVED\",\"MANUAL_ASSOCIATION\"]",
+            "last_evidence_at": "2026-12-20T20:39:29.758750+00:00",
+            "relationship_type": "ASSOCIATED_WITH",
+            "source_person_id": "1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338",
+            "target_person_id": "51b8f91a-0b02-4e16-ad2c-7770c5afafdd"
+          }
+        },
+        {
+          "rowid": 2,
+          "values": {
+            "directionality": "UNDIRECTED",
+            "evidence_count": 1,
+            "evidence_types": "[\"CO_OBSERVED\"]",
+            "last_evidence_at": "2026-12-20T20:39:29.758750+00:00",
+            "relationship_type": "ASSOCIATED_WITH",
+            "source_person_id": "1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338",
+            "target_person_id": "eb90e94a-a6e5-408d-b28c-b040246de927"
+          }
+        },
+        {
+          "rowid": 3,
+          "values": {
+            "directionality": "DIRECTED",
+            "evidence_count": 1,
+            "evidence_types": "[\"NOTE_REFERENCE\"]",
+            "last_evidence_at": "2026-12-20T20:39:29.716318+00:00",
+            "relationship_type": "REFERENCES",
+            "source_person_id": "51b8f91a-0b02-4e16-ad2c-7770c5afafdd",
+            "target_person_id": "1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338"
+          }
+        },
+        {
+          "rowid": 4,
+          "values": {
+            "directionality": "UNDIRECTED",
+            "evidence_count": 1,
+            "evidence_types": "[\"CO_OBSERVED\"]",
+            "last_evidence_at": "2026-12-20T20:39:29.758750+00:00",
+            "relationship_type": "ASSOCIATED_WITH",
+            "source_person_id": "51b8f91a-0b02-4e16-ad2c-7770c5afafdd",
+            "target_person_id": "eb90e94a-a6e5-408d-b28c-b040246de927"
+          }
+        }
+      ]
+    },
+    "graph_state": {
+      "columns": [
+        "singleton_id",
+        "revision",
+        "updated_at"
+      ],
+      "primary_key": [
+        "singleton_id"
+      ],
+      "row_count": 1,
+      "rows": [
+        {
+          "rowid": 1,
+          "values": {
+            "revision": 18,
+            "singleton_id": 1,
+            "updated_at": "2026-12-20 20:39:29"
+          }
+        }
+      ]
+    },
+    "identity_corrections": {
+      "columns": [
+        "correction_id",
+        "correction_type",
+        "observation_id",
+        "face_assignment_id",
+        "embedding_id",
+        "from_person_id",
+        "to_person_id",
+        "operation_id",
+        "created_at"
+      ],
+      "primary_key": [
+        "correction_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "init_face_person_exclusions": {
+      "columns": [
+        "session_id",
+        "init_face_id",
+        "person_id",
+        "created_at"
+      ],
+      "primary_key": [
+        "session_id",
+        "init_face_id",
+        "person_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "init_faces": {
+      "columns": [
+        "init_face_id",
+        "session_id",
+        "group_id",
+        "source_image",
+        "box_x",
+        "box_y",
+        "box_width",
+        "box_height",
+        "box_confidence",
+        "face_quality_score",
+        "landmarks",
+        "crop_path",
+        "vector",
+        "quality_status",
+        "quality_score",
+        "quality_reasons",
+        "created_at"
+      ],
+      "primary_key": [
+        "init_face_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "init_groups": {
+      "columns": [
+        "session_id",
+        "group_id",
+        "status",
+        "updated_at"
+      ],
+      "primary_key": [
+        "session_id",
+        "group_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "init_session_media": {
+      "columns": [
+        "session_id",
+        "media_id",
+        "media_path",
+        "created_at",
+        "excluded"
+      ],
+      "primary_key": [
+        "session_id",
+        "media_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "init_sessions": {
+      "columns": [
+        "session_id",
+        "source_path",
+        "status",
+        "created_at",
+        "quality_only",
+        "target_observation_id",
+        "expected_encounter_revision"
+      ],
+      "primary_key": [
+        "session_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "merge_affected_items": {
+      "columns": [
+        "merge_operation_id",
+        "item_type",
+        "item_id",
+        "previous_person_id",
+        "effective_person_id",
+        "context",
+        "raw_owner_person_id",
+        "effective_owner_person_id",
+        "action",
+        "before_state",
+        "after_state"
+      ],
+      "primary_key": [
+        "merge_operation_id",
+        "item_type",
+        "item_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "merge_conflict_resolutions": {
+      "columns": [
+        "conflict_id",
+        "merge_operation_id",
+        "category",
+        "field_name",
+        "source_value",
+        "target_value",
+        "strategy",
+        "selected_value",
+        "inverse_data"
+      ],
+      "primary_key": [
+        "conflict_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "merge_operations": {
+      "columns": [
+        "merge_operation_id",
+        "source_person_id",
+        "target_person_id",
+        "actor",
+        "created_at",
+        "previous_source_lifecycle_status",
+        "previous_target_lifecycle_status",
+        "previous_source_canonical_person_id",
+        "previous_target_canonical_person_id",
+        "reason",
+        "context",
+        "operation_journal_id"
+      ],
+      "primary_key": [
+        "merge_operation_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "note_mentions": {
+      "columns": [
+        "mention_id",
+        "note_id",
+        "referenced_person_id",
+        "active",
+        "created_revision_id",
+        "retired_revision_id",
+        "created_operation_id",
+        "retired_operation_id",
+        "created_at",
+        "retired_at"
+      ],
+      "primary_key": [
+        "mention_id"
+      ],
+      "row_count": 1,
+      "rows": [
+        {
+          "rowid": 1,
+          "values": {
+            "active": 1,
+            "created_at": "2026-12-20T20:39:29.716318+00:00",
+            "created_operation_id": "39c618d4-af42-5d9f-85c3-7bc1fdb0fa69",
+            "created_revision_id": "206a5d5f-c984-4b41-a4ed-99fb1a816840",
+            "mention_id": "0dfdfc28-6397-4f9e-bc04-161c2fb1a4b2",
+            "note_id": "1f8bbaed-b331-49c9-8de5-6c729266f53d",
+            "referenced_person_id": "1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338",
+            "retired_at": null,
+            "retired_operation_id": null,
+            "retired_revision_id": null
+          }
+        }
+      ]
+    },
+    "note_revision_mentions": {
+      "columns": [
+        "revision_id",
+        "referenced_person_id",
+        "display_name",
+        "created_at"
+      ],
+      "primary_key": [
+        "revision_id",
+        "referenced_person_id"
+      ],
+      "row_count": 1,
+      "rows": [
+        {
+          "rowid": 1,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.716318+00:00",
+            "display_name": "Blair Rivers",
+            "referenced_person_id": "1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338",
+            "revision_id": "206a5d5f-c984-4b41-a4ed-99fb1a816840"
+          }
+        }
+      ]
+    },
+    "note_revisions": {
+      "columns": [
+        "revision_id",
+        "note_id",
+        "revision_number",
+        "content",
+        "actor",
+        "author_name",
+        "operation_id",
+        "created_at"
+      ],
+      "primary_key": [
+        "revision_id"
+      ],
+      "row_count": 1,
+      "rows": [
+        {
+          "rowid": 1,
+          "values": {
+            "actor": "{\"roles\":[],\"user_id\":\"fixture\",\"username\":\"synthetic-fixture\"}",
+            "author_name": "synthetic-fixture",
+            "content": "Synthetic release note referencing @[Blair Rivers].",
+            "created_at": "2026-12-20T20:39:29.716318+00:00",
+            "note_id": "1f8bbaed-b331-49c9-8de5-6c729266f53d",
+            "operation_id": "39c618d4-af42-5d9f-85c3-7bc1fdb0fa69",
+            "revision_id": "206a5d5f-c984-4b41-a4ed-99fb1a816840",
+            "revision_number": 1
+          }
+        }
+      ]
+    },
+    "notes": {
+      "columns": [
+        "note_id",
+        "owner_person_id",
+        "subject_type",
+        "subject_id",
+        "is_profile_note",
+        "status",
+        "created_operation_id",
+        "retired_operation_id",
+        "created_at",
+        "updated_at",
+        "retired_at"
+      ],
+      "primary_key": [
+        "note_id"
+      ],
+      "row_count": 1,
+      "rows": [
+        {
+          "rowid": 1,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.716318+00:00",
+            "created_operation_id": "39c618d4-af42-5d9f-85c3-7bc1fdb0fa69",
+            "is_profile_note": 0,
+            "note_id": "1f8bbaed-b331-49c9-8de5-6c729266f53d",
+            "owner_person_id": "51b8f91a-0b02-4e16-ad2c-7770c5afafdd",
+            "retired_at": null,
+            "retired_operation_id": null,
+            "status": "ACTIVE",
+            "subject_id": "51b8f91a-0b02-4e16-ad2c-7770c5afafdd",
+            "subject_type": "PERSON",
+            "updated_at": "2026-12-20T20:39:29.716318+00:00"
+          }
+        }
+      ]
+    },
+    "observation_face_assignments": {
+      "columns": [
+        "assignment_id",
+        "observation_id",
+        "review_id",
+        "face_id",
+        "embedding_id",
+        "original_person_id",
+        "created_operation_id",
+        "created_at"
+      ],
+      "primary_key": [
+        "assignment_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "observation_media": {
+      "columns": [
+        "observation_id",
+        "media_id",
+        "media_path",
+        "source",
+        "operation_id",
+        "created_at"
+      ],
+      "primary_key": [
+        "observation_id",
+        "media_id"
+      ],
+      "row_count": 1,
+      "rows": [
+        {
+          "rowid": 1,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.727683+00:00",
+            "media_id": "fixture-event-media",
+            "media_path": "C:\\Users\\Administrator\\check206r\\data\\faces\\fixture\\1-avery-stone.png",
+            "observation_id": "71c1ff6c-945a-4e50-8dc1-5d6af879fe65",
+            "operation_id": "d923f540-e31e-570e-a226-a29f3c4b1237",
+            "source": "installer-fixture"
+          }
+        }
+      ]
+    },
+    "observation_participants": {
+      "columns": [
+        "observation_id",
+        "person_id",
+        "source",
+        "operation_id",
+        "created_at"
+      ],
+      "primary_key": [
+        "observation_id",
+        "person_id"
+      ],
+      "row_count": 3,
+      "rows": [
+        {
+          "rowid": 2,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.727683+00:00",
+            "observation_id": "71c1ff6c-945a-4e50-8dc1-5d6af879fe65",
+            "operation_id": "d923f540-e31e-570e-a226-a29f3c4b1237",
+            "person_id": "1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338",
+            "source": "installer-fixture"
+          }
+        },
+        {
+          "rowid": 1,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.727683+00:00",
+            "observation_id": "71c1ff6c-945a-4e50-8dc1-5d6af879fe65",
+            "operation_id": "d923f540-e31e-570e-a226-a29f3c4b1237",
+            "person_id": "51b8f91a-0b02-4e16-ad2c-7770c5afafdd",
+            "source": "installer-fixture"
+          }
+        },
+        {
+          "rowid": 3,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.727683+00:00",
+            "observation_id": "71c1ff6c-945a-4e50-8dc1-5d6af879fe65",
+            "operation_id": "d923f540-e31e-570e-a226-a29f3c4b1237",
+            "person_id": "eb90e94a-a6e5-408d-b28c-b040246de927",
+            "source": "installer-fixture"
+          }
+        }
+      ]
+    },
+    "observations": {
+      "columns": [
+        "observation_id",
+        "status",
+        "observed_at",
+        "location",
+        "context",
+        "source",
+        "created_operation_id",
+        "created_at",
+        "updated_at",
+        "finalized_at"
+      ],
+      "primary_key": [
+        "observation_id"
+      ],
+      "row_count": 1,
+      "rows": [
+        {
+          "rowid": 1,
+          "values": {
+            "context": "{\"occasion\":\"Installer rehearsal\"}",
+            "created_at": "2026-12-20T20:39:29.727683+00:00",
+            "created_operation_id": "d923f540-e31e-570e-a226-a29f3c4b1237",
+            "finalized_at": "2026-12-20T20:39:29.743376+00:00",
+            "location": "Synthetic Site",
+            "observation_id": "71c1ff6c-945a-4e50-8dc1-5d6af879fe65",
+            "observed_at": "2026-01-15T10:30:00Z",
+            "source": "installer-fixture",
+            "status": "FINALIZED",
+            "updated_at": "2026-12-20T20:39:29.743376+00:00"
+          }
+        }
+      ]
+    },
+    "operation_journal": {
+      "columns": [
+        "operation_id",
+        "operation_type",
+        "status",
+        "actor_user_id",
+        "actor",
+        "source",
+        "context",
+        "affected_entities",
+        "details",
+        "created_at",
+        "completed_at"
+      ],
+      "primary_key": [
+        "operation_id"
+      ],
+      "row_count": 8,
+      "rows": [
+        {
+          "rowid": 2,
+          "values": {
+            "actor": "{\"roles\":[],\"user_id\":\"fixture\",\"username\":\"synthetic-fixture\"}",
+            "actor_user_id": "fixture",
+            "affected_entities": "[{\"entity_id\":\"1f8bbaed-b331-49c9-8de5-6c729266f53d\",\"entity_type\":\"note\"},{\"entity_id\":\"51b8f91a-0b02-4e16-ad2c-7770c5afafdd\",\"entity_type\":\"person\"},{\"entity_id\":\"1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338\",\"entity_type\":\"person\"}]",
+            "completed_at": "2026-12-20T20:39:29.716318+00:00",
+            "context": "{}",
+            "created_at": "2026-12-20T20:39:29.716318+00:00",
+            "details": "{}",
+            "operation_id": "39c618d4-af42-5d9f-85c3-7bc1fdb0fa69",
+            "operation_type": "note.create",
+            "source": "installer-fixture",
+            "status": "COMMITTED"
+          }
+        },
+        {
+          "rowid": 1,
+          "values": {
+            "actor": "{\"roles\":[],\"user_id\":\"fixture\",\"username\":\"synthetic-fixture\"}",
+            "actor_user_id": "fixture",
+            "affected_entities": "[{\"entity_id\":\"51b8f91a-0b02-4e16-ad2c-7770c5afafdd\",\"entity_type\":\"person\"}]",
+            "completed_at": "2026-12-20T20:39:29.695703+00:00",
+            "context": "{}",
+            "created_at": "2026-12-20T20:39:29.695703+00:00",
+            "details": "{}",
+            "operation_id": "5a27c4c9-9613-58d7-b804-a43ab22b5fdf",
+            "operation_type": "identity.profile.update",
+            "source": "installer-fixture",
+            "status": "COMMITTED"
+          }
+        },
+        {
+          "rowid": 6,
+          "values": {
+            "actor": "{\"roles\":[]}",
+            "actor_user_id": null,
+            "affected_entities": "[{\"entity_id\":\"71c1ff6c-945a-4e50-8dc1-5d6af879fe65\",\"entity_type\":\"observation\"},{\"entity_id\":\"1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338\",\"entity_type\":\"person\"},{\"entity_id\":\"51b8f91a-0b02-4e16-ad2c-7770c5afafdd\",\"entity_type\":\"person\"},{\"entity_id\":\"eb90e94a-a6e5-408d-b28c-b040246de927\",\"entity_type\":\"person\"}]",
+            "completed_at": "2026-12-20T20:39:29.758750+00:00",
+            "context": "{}",
+            "created_at": "2026-12-20T20:39:29.758750+00:00",
+            "details": "{\"evidence_type\":\"CO_OBSERVED\"}",
+            "operation_id": "5b987446-f122-595e-a295-4af96ae2a7c0",
+            "operation_type": "graph.observation-evidence.record",
+            "source": "global-graph-service",
+            "status": "COMMITTED"
+          }
+        },
+        {
+          "rowid": 3,
+          "values": {
+            "actor": "{\"roles\":[],\"user_id\":\"fixture\",\"username\":\"synthetic-fixture\"}",
+            "actor_user_id": "fixture",
+            "affected_entities": "[{\"entity_id\":\"1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338\",\"entity_type\":\"person\"},{\"entity_id\":\"51b8f91a-0b02-4e16-ad2c-7770c5afafdd\",\"entity_type\":\"person\"}]",
+            "completed_at": "2026-12-20T20:39:29.727683+00:00",
+            "context": "{}",
+            "created_at": "2026-12-20T20:39:29.727683+00:00",
+            "details": "{}",
+            "operation_id": "73cd6899-0f10-5da0-a097-9e838b91ecfb",
+            "operation_type": "manual_association.create",
+            "source": "installer-fixture",
+            "status": "COMMITTED"
+          }
+        },
+        {
+          "rowid": 7,
+          "values": {
+            "actor": "{\"roles\":[],\"user_id\":\"fixture\",\"username\":\"synthetic-fixture\"}",
+            "actor_user_id": "fixture",
+            "affected_entities": "[{\"entity_id\":\"4faac3b2-e96a-4d05-9c87-ee0cf31c9427\",\"entity_type\":\"person\"}]",
+            "completed_at": "2026-12-20T20:39:29.768786+00:00",
+            "context": "{}",
+            "created_at": "2026-12-20T20:39:29.768786+00:00",
+            "details": "{\"previous_status\":\"ACTIVE\"}",
+            "operation_id": "ac2a5320-bb79-5cdf-9164-79d153609aa6",
+            "operation_type": "identity.archive",
+            "source": "installer-fixture",
+            "status": "COMMITTED"
+          }
+        },
+        {
+          "rowid": 8,
+          "values": {
+            "actor": "{\"roles\":[],\"user_id\":\"fixture\",\"username\":\"synthetic-fixture\"}",
+            "actor_user_id": "fixture",
+            "affected_entities": "[{\"entity_id\":\"04489658-804b-4281-9e85-2526c5c1af86\",\"entity_type\":\"person\"}]",
+            "completed_at": "2026-12-20T20:39:29.774817+00:00",
+            "context": "{}",
+            "created_at": "2026-12-20T20:39:29.774817+00:00",
+            "details": "{\"previous_status\":\"ACTIVE\"}",
+            "operation_id": "b3117947-6074-52e6-9760-11ee65082ec9",
+            "operation_type": "identity.delete",
+            "source": "installer-fixture",
+            "status": "COMMITTED"
+          }
+        },
+        {
+          "rowid": 5,
+          "values": {
+            "actor": "{\"roles\":[]}",
+            "actor_user_id": null,
+            "affected_entities": "[{\"entity_id\":\"71c1ff6c-945a-4e50-8dc1-5d6af879fe65\",\"entity_type\":\"observation\"}]",
+            "completed_at": "2026-12-20T20:39:29.743376+00:00",
+            "context": "{}",
+            "created_at": "2026-12-20T20:39:29.743376+00:00",
+            "details": "{\"participant_count\":3}",
+            "operation_id": "c82ef604-86c9-56ab-aa13-5edbeefddb75",
+            "operation_type": "observation.finalize",
+            "source": "observation-service",
+            "status": "COMMITTED"
+          }
+        },
+        {
+          "rowid": 4,
+          "values": {
+            "actor": "{\"roles\":[],\"user_id\":\"fixture\",\"username\":\"synthetic-fixture\"}",
+            "actor_user_id": "fixture",
+            "affected_entities": "[{\"entity_id\":\"71c1ff6c-945a-4e50-8dc1-5d6af879fe65\",\"entity_type\":\"observation\"},{\"entity_id\":\"51b8f91a-0b02-4e16-ad2c-7770c5afafdd\",\"entity_type\":\"person\"},{\"entity_id\":\"1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338\",\"entity_type\":\"person\"},{\"entity_id\":\"eb90e94a-a6e5-408d-b28c-b040246de927\",\"entity_type\":\"person\"},{\"entity_id\":\"fixture-event-media\",\"entity_type\":\"media\"}]",
+            "completed_at": "2026-12-20T20:39:29.727683+00:00",
+            "context": "{}",
+            "created_at": "2026-12-20T20:39:29.727683+00:00",
+            "details": "{\"initial_status\":\"DRAFT\"}",
+            "operation_id": "d923f540-e31e-570e-a226-a29f3c4b1237",
+            "operation_type": "observation.create",
+            "source": "installer-fixture",
+            "status": "COMMITTED"
+          }
+        }
+      ]
+    },
+    "operation_journal_status_history": {
+      "columns": [
+        "transition_id",
+        "operation_id",
+        "from_status",
+        "to_status",
+        "details",
+        "created_at"
+      ],
+      "primary_key": [
+        "transition_id"
+      ],
+      "row_count": 16,
+      "rows": [
+        {
+          "rowid": 6,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.727683+00:00",
+            "details": "{\"evidence_id\":\"64ba7157-1a6d-592e-b748-b262f75a78ee\",\"person_ids\":[\"1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338\",\"51b8f91a-0b02-4e16-ad2c-7770c5afafdd\"]}",
+            "from_status": "STARTED",
+            "operation_id": "73cd6899-0f10-5da0-a097-9e838b91ecfb",
+            "to_status": "COMMITTED",
+            "transition_id": "132b517d-8bb2-429d-b2eb-a882f617b399"
+          }
+        },
+        {
+          "rowid": 15,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.774817+00:00",
+            "details": "{}",
+            "from_status": null,
+            "operation_id": "b3117947-6074-52e6-9760-11ee65082ec9",
+            "to_status": "STARTED",
+            "transition_id": "2d6e6210-81e2-41a6-a80f-16f87fb3243a"
+          }
+        },
+        {
+          "rowid": 7,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.727683+00:00",
+            "details": "{}",
+            "from_status": null,
+            "operation_id": "d923f540-e31e-570e-a226-a29f3c4b1237",
+            "to_status": "STARTED",
+            "transition_id": "30d3329e-04e8-4674-8f7a-77179f9cfdd0"
+          }
+        },
+        {
+          "rowid": 12,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.758750+00:00",
+            "details": "{\"connection_count\":4,\"evidence_count\":3,\"evidence_ids\":[\"4be66f06-d216-578c-8c6d-1939d2a83141\",\"6f7e3681-9b0c-553e-952e-f1ab5a8ea0bc\",\"101dfe12-16c4-58e5-99ed-96d0b6094bbe\"],\"observation_id\":\"71c1ff6c-945a-4e50-8dc1-5d6af879fe65\"}",
+            "from_status": "STARTED",
+            "operation_id": "5b987446-f122-595e-a295-4af96ae2a7c0",
+            "to_status": "COMMITTED",
+            "transition_id": "5fd969ee-564e-4a82-ac2a-3c38ea9678eb"
+          }
+        },
+        {
+          "rowid": 10,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.743376+00:00",
+            "details": "{\"observation_id\":\"71c1ff6c-945a-4e50-8dc1-5d6af879fe65\",\"participant_count\":3,\"status\":\"FINALIZED\"}",
+            "from_status": "STARTED",
+            "operation_id": "c82ef604-86c9-56ab-aa13-5edbeefddb75",
+            "to_status": "COMMITTED",
+            "transition_id": "723e9283-53e4-4e19-b2ba-7da3a7207184"
+          }
+        },
+        {
+          "rowid": 9,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.743376+00:00",
+            "details": "{}",
+            "from_status": null,
+            "operation_id": "c82ef604-86c9-56ab-aa13-5edbeefddb75",
+            "to_status": "STARTED",
+            "transition_id": "8013bbc9-6db0-4b20-94bb-44efdf8ebacc"
+          }
+        },
+        {
+          "rowid": 11,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.758750+00:00",
+            "details": "{}",
+            "from_status": null,
+            "operation_id": "5b987446-f122-595e-a295-4af96ae2a7c0",
+            "to_status": "STARTED",
+            "transition_id": "9aad4460-cc85-440e-9cc7-83b90d2e96a5"
+          }
+        },
+        {
+          "rowid": 3,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.716318+00:00",
+            "details": "{}",
+            "from_status": null,
+            "operation_id": "39c618d4-af42-5d9f-85c3-7bc1fdb0fa69",
+            "to_status": "STARTED",
+            "transition_id": "9b119843-e10a-4f51-b268-392f2593ac0a"
+          }
+        },
+        {
+          "rowid": 1,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.695703+00:00",
+            "details": "{}",
+            "from_status": null,
+            "operation_id": "5a27c4c9-9613-58d7-b804-a43ab22b5fdf",
+            "to_status": "STARTED",
+            "transition_id": "a895786c-dd0f-4033-9ef6-1c5e0ac4994a"
+          }
+        },
+        {
+          "rowid": 14,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.768786+00:00",
+            "details": "{\"archived\":true,\"archived_at\":\"2026-12-20T20:39:29.768786+00:00\",\"changed\":true,\"lifecycle_status\":\"ARCHIVED\",\"person_id\":\"4faac3b2-e96a-4d05-9c87-ee0cf31c9427\"}",
+            "from_status": "STARTED",
+            "operation_id": "ac2a5320-bb79-5cdf-9164-79d153609aa6",
+            "to_status": "COMMITTED",
+            "transition_id": "bc7e2517-0738-4449-a733-b3200eb43fef"
+          }
+        },
+        {
+          "rowid": 4,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.716318+00:00",
+            "details": "{\"mentioned_person_ids\":[\"1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338\"],\"note_id\":\"1f8bbaed-b331-49c9-8de5-6c729266f53d\",\"owner_person_id\":\"51b8f91a-0b02-4e16-ad2c-7770c5afafdd\",\"revision_number\":1}",
+            "from_status": "STARTED",
+            "operation_id": "39c618d4-af42-5d9f-85c3-7bc1fdb0fa69",
+            "to_status": "COMMITTED",
+            "transition_id": "c1c8a83a-d679-4a3a-a262-974a548ef99a"
+          }
+        },
+        {
+          "rowid": 8,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.727683+00:00",
+            "details": "{\"media_count\":1,\"observation_id\":\"71c1ff6c-945a-4e50-8dc1-5d6af879fe65\",\"participant_count\":3,\"status\":\"DRAFT\"}",
+            "from_status": "STARTED",
+            "operation_id": "d923f540-e31e-570e-a226-a29f3c4b1237",
+            "to_status": "COMMITTED",
+            "transition_id": "cd03f61a-6afe-4f7c-bb28-84750b63b138"
+          }
+        },
+        {
+          "rowid": 16,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.774817+00:00",
+            "details": "{\"changed\":true,\"deleted\":true,\"deleted_association_ids\":[],\"deleted_associations\":0,\"deleted_at\":\"2026-12-20T20:39:29.774817+00:00\",\"deleted_embeddings\":0,\"deleted_profile_changes\":0,\"deleted_queue_exclusions\":0,\"deleted_sightings\":0,\"lifecycle_status\":\"DELETED\",\"permanent\":false,\"person_id\":\"04489658-804b-4281-9e85-2526c5c1af86\",\"person_name\":\"Emery Deleted\",\"retained_associations\":0,\"retained_embeddings\":1,\"retained_profile_changes\":0,\"retained_sightings\":0,\"tombstoned\":true}",
+            "from_status": "STARTED",
+            "operation_id": "b3117947-6074-52e6-9760-11ee65082ec9",
+            "to_status": "COMMITTED",
+            "transition_id": "e8027384-2921-49d1-8576-58498f27ecf5"
+          }
+        },
+        {
+          "rowid": 13,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.768786+00:00",
+            "details": "{}",
+            "from_status": null,
+            "operation_id": "ac2a5320-bb79-5cdf-9164-79d153609aa6",
+            "to_status": "STARTED",
+            "transition_id": "f6bfa396-3abe-486c-8c24-975de3782f94"
+          }
+        },
+        {
+          "rowid": 2,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.695703+00:00",
+            "details": "{\"change_id\":\"2715129e-97cd-4c00-a9ed-0077dc4a5d5f\",\"person_id\":\"51b8f91a-0b02-4e16-ad2c-7770c5afafdd\"}",
+            "from_status": "STARTED",
+            "operation_id": "5a27c4c9-9613-58d7-b804-a43ab22b5fdf",
+            "to_status": "COMMITTED",
+            "transition_id": "fdc7852d-b6eb-474d-8f7c-34ea8ec3a793"
+          }
+        },
+        {
+          "rowid": 5,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.727683+00:00",
+            "details": "{}",
+            "from_status": null,
+            "operation_id": "73cd6899-0f10-5da0-a097-9e838b91ecfb",
+            "to_status": "STARTED",
+            "transition_id": "fe87d219-d99f-4394-b7d0-aa71eb4776ca"
+          }
+        }
+      ]
+    },
+    "pending_additions": {
+      "columns": [
+        "pending_id",
+        "source_image",
+        "box_x",
+        "box_y",
+        "box_width",
+        "box_height",
+        "box_confidence",
+        "quality_score",
+        "landmarks",
+        "crop_path",
+        "vector",
+        "matches",
+        "decision",
+        "quality_status",
+        "pending_quality_score",
+        "quality_reasons",
+        "created_at"
+      ],
+      "primary_key": [
+        "pending_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "person_associations": {
+      "columns": [
+        "association_id",
+        "source_person_id",
+        "target_person_id",
+        "relationship_type",
+        "created_at",
+        "updated_at",
+        "created_by",
+        "association_origin"
+      ],
+      "primary_key": [
+        "association_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "person_change_history": {
+      "columns": [
+        "change_id",
+        "person_id",
+        "previous_name",
+        "new_name",
+        "previous_rank",
+        "new_rank",
+        "previous_country",
+        "new_country",
+        "previous_importance",
+        "new_importance",
+        "editor_name",
+        "created_at",
+        "previous_status",
+        "new_status",
+        "previous_notes",
+        "new_notes"
+      ],
+      "primary_key": [
+        "change_id"
+      ],
+      "row_count": 1,
+      "rows": [
+        {
+          "rowid": 1,
+          "values": {
+            "change_id": "2715129e-97cd-4c00-a9ed-0077dc4a5d5f",
+            "created_at": "2026-12-20T20:39:29.695703+00:00",
+            "editor_name": "synthetic-fixture",
+            "new_country": "GB",
+            "new_importance": "HIGH",
+            "new_name": "Avery Stone",
+            "new_notes": "",
+            "new_rank": "Analyst",
+            "new_status": "enrolled",
+            "person_id": "51b8f91a-0b02-4e16-ad2c-7770c5afafdd",
+            "previous_country": "",
+            "previous_importance": "",
+            "previous_name": "Avery Stone",
+            "previous_notes": "",
+            "previous_rank": "",
+            "previous_status": "enrolled"
+          }
+        }
+      ]
+    },
+    "person_operations": {
+      "columns": [
+        "operation_id",
+        "operation_type",
+        "result",
+        "created_at"
+      ],
+      "primary_key": [
+        "operation_id"
+      ],
+      "row_count": 3,
+      "rows": [
+        {
+          "rowid": 1,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.695703+00:00",
+            "operation_id": "5a27c4c9-9613-58d7-b804-a43ab22b5fdf",
+            "operation_type": "update-profile",
+            "result": "{\"change_id\":\"2715129e-97cd-4c00-a9ed-0077dc4a5d5f\",\"person_id\":\"51b8f91a-0b02-4e16-ad2c-7770c5afafdd\"}"
+          }
+        },
+        {
+          "rowid": 2,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.768786+00:00",
+            "operation_id": "ac2a5320-bb79-5cdf-9164-79d153609aa6",
+            "operation_type": "archive-person",
+            "result": "{\"person_id\":\"4faac3b2-e96a-4d05-9c87-ee0cf31c9427\",\"archived\":true,\"archived_at\":\"2026-12-20T20:39:29.768786+00:00\",\"lifecycle_status\":\"ARCHIVED\",\"changed\":true}"
+          }
+        },
+        {
+          "rowid": 3,
+          "values": {
+            "created_at": "2026-12-20T20:39:29.774817+00:00",
+            "operation_id": "b3117947-6074-52e6-9760-11ee65082ec9",
+            "operation_type": "soft-delete-person",
+            "result": "{\"person_id\":\"04489658-804b-4281-9e85-2526c5c1af86\",\"person_name\":\"Emery Deleted\",\"deleted\":true,\"permanent\":false,\"tombstoned\":true,\"lifecycle_status\":\"DELETED\",\"deleted_at\":\"2026-12-20T20:39:29.774817+00:00\",\"changed\":true,\"retained_embeddings\":1,\"retained_sightings\":0,\"retained_profile_changes\":0,\"retained_associations\":0,\"deleted_embeddings\":0,\"deleted_sightings\":0,\"deleted_profile_changes\":0,\"deleted_queue_exclusions\":0,\"deleted_associations\":0,\"deleted_association_ids\":[]}"
+          }
+        }
+      ]
+    },
+    "persons": {
+      "columns": [
+        "person_id",
+        "name",
+        "metadata",
+        "created_at",
+        "deleted_at",
+        "enrollment_status",
+        "notes",
+        "lifecycle_status",
+        "canonical_person_id",
+        "identity_status",
+        "biometric_status",
+        "lifecycle_changed_at",
+        "restore_until"
+      ],
+      "primary_key": [
+        "person_id"
+      ],
+      "row_count": 5,
+      "rows": [
+        {
+          "rowid": 5,
+          "values": {
+            "biometric_status": "ENROLLED",
+            "canonical_person_id": null,
+            "created_at": "2026-12-20T20:39:29.621075+00:00",
+            "deleted_at": "2026-12-20T20:39:29.774817+00:00",
+            "enrollment_status": "enrolled",
+            "identity_status": "IDENTIFIED",
+            "lifecycle_changed_at": "2026-12-20T20:39:29.774817+00:00",
+            "lifecycle_status": "DELETED",
+            "metadata": "{\"role\":\"synthetic-release-fixture\"}",
+            "name": "Emery Deleted",
+            "notes": "",
+            "person_id": "04489658-804b-4281-9e85-2526c5c1af86",
+            "restore_until": "2027-01-19T20:39:29.774817+00:00"
+          }
+        },
+        {
+          "rowid": 2,
+          "values": {
+            "biometric_status": "ENROLLED",
+            "canonical_person_id": null,
+            "created_at": "2026-12-20T20:39:29.600894+00:00",
+            "deleted_at": null,
+            "enrollment_status": "enrolled",
+            "identity_status": "IDENTIFIED",
+            "lifecycle_changed_at": "2026-12-20T20:39:29.600894+00:00",
+            "lifecycle_status": "ACTIVE",
+            "metadata": "{\"role\":\"synthetic-release-fixture\"}",
+            "name": "Blair Rivers",
+            "notes": "",
+            "person_id": "1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338",
+            "restore_until": null
+          }
+        },
+        {
+          "rowid": 4,
+          "values": {
+            "biometric_status": "ENROLLED",
+            "canonical_person_id": null,
+            "created_at": "2026-12-20T20:39:29.616506+00:00",
+            "deleted_at": "2026-12-20T20:39:29.768786+00:00",
+            "enrollment_status": "enrolled",
+            "identity_status": "IDENTIFIED",
+            "lifecycle_changed_at": "2026-12-20T20:39:29.768786+00:00",
+            "lifecycle_status": "ARCHIVED",
+            "metadata": "{\"role\":\"synthetic-release-fixture\"}",
+            "name": "Devon Archived",
+            "notes": "",
+            "person_id": "4faac3b2-e96a-4d05-9c87-ee0cf31c9427",
+            "restore_until": null
+          }
+        },
+        {
+          "rowid": 1,
+          "values": {
+            "biometric_status": "ENROLLED",
+            "canonical_person_id": null,
+            "created_at": "2026-12-20T20:39:29.585262+00:00",
+            "deleted_at": null,
+            "enrollment_status": "enrolled",
+            "identity_status": "IDENTIFIED",
+            "lifecycle_changed_at": "2026-12-20T20:39:29.585262+00:00",
+            "lifecycle_status": "ACTIVE",
+            "metadata": "{\"role\":\"synthetic-release-fixture\",\"importance\":\"HIGH\",\"tags\":[\"fixture\",\"release\"],\"rank\":\"Analyst\",\"country\":\"GB\"}",
+            "name": "Avery Stone",
+            "notes": "",
+            "person_id": "51b8f91a-0b02-4e16-ad2c-7770c5afafdd",
+            "restore_until": null
+          }
+        },
+        {
+          "rowid": 3,
+          "values": {
+            "biometric_status": "ENROLLED",
+            "canonical_person_id": null,
+            "created_at": "2026-12-20T20:39:29.600894+00:00",
+            "deleted_at": null,
+            "enrollment_status": "enrolled",
+            "identity_status": "IDENTIFIED",
+            "lifecycle_changed_at": "2026-12-20T20:39:29.600894+00:00",
+            "lifecycle_status": "ACTIVE",
+            "metadata": "{\"role\":\"synthetic-release-fixture\"}",
+            "name": "Casey Morgan",
+            "notes": "",
+            "person_id": "eb90e94a-a6e5-408d-b28c-b040246de927",
+            "restore_until": null
+          }
+        }
+      ]
+    },
+    "photo_review_faces": {
+      "columns": [
+        "review_id",
+        "face_id",
+        "staged_face_type",
+        "staged_face_id",
+        "decision",
+        "person_id",
+        "new_person_key",
+        "new_person_name",
+        "new_person_metadata",
+        "notes",
+        "mentioned_person_ids",
+        "recognition_detail",
+        "created_at",
+        "updated_at"
+      ],
+      "primary_key": [
+        "review_id",
+        "face_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "photo_review_media": {
+      "columns": [
+        "review_id",
+        "media_id",
+        "media_path",
+        "ordinal"
+      ],
+      "primary_key": [
+        "review_id",
+        "media_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "photo_reviews": {
+      "columns": [
+        "review_id",
+        "media_id",
+        "media_path",
+        "source",
+        "status",
+        "observation_id",
+        "completed_operation_id",
+        "created_at",
+        "completed_at",
+        "session_id",
+        "sequence_number",
+        "review_phase",
+        "event_details",
+        "event_details_complete",
+        "target_observation_id",
+        "expected_encounter_revision"
+      ],
+      "primary_key": [
+        "review_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "recognition_details": {
+      "columns": [
+        "detail_id",
+        "embedding_id",
+        "person_id",
+        "image_id",
+        "image_path",
+        "name",
+        "decision",
+        "seen_date",
+        "seen_time",
+        "place_seen",
+        "individual_count",
+        "event_occasion",
+        "created_at",
+        "rank",
+        "country",
+        "importance",
+        "added_by",
+        "notes",
+        "observation_id"
+      ],
+      "primary_key": [
+        "detail_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "recognition_reference_revisions": {
+      "columns": [
+        "revision_id",
+        "enrollment_id",
+        "active",
+        "operation_id",
+        "created_at"
+      ],
+      "primary_key": [
+        "revision_id"
+      ],
+      "row_count": 0,
+      "rows": []
+    },
+    "relationship_evidence": {
+      "columns": [
+        "evidence_id",
+        "evidence_type",
+        "source_entity_type",
+        "source_entity_id",
+        "evidence_revision_id",
+        "source_person_id",
+        "target_person_id",
+        "relationship_type",
+        "directionality",
+        "active",
+        "source",
+        "created_operation_id",
+        "created_at",
+        "deactivated_operation_id",
+        "deactivated_at"
+      ],
+      "primary_key": [
+        "evidence_id"
+      ],
+      "row_count": 5,
+      "rows": [
+        {
+          "rowid": 5,
+          "values": {
+            "active": 1,
+            "created_at": "2026-12-20T20:39:29.758750+00:00",
+            "created_operation_id": "5b987446-f122-595e-a295-4af96ae2a7c0",
+            "deactivated_at": null,
+            "deactivated_operation_id": null,
+            "directionality": "UNDIRECTED",
+            "evidence_id": "101dfe12-16c4-58e5-99ed-96d0b6094bbe",
+            "evidence_revision_id": "71c1ff6c-945a-4e50-8dc1-5d6af879fe65",
+            "evidence_type": "CO_OBSERVED",
+            "relationship_type": "ASSOCIATED_WITH",
+            "source": null,
+            "source_entity_id": "71c1ff6c-945a-4e50-8dc1-5d6af879fe65",
+            "source_entity_type": "OBSERVATION",
+            "source_person_id": "51b8f91a-0b02-4e16-ad2c-7770c5afafdd",
+            "target_person_id": "eb90e94a-a6e5-408d-b28c-b040246de927"
+          }
+        },
+        {
+          "rowid": 3,
+          "values": {
+            "active": 1,
+            "created_at": "2026-12-20T20:39:29.758750+00:00",
+            "created_operation_id": "5b987446-f122-595e-a295-4af96ae2a7c0",
+            "deactivated_at": null,
+            "deactivated_operation_id": null,
+            "directionality": "UNDIRECTED",
+            "evidence_id": "4be66f06-d216-578c-8c6d-1939d2a83141",
+            "evidence_revision_id": "71c1ff6c-945a-4e50-8dc1-5d6af879fe65",
+            "evidence_type": "CO_OBSERVED",
+            "relationship_type": "ASSOCIATED_WITH",
+            "source": null,
+            "source_entity_id": "71c1ff6c-945a-4e50-8dc1-5d6af879fe65",
+            "source_entity_type": "OBSERVATION",
+            "source_person_id": "1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338",
+            "target_person_id": "51b8f91a-0b02-4e16-ad2c-7770c5afafdd"
+          }
+        },
+        {
+          "rowid": 2,
+          "values": {
+            "active": 1,
+            "created_at": "2026-12-20T20:39:29.727683+00:00",
+            "created_operation_id": "73cd6899-0f10-5da0-a097-9e838b91ecfb",
+            "deactivated_at": null,
+            "deactivated_operation_id": null,
+            "directionality": "UNDIRECTED",
+            "evidence_id": "64ba7157-1a6d-592e-b748-b262f75a78ee",
+            "evidence_revision_id": "73cd6899-0f10-5da0-a097-9e838b91ecfb",
+            "evidence_type": "MANUAL_ASSOCIATION",
+            "relationship_type": "ASSOCIATED_WITH",
+            "source": "installer-fixture",
+            "source_entity_id": "73cd6899-0f10-5da0-a097-9e838b91ecfb",
+            "source_entity_type": "MANUAL_ASSERTION",
+            "source_person_id": "1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338",
+            "target_person_id": "51b8f91a-0b02-4e16-ad2c-7770c5afafdd"
+          }
+        },
+        {
+          "rowid": 4,
+          "values": {
+            "active": 1,
+            "created_at": "2026-12-20T20:39:29.758750+00:00",
+            "created_operation_id": "5b987446-f122-595e-a295-4af96ae2a7c0",
+            "deactivated_at": null,
+            "deactivated_operation_id": null,
+            "directionality": "UNDIRECTED",
+            "evidence_id": "6f7e3681-9b0c-553e-952e-f1ab5a8ea0bc",
+            "evidence_revision_id": "71c1ff6c-945a-4e50-8dc1-5d6af879fe65",
+            "evidence_type": "CO_OBSERVED",
+            "relationship_type": "ASSOCIATED_WITH",
+            "source": null,
+            "source_entity_id": "71c1ff6c-945a-4e50-8dc1-5d6af879fe65",
+            "source_entity_type": "OBSERVATION",
+            "source_person_id": "1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338",
+            "target_person_id": "eb90e94a-a6e5-408d-b28c-b040246de927"
+          }
+        },
+        {
+          "rowid": 1,
+          "values": {
+            "active": 1,
+            "created_at": "2026-12-20T20:39:29.716318+00:00",
+            "created_operation_id": "39c618d4-af42-5d9f-85c3-7bc1fdb0fa69",
+            "deactivated_at": null,
+            "deactivated_operation_id": null,
+            "directionality": "DIRECTED",
+            "evidence_id": "c7c59665-8bc4-5659-9e4b-0768fb323e16",
+            "evidence_revision_id": "0dfdfc28-6397-4f9e-bc04-161c2fb1a4b2",
+            "evidence_type": "NOTE_REFERENCE",
+            "relationship_type": "REFERENCES",
+            "source": "installer-fixture",
+            "source_entity_id": "0dfdfc28-6397-4f9e-bc04-161c2fb1a4b2",
+            "source_entity_type": "NOTE",
+            "source_person_id": "51b8f91a-0b02-4e16-ad2c-7770c5afafdd",
+            "target_person_id": "1deac1f4-f8cc-43ad-b2ba-a2d4afa5e338"
+          }
+        }
+      ]
+    },
+    "temporary_name_allocations": {
+      "columns": [
+        "number",
+        "name",
+        "request_id",
+        "source",
+        "created_at",
+        "created_by",
+        "person_id",
+        "bound_at"
+      ],
+      "primary_key": [
+        "number"
+      ],
+      "row_count": 0,
+      "rows": []
+    }
+  }
+}

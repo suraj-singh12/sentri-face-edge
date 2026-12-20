@@ -1,0 +1,22 @@
+{
+    "contract":  "sentriface.installer-lifecycle-rehearsal",
+    "contract_version":  1,
+    "status":  "PASS",
+    "commercial_installer_sha256":  "65ab2fa42d348b50c4e049694475a3166676fd52e5743cb33f79f0d328cae18b",
+    "application_sha256":  "71553d0d40a90e491aa98a953631077aef566c81e2b65c607466ba403d705538",
+    "scenarios":  [
+                      "fresh-commercial-install",
+                      "same-version-commercial-repair-before-model-activation",
+                      "uninstall-preserving-user-data",
+                      "reinstall-reconnection",
+                      "licensing-enforcement",
+                      "offline-firewall-policy",
+                      "incompatible-downgrade-refusal",
+                      "legacy-sibling-payload-preserved-and-ignored"
+                  ],
+    "not_automated":  [
+                          "interrupted-or-failed-installation",
+                          "deliberately-failed-database-migration",
+                          "upgrade-from-a-supported-earlier-release"
+                      ]
+}

@@ -1,0 +1,19 @@
+﻿2026-12-20 20:40:36.239   Log opened. (Time zone: UTC+00:00)
+2026-12-20 20:40:36.239   Setup version: Inno Setup version 7.1.1 (64-bit)
+2026-12-20 20:40:36.239   Original Setup EXE: C:\Users\Administrator\repos\sf206-edge\dist\windows-x64\2.0.0\SentriFaceEdge-2.0.0-x64.exe
+2026-12-20 20:40:36.239   Setup command line: /SL5="$300192,62791469,1403392,C:\Users\Administrator\repos\sf206-edge\dist\windows-x64\2.0.0\SentriFaceEdge-2.0.0-x64.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="C:\Users\Administrator\check206r\lifecycle\09-downgrade-setup.log" /DIR="C:/Users/Administrator/check206r/app" 
+2026-12-20 20:40:36.239   Windows version: 10.0.20348
+2026-12-20 20:40:36.239   Windows architecture: x64 (64-bit)
+2026-12-20 20:40:36.239   Machine types supported by system: x86 x64
+2026-12-20 20:40:36.239   User privileges: Administrative
+2026-12-20 20:40:36.239   Administrative install mode: Yes
+2026-12-20 20:40:36.239   Install mode root key: HKEY_LOCAL_MACHINE
+2026-12-20 20:40:36.239   64-bit install mode: Yes
+2026-12-20 20:40:36.239   RedirectionGuard status for current process: Enabled in enforcing mode
+2026-12-20 20:40:36.239   Created protected temporary directory: C:\Users\ADMINI~1\AppData\Local\Temp\is-G3OO7H64RH.tmp
+2026-12-20 20:40:36.239   Defaulting to OK for suppressed message box (OK):
+                          A newer SentriFace Edge version is already installed. Downgrades are not supported.
+2026-12-20 20:40:36.239   InitializeSetup returned False; aborting.
+2026-12-20 20:40:36.239   Caught EAbort exception.
+2026-12-20 20:40:36.239   Deinitializing Setup.
+2026-12-20 20:40:36.250   Log closed.

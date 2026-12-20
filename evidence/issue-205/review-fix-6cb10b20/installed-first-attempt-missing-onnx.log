@@ -1,0 +1,15 @@
+Installed edge 71553d0d40a90e491aa98a953631077aef566c81e2b65c607466ba403d705538
+persons 402 license_required
+edge ready False protected False
+models/install 422 model_file_unusable
+Traceback (most recent call last):
+  File "C:\Users\Administrator\repos\sf206-evidence\evidence\issue-205\installed.py", line 161, in <module>
+    plan = prepare(call, 1)
+           ^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\repos\sf206-evidence\evidence\issue-205\installed.py", line 94, in prepare
+    payload = graph(role, generation) if generation else b"invalid graph"
+              ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\repos\sf206-edge\tests\test_edition_browser.py", line 18, in graph
+    from onnx import TensorProto, helper
+ModuleNotFoundError: No module named 'onnx'
+INSTALLED 1

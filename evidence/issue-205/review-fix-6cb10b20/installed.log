@@ -1,0 +1,18 @@
+Installed edge 71553d0d40a90e491aa98a953631077aef566c81e2b65c607466ba403d705538
+persons 402 license_required
+edge ready False protected False
+models/install 422 model_file_unusable
+Runtime {'runtime': 'onnxruntime-cpu', 'provider': 'CPUExecutionProvider', 'detector_input': [1, 3, 640, 640], 'detector_outputs': 1, 'recognizer_input': [1, 3, 112, 112], 'embedding_dimension': 512, 'calibration_valid': True, 'usage_valid': True, 'compatible': True}
+models/activation/execute 409 model_preparation_stale
+models/rollback/prepare 409 model_rollback_unavailable
+models/upload 409 recognition_protected
+persons 402 license_required
+edge ready True protected True
+persons 402 license_required
+edge ready False protected True
+models/install 409 recognition_protected
+Mismatched refusal and renamed repair PASS
+persons 402 license_required
+edge ready True protected True
+edge installed activation, restart, same-version repair PASS
+INSTALLED 0
