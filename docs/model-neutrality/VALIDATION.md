@@ -75,3 +75,49 @@ independent error and workload measurements. Preserve confirmation even for
 duplicates. Correct only the research tier label after deferral, reject
 repeated owners in benchmark ranks and split dispositions by role. R2 stays
 immutable. The duplicate label correction does not change acceptance.
+
+## M2 · Pipeline and failure attribution
+
+* The API decodes with OpenCV color mode, like the plain and protected paths
+  in image_ops. Boxes must refer to the decoded orientation. Above 1,000,000
+  bytes upload reduction can rescale to 1600 and recompress as JPEG. R2
+  bypassed that HTTP path. Use upload-equivalent bytes for a new comparison.
+* Verified the [OpenCV decoder](https://github.com/opencv/opencv/blob/9377671a817f85bc1217da0ef66047ede9f47445/modules/objdetect/src/face_detect.cpp#L138-L265).
+  YuNet uses BGR, aspect fit within 640 (no enlargement), INTER_AREA,
+  right/bottom zero padding to multiples of 32, square root of clamped
+  class × object scores, NMS .30. The adapter restores each axis after
+  rounding, clips boxes, retains eye/nose/mouth order and checks the
+  float32 threshold. NMS can filter before the adapter sees a row.
+* The [template](https://github.com/deepinsight/insightface/blob/c183a873e3c9e049d384ecb4c819da0da9b3084b/python-package/insightface/utils/face_align.py)
+  and [ArcFace reference](https://github.com/deepinsight/insightface/blob/c183a873e3c9e049d384ecb4c819da0da9b3084b/python-package/insightface/model_zoo/arcface_onnx.py)
+  agree with a five-point similarity fit, 112-square RGB NCHW float32,
+  (x−127.5)/127.5 for this Conv-first graph. Checked the actual pinned
+  export and OpenCV blob contract. Graph data → 1333, 512 finite nonzero
+  coordinates normalized to unit length. This corroborates the implementation,
+  without a separate fal golden output. Never transfer vectors between spaces.
+* [Geometry check](../../qa-evidence/phase2/geometry_check.py) on five fictional
+  r4 scenes/portraits found ten boxes at each cut. All ten high-cut boxes,
+  landmarks and scores survived exactly. Independent least squares yielded
+  identical warped pixels. Median template RMS 3.01 px, maximum padding
+  fraction 3.27%. Residual measures fit, not anatomical landmark accuracy.
+  No independently annotated points or failed-probe crops were available.
+* [Reconciliation](../../qa-evidence/phase2/reconcile.py) requires exact R2
+  blobs. Validation known losses (detection + threshold + gap + wrong)
+  were 0+3+0+0, 16+5+0+0 and 0+13+0+0 for baseline, .90 and .80.
+  All acquired known probes ranked first. At .90 detection missed 0/17
+  central, 2/16 tilted, 7/26 moderate and 9/30 extreme. At .80 those
+  losses vanished but best-reference similarity still missed the cutoff
+  13 times. All 12 candidate GOOD references were confirmed at both cuts.
+  Net gain eight prompts. The aggregates cannot pair individual recoveries
+  or separate pose, alignment and recognizer causes. No confirmed transform
+  defect or basis for relaxing thresholds. Pair failures at .47 increased
+  from 20/98 to 40/130 genuine reference comparisons. No within-person
+  averaging, no gap loss. New recognition-by-pose data are needed.
+* Holding input scores fixed, the Check primary gate would show 57, 43
+  and 50 correct primary suggestions versus 62, 44 and 52 evaluator
+  prompts. These are inferred counts excluding extra boxes, not observed
+  browser replays. R2 supplies no .90 successful-only total quantiles.
+  Preserve that missing value rather than adding stage quantiles.
+
+Next freeze a separate prospective protocol using identical authorized
+inputs, independent subjects, encrypted galleries and no fit on validation.
