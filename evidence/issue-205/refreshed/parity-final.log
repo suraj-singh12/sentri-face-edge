@@ -1,0 +1,6 @@
+[32m2026-12-20 03:48:58.465[0m | [34m[1mDEBUG   [0m | [36msentriface.components.onnx_components[0m:[36m__init__[0m:[36m85[0m - [34m[1mArcFace embedder initialized: threads=1 output_size=112[0m
+[32m2026-12-20 03:48:58.485[0m | [34m[1mDEBUG   [0m | [36msentriface.components.onnx_components[0m:[36m__init__[0m:[36m85[0m - [34m[1mArcFace embedder initialized: threads=1 output_size=112[0m
+Synthetic image 77e7275014bb674ed62d0090ab54cc6586bed3916562d9cd704b9fcfd4223707
+edge-v1 [DetectedFace(box=FaceBox(x=15, y=20, width=75, height=80, confidence=0.8999999761581421), quality_score=0.8999999761581421, landmarks=None, crop_path=None)] 512D SHA256 79a71b6ec0f2a6bb2f6bf8a55f9834d88287e3c7240f5f5c98049162ef23641b
+flex [DetectedFace(box=FaceBox(x=15, y=20, width=75, height=80, confidence=0.8999999761581421), quality_score=0.8999999761581421, landmarks=None, crop_path=None)] 512D SHA256 79a71b6ec0f2a6bb2f6bf8a55f9834d88287e3c7240f5f5c98049162ef23641b
+Source inference from both activated installations PASS

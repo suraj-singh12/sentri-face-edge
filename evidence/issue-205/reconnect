@@ -1,0 +1,13 @@
+# Run from the combined tree after final-accept for Flex on this disposable Windows machine.
+set -e
+export PYTHONPATH="src;tests;C:/Users/Administrator/qa205"
+export MSYS2_ARG_CONV_EXCL='/VERY;/SUPP;/NORE;/DIR='
+proof=../sf205-proof/evidence/issue-205
+root=C:/Users/Administrator/check205
+~/py312/python "$proof/sessions.py" "$root" flex
+"$root/flex/lifecycle/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+installer=(../sf205-final/dist/windows-x64/2.0.0/*.exe)
+"${installer[0]}" /VERYSILENT /NORESTART /SUPPRESSMSGBOXES "/DIR=$root/edge/lifecycle"
+~/py312/python "$proof/sessions.py" "$root" edge
+~/py312/python "$proof/reopen.py" "$root" edge
+"$root/edge/lifecycle/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
