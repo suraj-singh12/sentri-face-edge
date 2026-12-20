@@ -1,7 +1,6 @@
 # Accepted decisions and architectural invariants
 
-[Windows editions #205 · unreleased](../issue-205.md) — Owner approved protected Edge and configurable Flex from one version and source. Existing registered installations upgrade through Flex.
-
+[Windows editions #205 Â· unreleased](../issue-205.md) â€” Owner approved protected Edge and configurable Flex from one version and source. Existing registered installations upgrade through Flex.
 
 Decision entries distinguish owner-approved strategy from proposals. Initial entries transcribe the owner's campaign direction agreed on 2026-12-15, not blanket authorization for implementation or release. Issue [#155](https://github.com/suraj-singh12/sentri-face-edge/issues/155) records the foundation scope.
 

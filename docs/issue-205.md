@@ -275,3 +275,21 @@ the Flex manifest digest, checks the product and rejects promoting 3.1.0. python
 -q tests/test_release_cut.py passed eight including rollback. Apply this reviewed delta to
 the real combined tree before merge. No hosted CI. Next run the installed opposite-library
 and reinstall checks, finish docs and apply the combined-tree focused regression.
+
+### M6–7 · Windows reconnect and guides · 03:30 UTC
+
+At 45eacf3c6a9e5b0ca88f246ae143a372ba9506c0 the live dev and both dependency heads still match.
+After uninstalling and reinstalling each exact installer, python reopen.py ROOT EDITION
+against ROOT/EDITION/lifecycle and both retained onboard directories gave 200 on the matching
+library and exit 2 on the opposite library in both directions. All four encrypted policy
+comparisons passed. Edge restored a pre-activation backup and restarted protected. Importing
+a password-encrypted export on a new key returned 400. Repeat on a clean directory with
+the matching recovery kit before first startup. [Logs](https://github.com/suraj-singh12/sentri-face-edge/tree/cad4694e12c45ef707746fd86eaf312fd360aacf/evidence/issue-205).
+
+Updated README, release process and index, changelog, setup, upgrade, recovery, support,
+architecture, model policy, feature and r4 design records. Fixed Windows encoding in five
+campaign entries. With the Windows wheel for cmarkgfm 2025.10.22, python links205.py
+from the repository with PYTHONPATH=. passed local targets and sections for 15 Markdown files.
+Next run the installed --restore scenario with recovery kit on each edition, inspect crash
+reconciliation, test the combined dependency tree and rehearse the full Worker asset set.
+No hosted job active.

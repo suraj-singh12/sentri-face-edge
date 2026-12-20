@@ -2,6 +2,11 @@
 
 See [release history and customer availability](docs/RELEASES.md) for publication dates, exact sources and qualification limits.
 
+## Unreleased Windows editions
+
+- SentriFace Edge protects a library’s recognition configuration after the first successful activation. You can restore recognition with the original files, matching settings and usage details.
+- SentriFace Edge Flex retains administrator replacement and rollback for compatible libraries, including earlier configurable installations. See [upgrade guidance](docs/PILOT.md#windows-editions-in-development).
+
 ## 3.1.0 Commercial pilot · 19 December 2026
 
 Published privately for Windows x64.

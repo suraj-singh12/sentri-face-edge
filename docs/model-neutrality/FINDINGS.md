@@ -1,7 +1,6 @@
 # Finding register â€” living, not a substitute for original evidence
 
-[Windows editions #205 · unreleased](../issue-205.md) — N07–11, N15–19, N24, N26–30 and N40 require edition-specific verification. Prior acceptance covers earlier artifacts.
-
+[Windows editions #205 Â· unreleased](../issue-205.md) â€” N07â€“11, N15â€“19, N24, N26â€“30 and N40 require edition-specific verification. Prior acceptance covers earlier artifacts.
 
 [Original findings CSV](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_MODEL_NEUTRALITY_FINDINGS.csv) Â· [Full original report](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_MODEL_NEUTRALITY_AUDIT.md) Â· [Evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_MODEL_NEUTRALITY_EVIDENCE.md) Â· [Coverage ledger](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_AUDIT_COVERAGE.csv)
 

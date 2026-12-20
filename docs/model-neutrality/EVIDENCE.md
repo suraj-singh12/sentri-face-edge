@@ -1,7 +1,6 @@
 # Original evidence custody and verification
 
-[Windows editions #205 � unreleased](../issue-205.md) � Keep original public-safe checks and synthetic captures in evidence/model-neutrality under evidence/issue-205. See the record for immutable links.
-
+[Windows editions #205 · unreleased](../issue-205.md) — Keep original public-safe checks and synthetic captures in evidence/model-neutrality under evidence/issue-205. See the record for immutable links.
 
 [Evidence branch](https://github.com/suraj-singh12/sentri-face-edge/tree/evidence/model-neutrality) · [Initial immutable index](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/INDEX.md) · [Foundation issue #155](https://github.com/suraj-singh12/sentri-face-edge/issues/155)
 

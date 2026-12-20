@@ -1,5 +1,11 @@
 # SentriFace Edge architecture state
 
+## Windows recognition policy in development
+
+The build writes the edition into an isolated compiler input. The encrypted library stores an initial setup marker, a protected commitment or the configurable edition marker. Admission runs under the instance lock. First activation commits the protected value with a conditional database update after pointer publication and runtime swap. Restart rolls back a pending first pointer or completes its receipt according to that value. Restore compares policy in the staged database before the live swap. Files remain separate from portable backups.
+
+Invalid state blocks use. An unmarked existing database requires the configurable upgrade path. This local control assumes trusted binaries and storage. A machine administrator can replace the program or erase local state. [State transitions and verification](issue-205.md)
+
 ## Local architecture
 
 The interface sends requests to a loopback service. The service checks session, role and operation preconditions. In the Windows pilot it asks the CPU runtime for suggestions using the [library’s verified model space](../models/MODELS.md#library-model-identity).

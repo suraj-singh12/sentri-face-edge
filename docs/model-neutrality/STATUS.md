@@ -1,7 +1,6 @@
 # Live campaign state and next action
 
-[Windows editions #205 · unreleased](../issue-205.md) — Follow the live branch, dependency heads, test results and next action in the linked record.
-
+[Windows editions #205 Â· unreleased](../issue-205.md) â€” Follow the live branch, dependency heads, test results and next action in the linked record.
 
 Foundation checkpoint: 2026-12-15. The starting references below describe the pre-merge state. Read live refs, PR and issue status before resuming.
 

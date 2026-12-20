@@ -30,6 +30,8 @@ The Windows x64 Commercial pilot is an **unsigned prerelease**. Customer downloa
 2. Before upgrading, verify a [Safety Copy](docs/PILOT.md#before-you-upgrade). Keep the recovery code separately from the kit and retain the original models and calibration.
 3. When an approved installer is available, [verify its checksum](docs/PILOT.md#verify-the-installer) and follow the [installation guide](docs/PILOT.md#install-or-upgrade).
 
+**Windows editions in development.** SentriFace Edge protects the recognition files and settings after you confirm setup successfully. SentriFace Edge Flex lets an administrator replace them or return to a compatible earlier set. Both use your own licensed files and require you to confirm identity decisions. [Choosing an edition and recovering a library](docs/PILOT.md#windows-editions-in-development)
+
 ## How it works
 
 <picture>
