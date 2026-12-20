@@ -1,0 +1,22 @@
+.................................s................................... [ 75%]
+......................                                      [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_issue122_model_errors.py:263: Supply an authorized detector and recognizer via SENTRIFACE_QA_MODELS
+90 passed, 1 skipped, 16 subtests passed in 26.67s
+.......                                                                  [100%]
+7 passed, 123 deselected in 37.46s
+ℹ tests 265
+ℹ suites 0
+ℹ pass 265
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5803.737625
+✖ 1094 problems (0 errors, 1094 warnings)
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 1.33s
