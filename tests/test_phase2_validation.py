@@ -146,3 +146,21 @@ def test_freeze_rejects_changed_protocol_before_loading_engine(tmp_path, monkeyp
     with pytest.raises(SystemExit) as error:
         validate.main()
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize("orientation", range(1, 9))
+def test_screening_upload_plain_and_encrypted_match_for_exif(tmp_path, orientation):
+    from sentriface.api_server import _decode_upload_image
+    from sentriface.components.image_ops import load_bgr_image
+    from sentriface.secure_files import write_protected_bytes
+    from test_encounter_display_read import photograph
+
+    path = photograph(tmp_path / "original.jpg", orientation)
+    raw = path.read_bytes()
+    protected = tmp_path / "protected.jpg"
+    key = os.urandom(32)
+    write_protected_bytes(protected, raw, key)
+    expected = _decode_upload_image(raw)
+    assert expected.shape[:2] == ((80, 48) if orientation >= 5 else (48, 80))
+    np.testing.assert_array_equal(load_bgr_image(path), expected)
+    np.testing.assert_array_equal(load_bgr_image(protected, key), expected)
