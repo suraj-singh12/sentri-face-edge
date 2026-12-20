@@ -1,0 +1,111 @@
+diff --git a/frontend/src/components/ModelGate.jsx b/frontend/src/components/ModelGate.jsx
+index 132a849..9365416 100644
+--- a/frontend/src/components/ModelGate.jsx
++++ b/frontend/src/components/ModelGate.jsx
+@@ -228,8 +228,13 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
+     && (selected.usage_basis !== "commercial-license" || (form.licensor && form.licenseReference))
+     && (selected.usage_basis !== "permissive-license" || form.licenseName);
+   const steps = replacing ? null : <SetupSteps current={1} />;
+-  const title = replacing ? "Replace recognition files" : "Set up face recognition";
+-  const text = replacing
++  const repairing = status?.protected;
++  const title = repairing ? "Repair face recognition" : replacing ? "Replace recognition files" : "Set up face recognition";
++  const text = repairing
++    ? "Choose the original files, matching settings and usage details. Recognition stays paused until they match."
++    : status?.edition === "edge"
++      ? "Choose two files on this computer. Once you confirm, this library will always use these files and settings. Keep them for recovery."
++      : replacing
+     ? "Choose files that work with the faces saved in this library. The current pair stays in use until you confirm the change."
+     : "Choose two files on this computer. SentriFace checks them before you confirm.";
+   const errorNote = error ? (
+@@ -260,7 +265,11 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
+         opened={Boolean(preparation)}
+         tone="safe"
+         title="Use these recognition files?"
+-        message="Choose the pair while the library is empty. Once you save faces, you need both original files to use them again. Keep both files for recovery."
++        message={repairing
++          ? "Recognition will resume with the original files and settings."
++          : status?.edition === "edge"
++            ? "This choice is permanent for this library. Keep the original files and matching settings for recovery."
++            : "Choose the pair while the library is empty. Once you save faces, you need both original files to use them again. Keep both files for recovery."}
+         item={{
+           name: "Face finder and face matching files",
+           detail: preparation?.expires_at ? `Files checked · Confirm before ${new Date(preparation.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Files checked",
+@@ -270,10 +279,10 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
+         onClose={() => setPreparation(null)}
+         onConfirm={activate}
+       />
+-      {!replacing && (status?.active_bundle || status?.lineage_required || (status?.error_code && !["models_required", "model_file_missing"].includes(status.error_code))) ? (
++      {!repairing && !replacing && (status?.active_bundle || status?.lineage_required || (status?.error_code && !["models_required", "model_file_missing"].includes(status.error_code))) ? (
+         <SfNote tone="warn"><b>Recognition paused. </b>{recognitionGuidance(status.error_code, "Check the original files before continuing.")}</SfNote>
+       ) : null}
+-      {candidateBundle ? (
++      {!repairing && candidateBundle ? (
+         <>
+           <SfNote tone="info"><b>Recognition files were copied earlier. </b>Check them again to continue, or choose different files.</SfNote>
+           <p className="sf-gate-cap sf-cap">Face finder and face matching files</p>
+diff --git a/frontend/src/components/ModelStatusSection.jsx b/frontend/src/components/ModelStatusSection.jsx
+index a946420..88529dc 100644
+--- a/frontend/src/components/ModelStatusSection.jsx
++++ b/frontend/src/components/ModelStatusSection.jsx
+@@ -83,6 +83,7 @@ export function ModelStatusSection({ onChanged }) {
+   const active = status.active_bundle;
+   const usage = status.usage || {};
+   const ready = status.ready;
++  const canChange = real && status.can_configure && !status.protected && status.edition !== "edge";
+   const tag = ready ? <SfTag tone="pos" icon={IconCheck}>Ready</SfTag> : <SfTag tone="warn" icon={IconAlertTriangle}>Not ready</SfTag>;
+   return (
+     <SfSection className="sf-model-status" title="Face recognition" aria-label="Face recognition">
+@@ -101,12 +102,12 @@ export function ModelStatusSection({ onChanged }) {
+       <SfRows>
+         <SfRow title="Face finder" description={real ? "Finds faces in a photo." : "Simulated for testing."}>{tag}</SfRow>
+         <SfRow title="Face matching" description={real ? "Compares faces across photos." : "Simulated for testing."}>{tag}</SfRow>
+-        {real && status.can_configure ? (
++        {canChange ? (
+           <SfRow title="Replace recognition files" description="Choose a face finder and face matching file on this computer.">
+             <Button variant="default" onClick={() => setReplacing(true)}>Show install screen</Button>
+           </SfRow>
+         ) : null}
+-        {real && status.can_configure && active ? (
++        {canChange && active ? (
+           <SfRow title="Use previous files" description={status.rollback_available
+             ? "Go back to the pair that was active before these files. The current files stay in use until the switch succeeds."
+             : status.previous_bundle_retained
+@@ -116,8 +117,8 @@ export function ModelStatusSection({ onChanged }) {
+           </SfRow>
+         ) : null}
+       </SfRows>
+-      {rollbackError ? <SfNote tone="crit" role="alert"><b>The switch could not be confirmed. </b>{rollbackError}</SfNote> : null}
+-      <ConfirmDialog
++      {canChange && rollbackError ? <SfNote tone="crit" role="alert"><b>The switch could not be confirmed. </b>{rollbackError}</SfNote> : null}
++      {canChange ? <ConfirmDialog
+         opened={Boolean(rollback)}
+         tone="caution"
+         title="Use the previous files?"
+@@ -130,7 +131,7 @@ export function ModelStatusSection({ onChanged }) {
+         returnFocus={false}
+         onClose={closeRollback}
+         onConfirm={executeRollback}
+-      />
++      /> : null}
+       {real && active ? (
+         <SfKeyValues className="sf-rows" label="Recognition files" rows={[
+           ["Use", Object.hasOwn(USE_LABELS, usage.usage_basis) ? USE_LABELS[usage.usage_basis] : "Not recorded"],
+@@ -138,14 +139,14 @@ export function ModelStatusSection({ onChanged }) {
+           usage.license_name ? ["Licence", "Recorded"] : null,
+           ["Activated", active.activated_at ? `${formatSystemDate(active.activated_at)} · ${formatSystemTime(active.activated_at)}` : "Not recorded"],
+           status.can_configure ? ["Declared by", usage.authorized_by || "Not recorded"] : null,
+-          ["Earlier files kept", status.previous_bundle_retained ? "Yes, the previous pair is kept" : "No"],
++          canChange && ["Earlier files kept", status.previous_bundle_retained ? "Yes, the previous pair is kept" : "No"],
+         ].filter(Boolean)} />
+       ) : null}
+-      <Modal opened={replacing} onClose={() => setReplacing(false)} fullScreen withCloseButton={false} padding={0}
++      {canChange ? <Modal opened={replacing} onClose={() => setReplacing(false)} fullScreen withCloseButton={false} padding={0}
+         classNames={{ body: "sf-model-replace" }} aria-label="Replace recognition files">
+         {replacing ? <ModelSetup status={status} replacing onCancel={() => setReplacing(false)}
+           onActivated={async () => { setReplacing(false); await refresh(); onChanged?.(); }} /> : null}
+-      </Modal>
++      </Modal> : null}
+     </SfSection>
+   );
+ }
