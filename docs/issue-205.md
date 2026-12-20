@@ -157,3 +157,16 @@ tests/test_ci_installer.py tests/test_backup_service.py -k 'not failure_injectio
 passed 130, one skipped. No active hosted CI. Flex native self-test passed, installer packaging
 in progress. Edge backend still running. Next run scripts/inspect_installed_variant.ps1
 -Variant Commercial -ExactCleanCommercial against each installer and its own payload manifest.
+
+### M4 metadata qualification · 03:14 UTC
+
+On 63327dc75628a1277913d409705b979ec0a6b0c4 the isolated Flex build from
+a25906d367f1353e7f66667a9d6ad3c6223d6351 passed native smoke, clean inventory and Inno
+compilation. Inno 7 pads ProductName and FileVersion with trailing spaces. Fixed the
+exact metadata gate to trim padding and verify ProductVersion too. Resumed the existing
+bytes from the metadata check through AMD64 inspection and provenance. Flex 2.0.0
+SHA256 bb9e1ffa4ab6a36d27e53717ffe02431163c09b906f44d0e6c869b832165c322.
+Edge full test output showed a failure at 94%, pending terminal diagnostics. No hosted CI.
+Next run clean installed inspection and populated lifecycle with -Edition flex -CleanAfter.
+Both packaging runs use the same pinned detached tree with corrected external PowerShell
+orchestration. Preserve this scope when interpreting installer evidence.

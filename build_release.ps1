@@ -453,7 +453,11 @@ try {
     $Installer = Join-Path $OutputRoot "$ArtifactBase.exe"
     foreach ($File in @($Installer, $Application)) {
         $Info = (Get-Item -LiteralPath $File).VersionInfo
-        if ($Info.ProductName -cne $Product -or $Info.FileVersion -ne $VersionQuad) {
+        # Inno pads version-resource strings to their fixed field widths.
+        $ExpectedProductVersion = if ($File -eq $Installer) { $Version } else { $VersionQuad }
+        if ($Info.ProductName.TrimEnd() -cne $Product -or
+            $Info.FileVersion.TrimEnd() -cne $VersionQuad -or
+            $Info.ProductVersion.TrimEnd() -cne $ExpectedProductVersion) {
             throw "Incorrect version or product metadata for $File"
         }
     }
