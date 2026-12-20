@@ -49,7 +49,6 @@ def select_pair(page, generation, *, rename=False):
 
 @pytest.mark.parametrize("edition", ["edge", "flex"])
 def test_issue205_operator_flow(tmp_path, monkeypatch, edition):
-    from playwright.sync_api import sync_playwright
     from sentriface import recognition_policy
     from sentriface.api_server import create_server
 
@@ -58,17 +57,7 @@ def test_issue205_operator_flow(tmp_path, monkeypatch, edition):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(executable_path=os.getenv("SENTRIFACE_QA_CHROMIUM"))
-            page = browser.new_page(viewport={"width": 1440, "height": 1000})
-            page.set_default_timeout(12000)
-            page.goto(f"http://127.0.0.1:{server.server_port}/")
-            _field(page, "Account name").fill("sample-owner")
-            _field(page, "Password").fill(PASSWORD)
-            _field(page, "Confirm password").fill(PASSWORD)
-            page.get_by_role("button", name="Create account", exact=True).click()
-            exercise(page, edition, tmp_path / "data")
-            browser.close()
+        run_browser(server.server_port, edition, tmp_path / "data")
     finally:
         server.shutdown()
         server.server_close()
@@ -80,6 +69,57 @@ def test_issue205_operator_flow(tmp_path, monkeypatch, edition):
         assert restarted.model_status(None)["protected"] == (edition == "edge")
     finally:
         restarted.server_close()
+
+
+def test_installed_operator_flow(tmp_path):
+    """Run one installed edition against disposable app data on an isolated Windows VM."""
+    import subprocess
+    import time
+    import urllib.request
+
+    if not os.getenv("SENTRIFACE_QA_INSTALLED"):
+        pytest.skip("Set SENTRIFACE_QA_INSTALLED to the installed executable")
+    executable = Path(os.environ["SENTRIFACE_QA_INSTALLED"]).resolve(strict=True)
+    edition = os.environ["SENTRIFACE_QA_EDITION"]
+    assert edition in ("edge", "flex")
+    data = tmp_path / "installed"
+    data.mkdir()
+    env = dict(os.environ, SENTRIFACE_DATA_DIR=str(data))
+    env.pop("SENTRIFACE_MODEL_DIR", None)
+    port = 18766
+    app = subprocess.Popen([executable, "--port", str(port)], cwd=executable.parent, env=env)
+    try:
+        for _ in range(60):
+            assert app.poll() is None, app.returncode
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2) as response:
+                    assert b"sentriface-session-token" in response.read()
+                break
+            except OSError:
+                time.sleep(1)
+        else:
+            pytest.fail("Installed UI failed to start")
+        run_browser(port, edition, data)
+    finally:
+        if app.poll() is None:
+            subprocess.run([executable, "--request-shutdown"], env=env, timeout=30, check=True)
+            assert app.wait(timeout=30) == 0
+
+
+def run_browser(port, edition, data):
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.getenv("SENTRIFACE_QA_CHROMIUM"))
+        page = browser.new_page(viewport={"width": 1440, "height": 1000})
+        page.set_default_timeout(12000)
+        page.goto(f"http://127.0.0.1:{port}/")
+        _field(page, "Account name").fill("sample-owner")
+        _field(page, "Password").fill(PASSWORD)
+        _field(page, "Confirm password").fill(PASSWORD)
+        page.get_by_role("button", name="Create account", exact=True).click()
+        exercise(page, edition, data)
+        browser.close()
 
 
 def exercise(page, edition, data):

@@ -70,7 +70,7 @@ function index(pins) {
 }
 
 function privateMetadata(value) {
-  return /edge[ -]?flex|sentriface-edge-installers|owner-[0-9]+[.]/i.test(JSON.stringify(value));
+  return /edge[ -]?flex|\bflex\b|sentriface-edge-installers|owner-[0-9]+[.]|engineering-provenance|suraj-singh12|sentri-face-edge/i.test(JSON.stringify(value));
 }
 
 async function download(pin, filename, token, probe = false) {
@@ -112,17 +112,20 @@ async function download(pin, filename, token, probe = false) {
   if (asset !== manifest) {
     const response = await github("/releases/assets/" + asset.id, token, true);
     if (response.status !== 200) throw Error();
-    if (filename.endsWith(".exe") || filename.endsWith(".zip")) {
+    const binary = filename.endsWith(".exe") || filename.endsWith(".zip");
+    if (binary && asset.size > 8 * 1024 * 1024) {
       // Large assets stream from GitHub. The coordinator hashes every byte before accepting a cut.
       const length = response.headers.get("Content-Length");
-      if (length !== null && Number(length) !== asset.size) throw Error();
+      if (!response.body || Number(length) !== asset.size) throw Error();
       body = response.body;
     } else {
       if (asset.size > 8 * 1024 * 1024) throw Error();
       body = await response.arrayBuffer();
       if (body.byteLength !== asset.size || "sha256:" + await sha256(body) !== asset.digest) throw Error();
-      const text = new TextDecoder().decode(body);
-      if (privateMetadata(filename.endsWith(".json") ? JSON.parse(text) : text)) throw Error();
+      if (!binary) {
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(body);
+        if (privateMetadata(filename.endsWith(".json") ? JSON.parse(text) : text)) throw Error();
+      }
     }
   }
   return new Response(body, { headers: {

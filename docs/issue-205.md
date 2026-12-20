@@ -314,3 +314,17 @@ tests/test_test_isolation.py tests/test_backup_service.py -k 'model_activation o
 passed 27, deselected 37. Next rebuild each edition once on the refreshed disposable
 integration because both binaries read and write the changed policy. Repeat the installed
 matrix on fresh data. No hosted CI. Earlier local candidate data is disposable.
+
+### Distribution and command-line checks · 03:38 UTC
+
+[Fixture, commands and logs](https://github.com/suraj-singh12/sentri-face-edge/tree/9622e0e2c6d3a6d99771a83bbc724ffa98d40d66/evidence/issue-205).
+Node --test tests/downloads.test.mjs passed 6. Added rejection of private text including escaped JSON,
+incorrect small binaries and absent streaming lengths. Node routes.mjs with earlier Edge assets rejected the
+unmodified rehearsal receipt. For the positive local case only, set publishable in memory, recompute
+the fixture pin, request and hash all twelve files in each slot. Both matched including streamed files.
+No live calls. Python -m pytest -q tests/test_{release_pipeline,ci_release_checkpoints,ci_installer,model_activation,recognition_policy,edition_browser}.py
+passed 162, skipped four including opt-in browser cases. Additional CLI regression passed for protected
+runtime overrides and forced local setup. Combined UI passed 266. Installed browser harness added.
+Native C compilation and combined backend running on disposable 6af119019b1d330358c9d2c93b9f46113d3b6742.
+Next run bash final-check edge there after successful build, then final-browser, final-accept and final-assemble.
+Repeat for Flex after uninstall. Keep unsigned and nonpublishable. No hosted run.

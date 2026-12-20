@@ -1407,3 +1407,11 @@ def test_source_tag_lookup_peels_annotation_and_rejects_noncommit(monkeypatch):
     target["type"] = "blob"
     with pytest.raises(rp.ReleaseError, match="Could not resolve"):
         github.tag_commit(SOURCE, tag)
+
+
+@pytest.mark.parametrize("value", ["flex", "owner-3.2.1", "engineering-provenance.json"])
+def test_public_metadata_refuses_private_product_and_owner_links(tmp_path, value):
+    root, dist = write_commercial(tmp_path)
+    (dist / "dependency-inventory.json").write_text(json.dumps({"related": value}))
+    with pytest.raises(rp.ReleaseError, match="private archive"):
+        rp.assemble_commercial(VERSION, COMMIT, dist, root, tmp_path / "public")

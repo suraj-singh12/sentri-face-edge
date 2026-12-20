@@ -118,3 +118,42 @@ def test_damaged_edge_binding_cannot_be_adopted_as_legacy(tmp_path, monkeypatch,
         monkeypatch.setattr(policy, "BUILD_EDITION", product)
         with pytest.raises(ModelSetupError, match="could not be verified"):
             policy.admit(store, existing=True)
+
+
+def test_command_line_cannot_override_or_replace_protected_inputs(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from test_browser_operator_flows import _model_rollback_server
+    from sentriface import cli, model_setup
+
+    monkeypatch.setattr(policy, "BUILD_EDITION", "edge")
+    server, thread, (first,) = _model_rollback_server(tmp_path, bundles=1)
+    server.shutdown()
+    server.server_close()
+    thread.join(timeout=5)
+    data = tmp_path / "data"
+    store = server.engine.store
+    binding = store.recognition_policy()
+    assert policy.protected(binding)
+    monkeypatch.setattr(cli, "require_os_network_policy", lambda: None)
+    monkeypatch.setattr(cli, "install_offline_guard", lambda: None)
+    for option in (["--max-image-edge", "777"], ["--min-quality-score", "0.99"]):
+        monkeypatch.setattr(sys, "argv", [
+            "sentriface", "--data-dir", str(data), "--runtime", "onnx", *option, "profile",
+        ])
+        assert cli.main() == 1
+        assert policy.PROTECTED in capsys.readouterr().out
+    monkeypatch.setattr(policy, "BUILD_EDITION", "source")
+    monkeypatch.setattr(sys, "argv", [
+        "setup", "--models-dir", str(data / "models"), "--force",
+        "--detector-source", str(first.directory / "detector.onnx"),
+        "--detector-sha256", first.components["detector"]["sha256"],
+        "--recognizer-source", str(first.directory / "recognizer.onnx"),
+        "--recognizer-sha256", first.components["recognizer"]["sha256"],
+        "--usage-basis", "noncommercial-research", "--authorized-by", "owner",
+        "--accept-model-responsibility",
+    ])
+    assert model_setup.main() == 2
+    assert policy.PROTECTED in capsys.readouterr().out
+    assert not (data / "models" / "detector.onnx").exists()
+    assert store.recognition_policy() == binding

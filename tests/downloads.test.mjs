@@ -160,3 +160,28 @@ test("historical checksum reference cannot become a customer pin", async t => {
   }
   assert.equal(upstream.mock.callCount(), 0);
 });
+
+test("even a pinned Edge manifest must exclude private metadata and match installer bytes", async t => {
+  const cut = fixture("3.2.0");
+  const installer = cut.release.assets[2];
+  let body = "wrong";
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url === api) return Response.json(repo);
+    if (url.endsWith("/tags/v3.2.0")) return Response.json(cut.release);
+    if (url.endsWith("/assets/1")) return new Response(cut.manifest);
+    assert.ok(url.endsWith("/assets/" + installer.id));
+    return new Response(body);
+  });
+  const request = () => worker.fetch(new Request(origin + "/latest/" + installer.name), {
+    DOWNLOADS_ENABLED: "true", GITHUB_TOKEN: "fixture", APPROVED_RELEASES: JSON.stringify({ latest: cut.pin }),
+  });
+  assert.equal((await request()).status, 502);
+  body = cut.pin.version;
+  assert.equal(await (await request()).text(), body);
+  for (const privateValue of ["flex", "owner-3.2.0", "engineering-provenance.json"]) {
+    cut.manifest = JSON.stringify({ ...JSON.parse(cut.manifest), archive: privateValue });
+    cut.pin.sha256 = hash(cut.manifest);
+    Object.assign(cut.release.assets[0], { digest: "sha256:" + cut.pin.sha256, size: cut.manifest.length });
+    assert.equal((await request()).status, 502);
+  }
+});

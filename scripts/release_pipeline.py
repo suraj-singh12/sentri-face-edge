@@ -337,9 +337,12 @@ def verify_distribution_privacy(directory: Path, names: list[str]) -> None:
             else:
                 with path.open("rb") as source:
                     release_payload.check_public_content(name, source)
-            if (not names[0].startswith("SentriFaceEdgeFlex") and path.suffix in {".json", ".md", ".txt", ".sha256"}
-                    and re.search(rb"edge[ -]?flex|sentriface-edge-installers|owner-[0-9]+\.", path.read_bytes(), re.I)):
-                raise ReleaseError("Customer metadata contains private archive information")
+            if not names[0].startswith("SentriFaceEdgeFlex") and path.suffix in {".json", ".md", ".txt", ".sha256"}:
+                text = path.read_text(encoding="utf-8-sig")
+                if path.suffix == ".json":
+                    text = json.dumps(json.loads(text))
+                if re.search(r"edge[ -]?flex|\bflex\b|sentriface-edge-installers|owner-[0-9]+\.|engineering-provenance|suraj-singh12|sentri-face-edge", text, re.I):
+                    raise ReleaseError("Customer metadata contains private archive information")
             if name.endswith(".provenance.json"):
                 if {"branch", "tags_at_commit", "repository", "workflow"} & read_json(path).keys():
                     raise ReleaseError("Public provenance contains private checkout metadata")
