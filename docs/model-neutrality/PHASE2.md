@@ -322,3 +322,7 @@ Mac instructions are prepared for the M3 test. Mac execution and
 resource use are owner checks. The branch ends at P2.3. Reconcile the
 official licence and notice custody, verify the owner workflows and
 supply authorized evaluation assets before deciding on any further work.
+
+## #197 and #198 · 20 December 2026
+
+The [validation record](VALIDATION.md) reconciles the revised historical results with browser behavior. Check a photo can list Possible without giving it the primary slot. Use the prospective protocol for any new cohort. Commercial adoption remains on hold.

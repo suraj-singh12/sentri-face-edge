@@ -188,3 +188,27 @@ enrollment and report actual denominators. Use the fixed-gallery identity
 bootstrap for identification rates. Zero-event intervals require separate
 bounds and independent sampling. Manually review small cells for disclosure
 before archiving. Never upload local inventories or private output wholesale.
+
+## M4 · Handoff and recommendation
+
+**A · Candidate warrants further independent qualification.** Take .80
+forward as a research arm with the conservative cuts. It recovered all
+detections on the studied poses, with eight additional correct prompts.
+FNIR is still 20% versus 4.62% for InsightFace. No safety claim from two
+unknown identities. Do not promote or redistribute. Keep N41, owner
+thresholds, gap and weak-suggestion decisions, independent sampling, Mac
+acceptance and Windows path depth open.
+
+[Permanent evidence, report and commands](https://github.com/suraj-singh12/sentri-face-edge/tree/5c4d5d790b5332c25e8fd15c07bac57b3ec43a71/evidence/phase-2/p2.2-p2.3/2026-12-20-validation)
+for source 3188d142386f4a2d7800a8021be9deb892539f01. M0 8cdbc86,
+M1 4cbd0df, M2 cc0a6f1, M3 916bab0. Linux checks passed in focused
+batches, including 121 backend cases and 15 subtests, 26 comparison and
+parity cases, 16 screening, measurement and orientation cases, two fictional
+worker configurations and both real-model Chromium profiles. Ruff, compileall
+and dependency checks passed. No hosted qualification claimed. Only QA
+code, tests and engineering records changed. No product README, operator
+instructions, production configuration or activation changes are needed.
+
+Next obtain a custodian-reviewed cohort and authorized local research quartet.
+Have the owner approve operating targets and review dispositions, then freeze
+and run M3. Preserve isolated libraries and evidence separation.
