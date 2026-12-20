@@ -57,7 +57,10 @@ class WindowsSourceLauncherTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             script = Path(temporary) / "fingerprint.ps1"
             script.write_text(
-                "$ErrorActionPreference = 'Stop'\n" + launcher[start:end] + "\n$DependencyFingerprint\n",
+                "$ErrorActionPreference = 'Stop'\n"
+                "$ProjectDir = $PWD.Path\n"
+                + launcher[start:end]
+                + "\n$DependencyFingerprint\n",
                 encoding="utf-8-sig",
             )
             result = self._run(env=dict(os.environ), script=script)
