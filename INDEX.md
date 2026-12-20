@@ -104,3 +104,5 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [P1.5 formal 3.1.0 receipts, Windows matrix and distribution gates](evidence/phase-1/P1.5/2026-12-19/README.md)
 
 - [3.1.0 installed acceptance, reboot and distribution decision](evidence/phase-1/P1.5/2026-12-19/installed.md)
+
+- [P2.2–P2.3 #177 MAPIR pose comparison, operating points and limits](evidence/phase-2/p2.2-p2.3/2026-12-20/README.md) · [Offline illustrated report](evidence/phase-2/p2.2-p2.3/2026-12-20/report.html) · [SHA-256](evidence/phase-2/p2.2-p2.3/2026-12-20/SHA256SUMS)

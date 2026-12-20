@@ -1,0 +1,96 @@
+{
+  "calibration": {
+    "0.6": {
+      "detected": 89,
+      "extra": 1,
+      "known_detected": 63
+    },
+    "0.7": {
+      "detected": 89,
+      "extra": 0,
+      "known_detected": 63
+    },
+    "0.75": {
+      "detected": 89,
+      "extra": 0,
+      "known_detected": 63
+    },
+    "0.8": {
+      "detected": 89,
+      "extra": 0,
+      "known_detected": 63
+    },
+    "0.85": {
+      "detected": 88,
+      "extra": 0,
+      "known_detected": 62
+    },
+    "0.875": {
+      "detected": 84,
+      "extra": 0,
+      "known_detected": 58
+    },
+    "0.9": {
+      "detected": 70,
+      "extra": 0,
+      "known_detected": 47
+    },
+    "0.92": {
+      "detected": 39,
+      "extra": 0,
+      "known_detected": 25
+    },
+    "0.95": {
+      "detected": 0,
+      "extra": 0,
+      "known_detected": 0
+    }
+  },
+  "validation": {
+    "0.6": {
+      "detected": 89,
+      "extra": 0,
+      "known_detected": 65
+    },
+    "0.7": {
+      "detected": 89,
+      "extra": 0,
+      "known_detected": 65
+    },
+    "0.75": {
+      "detected": 89,
+      "extra": 0,
+      "known_detected": 65
+    },
+    "0.8": {
+      "detected": 89,
+      "extra": 0,
+      "known_detected": 65
+    },
+    "0.85": {
+      "detected": 88,
+      "extra": 0,
+      "known_detected": 64
+    },
+    "0.875": {
+      "detected": 85,
+      "extra": 0,
+      "known_detected": 61
+    },
+    "0.9": {
+      "detected": 71,
+      "extra": 0,
+      "known_detected": 49
+    },
+    "0.92": {
+      "detected": 47,
+      "extra": 0,
+      "known_detected": 33
+    },
+    "0.95": {
+      "detected": 0,
+      "extra": 0,
+      "known_detected": 0
+    }
+  }
+}
