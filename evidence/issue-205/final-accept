@@ -1,0 +1,31 @@
+set -e
+product=$1
+destination=C:/Users/Administrator/check205/$product
+export PYTHONPATH="src;tests;C:/Users/Administrator/qa205"
+export MSYS2_ARG_CONV_EXCL='/VERY;/SUPP;/NORE;/DIR='
+edge=../sf205-final/dist/windows-x64/2.0.0
+flex=../sf205-finalflex/dist/flex/windows-x64/2.0.0
+if test "$product" = flex
+then
+    set -- "$flex"/*.exe "$edge"/*.exe
+else
+    set -- "$edge"/*.exe "$flex"/*.exe
+fi
+proof=../sf205-proof/evidence/issue-205
+for mode in onboard portable legacy
+do
+    flags=()
+    if test "$mode" = portable
+    then
+        flags=(--restore)
+    elif test "$mode" = legacy
+    then
+        if test "$product" = edge
+        then
+            continue
+        fi
+        flags=(--legacy)
+    fi
+    ~/py312/python -u "$proof/installed.py" "$product" "$destination/lifecycle" "$destination/$mode" "$1" "${flags[@]}"
+done
+~/py312/python -u "$proof/cross.py" "$product" "$destination/lifecycle" "$destination/onboard" "$@"

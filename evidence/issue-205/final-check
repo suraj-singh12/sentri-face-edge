@@ -1,0 +1,13 @@
+set -e
+product=$1
+destination=C:/Users/Administrator/check205/$product
+mkdir -p "$destination"
+dist=dist/flex/windows-x64/2.0.0
+if test "$product" = edge
+then
+    dist=dist/windows-x64/2.0.0
+fi
+installer=$(ls "$dist"/*.exe)
+export PATH="$HOME/py312:$PATH"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/inspect_installed_variant.ps1 -Installer "$installer" -Variant Commercial -InstallDir "$destination/clean" -ReportPath "$destination/inspection.json" -PayloadManifest "$dist/commercial-payload.json" -ExactCleanCommercial
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/rehearse_windows_installer_lifecycle.ps1 -CommercialInstaller "$installer" -Edition "$product" -InstallDir "$destination/lifecycle" -DataDir "$destination/data" -Workspace "$destination/results" -PythonExecutable C:/Users/Administrator/py312/python.exe -CreateSyntheticFixture

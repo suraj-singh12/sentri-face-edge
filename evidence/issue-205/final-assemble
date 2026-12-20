@@ -1,0 +1,18 @@
+set -e
+edition=$1
+public=qa-fixtures/installer-flex
+dist=dist/flex/windows-x64/2.0.0
+if test "$1" = edge
+then
+public=qa-fixtures/installer-public
+dist=dist/windows-x64/2.0.0
+fi
+export PATH="$HOME/py312:$PATH"
+export REHEARSAL=true GITHUB_REPOSITORY=local/rehearsal GITHUB_WORKFLOW=offline GITHUB_RUN_ID=local GITHUB_RUN_ATTEMPT=1 GITHUB_JOB=isolated
+commit=$(git rev-parse HEAD)
+python scripts/prepare_ci_installer.py --edition "$edition"
+cp ~/check205/"$edition"/inspection.json "$public"/installed-inspection-commercial.json
+cp ~/check205/"$edition"/results/installer-lifecycle-rehearsal.json "$public"/
+python scripts/ci_candidate.py manifest --commit "$commit" --scope commercial --edition "$edition"
+python scripts/build_lgpl_companion_source.py --compliance-manifest "$dist/compliance-manifest.json" --output-dir "$dist" --cache-dir ~/inst205/sources --version 2.0.0 --notices THIRD_PARTY_NOTICES.md --lgpl-doc "$dist/LGPL_SOURCE_AND_REPLACEMENT.md"
+python scripts/release_pipeline.py assemble --formal --rehearsal --commit "$commit" --dist "$dist" --edition "$edition" --out ~/check205/"$edition"/assets

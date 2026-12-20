@@ -1,0 +1,9 @@
+set -e
+export PYTHONPATH="src;tests;C:/Users/Administrator/qa205"
+export SENTRIFACE_EDITION_SMOKE=1
+export SENTRIFACE_QA_CHROMIUM='C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+export SENTRIFACE_SMOKE_SHOTS='C:/Users/Administrator/repos/sf205-proof/evidence/issue-205/installed-screens'
+export SENTRIFACE_QA_EDITION="$1"
+export SENTRIFACE_QA_INSTALLED="C:/Users/Administrator/check205/$1/lifecycle/SentriFaceEdge.exe"
+mkdir -p "$SENTRIFACE_SMOKE_SHOTS"
+~/py312/python -m pytest -q --tb=short tests/test_edition_browser.py::test_installed_operator_flow
