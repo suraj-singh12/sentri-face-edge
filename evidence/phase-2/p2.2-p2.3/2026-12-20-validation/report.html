@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>SentriFace Edge · Detection and review | Phase 2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f9;color:#17334a;font:16px/1.55 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+main,header,footer{width:min(1060px,94%);margin:auto}header{padding:34px 0 22px;border-top:6px solid #13776f}header span{float:right}
+header,footer,.note,figcaption{font-size:14px;color:#446073}h1,h2,h3{line-height:1.2;letter-spacing:-.02em}h1{font-size:clamp(28px,4vw,42px);margin:18px 0 0;color:#123251}h2{font-size:24px;margin:34px 0 12px}h3{font-size:18px;margin:0 0 10px}p{margin:10px 0}a{color:#065e7b;text-underline-offset:3px}nav{display:flex;gap:18px;flex-wrap:wrap;margin-top:20px}
+aside{border-left:5px solid #ac5816;background:#fff0de;color:#64360f;padding:20px 24px;border-radius:5px}aside strong{font-size:20px}
+figure,article,.table{background:white;border:1px solid #d6e1e6;border-radius:10px;margin:14px 0;overflow:hidden}figure,article{padding:22px}figcaption{margin-top:18px}
+.legend,.bars,.row{display:flex;align-items:center;gap:18px}.legend{font-size:14px;flex-wrap:wrap}.legend i{width:12px;height:12px;display:inline-block;border-radius:2px;margin-right:6px}
+.row{margin:16px 0}.row b{flex:0 0 155px;font-size:15px}.bars{gap:0;flex:1}.bars span{color:white;line-height:36px;text-align:center;font-weight:bold;font-size:14px}
+.ok{background:#086e68}.miss{background:#a3452e}.cut{background:#345781}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.grid article{margin:0}
+table{width:100%;border-collapse:collapse;font-size:15px;text-align:right}th,td{padding:10px 14px;border-bottom:1px solid #e0e9ed}thead{background:#e8eff3}th:first-child,td:first-child,.matrix{text-align:left}tbody th{font-weight:500}tr:last-child>*{border:0}tr.em{font-weight:bold;background:#eaf7f5}.table{overflow-x:auto}caption{text-align:left;padding:14px;font-weight:bold}
+.ruler{display:grid;grid-template-columns:125px 1fr 60px;gap:10px;align-items:center;margin:10px 0;font-size:14px}.ruler div{background:#ecf0f3;height:13px}.ruler i{display:block;height:100%}footer{margin-top:30px;padding:20px 0 40px;border-top:1px solid #cedae1}code{overflow-wrap:anywhere}li{margin:.5em 0}
+@media(max-width:680px){.row{display:block}.bars{margin-top:5px}.bars span{font-size:12px}.grid{grid-template-columns:1fr}figure,article{padding:14px}header span{float:none;display:block}th,td{padding:8px;font-size:13px}nav,.legend{gap:9px}.ruler{grid-template-columns:90px 1fr 48px}main,header,footer{width:92%}}
+@media print{body{background:white;font-size:11pt;print-color-adjust:exact}nav{display:none}main,header,footer{width:100%}figure,article,tr,.table,aside{break-inside:avoid}h2,h3{break-after:avoid}th,td{padding:6px;font-size:10pt}}
+</style>
+<header><b>SentriFace Edge &nbsp; / &nbsp; Phase 2</b><span>20 December 2026 &nbsp; · &nbsp; #197 &amp; #198</span>
+<h1>Detection recovered. A recognition gap remains.</h1>
+<nav><a href="#loss">Known probes</a><a href="#errors">Errors and uncertainty</a><a href="#review">Operator review</a><a href="#cost">Runtime</a><a href="#next">Qualification</a></nav></header>
+<main>
+<aside><strong>A · Advance 0.80 to independent qualification only</strong>
+<p>Lowering YuNet confidence recovered 18 detections and yielded eight more correct prompts. The candidate still missed 13 of 65 known probes, compared with three for InsightFace. Keep commercial use, redistribution and production activation on hold.</p></aside>
+<h2 id="loss">Where the 65 known probes went</h2>
+<p>Every acquired known face ranked first. At 0.80 all 13 remaining failures were below the 0.47 similarity cutoff. The 0.21 ambiguity safeguard caused no conservative deferrals in this sample.</p>
+<figure>
+<div class="legend"><span><i class="ok"></i>Correct prompt</span><span><i class="miss"></i>No detection</span><span><i class="cut"></i>Below cutoff</span></div>
+<div class="row"><b>InsightFace</b><div class="bars"><span class="ok" style="flex:62">62</span><span class="cut" style="flex:3">3</span></div></div>
+<div class="row"><b>YuNet 0.90</b><div class="bars"><span class="ok" style="flex:44">44</span><span class="miss" style="flex:16">16</span><span class="cut" style="flex:5">5</span></div></div>
+<div class="row"><b>YuNet 0.80</b><div class="bars"><span class="ok" style="flex:52">52</span><span class="cut" style="flex:13">13</span></div></div>
+<figcaption>Archived MAPIR validation partition · 65 known and 24 unknown searches · six enrolled people. Both partitions informed the exploratory 0.80 run. These counts cannot identify which individual probes changed outcome.</figcaption>
+</figure>
+<div class="table" role="region" tabindex="0" aria-label="Validation counts"><table>
+<thead><tr><th>Validation counts</th><th>InsightFace</th><th>YuNet 0.90</th><th>YuNet 0.80</th></tr></thead>
+<tbody>
+<tr><th>People enrolled</th><td>6/6</td><td>6/6</td><td>6/6</td></tr>
+<tr><th>Failed references</th><td>1/12 quality</td><td>0/12</td><td>0/12</td></tr>
+<tr><th>Detected · extra boxes</th><td>89/89 · 1</td><td>71/89 · 0</td><td>89/89 · 0</td></tr>
+<tr><th>Rank 1 and rank 5, each</th><td>65/65</td><td>49/65</td><td>65/65</td></tr>
+<tr><th>Known misses before scoring</th><td>0/65</td><td>16/65</td><td>0/65</td></tr>
+<tr><th>Rejected among scored known</th><td>3/65</td><td>5/49</td><td>13/65</td></tr>
+<tr><th>Wrong person on known searches</th><td>0/65</td><td>0/65</td><td>0/65</td></tr>
+<tr><th>Unknowns missed before scoring</th><td>0/24</td><td>2/24</td><td>0/24</td></tr>
+<tr><th>Rejected among scored unknowns</th><td>24/24</td><td>22/22</td><td>24/24</td></tr>
+<tr><th>Gap deferrals</th><td>Off</td><td>0/44</td><td>0/52</td></tr>
+<tr class="em"><th>Evaluator prompts · all correct</th><td>62/89</td><td>44/89</td><td>52/89</td></tr>
+<tr><th>Inferred Check primary prompts</th><td>57/89</td><td>43/89</td><td>50/89</td></tr>
+</tbody></table></div>
+<div class="grid"><article><h3>Detection misses at 0.90</h3>
+<div class="ruler">Central<div></div>0/17</div>
+<div class="ruler">Tilted<div><i class="miss" style="width:12.5%"></i></div>2/16</div>
+<div class="ruler">Moderate<div><i class="miss" style="width:26.92%"></i></div>7/26</div>
+<div class="ruler">Extreme<div><i class="miss" style="width:30%"></i></div>9/30</div>
+<p class="note">Bars span 0–100%. Both other runs detected every labelled face by pose. R2 has no per-pose identification counts.</p></article>
+<article><h3>What the controls establish</h3><p>On Linux, all ten boxes and landmark sets on five fictional inputs survived the confidence change unchanged. A second least-squares implementation reproduced every crop. Median template residual was 3.01 px.</p><p class="note">Those controls cannot distinguish anatomical landmark error, pose sensitivity and model limitations on the photographs.</p></article></div>
+<h2 id="errors">Error rates and how much we know</h2>
+<div class="table" role="region" tabindex="0" aria-label="Error rates"><table><thead><tr><th>Measure</th><th>InsightFace</th><th>YuNet 0.90</th><th>YuNet 0.80</th></tr></thead><tbody>
+<tr class="em"><th>FNIR · missed known</th><td>3/65 · 4.62%</td><td>21/65 · 32.31%</td><td>13/65 · 20.00%</td></tr>
+<tr><th>FNIR 95% identity bootstrap</th><td>0–11.11%</td><td>16.63–46.88%</td><td>7.58–33.87%</td></tr>
+<tr><th>FPIR · false unknown prompt</th><td>0/24</td><td>0/24</td><td>0/24</td></tr>
+<tr><th>FMR · impostor pairs</th><td>0/860</td><td>0/754</td><td>0/938</td></tr>
+<tr><th>FNMR · genuine pairs</th><td>9/119 · 7.56%</td><td>20/98 · 20.41%</td><td>40/130 · 30.77%</td></tr>
+</tbody></table></div>
+<p>Pair errors compare each eligible reference with the Possible cutoff. Identification uses the best reference per person. The fixed-gallery bootstrap resampled six known identities 2,000 times. These ranges are unstable. Pairs, photos and same-session poses share people.</p>
+<p><b>Zero errors across two unknown people cannot support a 0.1% safety claim.</b> Even assuming independent searches, 0/24 gives a one-sided 95% upper bound of 11.73%. For any error per independent unknown person, 0/2 gives 77.64%. A simple zero-error binomial design needs at least 2,995 independent searches. Repeated poses do not supply that independence.</p>
+<h2 id="review">What the operator sees</h2>
+<p>Check a photo gives the first comparison slot to Likely or higher. Possible appears in a secondary list. Queue uses the API’s known flag, so Possible can qualify there. The benchmark counts threshold crossings as workload, including referrals for ambiguity. It withholds a suggestion without a second person or with a gap below 0.21.</p>
+<div class="table" role="region" tabindex="0" aria-label="Decision examples"><table class="matrix"><thead><tr><th>Candidate scores</th><th>API</th><th>Check primary</th><th>Evaluator</th></tr></thead><tbody>
+<tr><td>0.469, 0.10</td><td>Unknown</td><td>None</td><td>Reject</td></tr>
+<tr><td>0.47, 0.10</td><td>Possible</td><td>None</td><td>Possible</td></tr>
+<tr><td>0.52, no second</td><td>Likely</td><td>Shown</td><td>Defer</td></tr>
+<tr><td>0.57, 0.57</td><td>Strong</td><td>Shown</td><td>Defer</td></tr>
+<tr><td>0.9999, 0.91</td><td>Duplicate</td><td>Shown</td><td>Defer</td></tr>
+</tbody></table></div>
+<p class="note">Five injected-score cases observed in Chromium. Check counts above apply the verified gate to R2 tier totals, excluding extra boxes. They estimate primary prompts only. The app can also show weak candidates for inspection. No photographic UI replay or operator-time study was performed.</p>
+<p>Keep the safeguard evaluator-only until the owner decides how single-person galleries and duplicates should behave. The updated evaluator preserves duplicate labels on accepted proposals. Confirmation, correction and cancellation tests verified that only explicit completion persists an association.</p>
+<h2 id="cost">Windows runtime · corrected Revision 2</h2>
+<div class="table" role="region" tabindex="0" aria-label="Latency and memory"><table><thead><tr><th>Median / p95 · milliseconds</th><th>InsightFace</th><th>YuNet 0.90</th><th>YuNet 0.80</th></tr></thead><tbody>
+<tr><th>All 89 engine calls</th><td>224.29 / 252.18</td><td>142.51 / 166.89</td><td>141.29 / 153.93</td></tr>
+<tr><th>Successful calls only</th><td>224.29 / 252.18</td><td>Unavailable</td><td>141.29 / 153.93</td></tr>
+<tr><th>Embedding stage</th><td>197.78 / 223.07</td><td>116.30 / 137.31</td><td>114.31 / 123.90</td></tr>
+<tr><th>Peak working set</th><td>412.86 MiB</td><td>577.75 MiB</td><td>577.54 MiB</td></tr>
+</tbody></table></div>
+<p>One CPU thread, independent processes, calibration engine released before validation. Embedding samples cover 89, 71 and 89 photos. Eighteen early exits reduce the 0.90 total. Successful-only percentiles cannot be recovered by adding stage percentiles. At 0.80, median total was 83.00 ms lower than InsightFace while peak memory was 164.68 MiB higher.</p>
+<h2 id="next">The next qualification decision</h2>
+<ol><li>Approve error budgets and review behavior. Proposed targets are ≥99% detection, ≤5% FNIR, ≤0.1% upper FPIR bound at one-sided 95% confidence and mandatory human review.</li>
+<li>Obtain authorized, independently labelled multi-session images, disjoint from MAPIR, including larger galleries, groups and verified lookalikes. Freeze the prospective inventory and protocol before final scoring. Test 0.80 against 0.90 and InsightFace with separate encrypted stores.</li>
+<li>Retain YuNet MIT and AuraFace Apache-2.0 obligations. Resolve training provenance, third-party rights, notices and redistribution review under N41. Windows path depth and owner Mac acceptance remain open.</li></ol>
+<p class="note">The 16-person MAPIR pose replication used curator labels and reported informed consent. This follow-up uses existing aggregates and fictional controls. No new photographic qualification data were available. Linux tests establish workflow behavior only.</p>
+</main>
+<footer>SentriFace Edge · Isolated research · #177 / #197 / #198<br>
+<a href="https://doi.org/10.5281/zenodo.4311765">MAPIR deposit</a> · <a href="https://doi.org/10.3390/s21020659">Study</a> ·
+<a href="https://github.com/suraj-singh12/sentri-face-edge/tree/e895ae7a866cd6ac2b267407d912be1f54763059/evidence/phase-2/p2.2-p2.3/2026-12-20-r2">R2 source</a> ·
+<a href="https://github.com/suraj-singh12/sentri-face-edge/blob/3188d142386f4a2d7800a8021be9deb892539f01/docs/model-neutrality/VALIDATION.md">Decision matrix and frozen procedure</a>
+</footer>
+</html>

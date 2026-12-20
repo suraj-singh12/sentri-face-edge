@@ -1,0 +1,363 @@
+{
+  "source": "e895ae7a866cd6ac2b267407d912be1f54763059",
+  "runtime": {
+    "os": "Windows-2022Server-10.0.20348-SP0",
+    "cpu": "Intel64 Family 6 Model 207 Stepping 2, GenuineIntel",
+    "threads": 1,
+    "python": "3.12.11",
+    "ort": "1.28.0",
+    "opencv": "4.11.0",
+    "numpy": "1.26.4"
+  },
+  "baseline": {
+    "pipeline": {
+      "detector_confidence": 0.55,
+      "detector_input_height": 640,
+      "detector_input_width": 640,
+      "detector_sha256": "5e4447f50245bbd7966bd6c0fa52938c61474a04ec7def48753668a9d8b4ea3a",
+      "dimension": 512,
+      "pipeline": "scrfd-arcface-cpu-v1",
+      "recognizer_crop_size": 112,
+      "recognizer_sha256": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43"
+    },
+    "fingerprint": "077ea1d5b5591fab04394645ff15822f3b98af699403a5b59e22c7d04a5a242b",
+    "source_calibration_sha256": "37e4b50752594e7474db5f6a7de461c2eedfb90c62c9e16a0bd013e22a984dff",
+    "policy": {
+      "possible": 0.4,
+      "likely": 0.5,
+      "strong": 0.6,
+      "margin": 0.0
+    },
+    "enrollment": {
+      "attempted": 12,
+      "confirmed": 11,
+      "quality_failed": 1,
+      "enrolled_people": 6
+    },
+    "conditions": {
+      "moderate": {
+        "attempts": 26,
+        "extra": 0,
+        "matched": 26,
+        "good": 21,
+        "warn": 5
+      },
+      "tilted": {
+        "attempts": 16,
+        "extra": 0,
+        "matched": 16,
+        "good": 13,
+        "warn": 2,
+        "bad": 1
+      },
+      "central": {
+        "attempts": 17,
+        "extra": 1,
+        "matched": 17,
+        "good": 14,
+        "warn": 3
+      },
+      "extreme": {
+        "attempts": 30,
+        "extra": 0,
+        "matched": 30,
+        "good": 19,
+        "warn": 11
+      }
+    },
+    "detected": 89,
+    "all": 89,
+    "extra_boxes": 1,
+    "known": 65,
+    "rank1": 65,
+    "rank5": 65,
+    "known_no_detection": 0,
+    "known_threshold_rejections": 3,
+    "correct": 62,
+    "wrong_known": 0,
+    "deferrals": 0,
+    "unknown": 24,
+    "unknown_no_detection": 0,
+    "unknown_scored_rejections": 24,
+    "fnir": {
+      "errors": 3,
+      "n": 65,
+      "rate": 0.046153846153846156,
+      "identity_bootstrap_95": [
+        0.0,
+        0.1111
+      ]
+    },
+    "fpir": {
+      "errors": 0,
+      "n": 24,
+      "rate": 0.0,
+      "identity_bootstrap_95": [
+        0.0,
+        0.0
+      ]
+    },
+    "fmr": {
+      "errors": 0,
+      "n": 860
+    },
+    "fnmr": {
+      "errors": 9,
+      "n": 119
+    },
+    "evaluator_review": 62,
+    "check_primary_inferred": 57,
+    "peak_mib": 412.86,
+    "all_ms": {
+      "n": 89,
+      "min": 218.233,
+      "p50": 224.286,
+      "p95": 252.1784,
+      "max": 423.253
+    },
+    "successful_ms": {
+      "n": 89,
+      "min": 218.233,
+      "p50": 224.286,
+      "p95": 252.1784,
+      "max": 423.253
+    },
+    "embedding_stage_ms": {
+      "n": 89,
+      "min": 192.796,
+      "p50": 197.782,
+      "p95": 223.0702,
+      "max": 394.762
+    }
+  },
+  "candidate_090": {
+    "pipeline": {
+      "detector_confidence": 0.9,
+      "detector_input_height": 640,
+      "detector_input_width": 640,
+      "detector_sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "dimension": 512,
+      "pipeline": "yunet-auraface-cpu-v1",
+      "recognizer_crop_size": 112,
+      "recognizer_sha256": "a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60"
+    },
+    "fingerprint": "fec6404e27f90fe71811fd346cb8eb4cd4b2ade4570240f650d816451d0695a3",
+    "source_calibration_sha256": "a817aff8c1beb3d20fd8e9a9fd12165c486dd9c471e6611d0367afe91a08a9e7",
+    "policy": {
+      "possible": 0.47,
+      "likely": 0.52,
+      "strong": 0.57,
+      "margin": 0.21
+    },
+    "enrollment": {
+      "attempted": 12,
+      "confirmed": 12,
+      "enrolled_people": 6
+    },
+    "conditions": {
+      "moderate": {
+        "attempts": 26,
+        "extra": 0,
+        "matched": 19,
+        "good": 19,
+        "missed": 7,
+        "no_detection": 7
+      },
+      "tilted": {
+        "attempts": 16,
+        "extra": 0,
+        "matched": 14,
+        "good": 14,
+        "missed": 2,
+        "no_detection": 2
+      },
+      "central": {
+        "attempts": 17,
+        "extra": 0,
+        "matched": 17,
+        "good": 17
+      },
+      "extreme": {
+        "attempts": 30,
+        "extra": 0,
+        "matched": 21,
+        "good": 21,
+        "missed": 9,
+        "no_detection": 9
+      }
+    },
+    "detected": 71,
+    "all": 89,
+    "extra_boxes": 0,
+    "known": 65,
+    "rank1": 49,
+    "rank5": 49,
+    "known_no_detection": 16,
+    "known_threshold_rejections": 5,
+    "correct": 44,
+    "wrong_known": 0,
+    "deferrals": 0,
+    "unknown": 24,
+    "unknown_no_detection": 2,
+    "unknown_scored_rejections": 22,
+    "fnir": {
+      "errors": 21,
+      "n": 65,
+      "rate": 0.3230769230769231,
+      "identity_bootstrap_95": [
+        0.1663,
+        0.4688
+      ]
+    },
+    "fpir": {
+      "errors": 0,
+      "n": 24,
+      "rate": 0.0,
+      "identity_bootstrap_95": [
+        0.0,
+        0.0
+      ]
+    },
+    "fmr": {
+      "errors": 0,
+      "n": 754
+    },
+    "fnmr": {
+      "errors": 20,
+      "n": 98
+    },
+    "evaluator_review": 44,
+    "check_primary_inferred": 43,
+    "peak_mib": 577.75,
+    "all_ms": {
+      "n": 89,
+      "min": 22.828,
+      "p50": 142.513,
+      "p95": 166.8864,
+      "max": 177.322
+    },
+    "successful_ms": null,
+    "embedding_stage_ms": {
+      "n": 71,
+      "min": 111.428,
+      "p50": 116.298,
+      "p95": 137.3115,
+      "max": 144.222
+    }
+  },
+  "exploratory_080": {
+    "pipeline": {
+      "detector_confidence": 0.8,
+      "detector_input_height": 640,
+      "detector_input_width": 640,
+      "detector_sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "dimension": 512,
+      "pipeline": "yunet-auraface-cpu-v1",
+      "recognizer_crop_size": 112,
+      "recognizer_sha256": "a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60"
+    },
+    "fingerprint": "bf3b350b629e94f2f05680adfaed24b4e9382df919449122f7a728a1eb3727f9",
+    "source_calibration_sha256": "3a55225ec73926bffc731ad16d5075d5bb23fc8b5fc1bba06fcc80782d9975da",
+    "policy": {
+      "possible": 0.47,
+      "likely": 0.52,
+      "strong": 0.57,
+      "margin": 0.21
+    },
+    "enrollment": {
+      "attempted": 12,
+      "confirmed": 12,
+      "enrolled_people": 6
+    },
+    "conditions": {
+      "moderate": {
+        "attempts": 26,
+        "extra": 0,
+        "matched": 26,
+        "good": 26
+      },
+      "tilted": {
+        "attempts": 16,
+        "extra": 0,
+        "matched": 16,
+        "good": 16
+      },
+      "central": {
+        "attempts": 17,
+        "extra": 0,
+        "matched": 17,
+        "good": 17
+      },
+      "extreme": {
+        "attempts": 30,
+        "extra": 0,
+        "matched": 30,
+        "good": 30
+      }
+    },
+    "detected": 89,
+    "all": 89,
+    "extra_boxes": 0,
+    "known": 65,
+    "rank1": 65,
+    "rank5": 65,
+    "known_no_detection": 0,
+    "known_threshold_rejections": 13,
+    "correct": 52,
+    "wrong_known": 0,
+    "deferrals": 0,
+    "unknown": 24,
+    "unknown_no_detection": 0,
+    "unknown_scored_rejections": 24,
+    "fnir": {
+      "errors": 13,
+      "n": 65,
+      "rate": 0.2,
+      "identity_bootstrap_95": [
+        0.0758,
+        0.3387
+      ]
+    },
+    "fpir": {
+      "errors": 0,
+      "n": 24,
+      "rate": 0.0,
+      "identity_bootstrap_95": [
+        0.0,
+        0.0
+      ]
+    },
+    "fmr": {
+      "errors": 0,
+      "n": 938
+    },
+    "fnmr": {
+      "errors": 40,
+      "n": 130
+    },
+    "evaluator_review": 52,
+    "check_primary_inferred": 50,
+    "peak_mib": 577.54,
+    "all_ms": {
+      "n": 89,
+      "min": 137.906,
+      "p50": 141.288,
+      "p95": 153.9318,
+      "max": 182.41
+    },
+    "successful_ms": {
+      "n": 89,
+      "min": 137.906,
+      "p50": 141.288,
+      "p95": 153.9318,
+      "max": 182.41
+    },
+    "embedding_stage_ms": {
+      "n": 89,
+      "min": 111.541,
+      "p50": 114.305,
+      "p95": 123.8956,
+      "max": 145.609
+    }
+  }
+}

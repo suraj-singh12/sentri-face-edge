@@ -1,0 +1,25 @@
+{
+  "source": "3188d142386f4a2d7800a8021be9deb892539f01",
+  "tree": "c858b622ce6b53f4ebe01987107becb65472c3b3",
+  "base": "ec93a0000450244a4503c508d89dc893316d71fc",
+  "runtime": {
+    "os": "Linux x86_64", "cpu": "AMD EPYC 9V74", "python": "3.12.14",
+    "opencv-python-headless": "4.11.0.86", "onnxruntime": "1.28.0", "numpy": "1.26.4",
+    "sqlcipher3": "0.6.2", "cryptography": "50.0.2", "pytest": "9.2.0", "ruff": "0.16.10",
+    "playwright": "1.66.1", "chromium": "156.0.8078.79"
+  },
+  "passed": {
+    "backend": 121, "backend_subtests": 15, "parity_and_comparison_including_synthetic_browser": 26,
+    "screening_measurement_freeze": 8, "exif": 8, "real_model_browser_profiles": 2,
+    "fictional_worker_invocations": 2, "ruff": true, "compileall": true, "pip_check": true
+  },
+  "fictional_only_per_configuration": {
+    "configurations": ["candidate_090", "exploratory_080"],
+    "enrolled_references": 1, "labelled_probes": 2, "all_scored_calls": 2,
+    "check_correct_primary": 1, "evaluator_missing_second_deferrals": 1, "unknown_rejected": 1
+  },
+  "independent_photographic_validation": false,
+  "new_participant_data_bytes": 0,
+  "owner_targets_approved": false,
+  "production_activation": false
+}
