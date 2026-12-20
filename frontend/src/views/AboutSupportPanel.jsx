@@ -88,7 +88,7 @@ const SHORTCUTS = [
   ["Esc", "Close a dialog, menu or photo"],
 ];
 
-const SUPPORT_EMAIL = "sentriface-support@gmail.com";
+const SUPPORT_EMAIL = "support@sentriface.in";
 
 export function buildDiagnosticReport(profile, events = []) {
   const eventCounts = {};
