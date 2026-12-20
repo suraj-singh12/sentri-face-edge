@@ -51,3 +51,13 @@ one retrieved documentation blob did not match its advertised hash.
 No hosted results or real deployment claimed. The policy PR itself must
 receive full hosted qualification before owner integration; then observe
 the first representative landed scopes without redundant build triggers.
+
+### #210 corrective qualification
+
+The first [hosted run](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/50615257271) at head `5cfa75c08f75724f51f8a4061964479587554d14` failed the same workflow-publication regression in all three backend jobs and installer acceptance: the new isolated coordinator job adds a fourth Python 3.12 setup, while the previous invariant expected three. The frontend, browser and scope jobs passed. Preserve that failure record.
+
+Addressed the two review findings on the same PR: explicitly classify protected secure-file I/O, authentication, encrypted form drafts, backup/recovery, embedding-space compatibility, database integrity and storage-schema modules as dual acceptance; require the full engineering lane for non-document acceptance-labeled PRs independently of Windows producer deduplication. Confirmed separate main and differing-tree dev candidates retain independent installer handling. Updated the reporting invariant to recognize exactly the new offline job, while retaining publication and credential restrictions.
+
+Reconstructed the original exact candidate tree `1fc160b74c78574fafad2cc6d645452617bf22bd` before edits. Local Linux Python 3.12 qualification with the runtime lock and Markdown parser:
+`PYTHONPATH=src:. python -m pytest -q tests/test_ci_plan.py tests/test_ci_packaging_acceptance.py tests/test_ci_reporting.py tests/test_ci_release_checkpoints.py tests/test_ci_native_shadow.py tests/test_ci_reuse.py`.
+497 passed. Initial local setup lacked runtime dependencies; installed them in an isolated target and reran successfully. A fresh hosted run is necessary because the policy and regressions changed; no prior failing job is treated as qualified. No production action.

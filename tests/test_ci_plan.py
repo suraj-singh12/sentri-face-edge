@@ -366,6 +366,7 @@ def test_dev_label_workflow_and_ordinary_planner_share_only_an_exact_candidate(
         planner.main()
     plan = dict(line.split("=", 1) for line in output.read_text().splitlines())
     assert plan["candidate"] == (head if shared else merge)
+    assert plan["lane"] == ("frontend" if label == "unrelated" and kind != "wrong-parent" else "full")
     if kind == "wrong-parent" or (shared and label == "release-validation"):
         expected = "dual", "true"
     elif shared:
@@ -608,6 +609,12 @@ def test_native_shadow_frontend_only_compares_regular_git_modifications(monkeypa
     (["frontend/src/view.jsx", "frontend/package-lock.json"], ("full", "commercial", False)),
     (["src/sentriface/offline_guard.py"], ("full", "commercial", False)),
     (["src/sentriface/secure_storage.py"], ("full", "dual", False)),
+    (["src/sentriface/secure_files.py"], ("full", "dual", False)),
+    (["src/sentriface/auth.py"], ("full", "dual", False)),
+    (["src/sentriface/auth_recovery.py"], ("full", "dual", False)),
+    (["src/sentriface/recovery_volumes.py"], ("full", "dual", False)),
+    (["src/sentriface/backup_crypto.py"], ("full", "dual", False)),
+    (["src/sentriface/storage/sqlite_migrations.py"], ("full", "dual", False)),
     (["frontend/src/aux.js"], ("full", "dual", False)),
     (["src/sentriface/engine.py", "scripts/unrecognized.py"], ("full", "dual", False)),
     (["scripts/release_cut.py", planner.REGISTER], ("full", "dual", True)),
@@ -722,3 +729,36 @@ def test_backend_layer_still_checks_protected_shared_contracts(dev_repo):
     path.write_text("def main():\n    return 2\ndef business():\n    return 2\n")
     commit_tree("Protected native startup change")
     assert planner.plan([path.as_posix()], planner.DEV, base, "push") == ("full", "dual", False)
+
+@pytest.mark.parametrize("label", sorted(planner.ACCEPTANCE_LABELS))
+@pytest.mark.parametrize("file", ["frontend/src/view.jsx", "src/sentriface/engine.py"])
+def test_main_explicit_acceptance_runs_both_suites_without_duplicate_installer(
+    dev_repo, tmp_path, monkeypatch, label, file
+):
+    git = planner.git
+    git("switch", "-qc", "topic")
+    path = Path(file)
+    path.parent.mkdir(parents=True)
+    path.write_text("# changed source\n")
+    head = commit_tree("Topic")
+    git("switch", "-q", "dev")
+    git("merge", "--no-ff", "--no-edit", "topic")
+    merge = git("rev-parse", "HEAD")
+    target = "refs/heads/main"
+    repo = {"full_name": planner.SOURCE_REPOSITORY}
+    event = {"action": "synchronize", "pull_request": {
+        "base": {"ref": "main", "sha": dev_repo, "repo": repo},
+        "head": {"sha": head, "repo": repo},
+        "labels": [{"name": label}],
+    }}
+    event_path = tmp_path / ".actions-event"
+    event_path.write_text(json.dumps(event))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_path))
+    output = planner_environment(monkeypatch, tmp_path, dev_repo, merge, "pull_request", "--label-dedup", target=target)
+    planner.main()
+    assert output.read_text() == "separate=true\n"
+    output = planner_environment(monkeypatch, tmp_path, dev_repo, merge, "pull_request", "--route-only", target=target)
+    planner.main()
+    values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert values["candidate"] == merge
+    assert (values["lane"], values["mode"], values["rehearsal"]) == ("full", "none", "false")

@@ -483,6 +483,17 @@ def main():
             print(f"separate={str(not shared).lower()}", file=output)
         return
 
+    # Explicit acceptance requests require both engineering suites even
+    # when the separate exact-head workflow owns Windows acceptance.
+    # Keep verified documentation exempt; installer producer dedup is
+    # independent of engineering coverage.
+    labels = set()
+    if event == "pull_request" and paths is not None:
+        labels = {item["name"] for item in payload["pull_request"].get("labels", [])}
+        if labels & ACCEPTANCE_LABELS and lane != "docs":
+            lane = "full"
+            reason = "explicit-acceptance-label"
+
     if not dev:
         if lane != "full" and not args.route_only:
             validate_docs(paths)
@@ -493,7 +504,6 @@ def main():
         head = dev_label_candidate(base, payload, candidate)
     elif event == "pull_request" and args.target == INTEGRATION and paths is not None:
         pr = payload["pull_request"]
-        labels = {item["name"] for item in pr["labels"]}
         pr_head = pr["head"]["sha"]
         if labels & ACCEPTANCE_LABELS and git("rev-parse", pr_head + "^{tree}") == git("rev-parse", "HEAD^{tree}"):
             head = pr_head
@@ -501,7 +511,6 @@ def main():
         candidate = head
         lane = "full"
         reason = "explicit-acceptance-label"
-        labels = {item["name"] for item in payload["pull_request"]["labels"]}
         if "release-validation" in labels:
             mode = "dual"
             rehearsal = True
