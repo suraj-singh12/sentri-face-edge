@@ -55,3 +55,16 @@ succeeded via node and npm-cli.js after the Git Bash npm shim failed.
 PYTHONPATH=src python -m pytest -q tests/test_model_activation.py passed 13, including failed publication,
 competing plans, encrypted reopen and config mismatch. See evidence/issue-205/activation.txt.
 Next cover CLI, repair, old/fresh restore, startup and API. No CI yet.
+
+### M2 · 02:58 UTC
+
+#204 now fb35e964ee3b96e3b4ed35be747b11932c2880f6. CLI and setup commands check library policy.
+Model mutations check action, administrator rights and commitment. Release self-test reports edition.
+The portable commitment stores image sizing and index choice to survive hardware profile changes.
+Before this last profile refinement, python -m pytest -q under Python 3.12 with PYTHONPATH=src passed
+tests/test_{model_onboarding_api,backup_service,model_bundle_authority,model_setup}.py (64 + 68 subtests),
+tests/test_model_activation.py and test_restore_pre_activation_copy_carries_live_protection (14),
+tests/test_{recognition_policy,release_self_test}.py (5). Synthetic repair uses a runtime fixture.
+[Logs](https://github.com/suraj-singh12/sentri-face-edge/tree/f743c2e1434f077361fa3478bd755f3489782a0d/evidence/issue-205).
+Next rerun policy tests and implement the UI against dev and #204. Build stamping, installed upgrades,
+real ONNX acceptance, archive, routing and delivery remain open. No #205 CI.

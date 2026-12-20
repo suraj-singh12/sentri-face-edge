@@ -2488,6 +2488,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 )
                 return
             if parsed.path == "/api/models/activation/prepare":
+                if policy.protected(self.server.model_activation.policy()) and self.server.models_available():
+                    raise ModelSetupError(policy.PROTECTED)
                 preparation = self.server.model_activation.prepare_model_activation(
                     _required(payload, "bundle_id")
                 )
@@ -2505,6 +2507,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     _required(payload, "operation_id"),
                     actor=self._operation_actor(),
                     reason=str(payload.get("reason") or ""),
+                    expected_action="ROLLBACK" if parsed.path.endswith("/rollback/execute") else "ACTIVATE",
                 )
                 if result.get("committed"):
                     self.server.sync_model_runtime_state()
@@ -3883,11 +3886,14 @@ def create_server(
         model_error = ""
         if runtime == "dev":
             engine = build_dev_engine(data_dir, config)
+            if config.db_path.exists() and engine.store.recognition_policy() not in (None, policy.FLEX):
+                raise ModelSetupError(policy.PROTECTED)
         else:
             store = _identity_store(config)
             existing = config.db_path.exists() or (authority.root / "active.json").exists()
             store.initialize()
             binding = policy.admit(store, existing=existing)
+            config = policy.restore_profile(binding, config)
             try:
                 bundle = resolve_startup_model_bundle(
                     authority, reconcile_interrupted=True,
@@ -3998,7 +4004,8 @@ def _show_packaged_startup_error(message: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="SentriFace Edge local UI")
-    parser.add_argument("--version", action="version", version=f"SentriFace Edge {__version__}")
+    product = "SentriFace Edge Flex" if policy.edition() == policy.FLEX else "SentriFace Edge"
+    parser.add_argument("--version", action="version", version=f"{product} {__version__}")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--data-dir", type=Path, default=default_data_dir())
@@ -4064,6 +4071,8 @@ def main() -> int:
 
     from sentriface.logging_config import setup_logging
 
+    if args.runtime == "dev" and policy.edition() != "source":
+        parser.error("Use the installed recognition setup.")
     runtime_lock: InstanceLock | None = None
     server: SentriFaceApiServer | None = None
     debug_enabled = bool(args.debug and not args.quiet_debug)

@@ -44,6 +44,7 @@ class ModelFailure:
 
 
 _FAILURES: dict[str, tuple[str, str, bool]] = {
+    "recognition_protected": ("Choose the original recognition files and use the same usage details.", RETRY_CHOOSE_BOTH, True),
     "model_bundle_exists": ("These exact files are already copied to this computer. Choose Check again.", RETRY_CHECK_AGAIN, False),
     "model_already_active": ("These files are the ones already in use.", RETRY_NONE, True),
     "model_rollback_unavailable": ("No earlier model files are kept on this computer, so there is nothing to go back to.", RETRY_NONE, True),
@@ -71,6 +72,7 @@ _FAILURES: dict[str, tuple[str, str, bool]] = {
 
 # Ordered: earlier rules win. Patterns match the internal text, never shown to the operator.
 _RULES: tuple[tuple[str, re.Pattern[str]], ...] = tuple((code, re.compile(pattern, re.I)) for code, pattern in (
+    ("recognition_protected", r"original recognition files|configuration is protected"),
     ("model_bundle_exists", r"identical model bundle already exists"),
     ("model_already_active", r"already active"),
     ("model_rollback_unavailable", r"no previous known-good|rollback target is not the retained"),

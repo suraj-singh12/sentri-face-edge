@@ -275,10 +275,13 @@ class ModelActivationService:
         *,
         actor: dict[str, object] | None,
         reason: str = "",
+        expected_action: str | None = None,
     ) -> dict[str, object]:
         operation = _operation_id(operation_id)
         payload = self._decode_token(token, check_expiry=False)
         action = str(payload["action"])
+        if expected_action is not None and action != expected_action:
+            raise ModelActivationRefused("Prepared action is stale")
         bundle_id = str(payload["bundle_id"])
         actor_user_id, actor_username = _actor(actor)
         _optional_bounded(reason, "activation reason", 500)

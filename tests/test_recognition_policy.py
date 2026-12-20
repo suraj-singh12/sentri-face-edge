@@ -1,0 +1,103 @@
+from dataclasses import replace
+
+import pytest
+
+from sentriface import recognition_policy as policy
+from sentriface.api_server import create_server
+from sentriface.errors import ModelSetupError
+from sentriface.storage.sqlite_store import SQLiteIdentityStore
+
+
+def test_invalid_compiled_build_cannot_grant_flex(monkeypatch):
+    monkeypatch.setattr(policy, "__compiled__", True, raising=False)
+    for edition in ("source", "", None, "FLEX", "unknown"):
+        monkeypatch.setattr(policy, "BUILD_EDITION", edition)
+        assert policy.edition() == "edge"
+
+
+def test_library_admission_and_portable_binding(tmp_path, monkeypatch):
+    def library(name):
+        store = SQLiteIdentityStore(tmp_path / name)
+        store.initialize()
+        return store
+
+    monkeypatch.setattr(policy, "BUILD_EDITION", "edge")
+    source = library("first.db")
+    with pytest.raises(ModelSetupError):
+        policy.admit(source, existing=True)
+    policy.admit(source, existing=False)
+    digest = "edge-v1:960:linear:" + "2" * 64
+    source.commit_recognition_policy(policy.SETUP, digest)
+    fresh = library("fresh.db")
+    policy.admit(fresh, existing=False)
+    policy.preserve_on_restore(fresh, source)
+    assert source.recognition_policy() == digest
+    fresh.commit_recognition_policy(policy.SETUP, "edge-v1:960:linear:" + "1" * 64)
+    with pytest.raises(ModelSetupError):
+        policy.preserve_on_restore(fresh, source)
+    with pytest.raises(ModelSetupError):
+        policy.validate_policy(digest[:-1])
+    monkeypatch.setattr(policy, "BUILD_EDITION", "flex")
+    with pytest.raises(ModelSetupError):
+        policy.admit(source, existing=True)
+    legacy = library("legacy.db")
+    assert policy.admit(legacy, existing=True) == policy.FLEX
+    with pytest.raises(ModelSetupError):
+        policy.preserve_on_restore(legacy, source)
+
+
+def test_protected_repair_requires_original_inputs(tmp_path, monkeypatch):
+    from test_browser_operator_flows import _model_rollback_server
+    import hashlib
+    import uuid
+
+    monkeypatch.setattr(policy, "BUILD_EDITION", "edge")
+    server, thread, (first,) = _model_rollback_server(tmp_path, bundles=1)
+    try:
+        binding = server.model_activation.policy()
+        assert server.model_status(None)["protected"]
+        assert server.models_available()
+        authority = server.model_bundles
+        with pytest.raises(ModelSetupError):
+            policy.require_match(binding, first.components, server.model_usage,
+                                 replace(server.config, min_face_size=88))
+        (first.directory / "recognizer.onnx").chmod(0o600)
+        (first.directory / "recognizer.onnx").unlink()
+        assert not server.models_available()
+        assert not server.model_status(None)["ready"]
+
+        def upload(kind, payload):
+            target = authority.begin_upload(kind, "renamed.onnx")
+            target.path.write_bytes(payload)
+            return authority.complete_upload(
+                target, sha256=hashlib.sha256(payload).hexdigest(), size=len(payload),
+            ).upload_id
+
+        def repair(recognizer):
+            return authority.create_bundle(
+                detector_upload_id=upload("detector", b"detector pair 0" * 200),
+                recognizer_upload_id=upload("recognizer", recognizer),
+                calibration_upload_id=None, calibration_profile=None,
+                usage_basis="noncommercial-research", authorized_by="other-owner",
+                repair_policy=binding, config=server.config,
+            )
+
+        with pytest.raises(ModelSetupError):
+            repair(b"other" * 400)
+        candidate = repair(b"recognizer pair 0" * 200)
+        plan = server.model_activation.prepare_model_activation(candidate.bundle_id)
+        server.model_activation.execute(plan["token"], str(uuid.uuid4()),
+                                        actor={"user_id": "seed", "username": "seed"})
+        server.sync_model_runtime_state()
+        assert server.models_available()
+        assert server.model_activation.policy() == binding
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+    server = create_server(port=0, data_dir=tmp_path / "data", runtime="onnx")
+    try:
+        assert server.model_activation.policy() == binding
+        assert not server.models_available()  # Synthetic text fixtures cannot initialize ONNX.
+    finally:
+        server.server_close()
