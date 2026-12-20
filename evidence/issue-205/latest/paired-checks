@@ -1,0 +1,9 @@
+# In sf205-new after installed flex, on the same isolated Windows fixture.
+set -eu -o pipefail
+export PYTHONPATH=".;src;tests;C:/Users/Administrator/qa205"
+proof=../sf205-proof/evidence/issue-205
+root=C:/Users/Administrator/check207pair
+~/py312/python "$proof/parity.py" "$root/edge/onboard" "$root/flex/onboard" > "$proof/latest/parity.log"
+~/py312/python "$proof/archive.py" "$root/edge/assets" dist/windows-x64/2.0.0/private/engineering-provenance.json \
+    "$root/flex/assets" ../sf205-newflex/dist/flex/windows-x64/2.0.0/private/engineering-provenance.json > "$proof/latest/archive.log"
+node "$proof/routes.mjs" "$root/edge/assets" > "$proof/latest/routes.log"

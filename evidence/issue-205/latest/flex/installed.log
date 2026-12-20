@@ -1,0 +1,46 @@
+Installed flex 6bbf52d7c43442efed5f91e593f2cce97edff38b0c02c2c77b320b11039cb998
+persons 402 license_required
+flex ready False protected False
+models/install 422 model_file_unusable
+Runtime {'runtime': 'onnxruntime-cpu', 'provider': 'CPUExecutionProvider', 'detector_input': [1, 3, 640, 640], 'detector_outputs': 1, 'recognizer_input': [1, 3, 112, 112], 'embedding_dimension': 512, 'calibration_valid': True, 'usage_valid': True, 'compatible': True}
+models/activation/execute 409 model_preparation_stale
+Replacement and rollback PASS
+persons 402 license_required
+flex ready True protected False
+persons 402 license_required
+flex ready True protected False
+flex installed activation, restart, same-version repair PASS
+Installed flex 6bbf52d7c43442efed5f91e593f2cce97edff38b0c02c2c77b320b11039cb998
+persons 402 license_required
+flex ready False protected False
+persons 402 license_required
+flex ready True protected False
+Pre-activation restore, restart and policy PASS
+[32m05:58:23[0m | [1mINFO    [0m | [36mapi_server.py:829[0m | [36mlog_event[0m | [1m{"event":"startup","port":18765,"runtime":"onnx","timestamp":"2026-12-20T05:58:23.074484+00:00"}[0m
+[32m05:58:23[0m | [1mINFO    [0m | [36mapi_server.py:829[0m | [36mlog_event[0m | [1m{"error":"Model file not found: [REDACTED_PATH]","event":"model-setup-required","timestamp":"2026-12-20T05:58:23.081548+00:00"}[0m
+[32m05:58:23[0m | [1mINFO    [0m | [36mapi_server.py:829[0m | [36mlog_event[0m | [1m{"event":"initial-admin-created","timestamp":"2026-12-20T05:58:23.335830+00:00","username":"sample-owner"}[0m
+persons 402 license_required
+flex ready False protected False
+[32m05:58:23[0m | [1mINFO    [0m | [36mapi_server.py:829[0m | [36mlog_event[0m | [1m{"backup_id":"backup_2026-12-20_05-58-23_imported-backup-2026-12-20-05-58-18","complete":true,"event":"backup-imported","source_backup_id":"backup_2026-12-20_05-58-18","timestamp":"2026-12-20T05:58:23.857483+00:00"}[0m
+[32m05:58:24[0m | [1mINFO    [0m | [36mapi_server.py:829[0m | [36mlog_event[0m | [1m{"backup_id":"backup_2026-12-20_05-58-23_before-restore-backup-2026-12-20-05-58-2","complete":true,"event":"backup-created","file_count":0,"missing_file_count":0,"operation_id":"restore-safety-74eef352-2800-4124-a26f-7150cd2f19cd","reason":"before-restore-backup_2026-12-20_05-58-23_imported-backup-2026-12-20-05-58-18","size_bytes":667648,"timestamp":"2026-12-20T05:58:24.166180+00:00"}[0m
+[32m05:58:24[0m | [1mINFO    [0m | [36mapi_server.py:829[0m | [36mlog_event[0m | [1m{"backup_id":"backup_2026-12-20_05-58-23_imported-backup-2026-12-20-05-58-18","candidate_database_fingerprint":"9977ae2b0ab9efa52279af6f9b2aaff446ce8188de0fe688b2d8bdabfc23970f","committed":true,"complete":true,"event":"backup-restored","final_database_fingerprint":"10588665876dbd010cfca3b98ad56fc9acd6ee7bd2bed6456d7357d5c8ecfc44","final_integrity_fingerprint":"7513b0b15e7a7b9b585233236a2d4e5335dd618382bcf9161d383b7eeccedb02","final_schema":38,"graph_changed":false,"graph_revision":"g1","manifest_fingerprint":"51e9f6026baf0472d8e8cf61efd8a309435a2d006af803689284ebf214214398","media_fingerprint":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","missing_files":0,"operation_id":"74eef352-2800-4124-a26f-7150cd2f19cd","outcome":"COMMITTED","restored":true,"restored_at":"2026-12-20T05:58:24+00:00","restored_files":0,"safety_backup_id":"backup_2026-12-20_05-58-23_before-restore-backup-2026-12-20-05-58-2","source_schema":38,"staged_integrity_fingerprint":"7513b0b15e7a7b9b5852…[0m
+SentriFace UI running at http://127.0.0.1:18765
+persons 402 license_required
+flex ready False protected False
+persons 402 license_required
+flex ready True protected False
+Fresh directory import, restore, repair, restart PASS
+Installed flex 6bbf52d7c43442efed5f91e593f2cce97edff38b0c02c2c77b320b11039cb998
+Existing unmarked encrypted library
+persons 402 license_required
+flex ready False protected False
+models/install 422 model_file_unusable
+Runtime {'runtime': 'onnxruntime-cpu', 'provider': 'CPUExecutionProvider', 'detector_input': [1, 3, 640, 640], 'detector_outputs': 1, 'recognizer_input': [1, 3, 112, 112], 'embedding_dimension': 512, 'calibration_valid': True, 'usage_valid': True, 'compatible': True}
+models/activation/execute 409 model_preparation_stale
+Replacement and rollback PASS
+persons 402 license_required
+flex ready True protected False
+Compatible library upgrade PASS
+flex incompatible installer refused before changes 1 6bbf52d7c43442efed5f91e593f2cce97edff38b0c02c2c77b320b11039cb998
+flex incompatible installer refused before changes 1 6bbf52d7c43442efed5f91e593f2cce97edff38b0c02c2c77b320b11039cb998
+flex prior version registry fixture upgrade passed. Legacy marker absent: True
