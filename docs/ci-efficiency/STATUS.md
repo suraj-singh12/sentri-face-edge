@@ -25,3 +25,29 @@ classified all 26 changes against `ead28a6` as documentation. Only the Ubuntu
 router ran. GitHub skipped the required Windows context, application tests and
 packaging. Review of the main promotion added regression cases for Windows
 filename restrictions and refreshed candidates based on newer main commits.
+
+## Layer-based routing · 20 December 2026 (#208)
+
+Owner-approved policy: documentation only retains the scope gate; UI-only runs
+frontend/build/browser; backend-only runs the backend platform matrix; both
+runs both. Release-coordinator-only changes run dedicated offline tests.
+Formal release, protected build/installed/security inputs, explicit acceptance,
+CI-policy changes and uncertain scope retain their existing qualification.
+
+Prepared against dev `2c75ce7383e539ad48340a53df2e626d7b574d5e` (tree
+`d1815741f234d857e2068af324312d4d74f4f1a2`). Local qualification:
+`PYTHONPATH=src:. python -m pytest -q tests/test_ci_plan.py tests/test_ci_packaging_acceptance.py tests/test_ci_release_checkpoints.py tests/test_ci_native_shadow.py tests/test_ci_reuse.py`
+passed 383 tests (pinned Markdown parser available in the local environment).
+Workflow YAML and changed Markdown links/sections validated; diff whitespace
+checks passed. New cases cover verified PR/push/merge-group routes, mixed
+changes, protected inputs, unsafe paths and file modes, and workflow conditions.
+
+PR #203 at `7e9f51c4c6bb21073aaf1c845614dabc2bd41d96` has four changed
+paths. Direct replay of those paths selects `release-tooling`, `mode=none`,
+`rehearsal=false`. Its exact hash-verified coordinator and test source passed
+all eight offline unittest cases via the proposed job command. This is a
+path-classification and source test replay, not a qualified merged tree;
+one retrieved documentation blob did not match its advertised hash.
+No hosted results or real deployment claimed. The policy PR itself must
+receive full hosted qualification before owner integration; then observe
+the first representative landed scopes without redundant build triggers.

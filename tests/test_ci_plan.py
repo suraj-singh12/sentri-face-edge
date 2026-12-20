@@ -39,7 +39,7 @@ def test_documentation_routing_across_targets(target, event):
     for path in ["frontend/src/app.jsx", "frontend/public/logo.svg", "src/sentriface/ui_static/assets/a.md",
                  ".github/workflows/ci.yml", "packaging/lgpl/REPLACEMENT.md", "THIRD_PARTY_NOTICES.md",
                  "docs/releases/3.1.4.md", "installer/icon.png", "docs/example.py", "unknown.png"]:
-        assert planner.plan([*paths, path], target, "base", event)[0] == "full", path
+        assert planner.plan([*paths, path], target, "base", event)[0] != "docs", path
 
 
 @pytest.mark.parametrize("path", [
@@ -57,7 +57,7 @@ def test_windows_incompatible_document_paths_require_engineering(path):
     ("merge_group", ["docs/model-neutrality/STATUS.md"], ("docs", "none", False)),
     ("pull_request", ["docs/RELEASE_PROCESS.md"], ("docs", "none", False)),
     ("pull_request", ["docs/model-neutrality/another.md"], ("docs", "none", False)),
-    ("push", ["AGENTS.md", "frontend/src/view.jsx"], ("full", "none", False)),
+    ("push", ["AGENTS.md", "frontend/src/view.jsx"], ("frontend", "none", False)),
     ("push", ["AGENTS.md", "src/sentriface/offline_guard.py"], ("full", "commercial", False)),
     ("pull_request", ["AGENTS.md", planner.REGISTER], ("full", "dual", True)),
     ("pull_request", ["AGENTS.md", ".github/workflows/ci.yml"], ("full", "dual", False)),
@@ -589,3 +589,136 @@ def test_native_shadow_frontend_only_compares_regular_git_modifications(monkeypa
     assert planner.native_shadow_scope(["frontend/src/a.js"], "base", "merge_group", "full", "none") == "full"
     assert planner.native_shadow_scope(["frontend/src/a.js", "src/unknown.py"], "base", "push", "full", "none") == "full"
     assert planner.native_shadow_scope(["frontend/src/a.js"], "base", "push", "full", "commercial") == "full"
+
+
+@pytest.mark.parametrize("target", sorted(planner.LAYER_TARGETS))
+@pytest.mark.parametrize("event", sorted(planner.LAYER_EVENTS))
+@pytest.mark.parametrize("paths,expected", [
+    (["frontend/src/view.jsx", "frontend/tests/view.test.mjs", "src/sentriface/ui_static/index.html",
+      "frontend/public/icon.png", "frontend/index.html", "tests/test_browser_smoke.py", "README.md"],
+     ("frontend", "none", False)),
+    (["src/sentriface/engine.py", "src/sentriface/storage/new_service.py",
+      "tests/test_engine.py", "docs/FEATURES_BY_TAB.md"], ("backend", "none", False)),
+    (["frontend/src/view.jsx", "src/sentriface/engine.py"], ("both", "none", False)),
+    (["AGENTS.md", "docs/RELEASE_PROCESS.md", *planner.COORDINATOR], ("release-tooling", "none", False)),
+    (["frontend/src/view.jsx", *planner.COORDINATOR], ("frontend-tooling", "none", False)),
+    (["src/sentriface/engine.py", *planner.COORDINATOR], ("backend", "none", False)),
+    (["frontend/src/view.jsx", "src/sentriface/engine.py", *planner.COORDINATOR], ("both", "none", False)),
+    (["frontend/src/view.jsx", "installer/test.iss"], ("full", "dual", False)),
+    (["frontend/src/view.jsx", "frontend/package-lock.json"], ("full", "commercial", False)),
+    (["src/sentriface/offline_guard.py"], ("full", "commercial", False)),
+    (["src/sentriface/secure_storage.py"], ("full", "dual", False)),
+    (["frontend/src/aux.js"], ("full", "dual", False)),
+    (["src/sentriface/engine.py", "scripts/unrecognized.py"], ("full", "dual", False)),
+    (["scripts/release_cut.py", planner.REGISTER], ("full", "dual", True)),
+    ([".github/workflows/ci.yml"], ("full", "dual", False)),
+])
+def test_owner_layer_policy(paths, target, event, expected):
+    assert planner.plan(paths, target, "base", event) == expected
+
+
+@pytest.mark.parametrize("target", sorted(planner.LAYER_TARGETS))
+@pytest.mark.parametrize("event", sorted(planner.LAYER_EVENTS))
+def test_coordinator_addition_uses_focused_lane(dev_repo, tmp_path, monkeypatch, target, event):
+    git = planner.git
+    if event == "pull_request":
+        git("switch", "-qc", "coordinator")
+    for path in planner.COORDINATOR:
+        file = Path(path)
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("# offline fixture\n", encoding="utf-8")
+    head = commit_tree("Add owner-side coordinator and test")
+    if event == "pull_request":
+        git("switch", "-q", "dev")
+        git("merge", "--no-ff", "--no-edit", "coordinator")
+        payload = {"pull_request": {"head": {"sha": head}, "base": {
+            "ref": target.removeprefix("refs/heads/"), "sha": dev_repo}}}
+        event_path = tmp_path / ".actions-event"
+        event_path.write_text(json.dumps(payload))
+        monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_path))
+        head = git("rev-parse", "HEAD")
+    output = planner_environment(monkeypatch, tmp_path, dev_repo, head, event, "--route-only", target=target)
+    planner.main()
+    values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert (values["lane"], values["mode"], values["formal"]) == ("release-tooling", "none", "false")
+
+
+@pytest.mark.parametrize("operation", ["missing-test", "deleted-test", "executable-ui", "symlink-backend"])
+def test_unsafe_layer_delta_keeps_full_route(dev_repo, tmp_path, monkeypatch, operation):
+    if operation == "symlink-backend" and sys.platform == "win32":
+        pytest.skip("POSIX symbolic link fixture")
+    if operation in {"missing-test", "deleted-test"}:
+        source = Path("scripts/release_cut.py")
+        source.parent.mkdir()
+        source.write_text("# coordinator\n")
+        if operation == "deleted-test":
+            test = Path("tests/test_release_cut.py")
+            test.parent.mkdir()
+            test.write_text("# tests\n")
+            dev_repo = commit_tree("Initial coordinator")
+            test.unlink()
+    elif operation == "executable-ui":
+        path = Path("frontend/src/a.js")
+        path.parent.mkdir(parents=True)
+        path.write_text("export const x = 1;\n")
+        planner.git("add", str(path))
+        planner.git("update-index", "--chmod=+x", str(path))
+    else:
+        path = Path("src/sentriface/engine.py")
+        path.parent.mkdir(parents=True)
+        path.symlink_to("../../AGENTS.md")
+    if operation == "executable-ui":
+        planner.git("commit", "-qm", "Executable frontend file")
+        head = planner.git("rev-parse", "HEAD")
+    else:
+        head = commit_tree(operation)
+    output = planner_environment(monkeypatch, tmp_path, dev_repo, head, "push", "--route-only")
+    planner.main()
+    assert "lane=full\nmode=dual\nrehearsal=true" in output.read_text()
+
+
+def test_workflow_selects_only_the_planned_layers():
+    # Check the deployed job conditions, including the full/unknown fallback;
+    # keep this independent of hosted Actions or a new YAML dependency.
+    import re
+    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
+    def condition(job):
+        section = workflow.split(f"  {job}:\n", 1)[1]
+        return section.split("    if:", 1)[1].splitlines()[0]
+    def lane_list(job):
+        return set(json.loads(re.search(r"fromJSON\('([^']+)'\)", condition(job)).group(1)))
+    backend_skip = lane_list("backend")
+    frontend_skip = lane_list("frontend")
+    assert frontend_skip == lane_list("lint-and-browser-smoke")
+    tooling_run = lane_list("release-tooling")
+    for lane, expected in {
+        "docs": (False, False, False),
+        "tooling": (False, False, False),
+        "frontend": (False, True, False),
+        "backend": (True, False, False),
+        "both": (True, True, False),
+        "release-tooling": (False, False, True),
+        "frontend-tooling": (False, True, True),
+        "full": (True, True, False),
+        "unknown": (True, True, False),
+    }.items():
+        assert (lane not in backend_skip, lane not in frontend_skip, lane in tooling_run) == expected
+    assert all("needs.packaging-scope.result != 'success'" in condition(job)
+               for job in ("backend", "frontend", "lint-and-browser-smoke"))
+    assert "needs.packaging-scope.result == 'success'" in condition("release-tooling")
+    # Tooling test failure must not become a scope failure and start a Windows build.
+    assert "needs: packaging-scope" in workflow.split("  commercial-candidate:\n", 1)[1].split("    if:", 1)[0]
+    assert "needs: [packaging-scope, backend, frontend, lint-and-browser-smoke]" in workflow
+
+
+def test_backend_layer_still_checks_protected_shared_contracts(dev_repo):
+    path = Path("src/sentriface/api_server.py")
+    path.parent.mkdir(parents=True)
+    path.write_text("def main():\n    return 1\ndef business():\n    return 1\n")
+    base = commit_tree("Shared contract baseline")
+    path.write_text("def main():\n    return 1\ndef business():\n    return 2\n")
+    commit_tree("Ordinary backend change")
+    assert planner.plan([path.as_posix()], planner.DEV, base, "push") == ("backend", "none", False)
+    path.write_text("def main():\n    return 2\ndef business():\n    return 2\n")
+    commit_tree("Protected native startup change")
+    assert planner.plan([path.as_posix()], planner.DEV, base, "push") == ("full", "dual", False)
