@@ -1,0 +1,97 @@
+diff --git a/tests/test_edition_browser.py b/tests/test_edition_browser.py
+index 2efad68f..8475f56f 100644
+--- a/tests/test_edition_browser.py
++++ b/tests/test_edition_browser.py
+@@ -33,18 +33,19 @@ def graph(role, generation):
+ 
+ 
+ def select_pair(page, generation, *, rename=False):
+-    for index, title in enumerate(("Face finder file", "Face matching file")):
+-        button = page.get_by_role("button", name=re.compile("Choose .* for " + title))
+-        with page.expect_file_chooser() as chooser:
+-            button.press("Enter")
+-        contents = graph(index, generation) if generation else b"invalid graph"
+-        with page.expect_response(lambda response: "/api/models/upload?" in response.url):
+-            chooser.value.set_files({"name": f"sample-{rename}-{index}.onnx",
+-                                     "mimeType": "application/octet-stream", "buffer": contents})
++    button = page.get_by_role("button", name=re.compile("^(Choose models|Change)…$"))
++    with page.expect_file_chooser() as chooser:
++        button.press("Enter")
++    chooser.value.set_files([
++        {"name": f"sample-{rename}-{index}.onnx", "mimeType": "application/octet-stream",
++         "buffer": graph(index, generation) if generation else f"invalid graph {index}".encode()}
++        for index in (1, 0)
++    ])
++    page.get_by_role("button", name="Non-commercial research", exact=True).press("Enter")
+     consent = page.get_by_label(re.compile("^I confirm that I am allowed"))
+     expect(consent).not_to_be_checked()
+     consent.check()
+-    page.get_by_role("button", name="Prepare setup").press("Enter")
++    page.get_by_role("button", name="Check files", exact=True).press("Enter")
+ 
+ 
+ @pytest.mark.parametrize("edition", ["edge", "flex"])
+@@ -128,11 +129,10 @@ def exercise(page, edition, data):
+         if directory := os.getenv("SENTRIFACE_SMOKE_SHOTS"):
+             page.screenshot(path=Path(directory) / f"{edition}-{state}.png", animations="disabled")
+ 
+-    research = page.get_by_role("button", name=re.compile("^Non-commercial research"))
+-    research.wait_for()
++    picker = page.get_by_role("button", name="Choose models…", exact=True)
++    picker.wait_for()
+     _clear_toasts(page)
+     shot("setup")
+-    research.press("Enter")
+     page.set_viewport_size({"width": 390, "height": 900})
+     shot("compact")
+     page.set_viewport_size({"width": 1440, "height": 1000})
+@@ -140,7 +140,7 @@ def exercise(page, edition, data):
+     expect(page.get_by_role("region", name="Set up face recognition").get_by_role("alert")).to_be_visible()
+     select_pair(page, 1)
+     confirm = page.get_by_role("dialog")
+-    use = confirm.get_by_role("button", name=re.compile("Use these files|Activate model"))
++    use = confirm.get_by_role("button", name="Turn on", exact=True)
+     use.wait_for()
+     shot("confirm")
+     use.press("Enter")
+@@ -152,8 +152,8 @@ def exercise(page, edition, data):
+     section.evaluate("el => el.scrollIntoView({block:'center'})")
+     _clear_toasts(page)
+     shot("ready")
+-    install = section.get_by_role("button", name="Show install screen")
+-    previous = section.get_by_role("button", name=re.compile("Use previous (model )?files…"))
++    install = section.get_by_role("button", name="Change recognition files…", exact=True)
++    previous = section.get_by_role("button", name="Use previous files…", exact=True)
+     if edition == "edge":
+         expect(install).to_have_count(0)
+         expect(previous).to_have_count(0)
+@@ -170,24 +170,23 @@ def exercise(page, edition, data):
+         repair = page.get_by_role("region", name="Repair face recognition")
+         repair.wait_for()
+         shot("repair")
+-        research.press("Enter")
+         select_pair(page, 2)
+         expect(repair.get_by_role("alert")).to_be_visible()
+         select_pair(page, 1, rename=True)
+-        use.press("Enter")
++        confirm.get_by_role("button", name="Restore", exact=True).press("Enter")
+         expect(repair).to_have_count(0)
+         return
+     install.press("Enter")
+-    research.wait_for()
++    picker.wait_for()
+     shot("replacement")
+-    research.press("Enter")
+     select_pair(page, 2)
+-    use.press("Enter")
++    page.get_by_role("button", name="Change files", exact=True).press("Enter")
+     expect(previous).to_be_enabled()
+     previous.press("Enter")
+-    rollback = confirm.get_by_role("button", name="Use previous files", exact=True)
++    rollback = confirm.get_by_role("button", name="Switch back", exact=True)
+     rollback.wait_for()
+     shot("rollback")
+     rollback.press("Enter")
++    expect(page.get_by_text("Switched to the previous files", exact=True)).to_be_visible()
+     expect(confirm).to_have_count(0)
+     expect(section.get_by_text("Recognition is ready")).to_be_visible()
