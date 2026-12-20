@@ -128,6 +128,22 @@ try:
     assert backups.verify_backup(checkpoint.backup_id)
     print("Retry v38 startup, history, allocation, foreign keys, policy and original backup PASS")
 finally:
-    subprocess.run([target / "unins000.exe", *flags], env=env, check=True, timeout=120)
-    assert unregistered() and store.recognition_policy() == binding
-    print("Uninstalled with preserved policy")
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, registration) as key_entry:
+        uninstall = Path(winreg.QueryValueEx(key_entry, "UninstallString")[0].strip('"'))
+    assert uninstall.parent == target and uninstall.match("unins???.exe")
+    print("Registered uninstaller", uninstall.name)
+    subprocess.run([uninstall, *flags], env=env, check=True, timeout=120)
+    assert unregistered() and store.recognition_policy() == binding and not exe.exists()
+    for _ in range(100):
+        if not uninstall.exists():
+            break
+        time.sleep(0.1)
+    assert not uninstall.exists()
+    leftovers = [item for item in target.rglob("*") if item.is_file()]
+    unexpected = [item for item in leftovers
+                  if item.name not in ("unins000.dat", "unins000.exe") and not item.match("is-*.tmp")]
+    print("Uninstalled with preserved policy. Residual interrupted setup files", len(leftovers),
+          "including unexpected files", len(unexpected))
+    for item in leftovers:
+        print(item.relative_to(target), item.stat().st_size, digest(item))
+    assert not unexpected

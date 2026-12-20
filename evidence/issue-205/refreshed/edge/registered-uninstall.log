@@ -1,0 +1,11 @@
+Edge retained v38 policy. Interrupted unins000.dat empty.
+Registered uninstaller unins001.exe
+Uninstalled with preserved policy. Residual interrupted setup files 4 including non-uninstaller files 2
+Traceback (most recent call last):
+  File "C:\Users\Administrator\edge-cleanup.py", line 35, in <module>
+    assert not unexpected
+           ^^^^^^^^^^^^^^
+AssertionError
+is-7Q6GXKK45U.tmp 6945272
+unins000.dat 0
+unins000.exe 6958822

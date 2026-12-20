@@ -1,0 +1,12 @@
+edge verified installer 989b60dc8534944cae3f9f16c323c34300361813ee99f11c8fcbb42eea5973b9
+Interrupted during extraction with 10 entries. No registration, database identical.
+Retry installed expected executable 9b85fe5be9bfdd9c74760099fc5c3bb755158c5febe43aa57cadd5ed74ea10b0 database identical
+Initial startup exit 1 reported injected failure True
+Verified pre-migration backup, v36 rollback, absent v37 column, preserved person and edition policy
+Retry v38 startup, history, allocation, foreign keys, policy and original backup PASS
+Traceback (most recent call last):
+  File "C:\Users\Administrator\repos\sf205-proof\evidence\issue-205\interruption.py", line 131, in <module>
+    subprocess.run([target / "unins000.exe", *flags], env=env, check=True, timeout=120)
+  File "C:\Users\Administrator\py312\Lib\subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '[WindowsPath('C:/Users/Administrator/check205/edge/interruption-sr1ikvjv/install/unins000.exe'), '/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES']' returned non-zero exit status 1.
