@@ -41,3 +41,7 @@ Record paths, revisions, hashes, commands, outcomes, limitations and decision in
 ## #177 · Repeating the pose comparison
 
 Use the [archived commands and prerequisites](https://github.com/suraj-singh12/sentri-face-edge/tree/e895ae7a866cd6ac2b267407d912be1f54763059/evidence/phase-2/p2.2-p2.3/2026-12-20-r2) and a short disposable test root on Windows. Check publisher hashes and authority locally, use one screened inventory and fresh encrypted libraries per split and pipeline. Freeze on calibration before validation. Record post-hoc confidence experiments separately. Keep aggregate evidence on the evidence branch.
+
+## #197 and #198 · 20 December 2026
+
+Follow the [prospective procedure](VALIDATION.md) with a private read-only freeze, a new encrypted library and a fresh process per split and configuration. Distinguish API tiers, primary comparisons and evaluator deferrals.

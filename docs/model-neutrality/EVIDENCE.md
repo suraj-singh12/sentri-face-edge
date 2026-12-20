@@ -75,3 +75,7 @@ Authorized operators should request that reference from the owner and locate the
 ## P2.2–P2.3 · MAPIR · 20 December 2026
 
 [Immutable comparison, illustrated HTML, licence, commands, diagnostic and checksums](https://github.com/suraj-singh12/sentri-face-edge/tree/e895ae7a866cd6ac2b267407d912be1f54763059/evidence/phase-2/p2.2-p2.3/2026-12-20-r2). All seven archived files verified against SHA-256 on Git blob bytes. Experiment `1b45d28094bcf39405a6b29dea05f5283acd46d3`. Retain local control of authorized files, labels and review records. Rebuild from the exact deposited archive using the [protocol](PHASE2.md#mapir-pose-study).
+
+## #197 and #198 · 20 December 2026
+
+[Permanent record and six checksums](https://github.com/suraj-singh12/sentri-face-edge/tree/5c4d5d790b5332c25e8fd15c07bac57b3ec43a71/evidence/phase-2/p2.2-p2.3/2026-12-20-validation) for source 3188d142386f4a2d7800a8021be9deb892539f01. The [handoff](VALIDATION.md) separates R2 Windows derivations from Linux synthetic regressions. No new photographic qualification.

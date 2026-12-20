@@ -168,6 +168,8 @@ def measure(engine, photos, people, gallery):
         if abs(ranked[0].score - max(per_person.values())) > 1e-6:
             raise RuntimeError("Search and eligible gallery disagree")
         ids = [match.person_id for match in ranked]
+        if len(set(ids)) != len(ids):
+            raise RuntimeError("Ranking must contain distinct people")
         rank = ids.index(truth) + 1 if truth in ids else None
         top = ranked[0].score
         gap = top - ranked[1].score if len(ranked) > 1 else None

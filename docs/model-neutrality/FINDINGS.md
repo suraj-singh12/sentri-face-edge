@@ -82,3 +82,7 @@ Read the exact CSV row AND applicable full report section, evidence excerpts and
 ## N41 · 20 December 2026 · OPEN
 
 [Direct publisher evidence and measured pose limitations](https://github.com/suraj-singh12/sentri-face-edge/tree/e895ae7a866cd6ac2b267407d912be1f54763059/evidence/phase-2/p2.2-p2.3/2026-12-20-r2) establish a material detection and identification shortfall for the pinned candidate. Verify third-party rights and training provenance, the lower-confidence detector on fresh identities and agreed operational targets before disposition.
+
+## #197 and #198 · 20 December 2026
+
+N41 remains open. [Pipeline and review evidence](VALIDATION.md) separates 16 detection losses and five score rejections at .90. Exploratory .80 leaves 13 score rejections and no conservative gap loss. No proven alignment defect or redistribution clearance.

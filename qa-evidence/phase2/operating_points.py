@@ -7,6 +7,7 @@ from math import floor
 import numpy as np
 
 from benchmark import summary
+from sentriface.api_server import DUPLICATE_MATCH_SCORE
 
 
 @dataclass(frozen=True)
@@ -61,14 +62,31 @@ def cluster_interval(errors):
     return np.percentile(totals[:, 0] / totals[:, 1], [2.5, 97.5]).round(4).tolist()
 
 
+def decision(probe, policy):
+    """Research disposition. Deferral still counts toward operator workload."""
+    if probe.best is None:
+        return "unscored"
+    if probe.best < policy.possible:
+        return "reject"
+    if policy.margin > 0 and (probe.gap is None or probe.gap < policy.margin):
+        return "defer"
+    if probe.best >= DUPLICATE_MATCH_SCORE:
+        return "duplicate"
+    if probe.best >= policy.strong:
+        return "strong"
+    return "likely" if probe.best >= policy.likely else "possible"
+
+
 def evaluate(probes, policy):
     counts = Counter()
     errors = {"fpir": defaultdict(list), "fnir": defaultdict(list)}
     for probe in probes:
         role = "known" if probe.known else "unknown"
         counts[role] += 1
-        suggested = probe.best is not None and probe.best >= policy.possible
-        ambiguous = suggested and policy.margin > 0 and (probe.gap is None or probe.gap < policy.margin)
+        tier = decision(probe, policy)
+        counts[f"{role}_{tier}"] += 1
+        suggested = tier not in {"unscored", "reject"}
+        ambiguous = tier == "defer"
         accepted = suggested and not ambiguous
         correct = accepted and probe.rank == 1
         counts["review"] += int(suggested)
@@ -79,11 +97,6 @@ def evaluate(probes, policy):
         if probe.best is None:
             counts[role + "_failure"] += 1
         if accepted:
-            tier = "possible"
-            if probe.best >= policy.strong:
-                tier = "strong"
-            elif probe.best >= policy.likely:
-                tier = "likely"
             counts[tier] += 1
             counts[tier + "_wrong"] += int(not correct)
         if probe.known:

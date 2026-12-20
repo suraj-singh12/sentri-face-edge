@@ -167,3 +167,7 @@ legacy sibling alongside the ordinary data, licensing and firewall checks.
 ## #177 · 20 December 2026
 
 [Photographic comparison](PHASE2.md#mapir-pose-study) on engine `1591852`, experiment `1b45d28094bcf39405a6b29dea05f5283acd46d3`. Live dev observed at `ac83b11c20a8e30691a49fa9edc53fbcbf883b0d`. Keep review on the isolated candidate line. 86 distinct backend tests, nine subtests and both Edge browser profiles passed locally with short test paths. Longer Windows upload paths, independent validation, owner targets, Mac verification and rights review remain open. [Evidence](https://github.com/suraj-singh12/sentri-face-edge/tree/e895ae7a866cd6ac2b267407d912be1f54763059/evidence/phase-2/p2.2-p2.3/2026-12-20-r2)
+
+## #197 and #198 · 20 December 2026
+
+[Isolated handoff](VALIDATION.md) from #195 ec93a0000450244a4503c508d89dc893316d71fc. Linux workflow checks passed. Independent photographic validation is blocked on data and the authorized baseline quartet. No release or integration.

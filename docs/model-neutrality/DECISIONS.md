@@ -103,3 +103,7 @@ The owner authorized a separate source candidate while P1.5 remains active. Base
 ## #177 · Experimental choice pending owner acceptance
 
 Choose [conservative review](PHASE2.md#mapir-pose-study) for the next isolated trial. Conservative tied Balanced at 44/65 known suggestions and retained more separation from the hardest observed negative. Sensitive admitted an unknown. The 0.80 detector experiment requires fresh validation and its own space. Hold commercial adoption.
+
+## #197 and #198 · 20 December 2026
+
+[Research recommendation](VALIDATION.md) pending owner acceptance. Qualify .80 independently with the same conservative cuts. Keep .21 evaluator-only and require explicit operator confirmation. No threshold, UI or release decision inferred.

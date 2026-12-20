@@ -111,3 +111,7 @@ The owner authorized isolated acquisition, integration, benchmarking and calibra
 ## #177 · Next qualification gate
 
 The [paired pose study](PHASE2.md#mapir-pose-study) leaves P2.2 and P2.3 qualification open. Validate frozen cuts on fresh multi-session identities at representative gallery sizes, challenge incorrect prompts, confirm owner error budgets, address Windows path depth and complete Mac and rights review before any adoption decision.
+
+## #197 and #198 · 20 December 2026
+
+[Next controlled comparison](VALIDATION.md) requires independently labelled longitudinal subjects, larger galleries, verified hard negatives, real groups, approved error budgets and authorized bundles. Keep the same reported splits and do not refit on final scores.
