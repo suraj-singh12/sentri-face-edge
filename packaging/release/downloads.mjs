@@ -9,7 +9,35 @@ const reference = {
 
 async function sha256(bytes) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return hex(digest);
+}
+
+function hex(digest) {
   return Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Keep the last chunk until the Worker has checked the full upstream stream.
+// A mismatch aborts the transfer even when GitHub reports the expected length.
+function verifiedBody(body, asset) {
+  const stream = new crypto.DigestStream("SHA-256");
+  const writer = stream.getWriter();
+  let received = 0;
+  let last;
+  return body.pipeThrough(new TransformStream({
+    async transform(chunk, controller) {
+      received += chunk.byteLength;
+      if (received > asset.size) throw Error();
+      await writer.write(chunk);
+      if (last) controller.enqueue(last);
+      last = chunk;
+    },
+    async flush(controller) {
+      await writer.close();
+      const digest = hex(new Uint8Array(await stream.digest));
+      if (received !== asset.size || "sha256:" + digest !== asset.digest) throw Error();
+      controller.enqueue(last);
+    },
+  }));
 }
 
 async function github(path, token, binary = false) {
@@ -114,10 +142,9 @@ async function download(pin, filename, token, probe = false) {
     if (response.status !== 200) throw Error();
     const binary = filename.endsWith(".exe") || filename.endsWith(".zip");
     if (binary && asset.size > 8 * 1024 * 1024) {
-      // Large assets stream from GitHub. The coordinator hashes every byte before accepting a cut.
       const length = response.headers.get("Content-Length");
       if (!response.body || Number(length) !== asset.size) throw Error();
-      body = response.body;
+      body = verifiedBody(response.body, asset);
     } else {
       if (asset.size > 8 * 1024 * 1024) throw Error();
       body = await response.arrayBuffer();

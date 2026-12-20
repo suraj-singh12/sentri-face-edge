@@ -185,3 +185,48 @@ test("even a pinned Edge manifest must exclude private metadata and match instal
     assert.equal((await request()).status, 502);
   }
 });
+
+test("large downloads abort on corrupt or truncated upstream bytes", async t => {
+  // Node lacks the Cloudflare Workers DigestStream API.
+  crypto.DigestStream = class extends WritableStream {
+    constructor(algorithm) {
+      const digest = createHash(algorithm);
+      const result = Promise.withResolvers();
+      super({
+        write(chunk) { digest.update(chunk); },
+        close() { result.resolve(digest.digest()); },
+      });
+      this.digest = result.promise;
+    }
+  };
+  t.after(() => { delete crypto.DigestStream; });
+  const cut = fixture("3.2.0");
+  const installer = cut.release.assets[2];
+  const bytes = new Uint8Array(9 * 1024 * 1024);
+  const data = JSON.parse(cut.manifest);
+  Object.assign(data.assets[1], { size_bytes: bytes.length, sha256: hash(bytes) });
+  Object.assign(installer, { size: bytes.length, digest: "sha256:" + hash(bytes) });
+  cut.manifest = JSON.stringify(data);
+  cut.pin.sha256 = hash(cut.manifest);
+  Object.assign(cut.release.assets[0], { digest: "sha256:" + cut.pin.sha256, size: cut.manifest.length });
+  let length = bytes.length;
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url === api) return Response.json(repo);
+    if (url.endsWith("/tags/v3.2.0")) return Response.json(cut.release);
+    if (url.endsWith("/assets/1")) return new Response(cut.manifest);
+    assert.ok(url.endsWith("/assets/" + installer.id));
+    return new Response(bytes.subarray(0, length), { headers: { "Content-Length": String(installer.size) } });
+  });
+  const read = async () => {
+    const response = await worker.fetch(new Request(origin + "/latest/" + installer.name), {
+      DOWNLOADS_ENABLED: "true", GITHUB_TOKEN: "fixture", APPROVED_RELEASES: JSON.stringify({ latest: cut.pin }),
+    });
+    assert.equal(response.status, 200);
+    return response.arrayBuffer();
+  };
+  assert.equal(hash(new Uint8Array(await read())), data.assets[1].sha256);
+  bytes[0] = 42;
+  await assert.rejects(read());
+  length--;
+  await assert.rejects(read());
+});

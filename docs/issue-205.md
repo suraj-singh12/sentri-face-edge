@@ -328,3 +328,13 @@ runtime overrides and forced local setup. Combined UI passed 266. Installed brow
 Native C compilation and combined backend running on disposable 6af119019b1d330358c9d2c93b9f46113d3b6742.
 Next run bash final-check edge there after successful build, then final-browser, final-accept and final-assemble.
 Repeat for Flex after uninstall. Keep unsigned and nonpublishable. No hosted run.
+
+### Paired previous and transfer checks · 03:41 UTC
+
+Use [this coordinator delta and rehearsal tools](https://github.com/suraj-singh12/sentri-face-edge/tree/c537ae11806873e13e4a901d80eef15fd527638d/evidence/issue-205)
+in preference to earlier versions. After #203 lands apply after-203.patch to the coordinator and its tests.
+The updated coordinator rereads the previous pair and checkout evidence before retaining that slot.
+Nine offline coordinator tests passed with python -m pytest -q tests/test_release_cut.py against the
+#203 checkout with the #205 pipeline and delta. Worker node --test tests/downloads.test.mjs passed seven,
+including large corrupt and truncated binaries with valid upstream metadata. Node uses a DigestStream
+stand-in. The native Worker runtime and production service remain outside this local rehearsal.

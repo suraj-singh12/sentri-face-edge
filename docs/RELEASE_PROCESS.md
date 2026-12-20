@@ -255,6 +255,10 @@ Use this configuration template only after replacing X.Y.Z and the digest placeh
 If verification fails, remove both variables together and redeploy verification mode. Confirm the holding page and 404 on both download prefixes. Preserve the private release, provenance and observed hashes. Reopen access only after resolving the discrepancy and reconfirming approval. Never roll back to a historical public asset.
 The handler checks the published prerelease, pinned manifest and GitHub
 asset digests before streaming. It withholds drafts and unlisted files.
+It checks small responses before delivery. For large binaries, it requires the
+upstream length, hashes incoming chunks with Workers DigestStream and withholds
+the last chunk until the digest and total length match. A stream error can leave
+a partial file. Check the complete download against its approved checksum.
 The first pin leaves previous unavailable until another release is approved.
 
 Treat each Windows slot as an independent version and manifest pin. GitHub Latest, publication order and CI completion never select either slot. For a distribution rollback, require owner approval of the exact replacement pin and verify every asset again, or withdraw access using the procedure above. Changing a download route cannot downgrade an installed library. Setup refuses in-place downgrades.
