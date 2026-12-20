@@ -236,8 +236,13 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
     && (selected.usage_basis !== "commercial-license" || (form.licensor && form.licenseReference))
     && (selected.usage_basis !== "permissive-license" || form.licenseName);
   const steps = replacing ? null : <SetupSteps current={1} />;
-  const title = replacing ? "Replace model files" : "Set up face recognition";
-  const text = replacing
+  const repairing = status?.protected;
+  const title = repairing ? "Repair face recognition" : replacing ? "Replace model files" : "Set up face recognition";
+  const text = repairing
+    ? "Choose the original files, matching settings and usage details. Recognition stays paused until they match."
+    : status?.edition === "edge"
+      ? "Choose two files on this computer. Once you confirm, this library will always use these files and settings. Keep them for recovery."
+      : replacing
     ? "Choose the two new model files. The current files stay active until you confirm a checked pair. Use a recognizer compatible with the saved face data."
     : "Choose the two model files on this computer. SentriFace checks, copies, and configures them for you.";
   const errorNote = error ? (
@@ -261,7 +266,11 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
         opened={Boolean(preparation)}
         tone="safe"
         title="Activate this model?"
-        message="Choose your model files while the library is empty. Once face embeddings are saved, this library requires the original detector and recognizer in the same embedding space. Keep both files for recovery."
+        message={repairing
+          ? "Recognition will resume with the original files and settings."
+          : status?.edition === "edge"
+            ? "This choice is permanent for this library. Keep the original files and matching settings for recovery."
+            : "Choose your model files while the library is empty. Once face embeddings are saved, this library requires the original detector and recognizer in the same embedding space. Keep both files for recovery."}
         item={{
           name: form.detectorName && form.recognizerName ? `${form.detectorName} and ${form.recognizerName}` : componentSummary(preparation?.bundle),
           detail: preparation?.expires_at ? `All checks passed · Confirm before ${new Date(preparation.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "All checks passed",
@@ -271,10 +280,10 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
         onClose={() => setPreparation(null)}
         onConfirm={activate}
       />
-      {!replacing && status?.active_bundle ? (
+      {!repairing && !replacing && status?.active_bundle ? (
         <SfNote tone="warn"><b>Recognition paused. </b>{status.error || "Check the model files before using recognition again."}</SfNote>
       ) : null}
-      {candidateBundle ? (
+      {!repairing && candidateBundle ? (
         <>
           <SfNote tone="info"><b>Model files were copied earlier. </b>They have not been activated. Check them again to continue, or choose different files.</SfNote>
           <p className="sf-gate-cap sf-cap">{componentSummary(candidateBundle)}</p>

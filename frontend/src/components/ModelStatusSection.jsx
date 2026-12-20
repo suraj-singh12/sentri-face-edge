@@ -76,6 +76,7 @@ export function ModelStatusSection({ onChanged }) {
   const active = status.active_bundle;
   const usage = status.usage || {};
   const ready = status.ready;
+  const canChange = real && status.can_configure && !status.protected && status.edition !== "edge";
   const tag = ready ? <SfTag tone="pos" icon={IconCheck}>Ready</SfTag> : <SfTag tone="warn" icon={IconAlertTriangle}>Not ready</SfTag>;
   return (
     <SfSection className="sf-model-status" title="Face recognition" aria-label="Face recognition">
@@ -94,12 +95,12 @@ export function ModelStatusSection({ onChanged }) {
       <SfRows>
         <SfRow title="Face finder" description={real ? "Finds faces in a photo." : "Development component."}>{tag}</SfRow>
         <SfRow title="Face comparer" description={real ? "Provides face embeddings for matching." : "Development component."}>{tag}</SfRow>
-        {real && status.can_configure ? (
+        {canChange ? (
           <SfRow title="Replace model files" description="Models are installed from files you provide. Nothing is downloaded.">
             <Button variant="default" onClick={() => setReplacing(true)}>Show install screen</Button>
           </SfRow>
         ) : null}
-        {real && status.can_configure && active ? (
+        {canChange && active ? (
           <SfRow title="Use previous model files" description={status.rollback_available
             ? "Go back to the pair that was active before these files. The current files stay in use until the switch succeeds."
             : status.previous_bundle_retained
@@ -109,8 +110,8 @@ export function ModelStatusSection({ onChanged }) {
           </SfRow>
         ) : null}
       </SfRows>
-      {rollbackError ? <SfNote tone="crit" role="alert"><b>The earlier model files were not used. </b>{rollbackError}</SfNote> : null}
-      <ConfirmDialog
+      {canChange && rollbackError ? <SfNote tone="crit" role="alert"><b>The earlier model files were not used. </b>{rollbackError}</SfNote> : null}
+      {canChange ? <ConfirmDialog
         opened={Boolean(rollback)}
         tone="caution"
         title="Use the previous model files?"
@@ -123,7 +124,7 @@ export function ModelStatusSection({ onChanged }) {
         returnFocus={false}
         onClose={closeRollback}
         onConfirm={executeRollback}
-      />
+      /> : null}
       {real && active ? (
         <SfKeyValues className="sf-rows" label="Installed models" rows={[
           ["Use", USE_LABELS[usage.usage_basis] || "Not recorded"],
@@ -131,14 +132,14 @@ export function ModelStatusSection({ onChanged }) {
           usage.license_name ? ["Model licence", usage.license_name] : null,
           ["Activated", active.activated_at ? `${formatSystemDate(active.activated_at)} · ${formatSystemTime(active.activated_at)}` : "Not recorded"],
           status.can_configure ? ["Declared by", usage.authorized_by || "Not recorded"] : null,
-          ["Earlier files kept", status.previous_bundle_retained ? "Yes, the previous pair is kept" : "No"],
+          canChange && ["Earlier files kept", status.previous_bundle_retained ? "Yes, the previous pair is kept" : "No"],
         ].filter(Boolean)} />
       ) : null}
-      <Modal opened={replacing} onClose={() => setReplacing(false)} fullScreen withCloseButton={false} padding={0}
+      {canChange ? <Modal opened={replacing} onClose={() => setReplacing(false)} fullScreen withCloseButton={false} padding={0}
         classNames={{ body: "sf-model-replace" }} aria-label="Replace model files">
         {replacing ? <ModelSetup status={status} replacing onCancel={() => setReplacing(false)}
           onActivated={async () => { setReplacing(false); await refresh(); onChanged?.(); }} /> : null}
-      </Modal>
+      </Modal> : null}
     </SfSection>
   );
 }

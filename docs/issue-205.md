@@ -68,3 +68,14 @@ tests/test_{recognition_policy,release_self_test}.py (5). Synthetic repair uses 
 [Logs](https://github.com/suraj-singh12/sentri-face-edge/tree/f743c2e1434f077361fa3478bd755f3489782a0d/evidence/issue-205).
 Next rerun policy tests and implement the UI against dev and #204. Build stamping, installed upgrades,
 real ONNX acceptance, archive, routing and delivery remain open. No #205 CI.
+
+### M3 · 02:59 UTC
+
+ModelGate explains permanence before confirmation and identical repair on failure. ModelStatusSection removes
+change controls, dialogs and retention detail for Edge. Built static assets with npm --prefix frontend run build.
+npm --prefix frontend test passed 264 on dev-based work and 266 on disposable #204 with #203 scripts/tests
+and #205 changes applied to the equivalent plain-language controls. Both Vite builds passed with size warning.
+Rechecked tests/test_recognition_policy.py tests/test_model_activation.py and the old copy test, 17 passed.
+[Logs](https://github.com/suraj-singh12/sentri-face-edge/tree/a72ced1533c234ef79f3f893bd37619b834fed3d/evidence/issue-205).
+Resolve overlapping copy with #204 wording, then rebuild static assets. Actual screens pending. No CI yet.
+Next implement -Edition and installer checks then compile the combined application with MSVC and Inno 7.
