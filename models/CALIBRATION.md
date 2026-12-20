@@ -25,3 +25,9 @@ changes.
 
 [The YuNet and AuraFace evaluation profile](../docs/model-neutrality/PHASE2.md#p23--calibration)
 is bound to both weights and their pipeline.
+
+The [MAPIR experiment](../docs/model-neutrality/PHASE2.md#mapir-pose-study)
+provides a separate evaluation-only profile under QA. Its three cutoffs
+apply to the pinned 0.90 detector. The evaluator measures the additional
+runner-up gap separately. Owner operating targets and population qualification
+remain pending.
