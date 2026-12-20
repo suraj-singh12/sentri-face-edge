@@ -1,3 +1,37 @@
+## Final installed qualification for #206 · faf6488f8205a9b4a88fb8b678a0388843ae1da3
+
+Both unsigned Commercial BYOM 2.0.0 installers were built on one Windows Server 2022 host from `faf6488f8205a9b4a88fb8b678a0388843ae1da3` (tree `fed1ab5d39164b91845e9a8f8f7a3971bf9b95e8`), based on dev `11e534b21c02eb6394514c533ff8a736906692c4`. The runs included the restored declaration and the keyboard-focus correction. This record supersedes the installer results below. The earlier installers came from disposable combinations.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `SentriFaceEdge-2.0.0-x64.exe` | `410714590842bee69deeac24f9501f9dee932c431751980dc7796902e305fe11` |
+| `SentriFaceEdgeFlex-2.0.0-x64.exe` | `783f43add3da7f83c685797af84b7e5a937f63f8ffb6fb0032de29d043aef073` |
+| Installed Edge `SentriFaceEdge.exe` | `629cb60cb6eb67430584e3537a3f3455875fe683c67a0eaf4e8327bdbc2c7c95` |
+| Installed Flex `SentriFaceEdge.exe` | `e2074c9f92c5aacd261f57d0a90b03825c51f85e0077f91dab6250f3974e8908` |
+
+Both editions passed these checks:
+- clean install, payload inspection, uninstall and populated reinstall;
+- keyboard setup with failed activation and retry, mandatory declaration and confirmation;
+- ready Settings and compact layout;
+- restart, pre-activation restore, and fresh-directory import, restore and repair;
+- prior-version registry fixture upgrade;
+- refusal of the opposite-edition installer and library;
+- startup refusal when a protection record is missing;
+- native sessions and recognition parity, with identical detection and embedding hashes;
+- offline formal-rehearsal assembly and archive readback.
+
+Edge refused different files and offered no replacement or rollback. It repaired from renamed originals. Flex passed replacement, confirmed Switch back and an unmarked-library upgrade. In the simulated download slots, only Edge was served.
+
+Source checks: 267 frontend, 7 Worker, 681 focused Python (16 skipped, 88 subtests) and 2 edition-browser tests passed (1 skipped).
+
+[Final evidence, logs and installed screenshots](https://github.com/suraj-singh12/sentri-face-edge/tree/29a70d522885d95a935421fbdad91d390087029e/evidence/issue-205/final-206)
+
+These development gates are complete. The following release-only gates remain open and are not claimed:
+- genuine pilot upgrade (published 3.1.0 is newer than 2.0.0);
+- second-host restore (one host available);
+- licensed in-app matching and operator finalization (no authorized licensed input);
+- signed paired formal release, private archive readback and controlled Cloudflare verification.
+
 ## Integration checkpoint for #206 against dev 11e534b21c02eb6394514c533ff8a736906692c4
 
 This supersedes the dependency list below. #210, #203 and #204 have landed.
