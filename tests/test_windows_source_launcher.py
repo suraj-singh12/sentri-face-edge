@@ -17,7 +17,9 @@ POWERSHELL = shutil.which("powershell") or shutil.which("pwsh")
 
 @unittest.skipUnless(os.name == "nt" and POWERSHELL, "Windows PowerShell is required")
 class WindowsSourceLauncherTest(unittest.TestCase):
-    def _run(self, *arguments: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    def _run(
+        self, *arguments: str, env: dict[str, str], script: Path = LAUNCHER
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [
                 POWERSHELL,
@@ -26,7 +28,7 @@ class WindowsSourceLauncherTest(unittest.TestCase):
                 "-ExecutionPolicy",
                 "Bypass",
                 "-File",
-                str(LAUNCHER),
+                str(script),
                 *arguments,
             ],
             cwd=ROOT,
@@ -50,12 +52,16 @@ class WindowsSourceLauncherTest(unittest.TestCase):
     def test_moved_requirements_preserve_existing_dependency_fingerprint(self) -> None:
         # Run the launcher's fingerprint calculation without installing packages or starting the UI.
         launcher = LAUNCHER.read_text(encoding="utf-8")
-        calculation = launcher[launcher.index("$DependencyFiles ="):launcher.index("$FingerprintFile =")]
-        result = subprocess.run(
-            [POWERSHELL, "-NoProfile", "-NonInteractive", "-Command",
-             "$ErrorActionPreference = 'Stop'\n" + calculation + "\n$DependencyFingerprint"],
-            cwd=ROOT, capture_output=True, text=True, check=True, timeout=120,
-        )
+        start = launcher.index("$DependencyFiles =")
+        end = launcher.index("$FingerprintFile =", start)
+        with tempfile.TemporaryDirectory() as temporary:
+            script = Path(temporary) / "fingerprint.ps1"
+            script.write_text(
+                "$ErrorActionPreference = 'Stop'\n" + launcher[start:end] + "\n$DependencyFingerprint\n",
+                encoding="utf-8-sig",
+            )
+            result = self._run(env=dict(os.environ), script=script)
+        self.assertEqual(result.returncode, 0, result.stderr)
         files = [
             ROOT / "pyproject.toml",
             ROOT / "requirements/requirements-runtime.txt",
