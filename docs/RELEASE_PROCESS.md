@@ -63,7 +63,7 @@ Use a new path outside the checkout in an owner-only directory. The independent 
 | prior | Exact current slot object or an empty object in verification mode |
 | retain_latest_as_previous | True only if the current latest is approved for rollback |
 
-The wait ends after two hours. If acceptance or publication is still pending, inspect existing runs and resume with --accepted in place of --await-receipt. Never recut. Without either option --execute only creates the branch. The coordinator does not merge PRs, perform Windows acceptance, manufacture approvals or edit release history. The release coordinator remains responsible for those checks and final documentation.
+The wait ends after two hours. If acceptance or publication is still pending, inspect existing runs and resume with --accepted in place of --await-receipt. Resume requires both live slots to match the receipt’s prior state or its full approved target. Reconcile any missing or unexpected previous download before continuing. Never recut. Without either option --execute only creates the branch. The coordinator does not merge PRs, perform Windows acceptance, manufacture approvals or edit release history. The release coordinator remains responsible for those checks and final documentation.
 
 ## Repositories
 

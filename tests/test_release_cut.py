@@ -89,7 +89,12 @@ class ReleaseCut(unittest.TestCase):
             cut.finish(BASE, VERSION, SHA, None, proof)
             pins = {"latest": PIN, "previous": prior["latest"]}
             mocks["upload"].assert_called_once_with(pins)
+            mocks["bindings"].return_value = {"latest": PIN}
+            with self.assertRaisesRegex(ERROR, "Unexpected live slots"):
+                cut.finish(BASE, VERSION, SHA, None, proof)
             mocks["bindings"].return_value = pins
+            with self.assertRaisesRegex(ERROR, "Unexpected live slots"):
+                cut.finish(BASE, VERSION, SHA, None, dict(proof, retain_latest_as_previous=False))
             cut.finish(BASE, VERSION, SHA, None, proof)
             mocks["publish"].assert_called_once()
             mocks["activate"].assert_called_once()

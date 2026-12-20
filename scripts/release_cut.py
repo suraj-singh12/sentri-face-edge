@@ -236,17 +236,18 @@ def finish(base, version, sha, archive, proof):
     old = active()
     prior = bindings(old)
     pin = {"version": version, "sha256": digest}
-    already = prior.get("latest") == pin
-    require(already or prior == proof["prior"], "Unexpected live slots")
+    approved_prior = proof["prior"]
     require(version != "3.0.0", "Historical release is unavailable")
     pins = {"latest": pin}
-    if not already and "latest" in prior:
-        previous = prior["latest"]
+    if "latest" in approved_prior:
+        previous = approved_prior["latest"]
         require(tuple(map(int, previous["version"].split("."))) < tuple(map(int, version.split("."))),
                 "Refusing downgrade")
         if proof["retain_latest_as_previous"] is True:
             require(previous["version"] != "3.0.0", "Historical release is unavailable")
             pins["previous"] = previous
+    already = prior == pins
+    require(already or prior == approved_prior, "Unexpected live slots")
     verify_slots(prior)
     for stage in ("draft", "published"):
         with tempfile.TemporaryDirectory() as tmp:
