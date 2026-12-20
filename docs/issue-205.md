@@ -131,3 +131,29 @@ PYTHONPATH='src;../sf205-combined' python -m pytest -q ../sf205-combined/tests/t
 passed 8 (fixture rollback included). Active local Windows runs only, no hosted CI.
 Next run the opt-in browser regression with synthetic ONNX graphs against the combined
 application. Check damaged-bundle repair, reinstall and paired artifact hashes after compilation.
+
+### M2, M3 and M6 source acceptance · 03:13 UTC
+
+From 98cb74d2e61789b4ac29c3f2b96316a3487ba6af. [Full Windows captures](https://github.com/suraj-singh12/sentri-face-edge/tree/4d9ea5acb8be25e30e67b033ed11b069baaeb748/evidence/issue-205/screens)
+and [exact disposable diff from #204](https://github.com/suraj-singh12/sentri-face-edge/blob/4d9ea5acb8be25e30e67b033ed11b069baaeb748/evidence/issue-205/combined.patch).
+Use Python 3.12 with the release lock and isolated onnx 1.19.1, Playwright 1.56 and Edge.
+Set SENTRIFACE_EDITION_SMOKE=1, SENTRIFACE_QA_CHROMIUM to the browser executable and
+SENTRIFACE_SMOKE_SHOTS to an empty directory. From the combined checkout run
+python -m pytest -c pyproject.toml -q ../sentri-face-edge/tests/test_edition_browser.py.
+Tests set the compiler constant in source. They exercise the real HTTP service, generated
+ONNX graphs, encrypted storage, keyboard setup, invalid-file retry and restart.
+An invalid synthetic account name was corrected. The first pytest config loaded the earlier
+UI and the Flex selector failed. Explicit combined config served index-DWzSdYTQ.js. Flex
+passed replacement and rollback. A wrong test path for the immutable bundle was corrected
+to the authority root. Edge rerun passed missing-file recovery, refusal of different files,
+renamed repair and restart. The browser disconnected during reload. Screens are source
+acceptance. The installed matrix requires both installers.
+
+Reconciled private 3.1.0 in RELEASES.md with the historical 3.0.0 probe. Both retain
+Commercial filenames and are ineligible for new customer slots. Added policy propagation
+to the export/import/fresh-target restore test and isolated each CI lifecycle program folder.
+node --test tests/downloads.test.mjs passed 4. python -m pytest -q tests/test_release_pipeline.py
+tests/test_ci_installer.py tests/test_backup_service.py -k 'not failure_injection and (release_pipeline or ci_installer or export_import_round_trip or pre_activation)'
+passed 130, one skipped. No active hosted CI. Flex native self-test passed, installer packaging
+in progress. Edge backend still running. Next run scripts/inspect_installed_variant.ps1
+-Variant Commercial -ExactCleanCommercial against each installer and its own payload manifest.

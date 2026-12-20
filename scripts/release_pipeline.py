@@ -100,10 +100,12 @@ def changed_from_main(root: Path = ROOT, main: str = "origin/main") -> list[str]
 
 # ---------------------------------------------------------------- asset allowlists
 
-HISTORICAL_COMMERCIAL = {"3.0.0"}
+HISTORICAL_COMMERCIAL = {"3.0.0", "3.1.0"}
 
 
 def commercial_assets(version: str, edition: str = "edge") -> list[str]:
+    if edition == "flex" and version in HISTORICAL_COMMERCIAL:
+        raise ReleaseError("Historical releases had no Flex installer")
     if edition not in ("edge", "flex"):
         raise ReleaseError("Unknown product edition")
     stem = "SentriFaceEdgeFlex" if edition == "flex" else "SentriFaceEdge"
@@ -974,6 +976,8 @@ def plan_commercial(github: Any, destinations: list[Destination], version: str, 
     require_private_origin(github, destination)
     release = find_release(github, destination.repository, f"v{version}")
     if release is None:
+        if version in HISTORICAL_COMMERCIAL:
+            raise ReleaseError("A historical version cannot be rebuilt")
         if find_release(github, destination.repository, "owner-" + version):
             raise ReleaseError("Existing owner archive requires reconciliation before rebuilding")
         return "build"

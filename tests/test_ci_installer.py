@@ -67,7 +67,7 @@ def test_invalid_artifact_refused(candidate, mutation):
     root, directory, name, _ = candidate
     if mutation == 'missing': (directory / name).unlink()
     elif mutation == 'checksum': (directory / (name + '.sha256')).write_text('0'*64 + '  ' + name)
-    elif mutation == 'ambiguous': (directory / 'SentriFaceEdge-2.0.0-x64.exe').write_bytes(b'x')
+    elif mutation == 'ambiguous': (directory / 'SentriFaceEdgeFlex-2.0.0-x64.exe').write_bytes(b'x')
     elif mutation == 'ambiguous-extra': (directory / 'SentriFaceEdge-9.9.9-x64.exe').write_bytes(b'x')
     elif mutation == 'inspection': (directory / 'artifact-inspection-commercial.json').write_text('{"status":"FAIL"}')
     else:

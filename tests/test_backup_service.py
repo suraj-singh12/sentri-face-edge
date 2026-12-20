@@ -303,6 +303,13 @@ class BackupServiceTest(unittest.TestCase):
             source_db = root / "source" / "sentriface.db"
             self._seed_database_with_media(source_db, root / "source-fixtures")
             source_service = self._service(source_db, root / "source" / "backups")
+            from sentriface.recognition_policy import SETUP
+            from sentriface.storage.sqlite_store import SQLiteIdentityStore
+
+            source_store = SQLiteIdentityStore(source_db)
+            digest = "edge-v1:960:linear:" + "b" * 64
+            source_store.commit_recognition_policy(None, SETUP)
+            source_store.commit_recognition_policy(SETUP, digest)
             original = source_service.create_backup(reason="portable-round-trip")
             archive = source_service.export_backup(
                 original.backup_id,
@@ -312,6 +319,8 @@ class BackupServiceTest(unittest.TestCase):
             target_db = root / "target" / "sentriface.db"
             self._seed_database(target_db)
             target_service = self._service(target_db, root / "target" / "backups")
+            target_store = SQLiteIdentityStore(target_db)
+            target_store.commit_recognition_policy(None, SETUP)
             imported = target_service.import_backup(archive)
 
             self.assertTrue(imported.complete)
@@ -323,6 +332,7 @@ class BackupServiceTest(unittest.TestCase):
                 str(uuid.uuid4()),
             )
             self.assertTrue(result["restored"])
+            self.assertEqual(target_store.recognition_policy(), digest)
             with closing(sqlite3.connect(target_db)) as conn, conn:
                 restored_paths = conn.execute(
                     "SELECT source_image, crop_path FROM embeddings"

@@ -65,7 +65,7 @@ test("verification mode withholds both slots even with valid release pins", asyn
   assert.equal(upstream.mock.callCount(), 2);
 });
 
-for (const [slot, version] of [["latest", "3.1.0"], ["previous", "3.0.1"]]) {
+for (const [slot, version] of [["latest", "3.2.0"], ["previous", "3.0.1"]]) {
   test(slot + " streams only the approved prerelease through the branded URL", async t => {
     const { manifest, release, pin } = fixture(version);
     const env = { DOWNLOADS_ENABLED: "true", APPROVED_RELEASES: JSON.stringify({ [slot]: pin }), GITHUB_TOKEN: "fixture" };
@@ -138,6 +138,8 @@ test("withhold wrong products, unsafe redirects, corrupt receipts and disabled s
   cut = fixture("3.1.1");
   assert.equal((await request()).status, 502);
   location = null;
+  assert.equal((await request()).status, 502);
+  cut = fixture("3.1.0");
   assert.equal((await request()).status, 502);
   cut = fixture("3.0.0");
   assert.equal((await request()).status, 502);

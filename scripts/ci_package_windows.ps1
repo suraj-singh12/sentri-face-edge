@@ -74,6 +74,7 @@ try {
             "-File", ".\scripts\rehearse_windows_installer_lifecycle.ps1",
             "-CommercialInstaller", (Join-Path $dist "$stem-$version-x64.exe"),
             "-PythonExecutable", $releasePython, "-Workspace", $rehearsal, "-CreateSyntheticFixture",
+            "-InstallDir", (Join-Path $scratch "lifecycle-app"),
             "-Edition", $Edition, "-DataDir", (Join-Path $scratch "data"), "-CleanAfter"
         )
         Invoke-Stage "Run populated installer lifecycle rehearsal" "powershell" $lifecycle

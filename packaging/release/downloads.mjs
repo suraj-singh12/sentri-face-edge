@@ -35,7 +35,7 @@ async function github(path, token, binary = false) {
 function filenames(pin) {
   if (typeof pin.version !== "string" || !/^\d+\.\d+\.\d+$/.test(pin.version) ||
       !/^[a-f0-9]{64}$/.test(pin.sha256)) throw Error();
-  if (pin !== reference && pin.version === reference.version) throw Error();
+  if (pin !== reference && [reference.version, "3.1.0"].includes(pin.version)) throw Error();
   const suffix = pin === reference ? "-Commercial-x64.exe" : "-x64.exe";
   const installer = "SentriFaceEdge-" + pin.version + suffix;
   return [
