@@ -6,6 +6,19 @@ import { join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 
+// Node lacks the Cloudflare Workers DigestStream API.
+crypto.DigestStream = class extends WritableStream {
+  constructor(algorithm) {
+    const digest = createHash(algorithm);
+    const result = Promise.withResolvers();
+    super({
+      write(chunk) { digest.update(chunk); },
+      close() { result.resolve(digest.digest()); },
+    });
+    this.digest = result.promise;
+  }
+};
+
 const worker = (await import(pathToFileURL(resolve("packaging/release/downloads.mjs")))).default;
 const directory = process.argv[2];
 const origin = "https://downloads.sentriface.in";

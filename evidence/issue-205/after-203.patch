@@ -1,5 +1,5 @@
 diff --git a/scripts/release_cut.py b/scripts/release_cut.py
-index 68709fb..47d1bf4 100644
+index 68709fb..696b27d 100644
 --- a/scripts/release_cut.py
 +++ b/scripts/release_cut.py
 @@ -68,6 +68,7 @@ def create_branch(base, version, archive):
@@ -21,7 +21,30 @@ index 68709fb..47d1bf4 100644
                  and {item["name"] for item in manifest["assets"]} == set(names), "Wrong asset list")
          for item in manifest["assets"]:
              with request(url + item["name"]) as response:
-@@ -230,7 +233,9 @@ def finish(base, version, sha, archive, proof):
+@@ -225,12 +228,32 @@ def publish(branch, sha, run, digest):
+     raise pipeline.ReleaseError("Publication pending. Inspect existing run before resuming.")
+ 
+ 
++def verify_previous(archive, pin):
++    """Only carry forward an approved published Edge pin with both retained editions."""
++    version = pin["version"]
++    require(version not in pipeline.HISTORICAL_COMMERCIAL, "Historical release is unavailable")
++    release = pipeline.find_release(archive, ORIGIN.repository, "v" + version)
++    require(release and release.get("draft") is False, "Previous release unavailable")
++    marker = pipeline.read_marker(release)
++    require(marker and re.fullmatch("[a-f0-9]{40}", marker.get("commit", "")), "Missing prior revision")
++    sha = marker["commit"]
++    with tempfile.TemporaryDirectory() as tmp:
++        directory = Path(tmp)
++        hashes = pipeline.recover_commercial(archive, [ORIGIN], version, sha, directory)
++        pipeline.require_reviewed_manifest(directory, pin["sha256"])
++        pipeline.verify_publication_metadata(release, version, sha, "commercial", hashes)
++        pipeline.verify_distribution_privacy(directory, pipeline.commercial_assets(version))
++        pipeline.preserve_provenance(archive, directory, version, sha)
++
++
+ def finish(base, version, sha, archive, proof):
+     release_guard(base, version, sha)
      run = ci("release-" + version, sha)
      pipeline.publication_checkpoint(run, version, sha)
      digest = proof["manifest_sha256"]
@@ -32,7 +55,7 @@ index 68709fb..47d1bf4 100644
              and re.fullmatch("[a-f0-9]{64}", digest) and proof["publication_approved"] is True
              and proof["customer_approved"] is True and proof["evidence"], "Missing exact acceptance")
      old = active()
-@@ -238,14 +243,14 @@ def finish(base, version, sha, archive, proof):
+@@ -238,21 +261,29 @@ def finish(base, version, sha, archive, proof):
      pin = {"version": version, "sha256": digest}
      already = prior.get("latest") == pin
      require(already or prior == proof["prior"], "Unexpected live slots")
@@ -47,12 +70,16 @@ index 68709fb..47d1bf4 100644
 -            require(previous["version"] != "3.0.0", "Historical release is unavailable")
 +            require(previous["version"] not in pipeline.HISTORICAL_COMMERCIAL, "Historical release is unavailable")
              pins["previous"] = previous
++    retained = prior.get("previous") if already else pins.get("previous")
++    if retained:
++        verify_previous(archive, retained)
      verify_slots(prior)
      for stage in ("draft", "published"):
-@@ -253,6 +258,10 @@ def finish(base, version, sha, archive, proof):
+         with tempfile.TemporaryDirectory() as tmp:
              directory = Path(tmp)
              hashes = pipeline.recover_commercial(archive, [ORIGIN], version, sha, directory)
              pipeline.require_reviewed_manifest(directory, digest)
++            pipeline.preserve_provenance(archive, directory, version, sha)
 +            owner = pipeline.find_release(archive, ORIGIN.repository, "owner-" + version)
 +            require(owner and owner.get("draft") is True
 +                    and pipeline._uploaded(owner)[MANIFEST]["digest"] == "sha256:" + proof["flex_manifest_sha256"],
@@ -61,7 +88,7 @@ index 68709fb..47d1bf4 100644
              release = pipeline.find_release(archive, ORIGIN.repository, "v" + version)
              if stage == "draft" and release["draft"]:
 diff --git a/tests/test_release_cut.py b/tests/test_release_cut.py
-index c9d413c..3bd0a90 100644
+index c9d413c..596f7ec 100644
 --- a/tests/test_release_cut.py
 +++ b/tests/test_release_cut.py
 @@ -31,7 +31,7 @@ class ReleaseCut(unittest.TestCase):
@@ -73,7 +100,7 @@ index c9d413c..3bd0a90 100644
          pin = dict(PIN, sha256=hashlib.sha256(data).hexdigest())
  
          def read(url):
-@@ -69,10 +69,12 @@ class ReleaseCut(unittest.TestCase):
+@@ -69,24 +69,35 @@ class ReleaseCut(unittest.TestCase):
              self.assertTrue(all(len(c.args) == 1 for c in gh.call_args_list))
  
      def test_draft_to_publication_to_activation(self):
@@ -86,13 +113,17 @@ index c9d413c..3bd0a90 100644
                       retain_latest_as_previous=True)
 +        owner = {"draft": True, "assets": [{"name": cut.MANIFEST, "digest": "sha256:" + "d" * 64}]}
          mocks = {key: Mock() for key in ("release_guard", "ci", "active", "bindings", "verify_slots",
-                                          "publish", "upload", "activate")}
+-                                         "publish", "upload", "activate")}
++                                         "publish", "upload", "activate", "verify_previous")}
          mocks["ci"].return_value = "42"
-@@ -82,9 +84,17 @@ class ReleaseCut(unittest.TestCase):
+         mocks["bindings"].return_value = prior
+         mocks["publish"].return_value = "publication"
+         with patch.multiple(cut, **mocks), \
               patch.multiple(cut.pipeline, publication_checkpoint=Mock(), require_reviewed_manifest=Mock(),
                              verify_distribution_privacy=Mock(), recover_commercial=Mock(return_value={}),
-                             verify_publication_metadata=Mock(),
+-                            verify_publication_metadata=Mock(),
 -                            find_release=Mock(side_effect=[{"draft": True}, {"draft": False}, {"draft": False}])):
++                            verify_publication_metadata=Mock(), preserve_provenance=Mock(),
 +                            find_release=Mock(side_effect=[owner, {"draft": True}, owner,
 +                                                           {"draft": False}, owner, {"draft": False}])):
              with self.assertRaises(ERROR):
@@ -106,4 +137,20 @@ index c9d413c..3bd0a90 100644
 +            mocks["bindings"].return_value = prior
              mocks["publish"].assert_not_called()
              cut.finish(BASE, VERSION, SHA, None, proof)
++            mocks["verify_previous"].assert_called_once_with(None, prior["latest"])
              pins = {"latest": PIN, "previous": prior["latest"]}
+             mocks["upload"].assert_called_once_with(pins)
+             mocks["bindings"].return_value = pins
+@@ -124,3 +135,12 @@ class ReleaseCut(unittest.TestCase):
+         with patch.object(cut, "cloud", return_value={"resources": {"bindings": []}}):
+             with self.assertRaises(ERROR):
+                 cut.bindings("worker")
++
++    def test_previous_requires_paired_readback(self):
++        with patch.multiple(cut.pipeline, find_release=Mock(return_value={"draft": False}),
++                            read_marker=Mock(return_value={"commit": SHA}),
++                            recover_commercial=Mock(side_effect=ERROR("missing owner archive"))):
++            with self.assertRaisesRegex(ERROR, "missing owner archive"):
++                cut.verify_previous(None, PIN)
++            with self.assertRaisesRegex(ERROR, "Historical"):
++                cut.verify_previous(None, dict(PIN, version="3.1.0"))
