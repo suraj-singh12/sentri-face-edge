@@ -1,0 +1,12 @@
+✔ verification mode withholds both slots even with valid release pins (33.5906ms)
+✔ latest streams only the approved prerelease through the branded URL (11.6853ms)
+✔ previous streams only the approved prerelease through the branded URL (4.6473ms)
+✔ withhold wrong products, unsafe redirects, corrupt receipts and disabled slots (2.3785ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 120.2134
