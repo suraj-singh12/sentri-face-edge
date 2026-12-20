@@ -2,6 +2,8 @@
 
 ## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
 
+[Recovery verification](https://github.com/suraj-singh12/sentri-face-edge/issues/207#issuecomment-7881353547) passed on `f9336a1c4c1236f1b3c08039f606da9e8b6c028b` with both editions. The [keyboard follow-up](https://github.com/suraj-singh12/sentri-face-edge/issues/207#issuecomment-7883165951) addresses focus after cancelling a review action. Check the latest hosted run and request owner visual review. Recheck the selected declaration on both installed editions after integration.
+
 Unreleased [#204](https://github.com/suraj-singh12/sentri-face-edge/pull/204) continues #202 on dev `2c75ce7383e539ad48340a53df2e626d7b574d5e`. Tested source `8acfd107a573e14953138ee0df75cbc7a5153ca8` and [#206](https://github.com/suraj-singh12/sentri-face-edge/pull/206) edition backend `2c0ab2b44356406fa9ee401918e9182345c141f4` in isolated tree `11a0a9d5d8d8b9531c73092a685c6354c2c644b9`. [Reproduction and captures](https://github.com/suraj-singh12/sentri-face-edge/tree/457ec4b0f78c54806220742738cb9b9170f72e74/evidence/issue-207). Check hosted qualification on the PR head, then obtain owner visual review. The edition backend and paired installer qualification belong to the edition PR.
 
 ## Recognition display · [#202](https://github.com/suraj-singh12/sentri-face-edge/issues/202)

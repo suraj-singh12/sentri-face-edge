@@ -172,6 +172,17 @@ export function QueueView({
   const keepsDetectedFace = photoDiscard?.review.faces.some(face => face.source_image !== photoDiscard.photo.media_path);
   const [discardSessionId, setDiscardSessionId] = useState(null);
   const [discardEncounterOpen, setDiscardEncounterOpen] = useState(false);
+  const reviewActions = useRef(null);
+
+  function openReviewConfirmation(open) {
+    afterMenuReturnsFocus(() => {
+      // Fast keyboard selection can leave focus inside the closing menu.
+      // Let the dialog remember the persistent button for Cancel and Escape.
+      reviewActions.current?.focus({ preventScroll: true });
+      open();
+    });
+  }
+
   const [groupPendingDiscard, setGroupPendingDiscard] = useState(null);
   const [attachmentToClose, setAttachmentToClose] = useState(null);
   const recoveryState = attachment?.session_id === queueSessionId ? attachment?.recovery_state : null;
@@ -345,15 +356,15 @@ export function QueueView({
           {/* Issue #122 review: r4 review header "More actions". Discard Event and Cancel attachment stay
               reachable during Event details and Faces; both keep their existing confirmations. */}
           {activeEncounter && !viewingGrouping && activeEncounter.phase !== "RELATIONS" && <Menu position="bottom-end" returnFocus>
-            <Menu.Target><ActionIcon variant="subtle" color="gray" size="sm" aria-label="More review actions" title="More" disabled={Boolean(queueFollowup) || processing || decisionPending}><IconDots size={15} /></ActionIcon></Menu.Target>
+            <Menu.Target><ActionIcon ref={reviewActions} variant="subtle" color="gray" size="sm" aria-label="More review actions" title="More" disabled={Boolean(queueFollowup) || processing || decisionPending}><IconDots size={15} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
               {faceReview && !attaching && activeEncounter.media?.length > 1 &&
                 <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => {
                   const path = reviewPhotoPath(activeEncounter, selectedId);
                   const photo = activeEncounter.media.find(item => item.media_path === path);
-                  afterMenuReturnsFocus(() => setPhotoDiscard({ review: activeEncounter, photo: photo || activeEncounter.media[0] }));
+                  openReviewConfirmation(() => setPhotoDiscard({ review: activeEncounter, photo: photo || activeEncounter.media[0] }));
                 }}>Discard photo…</Menu.Item>}
-              <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => afterMenuReturnsFocus(() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true))}>
+              <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => openReviewConfirmation(() => attaching ? setAttachmentToClose(attachment) : setDiscardEncounterOpen(true))}>
                 {attaching ? "Cancel attachment…" : "Discard Event…"}
               </Menu.Item>
             </Menu.Dropdown>

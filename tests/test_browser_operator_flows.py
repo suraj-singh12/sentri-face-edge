@@ -3795,7 +3795,10 @@ def test_issue122_faces_step_follows_r4_states(app, multi_face, monkeypatch):
     more = page.get_by_role("button", name="More review actions")
     more.focus()
     page.keyboard.press("Enter")
-    page.get_by_role("menuitem", name="Discard Event…").focus()
+    # Let the menu take initial focus before navigating with the keyboard.
+    expect(page.get_by_role("menu").locator(":focus")).to_have_count(1)
+    page.keyboard.press("ArrowDown")
+    expect(page.get_by_role("menuitem", name="Discard Event…")).to_be_focused()
     page.keyboard.press("Enter")
     discard = page.get_by_role("dialog", name="Discard this Event draft?")
     expect(discard).to_be_visible()
