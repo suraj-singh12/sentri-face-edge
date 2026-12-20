@@ -933,7 +933,8 @@ def _uploaded(release: dict) -> dict[str, dict]:
             if asset.get("state", "uploaded") == "uploaded"}
 
 
-def owner_checkpoint(github: Any, edge: Path, version: str, commit: str, flex: Path | None = None) -> None:
+def owner_checkpoint(github: Any, edge: Path, version: str, commit: str, flex: Path | None = None,
+                     approved_flex: str | None = None) -> None:
     """Pin the private Flex manifest to the exact approved Edge manifest, then read back both."""
     require_private_origin(github, INSTALLER_ORIGIN)
     if version in HISTORICAL_COMMERCIAL:
@@ -974,6 +975,8 @@ def owner_checkpoint(github: Any, edge: Path, version: str, commit: str, flex: P
         hashes = verify_commercial(recovered, version, commit, edition="flex")
         if release.get("body") != prefix + hashes["release-manifest.json"]:
             raise ReleaseError("Owner archive differs from the qualified pair")
+        if approved_flex is not None and hashes["release-manifest.json"] != approved_flex:
+            raise ReleaseError("Owner archive differs from the approved Flex manifest")
         if hashes[names[0]] == edge_hashes[commercial_assets(version)[0]]:
             raise ReleaseError("Edition installers must be distinct")
         app = release_payload.APP
@@ -1034,10 +1037,13 @@ def verify_publication_metadata(release: dict, version: str, commit: str, editio
 
 
 def publish_commercial(github: Any, destinations: list[Destination], version: str, commit: str,
-                       directory: Path, *, source_repository: str, require_current=lambda: None) -> dict:
+                       directory: Path, *, source_repository: str, approved_flex_manifest_sha256: str,
+                       require_current=lambda: None) -> dict:
     destination = installer_origin(destinations)
     if source_repository != SOURCE_REPOSITORY:
         raise ReleaseError("Unexpected source repository")
+    if not re.fullmatch(r"[a-f0-9]{64}", approved_flex_manifest_sha256):
+        raise ReleaseError("The approved Flex manifest SHA-256 is required")
     verified = verify_commercial(directory, version, commit)
     verify_distribution_privacy(directory, commercial_assets(version))
     states = preflight(github, destinations, version, commit)
@@ -1055,7 +1061,7 @@ def publish_commercial(github: Any, destinations: list[Destination], version: st
         name: f"sha256:{value}" for name, value in verified.items()
     }:
         raise ReleaseError("Private checkpoint changed after staging")
-    owner_checkpoint(github, directory, version, commit)
+    owner_checkpoint(github, directory, version, commit, approved_flex=approved_flex_manifest_sha256)
     require_current()
     if release.get("draft"):
         github.publish(destination.repository, release)
@@ -1220,6 +1226,7 @@ def main(argv: list[str] | None = None) -> int:
             sub.add_argument("--owner-assets", type=Path)
         if name == "publish":
             sub.add_argument("--approved-manifest-sha256", required=True)
+            sub.add_argument("--approved-flex-manifest-sha256", required=True)
             sub.add_argument("--run-id", required=True)
     args = parser.parse_args(argv)
     try:
@@ -1289,7 +1296,9 @@ def main(argv: list[str] | None = None) -> int:
             preserve_provenance(github, args.commercial, version, args.commit)
             preserve_qualification(github, args.commercial, version, args.commit, args.run_id)
             result = publish_commercial(github, destinations, version, args.commit, args.commercial,
-                                        source_repository=args.source_repository, require_current=require_current)
+                                        source_repository=args.source_repository,
+                                        approved_flex_manifest_sha256=args.approved_flex_manifest_sha256,
+                                        require_current=require_current)
             print(json.dumps(result, indent=2))
         return 0
     except (ReleaseError, ValueError, TypeError, KeyError, IndexError, OSError, subprocess.SubprocessError) as exc:

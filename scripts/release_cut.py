@@ -210,12 +210,13 @@ def activate(old, old_pins, new, pins):
         raise
 
 
-def publish(branch, sha, run, digest):
+def publish(branch, sha, run, digest, flex_digest):
     path = f"actions/workflows/release.yml/runs?event=workflow_dispatch&branch={branch}&head_sha={sha}"
     existing = gh(path)
     if not existing["total_count"]:
         gh("actions/workflows/release.yml/dispatches", {"ref": branch, "inputs": {
-            "qualification_run": run, "approved_manifest_sha256": digest}})
+            "qualification_run": run, "approved_manifest_sha256": digest,
+            "approved_flex_manifest_sha256": flex_digest}})
     for _ in range(40):
         result = gh(path)
         require(result["total_count"] <= 1, "Ambiguous publication history")
@@ -289,7 +290,7 @@ def finish(base, version, sha, archive, proof):
             if stage == "draft" and release["draft"]:
                 require(not already, "Live pin refers to draft")
                 release_guard(base, version, sha)
-                print(publish("release-" + version, sha, run, digest))
+                print(publish("release-" + version, sha, run, digest, proof["flex_manifest_sha256"]))
             else:
                 require(release["draft"] is False, "Private publication incomplete")
                 pipeline.verify_publication_metadata(release, version, sha, "commercial", hashes)

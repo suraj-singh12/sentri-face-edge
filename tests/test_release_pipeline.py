@@ -198,9 +198,16 @@ def assets(tmp_path):
     return {"commercial": commercial}
 
 
-def run(github, assets, commit=COMMIT):
+def approved_flex(github):
+    owner = rp.find_release(github, ORIGIN, "owner-" + VERSION) if github.store.get(ORIGIN) else None
+    asset = rp._uploaded(owner).get("release-manifest.json") if owner else None
+    return asset["digest"].removeprefix("sha256:") if asset else "0" * 64
+
+
+def run(github, assets, commit=COMMIT, flex=None):
     return rp.publish_commercial(github, DESTINATIONS, VERSION, commit, assets["commercial"],
-                                 source_repository=SOURCE)
+                                 source_repository=SOURCE,
+                                 approved_flex_manifest_sha256=flex or approved_flex(github))
 
 
 # ---- version authority and triggering
@@ -284,7 +291,8 @@ def test_only_private_installer_repository_can_receive_assets(tmp_path, assets):
             rp.load_destinations(tmp_path)
         with pytest.raises(rp.ReleaseError, match="approved private"):
             rp.publish_commercial(FakeGitHub(), [rp.Destination(**item) for item in items],
-                                  VERSION, COMMIT, assets["commercial"], source_repository=SOURCE)
+                                  VERSION, COMMIT, assets["commercial"], source_repository=SOURCE,
+                                  approved_flex_manifest_sha256="0" * 64)
 
 
 def test_separate_origin_credentials(monkeypatch):
@@ -630,7 +638,8 @@ def test_visibility_change_before_publication_blocks_private_draft(assets):
 
     with pytest.raises(rp.ReleaseError, match="must be private"):
         rp.publish_commercial(github, DESTINATIONS, VERSION, COMMIT, assets["commercial"],
-                              source_repository=SOURCE, require_current=make_public_after_upload)
+                              source_repository=SOURCE, approved_flex_manifest_sha256="0" * 64,
+                              require_current=make_public_after_upload)
     assert not github.published_order
 
 
@@ -687,6 +696,15 @@ def test_retry_interrupted_owner_upload_reuses_verified_pair(assets, tmp_path):
     assert "SentriFace Edge Flex" in (flex / "RELEASE-NOTES.md").read_text()
     rp.owner_checkpoint(github, assets["commercial"], VERSION, COMMIT, flex)
     assert len(github.release_uploads) == len(set(github.release_uploads))
+
+
+def test_publication_requires_the_approved_flex_manifest(assets, tmp_path):
+    github = FakeGitHub()
+    stage_pair(github, assets, tmp_path)
+    for digest in ("not-a-digest", "f" * 64):
+        with pytest.raises(rp.ReleaseError, match="Flex manifest"):
+            run(github, assets, flex=digest)
+    assert not github.published_order
 
 
 def test_owner_readback_required_for_recovery(assets, tmp_path):
@@ -794,7 +812,8 @@ def test_stale_branch_after_staging_stops_before_publication(assets):
             raise rp.ReleaseError("stale source")
     with pytest.raises(rp.ReleaseError, match="stale source"):
         rp.publish_commercial(github, DESTINATIONS, VERSION, COMMIT, assets["commercial"],
-                              source_repository=SOURCE, require_current=reject_when_staged)
+                              source_repository=SOURCE, approved_flex_manifest_sha256="0" * 64,
+                              require_current=reject_when_staged)
     assert not github.published_order
 
 
@@ -1228,7 +1247,8 @@ def test_pending_approval_refuses_distribution_before_network(command, tmp_path,
     if command != "preflight":
         args += ["--commercial", "release-assets"]
     if command == "publish":
-        args += ["--approved-manifest-sha256", "a" * 64, "--run-id", "99"]
+        args += ["--approved-manifest-sha256", "a" * 64, "--approved-flex-manifest-sha256", "b" * 64,
+                 "--run-id", "99"]
     assert rp.main(args) == 1
     assert "Commercial approval outstanding: commercial-eula-legal-approval" in capsys.readouterr().err
 
@@ -1386,7 +1406,8 @@ def test_source_tag_changed_after_staging_stops_before_publication(assets):
 
     with pytest.raises(rp.ReleaseError, match="does not point to the qualified release commit"):
         rp.publish_commercial(github, DESTINATIONS, VERSION, COMMIT, assets["commercial"],
-                              source_repository=SOURCE, require_current=change_tag_when_staged)
+                              source_repository=SOURCE, approved_flex_manifest_sha256="0" * 64,
+                              require_current=change_tag_when_staged)
     assert not github.published_order
 
 

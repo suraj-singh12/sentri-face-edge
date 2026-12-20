@@ -65,7 +65,7 @@ class ReleaseCut(unittest.TestCase):
         result = {"total_count": 1, "workflow_runs": [
             {"status": "completed", "conclusion": "success", "html_url": "existing"}]}
         with patch.object(cut, "gh", return_value=result) as gh:
-            self.assertEqual(cut.publish("release-" + VERSION, SHA, "42", PIN["sha256"]), "existing")
+            self.assertEqual(cut.publish("release-" + VERSION, SHA, "42", PIN["sha256"], "d" * 64), "existing")
             self.assertTrue(all(len(c.args) == 1 for c in gh.call_args_list))
 
     def test_draft_to_publication_to_activation(self):
