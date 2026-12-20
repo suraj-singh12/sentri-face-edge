@@ -1,5 +1,8 @@
 # Finding register â€” living, not a substitute for original evidence
 
+[Windows editions #205 · unreleased](../issue-205.md) — N07–11, N15–19, N24, N26–30 and N40 require edition-specific verification. Prior acceptance covers earlier artifacts.
+
+
 [Original findings CSV](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_MODEL_NEUTRALITY_FINDINGS.csv) Â· [Full original report](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_MODEL_NEUTRALITY_AUDIT.md) Â· [Evidence](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_MODEL_NEUTRALITY_EVIDENCE.md) Â· [Coverage ledger](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/evidence/phase-1/original-audit/4119870/SENTRIFACE_AUDIT_COVERAGE.csv)
 
 Audit baseline: `41198707d80dd9c66609b264a49402e012b10446`. 47 unique findings, 712 tracked files, 14 external/off-tree surfaces. 16 bounded full-file inspections and 696 partial inspections; no installer/runtime equivalence claimed. Original severity/disposition and titles are copied from the immutable CSV; the proposed treatment below is campaign planning, not implementation approval. All are OPEN unless exact evidence establishes a later status. Preservation findings are obligations to qualify, not defects to remove. Issue #155 governs foundation; #156 is the only assigned finding-specific implementation-planning issue at initialization. Other issues will be allocated after bounded review.

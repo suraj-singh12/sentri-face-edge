@@ -1,5 +1,8 @@
 # Campaign roadmap and acceptance gates
 
+[Windows editions #205 · unreleased](../issue-205.md) — Gate the next cut on both installed editions, complete archive readback and Edge-only routing.
+
+
 Owner direction: independently release Phase 1 before commencing Phase 2. The #150 unsigned pilot is published. Both phases require [documentation acceptance](WORKFLOW.md#documentation-acceptance) before release. Milestone boundaries below are proposed execution organization, not blanket code/merge/publish approval. Confirm actual finding disposition from [FINDINGS](FINDINGS.md) and original report for each issue.
 
 | Milestone | Scope and prerequisites | Completion evidence |

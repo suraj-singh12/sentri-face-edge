@@ -1,5 +1,8 @@
 # Original evidence custody and verification
 
+[Windows editions #205 · unreleased](../issue-205.md) — Keep original public-safe checks and synthetic captures in evidence/model-neutrality under evidence/issue-205. See the record for immutable links.
+
+
 [Evidence branch](https://github.com/suraj-singh12/sentri-face-edge/tree/evidence/model-neutrality) Â· [Initial immutable index](https://github.com/suraj-singh12/sentri-face-edge/blob/ab5e8d9cc442bb5edd36439d12713d0e10338178/INDEX.md) Â· [Foundation issue #155](https://github.com/suraj-singh12/sentri-face-edge/issues/155)
 
 Original Astra ZIP was published at commit `5737e842e01c3d40f1efd0080f38c0cae80886e6`. The evidence branch was based on that evidence-only commit, not product source. Original archive Git blob `ba4349b2b854c1484ec8eec9f5d8aabfe7d3ae5f`, 159277 bytes, SHA-256 `cce9c01c877c237bfcab3dbc431c5ab07b12b7398c11915bf058dd7a8a11fa50`. All four members were extracted without text conversion, checked against ZIP member length/CRC, uploaded as blobs and their remote tree entries verified. Index records the individual SHA-256 hashes. No new audit or real runtime verification is implied.
