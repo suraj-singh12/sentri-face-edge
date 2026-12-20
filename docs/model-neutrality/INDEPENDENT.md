@@ -112,3 +112,74 @@ No baseline substitution. The candidate-only study also needs data clearance.
 Next run evaluator regressions and reconcile prior aggregates only.
 Photographic partitions, participant counts and the private lock remain
 unset until a reviewed cohort exists. No approval inferred.
+
+## I2 · Evaluator and replay
+
+[Prospective runner](../../qa-evidence/phase2/validate.py) ·
+[Statistics](../../qa-evidence/phase2/trial.py) ·
+[R2 reconciliation](../../qa-evidence/phase2/trial_record.py) ·
+[Data prerequisite #211](https://github.com/suraj-singh12/sentri-face-edge/issues/211) ·
+[Baseline prerequisite #212](https://github.com/suraj-singh12/sentri-face-edge/issues/212).
+
+The original bootstrap treated different people from a shared image as
+independent clusters. Resample each connected set of people and captures,
+including transitive connections across sessions. Chunking the bootstrap
+preserves the previous seed and draw order while limiting temporary memory.
+Withhold degenerate intervals. This does not address dependence between
+otherwise disconnected people, gallery sampling, site effects or biased
+sampling. Report the effective cluster count. Do not pool nested galleries.
+
+For the full validation gallery, take the first unknown search in the locked
+order per connected component before examining any outcomes. Include misses.
+Only set independent_review.independent_index_sampling_verified to true if
+a custodian verified an independent sampling design and preregistered order.
+Only then report the one-sided 95% Clopper–Pearson bound on that index sample.
+It does not apply to the repeated-search population. Unknown acquisition failures
+and scored-only rates are separately visible. Summaries are private until
+reviewed for small cells. No individual predictions, raw scores or IDs in JSON.
+
+Check primary is independently reconstructed from Likely and cross-checked
+against engine decisions and API eligibility. Possible without a gap
+estimates threshold eligibility only. Queue group behavior is not replayed.
+Evaluator review includes deferrals. Its correct suggestions exclude them.
+No new product logic. Forty fixed bins summarize pair scores. Timings separate
+no detection, incomplete localization, input errors and all labels scored.
+Peak RSS covers the isolated process including preflight and statistics.
+
+### Resume commands
+
+Use a fresh checkout with the approved bundles, private reviewed manifest
+and Python dependencies from the [#209 evidence](https://github.com/suraj-singh12/sentri-face-edge/tree/5c4d5d790b5332c25e8fd15c07bac57b3ec43a71/evidence/phase-2/p2.2-p2.3/2026-12-20-validation).
+The preflight prints the allowed gallery sizes. Specify exactly those
+sizes for the selected split. Use the full gallery as primary. Preserve
+the local freeze and all results, including failures. Never mix different
+locks or operating systems. Resolve #211 before the candidate arms and
+#212 before adding the baseline. Run once per authorized split.
+
+~~~sh
+set -euC
+export PYTHONPATH=src OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+V=qa-evidence/phase2/validate.py
+M="$PRIVATE/manifest.json"
+L="$PRIVATE/protocol.lock"
+# Once, before any scoring. Record the split sizes and approvals first.
+python "$V" "$M" "$L" --freeze
+# Set SPLIT and SIZES from the preflight. Run calibration before final validation.
+# ARMS="baseline candidate_090 exploratory_080" for the complete comparison.
+for size in ${SIZES:?}; do
+  for arm in ${ARMS:?}; do
+    bundle="$PRIVATE/candidate"
+    if [ "$arm" = baseline ]; then bundle="$PRIVATE/base"; fi
+    python "$V" "$M" "$L" --config "$arm" --gallery-size "$size" \
+      --bundle "$bundle" --scratch "$PRIVATE" --split "${SPLIT:?}" \
+      > "$PRIVATE/$SPLIT-$size-$arm.json"
+  done
+done
+~~~
+
+No private lock created in this workspace. Both candidate workers passed
+with existing fictional controls in separate Linux processes. The exact
+R2 diagnostic calibration digest regenerated from the original evaluation
+profile. This verifies the rebound bytes and policy, without claiming new
+accuracy. The next action is authorized custody and eligibility screening,
+not another replay of the exploratory cohort.
