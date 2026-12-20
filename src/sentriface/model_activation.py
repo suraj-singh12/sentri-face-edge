@@ -329,15 +329,16 @@ class ModelActivationService:
             publishing = False
             swapped = False
             try:
+                previous = old_state if digest is None else None
                 new_state = ActiveModelState(
                     active_bundle_id=bundle.bundle_id,
                     active_fingerprint=bundle.fingerprint,
-                    previous_bundle_id=(old_state.active_bundle_id if old_state and digest is None else None),
+                    previous_bundle_id=previous.active_bundle_id if previous else None,
                     activated_at=created_at,
                     operation_id=operation,
                 )
                 receipt = _receipt(
-                    operation, action, "COMMITTED", bundle, old_state,
+                    operation, action, "COMMITTED", bundle, previous,
                     actor_user_id, actor_username, created_at, created_at,
                     "Recognition runtime activation committed",
                 )

@@ -293,3 +293,24 @@ from the repository with PYTHONPATH=. passed local targets and sections for 15 M
 Next run the installed --restore scenario with recovery kit on each edition, inspect crash
 reconciliation, test the combined dependency tree and rehearse the full Worker asset set.
 No hosted job active.
+
+### M2, M6 · recovery and interruption · 03:34 UTC
+
+On 3ace2a988292646add4dfcf9692fafa35ea0d89c both previously recorded installers passed
+installed.py EDITION APP NEW_DIR EXE --restore using the matching recovery kit. Both
+retained policy across pre-activation restore, imported an encrypted backup into a new
+directory on the same host, started without weights, repaired and restarted. Edge refused
+different files. Separate-host transfer is still open. Fixed an evidence harness stdin typo.
+[Original output and failed regressions](https://github.com/suraj-singh12/sentri-face-edge/tree/05674e41e3876aa4b70ad88e6ce45bd2936db279/evidence/issue-205).
+
+New tests reproduced five failures. One missing or changed policy row could look unmarked
+or mutable, and a protected repair receipt could conflict with the rollback-free pointer.
+Commit a consistency digest alongside the binding in one encrypted transaction, require both
+on read and mirror the pointer in the receipt. Loss of both records with privileged storage
+access is indistinguishable from legacy data. This check detects incomplete or inconsistent
+records, with SQLCipher and trusted local storage as the integrity boundary.
+PYTHONPATH=src python -m pytest -q tests/test_model_activation.py tests/test_recognition_policy.py
+tests/test_test_isolation.py tests/test_backup_service.py -k 'model_activation or recognition_policy or test_isolation or export_import_round_trip or pre_activation'
+passed 27, deselected 37. Next rebuild each edition once on the refreshed disposable
+integration because both binaries read and write the changed policy. Repeat the installed
+matrix on fresh data. No hosted CI. Earlier local candidate data is disposable.

@@ -7766,28 +7766,42 @@ class SQLiteIdentityStore:
             conn.execute("BEGIN")
             return self._read_library_space(conn) is None and self._has_embedding_data(conn)
 
-    def recognition_policy(self) -> str | None:
+    @staticmethod
+    def _read_recognition_policy(conn) -> str | None:
         from sentriface.recognition_policy import validate_policy
 
+        # A missing binding must be distinguishable from a pre-edition library.
+        rows = dict(conn.execute(
+            "SELECT key, value FROM app_settings WHERE key IN ('recognition_policy_v1', 'recognition_check_v1')"
+        ))
+        if not rows:
+            return None
+        value = validate_policy(rows.get("recognition_policy_v1"))
+        if value is None or rows.get("recognition_check_v1") != hashlib.sha256(value.encode()).hexdigest():
+            raise ModelSetupError("Recognition protection could not be verified. Contact support.")
+        return value
+
+    def recognition_policy(self) -> str | None:
         with self._connect() as conn:
-            row = conn.execute("SELECT value FROM app_settings WHERE key='recognition_policy_v1'").fetchone()
-        return validate_policy(row[0] if row else None)
+            return self._read_recognition_policy(conn)
 
     def commit_recognition_policy(self, expected: str | None, value: str) -> None:
         from sentriface.recognition_policy import SETUP, protected, validate_policy
 
-        validate_policy(value)
-        if expected is not None and (expected != SETUP or not protected(value)):
+        if validate_policy(value) is None or (expected is not None and (expected != SETUP or not protected(value))):
             raise ModelSetupError("Recognition configuration is protected.")
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            row = conn.execute("SELECT value FROM app_settings WHERE key='recognition_policy_v1'").fetchone()
-            if (row[0] if row else None) != expected:
+            if self._read_recognition_policy(conn) != expected:
                 raise ModelSetupError("Recognition setup was already completed.")
-            conn.execute(
-                """INSERT INTO app_settings (key, value, updated_at) VALUES ('recognition_policy_v1', ?, ?)
+            now = utc_now()
+            conn.executemany(
+                """INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
                    ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
-                (value, utc_now()),
+                [
+                    ("recognition_policy_v1", value, now),
+                    ("recognition_check_v1", hashlib.sha256(value.encode()).hexdigest(), now),
+                ],
             )
 
     def library_embedding_space(self) -> EmbeddingSpace | None:

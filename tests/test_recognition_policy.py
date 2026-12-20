@@ -101,3 +101,20 @@ def test_protected_repair_requires_original_inputs(tmp_path, monkeypatch):
         assert not server.models_available()  # Synthetic text fixtures cannot initialize ONNX.
     finally:
         server.server_close()
+
+
+@pytest.mark.parametrize("damaged", [None, policy.SETUP, policy.FLEX, "edge-v1:960:linear:" + "0" * 64])
+def test_damaged_edge_binding_cannot_be_adopted_as_legacy(tmp_path, monkeypatch, damaged):
+    store = SQLiteIdentityStore(tmp_path / "library.db", database_key=bytes(range(32)))
+    store.initialize()
+    store.commit_recognition_policy(None, policy.SETUP)
+    store.commit_recognition_policy(policy.SETUP, "edge-v1:960:linear:" + "1" * 64)
+    with store._connect() as conn:
+        if damaged is None:
+            conn.execute("DELETE FROM app_settings WHERE key='recognition_policy_v1'")
+        else:
+            conn.execute("UPDATE app_settings SET value=? WHERE key='recognition_policy_v1'", (damaged,))
+    for product in ("edge", "flex"):
+        monkeypatch.setattr(policy, "BUILD_EDITION", product)
+        with pytest.raises(ModelSetupError, match="could not be verified"):
+            policy.admit(store, existing=True)
