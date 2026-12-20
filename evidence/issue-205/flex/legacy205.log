@@ -1,0 +1,11 @@
+Installed flex 796aed5232f64869f3b822a3a75f8523978e94fdaf710126f3498780926c5294
+Existing unmarked encrypted library
+persons 402 license_required
+flex ready False protected False
+models/install 422 model_file_unusable
+Runtime {'runtime': 'onnxruntime-cpu', 'provider': 'CPUExecutionProvider', 'detector_input': [1, 3, 640, 640], 'detector_outputs': 1, 'recognizer_input': [1, 3, 112, 112], 'embedding_dimension': 512, 'calibration_valid': True, 'usage_valid': True, 'compatible': True}
+models/activation/execute 409 model_preparation_stale
+Replacement and rollback PASS
+persons 402 license_required
+flex ready True protected False
+Compatible library upgrade PASS

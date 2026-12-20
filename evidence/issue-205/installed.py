@@ -96,6 +96,15 @@ def ready(status):
 
 
 print("Installed", edition, hashlib.sha256(exe.read_bytes()).hexdigest())
+if "--legacy" in sys.argv:
+    assert edition == "flex"
+    from sentriface.secure_storage import load_or_create_master_key
+    from sentriface.storage.sqlite_store import SQLiteIdentityStore
+
+    store = SQLiteIdentityStore(data / "sentriface.db", database_key=load_or_create_master_key(data))
+    store.initialize()
+    assert store.recognition_policy() is None
+    print("Existing unmarked encrypted library")
 with app(True) as (call, state):
     assert not state["ready"] and not state["protected"]
     prepare(call, 0, {"model_file_unusable", "model_pair_unsupported"})
@@ -132,6 +141,10 @@ if edge:
         prepare(call, 3, {"recognition_protected"})
         ready(execute(call, prepare(call, 1)))
         print("Mismatched refusal and renamed repair PASS")
+if "--legacy" in sys.argv:
+    assert store.recognition_policy() == "flex"
+    print("Compatible library upgrade PASS")
+    sys.exit()
 subprocess.run([installer, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=" + str(exe.parent)],
                check=True, timeout=180)
 with app() as (call, state):
