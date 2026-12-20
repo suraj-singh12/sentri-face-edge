@@ -1,0 +1,10 @@
+../src/sentriface/ui_static/assets/world-CnO76PHr.js             218.60 kB │ gzip:  56.59 kB
+../src/sentriface/ui_static/assets/vendor-mantine-CYj_narA.js    346.11 kB │ gzip: 105.76 kB
+../src/sentriface/ui_static/assets/index-CG9jzp0v.js             567.17 kB │ gzip: 165.81 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 896ms

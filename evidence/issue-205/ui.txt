@@ -1,0 +1,10 @@
+  ✔ Relationship emphasizes selected strength with qualification and real support (4.0306ms)
+✔ Explore v2 renders compact criteria and authoritative type-specific Inspectors (563.803ms)
+ℹ tests 264
+ℹ suites 0
+ℹ pass 264
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8336.8309
