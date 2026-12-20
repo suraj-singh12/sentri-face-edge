@@ -1,0 +1,109 @@
+diff --git a/scripts/release_cut.py b/scripts/release_cut.py
+index 68709fb..47d1bf4 100644
+--- a/scripts/release_cut.py
++++ b/scripts/release_cut.py
+@@ -68,6 +68,7 @@ def create_branch(base, version, archive):
+     for filename in ("README.md", "docs/RELEASES.md", "CHANGELOG.md", "docs/PILOT.md"):
+         require(version in (pipeline.ROOT / filename).read_text(encoding="utf8"),
+                 f"Review and record {version} in {filename} before promotion")
++    require(version not in pipeline.HISTORICAL_COMMERCIAL, "Historical release is unavailable")
+     branch = "release-" + version
+     for ref in ("heads/" + branch, "tags/v" + version):
+         require(all(row["ref"] != "refs/" + ref for row in gh("git/matching-refs/" + ref)),
+@@ -127,7 +128,9 @@ def verify_slots(pins):
+                     and hashlib.sha256(data).hexdigest() == pin["sha256"], "Wrong manifest " + slot)
+         manifest = json.loads(data)
+         names = pipeline.commercial_assets(pin["version"])[:-1]
+-        require(manifest["version"] == pin["version"] and len(manifest["assets"]) == len(names)
++        require(manifest["version"] == pin["version"]
++                and (pin["version"] in pipeline.HISTORICAL_COMMERCIAL or manifest.get("product") == "edge")
++                and len(manifest["assets"]) == len(names)
+                 and {item["name"] for item in manifest["assets"]} == set(names), "Wrong asset list")
+         for item in manifest["assets"]:
+             with request(url + item["name"]) as response:
+@@ -230,7 +233,9 @@ def finish(base, version, sha, archive, proof):
+     run = ci("release-" + version, sha)
+     pipeline.publication_checkpoint(run, version, sha)
+     digest = proof["manifest_sha256"]
+-    require(proof["installed"] == "pass" and proof["commit"] == sha and str(proof["run"]) == run
++    require(proof["installed"] == {"edge": "pass", "flex": "pass"}
++            and re.fullmatch("[a-f0-9]{64}", proof["flex_manifest_sha256"])
++            and proof["commit"] == sha and str(proof["run"]) == run
+             and re.fullmatch("[a-f0-9]{64}", digest) and proof["publication_approved"] is True
+             and proof["customer_approved"] is True and proof["evidence"], "Missing exact acceptance")
+     old = active()
+@@ -238,14 +243,14 @@ def finish(base, version, sha, archive, proof):
+     pin = {"version": version, "sha256": digest}
+     already = prior.get("latest") == pin
+     require(already or prior == proof["prior"], "Unexpected live slots")
+-    require(version != "3.0.0", "Historical release is unavailable")
++    require(version not in pipeline.HISTORICAL_COMMERCIAL, "Historical release is unavailable")
+     pins = {"latest": pin}
+     if not already and "latest" in prior:
+         previous = prior["latest"]
+         require(tuple(map(int, previous["version"].split("."))) < tuple(map(int, version.split("."))),
+                 "Refusing downgrade")
+         if proof["retain_latest_as_previous"] is True:
+-            require(previous["version"] != "3.0.0", "Historical release is unavailable")
++            require(previous["version"] not in pipeline.HISTORICAL_COMMERCIAL, "Historical release is unavailable")
+             pins["previous"] = previous
+     verify_slots(prior)
+     for stage in ("draft", "published"):
+@@ -253,6 +258,10 @@ def finish(base, version, sha, archive, proof):
+             directory = Path(tmp)
+             hashes = pipeline.recover_commercial(archive, [ORIGIN], version, sha, directory)
+             pipeline.require_reviewed_manifest(directory, digest)
++            owner = pipeline.find_release(archive, ORIGIN.repository, "owner-" + version)
++            require(owner and owner.get("draft") is True
++                    and pipeline._uploaded(owner)[MANIFEST]["digest"] == "sha256:" + proof["flex_manifest_sha256"],
++                    "Unexpected Flex acceptance digest")
+             pipeline.verify_distribution_privacy(directory, pipeline.commercial_assets(version))
+             release = pipeline.find_release(archive, ORIGIN.repository, "v" + version)
+             if stage == "draft" and release["draft"]:
+diff --git a/tests/test_release_cut.py b/tests/test_release_cut.py
+index c9d413c..3bd0a90 100644
+--- a/tests/test_release_cut.py
++++ b/tests/test_release_cut.py
+@@ -31,7 +31,7 @@ class ReleaseCut(unittest.TestCase):
+         asset = b"sample"
+         items = [{"name": name, "size_bytes": len(asset), "sha256": hashlib.sha256(asset).hexdigest()}
+                  for name in cut.pipeline.commercial_assets(VERSION)[:-1]]
+-        data = json.dumps({"version": VERSION, "assets": items}).encode()
++        data = json.dumps({"version": VERSION, "product": "edge", "assets": items}).encode()
+         pin = dict(PIN, sha256=hashlib.sha256(data).hexdigest())
+ 
+         def read(url):
+@@ -69,10 +69,12 @@ class ReleaseCut(unittest.TestCase):
+             self.assertTrue(all(len(c.args) == 1 for c in gh.call_args_list))
+ 
+     def test_draft_to_publication_to_activation(self):
+-        prior = {"latest": {"version": "3.1.0", "sha256": "e" * 64}}
+-        proof = dict(installed="pass", commit=SHA, run="42", evidence="private record", prior=prior,
++        prior = {"latest": {"version": "3.2.0", "sha256": "e" * 64}}
++        proof = dict(installed={"edge": "pass", "flex": "pass"}, flex_manifest_sha256="d" * 64,
++                     commit=SHA, run="42", evidence="private record", prior=prior,
+                      publication_approved=True, customer_approved=True, manifest_sha256=PIN["sha256"],
+                      retain_latest_as_previous=True)
++        owner = {"draft": True, "assets": [{"name": cut.MANIFEST, "digest": "sha256:" + "d" * 64}]}
+         mocks = {key: Mock() for key in ("release_guard", "ci", "active", "bindings", "verify_slots",
+                                          "publish", "upload", "activate")}
+         mocks["ci"].return_value = "42"
+@@ -82,9 +84,17 @@ class ReleaseCut(unittest.TestCase):
+              patch.multiple(cut.pipeline, publication_checkpoint=Mock(), require_reviewed_manifest=Mock(),
+                             verify_distribution_privacy=Mock(), recover_commercial=Mock(return_value={}),
+                             verify_publication_metadata=Mock(),
+-                            find_release=Mock(side_effect=[{"draft": True}, {"draft": False}, {"draft": False}])):
++                            find_release=Mock(side_effect=[owner, {"draft": True}, owner,
++                                                           {"draft": False}, owner, {"draft": False}])):
+             with self.assertRaises(ERROR):
+                 cut.finish(BASE, VERSION, SHA, None, dict(proof, installed="pending"))
++            with self.assertRaises(ERROR):
++                cut.finish(BASE, VERSION, SHA, None, dict(proof, installed={"edge": "pass"}))
++            legacy = {"latest": dict(prior["latest"], version="3.1.0")}
++            mocks["bindings"].return_value = legacy
++            with self.assertRaisesRegex(ERROR, "Historical release"):
++                cut.finish(BASE, VERSION, SHA, None, dict(proof, prior=legacy))
++            mocks["bindings"].return_value = prior
+             mocks["publish"].assert_not_called()
+             cut.finish(BASE, VERSION, SHA, None, proof)
+             pins = {"latest": PIN, "previous": prior["latest"]}
