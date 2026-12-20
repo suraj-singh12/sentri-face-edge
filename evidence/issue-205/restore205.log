@@ -1,0 +1,39 @@
+Installed edge 67a6c48983b802723d101d25d80618f7675e3b325bec5c8edd98558a63b3bc61
+persons 402 license_required
+edge ready False protected False
+persons 402 license_required
+edge ready True protected True
+Pre-activation restore, restart and policy PASS
+persons 402 license_required
+edge ready False protected False
+backups/import 400 None
+Traceback (most recent call last):
+  File "C:\Users\Administrator\repos\sf205-proof\evidence\issue-205\installed.py", line 59, in request
+    with opener.open(req, timeout=45) as response:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\py312\Lib\urllib\request.py", line 521, in open
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\py312\Lib\urllib\request.py", line 630, in http_response
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\py312\Lib\urllib\request.py", line 559, in error
+    return self._call_chain(*args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\py312\Lib\urllib\request.py", line 492, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "C:\Users\Administrator\py312\Lib\urllib\request.py", line 639, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 400: Bad Request
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\Administrator\repos\sf205-proof\evidence\issue-205\installed.py", line 121, in <module>
+    imported = call("backups/import?filename=test.sfbackup.enc", archive)["backup"]["backup_id"]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\repos\sf205-proof\evidence\issue-205\installed.py", line 68, in request
+    assert reject and code in reject, (path, code)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('backups/import?filename=test.sfbackup.enc', None)

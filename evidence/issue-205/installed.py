@@ -1,4 +1,5 @@
 """One isolated Windows install. Pass edition, install directory, fresh workspace and own installer."""
+import base64
 import hashlib
 import http.cookiejar
 import json
@@ -23,13 +24,21 @@ data = Path(workspace).resolve()
 data.mkdir()
 edge = edition == "edge"
 auth = {"username": "sample-owner", "password": secrets.token_urlsafe(32) + "9aZ!"}
+passphrase = secrets.token_urlsafe(32)
 base = "http://127.0.0.1:18765"
 env = dict(os.environ, SENTRIFACE_DATA_DIR=str(data))
 
 
 @contextmanager
-def app(initial=False):
-    process = subprocess.Popen([exe, "--port", "18765"], cwd=exe.parent, env=env)
+def app(initial=False, kit=None):
+    args = [exe, "--port", "18765"]
+    if kit:
+        args.extend(["--recover-kit", kit])
+    process = subprocess.Popen(args, cwd=exe.parent, env=env, stdin=subprocess.PIPE if kit else None)
+    if kit:
+        process.stdin.write((passphrase + "
+").encode())
+        process.stdin.close()
     try:
         opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         for _ in range(90):
@@ -51,9 +60,13 @@ def app(initial=False):
                 "X-SentriFace-Session": session,
                 "Content-Type": "application/octet-stream" if raw else "application/json",
             })
+            if path.startswith("backups/import"):
+                req.add_header("X-SentriFace-Backup-Passphrase", base64.urlsafe_b64encode(passphrase.encode()).decode())
             try:
                 with opener.open(req, timeout=45) as response:
                     assert not reject, path
+                    if path.endswith("/encrypted-download"):
+                        return response.read()
                     return json.load(response)
             except urllib.error.HTTPError as error:
                 result = json.load(error)
@@ -96,6 +109,43 @@ def ready(status):
 
 
 print("Installed", edition, hashlib.sha256(exe.read_bytes()).hexdigest())
+if "--restore" in sys.argv:
+    with app(True) as (call, state):
+        pending = call("backups", {})["backup"]["backup_id"]
+        ready(execute(call, prepare(call, 1)))
+        restore = call("backups/restore", {"backup_id": pending, "operation_id": str(uuid.uuid4())})
+        assert restore["restore"]["outcome"] == "COMMITTED"
+    from sentriface.backup_service import BackupService
+    from sentriface.secure_storage import load_or_create_master_key
+    from sentriface.recovery import RecoveryService, RECOVERY_KIT_NAME
+
+    destination = data.with_name(data.name + "-external")
+    key = load_or_create_master_key(data)
+    backup = BackupService(data / "sentriface.db", data / "backups", data_dir=data, database_key=key)
+    passphrase = RecoveryService(data, key, backup).configure(destination)["recovery_code"]
+    with app() as (call, state):
+        ready(state)
+        print("Pre-activation restore, restart and policy PASS")
+        current = call("backups", {})["backup"]["backup_id"]
+        archive = call(f"backups/{current}/encrypted-download", {"passphrase": passphrase})
+        assert archive and not archive.startswith(b"PK")
+    data = data.with_name(data.name + "-empty")
+    data.mkdir()
+    env["SENTRIFACE_DATA_DIR"] = str(data)
+    with app(True, destination / RECOVERY_KIT_NAME) as (call, state):
+        imported = call("backups/import?filename=test.sfbackup.enc", archive)["backup"]["backup_id"]
+        restore = call("backups/restore", {"backup_id": imported, "operation_id": str(uuid.uuid4())})
+        assert restore["restore"]["outcome"] == "COMMITTED"
+    with app() as (call, state):
+        assert not state["ready"] and state["protected"] == edge
+        assert not list(data.rglob("*.onnx"))
+        if edge:
+            prepare(call, 2, {"recognition_protected"})
+        ready(execute(call, prepare(call, 1)))
+    with app() as (call, state):
+        ready(state)
+        print("Fresh directory import, restore, repair, restart PASS")
+    sys.exit()
 if "--legacy" in sys.argv:
     assert edition == "flex"
     from sentriface.secure_storage import load_or_create_master_key
