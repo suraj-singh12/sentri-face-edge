@@ -7,6 +7,8 @@ import tempfile
 base = "2c0ab2b44356406fa9ee401918e9182345c141f4"
 coordinator = "762447b2807831414526092f1a6e9ada4708bc9b"
 ui = "1906c69910ffedab010983d6c19a0df89cd6ab26"
+if os.getenv("RECOVERY_DELTA") == "1":
+    ui = "f9336a1c4c1236f1b3c08039f606da9e8b6c028b"
 proof = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as folder:
     env = dict(os.environ, GIT_INDEX_FILE=str(Path(folder) / "index"))

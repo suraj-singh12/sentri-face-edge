@@ -8,7 +8,9 @@ mkdir -p "$logs" "$proof/latest/installed-screens"
 export PYTHONPATH="src;tests;C:/Users/Administrator/qa205"
 export MSYS2_ARG_CONV_EXCL='/VERY;/SUPP;/NORE;/DIR='
 function fixture {
-    sed -e 's/check205/check207pair/g' -e 's/sf205-final/sf205-new/g' -e 's@issue-205/installed-screens@issue-205/latest/installed-screens@g' "$proof/$1" | bash -s -- "$product"
+    local script
+    script=$(sed -e 's/check205/check207pair/g' -e 's/sf205-final/sf205-new/g' -e 's@issue-205/installed-screens@issue-205/latest/installed-screens@g' "$proof/$1")
+    /usr/bin/bash -c "$script" "$1" "$product"
 }
 fixture final-check > "$logs/lifecycle.log" 2>&1
 fixture final-browser > "$logs/browser.log" 2>&1
