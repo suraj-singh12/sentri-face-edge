@@ -79,3 +79,13 @@ Rechecked tests/test_recognition_policy.py tests/test_model_activation.py and th
 [Logs](https://github.com/suraj-singh12/sentri-face-edge/tree/a72ced1533c234ef79f3f893bd37619b834fed3d/evidence/issue-205).
 Resolve overlapping copy with #204 wording, then rebuild static assets. Actual screens pending. No CI yet.
 Next implement -Edition and installer checks then compile the combined application with MSVC and Inno 7.
+
+### M4a · 03:00 UTC
+
+build_release.ps1 -Edition edge|flex stamps one isolated compiler input and verifies the self-test edition,
+installer and executable metadata. Shared Commercial channel, AppId, common install directory, firewall and data root.
+Installer rejects mismatched edition before shutdown. Unmarked old registration follows the Flex upgrade path.
+Missing policy on existing Edge data blocks startup. MSVC 2022 and SDK installed, Python verify_release_lock.py
+--lock requirements-release.lock passed. Next compile both in the disposable #204 + #203 code tree with
+powershell -File build_release.ps1 -UseExistingEnvironment -PythonExecutable <locked python> -Edition edge
+then flex. No #205 CI. Archive, Worker, installed matrix and documents outstanding.

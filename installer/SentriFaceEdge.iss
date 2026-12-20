@@ -5,7 +5,18 @@
   #error MyAppVersionQuad must be supplied by build_release.ps1
 #endif
 
-#define MyAppName "SentriFace Edge"
+#ifndef MyEdition
+  #define MyEdition "edge"
+#endif
+#if MyEdition == "flex"
+  #define MyAppName "SentriFace Edge Flex"
+  #define MyStem "SentriFaceEdgeFlex"
+#elif MyEdition == "edge"
+  #define MyAppName "SentriFace Edge"
+  #define MyStem "SentriFaceEdge"
+#else
+  #error Unsupported edition
+#endif
 #define MyPublisher "Suraj Singh"
 #define MyCopyright "Copyright (c) 2026 Suraj Singh. All rights reserved."
 #define MyExeName "SentriFaceEdge.exe"
@@ -40,7 +51,7 @@ SetupArchitecture=x64
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 OutputDir=..\installer_output
-OutputBaseFilename=SentriFaceEdge-{#MyAppVersion}-{#MyVariant}-x64
+OutputBaseFilename={#MyStem}-{#MyAppVersion}-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -63,12 +74,15 @@ Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\packaging\windows\Install-OfflinePolicy.ps1"; Flags: dontcopy
 Source: "..\packaging\windows\Remove-OfflinePolicy.ps1"; DestDir: "{app}\support"; Flags: ignoreversion
 
+[Registry]
+Root: HKLM64; Subkey: "Software\SentriFace\Edge"; ValueType: string; ValueName: "Edition"; ValueData: "{#MyEdition}"; Flags: uninsdeletevalue uninsdeletekeyifempty
+
 [Icons]
 Name: "{autoprograms}\SentriFace Edge"; Filename: "{app}\{#MyExeName}"; WorkingDir: "{app}"
 Name: "{commondesktop}\SentriFace Edge"; Filename: "{app}\{#MyExeName}"; WorkingDir: "{app}"
 
 [Run]
-Filename: "{app}\{#MyExeName}"; Description: "Launch SentriFace Edge"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\{#MyExeName}"; Description: "Launch {#MyAppName}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\support\Remove-OfflinePolicy.ps1"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveSentriFaceFirewall"
@@ -111,13 +125,22 @@ end;
 
 function InitializeSetup(): Boolean;
 var
-  InstalledVersion, UninstallKey: String;
+  InstalledVersion, UninstallKey, InstalledEdition: String;
   Answer: Integer;
 begin
   Result := True;
   UninstallKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MyAppId}_is1';
   PreviousInstallation := RegQueryStringValue(HKLM64, UninstallKey, 'DisplayVersion', InstalledVersion);
   if PreviousInstallation then begin
+    if not RegQueryStringValue(HKLM64, 'Software\SentriFace\Edge', 'Edition', InstalledEdition) then begin
+      // Historically configurable versions were installed without an edition value.
+      InstalledEdition := 'flex';
+    end;
+    if InstalledEdition <> '{#MyEdition}' then begin
+      Answer := SuppressibleMsgBox('This installation needs its original edition. For an earlier configurable installation, use SentriFace Edge Flex.', mbError, MB_OK, IDOK);
+      Result := False;
+      exit;
+    end;
     if CompareVersions('{#MyAppVersion}', InstalledVersion) < 0 then begin
       Answer := SuppressibleMsgBox('A newer SentriFace Edge version is already installed. Downgrades are not supported.', mbError, MB_OK, IDOK);
       Result := False;
