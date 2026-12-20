@@ -8,17 +8,21 @@ const repo = { full_name: "suraj-singh12/sentriface-edge-installers", private: t
 const api = "https://api.github.com/repos/" + repo.full_name;
 const origin = "https://downloads.sentriface.in";
 
-function fixture(version) {
-  const filename = "SHA256SUMS.txt";
+function fixture(version, product = "edge") {
+  const installer = "SentriFaceEdge-" + version + "-x64.exe";
+  const names = ["SHA256SUMS.txt", installer, installer + ".sha256", installer + ".provenance.json",
+    "SentriFaceEdge-" + version + "-LGPL-Corresponding-Source-Windows-x64.zip",
+    "lgpl-corresponding-source-manifest.json", "compliance-manifest.json",
+    "dependency-inventory.json", "THIRD_PARTY_NOTICES.md", "EULA.txt", "RELEASE-NOTES.md"];
   const manifest = JSON.stringify({
     contract: "sentriface.release-manifest", contract_version: 1, version, tag: "v" + version,
     qualification: { publishable: true }, edition: "commercial",
-    assets: [{ name: filename, size_bytes: version.length, sha256: hash(version) }],
+    product, assets: names.map(name => ({ name, size_bytes: version.length, sha256: hash(version) })),
   });
   const release = {
     draft: false, prerelease: true, tag_name: "v" + version,
-    assets: [manifest, version].map((body, index) => ({
-      id: index + 1, name: index ? filename : "release-manifest.json",
+    assets: [manifest, ...names.map(() => version)].map((body, index) => ({
+      id: index + 1, name: index ? names[index - 1] : "release-manifest.json",
       state: "uploaded", digest: "sha256:" + hash(body), size: body.length,
     })),
   };
@@ -61,7 +65,7 @@ test("verification mode withholds both slots even with valid release pins", asyn
   assert.equal(upstream.mock.callCount(), 2);
 });
 
-for (const [slot, version] of [["latest", "3.1.0"], ["previous", "3.0.0"]]) {
+for (const [slot, version] of [["latest", "3.1.0"], ["previous", "3.0.1"]]) {
   test(slot + " streams only the approved prerelease through the branded URL", async t => {
     const { manifest, release, pin } = fixture(version);
     const env = { DOWNLOADS_ENABLED: "true", APPROVED_RELEASES: JSON.stringify({ [slot]: pin }), GITHUB_TOKEN: "fixture" };
@@ -81,7 +85,7 @@ for (const [slot, version] of [["latest", "3.1.0"], ["previous", "3.0.0"]]) {
       return Response.redirect(location, 302);
     });
     const page = await (await worker.fetch(new Request(origin), env)).text();
-    assert.ok(page.includes(`href="/${slot}/SentriFaceEdge-${version}-Commercial-x64.exe"`));
+    assert.ok(page.includes(`href="/${slot}/SentriFaceEdge-${version}-x64.exe"`));
     assert.ok(page.includes(`href="/${slot}/SentriFaceEdge-${version}-LGPL-Corresponding-Source-Windows-x64.zip"`));
     assert.ok(!page.includes(slot === "latest" ? "/previous/" : "/latest/"));
     assert.equal((await worker.fetch(new Request(origin + "/verify-checksum"), env)).status, 404);
@@ -93,7 +97,17 @@ for (const [slot, version] of [["latest", "3.1.0"], ["previous", "3.0.0"]]) {
     const before = upstream.mock.callCount();
     assert.equal((await request("engineering-provenance.json")).status, 404);
     assert.equal((await request("SentriFaceEdge-9.9.9-Commercial-x64.exe")).status, 404);
+    for (const path of ["SentriFaceEdgeFlex-3.1.0-x64.exe", "SentriFaceEdge%46lex-3.1.0-x64.exe",
+      "%53HA256SUMS.txt", "other/SHA256SUMS.txt", "SHA256SUMS.txt?owner=1", "SHA256SUMS.txt/"]) {
+      assert.equal((await request(path)).status, 404);
+    }
+    assert.doesNotMatch(page, /flex|github|installers/i);
     assert.equal(upstream.mock.callCount(), before);
+    const last = release.assets.pop();
+    assert.equal((await request("SHA256SUMS.txt")).status, 502);
+    release.assets.push({ ...last, name: "SentriFaceEdgeFlex-3.1.0-x64.exe" });
+    assert.equal((await request("release-manifest.json")).status, 502);
+    release.assets[release.assets.length - 1] = last;
     release.draft = true;
     assert.equal((await request("SHA256SUMS.txt")).status, 502);
     release.draft = false;
@@ -105,3 +119,26 @@ for (const [slot, version] of [["latest", "3.1.0"], ["previous", "3.0.0"]]) {
     assert.equal((await request("SHA256SUMS.txt")).status, 502);
   });
 }
+
+test("withhold wrong products, unsafe redirects, corrupt receipts and disabled slots", async t => {
+  let cut = fixture("3.1.1", "flex");
+  let location = "https://example.org/asset";
+  const request = (path = "/latest/SHA256SUMS.txt") => worker.fetch(new Request(origin + path), {
+    DOWNLOADS_ENABLED: "true", APPROVED_RELEASES: JSON.stringify({ latest: cut.pin }), GITHUB_TOKEN: "fixture",
+  });
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url === api) return Response.json(repo);
+    if (url.includes("/tags/")) return Response.json(cut.release);
+    if (url.endsWith("/assets/1")) return new Response(cut.manifest);
+    if (url.endsWith("/assets/2")) return location ? Response.redirect(location, 302) : new Response("wrong");
+    throw Error();
+  });
+  assert.equal((await request("/previous/SHA256SUMS.txt")).status, 404);
+  assert.equal((await request("/latest/release-manifest.json")).status, 502);
+  cut = fixture("3.1.1");
+  assert.equal((await request()).status, 502);
+  location = null;
+  assert.equal((await request()).status, 502);
+  cut = fixture("3.0.0");
+  assert.equal((await request()).status, 502);
+});

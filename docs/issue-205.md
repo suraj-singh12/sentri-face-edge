@@ -117,3 +117,17 @@ fixtures as intended, then 113 passed and one skipped after paired fixture cover
 Detached Windows Edge regression and Flex native compilation still running. No hosted CI.
 Next run node --test tests/downloads.test.mjs with an exact customer asset set and check #203
 through recover_commercial. Neither installer nor the hosted workflow is qualified.
+
+### M5 · 03:07 UTC
+
+From f17a9856e15493525b55362cbc11c44d286d6138. Worker downloads.mjs now allows only
+the Edge installer and eleven named metadata/companion files, requires an Edge manifest,
+checks the complete upstream inventory and hashes metadata responses. The private 3.0.0
+checksum probe remains isolated. Large binary downloads stream against GitHub digests.
+The #203 coordinator hashes all response bytes and calls paired recovery on both sides of
+publication. No deployment or pin changes. node --test tests/downloads.test.mjs passed 4.
+An initial #203 test collection lacked the disposable scripts directory. With
+PYTHONPATH='src;../sf205-combined' python -m pytest -q ../sf205-combined/tests/test_release_cut.py
+passed 8 (fixture rollback included). Active local Windows runs only, no hosted CI.
+Next run the opt-in browser regression with synthetic ONNX graphs against the combined
+application. Check damaged-bundle repair, reinstall and paired artifact hashes after compilation.
