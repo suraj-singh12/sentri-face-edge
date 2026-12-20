@@ -483,6 +483,15 @@ def main():
             print(f"separate={str(not shared).lower()}", file=output)
         return
 
+    # Keep release checks tied to the verified scope before labels promote
+    # engineering coverage or change the Windows acceptance producer.
+    release_cli = lane == "tooling"
+    if not dev:
+        if lane != "full" and not args.route_only:
+            validate_docs(paths)
+        if release_cli or REGISTER in (paths or []):
+            validate_register_change(base, args.target)
+
     # Explicit acceptance requests require both engineering suites even
     # when the separate exact-head workflow owns Windows acceptance.
     # Keep verified documentation exempt; installer producer dedup is
@@ -494,11 +503,6 @@ def main():
             lane = "full"
             reason = "explicit-acceptance-label"
 
-    if not dev:
-        if lane != "full" and not args.route_only:
-            validate_docs(paths)
-        if lane == "tooling" or REGISTER in (paths or []):
-            validate_register_change(base, args.target)
     head = None
     if event == "pull_request" and dev:
         head = dev_label_candidate(base, payload, candidate)
@@ -533,7 +537,7 @@ def main():
             reason = "unverified-release-baseline"
 
     result = {"candidate": candidate, "lane": lane, "mode": mode, "rehearsal": str(rehearsal).lower(),
-              "formal": str(formal).lower()}
+              "formal": str(formal).lower(), "release-cli": str(release_cli).lower()}
     if dev:
         result["native-shadow"] = native_shadow_scope(paths, base, event, lane, mode)
     # The log is a routing observation. The scope job conclusion and

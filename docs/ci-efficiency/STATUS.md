@@ -61,3 +61,11 @@ Addressed the two review findings on the same PR: explicitly classify protected 
 Reconstructed the original exact candidate tree `1fc160b74c78574fafad2cc6d645452617bf22bd` before edits. Local Linux Python 3.12 qualification with the runtime lock and Markdown parser:
 `PYTHONPATH=src:. python -m pytest -q tests/test_ci_plan.py tests/test_ci_packaging_acceptance.py tests/test_ci_reporting.py tests/test_ci_release_checkpoints.py tests/test_ci_native_shadow.py tests/test_ci_reuse.py`.
 497 passed. Initial local setup lacked runtime dependencies; installed them in an isolated target and reran successfully. A fresh hosted run is necessary because the policy and regressions changed; no prior failing job is treated as qualified. No production action.
+
+### Release CLI rehearsal under explicit acceptance · #208
+
+At `72e116a5a5b9bbd229c1bd10e9fcea4657fadbc3`, promoting engineering coverage to full removed the workflow's only signal for the [release rehearsal](https://github.com/suraj-singh12/sentri-face-edge/pull/210#discussion_r4992801887). The planner now records verified tooling scope in `release-cli` before applying labels. The scope step uses it to run release validation with synthetic destinations and the pipeline and checkpoint tests. The existing `rehearsal` flag controls Windows packaging separately.
+
+Windows Python 3.12 reproduced the lost signal and passed the focused correction with both acceptance labels, matching and differing merge trees, dev synthetic fixtures and legacy orchestration. Run `python -m pytest -q tests/test_ci_reporting.py tests/test_ci_packaging_acceptance.py tests/test_ci_plan.py -k "reporting or acceptance or label or tooling or fixture or workflow"` with the source and test dependencies. 235 passed, one skipped, 232 deselected. The 497-test result above covers the earlier correction.
+
+Record final candidate and landed tree identities and hosted run links on [#208](https://github.com/suraj-singh12/sentri-face-edge/issues/208). Observe the first organic examples of each narrow route and labeled tooling scope, including the standalone CLI step and installer producer selection. A full policy build alone cannot demonstrate those paths.

@@ -549,6 +549,7 @@ def test_verified_fixture_edit_records_the_tested_tree(dev_repo, tmp_path, monke
     assert record["base"] == base
     assert record["candidate"] == head
     assert record["lane"] == lane
+    assert record["release-cli"] == str(lane == "tooling").lower()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX Git executable bit fixture")
@@ -694,6 +695,9 @@ def test_workflow_selects_only_the_planned_layers():
         return section.split("    if:", 1)[1].splitlines()[0]
     def lane_list(job):
         return set(json.loads(re.search(r"fromJSON\('([^']+)'\)", condition(job)).group(1)))
+    rehearsal_step = workflow.split("Validate release orchestration with synthetic destinations", 1)[1]
+    assert rehearsal_step.splitlines()[1].strip() == "if: steps.scope.outputs.release-cli == 'true'"
+    assert 'release_pipeline.py validate --ref "$GITHUB_REF" --rehearsal' in rehearsal_step.split("      - name:", 1)[0]
     backend_skip = lane_list("backend")
     frontend_skip = lane_list("frontend")
     assert frontend_skip == lane_list("lint-and-browser-smoke")
@@ -761,4 +765,45 @@ def test_main_explicit_acceptance_runs_both_suites_without_duplicate_installer(
     planner.main()
     values = dict(line.split("=", 1) for line in output.read_text().splitlines())
     assert values["candidate"] == merge
+    assert values["release-cli"] == "false"
     assert (values["lane"], values["mode"], values["rehearsal"]) == ("full", "none", "false")
+
+
+@pytest.mark.parametrize("target,file", [
+    (planner.DEV, "tests/fixtures/ci-release-checkpoints.json"),
+    (planner.INTEGRATION, "scripts/release_pipeline.py"),
+])
+@pytest.mark.parametrize("same_tree", [True, False])
+@pytest.mark.parametrize("label", sorted(planner.ACCEPTANCE_LABELS))
+def test_acceptance_keeps_release_cli_rehearsal(dev_repo, tmp_path, monkeypatch, target, file, same_tree, label):
+    git = planner.git
+    path = Path(file)
+    path.parent.mkdir(parents=True)
+    path.write_text("[]\n")
+    base = commit_tree("Existing release input")
+    git("switch", "-qc", "topic")
+    path.write_text("[1]\n")
+    head = commit_tree("Edit release input")
+    git("switch", "-q", "dev")
+    if not same_tree:
+        Path("independent.md").write_text("Base advanced\n")
+        base = commit_tree("Independent")
+    git("merge", "--no-ff", "--no-edit", "topic")
+    merge = git("rev-parse", "HEAD")
+    repo = {"full_name": planner.SOURCE_REPOSITORY}
+    event = {"action": "synchronize", "pull_request": {
+        "base": {"ref": target.removeprefix("refs/heads/"), "sha": base, "repo": repo},
+        "head": {"sha": head, "repo": repo},
+        "labels": [{"name": label}],
+    }}
+    event_path = tmp_path / ".actions-event"
+    event_path.write_text(json.dumps(event))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_path))
+    output = planner_environment(monkeypatch, tmp_path, base, merge, "pull_request", "--route-only", target=target)
+    planner.main()
+    values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    assert values["lane"] == "full"
+    assert values["candidate"] == (head if same_tree else merge)
+    assert values["release-cli"] == "true"
+    if not same_tree:
+        assert (values["mode"], values["rehearsal"]) == ("none", "false")
