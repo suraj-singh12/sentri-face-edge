@@ -1,0 +1,1180 @@
+diff --git a/src/sentriface/api_server.py b/src/sentriface/api_server.py
+index cab8001d..c6e192ef 100644
+--- a/src/sentriface/api_server.py
++++ b/src/sentriface/api_server.py
+@@ -51,7 +51,9 @@ from sentriface.backup_service import (
+     BackupRestoreError,
+     BackupService,
+ )
++from sentriface import recognition_policy as policy
+ from sentriface.cli import (
++    _identity_store,
+     build_dev_engine,
+     build_onnx_engine,
+     build_onnx_recognition_runtime,
+@@ -628,6 +630,12 @@ class SentriFaceApiServer(ThreadingHTTPServer):
+             self.model_error = "Model activation recovery requires restarting SentriFace"
+             return False
+         try:
++            binding = self.model_activation.policy()
++            if policy.protected(binding):
++                bundle = self.model_activation.startup_bundle()
++                if bundle is None or bundle.directory != self.config.detector_model.parent:
++                    raise ModelSetupError(policy.PROTECTED)
++                policy.require_match(binding, bundle.components, self.model_usage, self.config)
+             for path in self._model_files():
+                 try:
+                     stat = path.stat()
+@@ -637,7 +645,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
+                     ) from exc
+                 if self.model_fingerprints.get(str(path.resolve())) != (stat.st_size, stat.st_mtime_ns):
+                     raise OSError(f"Model setup file changed or was replaced: {path.name}")
+-        except OSError as exc:
++        except (OSError, ModelSetupError) as exc:
+             self.model_ready = False
+             self.model_error = redact_log_text(str(exc))
+             self.log_event("model-setup-required", error=self.model_error)
+@@ -652,9 +660,10 @@ class SentriFaceApiServer(ThreadingHTTPServer):
+             active = None
+             self.model_ready = ready = False
+             self.model_error = redact_log_text(str(exc))
++        protected = policy.protected(self.model_activation.policy())
+         can_configure = bool(user and user.has("administer"))
+         candidates = []
+-        if can_configure and not ready:
++        if can_configure and not ready and not protected:
+             active_id = active.active_bundle_id if active else None
+             candidates = [
+                 bundle.dto()
+@@ -679,6 +688,8 @@ class SentriFaceApiServer(ThreadingHTTPServer):
+             "error": error,
+             "error_code": error_code,
+             "can_configure": can_configure,
++            "protected": protected,
++            "edition": policy.edition(),
+             "lineage_required": lineage_required,
+             "combinations": MODEL_COMBINATIONS,
+             "requirements": {
+@@ -700,6 +711,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
+             raise ModelSetupError("Model activation recovery requires restarting SentriFace")
+         bundle = self.model_bundles.read_bundle(bundle_id)
+         runtime = self.model_activation.runtime_factory(bundle, self.engine.config)
++        policy.require_match(self.model_activation.policy(), bundle.components, runtime.usage, runtime.config)
+         if runtime.embedding_space is None:
+             raise ModelSetupError("Verified models have no embedding space identity")
+         return runtime.embedding_space, self.engine.store.embedding_inventory_fingerprint()
+@@ -1881,6 +1893,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
+                 )
+                 return
+             if parsed.path == "/api/models/upload":
++                if policy.protected(self.server.model_activation.policy()) and self.server.models_available():
++                    raise ModelSetupError(policy.PROTECTED)
+                 _validate_model_upload_query(parsed.query)
+                 kind = _query_value(parsed.query, "kind").strip().casefold()
+                 if kind not in {"detector", "recognizer", "calibration", "model"}:
+@@ -2436,12 +2450,17 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
+                 if usage_basis is None:
+                     raise InputValidationError("Choose a supported model combination", "unsupported_model_combination")
+                 calibration_upload = str(payload.get("calibration_upload_id") or "").strip() or None
++                binding = self.server.model_activation.policy()
++                if policy.protected(binding) and self.server.models_available():
++                    raise ModelSetupError(policy.PROTECTED)
+                 active = self.server.model_activation.active_state()
+                 bundle = self.server.model_bundles.create_bundle(
+                     model_upload_ids=payload.get("model_upload_ids"),
+                     embedding_dim=self.server.config.embedding_dim,
+                     detector_upload_id=payload.get("detector_upload_id", ""),
+                     recognizer_upload_id=payload.get("recognizer_upload_id", ""),
++                    repair_policy=binding if policy.protected(binding) else None,
++                    config=self.server.config,
+                     calibration_upload_id=calibration_upload,
+                     active_identity=(active.active_bundle_id, active.active_fingerprint) if active else None,
+                     calibration_profile=None,
+@@ -2472,6 +2491,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
+                 )
+                 return
+             if parsed.path == "/api/models/activation/prepare":
++                if policy.protected(self.server.model_activation.policy()) and self.server.models_available():
++                    raise ModelSetupError(policy.PROTECTED)
+                 preparation = self.server.model_activation.prepare_model_activation(
+                     _required(payload, "bundle_id")
+                 )
+@@ -2489,6 +2510,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
+                     _required(payload, "operation_id"),
+                     actor=self._operation_actor(),
+                     reason=str(payload.get("reason") or ""),
++                    expected_action="ROLLBACK" if parsed.path.endswith("/rollback/execute") else "ACTIVATE",
+                 )
+                 if result.get("committed"):
+                     self.server.sync_model_runtime_state()
+@@ -3863,22 +3885,35 @@ def create_server(
+         protect_existing_managed_data(data_dir, config.storage_key, backup_dir=config.backup_dir)
+         authority = ModelBundleAuthority(data_dir / "models")
+         authority.cleanup_stale_uploads()
+-        startup_bundle = (
+-            resolve_startup_model_bundle(authority, reconcile_interrupted=True) if runtime == "onnx" else None
+-        )
+-        if startup_bundle is not None:
+-            config = replace(
+-                config,
+-                detector_model=startup_bundle.directory / "detector.onnx",
+-                recognizer_model=startup_bundle.directory / "recognizer.onnx",
+-            )
+         model_ready = True
+         model_error = ""
+         if runtime == "dev":
+             engine = build_dev_engine(data_dir, config)
++            if config.db_path.exists() and engine.store.recognition_policy() not in (None, policy.FLEX):
++                raise ModelSetupError(policy.PROTECTED)
+         else:
++            store = _identity_store(config)
++            existing = config.db_path.exists() or (authority.root / "active.json").exists()
++            store.initialize()
++            binding = policy.admit(store, existing=existing)
++            config = policy.restore_profile(binding, config)
+             try:
++                bundle = resolve_startup_model_bundle(
++                    authority, reconcile_interrupted=True,
++                    adopt_legacy=binding in (None, policy.FLEX),
++                    setup_pending=binding == policy.SETUP,
++                )
++                if binding == policy.SETUP or (policy.protected(binding) and bundle is None):
++                    raise ModelSetupError(policy.PROTECTED if policy.protected(binding) else "Model file not found")
++                if bundle is not None:
++                    config = replace(
++                        config,
++                        detector_model=bundle.directory / "detector.onnx",
++                        recognizer_model=bundle.directory / "recognizer.onnx",
++                    )
+                 engine = build_onnx_engine(config)
++                if policy.protected(binding):
++                    policy.require_match(binding, bundle.components, engine.model_usage, engine.config)
+             except Exception as exc:
+                 model_ready = False
+                 model_error = redact_log_text(str(exc).strip("'")) or "Recognition models are missing or invalid"
+@@ -3972,7 +4007,8 @@ def _show_packaged_startup_error(message: str) -> None:
+ 
+ def main() -> int:
+     parser = argparse.ArgumentParser(description="SentriFace Edge local UI")
+-    parser.add_argument("--version", action="version", version=f"SentriFace Edge {__version__}")
++    product = "SentriFace Edge Flex" if policy.edition() == policy.FLEX else "SentriFace Edge"
++    parser.add_argument("--version", action="version", version=f"{product} {__version__}")
+     parser.add_argument("--host", default="127.0.0.1")
+     parser.add_argument("--port", type=int, default=8765)
+     parser.add_argument("--data-dir", type=Path, default=default_data_dir())
+@@ -4038,6 +4074,8 @@ def main() -> int:
+ 
+     from sentriface.logging_config import setup_logging
+ 
++    if args.runtime == "dev" and policy.edition() != "source":
++        parser.error("Use the installed recognition setup.")
+     runtime_lock: InstanceLock | None = None
+     server: SentriFaceApiServer | None = None
+     debug_enabled = bool(args.debug and not args.quiet_debug)
+diff --git a/src/sentriface/backup_service.py b/src/sentriface/backup_service.py
+index 2e2b4846..f069b046 100644
+--- a/src/sentriface/backup_service.py
++++ b/src/sentriface/backup_service.py
+@@ -1154,6 +1154,10 @@ class BackupService:
+         )
+         from sentriface.graph_service import GlobalIdentityGraphService
+ 
++        from sentriface.recognition_policy import preserve_on_restore
++
++        live_store = SQLiteIdentityStore(self.db_path, database_key=self.database_key)
++        preserve_on_restore(live_store, staged_store)
+         graph_operation_id = f"{operation_id}:graph-rebuild"
+         self._checkpoint("before_graph_rebuild")
+         graph_result = GlobalIdentityGraphService(staged_store).rebuild_projection(
+diff --git a/src/sentriface/cli.py b/src/sentriface/cli.py
+index c2b5cbdf..2cdae5c6 100644
+--- a/src/sentriface/cli.py
++++ b/src/sentriface/cli.py
+@@ -8,6 +8,7 @@ from pathlib import Path
+ from time import perf_counter
+ from typing import Any
+ 
++from sentriface import recognition_policy as policy
+ from sentriface.auth import AuthError, AuthService
+ from sentriface.components.dev_components import HashFaceEmbedder, WholeImageFaceDetector
+ from sentriface.components.hnsw_index import HnswFaceIndex
+@@ -421,12 +422,22 @@ def main() -> int:
+             recognizer_model=args.data_dir / "models" / "recognizer.onnx",
+         )
+         protect_existing_managed_data(args.data_dir, config.storage_key, backup_dir=config.backup_dir)
+-        config = _apply_runtime_overrides(config, args)
++        identity_store = _identity_store(config)
++        existed = config.db_path.exists()
++        identity_store.initialize()
++        binding = policy.admit(identity_store, existing=existed)
++        config = _apply_runtime_overrides(policy.restore_profile(binding, config), args)
++        if binding not in (None, policy.FLEX) and args.runtime != "onnx":
++            raise ModelSetupError(policy.PROTECTED)
+         if args.runtime == "onnx":
+             authority = ModelBundleAuthority(args.data_dir / "models")
+             authority.cleanup_stale_uploads()
+             lineage_command = args.command in {"inspect-library-model", "bind-library-model"}
+-            active_bundle = resolve_startup_model_bundle(authority, adopt_legacy=not lineage_command)
++            active_bundle = resolve_startup_model_bundle(
++                authority, adopt_legacy=not lineage_command and binding in (None, policy.FLEX),
++            )
++            if binding == policy.SETUP or (policy.protected(binding) and active_bundle is None):
++                raise ModelSetupError(policy.PROTECTED)
+             if active_bundle is None and not lineage_command:
+                 raise ModelSetupError("An active server-owned model bundle is required")
+             if active_bundle is not None:
+@@ -435,10 +446,12 @@ def main() -> int:
+                     detector_model=active_bundle.directory / "detector.onnx",
+                     recognizer_model=active_bundle.directory / "recognizer.onnx",
+                 )
++                if policy.protected(binding):
++                    calibrated = _apply_similarity_calibration(config)
++                    declaration = require_model_usage_declaration(config.detector_model, config.recognizer_model)
++                    policy.require_match(binding, active_bundle.components, declaration, calibrated)
+         if args.command == "benchmark" and args.compare_threads and args.runtime != "onnx":
+             return _emit_error(args, "--compare-threads requires --runtime onnx")
+-        identity_store = _identity_store(config)
+-        identity_store.initialize()
+         _authorize_cli(AuthService(config.db_path, config.storage_key), args.command, args.username)
+         if args.command in {"inspect-library-model", "bind-library-model"}:
+             if args.runtime != "onnx":
+diff --git a/src/sentriface/model_activation.py b/src/sentriface/model_activation.py
+index 4a06e411..f8da9377 100644
+--- a/src/sentriface/model_activation.py
++++ b/src/sentriface/model_activation.py
+@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
+ from pathlib import Path
+ from typing import Any, Callable
+ 
++from sentriface import recognition_policy as policy
+ from sentriface.config import RuntimeConfig
+ from sentriface.embedding_space import EmbeddingSpace
+ from sentriface.engine import FaceEngine, RecognitionRuntimeSnapshot
+@@ -107,12 +108,32 @@ class ModelActivationService:
+         self.receipts_dir = authority.root / "receipts"
+         self.intent_path = authority.root / "activation-intent.json"
+ 
++    def policy(self) -> str | None:
++        store = getattr(self.engine, "store", None)
++        value = store.recognition_policy() if hasattr(store, "recognition_policy") else None
++        if policy.edition() == "edge" and value in (None, policy.FLEX):
++            raise ModelActivationRefused("Recognition protection could not be verified. Contact support.")
++        return value
++
++    def _check_candidate(self, bundle, runtime, action):
++        value = self.policy()
++        if value == policy.SETUP or policy.protected(value):
++            if action != "ACTIVATE":
++                raise ModelActivationRefused(policy.PROTECTED)
++            digest = policy.commitment(bundle.components, runtime.usage, runtime.config)
++            if value != policy.SETUP and digest != value:
++                raise ModelActivationRefused(policy.PROTECTED)
++            return digest
++        return None
++
+     def bootstrap_legacy_state(self) -> ActiveModelState | None:
+         """Adopt a complete old live layout once; never repairs an invalid layout."""
+         with self._lock:
+             state = self.active_state()
+             if state is not None:
+                 return state
++            if self.policy() not in (None, policy.FLEX):
++                return None
+             bundle = self.authority.adopt_legacy_live_bundle()
+             if bundle is None:
+                 return None
+@@ -136,6 +157,15 @@ class ModelActivationService:
+         return bundle
+ 
+     def active_state(self) -> ActiveModelState | None:
++        try:
++            return self._read_active_state()
++        except (OSError, ModelSetupError):
++            if not policy.protected(self.policy()):
++                raise
++            # A broken pointer cannot confer authority. Only a matching repair may replace it.
++            return None
++
++    def _read_active_state(self) -> ActiveModelState | None:
+         if not self.state_path.exists() and not self.state_path.is_symlink():
+             return None
+         payload = _read_json(self.state_path)
+@@ -179,6 +209,7 @@ class ModelActivationService:
+                     raise ModelActivationRefused("Rollback target is not the retained previous bundle")
+             runtime = self.runtime_factory(bundle, self.engine.config)
+             self._require_runtime_space(runtime)
++            self._check_candidate(bundle, runtime, normalized_action)
+             facts = _validate_runtime_facts(runtime.facts)
+             now = self._now()
+             payload = {
+@@ -209,7 +240,7 @@ class ModelActivationService:
+ 
+     def rollback_status(self, state: ActiveModelState | None) -> dict[str, bool]:
+         status = {"previous_bundle_retained": False, "rollback_available": False}
+-        if state is None or state.previous_bundle_id is None:
++        if self.policy() not in (None, policy.FLEX) or state is None or state.previous_bundle_id is None:
+             return status
+         try:
+             previous = self.authority.read_bundle(state.previous_bundle_id)
+@@ -233,7 +264,7 @@ class ModelActivationService:
+ 
+     def prepare_rollback(self) -> dict[str, object]:
+         state = self.active_state()
+-        if state is None or state.previous_bundle_id is None:
++        if self.policy() not in (None, policy.FLEX) or state is None or state.previous_bundle_id is None:
+             raise ModelActivationRefused("No previous known-good model bundle is retained")
+         return self.prepare_model_activation(state.previous_bundle_id, action="ROLLBACK")
+ 
+@@ -244,10 +275,13 @@ class ModelActivationService:
+         *,
+         actor: dict[str, object] | None,
+         reason: str = "",
++        expected_action: str | None = None,
+     ) -> dict[str, object]:
+         operation = _operation_id(operation_id)
+         payload = self._decode_token(token, check_expiry=False)
+         action = str(payload["action"])
++        if expected_action is not None and action != expected_action:
++            raise ModelActivationRefused("Prepared action is stale")
+         bundle_id = str(payload["bundle_id"])
+         actor_user_id, actor_username = _actor(actor)
+         _optional_bounded(reason, "activation reason", 500)
+@@ -270,6 +304,7 @@ class ModelActivationService:
+                 self._checkpoint("before_runtime_construct")
+                 runtime = self.runtime_factory(bundle, self.engine.config)
+                 self._require_runtime_space(runtime)
++                digest = self._check_candidate(bundle, runtime, action)
+                 runtime_space_id = runtime.embedding_space.fingerprint if runtime.embedding_space else None
+                 if (runtime_space_id != payload["embedding_space_id"]
+                         or _validate_runtime_facts(runtime.facts) != payload["runtime_facts"]):
+@@ -294,15 +329,16 @@ class ModelActivationService:
+             publishing = False
+             swapped = False
+             try:
++                previous = old_state if digest is None else None
+                 new_state = ActiveModelState(
+                     active_bundle_id=bundle.bundle_id,
+                     active_fingerprint=bundle.fingerprint,
+-                    previous_bundle_id=(old_state.active_bundle_id if old_state else None),
++                    previous_bundle_id=previous.active_bundle_id if previous else None,
+                     activated_at=created_at,
+                     operation_id=operation,
+                 )
+                 receipt = _receipt(
+-                    operation, action, "COMMITTED", bundle, old_state,
++                    operation, action, "COMMITTED", bundle, previous,
+                     actor_user_id, actor_username, created_at, created_at,
+                     "Recognition runtime activation committed",
+                 )
+@@ -326,6 +362,9 @@ class ModelActivationService:
+                 swapped = True
+                 self._checkpoint("after_runtime_swap")
+                 self._checkpoint("before_receipt")
++                if digest is not None and self.policy() == policy.SETUP:
++                    # A later receipt failure is reconciled from the intent.
++                    self.engine.store.commit_recognition_policy(policy.SETUP, digest)
+             except Exception as exc:
+                 rollback_error: Exception | None = None
+                 try:
+@@ -487,7 +526,7 @@ def _remove_activation_intent(path: Path) -> None:
+     _fsync_directory(path.parent)
+ 
+ 
+-def _reconcile_activation_intent(authority: ModelBundleAuthority) -> None:
++def _reconcile_activation_intent(authority: ModelBundleAuthority, *, setup_pending: bool = False) -> None:
+     """Reconcile only the exact transition recorded before durable publication."""
+     path = authority.root / "activation-intent.json"
+     if not path.exists() and not path.is_symlink():
+@@ -509,6 +548,11 @@ def _reconcile_activation_intent(authority: ModelBundleAuthority) -> None:
+     state = _read_json(state_path) if state_path.exists() or state_path.is_symlink() else None
+     receipt_path = authority.root / "receipts" / f"{operation}.json"
+     existing = _read_json(receipt_path) if receipt_path.exists() or receipt_path.is_symlink() else None
++    if state == after and setup_pending and before is None and existing is None:
++        # Pointer published but the encrypted library did not commit this first activation.
++        state_path.unlink()
++        _remove_activation_intent(path)
++        return
+     if state == after:
+         bundle = authority.read_bundle(str(receipt["bundle_id"]))
+         if bundle.fingerprint != receipt["bundle_fingerprint"] or existing not in (None, receipt):
+@@ -542,11 +586,12 @@ def resolve_startup_model_bundle(
+     now: Callable[[], datetime] | None = None,
+     reconcile_interrupted: bool = False,
+     adopt_legacy: bool = True,
++    setup_pending: bool = False,
+ ) -> ModelBundle | None:
+     """Resolve active authority. Reconciliation requires the server instance lock."""
+     path = authority.root / "activation-intent.json"
+     if reconcile_interrupted:
+-        _reconcile_activation_intent(authority)
++        _reconcile_activation_intent(authority, setup_pending=setup_pending)
+     elif path.exists() or path.is_symlink():
+         raise ModelSetupError("Model activation recovery requires restarting SentriFace")
+     clock = now or (lambda: datetime.now(timezone.utc))
+diff --git a/src/sentriface/model_bundle.py b/src/sentriface/model_bundle.py
+index 4282b75f..5f7819d9 100644
+--- a/src/sentriface/model_bundle.py
++++ b/src/sentriface/model_bundle.py
+@@ -211,6 +211,8 @@ class ModelBundleAuthority:
+         license_name: str = "",
+         operator_declaration: str | None = None,
+         active_identity: tuple[str, str] | None = None,
++        repair_policy: str | None = None,
++        config=None,
+     ) -> ModelBundle:
+         with self._lock:
+             self._prepare_roots()
+@@ -253,8 +255,19 @@ class ModelBundleAuthority:
+                     license_name=license_name,
+                     operator_declaration=operator_declaration,
+                 )
+-                del declaration
+                 components = _component_records(staging)
++                if repair_policy is not None:
++                    from sentriface.recognition_policy import require_match
++                    from dataclasses import replace
++
++                    thresholds = load_similarity_calibration(
++                        staging / CALIBRATION_FILENAME, staging / "recognizer.onnx",
++                    )["thresholds"]
++                    calibrated = replace(
++                        config, high_confidence=thresholds["strong"],
++                        medium_confidence=thresholds["likely"], possible_confidence=thresholds["possible"],
++                    )
++                    require_match(repair_policy, components, declaration, calibrated)
+                 fingerprint = _bundle_fingerprint(components)
+                 identity = _bundle_identity(staging, components)
+                 if active_identity and calibration is None:
+@@ -266,7 +279,8 @@ class ModelBundleAuthority:
+                     if (active and active.fingerprint == active_fingerprint
+                             and _matches_legacy_default(staging, components, active)):
+                         raise ModelSetupError("The selected model bundle is already active")
+-                matches = self._bundles_with_identity(identity)
++                # A damaged immutable directory must not prevent a verified repair.
++                matches = [] if repair_policy else self._bundles_with_identity(identity)
+                 if len(matches) > 1:
+                     raise ModelSetupError("Existing model bundle authority is ambiguous")
+                 if len(matches) == 1:
+diff --git a/src/sentriface/model_errors.py b/src/sentriface/model_errors.py
+index 369ad077..3c5c1755 100644
+--- a/src/sentriface/model_errors.py
++++ b/src/sentriface/model_errors.py
+@@ -46,6 +46,7 @@ class ModelFailure:
+ _FAILURES: dict[str, tuple[str, str, bool]] = {
+     "model_duplicate": ("These are two copies of the same file. Choose two different files.", RETRY_CHOOSE_BOTH, False),
+     "model_ambiguous": ("The files cannot be told apart. Ask your supplier for a matching pair.", RETRY_CHOOSE_BOTH, False),
++    "recognition_protected": ("Choose the original recognition files and use the same usage details.", RETRY_CHOOSE_BOTH, True),
+     "model_bundle_exists": ("These exact files are already copied to this computer. Choose Check again.", RETRY_CHECK_AGAIN, False),
+     "model_already_active": ("These files are the ones already in use.", RETRY_NONE, True),
+     "model_rollback_unavailable": ("No earlier model files are kept on this computer, so there is nothing to go back to.", RETRY_NONE, True),
+@@ -76,6 +77,7 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = tuple((code, re.compile(patter
+     ("model_duplicate", r"duplicate recognition files"),
+     ("model_ambiguous", r"ambiguous recognition file pair"),
+     ("model_pair_unsupported", r"unsupported recognition file pair"),
++    ("recognition_protected", r"original recognition files|configuration is protected"),
+     ("model_bundle_exists", r"identical model bundle already exists"),
+     ("model_already_active", r"already active"),
+     ("model_rollback_unavailable", r"no previous known-good|rollback target is not the retained"),
+diff --git a/src/sentriface/model_setup.py b/src/sentriface/model_setup.py
+index e938832e..047d266d 100644
+--- a/src/sentriface/model_setup.py
++++ b/src/sentriface/model_setup.py
+@@ -111,6 +111,18 @@ def main() -> int:
+             "--calibration-source and --calibration-sha256 must be supplied together"
+         )
+     try:
++        from sentriface.recognition_policy import FLEX, PROTECTED, edition
++        from sentriface.secure_storage import load_or_create_master_key
++        from sentriface.storage.sqlite_store import SQLiteIdentityStore
++
++        data_dir = args.models_dir.resolve().parent
++        database = data_dir / "sentriface.db"
++        if edition() == "edge":
++            raise ModelSetupError(PROTECTED)
++        if database.exists():
++            store = SQLiteIdentityStore(database, database_key=load_or_create_master_key(data_dir))
++            if store.recognition_policy() not in (None, FLEX):
++                raise ModelSetupError(PROTECTED)
+         if not args.force and any(
+             (args.models_dir / name).exists() or (args.models_dir / name).is_symlink()
+             for name in (CALIBRATION_FILENAME, MODEL_USAGE_FILENAME)
+diff --git a/src/sentriface/recognition_policy.py b/src/sentriface/recognition_policy.py
+new file mode 100644
+index 00000000..7277c3b5
+--- /dev/null
++++ b/src/sentriface/recognition_policy.py
+@@ -0,0 +1,93 @@
++"""Windows edition authority and portable recognition commitment."""
++
++from __future__ import annotations
++
++import hashlib
++import json
++import re
++import sys
++from dataclasses import replace
++
++from sentriface.errors import ModelSetupError
++
++
++# Replaced only in the isolated compiler input. Unknown packaged values fail closed.
++BUILD_EDITION = "source"
++SETUP = "edge-setup"
++FLEX = "flex"
++PROTECTED = "Use the original recognition files and the same usage details to repair recognition."
++
++
++def edition() -> str:
++    if BUILD_EDITION == "source" and "__compiled__" not in globals() and not getattr(sys, "frozen", False):
++        return "source"
++    return FLEX if BUILD_EDITION == FLEX else "edge"
++
++
++def validate_policy(value: str | None) -> str | None:
++    if value is None or value in (SETUP, FLEX):
++        return value
++    if isinstance(value, str) and re.fullmatch(r"edge-v1:[1-9][0-9]{1,4}:(linear|hnswlib):[a-f0-9]{64}", value):
++        return value
++    raise ModelSetupError("Recognition protection could not be verified. Contact support.")
++
++
++def protected(value: str | None) -> bool:
++    return validate_policy(value) not in (None, SETUP, FLEX)
++
++
++def admit(store, *, existing: bool) -> str | None:
++    """Run under the data directory instance lock before live bundle adoption."""
++    policy = store.recognition_policy()
++    product = edition()
++    if product == "source":
++        return policy
++    if policy is None:
++        if product == "edge" and existing:
++            raise ModelSetupError("This library needs its original edition. Contact support.")
++        policy = FLEX if product == FLEX else SETUP
++        store.commit_recognition_policy(None, policy)
++    if (product == FLEX) != (policy == FLEX):
++        raise ModelSetupError("Open this library with its original edition.")
++    return policy
++
++
++def restore_profile(binding, config):
++    """Keep the original image sizing and index choice on different hardware."""
++    if not protected(binding):
++        return config
++    _, edge, backend, _ = binding.split(":")
++    return replace(config, max_image_edge=int(edge), index_backend=backend)
++
++
++def commitment(components, usage, config) -> str:
++    # Upload names, local paths, actor, acceptance time and scheduling are not recognition inputs.
++    content = {role: components[role]["sha256"] for role in ("detector", "recognizer", "calibration")}
++    rights = {key: usage.get(key) for key in (
++        "usage_basis", "organization", "licensor", "license_reference", "license_name",
++    )}
++    recognition = {key: getattr(config, key) for key in (
++        "embedding_dim", "top_k", "high_confidence", "medium_confidence", "possible_confidence",
++        "min_detector_confidence", "min_face_size", "min_quality_score", "warn_quality_score",
++        "blur_threshold", "dark_threshold", "bright_threshold", "max_image_edge", "detector_input_size", "index_backend",
++    )}
++    payload = json.dumps([content, rights, recognition], sort_keys=True, allow_nan=False)
++    digest = hashlib.sha256(payload.encode()).hexdigest()
++    return f"edge-v1:{config.max_image_edge}:{config.index_backend}:{digest}"
++
++
++def require_match(policy, components, usage, config) -> None:
++    if protected(policy) and policy != commitment(components, usage, config):
++        raise ModelSetupError(PROTECTED)
++
++
++def preserve_on_restore(live, staged) -> None:
++    """Carry forward local protection when restoring a copy made before setup."""
++    current = live.recognition_policy()
++    incoming = staged.recognition_policy()
++    if current == incoming or current is None:
++        return
++    if incoming is None or (incoming == SETUP and protected(current)):
++        staged.commit_recognition_policy(incoming, current)
++    elif current != SETUP or not protected(incoming):
++        raise ModelSetupError("This backup needs its original recognition configuration.")
+diff --git a/src/sentriface/release_self_test.py b/src/sentriface/release_self_test.py
+index b37e7904..771c2612 100644
+--- a/src/sentriface/release_self_test.py
++++ b/src/sentriface/release_self_test.py
+@@ -6,6 +6,7 @@ import threading
+ import urllib.request
+ from typing import Any
+ 
++from sentriface.recognition_policy import edition
+ from sentriface.runtime_hardening import InstanceLock
+ from sentriface.secure_files import read_protected_bytes, write_protected_bytes
+ from sentriface.secure_storage import (
+@@ -48,6 +49,7 @@ def run_release_self_test(
+     checks: list[dict[str, Any]] = []
+     report: dict[str, Any] = {
+         "contract": "sentriface.packaged-runtime-self-test",
++        "edition": edition(),
+         "contract_version": 1,
+         "status": "FAIL",
+         "checks": checks,
+diff --git a/src/sentriface/storage/sqlite_store.py b/src/sentriface/storage/sqlite_store.py
+index f838d487..c0afbb38 100644
+--- a/src/sentriface/storage/sqlite_store.py
++++ b/src/sentriface/storage/sqlite_store.py
+@@ -7766,6 +7766,44 @@ class SQLiteIdentityStore:
+             conn.execute("BEGIN")
+             return self._read_library_space(conn) is None and self._has_embedding_data(conn)
+ 
++    @staticmethod
++    def _read_recognition_policy(conn) -> str | None:
++        from sentriface.recognition_policy import validate_policy
++
++        # A missing binding must be distinguishable from a pre-edition library.
++        rows = dict(conn.execute(
++            "SELECT key, value FROM app_settings WHERE key IN ('recognition_policy_v1', 'recognition_check_v1')"
++        ))
++        if not rows:
++            return None
++        value = validate_policy(rows.get("recognition_policy_v1"))
++        if value is None or rows.get("recognition_check_v1") != hashlib.sha256(value.encode()).hexdigest():
++            raise ModelSetupError("Recognition protection could not be verified. Contact support.")
++        return value
++
++    def recognition_policy(self) -> str | None:
++        with self._connect() as conn:
++            return self._read_recognition_policy(conn)
++
++    def commit_recognition_policy(self, expected: str | None, value: str) -> None:
++        from sentriface.recognition_policy import SETUP, protected, validate_policy
++
++        if validate_policy(value) is None or (expected is not None and (expected != SETUP or not protected(value))):
++            raise ModelSetupError("Recognition configuration is protected.")
++        with self._connect() as conn:
++            conn.execute("BEGIN IMMEDIATE")
++            if self._read_recognition_policy(conn) != expected:
++                raise ModelSetupError("Recognition setup was already completed.")
++            now = utc_now()
++            conn.executemany(
++                """INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
++                   ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
++                [
++                    ("recognition_policy_v1", value, now),
++                    ("recognition_check_v1", hashlib.sha256(value.encode()).hexdigest(), now),
++                ],
++            )
++
+     def library_embedding_space(self) -> EmbeddingSpace | None:
+         with self._connect() as conn:
+             space = self._read_library_space(conn)
+diff --git a/tests/test_backup_service.py b/tests/test_backup_service.py
+index 90896d58..4b621a7d 100644
+--- a/tests/test_backup_service.py
++++ b/tests/test_backup_service.py
+@@ -303,6 +303,13 @@ class BackupServiceTest(unittest.TestCase):
+             source_db = root / "source" / "sentriface.db"
+             self._seed_database_with_media(source_db, root / "source-fixtures")
+             source_service = self._service(source_db, root / "source" / "backups")
++            from sentriface.recognition_policy import SETUP
++            from sentriface.storage.sqlite_store import SQLiteIdentityStore
++
++            source_store = SQLiteIdentityStore(source_db)
++            digest = "edge-v1:960:linear:" + "b" * 64
++            source_store.commit_recognition_policy(None, SETUP)
++            source_store.commit_recognition_policy(SETUP, digest)
+             original = source_service.create_backup(reason="portable-round-trip")
+             archive = source_service.export_backup(
+                 original.backup_id,
+@@ -312,6 +319,8 @@ class BackupServiceTest(unittest.TestCase):
+             target_db = root / "target" / "sentriface.db"
+             self._seed_database(target_db)
+             target_service = self._service(target_db, root / "target" / "backups")
++            target_store = SQLiteIdentityStore(target_db)
++            target_store.commit_recognition_policy(None, SETUP)
+             imported = target_service.import_backup(archive)
+ 
+             self.assertTrue(imported.complete)
+@@ -323,6 +332,7 @@ class BackupServiceTest(unittest.TestCase):
+                 str(uuid.uuid4()),
+             )
+             self.assertTrue(result["restored"])
++            self.assertEqual(target_store.recognition_policy(), digest)
+             with closing(sqlite3.connect(target_db)) as conn, conn:
+                 restored_paths = conn.execute(
+                     "SELECT source_image, crop_path FROM embeddings"
+@@ -331,6 +341,25 @@ class BackupServiceTest(unittest.TestCase):
+                 self.assertTrue(Path(restored_path).is_file())
+                 self.assertIn("restored-media", Path(restored_path).parts)
+ 
++    def test_restore_pre_activation_copy_carries_live_protection(self):
++        from sentriface.recognition_policy import SETUP
++        from sentriface.storage.sqlite_store import SQLiteIdentityStore
++
++        with tempfile.TemporaryDirectory() as temp:
++            root = Path(temp)
++            db_path = root / "data" / "sentriface.db"
++            self._seed_database_with_media(db_path, root)
++            service = self._service(db_path, root / "data" / "backups")
++            store = SQLiteIdentityStore(db_path)
++            before = service.create_backup()
++            store.commit_recognition_policy(None, SETUP)
++            pending = service.create_backup()
++            digest = "edge-v1:960:linear:" + "a" * 64
++            store.commit_recognition_policy(SETUP, digest)
++            for record in (before, pending):
++                service.restore_backup(record.backup_id, str(uuid.uuid4()))
++                self.assertEqual(store.recognition_policy(), digest)
++
+     def test_restore_replaces_database_rewrites_paths_and_creates_safety_backup(self) -> None:
+         with tempfile.TemporaryDirectory() as temp:
+             root = Path(temp)
+diff --git a/tests/test_edition_browser.py b/tests/test_edition_browser.py
+new file mode 100644
+index 00000000..2efad68f
+--- /dev/null
++++ b/tests/test_edition_browser.py
+@@ -0,0 +1,193 @@
++"""Opt-in real ONNX operator regression. Uses generated, non-biometric constant graphs."""
++
++import json
++import os
++import re
++import threading
++from pathlib import Path
++
++import pytest
++
++from test_browser_smoke import PASSWORD, _clear_toasts, _field, expect
++from test_browser_operator_flows import _settings
++
++pytestmark = pytest.mark.skipif(not os.getenv("SENTRIFACE_EDITION_SMOKE"), reason="Edition acceptance")
++
++
++def graph(role, generation):
++    from onnx import TensorProto, helper
++
++    finder = role == 0
++    side = 640 if finder else 112
++    values = [15, 20, 90, 100, 0.9] if finder else [0.5] * 512
++    shape = [1, len(values)]
++    tensor = helper.make_tensor("fixture", TensorProto.FLOAT, shape, values)
++    node = helper.make_node("Constant", [], ["output"], value=tensor)
++    graph = helper.make_graph(
++        [node], f"fixture-{generation}",
++        [helper.make_tensor_value_info("input", TensorProto.FLOAT, [1, 3, side, side])],
++        [helper.make_tensor_value_info("output", TensorProto.FLOAT, shape)],
++    )
++    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=8)
++    return model.SerializeToString()
++
++
++def select_pair(page, generation, *, rename=False):
++    for index, title in enumerate(("Face finder file", "Face matching file")):
++        button = page.get_by_role("button", name=re.compile("Choose .* for " + title))
++        with page.expect_file_chooser() as chooser:
++            button.press("Enter")
++        contents = graph(index, generation) if generation else b"invalid graph"
++        with page.expect_response(lambda response: "/api/models/upload?" in response.url):
++            chooser.value.set_files({"name": f"sample-{rename}-{index}.onnx",
++                                     "mimeType": "application/octet-stream", "buffer": contents})
++    consent = page.get_by_label(re.compile("^I confirm that I am allowed"))
++    expect(consent).not_to_be_checked()
++    consent.check()
++    page.get_by_role("button", name="Prepare setup").press("Enter")
++
++
++@pytest.mark.parametrize("edition", ["edge", "flex"])
++def test_issue205_operator_flow(tmp_path, monkeypatch, edition):
++    from sentriface import recognition_policy
++    from sentriface.api_server import create_server
++
++    monkeypatch.setattr(recognition_policy, "BUILD_EDITION", edition)
++    server = create_server(port=0, data_dir=tmp_path / "data", runtime="onnx")
++    thread = threading.Thread(target=server.serve_forever, daemon=True)
++    thread.start()
++    try:
++        run_browser(server.server_port, edition, tmp_path / "data")
++    finally:
++        server.shutdown()
++        server.server_close()
++        thread.join(timeout=5)
++
++    restarted = create_server(port=0, data_dir=tmp_path / "data", runtime="onnx")
++    try:
++        assert restarted.models_available(), restarted.model_error
++        assert restarted.model_status(None)["protected"] == (edition == "edge")
++    finally:
++        restarted.server_close()
++
++
++def test_installed_operator_flow(tmp_path):
++    """Run one installed edition against disposable app data on an isolated Windows VM."""
++    import subprocess
++    import time
++    import urllib.request
++
++    if not os.getenv("SENTRIFACE_QA_INSTALLED"):
++        pytest.skip("Set SENTRIFACE_QA_INSTALLED to the installed executable")
++    executable = Path(os.environ["SENTRIFACE_QA_INSTALLED"]).resolve(strict=True)
++    edition = os.environ["SENTRIFACE_QA_EDITION"]
++    assert edition in ("edge", "flex")
++    data = tmp_path / "installed"
++    data.mkdir()
++    env = dict(os.environ, SENTRIFACE_DATA_DIR=str(data))
++    env.pop("SENTRIFACE_MODEL_DIR", None)
++    port = 18766
++    app = subprocess.Popen([executable, "--port", str(port)], cwd=executable.parent, env=env)
++    try:
++        for _ in range(60):
++            assert app.poll() is None, app.returncode
++            try:
++                with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2) as response:
++                    assert b"sentriface-session-token" in response.read()
++                break
++            except OSError:
++                time.sleep(1)
++        else:
++            pytest.fail("Installed UI failed to start")
++        run_browser(port, edition, data)
++    finally:
++        if app.poll() is None:
++            subprocess.run([executable, "--request-shutdown"], env=env, timeout=30, check=True)
++            assert app.wait(timeout=30) == 0
++
++
++def run_browser(port, edition, data):
++    from playwright.sync_api import sync_playwright
++
++    with sync_playwright() as playwright:
++        browser = playwright.chromium.launch(executable_path=os.getenv("SENTRIFACE_QA_CHROMIUM"))
++        page = browser.new_page(viewport={"width": 1440, "height": 1000})
++        page.set_default_timeout(12000)
++        page.goto(f"http://127.0.0.1:{port}/")
++        _field(page, "Account name").fill("sample-owner")
++        _field(page, "Password").fill(PASSWORD)
++        _field(page, "Confirm password").fill(PASSWORD)
++        page.get_by_role("button", name="Create account", exact=True).click()
++        exercise(page, edition, data)
++        browser.close()
++
++
++def exercise(page, edition, data):
++    def shot(state):
++        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
++        if directory := os.getenv("SENTRIFACE_SMOKE_SHOTS"):
++            page.screenshot(path=Path(directory) / f"{edition}-{state}.png", animations="disabled")
++
++    research = page.get_by_role("button", name=re.compile("^Non-commercial research"))
++    research.wait_for()
++    _clear_toasts(page)
++    shot("setup")
++    research.press("Enter")
++    page.set_viewport_size({"width": 390, "height": 900})
++    shot("compact")
++    page.set_viewport_size({"width": 1440, "height": 1000})
++    select_pair(page, 0)
++    expect(page.get_by_role("region", name="Set up face recognition").get_by_role("alert")).to_be_visible()
++    select_pair(page, 1)
++    confirm = page.get_by_role("dialog")
++    use = confirm.get_by_role("button", name=re.compile("Use these files|Activate model"))
++    use.wait_for()
++    shot("confirm")
++    use.press("Enter")
++    page.get_by_label("I understand that my data may not be recoverable without a safety copy.").check()
++    page.get_by_role("button", name="Skip for now", exact=True).click()
++    _settings(page, "System details")
++    section = page.get_by_role("region", name="Face recognition")
++    section.get_by_text("Recognition is ready").wait_for()
++    section.evaluate("el => el.scrollIntoView({block:'center'})")
++    _clear_toasts(page)
++    shot("ready")
++    install = section.get_by_role("button", name="Show install screen")
++    previous = section.get_by_role("button", name=re.compile("Use previous (model )?files…"))
++    if edition == "edge":
++        expect(install).to_have_count(0)
++        expect(previous).to_have_count(0)
++        from sentriface.model_bundle import ModelBundleAuthority
++
++        models = ModelBundleAuthority(data / "models").root
++        current = json.loads((models / "active.json").read_text())["active_bundle_id"]
++        file = models / "bundles" / current / "detector.onnx"
++        file.parent.chmod(0o700)
++        file.chmod(0o600)
++        file.unlink()
++        file.parent.chmod(0o555)
++        page.reload()
++        repair = page.get_by_role("region", name="Repair face recognition")
++        repair.wait_for()
++        shot("repair")
++        research.press("Enter")
++        select_pair(page, 2)
++        expect(repair.get_by_role("alert")).to_be_visible()
++        select_pair(page, 1, rename=True)
++        use.press("Enter")
++        expect(repair).to_have_count(0)
++        return
++    install.press("Enter")
++    research.wait_for()
++    shot("replacement")
++    research.press("Enter")
++    select_pair(page, 2)
++    use.press("Enter")
++    expect(previous).to_be_enabled()
++    previous.press("Enter")
++    rollback = confirm.get_by_role("button", name="Use previous files", exact=True)
++    rollback.wait_for()
++    shot("rollback")
++    rollback.press("Enter")
++    expect(confirm).to_have_count(0)
++    expect(section.get_by_text("Recognition is ready")).to_be_visible()
+diff --git a/tests/test_model_activation.py b/tests/test_model_activation.py
+index d7f481f0..d09adc0b 100644
+--- a/tests/test_model_activation.py
++++ b/tests/test_model_activation.py
+@@ -83,6 +83,79 @@ class ModelActivationTest(unittest.TestCase):
+     def tearDown(self) -> None:
+         self.temporary.cleanup()
+ 
++    def test_edge_commitment_survives_restart_and_refuses_stale_plans(self):
++        from sentriface import recognition_policy as policy
++        from sentriface.storage.sqlite_store import SQLiteIdentityStore
++
++        store = SQLiteIdentityStore(self.root / "library.db", database_key=bytes(range(32)))
++        store.initialize()
++        self.engine.store = store
++        store.commit_recognition_policy(None, policy.SETUP)
++        first = self._bundle(b"first")
++        second = self._bundle(b"second")
++        plan = self.service.prepare_model_activation(first.bundle_id)
++        competing = self.service.prepare_model_activation(second.bundle_id)
++        self.fail_at = "before_receipt"
++        with self.assertRaises(ModelActivationRefused):
++            self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
++        self.assertEqual(store.recognition_policy(), policy.SETUP)
++        self.fail_at = None
++        self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
++        binding = SQLiteIdentityStore(store.db_path, database_key=store.database_key).recognition_policy()
++        self.assertTrue(policy.protected(binding))
++        with self.assertRaises(ModelActivationRefused):
++            self.service.execute(competing["token"], str(uuid.uuid4()), actor=ACTOR)
++        with self.assertRaises(ModelActivationRefused):
++            self.service.prepare_model_activation(second.bundle_id)
++        with self.assertRaises(ModelActivationRefused):
++            self.service.prepare_rollback()
++        with self.assertRaises(ModelSetupError):
++            store.commit_recognition_policy(policy.SETUP, policy.FLEX)
++        with self.assertRaises(ModelSetupError):
++            policy.require_match(binding, first.components, self.engine.model_usage,
++                                 replace(self.engine.config, min_quality_score=0.2))
++        self.assertEqual(binding, store.recognition_policy())
++
++    def test_edge_interruption_before_commit_allows_retry_and_repair_receipt_reconciles(self):
++        from unittest.mock import patch
++
++        from sentriface import recognition_policy as policy
++        from sentriface.storage.sqlite_store import SQLiteIdentityStore
++
++        store = SQLiteIdentityStore(self.root / "library.db", database_key=bytes(range(32)))
++        store.initialize()
++        self.engine.store = store
++        store.commit_recognition_policy(None, policy.SETUP)
++        first = self._bundle(b"same")
++        plan = self.service.prepare_model_activation(first.bundle_id)
++
++        class Interrupted(BaseException):
++            pass
++
++        with patch.object(store, "commit_recognition_policy", side_effect=Interrupted):
++            with self.assertRaises(Interrupted):
++                self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
++        self.assertEqual(store.recognition_policy(), policy.SETUP)
++        self.assertIsNone(resolve_startup_model_bundle(
++            self.authority, reconcile_interrupted=True, setup_pending=True, adopt_legacy=False,
++        ))
++        self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
++        binding = store.recognition_policy()
++        self.assertTrue(policy.protected(binding))
++
++        # A still-readable pointer may remain after the running app has paused recognition.
++        repaired = self._bundle(b"same", repair_policy=binding, config=self.engine.config)
++        retry = self.service.prepare_model_activation(repaired.bundle_id)
++        operation = str(uuid.uuid4())
++        with patch.object(self.service, "_write_receipt", side_effect=OSError("fixture")):
++            with self.assertRaisesRegex(ModelActivationRefused, "requires restarting"):
++                self.service.execute(retry["token"], operation, actor=ACTOR)
++        self.assertEqual(resolve_startup_model_bundle(
++            self.authority, reconcile_interrupted=True, adopt_legacy=False,
++        ), repaired)
++        self.assertIsNone(self.service._read_receipt(operation)["previous_bundle_id"])
++        self.assertEqual(store.recognition_policy(), binding)
++
+     def test_prepare_does_not_activate_and_execute_is_atomic_and_idempotent(self) -> None:
+         bundle = self._bundle(b"one")
+         stable_engine = self.engine
+diff --git a/tests/test_recognition_policy.py b/tests/test_recognition_policy.py
+new file mode 100644
+index 00000000..eb4e9e80
+--- /dev/null
++++ b/tests/test_recognition_policy.py
+@@ -0,0 +1,162 @@
++from dataclasses import replace
++
++import pytest
++
++from sentriface import recognition_policy as policy
++from sentriface.api_server import create_server
++from sentriface.errors import ModelSetupError
++from sentriface.storage.sqlite_store import SQLiteIdentityStore
++
++
++def test_invalid_compiled_build_cannot_grant_flex(monkeypatch):
++    monkeypatch.setattr(policy, "__compiled__", True, raising=False)
++    for edition in ("source", "", None, "FLEX", "unknown"):
++        monkeypatch.setattr(policy, "BUILD_EDITION", edition)
++        assert policy.edition() == "edge"
++
++
++def test_library_admission_and_portable_binding(tmp_path, monkeypatch):
++    def library(name):
++        store = SQLiteIdentityStore(tmp_path / name)
++        store.initialize()
++        return store
++
++    monkeypatch.setattr(policy, "BUILD_EDITION", "edge")
++    source = library("first.db")
++    with pytest.raises(ModelSetupError):
++        policy.admit(source, existing=True)
++    policy.admit(source, existing=False)
++    digest = "edge-v1:960:linear:" + "2" * 64
++    source.commit_recognition_policy(policy.SETUP, digest)
++    fresh = library("fresh.db")
++    policy.admit(fresh, existing=False)
++    policy.preserve_on_restore(fresh, source)
++    assert source.recognition_policy() == digest
++    fresh.commit_recognition_policy(policy.SETUP, "edge-v1:960:linear:" + "1" * 64)
++    with pytest.raises(ModelSetupError):
++        policy.preserve_on_restore(fresh, source)
++    with pytest.raises(ModelSetupError):
++        policy.validate_policy(digest[:-1])
++    monkeypatch.setattr(policy, "BUILD_EDITION", "flex")
++    with pytest.raises(ModelSetupError):
++        policy.admit(source, existing=True)
++    legacy = library("legacy.db")
++    assert policy.admit(legacy, existing=True) == policy.FLEX
++    with pytest.raises(ModelSetupError):
++        policy.preserve_on_restore(legacy, source)
++
++
++def test_protected_repair_requires_original_inputs(tmp_path, monkeypatch):
++    from test_browser_operator_flows import _model_rollback_server
++    import hashlib
++    import uuid
++
++    monkeypatch.setattr(policy, "BUILD_EDITION", "edge")
++    server, thread, (first,) = _model_rollback_server(tmp_path, bundles=1)
++    try:
++        binding = server.model_activation.policy()
++        assert server.model_status(None)["protected"]
++        assert server.models_available()
++        authority = server.model_bundles
++        with pytest.raises(ModelSetupError):
++            policy.require_match(binding, first.components, server.model_usage,
++                                 replace(server.config, min_face_size=88))
++        # Simulate a missing file in a sealed bundle. POSIX checks parent write access.
++        first.directory.chmod(0o700)
++        (first.directory / "recognizer.onnx").chmod(0o600)
++        (first.directory / "recognizer.onnx").unlink()
++        first.directory.chmod(0o555)
++        assert not server.models_available()
++        assert not server.model_status(None)["ready"]
++
++        def upload(kind, payload):
++            target = authority.begin_upload(kind, "renamed.onnx")
++            target.path.write_bytes(payload)
++            return authority.complete_upload(
++                target, sha256=hashlib.sha256(payload).hexdigest(), size=len(payload),
++            ).upload_id
++
++        def repair(recognizer):
++            return authority.create_bundle(
++                detector_upload_id=upload("detector", b"detector pair 0" * 200),
++                recognizer_upload_id=upload("recognizer", recognizer),
++                calibration_upload_id=None, calibration_profile=None,
++                usage_basis="noncommercial-research", authorized_by="other-owner",
++                repair_policy=binding, config=server.config,
++            )
++
++        with pytest.raises(ModelSetupError):
++            repair(b"other" * 400)
++        candidate = repair(b"recognizer pair 0" * 200)
++        plan = server.model_activation.prepare_model_activation(candidate.bundle_id)
++        server.model_activation.execute(plan["token"], str(uuid.uuid4()),
++                                        actor={"user_id": "seed", "username": "seed"})
++        server.sync_model_runtime_state()
++        assert server.models_available()
++        assert server.model_activation.policy() == binding
++    finally:
++        server.shutdown()
++        server.server_close()
++        thread.join(timeout=5)
++    server = create_server(port=0, data_dir=tmp_path / "data", runtime="onnx")
++    try:
++        assert server.model_activation.policy() == binding
++        assert not server.models_available()  # Synthetic text fixtures cannot initialize ONNX.
++    finally:
++        server.server_close()
++
++
++@pytest.mark.parametrize("damaged", [None, policy.SETUP, policy.FLEX, "edge-v1:960:linear:" + "0" * 64])
++def test_damaged_edge_binding_cannot_be_adopted_as_legacy(tmp_path, monkeypatch, damaged):
++    store = SQLiteIdentityStore(tmp_path / "library.db", database_key=bytes(range(32)))
++    store.initialize()
++    store.commit_recognition_policy(None, policy.SETUP)
++    store.commit_recognition_policy(policy.SETUP, "edge-v1:960:linear:" + "1" * 64)
++    with store._connect() as conn:
++        if damaged is None:
++            conn.execute("DELETE FROM app_settings WHERE key='recognition_policy_v1'")
++        else:
++            conn.execute("UPDATE app_settings SET value=? WHERE key='recognition_policy_v1'", (damaged,))
++    for product in ("edge", "flex"):
++        monkeypatch.setattr(policy, "BUILD_EDITION", product)
++        with pytest.raises(ModelSetupError, match="could not be verified"):
++            policy.admit(store, existing=True)
++
++
++def test_command_line_cannot_override_or_replace_protected_inputs(tmp_path, monkeypatch, capsys):
++    import sys
++
++    from test_browser_operator_flows import _model_rollback_server
++    from sentriface import cli, model_setup
++
++    monkeypatch.setattr(policy, "BUILD_EDITION", "edge")
++    server, thread, (first,) = _model_rollback_server(tmp_path, bundles=1)
++    server.shutdown()
++    server.server_close()
++    thread.join(timeout=5)
++    data = tmp_path / "data"
++    store = server.engine.store
++    binding = store.recognition_policy()
++    assert policy.protected(binding)
++    monkeypatch.setattr(cli, "require_os_network_policy", lambda: None)
++    monkeypatch.setattr(cli, "install_offline_guard", lambda: None)
++    for option in (["--max-image-edge", "777"], ["--min-quality-score", "0.99"]):
++        monkeypatch.setattr(sys, "argv", [
++            "sentriface", "--data-dir", str(data), "--runtime", "onnx", *option, "profile",
++        ])
++        assert cli.main() == 1
++        assert policy.PROTECTED in capsys.readouterr().out
++    monkeypatch.setattr(policy, "BUILD_EDITION", "source")
++    monkeypatch.setattr(sys, "argv", [
++        "setup", "--models-dir", str(data / "models"), "--force",
++        "--detector-source", str(first.directory / "detector.onnx"),
++        "--detector-sha256", first.components["detector"]["sha256"],
++        "--recognizer-source", str(first.directory / "recognizer.onnx"),
++        "--recognizer-sha256", first.components["recognizer"]["sha256"],
++        "--usage-basis", "noncommercial-research", "--authorized-by", "owner",
++        "--accept-model-responsibility",
++    ])
++    assert model_setup.main() == 2
++    assert policy.PROTECTED in capsys.readouterr().out
++    assert not (data / "models" / "detector.onnx").exists()
++    assert store.recognition_policy() == binding
