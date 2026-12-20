@@ -134,7 +134,7 @@
             "last_login_at": "2026-12-20T20:40:34+00:00",
             "locked_until": null,
             "must_change_password": 0,
-            "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rQFz9HyT5cvu5MhStZ8REQ$JakuVG2D9y9FSE326Pb9rbB/uXmid4ntUrAoFVnNFyY",
+            "password_hash": "<redacted-fixture-hash>",
             "roles": "[\"administrator\"]",
             "updated_at": "2026-12-20T20:40:34+00:00",
             "user_id": "7663b33e-d414-4cc3-a780-bc8f7072676a",
