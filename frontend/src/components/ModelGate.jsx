@@ -218,15 +218,15 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       ) : (
         <>
           <div className="sf-model-heading">
-            <b>What you’ll need</b>
+            <b>{files.length === 2 ? "Selected models" : "What you’ll need"}</b>
             <Button variant="subtle" size="compact-sm" onClick={() => setHelp(true)}>I need help</Button>
           </div>
-          <p className="sf-gate-text">Two model files, supplied separately from SentriFace. You can choose both together.</p>
+          {files.length === 0 ? <p className="sf-gate-text">Choose the two model files your provider sent you. You can select both at once.</p> : null}
           <div className="sf-rows sf-model-files">
             <div className="sf-r">
               <div className="sf-grow" role="status">
                 <b>{files.length ? summary : "Face recognition models"}</b>
-                <div className="sf-cap">{files.length === 1 ? "Add the other file to continue." : "Find and compare faces in photos."}</div>
+                {files.length === 1 ? <div className="sf-cap">Add the other file to continue.</div> : null}
               </div>
               <FileChoice multiple primary={files.length < 2} accept=".onnx" disabled={busy} onSelect={chooseFiles}
                 label={files.length === 2 ? "Change…" : files.length ? "Add file…" : "Choose models…"} />
@@ -268,7 +268,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
               </div>
               {purpose === "commercial" ? (
                 <>
-                  <p className="sf-gate-label">Which licence covers these files?</p>
+                  <p className="sf-model-heading"><b>Which licence covers these files?</b></p>
                   <div className="sf-model-cards" role="group" aria-label="Which licence covers these files?">
                     {status.combinations.commercial.map((item) => (
                       <ChoiceCard key={item.id} disabled={busy} selected={licence === item.id}
@@ -282,10 +282,10 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
                 <>
                   {purpose === "research" ? <SfNote tone="warn">Non-commercial research only. Business or paid use is prohibited.</SfNote> : null}
                   <div className="sf-model-licence">
-                    <TextInput disabled={busy} label="Organization or owner (optional)" value={details.organization} onChange={updateDetail("organization")} />
                     {supplier ? <TextInput disabled={busy} required label="Model supplier" value={details.licensor} onChange={updateDetail("licensor")} /> : null}
                     {supplier ? <TextInput disabled={busy} required label="Licence or invoice number" value={details.licenseReference} onChange={updateDetail("licenseReference")} /> : null}
                     {permissive ? <TextInput disabled={busy} required label="Model licence" value={details.licenseName} onChange={updateDetail("licenseName")} /> : null}
+                    <TextInput disabled={busy} label="Organization or owner (optional)" value={details.organization} onChange={updateDetail("organization")} />
                   </div>
                   <Checkbox className="sf-model-confirm" checked={accepted} disabled={busy} onChange={(event) => {
                     setCandidate(null);

@@ -4099,6 +4099,9 @@ def test_issue202_recognition_setup_replacement_and_support(tmp_path):
             _settings(page, "System details")
             section = page.get_by_role("region", name="Face recognition")
             expect(section.get_by_text("Non-commercial research only.", exact=False)).to_be_visible()
+            system = page.locator(".sf-system")
+            expect(system.get_by_text("Data protection", exact=True)).to_be_visible()
+            expect(system).not_to_contain_text(re.compile(r"SQLCipher|AES-256|logical CPU|Darwin|127\.0\.0\.1|socket guard", re.I))
             first = server.model_activation.active_state().active_bundle_id
             section.get_by_role("button", name="Change recognition files…").press("Enter")
             select_pair(page, 2)

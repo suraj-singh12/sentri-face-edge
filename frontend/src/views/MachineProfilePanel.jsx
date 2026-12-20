@@ -10,8 +10,6 @@ import { formatSystemDate, formatSystemTime } from "../utils.js";
 import { useApiClient } from "../hooks/useApiClient.js";
 import { recoveryAttentionText } from "../recoveryStatus.js";
 
-// r4 settings.js panes.technical: Safety copy, Profile, Machine and Security enforcement, with
-// r4 panes.models (Face recognition) after the Profile (Issue #122 A8).
 export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, canConfigureRecovery = false }) {
   const { apiPost } = useApiClient();
   const [recoveryCode, setRecoveryCode] = useState("");
@@ -61,9 +59,11 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
   const attention = recoveryAttentionText(recovery.automatic_backup_status);
   const security = profile.storage_security || {};
   const offline = profile.offline_enforcement || {};
+  const tier = { low: "Low", medium: "Medium", high: "High" }[profile.hardware_tier];
+  const key = security.key_protection;
   return (
     <div className="sf-system">
-      <p className="sf-page-lead">The safety copy, the system profile SentriFace chose, and how this computer is protected.</p>
+      <ModelStatusSection onChanged={onRefresh} />
       <SfSection title="Safety copy" aria-label="Safety copy">
         <div className="sf-card pad">
           <div className="sf-system-head">
@@ -110,35 +110,26 @@ export function MachineProfilePanel({ profile, onRefresh, onConfigureRecovery, c
         onAcknowledge={() => recoveryCodeAction(true)}
       />
 
-      <SfSection title="Profile" aria-label="Profile">
-        <div className="sf-card pad">
-          <div className="sf-system-head">
-            <SfTag tone="accent">{String(profile.hardware_tier || "unknown").toUpperCase()}</SfTag>
-            <b>Why SentriFace selected the {profile.hardware_tier || "current"} profile</b>
-          </div>
-          <p className="sf-muted sf-system-reason">{profileReason(hardware, profile.hardware_tier)}</p>
-        </div>
-      </SfSection>
-      <ModelStatusSection onChanged={onRefresh} />
-      <ProfileRows title="Machine" items={[
-        ["Operating system", hardware.operating_system || "Unknown"],
+      <ProfileRows title="This computer" items={[
+        ["Operating system", hardware.operating_system === "Darwin" ? "macOS" : hardware.operating_system || "Unknown"],
         ["System type", systemType(hardware.architecture)],
-        ["Logical CPU threads", hardware.cpu_count ?? "Unknown"],
-        ["Physical memory", hardware.memory_gb == null ? "Unavailable" : `${hardware.memory_gb} GB`],
+        ["Memory", hardware.memory_gb == null ? "Unavailable" : `${hardware.memory_gb} GB`],
+        ["Performance", tier ? `Automatic · ${tier}` : "Automatic"],
       ]} />
-      <ProfileRows title="Security enforcement" items={[
-        ["Encrypted records", security.database_encrypted ? "Yes (SQLCipher)" : "No"],
-        ["Managed images", security.managed_files_encrypted ? "Encrypted (AES-256-GCM)" : "Not encrypted"],
-        ["Managed backups", security.managed_backups_encrypted ? "Encrypted" : "Not encrypted"],
-        ["Persistent logs", security.persistent_logs_encrypted ? "Encrypted" : "Not encrypted"],
-        ["Master key", security.key_protection || "Unknown"],
-        ["Server listener", offline.loopback_only ? "127.0.0.1 only" : "Unknown"],
-        ["Network boundary", offline.os_network_enforced
-          ? `Enforced (${offline.os_network_mechanism})`
+      <ProfileRows title="Data protection" items={[
+        ["Saved records", security.database_encrypted ? "Encrypted" : "Not encrypted"],
+        ["Saved photos", security.managed_files_encrypted ? "Encrypted" : "Not encrypted"],
+        ["Backups", security.managed_backups_encrypted ? "Encrypted" : "Not encrypted"],
+        ["Activity logs", security.persistent_logs_encrypted ? "Encrypted" : "Not encrypted"],
+        ["Encryption key", key === "operating-system-vault" ? "Protected by this computer"
+          : key === "linux-source-development-file" ? "Stored in a local file" : key === "none" ? "Unprotected" : "Unknown"],
+        ["App access", offline.loopback_only ? "This computer only" : "Unknown"],
+        ["Network protection", offline.os_network_enforced
+          ? "Active"
           : offline.source_runtime_admitted
             ? `Recognition ${offline.real_model_running ? "running" : "allowed"} — installed app protection not verified`
             : "Not verified — the installed app requires network protection"],
-        ["Application socket guard", offline.outbound_socket_guard ? "Blocked except loopback" : "Guard unavailable"],
+        ["Outgoing connections", offline.outbound_socket_guard ? "Blocked outside this computer" : "Protection unavailable"],
       ]} />
       <Button variant="default" leftSection={<IconRefresh size={14} />} onClick={onRefresh}>Refresh</Button>
     </div>
@@ -149,16 +140,6 @@ function systemType(architecture) {
   if (/^(x86_64|amd64|arm64|aarch64)$/i.test(architecture)) return "64-bit computer";
   if (/^(x86|i[3-6]86|armv7l)$/i.test(architecture)) return "32-bit computer";
   return "Unknown";
-}
-
-function profileReason(hardware, tier) {
-  const facts = [
-    hardware.cpu_count != null ? `${hardware.cpu_count} logical CPU threads` : "",
-    hardware.memory_gb != null ? `${hardware.memory_gb} GB of memory` : "",
-  ].filter(Boolean).join(" and ");
-  const rule = "Profiles are low, medium or high. SentriFace chooses one at startup and it is not edited here.";
-  if (hardware.reason && !facts) return `${hardware.reason}. ${rule}`;
-  return `${facts ? `${facts}. ` : ""}${tier ? "" : "SentriFace selected conservative settings for this machine. "}${rule}`;
 }
 
 function ProfileRows({ title, items }) {

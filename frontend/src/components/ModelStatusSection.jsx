@@ -82,6 +82,15 @@ export function ModelStatusSection({ onChanged }) {
   return (
     <SfSection className="sf-model-status" title="Face recognition" aria-label="Face recognition">
       <SfStatusLine tone={status.ready ? "ok" : "warn"} icon={status.ready ? IconCheck : IconAlertTriangle}
+        action={canChange ? (
+          <Group gap="sm">
+            <Button variant="default" disabled={checking || notice === UNKNOWN} onClick={() => { setNotice(""); setReplacing(true); }}>
+              Change recognition files…
+            </Button>
+            <Button variant="default" ref={rollbackButton} loading={checking}
+              disabled={!status.rollback_available || notice === UNKNOWN} onClick={prepareRollback}>Use previous files…</Button>
+          </Group>
+        ) : null}
         title={status.ready ? "Recognition is ready" : "Recognition is paused"}>
         {!status.ready ? recognitionGuidance(status.error_code, "Ask an administrator to check your files.")
           : real ? null : "Demo mode simulates results. Do not use them to identify anyone."}
@@ -93,13 +102,6 @@ export function ModelStatusSection({ onChanged }) {
       ) : null}
       {canChange ? (
         <>
-          <Group gap="sm">
-            <Button variant="default" disabled={checking || notice === UNKNOWN} onClick={() => { setNotice(""); setReplacing(true); }}>
-              Change recognition files…
-            </Button>
-            <Button variant="default" ref={rollbackButton} loading={checking}
-              disabled={!status.rollback_available || notice === UNKNOWN} onClick={prepareRollback}>Use previous files…</Button>
-          </Group>
           {checking ? <Text role="status" size="sm">Checking the previous files…</Text> : null}
           {!status.rollback_available && !notice ? (
             <Text size="sm" c="dimmed">{status.previous_bundle_retained
