@@ -1,0 +1,41 @@
+Installed edge 67a6c48983b802723d101d25d80618f7675e3b325bec5c8edd98558a63b3bc61
+persons 402 license_required
+edge ready False protected False
+persons 402 license_required
+edge ready True protected True
+Pre-activation restore, restart and policy PASS
+[32m03:30:37[0m | [1mINFO    [0m | [36mapi_server.py:828[0m | [36mlog_event[0m | [1m{"event":"startup","port":18765,"runtime":"onnx","timestamp":"2026-12-20T03:30:37.633629+00:00"}[0m
+[32m03:30:37[0m | [1mINFO    [0m | [36mapi_server.py:828[0m | [36mlog_event[0m | [1m{"error":"Model file not found","event":"model-setup-required","timestamp":"2026-12-20T03:30:37.646712+00:00"}[0m
+[32m03:30:38[0m | [1mINFO    [0m | [36mapi_server.py:828[0m | [36mlog_event[0m | [1m{"event":"initial-admin-created","timestamp":"2026-12-20T03:30:38.077939+00:00","username":"sample-owner"}[0m
+persons 402 license_required
+edge ready False protected False
+[32m03:30:38[0m | [1mINFO    [0m | [36mapi_server.py:828[0m | [36mlog_event[0m | [1m{"backup_id":"backup_2026-12-20_03-30-38_imported-backup-2026-12-20-03-30-33","complete":true,"event":"backup-imported","source_backup_id":"backup_2026-12-20_03-30-33","timestamp":"2026-12-20T03:30:38.500214+00:00"}[0m
+[32m03:30:38[0m | [1mINFO    [0m | [36mapi_server.py:828[0m | [36mlog_event[0m | [1m{"backup_id":"backup_2026-12-20_03-30-38_before-restore-backup-2026-12-20-03-30-3","complete":true,"event":"backup-created","file_count":0,"missing_file_count":0,"operation_id":"restore-safety-8b53d1f4-b552-49fa-b2b7-1987fc34f805","reason":"before-restore-backup_2026-12-20_03-30-38_imported-backup-2026-12-20-03-30-33","size_bytes":667648,"timestamp":"2026-12-20T03:30:38.663333+00:00"}[0m
+[32m03:30:38[0m | [1mINFO    [0m | [36mapi_server.py:828[0m | [36mlog_event[0m | [1m{"backup_id":"backup_2026-12-20_03-30-38_imported-backup-2026-12-20-03-30-33","candidate_database_fingerprint":"e7a12b7bff4177bd93f14e05bde0ec98553c4be0f1a80533d1bd8bce0a2a80ab","committed":true,"complete":true,"event":"backup-restored","final_database_fingerprint":"d6daa02a611c53bf800b358be814114cfcf1eff5072c3abb5462887606b56f6a","final_integrity_fingerprint":"7513b0b15e7a7b9b585233236a2d4e5335dd618382bcf9161d383b7eeccedb02","final_schema":38,"graph_changed":false,"graph_revision":"g1","manifest_fingerprint":"3695f55041acb7f7eba5896d54101e06768271d5e1e3007f3ab48f119a2900d1","media_fingerprint":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","missing_files":0,"operation_id":"8b53d1f4-b552-49fa-b2b7-1987fc34f805","outcome":"COMMITTED","restored":true,"restored_at":"2026-12-20T03:30:38+00:00","restored_files":0,"safety_backup_id":"backup_2026-12-20_03-30-38_before-restore-backup-2026-12-20-03-30-3","source_schema":38,"staged_integrity_fingerprint":"7513b0b15e7a7b9b5852…[0m
+SentriFace UI running at http://127.0.0.1:18765
+persons 402 license_required
+edge ready False protected True
+models/install 409 recognition_protected
+persons 402 license_required
+edge ready True protected True
+Fresh directory import, restore, repair, restart PASS
+Installed flex 796aed5232f64869f3b822a3a75f8523978e94fdaf710126f3498780926c5294
+persons 402 license_required
+flex ready False protected False
+persons 402 license_required
+flex ready True protected False
+Pre-activation restore, restart and policy PASS
+[32m03:31:28[0m | [1mINFO    [0m | [36mapi_server.py:828[0m | [36mlog_event[0m | [1m{"event":"startup","port":18765,"runtime":"onnx","timestamp":"2026-12-20T03:31:28.842514+00:00"}[0m
+[32m03:31:28[0m | [1mINFO    [0m | [36mapi_server.py:828[0m | [36mlog_event[0m | [1m{"error":"Model file not found: [REDACTED_PATH]","event":"model-setup-required","timestamp":"2026-12-20T03:31:28.842514+00:00"}[0m
+[32m03:31:29[0m | [1mINFO    [0m | [36mapi_server.py:828[0m | [36mlog_event[0m | [1m{"event":"initial-admin-created","timestamp":"2026-12-20T03:31:29.046851+00:00","username":"sample-owner"}[0m
+persons 402 license_required
+flex ready False protected False
+[32m03:31:29[0m | [1mINFO    [0m | [36mapi_server.py:828[0m | [36mlog_event[0m | [1m{"backup_id":"backup_2026-12-20_03-31-29_imported-backup-2026-12-20-03-31-24","complete":true,"event":"backup-imported","source_backup_id":"backup_2026-12-20_03-31-24","timestamp":"2026-12-20T03:31:29.411025+00:00"}[0m
+[32m03:31:29[0m | [1mINFO    [0m | [36mapi_server.py:828[0m | [36mlog_event[0m | [1m{"backup_id":"backup_2026-12-20_03-31-29_before-restore-backup-2026-12-20-03-31-2","complete":true,"event":"backup-created","file_count":0,"missing_file_count":0,"operation_id":"restore-safety-8a057ac8-eeef-459e-9ddf-86b44e34111a","reason":"before-restore-backup_2026-12-20_03-31-29_imported-backup-2026-12-20-03-31-24","size_bytes":667648,"timestamp":"2026-12-20T03:31:29.553718+00:00"}[0m
+[32m03:31:29[0m | [1mINFO    [0m | [36mapi_server.py:828[0m | [36mlog_event[0m | [1m{"backup_id":"backup_2026-12-20_03-31-29_imported-backup-2026-12-20-03-31-24","candidate_database_fingerprint":"1212e4d3441b34062c8fa6d95a52b5f403529693a513bb71eb78332cecaa6c58","committed":true,"complete":true,"event":"backup-restored","final_database_fingerprint":"c04db3d36531b960da004ae0fa309da68751c6b7b1cc34b315d271d644f7609a","final_integrity_fingerprint":"7513b0b15e7a7b9b585233236a2d4e5335dd618382bcf9161d383b7eeccedb02","final_schema":38,"graph_changed":false,"graph_revision":"g1","manifest_fingerprint":"287727885ebde46e5fdccfd6d73b119fd604be5aee1a9f220c8b05eece493e9a","media_fingerprint":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","missing_files":0,"operation_id":"8a057ac8-eeef-459e-9ddf-86b44e34111a","outcome":"COMMITTED","restored":true,"restored_at":"2026-12-20T03:31:29+00:00","restored_files":0,"safety_backup_id":"backup_2026-12-20_03-31-29_before-restore-backup-2026-12-20-03-31-2","source_schema":38,"staged_integrity_fingerprint":"7513b0b15e7a7b9b5852…[0m
+SentriFace UI running at http://127.0.0.1:18765
+persons 402 license_required
+flex ready False protected False
+persons 402 license_required
+flex ready True protected False
+Fresh directory import, restore, repair, restart PASS

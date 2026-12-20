@@ -36,8 +36,7 @@ def app(initial=False, kit=None):
         args.extend(["--recover-kit", kit])
     process = subprocess.Popen(args, cwd=exe.parent, env=env, stdin=subprocess.PIPE if kit else None)
     if kit:
-        process.stdin.write((passphrase + "
-").encode())
+        process.stdin.write((passphrase + chr(10)).encode())
         process.stdin.close()
     try:
         opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))

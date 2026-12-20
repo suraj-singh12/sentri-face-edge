@@ -1,0 +1,41 @@
+...F.............FFFF                                                    [100%]
+================================== FAILURES ===================================
+_ ModelActivationTest.test_edge_interruption_before_commit_allows_retry_and_repair_receipt_reconciles _
+tests\test_model_activation.py:153: in test_edge_interruption_before_commit_allows_retry_and_repair_receipt_reconciles
+    self.assertEqual(resolve_startup_model_bundle(
+src\sentriface\model_activation.py:593: in resolve_startup_model_bundle
+    _reconcile_activation_intent(authority, setup_pending=setup_pending)
+src\sentriface\model_activation.py:545: in _reconcile_activation_intent
+    raise ModelSetupError("Model activation intent conflicts with its receipt")
+E   sentriface.errors.ModelSetupError: Model activation intent conflicts with its receipt
+_________ test_damaged_edge_binding_cannot_be_adopted_as_legacy[None] _________
+tests\test_recognition_policy.py:119: in test_damaged_edge_binding_cannot_be_adopted_as_legacy
+    with pytest.raises(ModelSetupError, match="could not be verified"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: Regex pattern did not match.
+E     Expected regex: 'could not be verified'
+E     Actual message: 'This library needs its original edition. Contact support.'
+______ test_damaged_edge_binding_cannot_be_adopted_as_legacy[edge-setup] ______
+tests\test_recognition_policy.py:119: in test_damaged_edge_binding_cannot_be_adopted_as_legacy
+    with pytest.raises(ModelSetupError, match="could not be verified"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ModelSetupError
+_________ test_damaged_edge_binding_cannot_be_adopted_as_legacy[flex] _________
+tests\test_recognition_policy.py:119: in test_damaged_edge_binding_cannot_be_adopted_as_legacy
+    with pytest.raises(ModelSetupError, match="could not be verified"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: Regex pattern did not match.
+E     Expected regex: 'could not be verified'
+E     Actual message: 'Open this library with its original edition.'
+_ test_damaged_edge_binding_cannot_be_adopted_as_legacy[edge-v1:960:linear:0000000000000000000000000000000000000000000000000000000000000000] _
+tests\test_recognition_policy.py:119: in test_damaged_edge_binding_cannot_be_adopted_as_legacy
+    with pytest.raises(ModelSetupError, match="could not be verified"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ModelSetupError
+=========================== short test summary info ===========================
+FAILED tests/test_model_activation.py::ModelActivationTest::test_edge_interruption_before_commit_allows_retry_and_repair_receipt_reconciles
+FAILED tests/test_recognition_policy.py::test_damaged_edge_binding_cannot_be_adopted_as_legacy[None]
+FAILED tests/test_recognition_policy.py::test_damaged_edge_binding_cannot_be_adopted_as_legacy[edge-setup]
+FAILED tests/test_recognition_policy.py::test_damaged_edge_binding_cannot_be_adopted_as_legacy[flex]
+FAILED tests/test_recognition_policy.py::test_damaged_edge_binding_cannot_be_adopted_as_legacy[edge-v1:960:linear:0000000000000000000000000000000000000000000000000000000000000000]
+5 failed, 16 passed in 4.99s
