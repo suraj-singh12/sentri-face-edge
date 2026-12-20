@@ -1,0 +1,55 @@
+{
+  "artifacts": [
+    {
+      "kind": "installer",
+      "name": "SentriFaceEdgeFlex-2.0.0-x64.exe",
+      "sha256": "f8b0813dc8f3dd5b10d068795e77c799e2aeb22367263c88c7aaf31301dbb91b",
+      "size": 64369391
+    },
+    {
+      "kind": "standalone-application",
+      "name": "SentriFaceEdge.exe",
+      "sha256": "3a70cd6f51703a3ebfcc416719c893739e8cbdd7fb70c6412ced28e3f2f5691e",
+      "size": 61866496
+    }
+  ],
+  "authenticode_signed": false,
+  "builder_platform": "Windows-2022Server-10.0.20348-SP0",
+  "builder_python": "3.12.10",
+  "commit": "6af119019b1d330358c9d2c93b9f46113d3b6742",
+  "contract": "sentriface.release-provenance",
+  "contract_version": 2,
+  "created_at": "2026-12-20T03:41:09+00:00",
+  "development_build": true,
+  "edition": "flex",
+  "evidence": {
+    "artifact_inspection": {
+      "filename": "artifact-inspection-commercial.json",
+      "sha256": "1a718ea10c4937b0a6833cd7ceee075b88cf7756a9ae09744bbb6bd7c4f4df60"
+    },
+    "dependency_inventory": {
+      "filename": "dependency-inventory.json",
+      "sha256": "251e13b8bb41d7b6ce9d154862f96a20b22d1b63eebfaf44106af2faba1b519c"
+    },
+    "packaged_runtime": {
+      "filename": "packaged-runtime.json",
+      "sha256": "a0904d5135f3e819ff35c5295458627c1f3c569108e30b63bad8a839631f08d5"
+    },
+    "release_lock": {
+      "filename": "requirements-release.lock",
+      "sha256": "6a5a131760484bb0d31cdbe84f5539a552c79f91e5ac35d0babc690d01b69f3a"
+    }
+  },
+  "external_model_session_acceptance": "PENDING_NO_INPUTS",
+  "model_onboarding_acceptance": "PENDING_NOT_EXERCISED",
+  "models_bundled": false,
+  "observed_architectures": [
+    "AMD64"
+  ],
+  "private_license_key_bundled": false,
+  "production_accepted": false,
+  "target_architecture": "AMD64",
+  "variant": "Commercial",
+  "version": "2.0.0",
+  "working_tree_clean": true
+}
