@@ -64,6 +64,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [preparation, setPreparation] = useState(null);
+  const [cancelled, setCancelled] = useState(false);
   const [candidate, setCandidate] = useState(() =>
     replacing || repairing ? null : status?.candidate_bundles?.[0] || null);
   const checkButton = useRef(null);
@@ -78,17 +79,18 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
 
   function edit() {
     setAccepted(false);
+    setCancelled(false);
     setCandidate(null);
     setError("");
   }
 
   function chooseFiles(selection) {
     if (!selection.length) return;
+    edit();
     if (selection.length > 2 || selection.some((file) => !/\.onnx$/i.test(file.name) || !file.size)) {
-      setError("Choose the two model files supplied for face recognition.");
+      setError("Choose the two model files supplied for face recognition. Your previous selection is unchanged.");
       return;
     }
-    edit();
     setFiles(files.length === 1 && selection.length === 1 ? [...files, ...selection] : selection);
   }
 
@@ -110,6 +112,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
   async function checkFiles() {
     if (busy || (!candidate && !canCheck)) return;
     setProgress("Checking files…");
+    setCancelled(false);
     setError("");
     try {
       if (candidate) {
@@ -136,6 +139,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       const existing = failure.code === "model_bundle_exists" ? failure.payload?.candidate_bundle : null;
       if (existing?.bundle_id) {
         setCandidate(existing);
+        setError("These files were copied earlier. Choose Check again to continue.");
         return;
       }
       if (failure.code === "model_duplicate") {
@@ -157,7 +161,8 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
     }
   }
 
-  function closeConfirmation() {
+  function closeConfirmation(wasCancelled = false) {
+    setCancelled(wasCancelled);
     setPreparation(null);
     requestAnimationFrame(() => checkButton.current?.focus());
   }
@@ -180,7 +185,9 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
       onStatus?.(next);
       onActivated?.(next);
     } catch (failure) {
-      setError(recognitionGuidance(failure.code, "We couldn’t confirm the change. Restart SentriFace to check."));
+      setError(failure.payload?.committed === false
+        ? recognitionGuidance(failure.code)
+        : "We couldn’t confirm the change. Restart SentriFace to check.");
     } finally {
       setProgress("");
       closeConfirmation();
@@ -223,7 +230,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
                 <b>{files.length ? summary : "Face recognition models"}</b>
                 <div className="sf-cap">{files.length === 1 ? "Add the other file to continue." : "Find and compare faces in photos."}</div>
               </div>
-              <FileChoice multiple accept=".onnx" disabled={busy} onSelect={chooseFiles}
+              <FileChoice multiple primary={files.length < 2} accept=".onnx" disabled={busy} onSelect={chooseFiles}
                 label={files.length === 2 ? "Change…" : files.length ? "Add file…" : "Choose models…"} />
             </div>
           </div>
@@ -294,6 +301,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
         </>
       )}
       {permanent && !repairing ? <SfNote tone="warn">This library will always use these files and settings. Keep the originals for recovery.</SfNote> : null}
+      {cancelled && candidate ? <SfNote tone="info" role="status">Cancelled. Your files are still selected. Choose Check again to continue.</SfNote> : null}
       {error ? <SfNote tone="crit" role="alert">{error}</SfNote> : null}
       {progress && !preparation ? <Text size="sm" role="status">{progress}</Text> : null}
       <GateActions align="between">
@@ -324,7 +332,7 @@ export function ModelSetup({ user, status, statusError = "", onStatus, onCancel,
           : permanent ? "These files and settings will be permanent for this library. Keep the originals for recovery."
             : "Once you save faces, you need both original files to use them again. Keep both files for recovery."}
         actionLabel={repairing ? "Restore" : replacing ? "Change files" : "Turn on"}
-        onClose={closeConfirmation} onConfirm={activate}>
+        onClose={() => closeConfirmation(true)} onConfirm={activate}>
         {progress ? <Text role="status" size="sm">{progress}</Text> : null}
       </ConfirmDialog>
     </AdmissionGate>
@@ -339,14 +347,14 @@ function ChoiceCard({ selected, title, disabled, onClick }) {
   );
 }
 
-function FileChoice({ label, multiple = false, accept, disabled, onSelect }) {
+function FileChoice({ label, multiple = false, primary = false, accept, disabled, onSelect }) {
   const resetRef = useRef(null);
   return (
     <FileButton resetRef={resetRef} multiple={multiple} accept={accept} onChange={(selection) => {
       resetRef.current?.();
       onSelect(selection);
     }}>
-      {(props) => <Button {...props} size="compact-sm" variant="default" disabled={disabled}>{label}</Button>}
+      {(props) => <Button {...props} size="sm" variant={primary ? "filled" : "default"} disabled={disabled}>{label}</Button>}
     </FileButton>
   );
 }

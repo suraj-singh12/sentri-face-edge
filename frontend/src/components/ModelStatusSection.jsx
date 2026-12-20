@@ -21,10 +21,11 @@ export function ModelStatusSection({ onChanged }) {
   const [switching, setSwitching] = useState(false);
   const [notice, setNotice] = useState("");
   const rollbackButton = useRef(null);
+  const refreshButton = useRef(null);
 
   function closeRollback() {
     setRollback(null);
-    requestAnimationFrame(() => rollbackButton.current?.focus());
+    requestAnimationFrame(() => (refreshButton.current || rollbackButton.current)?.focus());
   }
 
   async function prepareRollback() {
@@ -70,7 +71,7 @@ export function ModelStatusSection({ onChanged }) {
     return error ? (
       <SfSection title="Face recognition">
         <SfNote tone="warn" role="alert">{notice || "Recognition status is unavailable."}{" "}
-          <Button variant="subtle" size="compact-xs" onClick={() => refresh()}>Refresh</Button>
+          <Button ref={refreshButton} variant="subtle" size="compact-xs" onClick={() => refresh()}>Refresh</Button>
         </SfNote>
       </SfSection>
     ) : null;
@@ -93,21 +94,24 @@ export function ModelStatusSection({ onChanged }) {
       {canChange ? (
         <>
           <Group gap="sm">
-            <Button variant="default" disabled={checking} onClick={() => { setNotice(""); setReplacing(true); }}>
+            <Button variant="default" disabled={checking || notice === UNKNOWN} onClick={() => { setNotice(""); setReplacing(true); }}>
               Change recognition files…
             </Button>
             <Button variant="default" ref={rollbackButton} loading={checking}
-              disabled={!status.rollback_available} onClick={prepareRollback}>Use previous files…</Button>
+              disabled={!status.rollback_available || notice === UNKNOWN} onClick={prepareRollback}>Use previous files…</Button>
           </Group>
           {checking ? <Text role="status" size="sm">Checking the previous files…</Text> : null}
           {!status.rollback_available && !notice ? (
             <Text size="sm" c="dimmed">{status.previous_bundle_retained
-              ? "The previous files don’t work with the saved faces in this library."
-              : "No previous files are available."}</Text>
+              ? "The previous files don’t work with this library. Keep using your current files."
+              : "No previous files are available. You can choose new files instead."}</Text>
           ) : null}
           <ConfirmDialog opened={Boolean(rollback)} tone="caution" title="Switch back?"
             message="SentriFace will use your previous files to find and compare faces in photos."
-            actionLabel="Switch back" returnFocus={false} onClose={closeRollback} onConfirm={executeRollback}>
+            actionLabel="Switch back" returnFocus={false} onClose={() => {
+              closeRollback();
+              showToast("Cancelled. Your current files are still in use.");
+            }} onConfirm={executeRollback}>
             {switching ? <Text role="status" size="sm">Switching back…</Text> : null}
           </ConfirmDialog>
           <Modal opened={replacing} onClose={() => setReplacing(false)} fullScreen withCloseButton={false}
@@ -118,8 +122,11 @@ export function ModelStatusSection({ onChanged }) {
         </>
       ) : null}
       {notice ? <SfNote tone="warn" role="alert">{notice}{" "}
-        {notice === UNKNOWN ? <Button variant="subtle" size="compact-xs" onClick={async () => {
-          if (await refresh()) setNotice("");
+        {notice === UNKNOWN ? <Button ref={refreshButton} variant="subtle" size="compact-xs" onClick={async () => {
+          if (await refresh()) {
+            setNotice("");
+            requestAnimationFrame(() => rollbackButton.current?.focus());
+          }
         }}>Refresh</Button> : null}
       </SfNote> : null}
     </SfSection>

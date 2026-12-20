@@ -3971,7 +3971,7 @@ def _model_graph(kind, generation):
     return zlib.decompress(base64.b64decode(graphs[kind])).replace(b"fixture-0", f"fixture-{generation}".encode())
 
 
-def _model_rollback_server(tmp_path, bundles=2):
+def _model_rollback_server(tmp_path, bundles=2, *, use_graphs=False):
     """A real model authority whose runtime factory skips ONNX, so hosted CI can run the flow."""
     import uuid
     from dataclasses import replace
@@ -3999,7 +3999,7 @@ def _model_rollback_server(tmp_path, bundles=2):
     for index in range(bundles):
         ids = {}
         for kind in ("detector", "recognizer"):
-            data = _model_graph(kind, index)
+            data = _model_graph(kind, index) if use_graphs else f"{kind} pair {index}".encode() * (200 + index)
             target = server.model_bundles.begin_upload(kind, f"{kind}-{index}.onnx")
             target.path.write_bytes(data)
             ids[kind] = server.model_bundles.complete_upload(target, sha256=hashlib.sha256(data).hexdigest(), size=len(data)).upload_id
@@ -4146,7 +4146,7 @@ def test_model_gate_restores_safety_backup_and_records_verified_lineage(tmp_path
     from playwright.sync_api import sync_playwright
     from sentriface.embedding_space import LIBRARY_SPACE_KEY
 
-    server, thread, (older, bundle) = _model_rollback_server(tmp_path)
+    server, thread, (older, bundle) = _model_rollback_server(tmp_path, use_graphs=True)
     store = server.engine.store
     try:
         with sync_playwright() as playwright:
