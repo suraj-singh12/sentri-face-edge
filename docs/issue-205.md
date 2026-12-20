@@ -435,3 +435,16 @@ interrupted setup of the installer itself and deliberately failed migration.
    restore the verified matching Safety Copy if needed and retry with the original edition and files.
    Disable affected download slots or restore only a verified approved Edge pin. Preserve every archive.
    An earlier configurable executable cannot enforce Edge protection. Avoid rolling it over protected data.
+
+### Hosted test correction · 04:40 UTC
+
+[PR #206](https://github.com/suraj-singh12/sentri-face-edge/pull/206) first ran
+[50577785464](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/50577785464) on
+71d03ae6690037f2f818415bbc8d76404adbfa3a. Windows backend, frontend, browser and scope passed.
+Ubuntu and macOS both failed to unlink the synthetic file inside the sealed test directory.
+For both the policy and opt-in browser fixtures grant the owner write permission on the
+test directory just long enough to remove the file. Restore mode 0555 before querying readiness.
+The same application checks still run. With SENTRIFACE_EDITION_SMOKE=1 and the installed browser
+selected, `python -m pytest -q tests/test_recognition_policy.py tests/test_edition_browser.py -k 'protected_repair or edge'`
+passed six on Windows. [Failure excerpts and rerun](https://github.com/suraj-singh12/sentri-face-edge/tree/c1c7d2d5efd847cb7fe3adb3c2401baf74ffb6c9/evidence/issue-205/refreshed).
+Check the issue for the updated hosted run and final status. The corrected push requires fresh PR CI.

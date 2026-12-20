@@ -162,8 +162,10 @@ def exercise(page, edition, data):
         models = ModelBundleAuthority(data / "models").root
         current = json.loads((models / "active.json").read_text())["active_bundle_id"]
         file = models / "bundles" / current / "detector.onnx"
+        file.parent.chmod(0o700)
         file.chmod(0o600)
         file.unlink()
+        file.parent.chmod(0o555)
         page.reload()
         repair = page.get_by_role("region", name="Repair face recognition")
         repair.wait_for()

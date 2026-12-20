@@ -61,8 +61,11 @@ def test_protected_repair_requires_original_inputs(tmp_path, monkeypatch):
         with pytest.raises(ModelSetupError):
             policy.require_match(binding, first.components, server.model_usage,
                                  replace(server.config, min_face_size=88))
+        # Simulate a missing file in a sealed bundle. POSIX checks parent write access.
+        first.directory.chmod(0o700)
         (first.directory / "recognizer.onnx").chmod(0o600)
         (first.directory / "recognizer.onnx").unlink()
+        first.directory.chmod(0o555)
         assert not server.models_available()
         assert not server.model_status(None)["ready"]
 
