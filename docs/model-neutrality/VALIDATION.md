@@ -121,3 +121,70 @@ immutable. The duplicate label correction does not change acceptance.
 
 Next freeze a separate prospective protocol using identical authorized
 inputs, independent subjects, encrypted galleries and no fit on validation.
+
+## M3 · Prospective freeze and blocked independent validation
+
+**No qualifying dataset supplied.** No new participant data downloaded.
+The only documented photographic authority covers the already-explored
+MAPIR pose study. R4 fictional assets verify execution only. Its derived
+positive is specifically ineligible for qualification. The local baseline
+weights and rights declaration also remain prerequisites. Do not promote
+either operating point.
+
+The [prospective runner](../../qa-evidence/phase2/validate.py) fixes the
+R2 SCRFD baseline at .55 and .40/.50/.60, YuNet at .90 and exploratory
+.80 with .47/.52/.57, evaluator margin .21 on both candidate configurations.
+Exact space IDs, calibration digests, program bytes, runtime and manifest
+are frozen. No fitting. The .80 worker rebinds the QA profile and detector
+in process only. The original candidate bundle still requires evaluation
+v1. Keep CPU, single-thread linear index, top five and machine fixed.
+Each command creates a fresh encrypted library and runs one configuration
+and partition. The lock stays private and must be held read-only by the
+data custodian together with immutable inputs. It detects drift, not forgery.
+
+1. Obtain documented biometric permission, independent participant and
+   capture labels, non-overlap with prior studies and separately controlled
+   calibration and validation subjects. Predeclare gallery size and sampling.
+   Include longitudinal changes, hard negatives, vetted lookalikes and
+   real groups with all faces labelled. No unknown person in the gallery.
+   Require operator acceptance of targets and handling before final evaluation.
+2. Use the [existing manifest](PHASE2.md#p22--evaluation-and-custody) with
+   one global capture ID per image, a session string per face and distinct
+   gallery/probe sessions for each person. Single-person gallery images,
+   up to four per person. Use gallery, known and unknown only. Supply reviewed
+   upload-equivalent bytes ≤1,000,000 and boxes in decoded coordinates.
+   Add top-level independent_review with absent_from_prior_studies,
+   labels_verified, sessions_verified and derivatives_excluded true only
+   after independent checks. Use one predeclared condition per image from
+   CONDITIONS. Check all derivatives manually. The whole-image and crop
+   DCT screen (including mirrors, distance ≤6) is an additional heuristic.
+3. Use the pinned local quartets and dependencies in the R2 reproduction
+   record. Run in an isolated checkout with a private scratch directory.
+   Custodian screens both partitions before any inference. Release final
+   scoring only after calibration checks pass. Do not change the freeze
+   based on results or inspect intermediate validation scores.
+
+~~~sh
+export PYTHONPATH=src OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+V=qa-evidence/phase2/validate.py
+M="$PRIVATE/manifest.json"
+L="$PRIVATE/protocol.lock"
+python "$V" "$M" "$L" --freeze
+# Set SPLIT=calibration first. Run separately with SPLIT=validation once authorized.
+for config in baseline candidate_090 exploratory_080; do
+  bundle="$PRIVATE/candidate"
+  if [ "$config" = baseline ]; then bundle="$PRIVATE/base"; fi
+  python "$V" "$M" "$L" --config "$config" --bundle "$bundle" \
+    --scratch "$PRIVATE" --split "${SPLIT:?}" > "$PRIVATE/$SPLIT-$config.json" || exit 1
+done
+~~~
+
+Assign detections once, in descending confidence, at IoU ≥.50. Count extras
+separately. Report reference-level pair errors, person-level retrieval,
+Check primary opportunities, evaluator workload including deferrals, and
+input failures separately from misses. End-to-end engine calls include
+early exits. Successful calls require all labelled faces scored. Exclude
+enrollment and report actual denominators. Use the fixed-gallery identity
+bootstrap for identification rates. Zero-event intervals require separate
+bounds and independent sampling. Manually review small cells for disclosure
+before archiving. Never upload local inventories or private output wholesale.
