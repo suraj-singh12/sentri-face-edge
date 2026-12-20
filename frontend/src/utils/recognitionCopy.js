@@ -39,11 +39,22 @@ export function hasRecognitionDetails(text) {
   return /onnx|protobuf|scrfd|arcface|insightface|recognizer|detector|embedding|inference|calibrat|model[-_ .]|executionprovider|[a-f0-9]{64}|traceback|\w+(?:error|exception)\b|\d+-dimensional/i.test(text || "");
 }
 
+// Attach Media validation and unexpected scan failures share invalid_request.
+// Match complete, fixed instructions so a path appended to one stays private.
+const attachmentInstructions = new Set([
+  "This image is Reference Only biometric material; upload the original occurrence/scene photograph",
+  "The photos for this Attach Media draft are no longer available. Cancel it and attach the photos again.",
+  "None of the selected photos could be read. Cancel this Attach Media draft or retry it.",
+  "Event changed; reload it before correcting or attaching media",
+]);
+
 export function requestErrorText(payload, status, url = "") {
   if (payload.code === "models_required") return recognitionGuidance(payload.reason || payload.code);
   if (String(payload.code).startsWith("model_")) return recognitionGuidance(payload.code);
   if (payload.code === "engine_busy") return recognitionGuidance(payload.code);
   if (/\/api\/models\//.test(url)) return recognitionGuidance(payload.reason);
+  if (status === 400 && payload.code === "invalid_input" && /\/api\/queue-scan\b/.test(url)
+      && attachmentInstructions.has(payload.error)) return payload.error;
   const processing = /\/api\/(recognize|queue-scan|support-package)\b/.test(url);
   if (status === 500 || hasRecognitionDetails(payload.error)
       || (processing && (!payload.code || payload.reason === "invalid_request"))) {

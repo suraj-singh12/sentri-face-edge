@@ -66,6 +66,15 @@ test("Issue #202: setup, shared errors and activity use trusted display copy", a
   assert.doesNotMatch(JSON.stringify(displayActivity({ event: "input-rejected", message: failure.error })), /DummyVendor/);
 });
 
+test("Issue #202: keep Attach Media instructions without echoing scan details", async () => {
+  const { requestErrorText } = await import("../src/utils/recognitionCopy.js");
+  const error = "This image is Reference Only biometric material; upload the original occurrence/scene photograph";
+  const refusal = { code: "invalid_input", reason: "invalid_request", error };
+  assert.equal(requestErrorText(refusal, 400, "/api/queue-scan"), error);
+  const unexpected = { ...refusal, error: error + " /fixture/DummyVendor.bin" };
+  assert.doesNotMatch(requestErrorText(unexpected, 400, "/api/queue-scan"), /fixture|DummyVendor/);
+});
+
 test("Issue #202: copied report omits file, runtime and nested details while retaining restrictions", async () => {
   const { createServer } = await import("vite");
   const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });
