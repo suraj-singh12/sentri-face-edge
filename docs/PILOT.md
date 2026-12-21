@@ -2,6 +2,8 @@
 
 ## Release notes
 
+**Proposed 3.2.0 · unreleased.** For an existing configurable 3.1.0 library, the planned upgrade path is Edge Flex. Wait for installed upgrade verification before upgrading. Keep the original recognition files separately from your Safety Copy.
+
 The unsigned Windows x64 Commercial 3.1.0 prerelease was published privately. Customer downloads are pending approval. Check [availability and known limitations](RELEASES.md#310) before planning an installation.
 
 Version 3.1.0 adds model setup by usage rights, verification of the original model space for older libraries and clearer recovery guidance. The installer contains no model weights. This pilot uses linear search. Start-up time can vary. The pilot offers no performance, gallery size or broad model compatibility guarantee. Migration between embedding spaces is outside this release.

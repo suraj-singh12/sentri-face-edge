@@ -20,10 +20,14 @@ param(
     [string]$InstallerVariants = "Commercial",
     [ValidateSet("edge", "flex")]
     [string]$Edition = "edge",
+    [switch]$PrivateResearch,
     [switch]$RecordPayload
 )
 
 $ErrorActionPreference = "Stop"
+if ($PrivateResearch -and ($Edition -ne "flex" -or -not $DevelopmentBuild -or $ProductionRelease -or $env:CI -or $env:GITHUB_ACTIONS)) {
+    throw "Private research requires a local -DevelopmentBuild -Edition flex."
+}
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 if ($DevelopmentBuild -and $ProductionRelease) {
@@ -261,6 +265,10 @@ $OutputRoot = Join-Path $Root "dist\windows-x64\$Version"
 if ($Edition -eq "flex") {
     $OutputRoot = Join-Path $Root "dist\flex\windows-x64\$Version"
 }
+if ($PrivateResearch) {
+    $OutputRoot = Join-Path $Root "dist\private-research\windows-x64\$Version"
+    $Stem = "SentriFaceEdgeFlex-PrivateResearch"
+}
 Remove-ControlledDirectory $BuildRoot
 Remove-ControlledDirectory $OutputRoot
 New-Item -ItemType Directory -Path $BuildRoot, $OutputRoot -Force | Out-Null
@@ -449,6 +457,9 @@ try {
         "/O$OutputRoot",
         "/F$ArtifactBase"
     )
+    if ($PrivateResearch) {
+        $InnoArguments += "/DPrivateResearch=1"
+    }
     $InnoArguments += "installer\SentriFaceEdge.iss"
     Invoke-Checked "Build Inno Setup $Variant installer" {
         & $InnoCompiler @InnoArguments
@@ -526,7 +537,9 @@ try {
     $Succeeded = $true
     Write-Host ""
     Write-Host "Validated Windows x64 installers: $($Installers -join ', ')"
-    if ($CandidateBuild) {
+    if ($PrivateResearch) {
+        Write-Host "Private non-commercial research only. Never publish this installer."
+    } elseif ($CandidateBuild) {
         Write-Host "Acceptance class: pre-tag RC-ready candidate (not the canonical rc-v$Version artifact)"
     } else {
         Write-Host "Acceptance class: exact-tag Authenticode-signed production artifact"

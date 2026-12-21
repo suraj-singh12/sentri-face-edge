@@ -1,5 +1,9 @@
 # Live campaign state and next action
 
+## Phase 1 preparation · [#216](https://github.com/suraj-singh12/sentri-face-edge/issues/216)
+
+Proposed 3.2.0 remains unreleased. #204 and #206 landed. Earlier review instructions below are historical. Main cf1069b and prior dev 9743625 share tree afacdfde354b5d4d76a78fa57b269d501d33a8a5. Reconcile main into dev ad04a8f with the dev tree unchanged before applying release notes and private Flex setup changes. Preserve both parents when integrating. Recheck ancestry and the final diff before promotion. Local private installer qualification, #201 and #214 remain outstanding. No change to production recognition or formal publication.
+
 [Windows editions #205 · unreleased](../issue-205.md) — Landed on dev at `3c28b908` with post-merge CI green. Next: the release-only gates in [#214](https://github.com/suraj-singh12/sentri-face-edge/issues/214) at the next formal cut.
 
 ## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)

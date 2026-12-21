@@ -47,6 +47,8 @@ The React interface talks to a Python service over loopback. ONNX Runtime runs t
 
 ## Release history
 
+**Proposed 3.2.0 · unreleased.** Edge protects the first activated recognition setup. Edge Flex keeps administrator switching for eligible libraries. Customer downloads await approval.
+
 The [release index](docs/RELEASES.md) covers qualification, known limitations and the status of current and previous customer downloads.
 
 | Windows x64 | Published | Source |
