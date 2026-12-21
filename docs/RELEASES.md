@@ -1,8 +1,14 @@
 # SentriFace Edge release index
 
+**Proposed 3.2.0 · unreleased.** The planned Windows cut pairs Edge for customer downloads with owner-distributed Edge Flex. [Qualification is pending](https://github.com/suraj-singh12/sentri-face-edge/issues/214).
+
 [Windows setup](PILOT.md) · [Changelog](../CHANGELOG.md) · [Maintainer checklist](RELEASE_PROCESS.md#release-records)
 
 **Customer availability · 19 December 2026.** The [download site](https://downloads.sentriface.in) shows a holding page. The Windows **current** and **previous** slots are both unavailable. Each requires explicit approval of a version and manifest. Use only an approved customer release for installation. Historical public assets do not automatically fill either slot.
+
+## Planned Windows editions
+
+The two editions are unreleased. Each future formal version pairs SentriFace Edge and SentriFace Edge Flex from one source revision. Only the default edition is eligible for the customer site. The owner retains both. Existing configurable pilots use the Flex upgrade path. [Installation and recovery](PILOT.md#windows-editions-in-development)
 
 ## Windows Commercial pilots
 

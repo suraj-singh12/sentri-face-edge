@@ -13,7 +13,19 @@ third-party rights.
 
 For the Windows pilot, start with [installation and recovery](../docs/PILOT.md) and check [release availability](../docs/RELEASES.md). Keep the licensed files independently of backups. Saved and staged faces can prevent a model change even when Settings shows that previous files are retained.
 
+## Windows editions in development
+
+On Edge, successful confirmation fixes the verified file contents, calibration, usage declaration and recognition settings for that library. Cancelling or failing setup allows another attempt. Keep all originals outside the application and Safety Copy. Use the same contents for repair. A matching filename alone is insufficient.
+
+Flex retains the administrator change and rollback procedures below. Existing compatibility checks still apply to saved and staged faces. Both editions require the same software licence and rights to the supplied files. [Windows upgrade paths](../docs/PILOT.md#windows-editions-in-development)
+
 ## Local setup
+
+**Unreleased interface (#202 and #207).** Choose **I need help** if you don’t have both files. Use **Choose models…** to select both together, or select one and use **Add file…**. Open **Advanced options** only if you have matching settings. Select the permitted use, enter any required licence details and confirm your rights. Choose **Check files**. At **Turn on face recognition?**, confirm only when ready. Keep both originals, matching settings, licence details and independent recovery records.
+
+The setup screen uses two server-owned `model` uploads in `model_upload_ids`. The installer accepts exactly one of the two possible assignments under the existing CPU input and output checks. It rejects duplicate content, ambiguous assignments and unsupported pairs before writing a candidate. The explicit detector and recognizer upload fields remain available to older clients. Each request uses one format. Preparation and activation still validate the chosen files and the library.
+
+With the [edition changes](https://github.com/suraj-singh12/sentri-face-edge/pull/206), Edge fixes this choice permanently for the library. Repair needs the original files, settings and declaration. In Edge Flex an administrator can use **Change recognition files…** or, if eligible, **Use previous files…** in System details. Choose **Switch back** to confirm. Saved faces may require the original pair.
 
 After sign-in, an ONNX installation with missing or changed files opens Model Setup.
 An administrator chooses non-commercial research, a supplier licence, or a
@@ -56,7 +68,9 @@ same authority and keep the original rows. A compatible model may be selected
 again using the normal prepare and activate workflow. Historical vector rows
 are neither rewritten nor re-embedded.
 
-To bind a legacy library with verified origin, keep a verified backup first
+**Unreleased recovery (#202).** In **Verify original files…**, choose **Check files**. Enter the verified space fingerprint in **Original file pair code** and the verified inventory fingerprint in **Library code**. Both entries are masked. Use the independent records for this library. Add the evidence reference. The app enables confirmation only when both entries match. If the records are missing, keep recognition paused.
+
+**3.1.0 pilot.** To bind a legacy library with verified origin, keep a verified backup first
 and sign in as an administrator. In **Set up face recognition**, retain the
 original active bundle or choose the verified original model files and their
 calibration. Choose **Verify original model files…**, then **Check file

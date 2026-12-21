@@ -29,7 +29,7 @@ permissions:
 jobs:
   backend:
     needs: packaging-scope
-    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.lane == 'full') }}
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || !contains(fromJSON('["docs","tooling","release-tooling","frontend","frontend-tooling"]'), needs.packaging-scope.outputs.lane)) }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -79,7 +79,7 @@ jobs:
 
   frontend:
     needs: packaging-scope
-    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.lane == 'full') }}
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || !contains(fromJSON('["docs","tooling","release-tooling","backend"]'), needs.packaging-scope.outputs.lane)) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -123,7 +123,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: qa-frontend-${{ runner.os }}
+          name: qa-frontend-${{ runner.os }}${{ github.run_attempt > 1 && format('-attempt-{0}', github.run_attempt) || '' }}
           path: |
             qa-fixtures/ci-public/report.json
             qa-fixtures/ci-public/summary.md
@@ -132,7 +132,7 @@ jobs:
 
   lint-and-browser-smoke:
     needs: packaging-scope
-    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || needs.packaging-scope.outputs.lane == 'full') }}
+    if: ${{ !cancelled() && (needs.packaging-scope.result != 'success' || !contains(fromJSON('["docs","tooling","release-tooling","backend"]'), needs.packaging-scope.outputs.lane)) }}
     # Ruff is report-only for now. The smoke test uses synthetic dev mode with an
     # in-memory test key vault: UI workflow wiring only, not recognition accuracy.
     runs-on: ubuntu-latest
@@ -183,7 +183,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: python scripts/ci_plan.py --route-only --base "$BASE_SHA" --target "$TARGET_REF"
       - name: Validate release orchestration with synthetic destinations
-        if: steps.scope.outputs.lane == 'tooling'
+        if: steps.scope.outputs.release-cli == 'true'
         run: |
           python -m pip install -c requirements-release.lock ".[test]"
           python scripts/release_pipeline.py validate --ref "$GITHUB_REF" --rehearsal
@@ -200,6 +200,24 @@ jobs:
           REHEARSAL: ${{ steps.scope.outputs.rehearsal }}
           WINDOWS_POLICY: ${{ vars.WINDOWS_QUALIFICATION_ENVIRONMENT }}
         run: python scripts/ci_reuse.py
+
+  release-tooling:
+    needs: packaging-scope
+    if: ${{ !cancelled() && needs.packaging-scope.result == 'success' && contains(fromJSON('["release-tooling","frontend-tooling"]'), needs.packaging-scope.outputs.lane) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test the owner-side release coordinator offline
+        run: >-
+          python -c "import unittest;
+          suite = unittest.defaultTestLoader.discover('tests', pattern='test_release_cut.py');
+          assert suite.countTestCases() > 0, 'Missing release coordinator tests';
+          raise SystemExit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())"
 
   commercial-candidate:
     env:
@@ -232,7 +250,7 @@ jobs:
           $env:RELEASE_VERSION = python -c "import runpy; print(runpy.run_path('src/sentriface/_version.py')['APP_VERSION'])"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $dist = "dist\windows-x64\$env:RELEASE_VERSION"
-          python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc build\third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md
+          python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc "$dist\LGPL_SOURCE_AND_REPLACEMENT.md"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $gate = @("scripts\release_pipeline.py", "compliance", "--commit", "${{ needs.packaging-scope.outputs.candidate || github.sha }}", "--dist", $dist, "--out", "release-evidence\compliance-gate.json")
           if ($env:RELEASE_REHEARSAL) { $gate += $env:RELEASE_REHEARSAL }
@@ -247,7 +265,7 @@ jobs:
         with:
           name: SentriFaceEdge-Windows-x64-Commercial-evidence
           path: |
-            qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe.sha256
+            qa-fixtures/installer-public/SentriFaceEdge-[0-9]*.[0-9]*.[0-9]*-x64.exe.sha256
             qa-fixtures/installer-public/manifest-*.json
             qa-fixtures/installer-public/installed-inspection-*.json
             qa-fixtures/installer-public/packaging-acceptance.json

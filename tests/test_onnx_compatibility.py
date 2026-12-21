@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from types import SimpleNamespace
 
-from sentriface.components.onnx_components import _validated_embedding, validate_onnx_runtime_pair
+from sentriface.components.onnx_components import _validated_embedding, identify_detector, validate_onnx_runtime_pair
 from sentriface.errors import ModelSetupError
 
 
@@ -32,6 +34,19 @@ def _component(input_shape, outputs, providers=("CPUExecutionProvider",)):
 
 
 class OnnxCompatibilityTest(unittest.TestCase):
+    def test_identification_requires_one_assignment_regardless_of_names_or_order(self):
+        finder = _component([1, 3, 640, 640], [[1, 5]]).runtime
+        matcher = _component([1, 3, 112, 112], [[1, 512]]).runtime
+        first, second = Path("matching.onnx"), Path("finder.onnx")
+        with patch("sentriface.components.onnx_components.OnnxRuntimeSession",
+                   side_effect=[finder, matcher, matcher, finder, finder, finder, matcher, matcher]):
+            self.assertEqual(identify_detector(first, second, embedding_dim=512), 0)
+            self.assertEqual(identify_detector(second, first, embedding_dim=512), 1)
+            with self.assertRaisesRegex(ModelSetupError, "Unsupported"):
+                identify_detector(first, second, embedding_dim=512)
+            with self.assertRaisesRegex(ModelSetupError, "Ambiguous"):
+                identify_detector(first, second, embedding_dim=512)
+
     def test_supported_detector_and_recognizer_contracts_are_bounded(self) -> None:
         detector = _component([1, 3, 640, 640], [[1, 100, 4]] * 9)
         recognizer = _component([1, 3, 112, 112], [[1, 512]])

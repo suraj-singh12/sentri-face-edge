@@ -8,6 +8,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
+from sentriface import recognition_policy as policy
 from sentriface.auth import AuthError, AuthService
 from sentriface.components.dev_components import HashFaceEmbedder, WholeImageFaceDetector
 from sentriface.components.hnsw_index import HnswFaceIndex
@@ -421,12 +422,22 @@ def main() -> int:
             recognizer_model=args.data_dir / "models" / "recognizer.onnx",
         )
         protect_existing_managed_data(args.data_dir, config.storage_key, backup_dir=config.backup_dir)
-        config = _apply_runtime_overrides(config, args)
+        identity_store = _identity_store(config)
+        existed = config.db_path.exists()
+        identity_store.initialize()
+        binding = policy.admit(identity_store, existing=existed)
+        config = _apply_runtime_overrides(policy.restore_profile(binding, config), args)
+        if binding not in (None, policy.FLEX) and args.runtime != "onnx":
+            raise ModelSetupError(policy.PROTECTED)
         if args.runtime == "onnx":
             authority = ModelBundleAuthority(args.data_dir / "models")
             authority.cleanup_stale_uploads()
             lineage_command = args.command in {"inspect-library-model", "bind-library-model"}
-            active_bundle = resolve_startup_model_bundle(authority, adopt_legacy=not lineage_command)
+            active_bundle = resolve_startup_model_bundle(
+                authority, adopt_legacy=not lineage_command and binding in (None, policy.FLEX),
+            )
+            if binding == policy.SETUP or (policy.protected(binding) and active_bundle is None):
+                raise ModelSetupError(policy.PROTECTED)
             if active_bundle is None and not lineage_command:
                 raise ModelSetupError("An active server-owned model bundle is required")
             if active_bundle is not None:
@@ -435,10 +446,12 @@ def main() -> int:
                     detector_model=active_bundle.directory / "detector.onnx",
                     recognizer_model=active_bundle.directory / "recognizer.onnx",
                 )
+                if policy.protected(binding):
+                    calibrated = _apply_similarity_calibration(config)
+                    declaration = require_model_usage_declaration(config.detector_model, config.recognizer_model)
+                    policy.require_match(binding, active_bundle.components, declaration, calibrated)
         if args.command == "benchmark" and args.compare_threads and args.runtime != "onnx":
             return _emit_error(args, "--compare-threads requires --runtime onnx")
-        identity_store = _identity_store(config)
-        identity_store.initialize()
         _authorize_cli(AuthService(config.db_path, config.storage_key), args.command, args.username)
         if args.command in {"inspect-library-model", "bind-library-model"}:
             if args.runtime != "onnx":

@@ -42,7 +42,7 @@ Read-only overlap review of PR #120 at
 #115 (`64ef1b74d2f732b831dbcecaa845aefb8810a003`) was merged into
 `feature/issue-6-m8-integrated-acceptance` at
 `46c4cae826296e32894f6b3d48fa56e2dedb0ddb` as one `--no-ff` integration
-commit. The commit identity is recorded in `FOLLOWUP-EXECUTION-STATE.md`.
+commit. The commit identity is recorded in [the follow-up ledger](historical/FOLLOWUP-EXECUTION-STATE.md).
 
 1. M8's local-volume admission, selection tokens, held directory, legacy path
    and volume identity replace #115's path-only destination checks. There is

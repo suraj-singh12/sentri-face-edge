@@ -25,3 +25,47 @@ classified all 26 changes against `ead28a6` as documentation. Only the Ubuntu
 router ran. GitHub skipped the required Windows context, application tests and
 packaging. Review of the main promotion added regression cases for Windows
 filename restrictions and refreshed candidates based on newer main commits.
+
+## Layer-based routing · 20 December 2026 (#208)
+
+Owner-approved policy: documentation only retains the scope gate; UI-only runs
+frontend/build/browser; backend-only runs the backend platform matrix; both
+runs both. Release-coordinator-only changes run dedicated offline tests.
+Formal release, protected build/installed/security inputs, explicit acceptance,
+CI-policy changes and uncertain scope retain their existing qualification.
+
+Prepared against dev `2c75ce7383e539ad48340a53df2e626d7b574d5e` (tree
+`d1815741f234d857e2068af324312d4d74f4f1a2`). Local qualification:
+`PYTHONPATH=src:. python -m pytest -q tests/test_ci_plan.py tests/test_ci_packaging_acceptance.py tests/test_ci_release_checkpoints.py tests/test_ci_native_shadow.py tests/test_ci_reuse.py`
+passed 383 tests (pinned Markdown parser available in the local environment).
+Workflow YAML and changed Markdown links/sections validated; diff whitespace
+checks passed. New cases cover verified PR/push/merge-group routes, mixed
+changes, protected inputs, unsafe paths and file modes, and workflow conditions.
+
+PR #203 at `7e9f51c4c6bb21073aaf1c845614dabc2bd41d96` has four changed
+paths. Direct replay of those paths selects `release-tooling`, `mode=none`,
+`rehearsal=false`. Its exact hash-verified coordinator and test source passed
+all eight offline unittest cases via the proposed job command. This is a
+path-classification and source test replay, not a qualified merged tree;
+one retrieved documentation blob did not match its advertised hash.
+No hosted results or real deployment claimed. The policy PR itself must
+receive full hosted qualification before owner integration; then observe
+the first representative landed scopes without redundant build triggers.
+
+### #210 corrective qualification
+
+The first [hosted run](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/50615257271) at head `5cfa75c08f75724f51f8a4061964479587554d14` failed the same workflow-publication regression in all three backend jobs and installer acceptance: the new isolated coordinator job adds a fourth Python 3.12 setup, while the previous invariant expected three. The frontend, browser and scope jobs passed. Preserve that failure record.
+
+Addressed the two review findings on the same PR: explicitly classify protected secure-file I/O, authentication, encrypted form drafts, backup/recovery, embedding-space compatibility, database integrity and storage-schema modules as dual acceptance; require the full engineering lane for non-document acceptance-labeled PRs independently of Windows producer deduplication. Confirmed separate main and differing-tree dev candidates retain independent installer handling. Updated the reporting invariant to recognize exactly the new offline job, while retaining publication and credential restrictions.
+
+Reconstructed the original exact candidate tree `1fc160b74c78574fafad2cc6d645452617bf22bd` before edits. Local Linux Python 3.12 qualification with the runtime lock and Markdown parser:
+`PYTHONPATH=src:. python -m pytest -q tests/test_ci_plan.py tests/test_ci_packaging_acceptance.py tests/test_ci_reporting.py tests/test_ci_release_checkpoints.py tests/test_ci_native_shadow.py tests/test_ci_reuse.py`.
+497 passed. Initial local setup lacked runtime dependencies; installed them in an isolated target and reran successfully. A fresh hosted run is necessary because the policy and regressions changed; no prior failing job is treated as qualified. No production action.
+
+### Release CLI rehearsal under explicit acceptance · #208
+
+At `72e116a5a5b9bbd229c1bd10e9fcea4657fadbc3`, promoting engineering coverage to full removed the workflow's only signal for the [release rehearsal](https://github.com/suraj-singh12/sentri-face-edge/pull/210#discussion_r4992801887). The planner now records verified tooling scope in `release-cli` before applying labels. The scope step uses it to run release validation with synthetic destinations and the pipeline and checkpoint tests. The existing `rehearsal` flag controls Windows packaging separately.
+
+Windows Python 3.12 reproduced the lost signal and passed the focused correction with both acceptance labels, matching and differing merge trees, dev synthetic fixtures and legacy orchestration. Run `python -m pytest -q tests/test_ci_reporting.py tests/test_ci_packaging_acceptance.py tests/test_ci_plan.py -k "reporting or acceptance or label or tooling or fixture or workflow"` with the source and test dependencies. 235 passed, one skipped, 232 deselected. The 497-test result above covers the earlier correction.
+
+Record final candidate and landed tree identities and hosted run links on [#208](https://github.com/suraj-singh12/sentri-face-edge/issues/208). Observe the first organic examples of each narrow route and labeled tooling scope, including the standalone CLI step and installer producer selection. A full policy build alone cannot demonstrate those paths.

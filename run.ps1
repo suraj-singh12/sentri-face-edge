@@ -184,17 +184,22 @@ if (-not (Test-SupportedPython $Python @())) {
 
 $DependencyFiles = @(
     "pyproject.toml",
-    "requirements-runtime.txt",
-    "requirements-test.txt",
-    "requirements-index.txt",
+    "requirements/requirements-runtime.txt",
+    "requirements/requirements-test.txt",
+    "requirements/requirements-index.txt",
     "requirements-release.lock"
 )
-$FingerprintMaterial = foreach ($file in $DependencyFiles) {
-    $digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
-    "$file=$digest"
-}
 $sha256 = [Security.Cryptography.SHA256]::Create()
 try {
+    $FingerprintMaterial = foreach ($file in $DependencyFiles) {
+        # Use the same SHA256 provider even when PowerShell lacks Get-FileHash.
+        $path = Join-Path $ProjectDir $file
+        $fileHash = $sha256.ComputeHash([IO.File]::ReadAllBytes($path))
+        $digest = [BitConverter]::ToString($fileHash).Replace("-", "")
+        # Preserve the cache key used when these files lived in the project root.
+        $name = [IO.Path]::GetFileName($file)
+        "$name=$digest"
+    }
     $fingerprintBytes = [Text.Encoding]::UTF8.GetBytes(($FingerprintMaterial -join "`n"))
     $DependencyFingerprint = ([BitConverter]::ToString(
         $sha256.ComputeHash($fingerprintBytes)

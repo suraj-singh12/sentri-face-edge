@@ -2,11 +2,33 @@
 
 ## Release notes
 
+**Proposed 3.2.0 · unreleased.** For an existing configurable 3.1.0 library, the planned upgrade path is Edge Flex. Wait for installed upgrade verification before upgrading. Keep the original recognition files separately from your Safety Copy.
+
 The unsigned Windows x64 Commercial 3.1.0 prerelease was published privately. Customer downloads are pending approval. Check [availability and known limitations](RELEASES.md#310) before planning an installation.
 
 Version 3.1.0 adds model setup by usage rights, verification of the original model space for older libraries and clearer recovery guidance. The installer contains no model weights. This pilot uses linear search. Start-up time can vary. The pilot offers no performance, gallery size or broad model compatibility guarantee. Migration between embedding spaces is outside this release.
 
 In Settings, open **System details → Face recognition** to check whether earlier files are retained. **Use previous model files** is available only if those files pass verification and are compatible with the library. The recognizer must accept 112 × 112 face crops on both fixed and dynamic input axes.
+
+## Windows editions in development
+
+The following guidance applies to future paired releases. Check the [release index](RELEASES.md) for availability.
+
+| Installation | Edition to use | What to keep |
+| --- | --- | --- |
+| New library with one fixed configuration | SentriFace Edge | Both original recognition files, matching settings and the usage details you confirmed |
+| Earlier configurable pilot or an administrator who needs to change files | SentriFace Edge Flex, supplied by the owner | Current and earlier files, settings and licence records |
+| Repair, reinstall or restore | The original edition | Your verified Safety Copy, separate recovery kit and code, plus the recognition materials above |
+
+Both editions share a Windows installation location. Check the edition and version in Installed apps before upgrading. If Setup asks for the original edition, close it and contact your supplier. Keep the installation and library intact.
+
+**Edge setup.** Check the files, usage rights and matching settings before confirming. You can retry until activation succeeds. After that, System details shows readiness. If recognition pauses, open **Repair face recognition** and supply the original contents. Renaming a file is fine. Different files or settings will fail verification. Restoring an older copy preserves the protection already on this library.
+
+**Flex setup.** An administrator can change files from System details. Verify compatibility and confirm the change. Returning to the previous files requires a retained, verified pair compatible with the saved library.
+
+For support, use **About & support** or [support@sentriface.in](mailto:support@sentriface.in). Include the edition, version, last successful step and the displayed message. Keep photographs, recognition files, licence keys and recovery codes private.
+
+For the unreleased interface, see the [combined file selection and confirmation steps](../models/MODELS.md#local-setup) and [masked recovery entries](../models/MODELS.md#library-model-identity). The steps below describe the published pilot.
 
 ## Before you install
 
@@ -18,7 +40,7 @@ Finish pending work. Make and verify an external Safety Copy. Record its time an
 
 ## Verify the installer
 
-Once available, obtain the installer, checksums, notices and corresponding source from the same approved [customer download](https://downloads.sentriface.in). Check the [publisher](LICENSING.md) and release details. In PowerShell, use the exact filename for the approved version.
+Obtain the installer, checksums, notices and corresponding source together from the approved supplier. Only the default edition is intended for [customer downloads](https://downloads.sentriface.in). The command below uses the historical private pilot filename. Check the [publisher](LICENSING.md) and release details. In PowerShell, use the exact filename for the approved version.
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\SentriFaceEdge-3.1.0-Commercial-x64.exe'
@@ -54,6 +76,6 @@ Start-Process "$env:ProgramFiles\SentriFace Edge\SentriFaceEdge.exe" -ArgumentLi
 
 Restart and sign in with the restored account. Supply the original model files separately and verify their identity. Check the last covered note, people, events and linked photographs. If any check fails, preserve the copies and contact your SentriFace supplier without sharing biometric records, licence keys or recovery codes.
 
-For a damaged installation use the same approved installer to repair it. Setup refuses an in-place downgrade. For an unsuccessful model change, **Use previous model files…** is available in System details only when the previous files are retained and usable. Keep the original library binding. Before uninstalling, verify your external recovery materials.
+For a damaged installation use the same approved installer to repair it. Setup refuses an in-place downgrade. For an unsuccessful change on the 3.1.0 pilot or Flex, **Use previous model files…** is available in System details only when the previous files are retained and usable. Keep the original library binding. Before uninstalling, verify your external recovery materials.
 
 [Software licensing and third-party rights](LICENSING.md) · [Model requirements](../models/MODELS.md)

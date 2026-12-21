@@ -14,6 +14,8 @@ Synthetic mode treats the whole image as one face and uses the image bytes to pr
 
 ## Build and test
 
+The Windows launcher checks the [runtime](../requirements/requirements-runtime.txt), [test](../requirements/requirements-test.txt) and [index](../requirements/requirements-index.txt) dependency lists when deciding whether to refresh the development environment. Both launchers install from [project metadata](../pyproject.toml) using the [release lock](../requirements-release.lock).
+
 For backend tests use an isolated Python 3.12 environment with its interpreter active. For frontend work use Node.js 22 and npm. Run the applicable commands from the repository root.
 
 ```sh

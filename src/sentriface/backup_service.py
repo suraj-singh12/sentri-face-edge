@@ -1154,6 +1154,10 @@ class BackupService:
         )
         from sentriface.graph_service import GlobalIdentityGraphService
 
+        from sentriface.recognition_policy import preserve_on_restore
+
+        live_store = SQLiteIdentityStore(self.db_path, database_key=self.database_key)
+        preserve_on_restore(live_store, staged_store)
         graph_operation_id = f"{operation_id}:graph-rebuild"
         self._checkpoint("before_graph_rebuild")
         graph_result = GlobalIdentityGraphService(staged_store).rebuild_projection(

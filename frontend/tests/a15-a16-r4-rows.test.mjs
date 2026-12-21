@@ -20,11 +20,11 @@ const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const R4_EMAIL = "Email is the only part of support that leaves this computer, and only when you send it.";
 const R4_REPORT = "Version, settings and recent errors. No photos, faces, names or database contents.";
 
-test("A15: the Support captions are r4's, and the email, buttons and permission are unchanged", () => {
+test("A15: Support shows the current email, r4 captions and role-specific actions", () => {
   const profile = { application: { version: "2.0.0" } };
   const operator = render(AboutSupportPanel, { profile });
-  assert.match(operator, /href="mailto:sentriface-support@gmail\.com"/);
-  assert.ok(text(operator).includes(`sentriface-support@gmail.com ${R4_EMAIL}`));
+  assert.match(operator, /href="mailto:support@sentriface\.in"/);
+  assert.ok(text(operator).includes(`support@sentriface.in ${R4_EMAIL}`));
   assert.doesNotMatch(operator, /Developer support from|Diagnostic report/);
   const technician = text(render(AboutSupportPanel, { profile, canSupport: true }));
   assert.ok(technician.includes(`Diagnostic report ${R4_REPORT} Copy report Save support file…`));

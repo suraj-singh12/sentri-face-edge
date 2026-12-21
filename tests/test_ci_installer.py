@@ -16,12 +16,12 @@ def candidate(tmp_path, monkeypatch):
     (tmp_path / 'src/sentriface/_version.py').write_text('APP_VERSION = "2.0.0"')
     directory = tmp_path / 'dist/windows-x64/2.0.0'
     directory.mkdir(parents=True)
-    name = 'SentriFaceEdge-2.0.0-Commercial-x64.exe'
+    name = 'SentriFaceEdge-2.0.0-x64.exe'
     (directory / name).write_bytes(b'controlled installer fixture')
     digest = hashlib.sha256((directory / name).read_bytes()).hexdigest()
     (directory / (name + '.sha256')).write_text(f'{digest}  {name}\n')
     (directory / 'artifact-inspection-commercial.json').write_text(json.dumps(dict(status='PASS', version='2.0.0', expected_architecture='AMD64', installer=dict(path=name, sha256=digest, architecture='AMD64', size=(directory / name).stat().st_size))))
-    (directory / (name + '.provenance.json')).write_text(json.dumps(dict(commit='a'*40, version='2.0.0', working_tree_clean=True, development_build=True, authenticode_signed=False, variant="Commercial", artifacts=[dict(kind='installer', name=name, sha256=digest, size=(directory / name).stat().st_size)])))
+    (directory / (name + '.provenance.json')).write_text(json.dumps(dict(commit='a'*40, version='2.0.0', working_tree_clean=True, development_build=True, authenticode_signed=False, variant="Commercial", edition="edge", artifacts=[dict(kind='installer', name=name, sha256=digest, size=(directory / name).stat().st_size)])))
     monkeypatch.setattr(mod.subprocess, 'check_output', lambda args, **kwargs: 'a'*40 if args[1] == 'rev-parse' else '')
     return tmp_path, directory, name, digest
 
@@ -67,8 +67,8 @@ def test_invalid_artifact_refused(candidate, mutation):
     root, directory, name, _ = candidate
     if mutation == 'missing': (directory / name).unlink()
     elif mutation == 'checksum': (directory / (name + '.sha256')).write_text('0'*64 + '  ' + name)
-    elif mutation == 'ambiguous': (directory / 'SentriFaceEdge-2.0.0-Commercial-x64.exe').write_bytes(b'x')
-    elif mutation == 'ambiguous-extra': (directory / 'SentriFaceEdge-9.9.9-Commercial-x64.exe').write_bytes(b'x')
+    elif mutation == 'ambiguous': (directory / 'SentriFaceEdgeFlex-2.0.0-x64.exe').write_bytes(b'x')
+    elif mutation == 'ambiguous-extra': (directory / 'SentriFaceEdge-9.9.9-x64.exe').write_bytes(b'x')
     elif mutation == 'inspection': (directory / 'artifact-inspection-commercial.json').write_text('{"status":"FAIL"}')
     else:
         path = directory / (name + '.provenance.json')
@@ -85,8 +85,8 @@ def test_workflow_gates_installer_but_not_failure_reports():
     workflow = (ROOT / '.github/workflows/ci.yml').read_text()
     assert "if: success() && steps.package.outcome == 'success'" in workflow
     assert 'qa-fixtures/installer-public/*\n' not in workflow
-    assert 'qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe\n' not in workflow
-    assert 'qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe.sha256' in workflow
+    assert 'qa-fixtures/installer-public/SentriFaceEdge-[0-9]*.[0-9]*.[0-9]*-x64.exe\n' not in workflow
+    assert 'qa-fixtures/installer-public/SentriFaceEdge-[0-9]*.[0-9]*.[0-9]*-x64.exe.sha256' in workflow
     assert '.github/actions/windows-acceptance' in workflow
     assert 'dist/windows-x64/2.0.0/*' not in workflow
     assert workflow.count('if: always()') == 6
@@ -99,14 +99,14 @@ def test_workflow_gates_installer_but_not_failure_reports():
     release = (ROOT / '.github/workflows/release-candidates.yml').read_text()
     candidate, evidence = release.split('- name: Upload exact candidate acceptance evidence')
     assert 'dist/windows-x64/*/checksums.sha256' in candidate
-    assert 'dist/windows-x64/*/SentriFaceEdge-*-Commercial-x64.exe\n' not in candidate
+    assert 'dist/windows-x64/*/SentriFaceEdge-[0-9]*.[0-9]*.[0-9]*-x64.exe\n' not in candidate
     assert 'dist/windows-x64/*/commercial-payload.json\n' in candidate
     assert 'qa-fixtures/installer-public/' not in candidate
     assert 'packaging-acceptance.json' in evidence
     assert 'installed-inspection-commercial.json' in release
     for path in (ROOT / '.github/workflows').glob('*.yml'):
         for line in path.read_text().splitlines():
-            assert not line.strip().endswith('Commercial-x64.exe')
+            assert not line.strip().endswith('x64.exe')
             assert not line.strip().endswith('engineering-provenance.json')
     assert 'build.log' not in release
     assert 'build-transcript.txt' not in release

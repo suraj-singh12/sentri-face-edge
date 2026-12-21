@@ -1,5 +1,21 @@
 # Live campaign state and next action
 
+## Phase 1 preparation · [#216](https://github.com/suraj-singh12/sentri-face-edge/issues/216)
+
+Proposed 3.2.0 remains unreleased. #204 and #206 landed. Earlier review instructions below are historical. Main cf1069b and prior dev 9743625 share tree afacdfde354b5d4d76a78fa57b269d501d33a8a5. Commit 2867eed reconciles main with dev ad04a8f and preserves the dev tree. The planned cut retains only Edge and Edge Flex. The separate Research workflow stays retired. Preserve both parents when integrating. Recheck ancestry and the final diff before promotion. Release rehearsal #201 and formal qualification #214 remain outstanding. No change to production recognition or formal publication.
+
+[Windows editions #205 · unreleased](../issue-205.md) — Landed on dev at `3c28b908` with post-merge CI green. Next: the release-only gates in [#214](https://github.com/suraj-singh12/sentri-face-edge/issues/214) at the next formal cut.
+
+## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
+
+[Recovery verification](https://github.com/suraj-singh12/sentri-face-edge/issues/207#issuecomment-7881353547) passed on `f9336a1c4c1236f1b3c08039f606da9e8b6c028b` with both editions. The [keyboard follow-up](https://github.com/suraj-singh12/sentri-face-edge/issues/207#issuecomment-7883165951) addresses focus after cancelling a review action. Check the latest hosted run and request owner visual review. Recheck the selected declaration on both installed editions after integration.
+
+Unreleased [#204](https://github.com/suraj-singh12/sentri-face-edge/pull/204) continues #202 on dev `2c75ce7383e539ad48340a53df2e626d7b574d5e`. Tested source `8acfd107a573e14953138ee0df75cbc7a5153ca8` and [#206](https://github.com/suraj-singh12/sentri-face-edge/pull/206) edition backend `2c0ab2b44356406fa9ee401918e9182345c141f4` in isolated tree `11a0a9d5d8d8b9531c73092a685c6354c2c644b9`. [Reproduction and captures](https://github.com/suraj-singh12/sentri-face-edge/tree/457ec4b0f78c54806220742738cb9b9170f72e74/evidence/issue-207). Check hosted qualification on the PR head, then obtain owner visual review. The edition backend and paired installer qualification belong to the edition PR.
+
+## Recognition display · [#202](https://github.com/suraj-singh12/sentri-face-edge/issues/202)
+
+Unreleased work started at dev `cffcfb1f61abae56bf5b5672edf3c7f27daf0dc3`. The first run passed 90 focused Python and seven browser tests. One optional real-file test skipped. After the Attach Media review fix and the support correction on dev `2c75ce7383e539ad48340a53df2e626d7b574d5e`, implementation `8fc8c80b436ddefe5e1e9a630cf7be76f8437108` passed 266 frontend tests and both targeted browser flows. [#204](https://github.com/suraj-singh12/sentri-face-edge/pull/204) tracks hosted qualification and owner review. See the [local evidence](EVIDENCE.md#recognition-display--202).
+
 Foundation checkpoint: 2026-12-15. The starting references below describe the pre-merge state. Read live refs, PR and issue status before resuming.
 
 ## 19 December 2026 · Release and documentation reconciliation

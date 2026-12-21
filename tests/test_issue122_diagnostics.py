@@ -82,9 +82,9 @@ def test_package_is_organized_redacted_ordered_and_checksummed(server):
         logs = [json.loads(line) for line in archive.read("logs/events-newest-first.jsonl").decode().splitlines()]
         stamps = [item["timestamp"] for item in logs if item.get("timestamp")]
         assert stamps == sorted(stamps, reverse=True) and len(logs) == 5
-        refused = next(item for item in logs if item.get("event") == "model-setup-refused")
-        assert refused["code"] == "model_file_unusable" and "detail" not in refused
-        assert any(item.get("message") == "ValueError (message text omitted)" for item in logs)
+        refused = next(item for item in logs if item.get("event") == "Recognition setup stopped")
+        assert "code" not in refused and "detail" not in refused
+        assert any(item.get("message") == "Message omitted" for item in logs)
         assert any(item.get("person_ref", "").startswith("person-") for item in logs)
         html = archive.read("START-HERE.html").decode()
         assert html.index(">Today<") < html.index(">Yesterday<") < html.index(">Earlier<")
@@ -140,7 +140,7 @@ def test_a_failing_collector_still_produces_a_useful_partial_package(server, mon
     assert statuses["environment"] == "PASSED" and statuses["journal"] == "PASSED"
     with _open(data) as archive:
         storage = json.loads(archive.read("subsystems/03-storage.json"))
-        assert storage["checks"] == [{"name": "Collector completed", "status": "FAILED", "kind": "check", "detail": "Stopped with RuntimeError"}]
+        assert storage["checks"] == [{"name": "Collector completed", "status": "FAILED", "kind": "check", "detail": "Collection stopped. Try exporting again."}]
         text = _all_text(archive)
         assert SECRET_NAME not in text and str(server.config.data_dir) not in text
         assert "Storage and encrypted media" in archive.read("START-HERE.html").decode()
@@ -222,6 +222,23 @@ def test_capped_integrity_findings_are_stated_as_truncated(server, monkeypatch):
         payload = json.loads(archive.read("subsystems/02-database.json"))
         assert any("stopped listing findings" in item for item in payload["omissions"])
         assert "stopped listing findings" in archive.read("START-HERE.html").decode()
+
+
+def test_recognition_details_stay_out_of_every_extracted_file(server):
+    secret = "DummyVendor-secret-202.onnx"
+    event = {"event": "model-setup-refused", "code": secret, "endpoint": f"/api/models/upload?filename={secret}",
+             "detail": f"UnexpectedError: /fixture/{secret}", "kind": "detector", "sha256": "b" * 64}
+    server.events.append(event)
+    server.model_usage = {"licensor": secret, "usage_basis": "noncommercial-research"}
+    with _open(_support_package_bytes(server)) as archive:
+        for name in archive.namelist():
+            text = archive.read(name).decode()
+            for term in ("DummyVendor", "/fixture", "onnx", "detector", "recognizer", "embedding", "b" * 64, "UnexpectedError"):
+                assert term.lower() not in text.lower(), (name, term)
+        report = json.loads(archive.read("diagnostic-report.json"))
+        assert report["recognition"]["research_only"]
+        assert "Recognition setup stopped" in report["events"]["counts"]
+    assert event["code"] == secret
 
 
 def test_support_package_endpoint_keeps_the_previous_summary(server):

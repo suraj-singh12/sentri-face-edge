@@ -57,7 +57,7 @@ jobs:
         with:
           name: SentriFaceEdge-Windows-x64-Commercial-evidence
           path: |
-            qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe.sha256
+            qa-fixtures/installer-public/SentriFaceEdge-[0-9]*.[0-9]*.[0-9]*-x64.exe.sha256
           retention-days: 7
           if-no-files-found: error
       - name: Upload non-sensitive validation evidence

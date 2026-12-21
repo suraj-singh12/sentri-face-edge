@@ -1,5 +1,13 @@
 # SentriFace Edge — Product Studio and UI/UX design authority
 
+## Windows editions review, unreleased (#205)
+
+The shared r4 setup gate and System details keep the same rows, status indicators, warnings and confirmation dialog. Edge explains permanence before confirmation. A protected library omits the change and rollback rows and dialogs from both the visual and keyboard paths. A paused library requests the original files and settings. Flex retains the administrator flows and compatibility checks. The role and usage restrictions apply to both editions.
+
+Windows browser acceptance with synthetic data covered keyboard file choice and confirmation, invalid-file retry, Settings readiness, protected repair, replacement and rollback. Captures use the combined source application with #204 at 1440 and 390 CSS pixels. Final combined and installed review remains open. [Comparison and contact sheet](https://github.com/suraj-singh12/sentri-face-edge/tree/66364d5130189dfb20fb4d4417e93ca5539ae9da/evidence/issue-205/screens)
+
+## Design authority
+
 **Status:** The operator approved the operating charter on 2026-11-04 and subsequently froze r4 as the design authority for Issue #6. Implementation proceeds by separately authorized milestone.
 **Source baseline:** `release-v2.0.0-hardening` at `0c5d451424f56ca236f921c08e3e4d6e09236458`.
 **Durable work:** [#6 UI/UX refinement](https://github.com/suraj-singh12/sentri-face-edge/issues/6) records the approved r4 design and milestone authorization for work leading to [#5 release acceptance](https://github.com/suraj-singh12/sentri-face-edge/issues/5). [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0.
@@ -13,11 +21,11 @@ The Person **Connections graph** follows r4's portrait graph: circular portraits
 
 **Review photos** never shows an empty queue: it says when a batch is opening, offers Try again when it cannot be read, opens Event details, then the next undecided face in photo order. A decided face shows **You chose: …** with Change; a skipped face shows **Left for later** with Decide now. Suggestions use r4's four **similarity bands** (strong, moderate, weak, very weak) mapped from the calibrated server tiers without numeric scores, with r4's decision stack and visible key hints. Paired form fields place hints under their inputs so they line up.
 
-**Model setup** uses the shared admission gate with setup steps. A failed check asks for both files again and explains the failure in plain words. **System details → Face recognition** shows whether recognition is ready and, for an Administrator on the ONNX runtime, opens the same verified screen to replace the files; the current files stay active until the new pair passes and is confirmed.
+**Model setup** uses the shared admission gate and setup steps. Preserve safe selections after a failed check. A replacement requires administrator access, an eligible configuration and explicit confirmation. The current files stay active during preparation.
 
 ## Approved follow-up (#123, #6 M8)
 
-The **comparison sheet** (A10) uses r4's `.insp-grid` proportions: a 150 px 4:5 face, a fixed 340 px photo stage (250 px in short windows, 215 px compact), a 230 px facts column and actions on the right. **Existing-person decisions** (A11) are inline in the face workspace, as in r4: identity with Change, optional Sighting note with selected mentions and the low-quality choice, then **Next face**. Production stages the decision on Next face rather than on "This is …", so the face strip shows the face decided only after Next face. **Use previous model files…** (A13) sits in System details → Face recognition and uses r4's caution confirmation. The **cluster Inspector** (A14) has r4's Members, Relationships, Evidence and Event contributions tabs. Two recorded deviations: Event rows open the saved Event through the existing contextual return instead of r4's in-drawer Event level, and pages hold 25 rows (the existing Members page size) instead of r4's 6. **Temporary names** (B1) use r4's confirmation copy and the r4 no-photo form hierarchy (title **Add a person without a photo**, Name before Rank, Event or occasion, Place seen, **Add person**). The **diagnostic report** (B2) keeps the existing About & support row and adds no screen. Final operator corrections: About & support uses r4's two Support captions word for word (A15), and the Review photos **Options** row is r4's row, **Prefer good-quality photos for recognition** with its caption on the left and a 34 × 20 switch on the right (A16). The Safety Copy drive selector keeps its approved difference from r4's folder browser ([#6 decision](https://github.com/suraj-singh12/sentri-face-edge/issues/6#issuecomment-7474994966)).
+The **comparison sheet** (A10) uses r4's `.insp-grid` proportions: a 150 px 4:5 face, a fixed 340 px photo stage (250 px in short windows, 215 px compact), a 230 px facts column and actions on the right. **Existing-person decisions** (A11) are inline in the face workspace, as in r4: identity with Change, optional Sighting note with selected mentions and the low-quality choice, then **Next face**. Production stages the decision on Next face rather than on "This is …", so the face strip shows the face decided only after Next face. **Use previous files…** (A13, unreleased wording) sits in System details → Face recognition and uses r4's caution confirmation. The **cluster Inspector** (A14) has r4's Members, Relationships, Evidence and Event contributions tabs. Two recorded deviations: Event rows open the saved Event through the existing contextual return instead of r4's in-drawer Event level, and pages hold 25 rows (the existing Members page size) instead of r4's 6. **Temporary names** (B1) use r4's confirmation copy and the r4 no-photo form hierarchy (title **Add a person without a photo**, Name before Rank, Event or occasion, Place seen, **Add person**). The **diagnostic report** (B2) keeps the existing About & support row and adds no screen. Final operator corrections: About & support uses r4's two Support captions word for word (A15), and the Review photos **Options** row is r4's row, **Prefer good-quality photos for recognition** with its caption on the left and a 34 × 20 switch on the right (A16). The Safety Copy drive selector keeps its approved difference from r4's folder browser ([#6 decision](https://github.com/suraj-singh12/sentri-face-edge/issues/6#issuecomment-7474994966)).
 
 ## Global Find and evidence wording (#6 M8)
 
@@ -45,7 +53,9 @@ Settings opens to General for signed-in roles. An installation awaiting licence 
 
 First-run Safety Copy and Settings → System details share the D-R3-2 drive selector. An Administrator opens the selector, chooses an eligible connected drive, reads its managed `SentriFace Backup` destination and explicitly saves. Refresh checks for newly connected drives. Cancel preserves the current configuration and recovery code. Successful configuration presents the one-time recovery code and the same-drive warning when applicable. Owner setup, sign-in, required password change, recovery and model setup share the gate surface and theme tokens. See the [approved r4 design](https://github.com/suraj-singh12/sentri-face-edge/tree/8bd4c8bcff903d5f40540825d64faa7582e4356a/audit-results/issue-6/2026-11-30-design-final-amendments-r4) and the [approved Safety Copy decision](https://github.com/suraj-singh12/sentri-face-edge/issues/6#issuecomment-7474994966).
 
-The P1.2 development setup retains the r4 admission gate and activation dialog. The purpose and licence choices describe use rights. File rows show the selected detector, recognizer and optional calibration. Changing the selection clears confirmation. System details identifies the declarer separately from the activation time and retains the non-commercial research notice.
+**Recognition setup (#202 and #207, unreleased).** The r4 gate leads with finding people and confirming matches. **Choose models…** opens a multiple-file picker. One file reveals **Add file…**. Two replace the instructions with a selection summary. Mark the selected purpose and licence with a filled circle. Show required fields before optional information. Keep the optional settings collapsed, restore secondary and help available. **Check files** prepares a pair for explicit confirmation. Cancel returns focus to **Check again**. Activation advances to Safety Copy when required.
+
+Show readiness once in System details and preserve the research warning. Edge protection and Flex eligibility come from the edition backend. **Switch back?** uses the shared confirmation with Cancel focused. Return focus to the original action, or to Refresh after an uncertain outcome. Fixed instructions protect alerts, notifications, activity details and exports. Keep required notices and operator-authored records.
 
 ## World investigation (#6 M6)
 
@@ -237,10 +247,9 @@ these status messages with the restricted local-drive selector after M8.
 
 P1.3 exposes **Restore from a backup…** to administrators from the existing
 model setup gate when recognition is paused. It uses the same acknowledgment
-and typed confirmation as Backups & restore. **Verify original model files…**
-is available for an unbound library with model files ready to inspect. The
-workflow requires independently verified fingerprints and an evidence
-reference before recording lineage.
+and typed confirmation as Backups & restore. In the unreleased build, **Verify original files…**
+keeps the two verification fields in their existing order. Both mask the values.
+Recording the identity requires independent matching codes and an evidence reference.
 
 ## 3.1.0 pilot confirmations
 

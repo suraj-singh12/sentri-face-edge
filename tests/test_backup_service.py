@@ -303,6 +303,13 @@ class BackupServiceTest(unittest.TestCase):
             source_db = root / "source" / "sentriface.db"
             self._seed_database_with_media(source_db, root / "source-fixtures")
             source_service = self._service(source_db, root / "source" / "backups")
+            from sentriface.recognition_policy import SETUP
+            from sentriface.storage.sqlite_store import SQLiteIdentityStore
+
+            source_store = SQLiteIdentityStore(source_db)
+            digest = "edge-v1:960:linear:" + "b" * 64
+            source_store.commit_recognition_policy(None, SETUP)
+            source_store.commit_recognition_policy(SETUP, digest)
             original = source_service.create_backup(reason="portable-round-trip")
             archive = source_service.export_backup(
                 original.backup_id,
@@ -312,6 +319,8 @@ class BackupServiceTest(unittest.TestCase):
             target_db = root / "target" / "sentriface.db"
             self._seed_database(target_db)
             target_service = self._service(target_db, root / "target" / "backups")
+            target_store = SQLiteIdentityStore(target_db)
+            target_store.commit_recognition_policy(None, SETUP)
             imported = target_service.import_backup(archive)
 
             self.assertTrue(imported.complete)
@@ -323,6 +332,7 @@ class BackupServiceTest(unittest.TestCase):
                 str(uuid.uuid4()),
             )
             self.assertTrue(result["restored"])
+            self.assertEqual(target_store.recognition_policy(), digest)
             with closing(sqlite3.connect(target_db)) as conn, conn:
                 restored_paths = conn.execute(
                     "SELECT source_image, crop_path FROM embeddings"
@@ -330,6 +340,25 @@ class BackupServiceTest(unittest.TestCase):
             for restored_path in restored_paths:
                 self.assertTrue(Path(restored_path).is_file())
                 self.assertIn("restored-media", Path(restored_path).parts)
+
+    def test_restore_pre_activation_copy_carries_live_protection(self):
+        from sentriface.recognition_policy import SETUP
+        from sentriface.storage.sqlite_store import SQLiteIdentityStore
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            db_path = root / "data" / "sentriface.db"
+            self._seed_database_with_media(db_path, root)
+            service = self._service(db_path, root / "data" / "backups")
+            store = SQLiteIdentityStore(db_path)
+            before = service.create_backup()
+            store.commit_recognition_policy(None, SETUP)
+            pending = service.create_backup()
+            digest = "edge-v1:960:linear:" + "a" * 64
+            store.commit_recognition_policy(SETUP, digest)
+            for record in (before, pending):
+                service.restore_backup(record.backup_id, str(uuid.uuid4()))
+                self.assertEqual(store.recognition_policy(), digest)
 
     def test_restore_replaces_database_rewrites_paths_and_creates_safety_backup(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

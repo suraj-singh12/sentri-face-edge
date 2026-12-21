@@ -38,6 +38,7 @@ def main() -> int:
     parser.add_argument("--development", action="store_true")
     parser.add_argument("--signed", action="store_true")
     parser.add_argument("--variant", default="Commercial")
+    parser.add_argument("--edition", choices=["edge", "flex"], default="edge")
     args = parser.parse_args()
 
     installer = args.installer.resolve(strict=True)
@@ -60,6 +61,7 @@ def main() -> int:
         "contract_version": 2,
         "version": args.version,
         "variant": args.variant,
+        "edition": args.edition,
         "commit": _git("rev-parse", "HEAD"),
         "branch": _git("branch", "--show-current"),
         "tags_at_commit": sorted(filter(None, _git("tag", "--points-at", "HEAD").splitlines())),

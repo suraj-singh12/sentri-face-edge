@@ -6,6 +6,7 @@ import threading
 import urllib.request
 from typing import Any
 
+from sentriface.recognition_policy import edition
 from sentriface.runtime_hardening import InstanceLock
 from sentriface.secure_files import read_protected_bytes, write_protected_bytes
 from sentriface.secure_storage import (
@@ -48,6 +49,7 @@ def run_release_self_test(
     checks: list[dict[str, Any]] = []
     report: dict[str, Any] = {
         "contract": "sentriface.packaged-runtime-self-test",
+        "edition": edition(),
         "contract_version": 1,
         "status": "FAIL",
         "checks": checks,

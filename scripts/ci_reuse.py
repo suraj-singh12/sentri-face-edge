@@ -72,7 +72,7 @@ def verify_archive(raw, artifact, expected, policy):
         require(fingerprint(report["environment"]) == policy, "unapproved Windows environment")
         installer = single(report["installers"])
         require(installer["variant"] == "Commercial" and re.fullmatch(
-            r"SentriFaceEdge-\d+\.\d+\.\d+-Commercial-x64\.exe", installer["installer"]
+            r"SentriFaceEdge-\d+\.\d+\.\d+-x64\.exe", installer["installer"]
         ), "invalid Commercial identity")
         for filename, key in [(installer["installer"], "sha256"),
                               (installer["installer"] + ".provenance.json", "provenance_sha256"),

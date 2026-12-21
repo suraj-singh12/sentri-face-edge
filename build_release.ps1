@@ -18,6 +18,8 @@ param(
     [string]$InnoCompiler = $env:SENTRIFACE_ISCC,
     [ValidateSet("Commercial")]
     [string]$InstallerVariants = "Commercial",
+    [ValidateSet("edge", "flex")]
+    [string]$Edition = "edge",
     [switch]$RecordPayload
 )
 
@@ -28,6 +30,9 @@ if ($DevelopmentBuild -and $ProductionRelease) {
     throw "-DevelopmentBuild and -ProductionRelease cannot be combined."
 }
 $CandidateBuild = -not $ProductionRelease
+$Edition = $Edition.ToLowerInvariant()
+$Product = if ($Edition -eq "flex") { "SentriFace Edge Flex" } else { "SentriFace Edge" }
+$Stem = $Product.Replace(" ", "")
 if ($ReferenceRuntimeDirectory) {
     if (-not $DevelopmentBuild -or $ProductionRelease) {
         throw "Reference runtime matching is restricted to development qualification."
@@ -253,6 +258,9 @@ if ($DetectorTestModel) {
 
 $BuildRoot = Join-Path $Root "build"
 $OutputRoot = Join-Path $Root "dist\windows-x64\$Version"
+if ($Edition -eq "flex") {
+    $OutputRoot = Join-Path $Root "dist\flex\windows-x64\$Version"
+}
 Remove-ControlledDirectory $BuildRoot
 Remove-ControlledDirectory $OutputRoot
 New-Item -ItemType Directory -Path $BuildRoot, $OutputRoot -Force | Out-Null
@@ -311,6 +319,17 @@ try {
         }
     }
 
+    # Compile a separate input tree. Never rewrite the checkout or installed package.
+    $CompilerRoot = Join-Path $BuildRoot "compiler"
+    New-Item -ItemType Directory -Path $CompilerRoot | Out-Null
+    Copy-Item -LiteralPath "src\sentriface" -Destination $CompilerRoot -Recurse
+    $PolicyPath = Join-Path $CompilerRoot "sentriface\recognition_policy.py"
+    $PolicySource = [IO.File]::ReadAllText($PolicyPath)
+    $Marker = 'BUILD_EDITION = "source"'
+    if ($PolicySource.IndexOf($Marker) -lt 0 -or $PolicySource.IndexOf($Marker) -ne $PolicySource.LastIndexOf($Marker)) {
+        throw "Missing or ambiguous edition marker."
+    }
+    [IO.File]::WriteAllText($PolicyPath, $PolicySource.Replace($Marker, ('BUILD_EDITION = "' + $Edition + '"')))
     $NuitkaArgs = @(
         "--mode=standalone",
         "--assume-yes-for-downloads",
@@ -319,8 +338,8 @@ try {
         "--windows-console-mode=disable",
         "--windows-icon-from-ico=packaging\windows\SentriFace.ico",
         "--company-name=Suraj Singh",
-        "--product-name=SentriFace Edge",
-        "--file-description=SentriFace Edge offline recognition",
+        "--product-name=$Product",
+        "--file-description=$Product offline recognition",
         "--file-version=$VersionQuad",
         "--product-version=$VersionQuad",
         "--include-package=sentriface",
@@ -331,10 +350,16 @@ try {
         "--include-data-dir=src\sentriface\ui_static=sentriface\ui_static",
         "--nofollow-import-to=tkinter,hnswlib,qhnswlib",
         "--report=$BuildRoot\nuitka-report.xml",
-        "src\sentriface\ui.py"
+        "$CompilerRoot\sentriface\ui.py"
     )
     Invoke-Checked "Build Windows AMD64 standalone application" {
-        & $ReleasePython -m nuitka @NuitkaArgs
+        $OldPythonPath = $env:PYTHONPATH
+        try {
+            $env:PYTHONPATH = $CompilerRoot
+            & $ReleasePython -m nuitka @NuitkaArgs
+        } finally {
+            $env:PYTHONPATH = $OldPythonPath
+        }
     }
 
     if ($ReferenceRuntimeDirectory) {
@@ -378,6 +403,9 @@ try {
     Invoke-Checked "Exercise packaged native runtime and owned cleanup" {
         & $ReleasePython @SmokeArgs
     }
+    if ((Get-Content -Raw $RuntimeReport | ConvertFrom-Json).edition -cne $Edition) {
+        throw "Packaged runtime edition mismatch."
+    }
 
     Invoke-Checked "Derive bundled dependency and license inventory" {
         & $ReleasePython scripts\write_dependency_inventory.py --output $DependencyReport --build-dir $NuitkaBuild --distribution $Distribution --lockfile requirements-release.lock --frontend-lockfile frontend\package-lock.json
@@ -405,15 +433,19 @@ try {
         & $ReleasePython scripts\release_payload.py authorize-commercial --input "$Distribution" --compliance "$ComplianceManifest" --manifest (Join-Path $OutputRoot "commercial-payload.json")
     }
 
+    if ($RecordPayload) {
+        Copy-Item -LiteralPath (Join-Path $LicenseBundleDir "LGPL_SOURCE_AND_REPLACEMENT.md") -Destination $OutputRoot
+    }
     $Installers = @()
     $Variant = "Commercial"
-    $ArtifactBase = "SentriFaceEdge-$Version-$Variant-x64"
+    $ArtifactBase = "$Stem-$Version-x64"
     $VariantLower = $Variant.ToLowerInvariant()
     $InspectionReport = Join-Path $OutputRoot "artifact-inspection-$VariantLower.json"
     $InnoArguments = @(
         "/DMyAppVersion=$Version",
         "/DMyAppVersionQuad=$VersionQuad",
         "/DMyVariant=$Variant",
+        "/DMyEdition=$Edition",
         "/O$OutputRoot",
         "/F$ArtifactBase"
     )
@@ -422,6 +454,16 @@ try {
         & $InnoCompiler @InnoArguments
     }
     $Installer = Join-Path $OutputRoot "$ArtifactBase.exe"
+    foreach ($File in @($Installer, $Application)) {
+        $Info = (Get-Item -LiteralPath $File).VersionInfo
+        # Inno pads version-resource strings to their fixed field widths.
+        $ExpectedProductVersion = if ($File -eq $Installer) { $Version } else { $VersionQuad }
+        if ($Info.ProductName.TrimEnd() -cne $Product -or
+            $Info.FileVersion.TrimEnd() -cne $VersionQuad -or
+            $Info.ProductVersion.TrimEnd() -cne $ExpectedProductVersion) {
+            throw "Incorrect version or product metadata for $File"
+        }
+    }
     Invoke-Sign $Installer
     $Installers += $Installer
 
@@ -442,6 +484,7 @@ try {
         "scripts\write_release_metadata.py",
         "--version", $Version,
         "--installer", $Installer,
+        "--edition", $Edition,
         "--application", $Application,
         "--inspection", $InspectionReport,
         "--runtime-report", $RuntimeReport,

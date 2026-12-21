@@ -27,8 +27,8 @@ jobs:
         with:
           name: SentriFaceEdge-Windows-x64-Commercial-evidence
           path: |
-            dist/windows-x64/*/SentriFaceEdge-*-Commercial-x64.exe.sha256
-            dist/windows-x64/*/SentriFaceEdge-*-Commercial-x64.exe.provenance.json
+            dist/windows-x64/*/SentriFaceEdge-[0-9]*.[0-9]*.[0-9]*-x64.exe.sha256
+            dist/windows-x64/*/SentriFaceEdge-[0-9]*.[0-9]*.[0-9]*-x64.exe.provenance.json
             dist/windows-x64/*/artifact-inspection-commercial.json
             dist/windows-x64/*/installed-inspection-commercial.json
             dist/windows-x64/*/dependency-inventory.json

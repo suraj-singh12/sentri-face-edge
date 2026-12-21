@@ -9,7 +9,35 @@ const reference = {
 
 async function sha256(bytes) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return hex(digest);
+}
+
+function hex(digest) {
   return Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Keep the last chunk until the Worker has checked the full upstream stream.
+// A mismatch aborts the transfer even when GitHub reports the expected length.
+function verifiedBody(body, asset) {
+  const stream = new crypto.DigestStream("SHA-256");
+  const writer = stream.getWriter();
+  let received = 0;
+  let last;
+  return body.pipeThrough(new TransformStream({
+    async transform(chunk, controller) {
+      received += chunk.byteLength;
+      if (received > asset.size) throw Error();
+      await writer.write(chunk);
+      if (last) controller.enqueue(last);
+      last = chunk;
+    },
+    async flush(controller) {
+      await writer.close();
+      const digest = hex(new Uint8Array(await stream.digest));
+      if (received !== asset.size || "sha256:" + digest !== asset.digest) throw Error();
+      controller.enqueue(last);
+    },
+  }));
 }
 
 async function github(path, token, binary = false) {
@@ -23,7 +51,8 @@ async function github(path, token, binary = false) {
   });
   if (binary && response.status === 302) {
     const location = new URL(response.headers.get("Location"));
-    if (location.origin !== "https://release-assets.githubusercontent.com") throw Error();
+    if (location.origin !== "https://release-assets.githubusercontent.com" ||
+        location.username || location.password || location.hash) throw Error();
     // Start a fresh request without credentials. Never forward the signed URL.
     return fetch(location, { redirect: "error" });
   }
@@ -31,10 +60,13 @@ async function github(path, token, binary = false) {
   return response;
 }
 
-function filenames(pin) {
+function filenames(pin, probe = false) {
   if (typeof pin.version !== "string" || !/^\d+\.\d+\.\d+$/.test(pin.version) ||
       !/^[a-f0-9]{64}$/.test(pin.sha256)) throw Error();
-  const installer = "SentriFaceEdge-" + pin.version + "-Commercial-x64.exe";
+  if (probe ? pin.version !== reference.version || pin.sha256 !== reference.sha256
+            : [reference.version, "3.1.0"].includes(pin.version)) throw Error();
+  const suffix = probe ? "-Commercial-x64.exe" : "-x64.exe";
+  const installer = "SentriFaceEdge-" + pin.version + suffix;
   return [
     installer, installer + ".sha256", installer + ".provenance.json",
     "SentriFaceEdge-" + pin.version + "-LGPL-Corresponding-Source-Windows-x64.zip",
@@ -65,15 +97,23 @@ function index(pins) {
   });
 }
 
-async function download(pin, filename, token) {
+function privateMetadata(value) {
+  return /edge[ -]?flex|\bflex\b|sentriface-edge-installers|owner-[0-9]+[.]|engineering-provenance|suraj-singh12|sentri-face-edge/i.test(JSON.stringify(value));
+}
+
+async function download(pin, filename, token, probe = false) {
   if (!token) throw Error();
-  if (!filenames(pin).includes(filename)) return new Response(null, { status: 404 });
+  if (!filenames(pin, probe).includes(filename)) return new Response(null, { status: 404 });
   const tag = "v" + pin.version;
   const info = await (await github("", token)).json();
   if (info.full_name !== repository || info.private !== true || info.archived || info.disabled) throw Error();
   const release = await (await github("/releases/tags/" + tag, token)).json();
   if (release.draft !== false || release.prerelease !== true || release.tag_name !== tag) throw Error();
   const assets = new Map(release.assets.map(asset => [asset.name, asset]));
+  if (!probe) {
+    const names = filenames(pin);
+    if (assets.size !== names.length || !names.every(name => assets.has(name))) throw Error();
+  }
   const manifest = assets.get("release-manifest.json");
   if (assets.size !== release.assets.length || manifest.state !== "uploaded" ||
       manifest.digest !== "sha256:" + pin.sha256 || manifest.size > 2 ** 20) throw Error();
@@ -82,13 +122,15 @@ async function download(pin, filename, token) {
   const bytes = await receipt.arrayBuffer();
   if (bytes.byteLength !== manifest.size || await sha256(bytes) !== pin.sha256) throw Error();
   const data = JSON.parse(new TextDecoder().decode(bytes));
+  if (!probe && (data.product !== "edge" || privateMetadata(data))) throw Error();
   if (data.contract !== "sentriface.release-manifest" || data.contract_version !== 1 ||
       data.edition !== "commercial" || data.version !== pin.version || data.tag !== tag ||
       data.qualification?.publishable !== true || data.assets.length + 1 !== assets.size) throw Error();
   const approved = new Set([manifest.name]);
   for (const item of data.assets) {
     const asset = assets.get(item.name);
-    if (approved.has(item.name) || asset.state !== "uploaded" || asset.size !== item.size_bytes ||
+    if (!/^[a-f0-9]{64}$/.test(item.sha256) || !Number.isSafeInteger(item.size_bytes) ||
+        item.size_bytes <= 0 || approved.has(item.name) || asset.state !== "uploaded" || asset.size !== item.size_bytes ||
         asset.digest !== "sha256:" + item.sha256) throw Error();
     approved.add(item.name);
   }
@@ -98,7 +140,20 @@ async function download(pin, filename, token) {
   if (asset !== manifest) {
     const response = await github("/releases/assets/" + asset.id, token, true);
     if (response.status !== 200) throw Error();
-    body = response.body;
+    const binary = filename.endsWith(".exe") || filename.endsWith(".zip");
+    if (binary && asset.size > 8 * 1024 * 1024) {
+      const length = response.headers.get("Content-Length");
+      if (!response.body || (length !== null && Number(length) !== asset.size)) throw Error();
+      body = verifiedBody(response.body, asset);
+    } else {
+      if (asset.size > 8 * 1024 * 1024) throw Error();
+      body = await response.arrayBuffer();
+      if (body.byteLength !== asset.size || "sha256:" + await sha256(body) !== asset.digest) throw Error();
+      if (!binary) {
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(body);
+        if (privateMetadata(filename.endsWith(".json") ? JSON.parse(text) : text)) throw Error();
+      }
+    }
   }
   return new Response(body, { headers: {
     "Content-Type": "application/octet-stream",
@@ -125,7 +180,7 @@ async function verifyChecksum(token) {
     if (await cache.match(key)) return busy();
     await cache.put(key, new Response("busy", { headers: { "Cache-Control": "public, max-age=60" } }));
   }
-  const response = await download(reference, "SHA256SUMS.txt", token);
+  const response = await download(reference, "SHA256SUMS.txt", token, true);
   const bytes = await response.arrayBuffer();
   const digest = await sha256(bytes);
   if (bytes.byteLength !== 1006 ||
@@ -138,7 +193,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const match = /^\/(latest|previous)\/([a-zA-Z0-9_-][a-zA-Z0-9._-]*)$/.exec(url.pathname);
-    if (url.origin !== origin || url.search || request.method !== "GET") {
+    if (url.origin !== origin || url.username || url.password || url.hash || url.search || request.method !== "GET") {
       return new Response(null, { status: 404 });
     }
     try {

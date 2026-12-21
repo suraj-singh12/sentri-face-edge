@@ -44,6 +44,26 @@ def test_acceptance_scope(paths, target, expected):
     "src/sentriface/paths.py",
     "src/sentriface/runtime_hardening.py",
     "src/sentriface/secure_storage.py",
+    "src/sentriface/secure_files.py",
+    "src/sentriface/auth.py",
+    "src/sentriface/auth_recovery.py",
+    "src/sentriface/form_drafts.py",
+    "src/sentriface/embedding_space.py",
+    "src/sentriface/backup_crypto.py",
+    "src/sentriface/backup_proof.py",
+    "src/sentriface/backup_service.py",
+    "src/sentriface/recovery_volumes.py",
+    "src/sentriface/logging_config.py",
+    "src/sentriface/integrity.py",
+    "src/sentriface/integrity_recovery_service.py",
+    "src/sentriface/structured_repair_service.py",
+    "src/sentriface/media_registry.py",
+    "src/sentriface/storage/sqlite_store.py",
+    "src/sentriface/storage/sqlite_constants.py",
+    "src/sentriface/storage/sqlite_helpers.py",
+    "src/sentriface/storage/sqlite_migrations.py",
+    "src/sentriface/storage/sqlite_repair.py",
+    "src/sentriface/storage/sqlite_temporary_names.py",
     "src/sentriface/recovery.py",
     "scripts/ci_report.py",
     "scripts/ci_new_execution_helper.py",
@@ -61,6 +81,8 @@ def test_data_lifecycle_and_ci_execution_require_dual_acceptance(path):
 @pytest.mark.parametrize("path", [
     "LICENSE", "THIRD_PARTY_NOTICES.md", "requirements-runtime.txt",
     "requirements-test.txt", "requirements-index.txt", "setup.cfg", "setup.py",
+    "requirements/requirements-runtime.txt", "requirements/requirements-test.txt",
+    "requirements/requirements-index.txt",
     ".npmrc", "frontend/.npmrc", "frontend/vite.config.ts",
     "scripts/reset_windows_dev_credentials.py",
     "src/sentriface/__init__.py", "src/sentriface/__main__.py",
@@ -248,7 +270,7 @@ def test_checkout_rejects_stale_revision_and_dirty_generated_assets(tmp_path):
 
 
 def test_inspected_installer_must_match_published_bytes(tmp_path):
-    name = "SentriFaceEdge-2.0.0-Commercial-x64.exe"
+    name = "SentriFaceEdge-2.0.0-x64.exe"
     dist = tmp_path / "2.0.0"
     dist.mkdir()
     installer = tmp_path / name
@@ -266,7 +288,7 @@ def test_inspected_installer_must_match_published_bytes(tmp_path):
         "application_sha256": "b" * 64,
     }), encoding="utf-8-sig")
     (dist / f"{name}.provenance.json").write_text(json.dumps({
-        "artifacts": [{"kind": "standalone-application", "sha256": "b" * 64}],
+        "edition": "edge", "artifacts": [{"kind": "standalone-application", "sha256": "b" * 64}],
     }))
     record, _ = candidate.installer_record(tmp_path, dist, "Commercial", commit)
     assert record["sha256"] == sha

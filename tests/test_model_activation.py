@@ -83,6 +83,79 @@ class ModelActivationTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
+    def test_edge_commitment_survives_restart_and_refuses_stale_plans(self):
+        from sentriface import recognition_policy as policy
+        from sentriface.storage.sqlite_store import SQLiteIdentityStore
+
+        store = SQLiteIdentityStore(self.root / "library.db", database_key=bytes(range(32)))
+        store.initialize()
+        self.engine.store = store
+        store.commit_recognition_policy(None, policy.SETUP)
+        first = self._bundle(b"first")
+        second = self._bundle(b"second")
+        plan = self.service.prepare_model_activation(first.bundle_id)
+        competing = self.service.prepare_model_activation(second.bundle_id)
+        self.fail_at = "before_receipt"
+        with self.assertRaises(ModelActivationRefused):
+            self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
+        self.assertEqual(store.recognition_policy(), policy.SETUP)
+        self.fail_at = None
+        self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
+        binding = SQLiteIdentityStore(store.db_path, database_key=store.database_key).recognition_policy()
+        self.assertTrue(policy.protected(binding))
+        with self.assertRaises(ModelActivationRefused):
+            self.service.execute(competing["token"], str(uuid.uuid4()), actor=ACTOR)
+        with self.assertRaises(ModelActivationRefused):
+            self.service.prepare_model_activation(second.bundle_id)
+        with self.assertRaises(ModelActivationRefused):
+            self.service.prepare_rollback()
+        with self.assertRaises(ModelSetupError):
+            store.commit_recognition_policy(policy.SETUP, policy.FLEX)
+        with self.assertRaises(ModelSetupError):
+            policy.require_match(binding, first.components, self.engine.model_usage,
+                                 replace(self.engine.config, min_quality_score=0.2))
+        self.assertEqual(binding, store.recognition_policy())
+
+    def test_edge_interruption_before_commit_allows_retry_and_repair_receipt_reconciles(self):
+        from unittest.mock import patch
+
+        from sentriface import recognition_policy as policy
+        from sentriface.storage.sqlite_store import SQLiteIdentityStore
+
+        store = SQLiteIdentityStore(self.root / "library.db", database_key=bytes(range(32)))
+        store.initialize()
+        self.engine.store = store
+        store.commit_recognition_policy(None, policy.SETUP)
+        first = self._bundle(b"same")
+        plan = self.service.prepare_model_activation(first.bundle_id)
+
+        class Interrupted(BaseException):
+            pass
+
+        with patch.object(store, "commit_recognition_policy", side_effect=Interrupted):
+            with self.assertRaises(Interrupted):
+                self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
+        self.assertEqual(store.recognition_policy(), policy.SETUP)
+        self.assertIsNone(resolve_startup_model_bundle(
+            self.authority, reconcile_interrupted=True, setup_pending=True, adopt_legacy=False,
+        ))
+        self.service.execute(plan["token"], str(uuid.uuid4()), actor=ACTOR)
+        binding = store.recognition_policy()
+        self.assertTrue(policy.protected(binding))
+
+        # A still-readable pointer may remain after the running app has paused recognition.
+        repaired = self._bundle(b"same", repair_policy=binding, config=self.engine.config)
+        retry = self.service.prepare_model_activation(repaired.bundle_id)
+        operation = str(uuid.uuid4())
+        with patch.object(self.service, "_write_receipt", side_effect=OSError("fixture")):
+            with self.assertRaisesRegex(ModelActivationRefused, "requires restarting"):
+                self.service.execute(retry["token"], operation, actor=ACTOR)
+        self.assertEqual(resolve_startup_model_bundle(
+            self.authority, reconcile_interrupted=True, adopt_legacy=False,
+        ), repaired)
+        self.assertIsNone(self.service._read_receipt(operation)["previous_bundle_id"])
+        self.assertEqual(store.recognition_policy(), binding)
+
     def test_prepare_does_not_activate_and_execute_is_atomic_and_idempotent(self) -> None:
         bundle = self._bundle(b"one")
         stable_engine = self.engine
