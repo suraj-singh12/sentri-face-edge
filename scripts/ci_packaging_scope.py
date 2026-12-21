@@ -67,6 +67,7 @@ DUAL_FILES = {
     "src/sentriface/model_bundle.py",
     "src/sentriface/model_provisioning.py",
     "src/sentriface/model_setup.py",
+    "src/sentriface/recognition_policy.py",
     "src/sentriface/release_self_test.py",
     "tests/conftest.py",
     "tests/test_ci_packaging_acceptance.py",
