@@ -260,13 +260,20 @@ def execute(app, plan, action):
     return result
 
 
+def active_files(app):
+    """Identify the active recognition files; activation time and previous bundle legitimately change."""
+    active = app.call("models/status").get("active_bundle") or {}
+    return active.get("active_bundle_id"), active.get("active_fingerprint")
+
+
 def replace_and_switch_back(app, replacement):
-    original = app.call("models/status").get("active_bundle")
+    original = active_files(app)
+    require(all(original), "No active recognition files to replace")
     bundle = upload_models(app, replacement)["bundle"]["bundle_id"]
     execute(app, app.call("models/activation/prepare", {"bundle_id": bundle}), "activation")
-    require(app.call("models/status").get("active_bundle") != original, "Replacement did not take effect")
+    require(active_files(app) != original, "Replacement did not take effect")
     execute(app, app.call("models/rollback/prepare", {}), "rollback")
-    require(app.call("models/status").get("active_bundle") == original, "Switch back did not restore the original files")
+    require(active_files(app) == original, "Switch back did not restore the original files")
 
 
 def persons(app):
