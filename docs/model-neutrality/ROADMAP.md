@@ -1,6 +1,6 @@
 # Campaign roadmap and acceptance gates
 
-[Windows editions #205 · unreleased](../issue-205.md) — Gate the next cut on both installed editions, complete archive readback and Edge-only routing.
+[Windows editions #205 · unreleased](../issue-205.md) — Development integration complete. Gate the next formal cut on [#214](https://github.com/suraj-singh12/sentri-face-edge/issues/214): both signed installed editions, private archive readback and Edge-only routing.
 
 ## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
 
