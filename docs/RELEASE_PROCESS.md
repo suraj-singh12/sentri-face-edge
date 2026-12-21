@@ -37,7 +37,7 @@ The owner command **release cut** requests this whole sequence. One coordinator 
 
 Status: pending live rehearsal. Do not enable unattended delivery until a controlled qualification has proved private readback, Worker staging, activation and rollback. No deployment runs on PRs. Keep the existing manual procedure below for recovery.
 
-Use a trusted owner workstation with Python 3.12, Git, authenticated GitHub CLI for source refs and dispatch, Wrangler 4 on PATH and the existing dedicated downloads Worker. Supply INSTALLER_READ_TOKEN with private installer read access including draft visibility, CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN for Worker versions and deployments through a local secret store. Keep the Worker's existing GITHUB_TOKEN secret in Cloudflare. Never expose secrets to PR jobs. Use a single coordinator and exclude concurrent manual edits.
+Use a trusted macOS or Linux owner workstation with Python 3.12, Git, authenticated GitHub CLI for source refs and dispatch, Wrangler 4 on PATH and the existing dedicated downloads Worker. Supply INSTALLER_READ_TOKEN with private installer read access including draft visibility, CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN for Worker versions and deployments through a local secret store. Keep the Worker's existing GITHUB_TOKEN secret in Cloudflare. Never expose secrets to PR jobs. Use a single coordinator and exclude concurrent manual edits.
 
 Read-only main check and offline tests:
 
@@ -53,7 +53,7 @@ For an authorized cut only, the coordinator runs:
 python3 scripts/release_cut.py "$VERSION" "$MAIN_SHA" --execute --await-receipt "$RECEIPT"
 ```
 
-Use a new path outside the checkout in an owner-only directory. The independent acceptance operator writes a mode-600 JSON file atomically from actual evidence. This trusted local handoff is not a signature. Never accept a receipt from a PR or generate approvals from CI status. Required fields:
+Use a new path outside the checkout in an owner-only directory. The independent acceptance operator writes a mode-600 JSON file atomically from actual evidence. This trusted local handoff is not a signature. The receipt check relies on POSIX file ownership and mode, so the coordinator stops on Windows before reading it. Never accept a receipt from a PR or generate approvals from CI status. Required fields:
 
 | Field | Value |
 | --- | --- |
@@ -113,6 +113,21 @@ For a local rehearsal run `powershell -File build_release.ps1 -Edition edge -Rec
 Retain each complete distribution in its own release, including checksums, provenance, licence, notices and corresponding source. The owner draft binds the release revision and both manifest digests. Review both installed records and digests, including old-copy recovery, compatible upgrade, wrong-edition refusal and the protection matrix. Preserve both private checkout records, indexed by the public provenance digest. Stop if either edition fails. Recover an interrupted upload only from the exact qualified files. Preserve incomplete drafts for reconciliation if the originals are unavailable.
 
 The #201 coordinator requires the [paired acceptance update](issue-205.md) before the first cut. The private acceptance record needs `installed` results of `{"edge":"pass","flex":"pass"}`, `manifest_sha256` for Edge and `flex_manifest_sha256` for Flex, plus the release SHA, run, evidence and explicit approvals. Verify readback before publication and again before customer activation. Only the Edge manifest digest goes into the customer pin. Never publish the owner draft.
+
+### Installed release acceptance
+
+`scripts/windows_release_acceptance.py` runs the release-only installed checks on a disposable Windows host as administrator. Keep the inputs JSON, licence token, recognition files and photos outside the checkout. Each run writes a JSON report of hashes, counts and outcomes. A report counts as release evidence only with `"status": "PASS"` from the exact cut installers.
+
+```powershell
+# Admit the published pilot by its trusted manifest (name, size and SHA-256).
+python scripts/windows_release_acceptance.py verify-installer --installer SentriFaceEdge-3.1.0-Commercial-x64.exe --manifest release-manifest.json
+# Genuine upgrade: populate the pilot, refuse Edge, upgrade through Flex, compare state.
+python scripts/windows_release_acceptance.py upgrade --prior-installer SentriFaceEdge-3.1.0-Commercial-x64.exe --prior-manifest release-manifest.json --edge-installer SentriFaceEdge-X.Y.Z-x64.exe --flex-installer SentriFaceEdgeFlex-X.Y.Z-x64.exe --inputs C:\private\inputs.json --workspace C:\private\upgrade --report C:\private\upgrade.json
+# Licensed recognition with operator finalization, per edition, from a clean host.
+python scripts/windows_release_acceptance.py recognition --edition edge --installer SentriFaceEdge-X.Y.Z-x64.exe --inputs C:\private\inputs.json --workspace C:\private\edge --report C:\private\edge.json
+```
+
+The inputs file declares `authorization`, `license_token_file`, `models` and `replacement_models`; a release run refuses to start without them. Each model entry has `detector`, `recognizer`, optional `calibration`, their `*_sha256` values and an `install` usage declaration with `"accept_responsibility": true`. `photos` lists `known` enrollment and query pairs, `unknown` photos and `multi_face` photos. Every face must be decided before the review can be completed. Edge must refuse replacement and rollback; Flex must replace and switch back. `--attach URL` exercises the harness against a running source server and reports only `HARNESS-ONLY`. Same-machine backup and recovery stays covered by `evidence/issue-205/installed.py`. The owner removed second-host recovery from the release requirements on 2026-12-21.
 
 Keep the original 3.0.0 and 3.1.0 Commercial filenames and manifests for verification and recovery. They are ineligible for customer slots. Check the [release index](RELEASES.md) for availability.
 
