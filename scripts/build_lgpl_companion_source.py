@@ -112,9 +112,13 @@ def _retry_delay(attempt: int, retry_after: str | None) -> float:
             delay = float(retry_after)
         except ValueError:
             try:
-                delay = (email.utils.parsedate_to_datetime(retry_after) - datetime.now(timezone.utc)).total_seconds()
+                when = email.utils.parsedate_to_datetime(retry_after)
             except (TypeError, ValueError):
                 delay = None
+            else:
+                # HTTP dates are always GMT; the asctime form parses without a zone.
+                when = when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+                delay = (when - datetime.now(timezone.utc)).total_seconds()
         if delay is not None:
             return min(max(delay, 0.0), MAX_RETRY_DELAY_SECONDS)
     return min(BACKOFF_SECONDS * 2 ** attempt, MAX_RETRY_DELAY_SECONDS)

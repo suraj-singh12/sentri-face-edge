@@ -1179,6 +1179,8 @@ def test_companion_download_honours_an_http_date_retry_after():
 
     later = format_datetime(datetime.now(timezone.utc) + timedelta(seconds=30), usegmt=True)
     assert 25 <= _retry_delay(0, later) <= 30
+    asctime = (datetime.now(timezone.utc) + timedelta(seconds=30)).strftime("%a %b %d %H:%M:%S %Y")
+    assert 25 <= _retry_delay(0, asctime) <= 30
     assert _retry_delay(3, "not a date") == 16.0
 
 
