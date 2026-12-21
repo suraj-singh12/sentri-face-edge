@@ -111,3 +111,7 @@ Choose [conservative review](PHASE2.md#mapir-pose-study) for the next isolated t
 ## #197 and #198 · Independent study checkpoint
 
 [Recommendation A](INDEPENDENT.md) keeps .80 as an independent research arm. No new data support changing review policy, commercial status or production settings. Owner acceptance remains open.
+
+## Phase 2 qualification follow-up · 21 December 2026
+
+Research recommendation **A · continue independent qualification**, pending owner acceptance. Not a pilot or adoption decision. Keep 0.90 and 0.80 as research arms, the 0.21 gap evaluator-only, the GOOD-only protocol rule and mandatory confirmation. Quarantine PICS G=77 unknown results until the custodian reviews the labels. No threshold, quality gate, UI or product change.

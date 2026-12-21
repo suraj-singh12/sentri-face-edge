@@ -119,3 +119,7 @@ The [paired pose study](PHASE2.md#mapir-pose-study) leaves P2.2 and P2.3 qualifi
 ## #197 and #198 · Independent study checkpoint
 
 Use [the registered trial](INDEPENDENT.md) once a custodian clears #211 and the responsible operator resolves #212 for baseline scoring. Record actual splits and private freeze before any inference.
+
+## Phase 2 qualification follow-up · 21 December 2026
+
+Next, on the Windows host with the private inputs, one diagnostic funnel replay per cohort under a new lock, labelled exploratory. Then verified PICS boxes, custodian review of the Aberdeen labels and first-party authority in #211, the #212 bundle, #220 on Windows for #199, and Mac acceptance for #200. Owner targets remain proposed.

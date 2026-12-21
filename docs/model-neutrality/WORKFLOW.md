@@ -49,3 +49,7 @@ Follow the [prospective procedure](VALIDATION.md) with a private read-only freez
 ## #197 and #198 · Independent study checkpoint
 
 Use [the independent protocol](INDEPENDENT.md) for fixed known/unknown probes and nested galleries. Reserve the exact upper bound for verified independent index searches, separate from all-search FPIR.
+
+## Phase 2 qualification follow-up · 21 December 2026
+
+Check archived evidence with `qa-evidence/phase2/archive_audit.py` before commissioning a rerun. A changed evaluator invalidates existing private locks: freeze a new lock and label the replay exploratory. Verify Windows-written checksums against both LF and CRLF forms.
