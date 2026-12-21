@@ -1,5 +1,7 @@
 # Original evidence custody and verification
 
+[Windows editions #205 · unreleased](../issue-205.md) — Keep original public-safe checks and synthetic captures in evidence/model-neutrality under evidence/issue-205. See the record for immutable links.
+
 ## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
 
 [Updated captures and reproduction](https://github.com/suraj-singh12/sentri-face-edge/tree/6cb118037da75c670e5a2b7dd506e2dcd80ce4bd/evidence/issue-207) use the corrected recovery selection on `f9336a1c4c1236f1b3c08039f606da9e8b6c028b`. [Review ZIP](https://github.com/suraj-singh12/sentri-face-edge/blob/6cb118037da75c670e5a2b7dd506e2dcd80ce4bd/evidence/issue-207/SentriFace-207.zip) SHA-256 `0ec0fff79f5f2a455745f3e94e86133e7f21a0bd47a23a25ef29bbd030c8fc48`. [Windows logs and installed screenshots](https://github.com/suraj-singh12/sentri-face-edge/tree/9f41657cfa1a0e4ff56ade815cb86287d972d771/evidence/issue-205/latest) cover installed setup, repair, replacement and rollback at `b4597cddbd5f6c2e1030cdf52e73df56b4fef0ea` and the subsequent recovery regression on Windows source at `957944eaa0d20872c9557d2834943a9c37835ae0`. The review focus adjustment affects a separate dialog.

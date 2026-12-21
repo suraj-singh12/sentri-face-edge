@@ -1,5 +1,7 @@
 # Finding register — living, not a substitute for original evidence
 
+[Windows editions #205 · unreleased](../issue-205.md) — N07–11, N15–19, N24, N26–30 and N40 require edition-specific verification. Prior acceptance covers earlier artifacts.
+
 ## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
 
 [Browser qualification](https://github.com/suraj-singh12/sentri-face-edge/pull/204/checks?check_run_id=156093167904) exposed intermittent focus loss in Review photos on both dev `2c75ce73` and `f9336a1c`. Rapid keyboard entry could leave focus on the closing menu when the confirmation opened. The review bar now focuses its persistent button before opening the dialog so Escape and Cancel can return to that button.

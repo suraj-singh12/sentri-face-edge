@@ -31,7 +31,7 @@ class ReleaseCut(unittest.TestCase):
         asset = b"sample"
         items = [{"name": name, "size_bytes": len(asset), "sha256": hashlib.sha256(asset).hexdigest()}
                  for name in cut.pipeline.commercial_assets(VERSION)[:-1]]
-        data = json.dumps({"version": VERSION, "assets": items}).encode()
+        data = json.dumps({"version": VERSION, "product": "edge", "assets": items}).encode()
         pin = dict(PIN, sha256=hashlib.sha256(data).hexdigest())
 
         def read(url):
@@ -65,28 +65,39 @@ class ReleaseCut(unittest.TestCase):
         result = {"total_count": 1, "workflow_runs": [
             {"status": "completed", "conclusion": "success", "html_url": "existing"}]}
         with patch.object(cut, "gh", return_value=result) as gh:
-            self.assertEqual(cut.publish("release-" + VERSION, SHA, "42", PIN["sha256"]), "existing")
+            self.assertEqual(cut.publish("release-" + VERSION, SHA, "42", PIN["sha256"], "d" * 64), "existing")
             self.assertTrue(all(len(c.args) == 1 for c in gh.call_args_list))
 
     def test_draft_to_publication_to_activation(self):
-        prior = {"latest": {"version": "3.1.0", "sha256": "e" * 64}}
-        proof = dict(installed="pass", commit=SHA, run="42", evidence="private record", prior=prior,
+        prior = {"latest": {"version": "3.2.0", "sha256": "e" * 64}}
+        proof = dict(installed={"edge": "pass", "flex": "pass"}, flex_manifest_sha256="d" * 64,
+                     commit=SHA, run="42", evidence="private record", prior=prior,
                      publication_approved=True, customer_approved=True, manifest_sha256=PIN["sha256"],
                      retain_latest_as_previous=True)
+        owner = {"draft": True, "assets": [{"name": cut.MANIFEST, "digest": "sha256:" + "d" * 64}]}
         mocks = {key: Mock() for key in ("release_guard", "ci", "active", "bindings", "verify_slots",
-                                         "publish", "upload", "activate")}
+                                         "publish", "upload", "activate", "verify_previous")}
         mocks["ci"].return_value = "42"
         mocks["bindings"].return_value = prior
         mocks["publish"].return_value = "publication"
         with patch.multiple(cut, **mocks), \
              patch.multiple(cut.pipeline, publication_checkpoint=Mock(), require_reviewed_manifest=Mock(),
                             verify_distribution_privacy=Mock(), recover_commercial=Mock(return_value={}),
-                            verify_publication_metadata=Mock(),
-                            find_release=Mock(side_effect=[{"draft": True}, {"draft": False}, {"draft": False}])):
+                            verify_publication_metadata=Mock(), preserve_provenance=Mock(),
+                            find_release=Mock(side_effect=[owner, {"draft": True}, owner,
+                                                           {"draft": False}, owner, {"draft": False}])):
             with self.assertRaises(ERROR):
                 cut.finish(BASE, VERSION, SHA, None, dict(proof, installed="pending"))
+            with self.assertRaises(ERROR):
+                cut.finish(BASE, VERSION, SHA, None, dict(proof, installed={"edge": "pass"}))
+            legacy = {"latest": dict(prior["latest"], version="3.1.0")}
+            mocks["bindings"].return_value = legacy
+            with self.assertRaisesRegex(ERROR, "Historical release"):
+                cut.finish(BASE, VERSION, SHA, None, dict(proof, prior=legacy))
+            mocks["bindings"].return_value = prior
             mocks["publish"].assert_not_called()
             cut.finish(BASE, VERSION, SHA, None, proof)
+            mocks["verify_previous"].assert_called_once_with(None, prior["latest"])
             pins = {"latest": PIN, "previous": prior["latest"]}
             mocks["upload"].assert_called_once_with(pins)
             mocks["bindings"].return_value = {"latest": PIN}
@@ -129,3 +140,12 @@ class ReleaseCut(unittest.TestCase):
         with patch.object(cut, "cloud", return_value={"resources": {"bindings": []}}):
             with self.assertRaises(ERROR):
                 cut.bindings("worker")
+
+    def test_previous_requires_paired_readback(self):
+        with patch.multiple(cut.pipeline, find_release=Mock(return_value={"draft": False}),
+                            read_marker=Mock(return_value={"commit": SHA}),
+                            recover_commercial=Mock(side_effect=ERROR("missing owner archive"))):
+            with self.assertRaisesRegex(ERROR, "missing owner archive"):
+                cut.verify_previous(None, PIN)
+            with self.assertRaisesRegex(ERROR, "Historical"):
+                cut.verify_previous(None, dict(PIN, version="3.1.0"))

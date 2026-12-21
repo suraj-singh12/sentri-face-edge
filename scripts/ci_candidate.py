@@ -40,11 +40,12 @@ def read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def installer_record(public: Path, dist: Path, variant: str, commit: str) -> tuple[dict, dict]:
+def installer_record(public: Path, dist: Path, variant: str, commit: str, edition: str = "edge") -> tuple[dict, dict]:
     key = variant.lower()
     manifest = read_json(public / f"manifest-{key}.json")
     name = manifest["installer"]
-    expected_name = f"SentriFaceEdge-{dist.name}-{variant}-x64.exe"
+    stem = "SentriFaceEdgeFlex" if edition == "flex" else "SentriFaceEdge"
+    expected_name = f"{stem}-{dist.name}-x64.exe"
     if (name != expected_name or manifest.get("commit") != commit
             or manifest.get("variant") != variant or manifest.get("working_tree_clean") is not True
             or manifest.get("generated_frontend_changed") is not False
@@ -64,7 +65,7 @@ def installer_record(public: Path, dist: Path, variant: str, commit: str) -> tup
     provenance = read_json(provenance_path)
     app, = [artifact for artifact in provenance["artifacts"]
             if artifact["kind"] == "standalone-application"]
-    if installed.get("application_sha256") != app["sha256"]:
+    if provenance.get("edition") != edition or installed.get("application_sha256") != app["sha256"]:
         raise ValueError(f"{variant} installed application does not match build provenance")
     return {
         "variant": variant,
@@ -91,14 +92,15 @@ def require_lifecycle_identity(details: dict, installers: list[dict]) -> None:
             raise ValueError(f"Exact installer lifecycle evidence has an invalid {field}")
 
 
-def acceptance(root: Path, commit: str, scope: str, pr_head: str = "", base: str = "") -> dict:
+def acceptance(root: Path, commit: str, scope: str, pr_head: str = "", base: str = "", edition: str = "edge") -> dict:
     tree = checkout(root, commit)
     if any(value and not SHA.fullmatch(value) for value in (pr_head, base)):
         raise ValueError("PR head and base must be full Git SHAs")
     version = runpy.run_path(str(root / "src/sentriface/_version.py"))["APP_VERSION"]
-    dist = root / "dist/windows-x64" / version
-    public = root / "qa-fixtures/installer-public"
-    pairs = [installer_record(public, dist, variant, commit) for variant in VARIANTS[scope]]
+    flex = edition == "flex"
+    dist = root / ("dist/flex/windows-x64" if flex else "dist/windows-x64") / version
+    public = root / ("qa-fixtures/installer-flex" if flex else "qa-fixtures/installer-public")
+    pairs = [installer_record(public, dist, variant, commit, edition) for variant in VARIANTS[scope]]
     installers = [record for record, _ in pairs]
     lock = digest(root / "requirements-release.lock")
     runtime = dist / "packaged-runtime.json"
@@ -106,7 +108,7 @@ def acceptance(root: Path, commit: str, scope: str, pr_head: str = "", base: str
     runtime_sha = digest(runtime)
     inventory_sha = digest(inventory)
     build_tools = read_json(inventory)["build_tools"]
-    if read_json(runtime).get("status") != "PASS":
+    if read_json(runtime).get("status") != "PASS" or read_json(runtime).get("edition") != edition:
         raise ValueError("The packaged native runtime did not pass")
     for _, provenance in pairs:
         required = {
@@ -171,13 +173,14 @@ def main() -> None:
     parser.add_argument("--scope", choices=VARIANTS)
     parser.add_argument("--pr-head", default="")
     parser.add_argument("--base", default="")
+    parser.add_argument("--edition", choices=["edge", "flex"], default="edge")
     args = parser.parse_args()
     if args.command == "checkout":
         print(f"Windows acceptance checkout tree {checkout(ROOT, args.commit)}")
         return
     if not args.scope:
         parser.error("--scope is required when writing a manifest")
-    report = acceptance(ROOT, args.commit, args.scope, args.pr_head, args.base)
+    report = acceptance(ROOT, args.commit, args.scope, args.pr_head, args.base, args.edition)
     if os.getenv("QUALIFICATION_MODE"):
         from ci_reuse import fingerprint
 
@@ -190,7 +193,8 @@ def main() -> None:
             print("Windows qualification environment SHA-256:", fingerprint(environment))
         else:
             print("Compiler inventory unavailable. This build cannot supply reuse evidence.")
-    destination = ROOT / "qa-fixtures/installer-public/packaging-acceptance.json"
+    folder = "installer-flex" if args.edition == "flex" else "installer-public"
+    destination = ROOT / "qa-fixtures" / folder / "packaging-acceptance.json"
     destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
 
 

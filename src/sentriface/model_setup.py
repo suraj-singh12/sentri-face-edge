@@ -111,6 +111,18 @@ def main() -> int:
             "--calibration-source and --calibration-sha256 must be supplied together"
         )
     try:
+        from sentriface.recognition_policy import FLEX, PROTECTED, edition
+        from sentriface.secure_storage import load_or_create_master_key
+        from sentriface.storage.sqlite_store import SQLiteIdentityStore
+
+        data_dir = args.models_dir.resolve().parent
+        database = data_dir / "sentriface.db"
+        if edition() == "edge":
+            raise ModelSetupError(PROTECTED)
+        if database.exists():
+            store = SQLiteIdentityStore(database, database_key=load_or_create_master_key(data_dir))
+            if store.recognition_policy() not in (None, FLEX):
+                raise ModelSetupError(PROTECTED)
         if not args.force and any(
             (args.models_dir / name).exists() or (args.models_dir / name).is_symlink()
             for name in (CALIBRATION_FILENAME, MODEL_USAGE_FILENAME)

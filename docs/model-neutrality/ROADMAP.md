@@ -1,5 +1,7 @@
 # Campaign roadmap and acceptance gates
 
+[Windows editions #205 · unreleased](../issue-205.md) — Gate the next cut on both installed editions, complete archive readback and Edge-only routing.
+
 ## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
 
 Review [the new journeys](https://github.com/suraj-singh12/sentri-face-edge/tree/457ec4b0f78c54806220742738cb9b9170f72e74/evidence/issue-207/sheets) against the written brief and r4. The storyboard files were unavailable for direct comparison. After exact owner approval and landing [#204](https://github.com/suraj-singh12/sentri-face-edge/pull/204), reconcile [#206](https://github.com/suraj-singh12/sentri-face-edge/pull/206) on updated dev. Keep the single picker, repair policy, status flags and protected error handling. Update edition browser selectors and installed checks, rebuild assets and requalify both packages before separate approval.

@@ -1,5 +1,13 @@
 # SentriFace Edge — Product Studio and UI/UX design authority
 
+## Windows editions review, unreleased (#205)
+
+The shared r4 setup gate and System details keep the same rows, status indicators, warnings and confirmation dialog. Edge explains permanence before confirmation. A protected library omits the change and rollback rows and dialogs from both the visual and keyboard paths. A paused library requests the original files and settings. Flex retains the administrator flows and compatibility checks. The role and usage restrictions apply to both editions.
+
+Windows browser acceptance with synthetic data covered keyboard file choice and confirmation, invalid-file retry, Settings readiness, protected repair, replacement and rollback. Captures use the combined source application with #204 at 1440 and 390 CSS pixels. Final combined and installed review remains open. [Comparison and contact sheet](https://github.com/suraj-singh12/sentri-face-edge/tree/66364d5130189dfb20fb4d4417e93ca5539ae9da/evidence/issue-205/screens)
+
+## Design authority
+
 **Status:** The operator approved the operating charter on 2026-11-04 and subsequently froze r4 as the design authority for Issue #6. Implementation proceeds by separately authorized milestone.
 **Source baseline:** `release-v2.0.0-hardening` at `0c5d451424f56ca236f921c08e3e4d6e09236458`.
 **Durable work:** [#6 UI/UX refinement](https://github.com/suraj-singh12/sentri-face-edge/issues/6) records the approved r4 design and milestone authorization for work leading to [#5 release acceptance](https://github.com/suraj-singh12/sentri-face-edge/issues/5). [#4 Encounter Split/Merge](https://github.com/suraj-singh12/sentri-face-edge/issues/4) is deferred beyond v2.0.0.

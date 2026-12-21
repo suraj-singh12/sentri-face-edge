@@ -1,5 +1,7 @@
 # Accepted decisions and architectural invariants
 
+[Windows editions #205 · unreleased](../issue-205.md) — Owner approved protected Edge and configurable Flex from one version and source. Existing registered installations upgrade through Flex.
+
 ## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
 
 The single **Choose models…** picker supersedes #202’s two rows. Check both possible assignments using the existing CPU interfaces and require exactly one. Retain the explicit-role API for existing callers. Keep setup and previous-file confirmation explicit. Report a switch only when the committed receipt and a fresh ready status agree on the target identity. Block further changes pending a successful status refresh after an uncertain outcome.

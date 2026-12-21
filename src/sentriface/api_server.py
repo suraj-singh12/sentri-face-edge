@@ -51,7 +51,9 @@ from sentriface.backup_service import (
     BackupRestoreError,
     BackupService,
 )
+from sentriface import recognition_policy as policy
 from sentriface.cli import (
+    _identity_store,
     build_dev_engine,
     build_onnx_engine,
     build_onnx_recognition_runtime,
@@ -503,8 +505,6 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             "terms_version": "development",
             "accepted_at": "",
         }
-        if self.model_ready and self.runtime != "dev":
-            self._capture_model_fingerprints()
         self.debug = debug
         self.session_token = secrets.token_urlsafe(32)
         self.events: list[dict[str, Any]] = []
@@ -532,6 +532,14 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             build_onnx_recognition_runtime,
             token_secret=secrets.token_urlsafe(32),
         )
+        # Startup and activation verify the loaded runtime against this binding.
+        store = getattr(engine, "store", None)
+        self.verified_binding = (
+            store.recognition_policy()
+            if self.model_ready and self.runtime != "dev" and hasattr(store, "recognition_policy") else None
+        )
+        if self.model_ready and self.runtime != "dev":
+            self._capture_model_fingerprints()
         self.inference_semaphore = threading.BoundedSemaphore(max(1, config.max_workers))
         self.request_semaphore = threading.BoundedSemaphore(MAX_HTTP_HANDLERS)
         self.backups = BackupService(
@@ -608,9 +616,13 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             model_dir / "model-usage.json",
         )
 
+    def _model_metadata(self) -> tuple[Path, ...]:
+        """The active pointer and sealed manifest that protected readiness also depends on."""
+        return (self.model_activation.state_path, self.config.detector_model.parent / "manifest.json")
+
     def _capture_model_fingerprints(self) -> None:
         fingerprints: dict[str, tuple[int, int]] = {}
-        for path in self._model_files():
+        for path in (*self._model_files(), *(path for path in self._model_metadata() if path.exists())):
             stat = path.stat()
             fingerprints[str(path.resolve())] = (stat.st_size, stat.st_mtime_ns)
         self.model_fingerprints = fingerprints
@@ -628,7 +640,13 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             self.model_error = "Model activation recovery requires restarting SentriFace"
             return False
         try:
-            for path in self._model_files():
+            binding = self.model_activation.policy()
+            files = self._model_files()
+            if policy.protected(binding):
+                if binding != self.verified_binding:
+                    raise ModelSetupError(policy.PROTECTED)
+                files += self._model_metadata()
+            for path in files:
                 try:
                     stat = path.stat()
                 except OSError as exc:
@@ -637,7 +655,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                     ) from exc
                 if self.model_fingerprints.get(str(path.resolve())) != (stat.st_size, stat.st_mtime_ns):
                     raise OSError(f"Model setup file changed or was replaced: {path.name}")
-        except OSError as exc:
+        except (OSError, ModelSetupError) as exc:
             self.model_ready = False
             self.model_error = redact_log_text(str(exc))
             self.log_event("model-setup-required", error=self.model_error)
@@ -652,9 +670,10 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             active = None
             self.model_ready = ready = False
             self.model_error = redact_log_text(str(exc))
+        protected = policy.protected(self.model_activation.policy())
         can_configure = bool(user and user.has("administer"))
         candidates = []
-        if can_configure and not ready:
+        if can_configure and not ready and not protected:
             active_id = active.active_bundle_id if active else None
             candidates = [
                 bundle.dto()
@@ -679,6 +698,8 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             "error": error,
             "error_code": error_code,
             "can_configure": can_configure,
+            "protected": protected,
+            "edition": policy.edition(),
             "lineage_required": lineage_required,
             "combinations": MODEL_COMBINATIONS,
             "requirements": {
@@ -700,6 +721,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
             raise ModelSetupError("Model activation recovery requires restarting SentriFace")
         bundle = self.model_bundles.read_bundle(bundle_id)
         runtime = self.model_activation.runtime_factory(bundle, self.engine.config)
+        policy.require_match(self.model_activation.policy(), bundle.components, runtime.usage, runtime.config)
         if runtime.embedding_space is None:
             raise ModelSetupError("Verified models have no embedding space identity")
         return runtime.embedding_space, self.engine.store.embedding_inventory_fingerprint()
@@ -730,6 +752,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         self.model_usage = declaration if isinstance(declaration, dict) else {}
         self.model_error = ""
         self.model_ready = True
+        self.verified_binding = self.model_activation.policy()
         self._capture_model_fingerprints()
         self.log_event(
             "models-activated",
@@ -1881,6 +1904,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 )
                 return
             if parsed.path == "/api/models/upload":
+                if policy.protected(self.server.model_activation.policy()) and self.server.models_available():
+                    raise ModelSetupError(policy.PROTECTED)
                 _validate_model_upload_query(parsed.query)
                 kind = _query_value(parsed.query, "kind").strip().casefold()
                 if kind not in {"detector", "recognizer", "calibration", "model"}:
@@ -2436,12 +2461,17 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 if usage_basis is None:
                     raise InputValidationError("Choose a supported model combination", "unsupported_model_combination")
                 calibration_upload = str(payload.get("calibration_upload_id") or "").strip() or None
+                binding = self.server.model_activation.policy()
+                if policy.protected(binding) and self.server.models_available():
+                    raise ModelSetupError(policy.PROTECTED)
                 active = self.server.model_activation.active_state()
                 bundle = self.server.model_bundles.create_bundle(
                     model_upload_ids=payload.get("model_upload_ids"),
                     embedding_dim=self.server.config.embedding_dim,
                     detector_upload_id=payload.get("detector_upload_id", ""),
                     recognizer_upload_id=payload.get("recognizer_upload_id", ""),
+                    repair_policy=binding if policy.protected(binding) else None,
+                    config=self.server.config,
                     calibration_upload_id=calibration_upload,
                     active_identity=(active.active_bundle_id, active.active_fingerprint) if active else None,
                     calibration_profile=None,
@@ -2474,6 +2504,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 )
                 return
             if parsed.path == "/api/models/activation/prepare":
+                if policy.protected(self.server.model_activation.policy()) and self.server.models_available():
+                    raise ModelSetupError(policy.PROTECTED)
                 preparation = self.server.model_activation.prepare_model_activation(
                     _required(payload, "bundle_id")
                 )
@@ -2491,6 +2523,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     _required(payload, "operation_id"),
                     actor=self._operation_actor(),
                     reason=str(payload.get("reason") or ""),
+                    expected_action="ROLLBACK" if parsed.path.endswith("/rollback/execute") else "ACTIVATE",
                 )
                 if result.get("committed"):
                     self.server.sync_model_runtime_state()
@@ -3868,22 +3901,36 @@ def create_server(
         protect_existing_managed_data(data_dir, config.storage_key, backup_dir=config.backup_dir)
         authority = ModelBundleAuthority(data_dir / "models")
         authority.cleanup_stale_uploads()
-        startup_bundle = (
-            resolve_startup_model_bundle(authority, reconcile_interrupted=True) if runtime == "onnx" else None
-        )
-        if startup_bundle is not None:
-            config = replace(
-                config,
-                detector_model=startup_bundle.directory / "detector.onnx",
-                recognizer_model=startup_bundle.directory / "recognizer.onnx",
-            )
         model_ready = True
         model_error = ""
         if runtime == "dev":
             engine = build_dev_engine(data_dir, config)
+            if config.db_path.exists() and engine.store.recognition_policy() not in (None, policy.FLEX):
+                raise ModelSetupError(policy.PROTECTED)
         else:
+            store = _identity_store(config)
+            had_library = config.db_path.exists()
+            store.initialize()
+            existing = (authority.root / "active.json").exists() or (had_library and store.holds_records())
+            binding = policy.admit(store, existing=existing)
+            config = policy.restore_profile(binding, config)
             try:
+                bundle = resolve_startup_model_bundle(
+                    authority, reconcile_interrupted=True,
+                    adopt_legacy=binding in (None, policy.FLEX),
+                    setup_pending=binding == policy.SETUP,
+                )
+                if binding == policy.SETUP or (policy.protected(binding) and bundle is None):
+                    raise ModelSetupError(policy.PROTECTED if policy.protected(binding) else "Model file not found")
+                if bundle is not None:
+                    config = replace(
+                        config,
+                        detector_model=bundle.directory / "detector.onnx",
+                        recognizer_model=bundle.directory / "recognizer.onnx",
+                    )
                 engine = build_onnx_engine(config)
+                if policy.protected(binding):
+                    policy.require_match(binding, bundle.components, engine.model_usage, engine.config)
             except Exception as exc:
                 model_ready = False
                 model_error = redact_log_text(str(exc).strip("'")) or "Recognition models are missing or invalid"
@@ -3977,7 +4024,8 @@ def _show_packaged_startup_error(message: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="SentriFace Edge local UI")
-    parser.add_argument("--version", action="version", version=f"SentriFace Edge {__version__}")
+    product = "SentriFace Edge Flex" if policy.edition() == policy.FLEX else "SentriFace Edge"
+    parser.add_argument("--version", action="version", version=f"{product} {__version__}")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--data-dir", type=Path, default=default_data_dir())
@@ -4043,6 +4091,8 @@ def main() -> int:
 
     from sentriface.logging_config import setup_logging
 
+    if args.runtime == "dev" and policy.edition() != "source":
+        parser.error("Use the installed recognition setup.")
     runtime_lock: InstanceLock | None = None
     server: SentriFaceApiServer | None = None
     debug_enabled = bool(args.debug and not args.quiet_debug)

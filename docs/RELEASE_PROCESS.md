@@ -3,7 +3,7 @@
 How a SentriFace Edge version is built, gated and published. Development CI
 runs on PRs and integration pushes. A numeric release candidate must differ
 from current main only by its version to enter the Commercial release workflow.
-The development branch builds one model-free BYOM installer.
+Ordinary engineering builds default to Edge. Each new formal cut requires both Windows BYOM editions.
 
 ## Release cut
 
@@ -58,7 +58,8 @@ Use a new path outside the checkout in an owner-only directory. The independent 
 | Field | Value |
 | --- | --- |
 | commit, run, manifest_sha256 | Exact release SHA, formal push run ID and SHA-256 of release-manifest.json |
-| installed, evidence | pass and permanent acceptance reference |
+| flex_manifest_sha256 | SHA-256 of the matching private Edge Flex manifest |
+| installed, evidence | `{"edge":"pass","flex":"pass"}` and permanent acceptance reference for both installers |
 | publication_approved, customer_approved | Separate recorded owner decisions, both true for automated delivery |
 | prior | Exact current slot object or an empty object in verification mode |
 | retain_latest_as_previous | True only if the current latest is approved for rollback |
@@ -98,6 +99,23 @@ With authorized access, open **Releases** at the private Commercial origin. Loca
 2. Retrieve the listed assets from that same release. Compare the complete file set, sizes and SHA-256 values, including the installer, sidecars, notices, terms and LGPL companion. Record the date and outcome. Preserve discrepancies for owner review.
 3. Keep the original assets at the origin. CI artifacts and receipts can expire. Neither a temporary artifact nor a new build replaces a retained release.
 
+## Paired Windows editions (unreleased)
+
+Use one version-only branch, one checkout and one APP_VERSION. Run the Commercial qualification below for each installer. The Windows job removes the installed Edge application before checking Flex. Both use the same Commercial AppId and install location. Incompatible cross-edition upgrades stop at Setup. Upgrade earlier configurable pilots through Flex.
+
+| Product | New installer | Build directory under dist | Private release |
+| --- | --- | --- | --- |
+| Edge | SentriFaceEdge-X.Y.Z-x64.exe | windows-x64/X.Y.Z | vX.Y.Z |
+| Edge Flex | SentriFaceEdgeFlex-X.Y.Z-x64.exe | flex/windows-x64/X.Y.Z | owner-X.Y.Z, permanently unpublished |
+
+For a local rehearsal run `powershell -File build_release.ps1 -Edition edge -RecordPayload` and repeat with `-Edition flex` on the same clean checkout. Use separate inspection, lifecycle and assembly directories as in the [formal workflow](../.github/workflows/release.yml). Verify each installer and its installed application against the corresponding provenance and runtime edition. Verify both source archives independently even when they share a filename. Keep release notes in docs/releases/X.Y.Z.md and docs/releases/X.Y.Z-flex.md. Exclude private products, archive locations and engineering records from customer files.
+
+Retain each complete distribution in its own release, including checksums, provenance, licence, notices and corresponding source. The owner draft binds the release revision and both manifest digests. Review both installed records and digests, including old-copy recovery, compatible upgrade, wrong-edition refusal and the protection matrix. Preserve both private checkout records, indexed by the public provenance digest. Stop if either edition fails. Recover an interrupted upload only from the exact qualified files. Preserve incomplete drafts for reconciliation if the originals are unavailable.
+
+The #201 coordinator requires the [paired acceptance update](issue-205.md) before the first cut. The private acceptance record needs `installed` results of `{"edge":"pass","flex":"pass"}`, `manifest_sha256` for Edge and `flex_manifest_sha256` for Flex, plus the release SHA, run, evidence and explicit approvals. Verify readback before publication and again before customer activation. Only the Edge manifest digest goes into the customer pin. Never publish the owner draft.
+
+Keep the original 3.0.0 and 3.1.0 Commercial filenames and manifests for verification and recovery. They are ineligible for customer slots. Check the [release index](RELEASES.md) for availability.
+
 ## Version authority
 
 `src/sentriface/_version.py` (`APP_VERSION`) is the only version. The application,
@@ -126,7 +144,7 @@ Create `release-X.Y.Z` from the current `main` head, change only
    Commercial Order for the licensor identity and authority. See the
    [licensing review](LICENSING.md).
 3. One Windows job uses the pinned dependencies and tests, compiles a model-free
-   AMD64 application, produces one Commercial installer and qualifies it.
+   AMD64 application, produces and independently qualifies Edge and Flex in sequence.
    The checked-out Commercial policy authorizes runtime paths, selected locked
    library bytes, tracked UI assets and the collected license closure before
    packaging. Clean installed inspection verifies expected bytes and refuses
@@ -139,7 +157,7 @@ Create `release-X.Y.Z` from the current `main` head, change only
    GitHub prereleases and never selects them as the latest release. The
    canonical release follows the separate exact-tag, Authenticode, and
    disposable-host requirements in [P14 release acceptance](p14/P14_RELEASE_ACCEPTANCE.md).
-4. The release push stages the exact assets in the private draft.
+4. The release push stages the exact assets in separate private drafts. Repeat installed acceptance on both.
    The source run retains a manifest receipt. With authorized origin access,
    download the complete draft and verify the installer hash before manual VM
    acceptance. Record the release commit, qualification run ID, installer and
@@ -147,9 +165,9 @@ Create `release-X.Y.Z` from the current `main` head, change only
    upgrade, repair, downgrade refusal, data preservation and recovery results.
    Use a disposable Windows fixture and keep the checkpoint for the review and
    publication window.
-5. After separate owner approval of the exact manifest, open Actions → **Commercial release** → **Run workflow**
+5. After separate owner approval of both exact manifests, open Actions → **Commercial release** → **Run workflow**
    and select `release-X.Y.Z`. Enter the successful CI run ID and the approved
-   SHA-256 of `release-manifest.json`. The workflow checks the CI producer,
+   SHA-256 of the Edge `release-manifest.json`. The workflow checks the CI producer,
    exact commit, current release head and reviewed manifest. Its existing
    publish job reads back and hashes the staged files before publishing the
    private prerelease. It has no build step.
@@ -231,7 +249,7 @@ before activating the pair. Leave recognition paused if the evidence is missing.
 
 The owner disabled the private workflow. Historical repository records and
 permission declarations remain in custody. The development branch builds only
-the model-free BYOM installer. Existing per-user model authority and
+model-free BYOM installers. Existing per-user model authority and
 lawfully held local model files stay available. Legacy bundled sibling
 files are left in place and have no automatic import path.
 
@@ -287,20 +305,21 @@ After separate owner approval of customer access, configure APPROVED_RELEASES
 as JSON text and set DOWNLOADS_ENABLED to the string `true` in the same
 deployment. The root lists the configured slots and links to the installer,
 notices, checksums and corresponding source. This retires the verification endpoint. Remove the flag to
-restore verification mode. For the first approved 3.1.0 release,
-set only latest.version to 3.1.0 and latest.sha256 to the approved formal
-manifest digest. Omit previous. Keep the historical verification fixture out of customer slots until its
-customer privacy and compliance review and separate owner approval.
+restore verification mode. For the first approved Edge release, set only latest.version and latest.sha256 to the approved version and formal manifest digest. Omit previous. Later, retain only a previously approved protected Edge version in previous. Verify the paired owner archive for each proposed pin.
 Test both prefixes after deployment. Expect 404 for every unconfigured slot.
-Use this configuration template only after replacing the placeholder with the approved 64-character lowercase manifest SHA-256.
+Use this configuration template only after replacing X.Y.Z and the digest placeholder with the approved version and 64-character lowercase manifest SHA-256.
 
 ```json
-{"latest":{"version":"3.1.0","sha256":"REPLACE_WITH_APPROVED_MANIFEST_SHA256"}}
+{"latest":{"version":"X.Y.Z","sha256":"REPLACE_WITH_APPROVED_MANIFEST_SHA256"}}
 ```
 
 If verification fails, remove both variables together and redeploy verification mode. Confirm the holding page and 404 on both download prefixes. Preserve the private release, provenance and observed hashes. Reopen access only after resolving the discrepancy and reconfirming approval. Never roll back to a historical public asset.
 The handler checks the published prerelease, pinned manifest and GitHub
 asset digests before streaming. It withholds drafts and unlisted files.
+It checks small responses before delivery. For large binaries, it checks any
+upstream length header, hashes incoming chunks with Workers DigestStream and withholds
+the last chunk until the digest and total length match. A stream error can leave
+a partial file. Check the complete download against its approved checksum.
 The first pin leaves previous unavailable until another release is approved.
 
 Treat each Windows slot as an independent version and manifest pin. GitHub Latest, publication order and CI completion never select either slot. For a distribution rollback, require owner approval of the exact replacement pin and verify every asset again, or withdraw access using the procedure above. Changing a download route cannot downgrade an installed library. Setup refuses in-place downgrades.

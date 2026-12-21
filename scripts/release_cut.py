@@ -68,6 +68,7 @@ def create_branch(base, version, archive):
     for filename in ("README.md", "docs/RELEASES.md", "CHANGELOG.md", "docs/PILOT.md"):
         require(version in (pipeline.ROOT / filename).read_text(encoding="utf8"),
                 f"Review and record {version} in {filename} before promotion")
+    require(version not in pipeline.HISTORICAL_COMMERCIAL, "Historical release is unavailable")
     branch = "release-" + version
     for ref in ("heads/" + branch, "tags/v" + version):
         require(all(row["ref"] != "refs/" + ref for row in gh("git/matching-refs/" + ref)),
@@ -127,7 +128,9 @@ def verify_slots(pins):
                     and hashlib.sha256(data).hexdigest() == pin["sha256"], "Wrong manifest " + slot)
         manifest = json.loads(data)
         names = pipeline.commercial_assets(pin["version"])[:-1]
-        require(manifest["version"] == pin["version"] and len(manifest["assets"]) == len(names)
+        require(manifest["version"] == pin["version"]
+                and (pin["version"] in pipeline.HISTORICAL_COMMERCIAL or manifest.get("product") == "edge")
+                and len(manifest["assets"]) == len(names)
                 and {item["name"] for item in manifest["assets"]} == set(names), "Wrong asset list")
         for item in manifest["assets"]:
             with request(url + item["name"]) as response:
@@ -207,12 +210,13 @@ def activate(old, old_pins, new, pins):
         raise
 
 
-def publish(branch, sha, run, digest):
+def publish(branch, sha, run, digest, flex_digest):
     path = f"actions/workflows/release.yml/runs?event=workflow_dispatch&branch={branch}&head_sha={sha}"
     existing = gh(path)
     if not existing["total_count"]:
         gh("actions/workflows/release.yml/dispatches", {"ref": branch, "inputs": {
-            "qualification_run": run, "approved_manifest_sha256": digest}})
+            "qualification_run": run, "approved_manifest_sha256": digest,
+            "approved_flex_manifest_sha256": flex_digest}})
     for _ in range(40):
         result = gh(path)
         require(result["total_count"] <= 1, "Ambiguous publication history")
@@ -225,41 +229,68 @@ def publish(branch, sha, run, digest):
     raise pipeline.ReleaseError("Publication pending. Inspect existing run before resuming.")
 
 
+def verify_previous(archive, pin):
+    """Only carry forward an approved published Edge pin with both retained editions."""
+    version = pin["version"]
+    require(version not in pipeline.HISTORICAL_COMMERCIAL, "Historical release is unavailable")
+    release = pipeline.find_release(archive, ORIGIN.repository, "v" + version)
+    require(release and release.get("draft") is False, "Previous release unavailable")
+    marker = pipeline.read_marker(release)
+    require(marker and re.fullmatch("[a-f0-9]{40}", marker.get("commit", "")), "Missing prior revision")
+    sha = marker["commit"]
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        hashes = pipeline.recover_commercial(archive, [ORIGIN], version, sha, directory)
+        pipeline.require_reviewed_manifest(directory, pin["sha256"])
+        pipeline.verify_publication_metadata(release, version, sha, "commercial", hashes)
+        pipeline.verify_distribution_privacy(directory, pipeline.commercial_assets(version))
+        pipeline.preserve_provenance(archive, directory, version, sha)
+
+
 def finish(base, version, sha, archive, proof):
     release_guard(base, version, sha)
     run = ci("release-" + version, sha)
     pipeline.publication_checkpoint(run, version, sha)
     digest = proof["manifest_sha256"]
-    require(proof["installed"] == "pass" and proof["commit"] == sha and str(proof["run"]) == run
+    require(proof["installed"] == {"edge": "pass", "flex": "pass"}
+            and re.fullmatch("[a-f0-9]{64}", proof["flex_manifest_sha256"])
+            and proof["commit"] == sha and str(proof["run"]) == run
             and re.fullmatch("[a-f0-9]{64}", digest) and proof["publication_approved"] is True
             and proof["customer_approved"] is True and proof["evidence"], "Missing exact acceptance")
     old = active()
     prior = bindings(old)
     pin = {"version": version, "sha256": digest}
     approved_prior = proof["prior"]
-    require(version != "3.0.0", "Historical release is unavailable")
+    require(version not in pipeline.HISTORICAL_COMMERCIAL, "Historical release is unavailable")
     pins = {"latest": pin}
     if "latest" in approved_prior:
         previous = approved_prior["latest"]
         require(tuple(map(int, previous["version"].split("."))) < tuple(map(int, version.split("."))),
                 "Refusing downgrade")
         if proof["retain_latest_as_previous"] is True:
-            require(previous["version"] != "3.0.0", "Historical release is unavailable")
+            require(previous["version"] not in pipeline.HISTORICAL_COMMERCIAL, "Historical release is unavailable")
             pins["previous"] = previous
     already = prior == pins
     require(already or prior == approved_prior, "Unexpected live slots")
+    if "previous" in pins:
+        verify_previous(archive, pins["previous"])
     verify_slots(prior)
     for stage in ("draft", "published"):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             hashes = pipeline.recover_commercial(archive, [ORIGIN], version, sha, directory)
             pipeline.require_reviewed_manifest(directory, digest)
+            pipeline.preserve_provenance(archive, directory, version, sha)
+            owner = pipeline.find_release(archive, ORIGIN.repository, "owner-" + version)
+            require(owner and owner.get("draft") is True
+                    and pipeline._uploaded(owner)[MANIFEST]["digest"] == "sha256:" + proof["flex_manifest_sha256"],
+                    "Unexpected Flex acceptance digest")
             pipeline.verify_distribution_privacy(directory, pipeline.commercial_assets(version))
             release = pipeline.find_release(archive, ORIGIN.repository, "v" + version)
             if stage == "draft" and release["draft"]:
                 require(not already, "Live pin refers to draft")
                 release_guard(base, version, sha)
-                print(publish("release-" + version, sha, run, digest))
+                print(publish("release-" + version, sha, run, digest, proof["flex_manifest_sha256"]))
             else:
                 require(release["draft"] is False, "Private publication incomplete")
                 pipeline.verify_publication_metadata(release, version, sha, "commercial", hashes)

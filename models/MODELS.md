@@ -13,6 +13,12 @@ third-party rights.
 
 For the Windows pilot, start with [installation and recovery](../docs/PILOT.md) and check [release availability](../docs/RELEASES.md). Keep the licensed files independently of backups. Saved and staged faces can prevent a model change even when Settings shows that previous files are retained.
 
+## Windows editions in development
+
+On Edge, successful confirmation fixes the verified file contents, calibration, usage declaration and recognition settings for that library. Cancelling or failing setup allows another attempt. Keep all originals outside the application and Safety Copy. Use the same contents for repair. A matching filename alone is insufficient.
+
+Flex retains the administrator change and rollback procedures below. Existing compatibility checks still apply to saved and staged faces. Both editions require the same software licence and rights to the supplied files. [Windows upgrade paths](../docs/PILOT.md#windows-editions-in-development)
+
 ## Local setup
 
 **Unreleased interface (#202 and #207).** Choose **I need help** if you don’t have both files. Use **Choose models…** to select both together, or select one and use **Add file…**. Open **Advanced options** only if you have matching settings. Select the permitted use, enter any required licence details and confirm your rights. Choose **Check files**. At **Turn on face recognition?**, confirm only when ready. Keep both originals, matching settings, licence details and independent recovery records.

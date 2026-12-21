@@ -1,5 +1,7 @@
 # Live campaign state and next action
 
+[Windows editions #205 · unreleased](../issue-205.md) — Follow the live branch, dependency heads, test results and next action in the linked record.
+
 ## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
 
 [Recovery verification](https://github.com/suraj-singh12/sentri-face-edge/issues/207#issuecomment-7881353547) passed on `f9336a1c4c1236f1b3c08039f606da9e8b6c028b` with both editions. The [keyboard follow-up](https://github.com/suraj-singh12/sentri-face-edge/issues/207#issuecomment-7883165951) addresses focus after cancelling a review action. Check the latest hosted run and request owner visual review. Recheck the selected declaration on both installed editions after integration.

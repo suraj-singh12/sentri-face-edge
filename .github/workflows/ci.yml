@@ -250,7 +250,7 @@ jobs:
           $env:RELEASE_VERSION = python -c "import runpy; print(runpy.run_path('src/sentriface/_version.py')['APP_VERSION'])"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $dist = "dist\windows-x64\$env:RELEASE_VERSION"
-          python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc build\third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md
+          python scripts\build_lgpl_companion_source.py --compliance-manifest "$dist\compliance-manifest.json" --output-dir $dist --cache-dir "$env:RUNNER_TEMP\lgpl-sources" --version $env:RELEASE_VERSION --notices THIRD_PARTY_NOTICES.md --lgpl-doc "$dist\LGPL_SOURCE_AND_REPLACEMENT.md"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $gate = @("scripts\release_pipeline.py", "compliance", "--commit", "${{ needs.packaging-scope.outputs.candidate || github.sha }}", "--dist", $dist, "--out", "release-evidence\compliance-gate.json")
           if ($env:RELEASE_REHEARSAL) { $gate += $env:RELEASE_REHEARSAL }
@@ -265,7 +265,7 @@ jobs:
         with:
           name: SentriFaceEdge-Windows-x64-Commercial-evidence
           path: |
-            qa-fixtures/installer-public/SentriFaceEdge-*-Commercial-x64.exe.sha256
+            qa-fixtures/installer-public/SentriFaceEdge-[0-9]*.[0-9]*.[0-9]*-x64.exe.sha256
             qa-fixtures/installer-public/manifest-*.json
             qa-fixtures/installer-public/installed-inspection-*.json
             qa-fixtures/installer-public/packaging-acceptance.json

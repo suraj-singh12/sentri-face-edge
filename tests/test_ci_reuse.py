@@ -28,7 +28,7 @@ def evidence(monkeypatch):
                      ["packaging-scope", "commercial-candidate", "windows-package"])]
     environment = {key: "fixture" for key in ("python", "node", "nuitka", "platform",
                    "runner_architecture", "runner_image", "runner_image_version", "compiler", "inno")}
-    installer = "SentriFaceEdge-1.2.3-Commercial-x64.exe"
+    installer = "SentriFaceEdge-1.2.3-x64.exe"
     application = sha(b"app")
     lifecycle = json.dumps(dict(status="PASS", commercial_installer_sha256=sha(b"exe"),
                                 application_sha256=application)).encode()
