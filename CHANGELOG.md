@@ -4,7 +4,7 @@ See [release history and customer availability](docs/RELEASES.md) for publicatio
 
 ## Unreleased Windows editions
 
-**Proposed 3.2.0 · unreleased.** Includes clearer setup and recovery, the corrected support address and a local, private research build option for Flex.
+**Proposed 3.2.0 · unreleased.** Includes clearer setup and recovery, the corrected support address and the Edge and Edge Flex editions.
 
 - SentriFace Edge protects a library’s recognition configuration after the first successful activation. You can restore recognition with the original files, matching settings and usage details.
 - SentriFace Edge Flex retains administrator replacement and rollback for compatible libraries, including earlier configurable installations. See [upgrade guidance](docs/PILOT.md#windows-editions-in-development).

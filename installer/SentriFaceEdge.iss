@@ -32,16 +32,7 @@
   #error Only the model-free BYOM installer is supported
 #endif
 
-#ifdef PrivateResearch
-  #if MyEdition != "flex"
-    #error Private research requires Flex
-  #endif
-#endif
-
 [Setup]
-#ifdef PrivateResearch
-AppVerName=SentriFace Edge Flex {#MyAppVersion} - Private Research Only
-#endif
 AppId={{#MyAppId}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
@@ -137,11 +128,6 @@ var
   InstalledVersion, UninstallKey, InstalledEdition: String;
   Answer: Integer;
 begin
-#ifdef PrivateResearch
-  Result := False;
-  if WizardSilent then Exit;
-  if MsgBox('Private non-commercial research only. This installs Edge Flex and shares its installation and library. Use only authorized local models. Continue?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then Exit;
-#endif
   Result := True;
   UninstallKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MyAppId}_is1';
   PreviousInstallation := RegQueryStringValue(HKLM64, UninstallKey, 'DisplayVersion', InstalledVersion);

@@ -1,6 +1,6 @@
 # SentriFace Edge release index
 
-**Proposed 3.2.0 · unreleased.** The planned Windows cut pairs Edge for customer downloads with owner-distributed Edge Flex. Private research builds stay outside both release channels. [Qualification is pending](https://github.com/suraj-singh12/sentri-face-edge/issues/214).
+**Proposed 3.2.0 · unreleased.** The planned Windows cut pairs Edge for customer downloads with owner-distributed Edge Flex. [Qualification is pending](https://github.com/suraj-singh12/sentri-face-edge/issues/214).
 
 [Windows setup](PILOT.md) · [Changelog](../CHANGELOG.md) · [Maintainer checklist](RELEASE_PROCESS.md#release-records)
 

@@ -247,16 +247,6 @@ before activating the pair. Leave recognition paused if the evidence is missing.
 
 ## Private Research continuity
 
-For a private Windows rehearsal only, use a clean checkout on an isolated Windows VM with the normal build prerequisites. Run this from the repository root outside CI.
-
-```powershell
-powershell -NoProfile -File .\build_release.ps1 -DevelopmentBuild -Edition flex -PrivateResearch -RecordPayload
-```
-
-Look in `dist/private-research/windows-x64/<version>/` for the PrivateResearch installer, checksum and Flex provenance. Preserve prior outputs before rebuilding. Verify the checksum and use interactive setup. Silent installation is refused. Confirm the warning, cancellation and successful setup on a disposable VM before use. Verify that a protected Edge library still refuses switching.
-
-This is a private non-commercial setup for the same model-free Flex runtime. It shares the Flex installation identity and data, requires the usual licence and separate authorized models, and does not enforce a new runtime licence class. Do not install alongside another edition or publish these outputs. Keep them out of formal release inputs, customer downloads and Git. The historical bundled workflow stays retired.
-
 The owner disabled the private workflow. Historical repository records and
 permission declarations remain in custody. The development branch builds only
 model-free BYOM installers. Existing per-user model authority and
