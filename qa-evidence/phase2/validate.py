@@ -20,7 +20,7 @@ import onnxruntime as ort
 
 from benchmark import digest, load_manifest, peak_memory_mib, summary
 from compare import PINS, Capture, enroll
-from funnel import Funnel, bands
+from funnel import Funnel, bands, contained
 from mapir import face_signature
 from operating_points import Policy, Probe, decision
 from trial import Scores, components, detection_interval, gallery_plan, select_gallery, summarize
@@ -200,10 +200,22 @@ def measure(engine, photos, policy, *, independent=False):
             if j not in matched:
                 counts[role + "_missed"] += 1
                 record(Probe(key, known))
-                unmatched = [(b.x, b.y, b.width, b.height) for i, b in enumerate(r.face.box for r in results)
-                             if i not in matched.values()]
+                spare = [i for i in range(len(results)) if i not in matched.values()]
+                boxes = {i: (b.x, b.y, b.width, b.height) for i, b in ((i, results[i].face.box) for i in spare)}
+                label = tuple(face["box"])
+                truth = people.get(key)
                 for tracker in (funnels[None], funnels[condition]):
-                    tracker.missed(role, people.get(key), tuple(face["box"]), unmatched)
+                    tracker.missed(role, truth, label, list(boxes.values()))
+                inside = [i for i in spare if contained(boxes[i], label)]
+                if inside:
+                    # Secondary box-rule analysis only. The IoU >= .50 result above stands.
+                    other = results[max(inside, key=lambda i: results[i].face.box.confidence)].matches
+                    ids = [m.person_id for m in other]
+                    alt = Probe(key, known, ids.index(truth) + 1 if truth in ids else None,
+                                other[0].score if other else None,
+                                other[0].score - other[1].score if len(other) > 1 else None)
+                    for tracker in (funnels[None], funnels[condition]):
+                        tracker.secondary(role, truth, alt.rank, decision(alt, policy))
                 continue
             index = matched[j]
             result = results[index]

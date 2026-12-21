@@ -66,6 +66,21 @@ def test_every_probe_has_one_primary_stage_and_overlaps_are_separate():
     assert len(bins) == 10 and sum(bins) == 4 and bins[0] == 2 and bins[4] == 2
 
 
+def test_secondary_box_outcomes_stay_out_of_the_primary_stages():
+    tracker = funnel.Funnel(enrolled={"p1"})
+    tracker.missed("known", "p1", (0, 0, 100, 100), [(30, 30, 40, 50)])
+    tracker.secondary("known", "p1", 1, "strong")
+    tracker.missed("known", "p1", (0, 0, 100, 100), [(30, 30, 40, 50)])
+    tracker.secondary("known", "p1", None, "defer")
+    tracker.missed("unknown", None, (0, 0, 100, 100), [(30, 30, 40, 50)])
+    tracker.secondary("unknown", None, None, "unscored")
+    report = tracker.export()
+    assert report["known"]["box_disagreement"] == 2 and report["known"]["correct"] == 0
+    assert report["box_rule_secondary"]["known"]["correct"] == 1
+    assert report["box_rule_secondary"]["known"]["not_retrieved"] == 1
+    assert report["box_rule_secondary"]["unknown"] == {"rejected": 1, "deferred": 0, "suggested": 0}
+
+
 def test_export_contains_counts_only():
     tracker = funnel.Funnel(enrolled={"secret-person"}, band={"secret-person": 5})
     tracker.scored("unknown", None, None, "strong", "secret-probe", "secret-person")
