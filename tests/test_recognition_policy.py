@@ -178,11 +178,13 @@ def test_command_line_cannot_override_or_replace_protected_inputs(tmp_path, monk
 
 def test_malformed_protected_metadata_reaches_repair(tmp_path):
     from sentriface.model_activation import _read_json
+    from sentriface.model_bundle import _read_json_object
 
     path = tmp_path / "active.json"
     path.write_bytes(bytes([0xFF, 0xFE]) + b"{")
-    with pytest.raises(ModelSetupError, match="malformed"):
-        _read_json(path)
+    for reader in (_read_json, _read_json_object):
+        with pytest.raises(ModelSetupError, match="malformed"):
+            reader(path)
 
 
 def test_interrupted_first_edge_launch_is_not_a_legacy_library(tmp_path, monkeypatch):
