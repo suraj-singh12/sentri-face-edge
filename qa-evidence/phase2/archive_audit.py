@@ -282,9 +282,21 @@ def arm_difference(first, second):
     return out
 
 
+def by_condition(run):
+    rows = {}
+    for condition, report in sorted(run["policies_by_condition"].items()):
+        evaluator = report["evaluator"]
+        rows[condition] = {"fnir": rate(evaluator["fnir"]["errors"], evaluator["fnir"]["n"]) if evaluator["fnir"]["n"]
+                           else None,
+                           "fpir": rate(evaluator["fpir"]["errors"], evaluator["fpir"]["n"]) if evaluator["fpir"]["n"]
+                           else None}
+    return rows
+
+
 def run_row(run):
     e, ev = run["enrollment"], run["evaluator"]
     return {
+        "conditions": by_condition(run),
         "references": [e.get("confirmed", 0), e["attempted"]],
         "quality_failed": e.get("quality_failed", 0),
         "localization_failed": e.get("localization_failed", 0),

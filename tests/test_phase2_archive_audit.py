@@ -175,6 +175,9 @@ def test_archived_consolidated_summary_reproduces_recorded_findings():
     assert nested["added_false_unknown_suggestions"] == 10 and nested["added_impostor_pairs"] == 379 * 31
     assert nested["fpir_large_gallery_quarantined"]["errors"] == 1
     assert pics["funnel"]["calibration-23-candidate_090"]["detected_unenrolled_bounds"] == [5, 5]
+    rows = pics["runs"]["validation-77-candidate_090"]["conditions"]
+    assert [rows[c]["fnir"]["errors"] for c in ("extreme", "tilted", "moderate")] == [11, 56, 1]
+    assert rows["moderate"]["fpir"]["errors"] == 11 and rows["appearance"]["fpir"] is None
     muct = result["cohorts"]["muct"]["policies"]["validation-97-candidate_090"]["guard_effect"]
     assert muct["false_suggestions_prevented_vs_possible"] == 6 and muct["correct_deferred_vs_possible"] == 0
     assert result["wrong_known_validation"]["total_known"] == 542
