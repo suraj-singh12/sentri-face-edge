@@ -312,6 +312,11 @@ def top_match(face):
     return (face.get("matches") or [{}])[0]
 
 
+def recognized(face, person_id):
+    """Count only matches the app presents to the operator, never a ranked candidate for an unknown face."""
+    return face.get("decision") != "unknown" and top_match(face).get("person_id") == person_id
+
+
 def recognition_suite(app, photos, report, complete_set=True):
     known = photos["known"]
     require(known and photos["unknown"] and (photos["multi_face"] or not complete_set),
@@ -322,7 +327,7 @@ def recognition_suite(app, photos, report, complete_set=True):
     for index, pair in enumerate(known, 1):
         checked = check_photo(app, pair["query"])
         face = checked["faces"][0]
-        require(top_match(face).get("person_id") == people[index], f"Known query {index} did not rank its Person first")
+        require(recognized(face, people[index]), f"Known query {index} was not recognized as its Person")
         app.call("photo-review-cancel", {"review_id": checked["review_id"]})
         report.step(f"known-{index}", decision=face.get("decision"), score=round(top_match(face).get("score", 0), 4))
     for index, photo in enumerate(photos["unknown"], 1):
@@ -439,7 +444,7 @@ def run_upgrade(args, report):
                 "Upgraded configurable library is not a ready, unprotected Flex library")
         for index, pair in enumerate(inputs["photos"]["known"], 1):
             checked = check_photo(app, pair["query"])
-            require(top_match(checked["faces"][0]).get("person_id") == people[index], f"Known query {index} failed after upgrade")
+            require(recognized(checked["faces"][0], people[index]), f"Known query {index} failed after upgrade")
             app.call("photo-review-cancel", {"review_id": checked["review_id"]})
         app.call("backups", {})
     snapshot(app.data_dir, workspace / "after.json")
