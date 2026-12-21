@@ -37,7 +37,7 @@ The owner command **release cut** requests this whole sequence. One coordinator 
 
 Status: pending live rehearsal. Do not enable unattended delivery until a controlled qualification has proved private readback, Worker staging, activation and rollback. No deployment runs on PRs. Keep the existing manual procedure below for recovery.
 
-Use a trusted owner workstation with Python 3.12, Git, authenticated GitHub CLI for source refs and dispatch, Wrangler 4 on PATH and the existing dedicated downloads Worker. Supply INSTALLER_READ_TOKEN with private installer read access including draft visibility, CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN for Worker versions and deployments through a local secret store. Keep the Worker's existing GITHUB_TOKEN secret in Cloudflare. Never expose secrets to PR jobs. Use a single coordinator and exclude concurrent manual edits.
+Use a trusted macOS or Linux owner workstation with Python 3.12, Git, authenticated GitHub CLI for source refs and dispatch, Wrangler 4 on PATH and the existing dedicated downloads Worker. Supply INSTALLER_READ_TOKEN with private installer read access including draft visibility, CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN for Worker versions and deployments through a local secret store. Keep the Worker's existing GITHUB_TOKEN secret in Cloudflare. Never expose secrets to PR jobs. Use a single coordinator and exclude concurrent manual edits.
 
 Read-only main check and offline tests:
 
@@ -53,7 +53,7 @@ For an authorized cut only, the coordinator runs:
 python3 scripts/release_cut.py "$VERSION" "$MAIN_SHA" --execute --await-receipt "$RECEIPT"
 ```
 
-Use a new path outside the checkout in an owner-only directory. The independent acceptance operator writes a mode-600 JSON file atomically from actual evidence. This trusted local handoff is not a signature. Never accept a receipt from a PR or generate approvals from CI status. Required fields:
+Use a new path outside the checkout in an owner-only directory. The independent acceptance operator writes a mode-600 JSON file atomically from actual evidence. This trusted local handoff is not a signature. The receipt check relies on POSIX file ownership and mode, so the coordinator stops on Windows before reading it. Never accept a receipt from a PR or generate approvals from CI status. Required fields:
 
 | Field | Value |
 | --- | --- |

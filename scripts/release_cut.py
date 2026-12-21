@@ -304,6 +304,19 @@ def finish(base, version, sha, archive, proof):
     print(json.dumps({"main": base, "release": sha, "run": run, "pins": pins, "assets": hashes}))
 
 
+def read_receipt(target, created=None):
+    """Trust only a private owner file; POSIX ownership and mode carry that trust."""
+    require(hasattr(os, "getuid"), "Run the coordinator on a POSIX owner workstation")
+    receipt = target.resolve(strict=True)
+    require(not receipt.is_relative_to(pipeline.ROOT) and receipt.is_file()
+            and receipt.stat().st_uid == os.getuid() and not receipt.stat().st_mode & 0o077,
+            "Use a private owner receipt outside the checkout (mode 600)")
+    proof = json.loads(receipt.read_text())
+    require(re.fullmatch("[a-f0-9]{40}", proof["commit"]), "Invalid release SHA")
+    require(not created or proof["commit"] == created, "Receipt for another build")
+    return proof
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version")
@@ -338,13 +351,7 @@ def main():
                     break
                 time.sleep(60)
             require(target.exists(), "Acceptance pending. Resume with --accepted, never recut.")
-        receipt = target.resolve(strict=True)
-        require(not receipt.is_relative_to(pipeline.ROOT) and receipt.is_file()
-                and receipt.stat().st_uid == os.getuid() and not receipt.stat().st_mode & 0o077,
-                "Use a private owner receipt outside the checkout (mode 600)")
-        proof = json.loads(receipt.read_text())
-        require(re.fullmatch("[a-f0-9]{40}", proof["commit"]), "Invalid release SHA")
-        require(not created or proof["commit"] == created, "Receipt for another build")
+        proof = read_receipt(target, created)
         finish(args.main_sha, args.version, proof["commit"], archive, proof)
 
 

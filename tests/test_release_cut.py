@@ -2,7 +2,10 @@
 import hashlib
 import io
 import json
+import os
+import tempfile
 import unittest
+from pathlib import Path
 import urllib.error
 from unittest.mock import Mock, call, patch
 
@@ -149,3 +152,25 @@ class ReleaseCut(unittest.TestCase):
                 cut.verify_previous(None, PIN)
             with self.assertRaisesRegex(ERROR, "Historical"):
                 cut.verify_previous(None, dict(PIN, version="3.1.0"))
+
+    def test_receipt_must_be_private_owner_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            receipt = Path(tmp) / "receipt.json"
+            receipt.write_text(json.dumps({"commit": SHA}))
+            if not hasattr(os, "getuid"):
+                with self.assertRaisesRegex(ERROR, "POSIX"):
+                    cut.read_receipt(receipt)
+                return
+            receipt.chmod(0o644)
+            with self.assertRaisesRegex(ERROR, "mode 600"):
+                cut.read_receipt(receipt)
+            receipt.chmod(0o600)
+            self.assertEqual(cut.read_receipt(receipt, SHA)["commit"], SHA)
+            with self.assertRaisesRegex(ERROR, "another build"):
+                cut.read_receipt(receipt, BASE)
+            with patch.object(cut.pipeline, "ROOT", Path(tmp).resolve()):
+                with self.assertRaisesRegex(ERROR, "outside the checkout"):
+                    cut.read_receipt(receipt)
+            receipt.write_text(json.dumps({"commit": "short"}))
+            with self.assertRaisesRegex(ERROR, "Invalid release SHA"):
+                cut.read_receipt(receipt)
