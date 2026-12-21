@@ -433,14 +433,16 @@ def run_upgrade(args, report):
             checked = check_photo(app, pair["query"])
             require(top_match(checked["faces"][0]).get("person_id") == people[index], f"Known query {index} failed after upgrade")
             app.call("photo-review-cancel", {"review_id": checked["review_id"]})
-        if inputs.get("replacement_models"):
-            replace_and_switch_back(app, inputs["replacement_models"])
         app.call("backups", {})
     snapshot(app.data_dir, workspace / "after.json")
     subprocess.run([sys.executable, str(ROOT / "scripts/compare_installation_snapshots.py"),
                     str(workspace / "before.json"), str(workspace / "after.json"),
                     "--report", str(workspace / "comparison.json")], check=True)
     report.step("flex-upgrade-preserved-library", version=info["DisplayVersion"])
+    with running(app):
+        sign_in(app, owner)
+        replace_and_switch_back(app, inputs["replacement_models"])
+    report.step("flex-replacement-and-switch-back")
     return "PASS"
 
 
