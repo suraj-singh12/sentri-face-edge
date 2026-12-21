@@ -1,6 +1,6 @@
 # Live campaign state and next action
 
-[Windows editions #205 · unreleased](../issue-205.md) — Follow the live branch, dependency heads, test results and next action in the linked record.
+[Windows editions #205 · unreleased](../issue-205.md) — Landed on dev at `3c28b908` with post-merge CI green. Next: the release-only gates in [#214](https://github.com/suraj-singh12/sentri-face-edge/issues/214) at the next formal cut.
 
 ## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
 

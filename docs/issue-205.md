@@ -1,3 +1,9 @@
+## Landed on dev · 3c28b90827c83dedfd06b8fc375f8fb053a6a232
+
+[PR #206](https://github.com/suraj-singh12/sentri-face-edge/pull/206) merged into `dev` as `3c28b90827c83dedfd06b8fc375f8fb053a6a232` (parents `11e534b21c02eb6394514c533ff8a736906692c4` and PR head `93749ed729b72c26ca626554ed05ddfbd85cb892`). The landed tree `3151a4f164491998734d5ac610aca57ab3799b3a` equals the qualified PR merge candidate. Post-merge CI on that commit passed backend on Ubuntu, macOS and Windows, frontend, lint-and-browser-smoke, packaging-scope, commercial-candidate and windows-package ([checks](https://github.com/suraj-singh12/sentri-face-edge/commit/3c28b90827c83dedfd06b8fc375f8fb053a6a232/checks)); release-tooling and formal-commercial-release were skipped by routing.
+
+Development integration gates are complete. The editions remain unreleased. Release-only obligations — genuine pilot upgrade, second-host restore, licensed in-app matching with operator finalization, a signed paired formal cut, private archive readback and controlled Cloudflare verification — are tracked in [#214](https://github.com/suraj-singh12/sentri-face-edge/issues/214). #205 stays open for owner verification.
+
 ## Review fixes and Edge requalification for #206 · 6cb10b209454bb9b05552a66956fd01f9dd9d926
 
 Devin Review raised five findings on `bff992ac` and `f5c7da31`. Each was fixed in its own commit with a focused regression test and resolved:
