@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import uuid
 import zipfile
 from datetime import datetime, timezone
@@ -112,7 +113,11 @@ def main() -> int:
         )
     try:
         from sentriface.recognition_policy import FLEX, PROTECTED, edition
-        from sentriface.secure_storage import load_or_create_master_key
+        from sentriface.secure_storage import (
+            LINUX_SOURCE_KEY_NAME,
+            load_linux_source_master_key,
+            load_or_create_master_key,
+        )
         from sentriface.storage.sqlite_store import SQLiteIdentityStore
 
         data_dir = args.models_dir.resolve().parent
@@ -120,7 +125,11 @@ def main() -> int:
         if edition() == "edge":
             raise ModelSetupError(PROTECTED)
         if database.exists():
-            store = SQLiteIdentityStore(database, database_key=load_or_create_master_key(data_dir))
+            # Open the library with the custody that created it: Linux source ONNX keeps its own key file.
+            linux_source = sys.platform == "linux" and (data_dir / LINUX_SOURCE_KEY_NAME).exists()
+            key = (load_linux_source_master_key(data_dir, explicit_source_onnx=True)
+                   if linux_source else load_or_create_master_key(data_dir))
+            store = SQLiteIdentityStore(database, database_key=key)
             if store.recognition_policy() not in (None, FLEX):
                 raise ModelSetupError(PROTECTED)
         if not args.force and any(

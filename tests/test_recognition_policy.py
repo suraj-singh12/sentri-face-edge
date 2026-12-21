@@ -176,13 +176,56 @@ def test_command_line_cannot_override_or_replace_protected_inputs(tmp_path, monk
     assert store.recognition_policy() == binding
 
 
+def test_linux_model_setup_opens_the_library_with_its_own_custody(tmp_path, monkeypatch, capsys):
+    import secrets
+    import sys
+
+    from sentriface import model_setup, secure_storage
+
+    key = secrets.token_bytes(32)
+    data = tmp_path / "data"
+    data.mkdir()
+    store = SQLiteIdentityStore(data / "sentriface.db", database_key=key)
+    store.initialize()
+    monkeypatch.setattr(policy, "BUILD_EDITION", "edge")
+    policy.admit(store, existing=False)
+    store.commit_recognition_policy(policy.SETUP, "edge-v1:960:linear:" + "2" * 64)
+
+    def unused(*_args, **_kwargs):
+        raise AssertionError("Opened the library with the wrong key custody")
+
+    monkeypatch.setattr(policy, "BUILD_EDITION", "source")
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(sys, "argv", [
+        "setup", "--models-dir", str(data / "models"),
+        "--detector-source", "d.onnx", "--detector-sha256", "0" * 64,
+        "--recognizer-source", "r.onnx", "--recognizer-sha256", "0" * 64,
+        "--usage-basis", "noncommercial-research", "--authorized-by", "owner",
+        "--accept-model-responsibility",
+    ])
+    source_key = data / secure_storage.LINUX_SOURCE_KEY_NAME
+    for source in (True, False):
+        if source:
+            source_key.write_bytes(b"fixture")
+        else:
+            source_key.unlink()
+        monkeypatch.setattr(secure_storage, "load_or_create_master_key",
+                            unused if source else (lambda data_dir: key))
+        monkeypatch.setattr(secure_storage, "load_linux_source_master_key",
+                            (lambda data_dir, *, explicit_source_onnx: key) if source else unused)
+        assert model_setup.main() == 2
+        assert policy.PROTECTED in capsys.readouterr().out
+
+
 def test_malformed_protected_metadata_reaches_repair(tmp_path):
     from sentriface.model_activation import _read_json
+    from sentriface.model_bundle import _read_json_object
 
     path = tmp_path / "active.json"
     path.write_bytes(bytes([0xFF, 0xFE]) + b"{")
-    with pytest.raises(ModelSetupError, match="malformed"):
-        _read_json(path)
+    for reader in (_read_json, _read_json_object):
+        with pytest.raises(ModelSetupError, match="malformed"):
+            reader(path)
 
 
 def test_interrupted_first_edge_launch_is_not_a_legacy_library(tmp_path, monkeypatch):

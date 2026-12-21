@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts import ci_packaging_scope as scope
 from scripts import ci_plan as planner
 from scripts.ci_private_acceptance import verify
 
@@ -807,3 +808,7 @@ def test_acceptance_keeps_release_cli_rehearsal(dev_repo, tmp_path, monkeypatch,
     assert values["release-cli"] == "true"
     if not same_tree:
         assert (values["mode"], values["rehearsal"]) == ("none", "false")
+
+
+def test_edition_policy_requires_installer_qualification():
+    assert scope.classify(["src/sentriface/recognition_policy.py"], "refs/heads/dev") == "dual"
