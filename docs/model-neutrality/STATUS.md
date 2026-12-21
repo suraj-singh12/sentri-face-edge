@@ -1,5 +1,9 @@
 # Live campaign state and next action
 
+## Phase 1 preparation · [#216](https://github.com/suraj-singh12/sentri-face-edge/issues/216)
+
+Proposed 3.2.0 remains unreleased. #204 and #206 landed. Earlier review instructions below are historical. Main cf1069b and prior dev 9743625 share tree afacdfde354b5d4d76a78fa57b269d501d33a8a5. Commit 2867eed reconciles main with dev ad04a8f and preserves the dev tree. The planned cut retains only Edge and Edge Flex. The separate Research workflow stays retired. Preserve both parents when integrating. Recheck ancestry and the final diff before promotion. Release rehearsal #201 and formal qualification #214 remain outstanding. No change to production recognition or formal publication.
+
 [Windows editions #205 · unreleased](../issue-205.md) — Landed on dev at `3c28b908` with post-merge CI green. Next: the release-only gates in [#214](https://github.com/suraj-singh12/sentri-face-edge/issues/214) at the next formal cut.
 
 ## Recognition setup and switching · [#207](https://github.com/suraj-singh12/sentri-face-edge/issues/207)
