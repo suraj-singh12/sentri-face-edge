@@ -272,3 +272,64 @@ its printed digest privately. Report eligible counts, coverage gaps and
 exceptions before I2 freeze. Use I2 commands unchanged, setting
 ARMS="candidate_090 exploratory_080" if only candidate access is authorized.
 No validation benchmark until the independent review is complete.
+
+## I5 · Windows connectivity and dataset access audit (21 December 2026)
+
+Verified on Windows Server 2022 from `feature/issue-197-independent-trial` at
+`d8c5209519fa667b2eb096cd3b40cc4ec4f11dc9`. Unlike the Linux Cloud environment,
+Windows has direct outbound connectivity (no CONNECT 403 proxy block). Zero
+photographs were downloaded, qualified or scored; no agreement was accepted and
+no authorization, custody declaration or prior-study exclusion receipt was
+fabricated.
+
+### Initial five leads from #211
+
+| Endpoint | Windows result | Access / eligibility finding |
+|---|---|---|
+| `https://cswww.essex.ac.uk/mv/allfaces/` | DNS NXDOMAIN (`curl (6)`) | Host does not resolve (retired/unavailable). |
+| `https://www.anefian.com/research/face_reco.htm` | HTTP 200 (JS bot challenge) | Returns an automated verification interstitial (`One moment, please...`); not bypassed. |
+| `https://www.face-rec.org/databases/PUT/` | HTTP 404 | Host reachable; dataset path not found. |
+| `https://pics.stir.ac.uk/2D_face_sets.htm` | HTTP 200 (reachable) | Lists `Aberdeen.zip` (90 subjects, 687 colour images) and `nottingham_originals.zip` (71 subjects, 495 monochrome). Homepage states only "free for research use" with no dataset-wide biometric/1:N consent or licence terms, no withdrawal/deletion rules, no commercial-R&D clearance, no verified multi-session metadata and no MAPIR exclusion evidence. |
+| `https://www2.ece.ohio-state.edu/~aleix/ARdatabase.html` | TLS expired (`curl (35)`) | Host reachable; expired server certificate (`SEC_E_CERT_EXPIRED`). |
+
+### Additional publisher and repository checks
+
+| Source | Windows result | Access / eligibility finding |
+|---|---|---|
+| Sony FHIBE (`https://fairnessbenchmark.ai.sony/register`) | HTTP 200 | Requires account registration and agreement acceptance. |
+| Idiap MOBIO (`https://www.idiap.ch/en/dataset/mobio`) | HTTP 200 | Requires institutional EULA / access request. |
+| NIST Color FERET (`https://www.nist.gov/itl/products-and-services/color-feret-database`) | HTTP 200 | Requires emailing `colorferet@nist.gov` and accepting the NIST Release Agreement. |
+| SCface (`https://www.scface.org/`) | HTTP 200 | Requires formal cover letter and signed Release Agreement. |
+| Multi-PIE (`https://www.multipie.org/`) | DNS NXDOMAIN | Host does not resolve. |
+| FEI (`https://www.fei.edu.br/~cet/facedatabase.html`) | HTTP 200 redirect | Redirects to `https://portal.fei.edu.br/`; dataset page removed. |
+| Stirling ESRC 3D/2D (`https://pics.stir.ac.uk/ESRC/index.htm`) | HTTP 200 | Requires signing, scanning and emailing `license agreement.pdf`. |
+| CVL (`http://www.lrv.fri.uni-lj.si/facedb.html`) | HTTP 200 | 114 subjects × 7 images; requires emailing author to sign a licence agreement. |
+| KDEF (`https://kdef.se/`) | HTTP 200 | 70 subjects × 2 sessions; requires registration (`/download-2/register`) and limits use to non-commercial scientific research only. |
+| MUCT (`https://github.com/StephenMilborrow/muct`) | HTTP 200 (`milbo.org` timed out) | 276 subjects, 3,755 images; no `LICENSE` file in repository, privacy notice only in `README.txt`, single-sitting multi-camera capture (not independent sessions). |
+| Zenodo / Harvard Dataverse / Figshare open-access search | HTTP 200 | `ChokePoint` (`zenodo.org/records/815657`) is `cc-by-nc-4.0`, video frames and <50 subjects; `BIF-Face` (`19878174`) and `Chattanooga Faces` (`doi:10.7910/DVN/GZQFEH`) are synthetic; `TriModal` (`7994645`) is detection-only; `Ahmad Ilham` (`7437652`) lacks consent/session provenance. |
+
+### Windows environment, baseline (#212) and reusable entry point
+
+* **Baseline (#212):** Zero `.onnx` files and no local `model-usage.json` or
+  operator non-commercial declaration exist on the Windows VM. InsightFace
+  remains unavailable; candidate-only execution (`candidate_090 exploratory_080`)
+  remains ready once #211 is cleared.
+* **Windows entry point:** Added [scripts/prepare_independent.ps1](../../scripts/prepare_independent.ps1)
+  to enforce an owner-only private directory outside Git, create/reuse an
+  isolated Python 3.12 virtual environment (installing `psutil` for Windows
+  peak working-set measurement alongside the I4 dependencies), optionally
+  prepare pinned YuNet + AuraFace candidate weights (`-PrepareModels`), and
+  invoke `scripts/prepare_independent.py` resumably. Note: the Windows VM
+  currently has Python 3.13 preinstalled; install Python 3.12 for
+  `requirements-test.txt` (`numpy<2.0`) wheel compatibility.
+* **Blocker to clear:** An operator/custodian must select and obtain an
+  authorized multi-session photographic cohort (for example by completing a
+  required institutional agreement such as Color FERET, MOBIO, SCface, CVL or
+  Stirling ESRC, or supplying a consented local cohort), verify prior-study
+  non-overlap including MAPIR, stage `plan.json` (and `source.zip` if local)
+  in an approved encrypted owner-only directory, and run:
+
+~~~powershell
+.\scripts\prepare_independent.ps1 -PrivateDir C:\sfe-private\cohort-01 -PrepareModels
+~~~
+
