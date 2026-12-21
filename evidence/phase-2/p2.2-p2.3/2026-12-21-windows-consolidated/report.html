@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SentriFace Edge Phase 2 — Consolidated Multi-Dataset Validation Report</title>
+<style>
+  :root { --bg:#f8fafc; --card:#ffffff; --text:#0f172a; --muted:#475569; --border:#e2e8f0; --accent:#2563eb; --ok:#059669; --warn:#d97706; --bad:#dc2626; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; }
+  .wrap { max-width:1120px; margin:0 auto; padding:28px 20px 56px; }
+  header { background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%); color:#fff; border-radius:14px; padding:28px 30px; margin-bottom:22px; }
+  header h1 { margin:0 0 8px; font-size:1.65rem; letter-spacing:-0.02em; }
+  header p { margin:0; color:#cbd5e1; font-size:0.95rem; }
+  .badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:600; margin-right:6px; margin-top:10px; }
+  .b-blue { background:#1d4ed8; color:#dbeafe; }
+  .b-amber { background:#92400e; color:#fef3c7; }
+  .b-green { background:#065f46; color:#d1fae5; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:14px; margin-bottom:22px; }
+  .kpi { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:15px 17px; }
+  .kpi .lbl { font-size:0.75rem; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); }
+  .kpi .val { font-size:1.45rem; font-weight:700; margin:4px 0 2px; }
+  .kpi .sub { font-size:0.79rem; color:var(--muted); }
+  section { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:22px 24px; margin-bottom:18px; }
+  h2 { margin:0 0 12px; font-size:1.18rem; border-bottom:1px solid var(--border); padding-bottom:8px; }
+  h3 { margin:14px 0 6px; font-size:0.98rem; color:#1e293b; }
+  table { width:100%; border-collapse:collapse; font-size:0.83rem; margin-top:8px; }
+  th, td { padding:7px 9px; text-align:left; border-bottom:1px solid var(--border); }
+  th { background:#f1f5f9; font-weight:600; color:#334155; }
+  .callout { background:#eff6ff; border-left:4px solid var(--accent); padding:13px 16px; border-radius:6px; font-size:0.9rem; margin:12px 0; }
+  .callout-warn { background:#fffbeb; border-left:4px solid var(--warn); padding:13px 16px; border-radius:6px; font-size:0.9rem; margin:12px 0; }
+  .bar-row { display:flex; align-items:center; gap:10px; margin:7px 0; font-size:0.85rem; }
+  .bar-lbl { width:255px; color:#334155; font-weight:500; }
+  .bar-track { flex:1; height:14px; background:#e2e8f0; border-radius:999px; overflow:hidden; }
+  .bar-fill { height:100%; border-radius:999px; }
+  .bar-num { width:140px; text-align:right; font-variant-numeric:tabular-nums; color:#0f172a; font-weight:600; }
+  ul { margin:8px 0; padding-left:20px; }
+  li { margin:4px 0; }
+  code { background:#f1f5f9; padding:1px 5px; border-radius:4px; font-size:0.84em; }
+  footer { text-align:center; color:var(--muted); font-size:0.8rem; margin-top:24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>SentriFace Edge Phase 2 &mdash; Consolidated Validation Report</h1>
+    <p>Historical MAPIR + Independent MUCT (172 IDs) + Independent PICS 2D Colour Cohort (135 IDs: Aberdeen + Iranian + Pain) &middot; Windows Server 2022 &middot; 21 Dec 2026</p>
+    <div>
+      <span class="badge b-green">0 Wrong-Known Across All 3 Datasets</span>
+      <span class="badge b-blue">Frozen Policy 0.47 / 0.52 / 0.57 &middot; Gap 0.21</span>
+      <span class="badge b-amber">Recommendation: A &mdash; Continue Qualification</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="kpi"><div class="lbl">MUCT Val G=97 FNIR</div><div class="val" style="color:var(--ok)">0.00%</div><div class="sub">249/249 Rank-1 &middot; 0/167 non-twin FPIR</div></div>
+    <div class="kpi"><div class="lbl">PICS 2D Val G=50 FPIR</div><div class="val" style="color:var(--ok)">0.48%</div><div class="sub">1/209 Eval &middot; 0.00% Check Primary</div></div>
+    <div class="kpi"><div class="lbl">PICS 2D Val G=77 FNIR</div><div class="val" style="color:var(--warn)">43.42%</div><div class="sub">99/228 (12/77 IDs un-enrolled + 90&deg; poses)</div></div>
+    <div class="kpi"><div class="lbl">Wrong-Known (All Runs)</div><div class="val" style="color:var(--ok)">0 / 542</div><div class="sub">MAPIR + MUCT + PICS combined</div></div>
+    <div class="kpi"><div class="lbl">Candidate Speed (p50)</div><div class="val">141&ndash;163 ms</div><div class="sub">vs 224 ms InsightFace (MAPIR)</div></div>
+    <div class="kpi"><div class="lbl">Candidate Peak Mem</div><div class="val">~569 MiB</div><div class="sub">vs 413 MiB InsightFace (MAPIR)</div></div>
+  </div>
+
+  <section>
+    <h2>1. Executive Summary &amp; Recommendation</h2>
+    <div class="callout"><strong>Evidence-Based Recommendation: A. Continue qualification.</strong><br>
+    Do <strong>not</strong> promote to a supervised pilot (B), do <strong>not</strong> modify production recognition thresholds or architecture yet (C), and do <strong>not</strong> reject YuNet + AuraFace-v1 (D).</div>
+    <ul>
+      <li><strong>Why not reject (D):</strong> Across all three separate photographic cohorts (MAPIR, MUCT, PICS 2D), YuNet + AuraFace-v1 produced <strong>zero wrong known-person identifications</strong>, achieved <strong>100% detection, 0.00% FNIR, and 0.00% non-twin FPIR on MUCT (172 identities)</strong>, ran <strong>~28% faster</strong> than historical InsightFace (141&ndash;163 ms vs 224 ms p50), and kept peak memory flat at ~569 MiB up to gallery size 97.</li>
+      <li><strong>Why not pilot yet (B):</strong> Three qualification gates remain open: (1) PICS 2D exposed real enrollment-quality rejections (<code>15/94</code> references on low-sharpness video stills leaving <code>12/77</code> people un-enrolled) and <code>91.67%</code> FNIR on 67&deg;&ndash;90&deg; profile poses; (2) no paired InsightFace baseline was executable on MUCT/PICS (<code>#212</code>: zero local <code>.onnx</code> files or operator declaration on this VM); and (3) neither MUCT (26 unknown IDs) nor PICS (28 unknown IDs) provides multi-day longitudinal appearance change or the &ge; 2,995 independent unknown trials needed to bound FPIR &le; 0.1%.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>2. Dataset-by-Dataset Comparison (Kept Strictly Separate &mdash; No Pooled Accuracy)</h2>
+    <p>Historical MAPIR measurements (2026-12-20, <code>e895ae7a</code>) are shown in shaded rows for context and were not re-executed. Fresh MUCT and PICS 2D runs used isolated single-thread Python 3.12 processes and fresh encrypted SQLCipher stores under the frozen conservative policy (<code>0.47 / 0.52 / 0.57</code>, ambiguity gap <code>0.21</code>).</p>
+    <table>
+      <thead><tr><th>Dataset &amp; Split</th><th>Arm</th><th>Enrollment</th><th>Detection</th><th>Eval FNIR</th><th>Eval FPIR</th><th>Check Pri FPIR</th><th>Wrong Known</th><th>p50 / p95</th><th>Peak Mem</th></tr></thead>
+      <tbody>
+        <tr style="background:#f8fafc">
+      <td><strong>MAPIR (Historical)</strong></td>
+      <td>InsightFace Baseline (0.55)</td>
+      <td>6 gallery IDs</td>
+      <td>89/89 (100.0%)</td>
+      <td>4.62% (3/65)</td>
+      <td>0.00% (0/24)</td>
+      <td>0.00% (0/24)</td>
+      <td>0</td>
+      <td>224.3 / 252.2 ms</td>
+      <td>412.9 MiB</td>
+    </tr>
+        <tr style="background:#f8fafc">
+      <td><strong>MAPIR (Historical)</strong></td>
+      <td>YuNet 0.90 + AuraFace</td>
+      <td>6 gallery IDs</td>
+      <td>71/89 (79.8%)</td>
+      <td>32.31% (21/65)</td>
+      <td>0.00% (0/24)</td>
+      <td>0.00% (0/24)</td>
+      <td>0</td>
+      <td>142.5 / 166.9 ms</td>
+      <td>577.8 MiB</td>
+    </tr>
+        <tr style="background:#f8fafc">
+      <td><strong>MAPIR (Historical)</strong></td>
+      <td>YuNet 0.80 + AuraFace</td>
+      <td>6 gallery IDs</td>
+      <td>89/89 (100.0%)</td>
+      <td>20.00% (13/65)</td>
+      <td>0.00% (0/24)</td>
+      <td>0.00% (0/24)</td>
+      <td>0</td>
+      <td>141.3 / 153.9 ms</td>
+      <td>577.5 MiB</td>
+    </tr>
+        <tr>
+      <td><strong>MUCT &middot; Val G=50</strong></td>
+      <td>YuNet 0.90</td>
+      <td>90/91 (50/50 IDs)</td>
+      <td>422/422 (100.0%)</td>
+      <td>0.00% (0/249)</td>
+      <td>3.47% (6/173)</td>
+      <td>3.47% (6/173)</td>
+      <td>0</td>
+      <td>155.4 / 191.8 ms</td>
+      <td>569.5 MiB</td>
+    </tr>
+        <tr>
+      <td><strong>MUCT &middot; Val G=97 (Primary)</strong></td>
+      <td>YuNet 0.90</td>
+      <td>176/178 (97/97 IDs)</td>
+      <td>422/422 (100.0%)</td>
+      <td>0.00% (0/249)</td>
+      <td>3.47% (6/173)</td>
+      <td>3.47% (6/173)</td>
+      <td>0</td>
+      <td>160.9 / 174.4 ms</td>
+      <td>569.2 MiB</td>
+    </tr>
+        <tr>
+      <td><strong>MUCT &middot; Val G=97 (Primary)</strong></td>
+      <td>YuNet 0.80</td>
+      <td>176/178 (97/97 IDs)</td>
+      <td>422/422 (100.0%)</td>
+      <td>0.00% (0/249)</td>
+      <td>3.47% (6/173)</td>
+      <td>3.47% (6/173)</td>
+      <td>0</td>
+      <td>160.6 / 170.8 ms</td>
+      <td>569.5 MiB</td>
+    </tr>
+        <tr>
+      <td><strong>PICS 2D &middot; Cal G=23</strong></td>
+      <td>YuNet 0.90</td>
+      <td>25/26 (22/23 IDs)</td>
+      <td>92/121 (76.0%)</td>
+      <td>46.88% (30/64)</td>
+      <td>0.00% (0/57)</td>
+      <td>0.00% (0/57)</td>
+      <td>0</td>
+      <td>164.7 / 215.9 ms</td>
+      <td>569.1 MiB</td>
+    </tr>
+        <tr>
+      <td><strong>PICS 2D &middot; Val G=50</strong></td>
+      <td>YuNet 0.90</td>
+      <td>47/61 (39/50 IDs)</td>
+      <td>379/437 (86.7%)</td>
+      <td>43.42% (99/228)</td>
+      <td>0.48% (1/209)</td>
+      <td>0.00% (0/209)</td>
+      <td>0</td>
+      <td>157.3 / 176.5 ms</td>
+      <td>569.5 MiB</td>
+    </tr>
+        <tr>
+      <td><strong>PICS 2D &middot; Val G=77 (Primary)</strong></td>
+      <td>YuNet 0.90</td>
+      <td>78/94 (65/77 IDs)</td>
+      <td>379/437 (86.7%)</td>
+      <td>43.42% (99/228)</td>
+      <td>5.26% (11/209)</td>
+      <td>4.78% (10/209)</td>
+      <td>0</td>
+      <td>162.8 / 192.5 ms</td>
+      <td>569.5 MiB</td>
+    </tr>
+        <tr>
+      <td><strong>PICS 2D &middot; Val G=77 (Primary)</strong></td>
+      <td>YuNet 0.80</td>
+      <td>78/94 (65/77 IDs)</td>
+      <td>379/437 (86.7%)</td>
+      <td>43.42% (99/228)</td>
+      <td>5.26% (11/209)</td>
+      <td>4.78% (10/209)</td>
+      <td>0</td>
+      <td>160.0 / 177.6 ms</td>
+      <td>569.9 MiB</td>
+    </tr>
+      </tbody>
+    </table>
+    <p style="font-size:0.82rem;color:var(--muted);margin-top:8px">Note: PICS 2D Colour Cohort combines owner-authorized PICS Aberdeen (<code>Aberdeen.zip</code>, 37 IDs &ge; 5 photos + 54 distractors; <code>clean_adrian1.jpg</code> excluded) with PICS Iranian (<code>Iranian.zip</code>, 34 women across 5 orientations; <code>if1a/if3a/if4a</code> merged) and PICS Pain (<code>pain.zip</code>, 23 IDs across 6 emotions + pain + 45&deg;/90&deg; poses) from <code>pics.stir.ac.uk/2D_face_sets.htm</code> because Aberdeen alone had 37 identities with &ge; 5 photos vs 50 required by <code>prepare_independent.py</code>.</p>
+  </section>
+
+  <section>
+    <h2>3. M5 Observational Deep-Dive: MUCT Twins, Ambiguity Guard &amp; Check vs Queue Policies</h2>
+    <table>
+      <thead><tr><th>MUCT Split &middot; Policy</th><th>Threshold / Guard</th><th>Known FNIR</th><th>Overall FPIR</th><th>Non-Twin FPIR</th><th>Known Defer</th><th>Unk Defer</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Val G=97 &middot; Evaluator</strong></td><td>0.47 / 0.52 / 0.57 + 0.21 gap</td><td>0.00% (0/249)</td><td>3.47% (6/173)</td><td><strong>0.00% (0/167)</strong></td><td>0</td><td>6</td></tr>
+        <tr><td><strong>Val G=97 &middot; Check a photo (Primary)</strong></td><td>Likely &ge; 0.52, no gap</td><td>0.00% (0/249)</td><td>3.47% (6/173)</td><td>0.00% (0/167)</td><td>0</td><td>0</td></tr>
+        <tr><td><strong>Val G=97 &middot; Queue / Possible (No Guard)</strong></td><td>Possible &ge; 0.47, no gap</td><td>0.00% (0/249)</td><td><strong>6.94% (12/173)</strong></td><td><strong>3.59% (6/167)</strong></td><td>0</td><td>0</td></tr>
+        <tr><td><strong>Cal G=47 &middot; Evaluator</strong></td><td>0.47 / 0.52 / 0.57 + 0.21 gap</td><td>0.00% (0/51)</td><td><strong>0.00% (0/12)</strong></td><td>0.00% (0/12)</td><td>0</td><td>2</td></tr>
+        <tr><td><strong>Cal G=47 &middot; Check a photo (Primary)</strong></td><td>Likely &ge; 0.52, no gap</td><td>0.00% (0/51)</td><td><strong>8.33% (1/12)</strong></td><td>8.33% (1/12)</td><td>0</td><td>0</td></tr>
+        <tr><td><strong>Cal G=47 &middot; Queue / Possible (No Guard)</strong></td><td>Possible &ge; 0.47, no gap</td><td>0.00% (0/51)</td><td><strong>16.67% (2/12)</strong></td><td>16.67% (2/12)</td><td>0</td><td>0</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><strong>Six Identical-Twin False Suggestions:</strong> All 6 exceeded <code>Strong</code> (&ge; 0.57) and cleared the <code>0.21</code> margin (<code>strong_wrong=6</code>). Neither higher thresholds nor ambiguity guards separate identical twins; mandatory human confirmation remains essential.</li>
+      <li><strong>Six Non-Twin Ambiguity Deferrals:</strong> All 6 landed in <code>Possible</code> (<code>[0.47, 0.52)</code>) on validation G=97 (plus 1 <code>Likely</code> + 1 <code>Possible</code> on calibration G=47). Without the guard, Queue/Possible FPIR doubled from <code>3.47%</code> to <code>6.94%</code> (non-twin <code>0.00% &rarr; 3.59%</code>), and Check-a-photo leaked <code>1/12 (8.33%)</code> on calibration.</li>
+      <li><strong>Zero FNIR Cost on MUCT:</strong> The <code>0.21</code> ambiguity guard introduced <strong>0 additional missed known suggestions</strong> (<code>known_defer=0</code> across all 249 validation and 51 calibration known probes; 247/249 were <code>Strong</code> and 2/249 were <code>Likely</code>).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>4. PICS 2D Failure Analysis: Quality Gate, Extreme Poses &amp; Label Caveats (Val G=77)</h2>
+    <table>
+      <thead><tr><th>Condition</th><th>Detected</th><th>Missed</th><th>Evaluator FNIR</th><th>Evaluator FPIR</th><th>Wrong Known</th><th>K / U Defer</th></tr></thead>
+      <tbody><tr><td><strong>appearance</strong></td><td>1</td><td>0</td><td>0.00% (0/1)</td><td>&mdash;</td><td>0</td><td>0 / 0</td></tr><tr><td><strong>expression</strong></td><td>81</td><td>0</td><td>73.81% (31/42)</td><td>0.00% (0/39)</td><td>0</td><td>0 / 0</td></tr><tr><td><strong>extreme</strong></td><td>13</td><td>12</td><td>91.67% (11/12)</td><td>0.00% (0/13)</td><td>0</td><td>0 / 0</td></tr><tr><td><strong>moderate</strong></td><td>185</td><td>0</td><td>1.11% (1/90)</td><td>11.58% (11/95)</td><td>0</td><td>0 / 1</td></tr><tr><td><strong>tilted</strong></td><td>99</td><td>46</td><td>67.47% (56/83)</td><td>0.00% (0/62)</td><td>0</td><td>1 / 0</td></tr></tbody>
+    </table>
+    <ul>
+      <li><strong>Enrollment Quality Rejections (Primary FNIR Driver):</strong> SentriFace&rsquo;s enrollment quality gate rejected <code>15/94</code> gallery references (plus <code>1</code> localization failure), leaving <strong>12 of 77 validation people with zero enrolled references</strong> (<code>enrolled_people=65/77</code>). Because PICS Pain consists of lower-sharpness 720&times;576 video stills, un-enrolled people caused most of the <code>expression</code> FNIR (<code>31/42 = 73.81%</code> despite <code>0</code> missed detections!).</li>
+      <li><strong>Extreme 67&deg;&ndash;90&deg; Profile &amp; Tilted Poses:</strong> <code>extreme</code> (67&deg;&ndash;90&deg; profile) suffered <code>91.67%</code> FNIR (<code>11/12</code>) and <code>tilted</code> (22&deg;&ndash;45&deg;) suffered <code>67.47%</code> FNIR (<code>56/83</code>), with <code>58/437</code> probes unmatched at <code>IoU &ge; 0.50</code> (partly real profile misses and partly tighter YuNet boxes vs independent OpenCV Haar square ground-truth boxes: <code>extra=49</code> at 0.90, <code>58</code> at 0.80).</li>
+      <li><strong>Gallery 50 &rarr; 77 FPIR Jump (Label Ambiguity Warning):</strong> At <code>G=50</code>, Evaluator FPIR was <code>0.48% (1/209)</code> and Check Primary FPIR was <code>0.00% (0/209)</code>. Adding Aberdeen 1-photo/4-photo distractors 51&ndash;77 raised FPIR by <code>+10 Strong</code> matches exclusively in <code>moderate</code> (<code>5.26%, 11/209</code>). Aberdeen contains ambiguous <code>first</code> vs <code>first_last</code> filenames (e.g. <code>david</code> / <code>david_imray</code>, <code>peter</code> / <code>peter_macgeorge</code>, <code>paul</code> / <code>paol</code>), demonstrating why filename-derived labels without custodian verification cannot certify FPIR.</li>
+      <li><strong>0.90 vs 0.80 on PICS:</strong> Identical validation FNIR/FPIR (<code>43.42%</code> / <code>5.26%</code>); <code>0.80</code> recovered +2 detections on calibration (<code>94/121</code> vs <code>92/121</code>) while adding +9 extra unmatched boxes on validation (<code>58</code> vs <code>49</code>).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>5. Score Distributions, Speed &amp; Memory Comparison</h2>
+    <svg viewBox="0 0 680 215" width="100%" style="max-width:680px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;margin:8px 0">
+      <text x="46" y="17" font-size="11.5" font-weight="600" fill="#0f172a">MUCT Validation G=97 — Genuine vs Impostor Cosine Scores (YuNet 0.90 + AuraFace-v1)</text>
+      <line x1="46" y1="183" x2="664" y2="183" stroke="#cbd5e1"/>
+      <line x1="46" y1="28" x2="46" y2="183" stroke="#cbd5e1"/>
+      <rect x="47.0" y="183.0" width="23.8" height="0.0" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="72.8" y="182.6" width="23.8" height="0.4" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="98.5" y="178.4" width="23.8" height="4.6" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="124.2" y="147.8" width="23.8" height="35.2" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="150.0" y="71.3" width="23.8" height="111.7" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="175.8" y="28.0" width="23.8" height="155.0" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="201.5" y="70.3" width="23.8" height="112.7" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="227.2" y="126.1" width="23.8" height="56.9" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="253.0" y="159.8" width="23.8" height="23.2" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="278.8" y="174.4" width="23.8" height="8.6" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="304.5" y="180.0" width="23.8" height="3.0" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="330.2" y="181.8" width="23.8" height="1.2" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="356.0" y="182.6" width="23.8" height="0.4" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="381.8" y="182.9" width="23.8" height="0.1" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="407.5" y="182.9" width="23.8" height="0.1" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="407.5" y="178.5" width="23.8" height="4.5" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="433.2" y="177.4" width="23.8" height="5.6" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="459.0" y="182.9" width="23.8" height="0.1" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="459.0" y="161.8" width="23.8" height="21.2" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="484.8" y="183.0" width="23.8" height="0.0" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="484.8" y="126.0" width="23.8" height="57.0" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="510.5" y="95.8" width="23.8" height="87.2" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="536.2" y="53.3" width="23.8" height="129.7" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="562.0" y="58.9" width="23.8" height="124.1" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="587.8" y="108.1" width="23.8" height="74.9" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="613.5" y="174.1" width="23.8" height="8.9" fill="#10b981" fill-opacity="0.65" rx="2"/><line x1="391.1" y1="28" x2="391.1" y2="183" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4,3"/><text x="394.1" y="39" font-size="9.5" fill="#d97706" font-weight="600">Pos .47</text><line x1="416.8" y1="28" x2="416.8" y2="183" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="4,3"/><text x="419.8" y="50" font-size="9.5" fill="#2563eb" font-weight="600">Lik .52</text><line x1="442.6" y1="28" x2="442.6" y2="183" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="4,3"/><text x="445.6" y="61" font-size="9.5" fill="#6366f1" font-weight="600">Str .57</text><text x="46.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">-0.2</text><text x="149.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">0.0</text><text x="252.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">0.2</text><text x="355.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">0.4</text><text x="458.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">0.6</text><text x="561.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">0.8</text><text x="664.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">1.0</text>
+      <rect x="475" y="6" width="10" height="10" fill="#10b981" fill-opacity="0.7" rx="2"/><text x="489" y="15" font-size="10" fill="#334155">Genuine (459)</text>
+      <rect x="572" y="6" width="10" height="10" fill="#ef4444" fill-opacity="0.6" rx="2"/><text x="586" y="15" font-size="10" fill="#334155">Impostor (73813)</text>
+    </svg>
+    <svg viewBox="0 0 680 215" width="100%" style="max-width:680px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;margin:8px 0">
+      <text x="46" y="17" font-size="11.5" font-weight="600" fill="#0f172a">PICS 2D Validation G=77 — Genuine vs Impostor Cosine Scores (YuNet 0.90 + AuraFace-v1)</text>
+      <line x1="46" y1="183" x2="664" y2="183" stroke="#cbd5e1"/>
+      <line x1="46" y1="28" x2="46" y2="183" stroke="#cbd5e1"/>
+      <rect x="47.0" y="183.0" width="23.8" height="0.0" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="72.8" y="182.7" width="23.8" height="0.3" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="98.5" y="176.4" width="23.8" height="6.6" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="124.2" y="136.5" width="23.8" height="46.5" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="150.0" y="52.3" width="23.8" height="130.7" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="175.8" y="28.0" width="23.8" height="155.0" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="201.5" y="87.4" width="23.8" height="95.6" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="227.2" y="142.2" width="23.8" height="40.8" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="253.0" y="168.3" width="23.8" height="14.7" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="278.8" y="178.6" width="23.8" height="4.4" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="304.5" y="181.8" width="23.8" height="1.2" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="330.2" y="182.8" width="23.8" height="0.2" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="330.2" y="174.3" width="23.8" height="8.7" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="356.0" y="182.9" width="23.8" height="0.1" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="356.0" y="171.5" width="23.8" height="11.5" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="381.8" y="183.0" width="23.8" height="0.0" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="381.8" y="162.8" width="23.8" height="20.2" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="407.5" y="183.0" width="23.8" height="0.0" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="407.5" y="162.8" width="23.8" height="20.2" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="433.2" y="168.6" width="23.8" height="14.4" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="459.0" y="183.0" width="23.8" height="0.0" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="459.0" y="148.4" width="23.8" height="34.6" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="484.8" y="183.0" width="23.8" height="0.0" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="484.8" y="110.8" width="23.8" height="72.2" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="510.5" y="183.0" width="23.8" height="0.0" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="510.5" y="87.8" width="23.8" height="95.2" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="536.2" y="182.9" width="23.8" height="0.1" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="536.2" y="108.0" width="23.8" height="75.0" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="562.0" y="116.6" width="23.8" height="66.4" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="587.8" y="183.0" width="23.8" height="0.0" fill="#ef4444" fill-opacity="0.55" rx="2"/><rect x="587.8" y="128.2" width="23.8" height="54.8" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="613.5" y="165.7" width="23.8" height="17.3" fill="#10b981" fill-opacity="0.65" rx="2"/><rect x="639.2" y="177.2" width="23.8" height="5.8" fill="#10b981" fill-opacity="0.65" rx="2"/><line x1="391.1" y1="28" x2="391.1" y2="183" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4,3"/><text x="394.1" y="39" font-size="9.5" fill="#d97706" font-weight="600">Pos .47</text><line x1="416.8" y1="28" x2="416.8" y2="183" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="4,3"/><text x="419.8" y="50" font-size="9.5" fill="#2563eb" font-weight="600">Lik .52</text><line x1="442.6" y1="28" x2="442.6" y2="183" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="4,3"/><text x="445.6" y="61" font-size="9.5" fill="#6366f1" font-weight="600">Str .57</text><text x="46.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">-0.2</text><text x="149.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">0.0</text><text x="252.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">0.2</text><text x="355.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">0.4</text><text x="458.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">0.6</text><text x="561.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">0.8</text><text x="664.0" y="206" font-size="10" fill="#64748b" text-anchor="middle">1.0</text>
+      <rect x="475" y="6" width="10" height="10" fill="#10b981" fill-opacity="0.7" rx="2"/><text x="489" y="15" font-size="10" fill="#334155">Genuine (172)</text>
+      <rect x="572" y="6" width="10" height="10" fill="#ef4444" fill-opacity="0.6" rx="2"/><text x="586" y="15" font-size="10" fill="#334155">Impostor (29390)</text>
+    </svg>
+    <h3>Median Latency (p50, single-thread CPU) &amp; Isolated Peak Memory</h3>
+    <div class="bar-row"><div class="bar-lbl">MAPIR InsightFace Baseline (Hist.)</div><div class="bar-track"><div class="bar-fill" style="width:90%;background:#64748b"></div></div><div class="bar-num">224.3 ms &middot; 413 MiB</div></div>
+    <div class="bar-row"><div class="bar-lbl">MAPIR YuNet 0.90 + AuraFace (Hist.)</div><div class="bar-track"><div class="bar-fill" style="width:57%;background:var(--accent)"></div></div><div class="bar-num">142.5 ms &middot; 578 MiB</div></div>
+    <div class="bar-row"><div class="bar-lbl">MUCT Val G=97 YuNet 0.90</div><div class="bar-track"><div class="bar-fill" style="width:64%;background:var(--ok)"></div></div><div class="bar-num">160.9 ms &middot; 569 MiB</div></div>
+    <div class="bar-row"><div class="bar-lbl">PICS 2D Val G=77 YuNet 0.90</div><div class="bar-track"><div class="bar-fill" style="width:65%;background:var(--ok)"></div></div><div class="bar-num">162.8 ms &middot; 570 MiB</div></div>
+  </section>
+
+  <section>
+    <h2>6. Statistical Limitations &amp; Remaining Qualification Requirements</h2>
+    <ul>
+      <li><strong>FPIR Statistical Power:</strong> Demonstrating one-sided 95% FPIR &le; 0.1% with zero errors requires &ge; 2,995 independent unknown trials; MUCT (26 unknown IDs) and PICS 2D (28 unknown IDs) have wide identity-clustered bootstrap CIs (<code>[0.0%, 10.84%]</code> and <code>[0.0%, 15.90%]</code>).</li>
+      <li><strong>Longitudinal Multi-Day Gap:</strong> Both MUCT and PICS 2D vary pose/lighting/expression largely within single sittings rather than across separate days, aging, hairstyles, and cameras.</li>
+      <li><strong>InsightFace Baseline (#212):</strong> Remains unexecuted on MUCT and PICS 2D until an authorized local quartet and operator non-commercial declaration are supplied.</li>
+      <li><strong>Enrollment Quality Gate Investigation:</strong> Track the PICS video-still enrollment rejection rate (<code>15/94</code> refs) as a dedicated observation before any pilot decision.</li>
+    </ul>
+  </section>
+
+  <footer>Generated 2026-12-21 UTC &middot; SentriFace Edge Phase 2 (#177, #197, #198, #211, #212, #213) &middot; Sanitized aggregate evidence (zero biometric data)</footer>
+</div>
+</body>
+</html>
