@@ -114,6 +114,21 @@ Retain each complete distribution in its own release, including checksums, prove
 
 The #201 coordinator requires the [paired acceptance update](issue-205.md) before the first cut. The private acceptance record needs `installed` results of `{"edge":"pass","flex":"pass"}`, `manifest_sha256` for Edge and `flex_manifest_sha256` for Flex, plus the release SHA, run, evidence and explicit approvals. Verify readback before publication and again before customer activation. Only the Edge manifest digest goes into the customer pin. Never publish the owner draft.
 
+### Installed release acceptance
+
+`scripts/windows_release_acceptance.py` runs the release-only installed checks on a disposable Windows host as administrator. Keep the inputs JSON, licence token, recognition files and photos outside the checkout. Each run writes a JSON report of hashes, counts and outcomes. A report counts as release evidence only with `"status": "PASS"` from the exact cut installers.
+
+```powershell
+# Admit the published pilot by its trusted manifest (name, size and SHA-256).
+python scripts/windows_release_acceptance.py verify-installer --installer SentriFaceEdge-3.1.0-Commercial-x64.exe --manifest release-manifest.json
+# Genuine upgrade: populate the pilot, refuse Edge, upgrade through Flex, compare state.
+python scripts/windows_release_acceptance.py upgrade --prior-installer SentriFaceEdge-3.1.0-Commercial-x64.exe --prior-manifest release-manifest.json --edge-installer SentriFaceEdge-X.Y.Z-x64.exe --flex-installer SentriFaceEdgeFlex-X.Y.Z-x64.exe --inputs C:\private\inputs.json --workspace C:\private\upgrade --report C:\private\upgrade.json
+# Licensed recognition with operator finalization, per edition, from a clean host.
+python scripts/windows_release_acceptance.py recognition --edition edge --installer SentriFaceEdge-X.Y.Z-x64.exe --inputs C:\private\inputs.json --workspace C:\private\edge --report C:\private\edge.json
+```
+
+The inputs file declares `authorization`, `license_token_file`, `models` and optional `replacement_models`. Each model entry has `detector`, `recognizer`, optional `calibration`, their `*_sha256` values and an `install` usage declaration with `"accept_responsibility": true`. `photos` lists `known` enrollment and query pairs, `unknown` photos and `multi_face` photos. Every face must be decided before the review can be completed. Edge must refuse replacement and rollback; Flex must replace and switch back. `--attach URL` exercises the harness against a running source server and reports only `HARNESS-ONLY`. Same-machine backup and recovery stays covered by `evidence/issue-205/installed.py`. The owner removed second-host recovery from the release requirements on 2026-12-21.
+
 Keep the original 3.0.0 and 3.1.0 Commercial filenames and manifests for verification and recovery. They are ineligible for customer slots. Check the [release index](RELEASES.md) for availability.
 
 ## Version authority
