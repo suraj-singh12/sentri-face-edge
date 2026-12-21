@@ -333,3 +333,66 @@ fabricated.
 .\scripts\prepare_independent.ps1 -PrivateDir C:\sfe-private\cohort-01 -PrepareModels
 ~~~
 
+## I6 · Windows MUCT candidate-only benchmark results (21 December 2026)
+
+Following explicit operator authorization by `suraj-singh12` on 21 December 2026
+for private offline candidate-only evaluation on the **MUCT Face Database**
+(`github.com/StephenMilborrow/muct`, University of Cape Town, 2008) with
+documented single-sitting and license-file caveats, the first Phase 2
+independent photographic benchmark was executed on Windows Server 2022 under
+Python 3.12.10 (`C:\sfe-trial-venv`, single-thread CPU, isolated encrypted
+SQLCipher store per process).
+
+### Cohort intake and freeze
+
+* **Source:** 5 official MUCT JPG tarballs (`muct-a`..`e-jpg-v1.tar.gz`) +
+  `muct-landmarks-v1.tar.gz` (76 human-annotated landmarks; mirrored `ir*` files
+  excluded before staging). Stored exclusively outside Git in owner-only NTFS
+  directories (`C:\sfe-priv\raw-muct`, `C:\sfe-priv\cohort-muct`).
+* **Screening (`scripts/prepare_independent.py`):** 1,011 acquired photos
+  (186 identities) → 264 excluded (219 DCT near-duplicate/mirror, 45
+  insufficient `< 5` usable photos) → **747 qualified photos** across **172
+  distinct identities** (calibration: 47 gallery / 84 refs, 11 known / 51
+  probes, 2 unknown / 12 probes; validation: 97 gallery / 178 refs, 49 known /
+  249 probes, 26 unknown / 173 probes, including verified identical twins 247
+  and 248).
+* **Manifest & Lock (`qa-evidence/phase2/validate.py --freeze`):** Frozen before
+  any model inference. Eligible gallery sizes locked to `[47]` (calibration)
+  and `[50, 97]` (validation). Candidate bundle (`YuNet` + `AuraFace-v1`)
+  verified against frozen SHA-256 pins (`candidate_090` and `exploratory_080`,
+  policy `0.47 / 0.52 / 0.57`, evaluator ambiguity gap `0.21`). InsightFace
+  baseline (`#212`) remained unavailable (zero local `.onnx` files).
+
+### Summary results (candidate-only; historical MAPIR kept separate)
+
+| Split · Gallery · Arm | Refs | Detection | Rank-1 | Eval FNIR | Eval FPIR | Check Primary FPIR | Unk Defer | Latency p50 / p95 | Peak Mem |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Calibration · G=47 · `candidate_090` | 84/84 | 63/63 (100.0%) | 51/51 (100.0%) | 0.00% (0/51) | 0.00% (0/12) | 8.33% (1/12) | 2 | 159.8 / 240.1 ms | 569.2 MiB |
+| Calibration · G=47 · `exploratory_080` | 84/84 | 63/63 (100.0%) | 51/51 (100.0%) | 0.00% (0/51) | 0.00% (0/12) | 8.33% (1/12) | 2 | 158.6 / 182.3 ms | 569.1 MiB |
+| Validation · G=50 · `candidate_090` | 90/91 | 422/422 (100.0%) | 249/249 (100.0%) | 0.00% (0/249) | 3.47% (6/173) | 3.47% (6/173) | 5 | 155.4 / 191.8 ms | 569.6 MiB |
+| Validation · G=50 · `exploratory_080` | 90/91 | 422/422 (100.0%) | 249/249 (100.0%) | 0.00% (0/249) | 3.47% (6/173) | 3.47% (6/173) | 5 | 155.3 / 169.8 ms | 569.1 MiB |
+| **Validation · G=97 · `candidate_090`** | **176/178** | **422/422 (100.0%)** | **249/249 (100.0%)** | **0.00% (0/249)** | **3.47% (6/173)** | **3.47% (6/173)** | **6** | **160.9 / 174.4 ms** | **569.2 MiB** |
+| **Validation · G=97 · `exploratory_080`** | **176/178** | **422/422 (100.0%)** | **249/249 (100.0%)** | **0.00% (0/249)** | **3.47% (6/173)** | **3.47% (6/173)** | **6** | **160.6 / 170.8 ms** | **569.5 MiB** |
+
+### Key findings, caveats, and recommendation
+
+* **Non-twin unknown rejection:** All 6 validation FPIR errors (`6/173 = 3.47%`,
+  95% component bootstrap CI `[0.0%, 10.84%]`) occurred exclusively on the
+  verified identical twin pair (`lookalike`: `6/6`). Across all **167 non-twin
+  unknown probes** (25 distinct non-twin people), evaluator FPIR and Check
+  Primary FPIR were both **0.00% (0/167)**, with 6 non-twin probes deferred by
+  the `0.21` ambiguity guard. Pairwise validation G=97 rates at `0.47`:
+  `FNMR = 0/459 (0.0000%)`, `FMR = 35/73,813 (0.0474%)`.
+* **0.90 vs 0.80 parity on MUCT:** Without extreme ±56° profile poses,
+  `candidate_090` and `exploratory_080` produced identical accuracy, detection,
+  deferral counts, and enrollment results (176/178 refs confirmed).
+* **Limitations & recommendation:** **Hold commercial adoption and keep both
+  0.90 and 0.80 in Phase 2 qualification.** MUCT is single-sitting multi-camera
+  / multi-lighting (not multi-day longitudinal), 26 unknown identities cannot
+  establish the 0.1% one-sided 95% FPIR bound (requires `>= 2,995` independent
+  unknown trials with zero errors), and the InsightFace baseline (`#212`) was
+  not executed. Sanitized aggregate artifacts (`summary.json`, `report.html`,
+  `SHA256SUMS`) are archived on `evidence/model-neutrality` under
+  `evidence/phase-2/p2.2-p2.3/2026-12-21-windows-muct/`.
+
+
