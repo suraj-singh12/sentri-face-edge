@@ -330,3 +330,7 @@ The [validation record](VALIDATION.md) reconciles the revised historical results
 ## #197 and #198 · Independent study checkpoint
 
 [Independent follow-up](INDEPENDENT.md) verifies the .80 diagnostic bytes and policy. New photographic evaluation remains blocked. Read the [standalone report and aggregates](https://github.com/suraj-singh12/sentri-face-edge/tree/41bd592934d76278316cb58ae7ffa39fd97fbe3d/evidence/phase-2/p2.2-p2.3/2026-12-20-independent) for limitations and planned measures.
+
+## Phase 2 qualification follow-up · 21 December 2026
+
+[I8](INDEPENDENT.md#i8--qualification-follow-up-21-december-2026) separates enrollment, detection and recognition losses in the archived PICS run and locates the #199 failure at the staged upload hard link. [Standalone report](https://github.com/suraj-singh12/sentri-face-edge/tree/786f002dcbc61cd665a86061af5ee7638ab2ca1e/evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/report.html). Commercial adoption remains on hold.

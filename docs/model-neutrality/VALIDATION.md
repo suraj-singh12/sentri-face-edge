@@ -216,3 +216,7 @@ and run M3. Preserve isolated libraries and evidence separation.
 ## #197 and #198 · Independent study checkpoint
 
 Continue with the [independent study](INDEPENDENT.md) and its versioned registration. The prior checks remain historical controls.
+
+## Phase 2 qualification follow-up · 21 December 2026
+
+Policy comparisons for MUCT and PICS are in [I8](INDEPENDENT.md#i8--qualification-follow-up-21-december-2026). The #209 synthetic parity checks remain the app-behavior record.

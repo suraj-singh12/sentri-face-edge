@@ -88,6 +88,12 @@ def enroll(engine, photos):
             continue
         if review["quality"] != "good":
             counts["quality_failed"] += 1
+            # Diagnostics only, decision unchanged. The protocol requires GOOD.
+            # The app's Reference Only flow confirms WARN as GOOD and asks the
+            # operator to choose Proof Only or Accept poor quality for BAD.
+            counts["quality_failed_" + str(review["quality"]).lower()] += 1
+            for reason in pending.quality.reasons:
+                counts["quality_reason_" + reason] += 1
             engine.cancel_reference_review(review_id)
             continue
         result = engine.confirm_reference(

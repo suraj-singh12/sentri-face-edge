@@ -102,6 +102,11 @@ def test_group_matching_scored_reject_and_early_exit(monkeypatch):
     assert report["policies_by_condition"]["group"]["evaluator"]["counts"]["known_defer"] == 1
     assert report["pair_distributions"]["genuine"]["n"] == report["pair_distributions"]["impostor"]["n"] == 1
     assert report["pairs"] == {"fmr_errors": 0, "fmr_n": 1, "fnmr_errors": 0, "fnmr_n": 1}
+    # Additive funnel: the deferred known, the known with no box and the unknown cases.
+    stages = report["funnel"]
+    assert stages["known"]["deferred"] == stages["known"]["no_box"] == 1
+    assert stages["unknown"]["no_box"] == stages["unknown"]["rejected"] == 1
+    assert stages["by_condition"]["group"]["known"] == stages["known"]
 
 
 @pytest.mark.skipif(not os.getenv("PHASE2_FIXTURE_CONFIG"), reason="One isolated fictional worker per invocation")

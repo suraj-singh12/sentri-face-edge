@@ -450,3 +450,109 @@ SQLCipher store per process).
 
 
 
+## I8 · Qualification follow-up (21 December 2026)
+
+Branch `feature/phase2-qualification-followups` from #213 head
+ad92de732b88e4ee497f2cbb85117b436a826efe. [Evidence, derived audit and
+standalone report](https://github.com/suraj-singh12/sentri-face-edge/tree/786f002dcbc61cd665a86061af5ee7638ab2ca1e/evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups).
+Linux x86-64 with GitHub access only. No package index, so no OpenCV,
+NumPy or ONNX Runtime. No Windows host, no Apple silicon, no private
+inputs or weights. **No new photographic inference.** Archived results
+stay frozen. Corrections below are new records.
+
+### Findings
+
+* **P2Q-01 · #218.** `compare.enroll` cancels every reference not rated
+  GOOD, as I0 prescribes. Reference Only in the app confirms WARN as GOOD
+  and offers Proof Only or Accept poor quality for BAD. At the 0.90
+  detector setting a single quality reason always yields WARN. The 15/94
+  PICS count is a protocol outcome, not the app refusing the photo. The
+  WARN/BAD split and reasons were not archived and are now recorded.
+* **P2Q-02 · #218.** PICS validation G=77: 53–56 detected known searches
+  belong to people with no confirmed reference. Unavailable references
+  explain 53–89 of 99 misses (23.25–39.04 of 43.42 points), detection
+  0–33 and recognition 10–13, without double counting. Detected searches
+  of enrolled people: 129 correct of 139–142 (90.85–92.81%). 25–30 of 36
+  known people enrolled. Calibration G=23 resolves exactly: 34/41.
+* **P2Q-03 · #197.** PICS labels are Haar boxes with 25 centred fallbacks.
+  At 0.90, 49 of 58 missed labels coincide with unmatched boxes in the
+  same pose group, at least 9 had none. Acquisition lies in
+  86.73–97.94%. The frozen 379/437 stands. The box generator is not committed.
+* **P2Q-04 · #197, #211.** G=50 to G=77 added 27 gallery-only people, 31
+  references and 11,749 pairs. Exactly 10 pairs reached Possible, each a
+  Strong false unknown suggestion in the moderate group. No known outcome
+  changed. Quarantine: G=50 1/209 is label-robust, G=77 is 11/209
+  original or 1/199 with the affected searches excluded, pending custodian
+  review of the source records. Scores do not establish identity.
+* **P2Q-05 · #211.** The 2026-12-21 Windows MUCT and consolidated
+  `SHA256SUMS` match only the CRLF form. LF digests are in the follow-up record.
+* **P2Q-06 · #211.** MUCT and PICS authority is recorded only in
+  automation-agent comments. No first-party owner record, custodian
+  receipt or exclusion record exists. The plan generators are not committed.
+* **P2Q-07 · #199, [#220](https://github.com/suraj-singh12/sentri-face-edge/issues/220).**
+  The staged upload hard link passes MAX_PATH at a 109-character data
+  directory. The pytest browser directory is about 118, giving 269. This is
+  application path handling under the default Windows limit, also present
+  on `dev`. Not fixed here because the change spans shared upload and
+  cleanup code and needs native Windows verification.
+* **P2Q-08 · #218, [#221](https://github.com/suraj-singh12/sentri-face-edge/issues/221).**
+  Reference Only describes a WARN face as "good quality".
+
+The five-photo rule applies to known and unknown study subjects. Gallery-only
+distractors need one reference attempt, as I4 states. On MUCT validation
+G=97 the 0.21 gap prevented 6 false suggestions against the Queue proxy and
+0 against Check, deferred no correct suggestion and kept 261 reviews.
+
+### Engineering changes
+
+Research tooling and tests only. No product, recognition, threshold,
+storage or calibration change.
+
+* `archive_audit.py`, `followup_report.py`: archived-aggregate bounds and
+  the standalone report. A randomized simulation checks the bounds.
+* `funnel.py` in `validate.measure`: one stage per search (unavailable
+  reference, input error, no box, box disagreement, not retrieved, below
+  Possible, deferred, wrong person, correct), overlaps, pose groups,
+  unknown suggestions by nested gallery and distinct pairs, and the
+  secondary box rule's outcome kept apart.
+* `compare.enroll`: WARN or BAD status and reason codes. GOOD-only stays.
+* `scripts/windows_path_depth_probe.py` and `scripts/verify_baseline_bundle.py`.
+
+The evaluator code digest changed, so the private MUCT and PICS locks no
+longer match. A diagnostic replay needs a new lock and is exploratory.
+
+### Acceptance matrix
+
+| Issue | Criterion | State |
+|---|---|---|
+| #177 | P2.1 integration | VERIFIED (historical) |
+| #177 | P2.0 rights, P2.2 paired baseline, P2.3 held-out validation | PARTIAL: N41 open, baseline MAPIR only, custody unverified |
+| #197 | Detection misses apart from rejections and false suggestions, early exits | VERIFIED on archived runs, enrollment overlap bounded |
+| #197 | Owner targets, frozen candidate, multi-session cohort | BLOCKED on owner and #211 |
+| #197 | Rates with denominators and uncertainty, adoption statement | VERIFIED: insufficient for adoption |
+| #198 | Synthetic tiers, gap, ties, references, prompts, confirmation | VERIFIED in #209, not re-run |
+| #198 | Intended behavior | PENDING owner decision |
+| #199 | Operation and lengths, component | PARTIAL: static trace, native run pending |
+| #199 | Both profiles at both depths after correction | BLOCKED on #220 and Windows |
+| #200 | All | BLOCKED: no Apple silicon |
+| #211 | Custodian authority, ground truth, exclusions | PARTIAL / PENDING: P2Q-03, P2Q-04, P2Q-06 |
+| #211 | Disjoint splits, nested galleries, locked preflight | PARTIAL: single sitting, no groups, agent-reported locks |
+| #212 | All | BLOCKED: no authorized bundle |
+| #218 | Sub-check attribution | PARTIAL: traced and instrumented, private replay pending |
+| #218 | Desired behavior documented, no threshold change | VERIFIED: P2Q-01, #221 |
+
+### Resume
+
+~~~sh
+git fetch origin feature/phase2-qualification-followups evidence/model-neutrality
+git switch feature/phase2-qualification-followups
+git show 786f002d:evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/README.md
+python scripts/verify_baseline_bundle.py "$PRIVATE/base" --engine   # #212, once supplied
+python scripts/windows_path_depth_probe.py "$DATA_DIR" --exercise    # #199, Windows
+~~~
+
+On the Windows host with the private inputs, run one diagnostic replay per
+cohort under a new lock, as in the evidence README, and archive only the
+`enrollment` counters and `funnel` block after small-cell review. Then
+verify PICS boxes, have the custodian check the Aberdeen labels, and
+record owner authority in #211. **A · continue independent qualification.**

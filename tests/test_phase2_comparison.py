@@ -138,3 +138,44 @@ def test_conservative_profile_is_bound_and_matches_gallery_cutoffs(tmp_path):
         assert _match_policy(engine, cut)["classification"] == tier
         assert _match_policy(engine, cut - .001)["classification"] != tier
     assert not _match_policy(engine, .469)["is_known"]
+
+
+def test_reference_quality_rejections_record_app_status_and_reasons(tmp_path):
+    """Decision unchanged: only GOOD is confirmed. WARN and BAD are kept apart with their reasons."""
+    from sentriface.models import FaceBox, QualityReport, QualityStatus
+
+    reports = {"good": QualityReport(QualityStatus.GOOD, .9),
+               "warn": QualityReport(QualityStatus.WARN, .65, ("too_blurry",)),
+               "bad": QualityReport(QualityStatus.BAD, .4, ("too_blurry", "too_dark"))}
+    order = ["good", "warn", "bad", "warn"]
+    photos = []
+    for i, status in enumerate(order):
+        path = tmp_path / f"{i}.png"
+        path.write_bytes(bytes([i]) * 8)
+        photos.append({"file": path, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                       "faces": [{"id": "person", "role": "gallery", "box": [0, 0, 10, 10]}]})
+    confirmed, cancelled = [], []
+    pending = {}
+
+    def prepare(path, person):
+        status = order[len(pending)]
+        pending[f"r{len(pending)}"] = SimpleNamespace(face=SimpleNamespace(box=FaceBox(0, 0, 10, 10, .95)),
+                                                      quality=reports[status])
+        return {"review_id": f"r{len(pending) - 1}", "quality": status}
+
+    engine = SimpleNamespace(
+        config=SimpleNamespace(data_dir=tmp_path / "db", storage_key=None),
+        store=SimpleNamespace(create_person=lambda name: SimpleNamespace(person_id="p1"),
+                              get_pending_addition=lambda staged: pending[staged],
+                              list_embeddings=lambda: [SimpleNamespace(person_id="p1")]),
+        graph=SimpleNamespace(get_photo_review=lambda review: SimpleNamespace(
+            faces=[SimpleNamespace(staged_face_id=review)])),
+        prepare_reference_review=prepare,
+        cancel_reference_review=cancelled.append,
+        confirm_reference=lambda review, *args, **kwargs: confirmed.append(review) or {"created_reference_ids": ["x"]},
+    )
+    people, gallery, counts = compare.enroll(engine, photos)
+    assert confirmed == ["r0"] and cancelled == ["r1", "r2", "r3"]
+    assert counts["confirmed"] == 1 and counts["quality_failed"] == 3
+    assert counts["quality_failed_warn"] == 2 and counts["quality_failed_bad"] == 1
+    assert counts["quality_reason_too_blurry"] == 3 and counts["quality_reason_too_dark"] == 1

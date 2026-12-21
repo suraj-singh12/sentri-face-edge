@@ -90,3 +90,7 @@ N41 remains open. [Pipeline and review evidence](VALIDATION.md) separates 16 det
 ## #197 and #198 · Independent study checkpoint
 
 N41 remains open. [Independent trial review](INDEPENDENT.md) found no admissible cohort or locally authorized baseline quartet. The shared-image bootstrap now accounts for connected subjects.
+
+## Phase 2 qualification follow-up · 21 December 2026
+
+N41 remains open. New records P2Q-01 to P2Q-08 in [I8](INDEPENDENT.md#i8--qualification-follow-up-21-december-2026): the GOOD-only benchmark rule behind the PICS reference count, bounded enrollment and box-rule losses, the quarantined nested-gallery jump, CRLF-only checksums, agent-only authority records, the Windows MAX_PATH upload defect ([#220](https://github.com/suraj-singh12/sentri-face-edge/issues/220)) and WARN shown as good quality ([#221](https://github.com/suraj-singh12/sentri-face-edge/issues/221)).

@@ -20,8 +20,9 @@ import onnxruntime as ort
 
 from benchmark import digest, load_manifest, peak_memory_mib, summary
 from compare import PINS, Capture, enroll
+from funnel import Funnel, bands, contained
 from mapir import face_signature
-from operating_points import Policy, Probe
+from operating_points import Policy, Probe, decision
 from trial import Scores, components, detection_interval, gallery_plan, select_gallery, summarize
 from sentriface import cli
 from sentriface.api_server import UPLOAD_RESIZE_LIMIT_BYTES, _decode_upload_image, _match_policy
@@ -136,6 +137,13 @@ def measure(engine, photos, policy, *, independent=False):
     if not gallery:
         raise ValueError("No eligible gallery. Record enrollment failure before proceeding.")
     engine.embedder = Capture(engine.embedder)
+    try:
+        plan = gallery_plan(photos)
+    except ValueError:
+        plan = {}
+    enrolled = {item.person_id for item in gallery}
+    band = bands(plan, people)
+    funnels = defaultdict(lambda: Funnel(enrolled, band))
     conditions = defaultdict(Counter)
     clusters = components(photos)
     probes = defaultdict(list)
@@ -168,6 +176,8 @@ def measure(engine, photos, policy, *, independent=False):
             for face in labels:
                 counts[face["role"] + "_input_error"] += 1
                 record(Probe(face["id"], face["role"] == "known"))
+                for tracker in (funnels[None], funnels[condition]):
+                    tracker.input_error(face["role"], people.get(face["id"]))
             continue
         elapsed.append((perf_counter() - start) * 1000)
         matched = assign(labels, results)
@@ -190,6 +200,22 @@ def measure(engine, photos, policy, *, independent=False):
             if j not in matched:
                 counts[role + "_missed"] += 1
                 record(Probe(key, known))
+                spare = [i for i in range(len(results)) if i not in matched.values()]
+                boxes = {i: (b.x, b.y, b.width, b.height) for i, b in ((i, results[i].face.box) for i in spare)}
+                label = tuple(face["box"])
+                truth = people.get(key)
+                for tracker in (funnels[None], funnels[condition]):
+                    tracker.missed(role, truth, label, list(boxes.values()))
+                inside = [i for i in spare if contained(boxes[i], label)]
+                if inside:
+                    # Secondary box-rule analysis only. The IoU >= .50 result above stands.
+                    other = results[max(inside, key=lambda i: results[i].face.box.confidence)].matches
+                    ids = [m.person_id for m in other]
+                    alt = Probe(key, known, ids.index(truth) + 1 if truth in ids else None,
+                                other[0].score if other else None,
+                                other[0].score - other[1].score if len(other) > 1 else None)
+                    for tracker in (funnels[None], funnels[condition]):
+                        tracker.secondary(role, truth, alt.rank, decision(alt, policy))
                 continue
             index = matched[j]
             result = results[index]
@@ -215,6 +241,9 @@ def measure(engine, photos, policy, *, independent=False):
             top = ranked[0].score
             gap = top - ranked[1].score if len(ranked) > 1 else None
             record(Probe(key, known, rank, top, gap))
+            tier = decision(ordered[-1], policy)
+            for tracker in (funnels[None], funnels[condition]):
+                tracker.scored(role, truth, rank, tier, key, ranked[0].person_id)
             counts["rank1"] += int(rank == 1)
             counts["rank5"] += int(rank is not None)
             if result.decision.value != "unknown" and _match_policy(engine, top)["is_known"]:
@@ -234,7 +263,10 @@ def measure(engine, photos, policy, *, independent=False):
             or primary["wrong_known"] != total["check_wrong_known"]
             or primary["unknown_suggested"] != total["check_wrong_unknown"]):
         raise ValueError("Check primary projection disagrees with engine and API")
-    return {"enrollment": enrollment, "conditions": conditions, "pairs": pairs,
+    # Additive diagnostics. The frozen measures above are unchanged.
+    funnel = funnels.pop(None, Funnel(enrolled, band)).export()
+    funnel["by_condition"] = {name: tracker.export() for name, tracker in sorted(funnels.items())}
+    return {"enrollment": enrollment, "conditions": conditions, "pairs": pairs, "funnel": funnel,
             "total": total, **policies, "policies_by_condition": by_condition,
             "pair_distributions": {k: v.export() for k, v in distributions.items()},
             "detection_excluding_input_errors": detection_interval(locations),

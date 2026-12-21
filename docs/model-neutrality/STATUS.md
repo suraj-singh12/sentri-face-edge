@@ -175,3 +175,7 @@ legacy sibling alongside the ordinary data, licensing and firewall checks.
 ## #197 and #198 · Independent study checkpoint
 
 No independent scores were obtained. [Access review and resume procedure](INDEPENDENT.md) for #211 and #212. Both candidate workers passed with fictional controls only.
+
+## Phase 2 qualification follow-up · 21 December 2026
+
+Branch `feature/phase2-qualification-followups` from #213 ad92de73. Archived MUCT and PICS results re-analysed without new inference. [Follow-up record](INDEPENDENT.md#i8--qualification-follow-up-21-december-2026) and [evidence](https://github.com/suraj-singh12/sentri-face-edge/tree/786f002dcbc61cd665a86061af5ee7638ab2ca1e/evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups). #177, #197–#200, #211, #212 and #218 stay open. New findings #220 and #221.
