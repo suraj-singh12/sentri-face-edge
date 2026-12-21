@@ -171,3 +171,7 @@ legacy sibling alongside the ordinary data, licensing and firewall checks.
 ## #197 and #198 · 20 December 2026
 
 [Isolated handoff](VALIDATION.md) from #195 ec93a0000450244a4503c508d89dc893316d71fc. Linux workflow checks passed. Independent photographic validation is blocked on data and the authorized baseline quartet. No release or integration.
+
+## #197 and #198 · Independent study checkpoint
+
+No independent scores were obtained. [Access review and resume procedure](INDEPENDENT.md) for #211 and #212. Both candidate workers passed with fictional controls only.

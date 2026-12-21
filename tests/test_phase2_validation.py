@@ -94,6 +94,13 @@ def test_group_matching_scored_reject_and_early_exit(monkeypatch):
     assert totals["check_correct"] == totals["known_defer"] == 1
     assert report["evaluator"]["fnir"]["errors"] == 2
     assert report["all_ms"]["n"] == 2 and report["all_labels_scored_ms"]["n"] == 1
+    assert report["no_detection_ms"]["n"] == 1
+    assert report["incomplete_localization_ms"]["n"] == report["input_error_ms"]["n"] == 0
+    assert report["check_primary"]["fnir"]["errors"] == 1
+    assert report["possible_without_guard"]["fnir"]["errors"] == 1
+    assert report["detection_excluding_input_errors"]["components"] == 1
+    assert report["policies_by_condition"]["group"]["evaluator"]["counts"]["known_defer"] == 1
+    assert report["pair_distributions"]["genuine"]["n"] == report["pair_distributions"]["impostor"]["n"] == 1
     assert report["pairs"] == {"fmr_errors": 0, "fmr_n": 1, "fnmr_errors": 0, "fnmr_n": 1}
 
 

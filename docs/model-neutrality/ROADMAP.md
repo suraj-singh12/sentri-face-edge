@@ -115,3 +115,7 @@ The [paired pose study](PHASE2.md#mapir-pose-study) leaves P2.2 and P2.3 qualifi
 ## #197 and #198 · 20 December 2026
 
 [Next controlled comparison](VALIDATION.md) requires independently labelled longitudinal subjects, larger galleries, verified hard negatives, real groups, approved error budgets and authorized bundles. Keep the same reported splits and do not refit on final scores.
+
+## #197 and #198 · Independent study checkpoint
+
+Use [the registered trial](INDEPENDENT.md) once a custodian clears #211 and the responsible operator resolves #212 for baseline scoring. Record actual splits and private freeze before any inference.

@@ -79,3 +79,7 @@ Authorized operators should request that reference from the owner and locate the
 ## #197 and #198 · 20 December 2026
 
 [Permanent record and six checksums](https://github.com/suraj-singh12/sentri-face-edge/tree/5c4d5d790b5332c25e8fd15c07bac57b3ec43a71/evidence/phase-2/p2.2-p2.3/2026-12-20-validation) for source 3188d142386f4a2d7800a8021be9deb892539f01. The [handoff](VALIDATION.md) separates R2 Windows derivations from Linux synthetic regressions. No new photographic qualification.
+
+## #197 and #198 · Independent study checkpoint
+
+[Independent trial evidence, archived checks and reproducible commands](https://github.com/suraj-singh12/sentri-face-edge/tree/41bd592934d76278316cb58ae7ffa39fd97fbe3d/evidence/phase-2/p2.2-p2.3/2026-12-20-independent) for code 8f23ac0cc7665d6de18172b15a455b67bf1c1915. The blocked trial has no photographic results. R2 inputs remain unchanged.

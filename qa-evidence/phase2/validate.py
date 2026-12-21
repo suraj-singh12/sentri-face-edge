@@ -21,7 +21,8 @@ import onnxruntime as ort
 from benchmark import digest, load_manifest, peak_memory_mib, summary
 from compare import PINS, Capture, enroll
 from mapir import face_signature
-from operating_points import Policy, Probe, evaluate
+from operating_points import Policy, Probe
+from trial import Scores, components, detection_interval, gallery_plan, select_gallery, summarize
 from sentriface import cli
 from sentriface.api_server import UPLOAD_RESIZE_LIMIT_BYTES, _decode_upload_image, _match_policy
 from sentriface.components import yunet_auraface as adapter
@@ -33,6 +34,7 @@ from sentriface.models import FaceBox
 from sentriface.offline_guard import install_offline_guard
 
 QA = Path(__file__).resolve().parent
+SPEC = QA / "independent-v1.json"
 SOURCE = QA.parents[1] / "src" / "sentriface"
 CANDIDATE = Policy(.47, .52, .57, .21)
 CONFIGS = {
@@ -105,7 +107,7 @@ def screen(path):
 def protocol(manifest):
     files = sorted(QA.glob("*.py")) + sorted(SOURCE.rglob("*.py"))
     code = hashlib.sha256("".join(digest(p) for p in files).encode()).hexdigest()
-    return {"manifest": digest(manifest), "code": code, "candidate_profile": PROFILE,
+    return {"spec_sha256": digest(SPEC), "manifest": digest(manifest), "code": code, "candidate_profile": PROFILE,
             "baseline_profile": PINS["baseline"][1],
             "configs": {k: [space, asdict(policy)] for k, (space, policy) in CONFIGS.items()},
             "runtime": {"platform": platform.platform(), "python": platform.python_version(),
@@ -127,7 +129,7 @@ def assign(annotations, results):
     return matched
 
 
-def measure(engine, photos, policy):
+def measure(engine, photos, policy, *, independent=False):
     people, gallery, enrollment = enroll(engine, photos)
     enrollment["references_failed"] = enrollment["attempted"] - enrollment.get("confirmed", 0)
     enrollment["people_attempted"] = len(people)
@@ -135,7 +137,17 @@ def measure(engine, photos, policy):
         raise ValueError("No eligible gallery. Record enrollment failure before proceeding.")
     engine.embedder = Capture(engine.embedder)
     conditions = defaultdict(Counter)
+    clusters = components(photos)
     probes = defaultdict(list)
+    ordered = []
+    locations = []
+    distributions = {key: Scores() for key in ("genuine", "impostor")}
+    early, partial, aborted = [], [], []
+
+    def record(probe):
+        ordered.append(probe)
+        probes[condition].append(probe)
+
     pairs = Counter(fmr_n=0, fmr_errors=0, fnmr_n=0, fnmr_errors=0)
     elapsed, successful = [], []
     for photo in photos:
@@ -152,9 +164,10 @@ def measure(engine, photos, policy):
         except InputImageError:
             # The app aborts the entire call. Never credit a scored rejection.
             elapsed.append((perf_counter() - start) * 1000)
+            aborted.append(elapsed[-1])
             for face in labels:
                 counts[face["role"] + "_input_error"] += 1
-                probes[condition].append(Probe(face["id"], face["role"] == "known"))
+                record(Probe(face["id"], face["role"] == "known"))
             continue
         elapsed.append((perf_counter() - start) * 1000)
         matched = assign(labels, results)
@@ -166,12 +179,17 @@ def measure(engine, photos, policy):
         counts["detected"] += len(matched)
         if len(matched) == len(labels):
             successful.append(elapsed[-1])
+        elif not results:
+            early.append(elapsed[-1])
+        else:
+            partial.append(elapsed[-1])
         for j, face in enumerate(labels):
             key, role = face["id"], face["role"]
             known = role == "known"
+            locations.append((clusters[key], j in matched))
             if j not in matched:
                 counts[role + "_missed"] += 1
-                probes[condition].append(Probe(key, known))
+                record(Probe(key, known))
                 continue
             index = matched[j]
             result = results[index]
@@ -181,6 +199,7 @@ def measure(engine, photos, policy):
             for ref in gallery:
                 score = _cosine(vector, ref.vector)
                 genuine = ref.person_id == truth
+                distributions["genuine" if genuine else "impostor"].add(score)
                 metric = "fnmr" if genuine else "fmr"
                 pairs[metric + "_n"] += 1
                 pairs[metric + "_errors"] += int((score < policy.possible) == genuine)
@@ -195,25 +214,37 @@ def measure(engine, photos, policy):
             rank = ids.index(truth) + 1 if truth in ids else None
             top = ranked[0].score
             gap = top - ranked[1].score if len(ranked) > 1 else None
-            probes[condition].append(Probe(key, known, rank, top, gap))
+            record(Probe(key, known, rank, top, gap))
             counts["rank1"] += int(rank == 1)
             counts["rank5"] += int(rank is not None)
             if result.decision.value != "unknown" and _match_policy(engine, top)["is_known"]:
                 counts["check_primary"] += 1
                 counts["check_correct" if rank == 1 else "check_wrong_" + role] += 1
-    all_probes = []
+    by_condition = {}
     for condition, subset in probes.items():
-        conditions[condition].update(evaluate(subset, policy)["counts"])
-        all_probes.extend(subset)
+        # Condition rows are descriptive. The index-search bound is for the primary trial.
+        by_condition[condition] = summarize(subset, policy, clusters)
+        conditions[condition].update(by_condition[condition]["evaluator"]["counts"])
     total = Counter()
     for counts in conditions.values():
         total.update(counts)
+    policies = summarize(ordered, policy, clusters, independent)
+    primary = policies["check_primary"]["counts"]
+    if (primary["correct"] != total["check_correct"] or primary["review"] != total["check_primary"]
+            or primary["wrong_known"] != total["check_wrong_known"]
+            or primary["unknown_suggested"] != total["check_wrong_unknown"]):
+        raise ValueError("Check primary projection disagrees with engine and API")
     return {"enrollment": enrollment, "conditions": conditions, "pairs": pairs,
-            "total": total, "evaluator": evaluate(all_probes, policy),
+            "total": total, **policies, "policies_by_condition": by_condition,
+            "pair_distributions": {k: v.export() for k, v in distributions.items()},
+            "detection_excluding_input_errors": detection_interval(locations),
+            "no_detection_ms": summary(early), "incomplete_localization_ms": summary(partial),
+            "input_error_ms": summary(aborted),
             "all_ms": summary(elapsed), "all_labels_scored_ms": summary(successful)}
 
 
-def run(name, bundle, scratch, photos):
+def run(name, bundle, scratch, photos, *, independent=False):
+    arm = json.loads(SPEC.read_bytes())["arms"][name]
     space, policy = CONFIGS[name]
     candidate = name != "baseline"
     expected = PINS["candidate" if candidate else "baseline"][1]
@@ -236,6 +267,8 @@ def run(name, bundle, scratch, photos):
             profile.write_bytes(json.dumps(data, sort_keys=True).encode() if confidence == .80 else source.read_bytes())
         else:
             shutil.copyfile(bundle / "calibration.json", profile)
+        if digest(profile) != arm["trial_calibration_sha256"] or asdict(policy) != arm["policy"]:
+            raise ValueError("Effective calibration or ambiguity policy differs from preregistration")
         config = RuntimeConfig(data_dir=directory / "db", detector_model=directory / "detector.onnx",
                                recognizer_model=directory / "recognizer.onnx", top_k=5,
                                storage_key=secrets.token_bytes(32))
@@ -244,12 +277,13 @@ def run(name, bundle, scratch, photos):
               patch.object(adapter.YuNetDetector, "confidence_threshold", confidence),
               closing(cli.build_onnx_engine(config)) as engine):
             cfg = engine.config
-            if (engine.embedding_space.fingerprint != space
+            if (engine.embedding_space.fingerprint != space or space != arm["fingerprint"]
+                    or json.loads(engine.embedding_space.serialize()) != arm["pipeline"]
                     or (cfg.possible_confidence, cfg.medium_confidence, cfg.high_confidence)
                     != (policy.possible, policy.likely, policy.strong)):
                 raise ValueError("Model, preprocessing or policy drift")
             engine.initialize()
-            result = measure(engine, photos, policy)
+            result = measure(engine, photos, policy, independent=independent)
             result.update(fingerprint=space, pipeline=json.loads(engine.embedding_space.serialize()),
                           calibration_sha256=digest(profile), peak_mib=round(peak_memory_mib(), 2))
             return result
@@ -262,6 +296,7 @@ def main():
     parser.add_argument("--freeze", action="store_true")
     parser.add_argument("--config", choices=CONFIGS)
     parser.add_argument("--split", choices=["calibration", "validation"])
+    parser.add_argument("--gallery-size", type=int, help="Locked size, defaults to full primary gallery")
     parser.add_argument("--bundle", type=Path)
     parser.add_argument("--scratch", type=Path)
     args = parser.parse_args()
@@ -269,7 +304,10 @@ def main():
     cv2.setNumThreads(1)
     frozen = protocol(args.manifest)
     if args.freeze:
-        screen(args.manifest)
+        inventory = screen(args.manifest)
+        for split in ("calibration", "validation"):
+            subset = [p for p in inventory if p["split"] == split]
+            print(split, "eligible gallery sizes", sorted(gallery_plan(subset)))
         if protocol(args.manifest) != frozen:
             parser.error("Inputs changed during screening")
         with args.lock.open("x") as file:
@@ -282,7 +320,13 @@ def main():
     photos = [photo for photo in screen(args.manifest) if photo["split"] == args.split]
     if protocol(args.manifest) != frozen:
         parser.error("Inputs changed before measurement")
-    result = run(args.config, args.bundle, args.scratch, photos)
+    review = json.loads(args.manifest.read_bytes())["independent_review"]
+    primary = args.gallery_size in (None, max(gallery_plan(photos)))
+    independent = review.get("independent_index_sampling_verified") is True
+    photos = select_gallery(photos, args.gallery_size)
+    result = run(args.config, args.bundle, args.scratch, photos,
+                 independent=independent and primary and args.split == "validation")
+    result.update(primary_gallery=primary, spec_sha256=frozen["spec_sha256"])
     if protocol(args.manifest) != frozen:
         parser.error("Inputs changed during measurement")
     result.update(runtime=frozen["runtime"], split=args.split, configuration=args.config)

@@ -57,8 +57,11 @@ def cluster_interval(errors):
     if len(rows) < 2:
         return None
     rng = np.random.default_rng(177)
-    draws = rng.integers(len(rows), size=(2000, len(rows)))
-    totals = rows[draws].sum(axis=1)
+    # Preserve the seed and draw order while bounding scratch memory at larger galleries.
+    totals = np.empty((2000, 2), dtype=np.int64)
+    for start in range(0, len(totals), 50):
+        draws = rng.integers(len(rows), size=(50, len(rows)))
+        totals[start:start + 50] = rows[draws].sum(axis=1)
     return np.percentile(totals[:, 0] / totals[:, 1], [2.5, 97.5]).round(4).tolist()
 
 

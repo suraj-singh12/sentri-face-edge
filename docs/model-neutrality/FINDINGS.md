@@ -86,3 +86,7 @@ Read the exact CSV row AND applicable full report section, evidence excerpts and
 ## #197 and #198 · 20 December 2026
 
 N41 remains open. [Pipeline and review evidence](VALIDATION.md) separates 16 detection losses and five score rejections at .90. Exploratory .80 leaves 13 score rejections and no conservative gap loss. No proven alignment defect or redistribution clearance.
+
+## #197 and #198 · Independent study checkpoint
+
+N41 remains open. [Independent trial review](INDEPENDENT.md) found no admissible cohort or locally authorized baseline quartet. The shared-image bootstrap now accounts for connected subjects.

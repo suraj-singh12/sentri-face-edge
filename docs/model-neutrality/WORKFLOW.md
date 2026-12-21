@@ -45,3 +45,7 @@ Use the [archived commands and prerequisites](https://github.com/suraj-singh12/s
 ## #197 and #198 · 20 December 2026
 
 Follow the [prospective procedure](VALIDATION.md) with a private read-only freeze, a new encrypted library and a fresh process per split and configuration. Distinguish API tiers, primary comparisons and evaluator deferrals.
+
+## #197 and #198 · Independent study checkpoint
+
+Use [the independent protocol](INDEPENDENT.md) for fixed known/unknown probes and nested galleries. Reserve the exact upper bound for verified independent index searches, separate from all-search FPIR.
