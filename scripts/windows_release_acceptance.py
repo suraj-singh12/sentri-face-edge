@@ -356,9 +356,16 @@ def owner_account():
     return {"username": "acceptance-owner", "password": secrets.token_urlsafe(18) + "-Aa9"}
 
 
+def require_release_inputs(inputs):
+    for key in ("license_token", "models", "replacement_models"):
+        require(inputs.get(key), f"Release acceptance requires {key}")
+
+
 def run_recognition(args, report):
     inputs, workspace = load_inputs(args.inputs), private_workspace(args.workspace)
     owner, edge, attached = owner_account(), args.edition == "edge", bool(args.attach)
+    if not attached:
+        require_release_inputs(inputs)
     if attached:
         app = App(workspace / "data", attach=args.attach)
         report.data.update(target="attached-source-server")
@@ -378,7 +385,7 @@ def run_recognition(args, report):
             require(app.call("models/status").get("protected") == edge, "Edition protection state is wrong")
             report.step("recognition-ready", protected=edge)
         people = recognition_suite(app, inputs["photos"], report, complete_set=not attached)
-        if not attached and inputs.get("replacement_models"):
+        if not attached:
             if edge:
                 install_models(app, inputs["replacement_models"], reject={"recognition_protected", 403, 409})
                 app.call("models/rollback/prepare", {}, reject={"recognition_protected", 403, 409})
@@ -402,6 +409,7 @@ def snapshot(data_dir, out):
 
 def run_upgrade(args, report):
     inputs, workspace = load_inputs(args.inputs), private_workspace(args.workspace)
+    require_release_inputs(inputs)
     prior = verify_installer(args.prior_installer, args.prior_manifest)
     report.data.update(prior=prior, edge_sha256=sha256(args.edge_installer), flex_sha256=sha256(args.flex_installer))
     require(registration() is None, "Start from a host without SentriFace installed")
