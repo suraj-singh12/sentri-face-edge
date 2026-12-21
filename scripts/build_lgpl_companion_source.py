@@ -15,10 +15,15 @@ unsupported three-year written-offer commitment.
 from __future__ import annotations
 
 import argparse
+import email.utils
 import hashlib
+import http.client
 import json
+import time
+import urllib.error
 import urllib.request
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -93,17 +98,55 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def _download_file(url: str, destination: Path, *, timeout: int = 120) -> None:
+# Upstream hosts (notably raw.githubusercontent.com) rate-limit shared CI runner addresses.
+RETRYABLE_HTTP_STATUS = frozenset({408, 429, 500, 502, 503, 504})
+DOWNLOAD_ATTEMPTS = 6
+BACKOFF_SECONDS = 2.0
+MAX_RETRY_DELAY_SECONDS = 120.0
+
+
+def _retry_delay(attempt: int, retry_after: str | None) -> float:
+    """Honour the server's Retry-After (seconds or HTTP date) within a bound, else back off exponentially."""
+    if retry_after:
+        try:
+            delay = float(retry_after)
+        except ValueError:
+            try:
+                delay = (email.utils.parsedate_to_datetime(retry_after) - datetime.now(timezone.utc)).total_seconds()
+            except (TypeError, ValueError):
+                delay = None
+        if delay is not None:
+            return min(max(delay, 0.0), MAX_RETRY_DELAY_SECONDS)
+    return min(BACKOFF_SECONDS * 2 ** attempt, MAX_RETRY_DELAY_SECONDS)
+
+
+def _download_file(url: str, destination: Path, *, timeout: int = 120,
+                   attempts: int = DOWNLOAD_ATTEMPTS, sleep=time.sleep) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     tmp = destination.with_suffix(destination.suffix + ".part")
     req = urllib.request.Request(url, headers={"User-Agent": "SentriFace-Edge-Compliance/2.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp, tmp.open("wb") as out:
-        while True:
-            chunk = resp.read(1024 * 1024)
-            if not chunk:
-                break
-            out.write(chunk)
-    tmp.replace(destination)
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp, tmp.open("wb") as out:
+                while True:
+                    chunk = resp.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+            tmp.replace(destination)
+            return
+        except urllib.error.HTTPError as exc:
+            tmp.unlink(missing_ok=True)
+            if exc.code not in RETRYABLE_HTTP_STATUS or attempt + 1 == attempts:
+                raise RuntimeError(f"Download failed with HTTP {exc.code} after {attempt + 1} attempt(s): {url}") from exc
+            delay = _retry_delay(attempt, exc.headers.get("Retry-After") if exc.headers else None)
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as exc:
+            tmp.unlink(missing_ok=True)
+            if attempt + 1 == attempts:
+                raise RuntimeError(f"Download failed after {attempt + 1} attempt(s): {url} ({exc})") from exc
+            delay = _retry_delay(attempt, None)
+        print(f"Retrying {url} in {delay:.0f}s (attempt {attempt + 2}/{attempts})", flush=True)
+        sleep(delay)
 
 
 def build_companion_source_package(

@@ -1137,6 +1137,65 @@ def test_companion_rejects_a_pinned_input_with_the_wrong_hash(tmp_path):
             version=VERSION, download_fn=download, recipes_dir=recipes)
 
 
+def _flaky_download(monkeypatch, tmp_path, failures, **kwargs):
+    from scripts import build_lgpl_companion_source as lgpl
+
+    calls, sleeps = [], []
+
+    def urlopen(request, timeout):
+        calls.append(request.full_url)
+        if failures:
+            raise failures.pop(0)
+        return io.BytesIO(b"exact upstream bytes")
+
+    monkeypatch.setattr(lgpl.urllib.request, "urlopen", urlopen)
+    target = tmp_path / "cache" / "file.sh"
+    lgpl._download_file("https://raw.githubusercontent.com/x/file.sh", target, sleep=sleeps.append, **kwargs)
+    return target, calls, sleeps
+
+
+def _http_error(code, retry_after=None):
+    from email.message import Message
+
+    headers = Message()
+    if retry_after is not None:
+        headers["Retry-After"] = retry_after
+    return urllib.error.HTTPError("https://raw.githubusercontent.com/x/file.sh", code, "error", headers, None)
+
+
+def test_companion_download_retries_rate_limits_and_server_errors(tmp_path, monkeypatch):
+    failures = [_http_error(429, "7"), _http_error(503), urllib.error.URLError("reset"), _http_error(429, "86400")]
+    target, calls, sleeps = _flaky_download(monkeypatch, tmp_path, failures)
+    assert target.read_bytes() == b"exact upstream bytes" and len(calls) == 5
+    assert sleeps == [7.0, 4.0, 8.0, 120.0]  # Retry-After first, bounded; otherwise exponential backoff
+    assert not list(target.parent.glob("*.part"))
+
+
+def test_companion_download_honours_an_http_date_retry_after():
+    from email.utils import format_datetime
+    from datetime import datetime, timedelta, timezone
+
+    from scripts.build_lgpl_companion_source import _retry_delay
+
+    later = format_datetime(datetime.now(timezone.utc) + timedelta(seconds=30), usegmt=True)
+    assert 25 <= _retry_delay(0, later) <= 30
+    assert _retry_delay(3, "not a date") == 16.0
+
+
+def test_companion_download_gives_up_after_bounded_attempts(tmp_path, monkeypatch):
+    failures = [_http_error(429) for _ in range(3)]
+    with pytest.raises(RuntimeError, match=r"HTTP 429 after 3 attempt\(s\): https://raw"):
+        _flaky_download(monkeypatch, tmp_path, failures, attempts=3)
+    assert not (tmp_path / "cache" / "file.sh").exists()
+
+
+def test_companion_download_does_not_retry_permanent_errors(tmp_path, monkeypatch):
+    failures = [_http_error(404)]
+    with pytest.raises(RuntimeError, match="HTTP 404 after 1 attempt"):
+        _flaky_download(monkeypatch, tmp_path, failures)
+    assert not failures
+
+
 def test_approval_register_names_the_release_blocking_decisions(tmp_path):
     register_text = (ROOT / rp.REGISTER).read_text(encoding="utf-8")
     register = json.loads(register_text)
