@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SentriFace Edge · Independent validation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f4f5;color:#162f42;font:16px/1.55 system-ui}main{max-width:990px;margin:auto;padding:4vw 3vw}header,section{padding:clamp(18px,4vw,42px);border-radius:18px;margin-bottom:18px;background:white}header{background:#102d40;color:white;border-top:6px solid #34c2ac}small{font:bold 12px monospace;letter-spacing:1.4px;color:#87e1d4}h1{font-size:clamp(29px,5vw,52px);line-height:1.12;margin:24px 0 12px}h2{margin:0 0 12px;line-height:1.2}p{max-width:76ch}b{color:#a74414}table{width:100%;border-collapse:collapse;text-align:left;font-size:clamp(12px,2vw,16px)}td,th{padding:11px 4px;border-bottom:1px solid #dae2e7}th{color:#4d6270}a{color:#046d68}pre{padding:15px;background:#eaf1f3;white-space:pre-wrap;overflow-wrap:anywhere}article{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}div{background:#edf5f4;border-radius:10px;padding:16px}strong{font-size:27px;display:block}i{display:block;background:#dfe9ed;height:12px;border-radius:4px;overflow:hidden}span{background:#087d78;height:100%;display:block}footer{font-size:13px;overflow-wrap:anywhere}
+</style><main>
+<header><small>SENTRIFACE EDGE　 /　 PHASE 2　 /　 21 DEC 2026</small>
+<h1>Independent validation is blocked</h1>
+<p>Five source checks stopped at the network proxy. No photographs entered the study. Keep the current recognition settings and defer deployment decisions.</p></header>
+<section><h2>Readiness against minimums</h2><article>
+<div>Photographs<strong>0 / 250</strong><i></i></div><div>Identities<strong>0 / 50</strong><i></i></div><div>Enrolled<strong>0 / 30</strong><i></i></div><div>Unknown<strong>0 / 20</strong><i></i></div></article>
+<p>0 downloaded · 0 rejected · 0 duplicate exclusions · 0 references · 0 known probes · 0 unknown probes.</p>
+<p><b>Audit incomplete.</b> No files were screened for duplicates, mirrors, reused captures or session leakage. Prior-subject exclusion remains unverified. Appearance, device, demographic, group and lookalike coverage are unknown. No manifest digest or trial lock exists.</p></section>
+<section><h2>Frozen comparison</h2>
+<table><tr><th>Pipeline</th><th>Independent result</th><th>Missing input</th></tr>
+<tr><td>InsightFace</td><td>Unmeasured</td><td>Cohort and authorized bundle</td></tr>
+<tr><td>YuNet + AuraFace 0.90</td><td>Unmeasured</td><td>Reviewed cohort and weights</td></tr>
+<tr><td>YuNet + AuraFace 0.80</td><td>Unmeasured</td><td>Reviewed cohort and weights</td></tr></table>
+<p>No new detection, identification, rejection, rank, review workload, gallery scaling, timing, memory or uncertainty estimates are available.</p></section>
+<section><h2>Historical context only · Windows R2</h2>
+<p>Correct evaluator outcomes across 65 known searches. These earlier subjects informed the 0.80 setting and cannot validate it independently.</p>
+<table><tr><th>Pipeline</th><th>Correct</th><th style="width:35%">Share of 65</th><th>Detected / 89</th></tr>
+<tr><td>InsightFace</td><td>62 / 65</td><td><i><span style="width:95.38461538461539%"></span></i></td><td>89</td></tr><tr><td>YuNet 0.90</td><td>44 / 65</td><td><i><span style="width:67.6923076923077%"></span></i></td><td>71</td></tr><tr><td>YuNet 0.80</td><td>52 / 65</td><td><i><span style="width:80%"></span></i></td><td>89</td></tr></table>
+<p>Lowering the detector cutoff recovered detections but left 13 known searches unsuccessful. Only two unknown people were tested. Even with zero false identifications, the proposed 0.1% upper limit at 95% confidence requires at least 2,995 independent unknown searches.</p>
+<a href="https://github.com/suraj-singh12/sentri-face-edge/blob/41bd592934d76278316cb58ae7ffa39fd97fbe3d/evidence/phase-2/p2.2-p2.3/2026-12-20-independent/results.json">Archived R2 figures</a></section>
+<section><h2>How to resume</h2><p>Obtain an approved private ZIP and reviewed index from a custodian, including explicit offline identification rights and proof of prior-subject exclusion. Use separate sessions and reserve unknown people outside enrollment. Review counts before freezing. Run candidate arms first if the baseline remains unavailable.</p>
+<pre>python -m pytest -q tests/test_independent_intake.py tests/test_phase2_independent.py
+python scripts/prepare_independent.py "${PRIVATE:?}"</pre>
+<p>12 engineering checks passed using non-photographic controls. Live publisher downloads remain untested.</p>
+<details><summary>Five metadata checks · CONNECT 403</summary><p>The proxy blocked each request before publisher contact. Publisher permission and availability remain unknown.</p><pre>curl -LsS --connect-timeout 15 --max-time 60 -o /dev/null 'https://cswww.essex.ac.uk/mv/allfaces/'
+curl -LsS --connect-timeout 15 --max-time 60 -o /dev/null 'https://www.anefian.com/research/face_reco.htm'
+curl -LsS --connect-timeout 15 --max-time 60 -o /dev/null 'https://www.face-rec.org/databases/PUT/'
+curl -LsS --connect-timeout 15 --max-time 60 -o /dev/null 'https://pics.stir.ac.uk/2D_face_sets.htm'
+curl -LsS --connect-timeout 15 --max-time 60 -o /dev/null 'https://www2.ece.ohio-state.edu/~aleix/ARdatabase.html'</pre></details>
+</section><footer><a href="https://github.com/suraj-singh12/sentri-face-edge/blob/d8c5209519fa667b2eb096cd3b40cc4ec4f11dc9/docs/model-neutrality/INDEPENDENT.md">Protocol and reproduction instructions</a> · d8c5209519fa667b2eb096cd3b40cc4ec4f11dc9</footer></main></html>

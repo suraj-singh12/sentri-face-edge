@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-21",
+  "source": "d8c5209519fa667b2eb096cd3b40cc4ec4f11dc9",
+  "metadata_requests": [
+    "https://cswww.essex.ac.uk/mv/allfaces/",
+    "https://www.anefian.com/research/face_reco.htm",
+    "https://www.face-rec.org/databases/PUT/",
+    "https://pics.stir.ac.uk/2D_face_sets.htm",
+    "https://www2.ece.ohio-state.edu/~aleix/ARdatabase.html"
+  ],
+  "connect_status": 403,
+  "downloaded": 0,
+  "qualified": 0,
+  "rejected": 0,
+  "duplicate_exclusions": 0,
+  "identities": 0,
+  "enrolled": 0,
+  "unknown": 0,
+  "references": 0,
+  "known_probes": 0,
+  "unknown_probes": 0,
+  "overlap_verified": false,
+  "manifest_sha256": null,
+  "results": null,
+  "focused_tests_passed": 12
+}
