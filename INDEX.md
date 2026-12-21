@@ -112,3 +112,11 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [P2.2–P2.3 #197 and #198 · Detection and review validation](evidence/phase-2/p2.2-p2.3/2026-12-20-validation/README.md) · [Offline report](evidence/phase-2/p2.2-p2.3/2026-12-20-validation/report.html) · [SHA-256](evidence/phase-2/p2.2-p2.3/2026-12-20-validation/SHA256SUMS)
 
 - [P2.2–P2.3 #197 and #198 · Independent trial access decision](evidence/phase-2/p2.2-p2.3/2026-12-20-independent/README.md) · [Offline report](evidence/phase-2/p2.2-p2.3/2026-12-20-independent/report.html) · [SHA-256](evidence/phase-2/p2.2-p2.3/2026-12-20-independent/SHA256SUMS)
+
+- [P2.2–P2.3 #211 private intake audit](evidence/phase-2/p2.2-p2.3/2026-12-21-intake/report.html) · [Audit](evidence/phase-2/p2.2-p2.3/2026-12-21-intake/audit.json) · [SHA-256](evidence/phase-2/p2.2-p2.3/2026-12-21-intake/SHA256SUMS)
+
+- [P2.2–P2.3 #211 Windows MUCT candidate-only benchmark](evidence/phase-2/p2.2-p2.3/2026-12-21-windows-muct/report.html) · [Summary](evidence/phase-2/p2.2-p2.3/2026-12-21-windows-muct/summary.json) · [SHA-256, CRLF form](evidence/phase-2/p2.2-p2.3/2026-12-21-windows-muct/SHA256SUMS) · LF digests in the follow-up record below
+
+- [P2.2–P2.3 #211 Windows MAPIR, MUCT and PICS 2D consolidated report](evidence/phase-2/p2.2-p2.3/2026-12-21-windows-consolidated/report.html) · [Summary](evidence/phase-2/p2.2-p2.3/2026-12-21-windows-consolidated/summary.json) · [SHA-256, CRLF form](evidence/phase-2/p2.2-p2.3/2026-12-21-windows-consolidated/SHA256SUMS) · LF digests in the follow-up record below
+
+- [P2.2–P2.3 #177, #197–#200, #211, #212, #218 · Qualification follow-up](evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/README.md) · [Standalone report](evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/report.html) · [Derived audit](evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/audit.json) · [SHA-256](evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/SHA256SUMS)

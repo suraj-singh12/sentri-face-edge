@@ -1,0 +1,2 @@
+# Retain exact bytes on Windows and Unix so SHA256SUMS verify after any checkout.
+* -text
