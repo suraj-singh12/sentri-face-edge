@@ -187,6 +187,8 @@ def test_linux_source_model_setup_opens_the_source_library(tmp_path, monkeypatch
     data.mkdir()
     store = SQLiteIdentityStore(data / "sentriface.db", database_key=key)
     store.initialize()
+    monkeypatch.setattr(policy, "BUILD_EDITION", "edge")
+    policy.admit(store, existing=False)
     store.commit_recognition_policy(policy.SETUP, "edge-v1:960:linear:" + "2" * 64)
 
     def os_vault(_data_dir):
