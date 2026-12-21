@@ -86,4 +86,4 @@ Authorized operators should request that reference from the owner and locate the
 
 ## Phase 2 qualification follow-up · 21 December 2026
 
-[Derived audit, standalone report and LF digests](https://github.com/suraj-singh12/sentri-face-edge/tree/285f4386ed1b3a184d260731f3dae22d3c58e1f7/evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups) at evidence commit 285f4386ed1b3a184d260731f3dae22d3c58e1f7, from the archived consolidated summary at 92d08667 and tool revision 98f2f48. The 2026-12-21 Windows MUCT and consolidated `SHA256SUMS` match the CRLF form only. The new directory carries `.gitattributes` with `-text`.
+[Derived audit, standalone report and LF digests](https://github.com/suraj-singh12/sentri-face-edge/tree/786f002dcbc61cd665a86061af5ee7638ab2ca1e/evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups) at evidence commit 786f002dcbc61cd665a86061af5ee7638ab2ca1e, from the archived consolidated summary at 92d08667 and tool revision 98f2f48. The 2026-12-21 Windows MUCT and consolidated `SHA256SUMS` match the CRLF form only. The new directory carries `.gitattributes` with `-text`.

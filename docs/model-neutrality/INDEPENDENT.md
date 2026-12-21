@@ -454,7 +454,7 @@ SQLCipher store per process).
 
 Branch `feature/phase2-qualification-followups` from #213 head
 ad92de732b88e4ee497f2cbb85117b436a826efe. [Evidence, derived audit and
-standalone report](https://github.com/suraj-singh12/sentri-face-edge/tree/285f4386ed1b3a184d260731f3dae22d3c58e1f7/evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups).
+standalone report](https://github.com/suraj-singh12/sentri-face-edge/tree/786f002dcbc61cd665a86061af5ee7638ab2ca1e/evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups).
 Linux x86-64 with GitHub access only. No package index, so no OpenCV,
 NumPy or ONNX Runtime. No Windows host, no Apple silicon, no private
 inputs or weights. **No new photographic inference.** Archived results
@@ -546,7 +546,7 @@ longer match. A diagnostic replay needs a new lock and is exploratory.
 ~~~sh
 git fetch origin feature/phase2-qualification-followups evidence/model-neutrality
 git switch feature/phase2-qualification-followups
-git show 285f4386:evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/README.md
+git show 786f002d:evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/README.md
 python scripts/verify_baseline_bundle.py "$PRIVATE/base" --engine   # #212, once supplied
 python scripts/windows_path_depth_probe.py "$DATA_DIR" --exercise    # #199, Windows
 ~~~

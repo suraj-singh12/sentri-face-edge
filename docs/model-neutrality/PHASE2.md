@@ -333,4 +333,4 @@ The [validation record](VALIDATION.md) reconciles the revised historical results
 
 ## Phase 2 qualification follow-up · 21 December 2026
 
-[I8](INDEPENDENT.md#i8--qualification-follow-up-21-december-2026) separates enrollment, detection and recognition losses in the archived PICS run and locates the #199 failure at the staged upload hard link. [Standalone report](https://github.com/suraj-singh12/sentri-face-edge/tree/285f4386ed1b3a184d260731f3dae22d3c58e1f7/evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/report.html). Commercial adoption remains on hold.
+[I8](INDEPENDENT.md#i8--qualification-follow-up-21-december-2026) separates enrollment, detection and recognition losses in the archived PICS run and locates the #199 failure at the staged upload hard link. [Standalone report](https://github.com/suraj-singh12/sentri-face-edge/tree/786f002dcbc61cd665a86061af5ee7638ab2ca1e/evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/report.html). Commercial adoption remains on hold.
