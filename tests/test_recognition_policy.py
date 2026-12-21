@@ -176,7 +176,7 @@ def test_command_line_cannot_override_or_replace_protected_inputs(tmp_path, monk
     assert store.recognition_policy() == binding
 
 
-def test_linux_source_model_setup_opens_the_source_library(tmp_path, monkeypatch, capsys):
+def test_linux_model_setup_opens_the_library_with_its_own_custody(tmp_path, monkeypatch, capsys):
     import secrets
     import sys
 
@@ -191,14 +191,11 @@ def test_linux_source_model_setup_opens_the_source_library(tmp_path, monkeypatch
     policy.admit(store, existing=False)
     store.commit_recognition_policy(policy.SETUP, "edge-v1:960:linear:" + "2" * 64)
 
-    def os_vault(_data_dir):
-        raise AssertionError("Linux source ONNX libraries do not use the OS vault key")
+    def unused(*_args, **_kwargs):
+        raise AssertionError("Opened the library with the wrong key custody")
 
     monkeypatch.setattr(policy, "BUILD_EDITION", "source")
     monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.setattr(secure_storage, "load_or_create_master_key", os_vault)
-    monkeypatch.setattr(secure_storage, "load_linux_source_master_key",
-                        lambda data_dir, *, explicit_source_onnx: key)
     monkeypatch.setattr(sys, "argv", [
         "setup", "--models-dir", str(data / "models"),
         "--detector-source", "d.onnx", "--detector-sha256", "0" * 64,
@@ -206,8 +203,18 @@ def test_linux_source_model_setup_opens_the_source_library(tmp_path, monkeypatch
         "--usage-basis", "noncommercial-research", "--authorized-by", "owner",
         "--accept-model-responsibility",
     ])
-    assert model_setup.main() == 2
-    assert policy.PROTECTED in capsys.readouterr().out
+    source_key = data / secure_storage.LINUX_SOURCE_KEY_NAME
+    for source in (True, False):
+        if source:
+            source_key.write_bytes(b"fixture")
+        else:
+            source_key.unlink()
+        monkeypatch.setattr(secure_storage, "load_or_create_master_key",
+                            unused if source else (lambda data_dir: key))
+        monkeypatch.setattr(secure_storage, "load_linux_source_master_key",
+                            (lambda data_dir, *, explicit_source_onnx: key) if source else unused)
+        assert model_setup.main() == 2
+        assert policy.PROTECTED in capsys.readouterr().out
 
 
 def test_malformed_protected_metadata_reaches_repair(tmp_path):
