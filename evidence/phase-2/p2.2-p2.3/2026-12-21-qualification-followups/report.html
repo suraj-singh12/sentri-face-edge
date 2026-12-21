@@ -19,7 +19,7 @@ pre{background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px;overflow-x:a
 <p class="lede">Re-analysis of the archived Windows MAPIR, MUCT and PICS 2D results, new diagnostics for the
 next private run, and the root cause of the Windows deep-path upload failure. No new photographic inference was
 possible in this environment. No production setting, calibration, library or release changed.</p>
-<p class="meta">Source feature/phase2-qualification-followups @ 4542c15 · Archive feature/issue-197-independent-trial, 2026-12-21 ·
+<p class="meta">Source feature/phase2-qualification-followups @ 98f2f48 · Archive feature/issue-197-independent-trial, 2026-12-21 ·
 Generated from aggregate counts only. No photographs, identities, embeddings or individual scores.</p>
 <p class="legend"><span class="tag" style="--c:#4b5563">Historical</span><span class="tag" style="--c:#047857">Held-out, custody unverified</span><span class="tag" style="--c:#1d4ed8">Derived here</span><span class="tag" style="--c:#b45309">Exploratory</span><span class="tag" style="--c:#6d28d9">Synthetic</span><span class="tag" style="--c:#b91c1c">Not executed</span></p></header><section id="decision"><h2>1 · Recommendation</h2>
 <div class="verdict"><div class="letter">A</div><div><b>Continue independent qualification.</b>
@@ -162,7 +162,7 @@ a new lock and labelled exploratory. Verified PICS boxes. Custodian check of the
 <li>N41 rights and redistribution review. Commercial adoption stays on hold.</li></ol></section><section id="reproduce"><h2>17 · Reproduction</h2><pre>git fetch origin evidence/model-neutrality
 git show 92d08667:evidence/phase-2/p2.2-p2.3/2026-12-21-windows-consolidated/summary.json &gt; summary.json
 python qa-evidence/phase2/archive_audit.py summary.json &gt; audit.json
-python qa-evidence/phase2/followup_report.py audit.json --revision "feature/phase2-qualification-followups @ 4542c15" &gt; report.html
+python qa-evidence/phase2/followup_report.py audit.json --revision "feature/phase2-qualification-followups @ 98f2f48" &gt; report.html
 SENTRIFACE_PHASE2_SUMMARY=summary.json python -m pytest -q --noconftest \
   tests/test_phase2_archive_audit.py tests/test_phase2_funnel.py \
   tests/test_windows_path_depth_probe.py tests/test_verify_baseline_bundle.py</pre></section></main></body></html>
