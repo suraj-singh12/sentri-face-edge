@@ -176,6 +176,38 @@ def test_command_line_cannot_override_or_replace_protected_inputs(tmp_path, monk
     assert store.recognition_policy() == binding
 
 
+def test_linux_source_model_setup_opens_the_source_library(tmp_path, monkeypatch, capsys):
+    import secrets
+    import sys
+
+    from sentriface import model_setup, secure_storage
+
+    key = secrets.token_bytes(32)
+    data = tmp_path / "data"
+    data.mkdir()
+    store = SQLiteIdentityStore(data / "sentriface.db", database_key=key)
+    store.initialize()
+    store.commit_recognition_policy(policy.SETUP, "edge-v1:960:linear:" + "2" * 64)
+
+    def os_vault(_data_dir):
+        raise AssertionError("Linux source ONNX libraries do not use the OS vault key")
+
+    monkeypatch.setattr(policy, "BUILD_EDITION", "source")
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(secure_storage, "load_or_create_master_key", os_vault)
+    monkeypatch.setattr(secure_storage, "load_linux_source_master_key",
+                        lambda data_dir, *, explicit_source_onnx: key)
+    monkeypatch.setattr(sys, "argv", [
+        "setup", "--models-dir", str(data / "models"),
+        "--detector-source", "d.onnx", "--detector-sha256", "0" * 64,
+        "--recognizer-source", "r.onnx", "--recognizer-sha256", "0" * 64,
+        "--usage-basis", "noncommercial-research", "--authorized-by", "owner",
+        "--accept-model-responsibility",
+    ])
+    assert model_setup.main() == 2
+    assert policy.PROTECTED in capsys.readouterr().out
+
+
 def test_malformed_protected_metadata_reaches_repair(tmp_path):
     from sentriface.model_activation import _read_json
     from sentriface.model_bundle import _read_json_object
