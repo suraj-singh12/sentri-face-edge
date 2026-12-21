@@ -195,6 +195,9 @@ def registration():
         return None
 
 
+EDITION_REFUSAL = "This installation needs its original edition"
+
+
 def setup(installer, log, *, refused=False):
     """Run Inno Setup silently; a refused setup must leave the earlier registration untouched."""
     before = registration()
@@ -202,6 +205,8 @@ def setup(installer, log, *, refused=False):
                           timeout=1800).returncode
     if refused:
         require(code != 0, f"{Path(installer).name} was not refused")
+        require(EDITION_REFUSAL in Path(log).read_text(encoding="utf-8-sig", errors="replace"),
+                "Setup failed for a reason other than the edition guard")
         require(registration() == before, "A refused setup changed the existing installation")
         return before
     require(code == 0, f"{Path(installer).name} failed with exit code {code}")
