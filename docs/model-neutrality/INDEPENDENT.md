@@ -202,3 +202,73 @@ operator guidance, licensing, storage and distribution remain unchanged.
 Do not repeat R2 or tune against either historical partition. Obtain the
 two private prerequisites, agree targets, document eligible counts and
 apply the local freeze before first inference.
+
+## I4 · Private intake for #211 (21 December 2026)
+
+At #213 667d8a642b96b0c560e5188cde1aefcc95985086, five further
+metadata checks stopped at CONNECT 403. Zero photographs or identities.
+No study lock, independent metrics or model access. Keep #177, #197,
+#198, #211 and #212 open. Research-only changes leave product docs,
+recognition and the I0 code pins unaffected.
+
+Use [the intake tool](../../scripts/prepare_independent.py) on an approved
+private machine. The next input is a custodian-issued package for a consented
+cohort or licensed deposit. Require explicit offline 1:N authority for this
+project and machine, current version, retention, deletion and withdrawal
+rules, and independent exclusion of all prior participants and derivatives.
+Do not infer any of these from a licence on code. Keep all files, terminal
+output and errors private. Use a new encrypted owner-only directory outside
+all repositories, with no symlinks. Recheck authorization before each run.
+Remove withdrawn data and invalidate affected locks per the custodial agreement.
+
+Supply private plan.json as a JSON object with these fields. This ordered
+index must come from reviewed annotations. No public identity list or automatic
+assertion of consent. Only single-person, original oriented photos are supported
+by this importer. Use the existing group protocol separately for group images.
+
+* version, custody, exclusion_receipt are nonempty strings identifying the
+  deposit and private records. archive_sha256 is the lowercase ZIP digest.
+  Provide url (direct HTTPS without redirects or credentials) or stage
+  source.zip locally. Only trusted archives are supported.
+* biometric_use_authorization contains reviewed (boolean) and reference.
+  independent_review contains I0 booleans absent_from_prior_studies,
+  labels_verified, sessions_verified, derivatives_excluded and
+  genuine_photos_verified. All require affirmative review. Leave
+  independent_index_sampling_verified absent unless I2 is satisfied.
+* rows is an ordered list, one per photograph. Each has member (ZIP name),
+  sha256 (original bytes), id (stable private string), capture (unique
+  string), session (string), split (calibration or validation), role
+  (gallery, known or unknown), reviewed (boolean), condition (validate.CONDITIONS),
+  box (integer x,y,width,height in oriented pixels). Use exclude for a private
+  rejection reason, including unusable, manipulated or related captures.
+  Review identity, all boxes, quality, session and provenance before intake.
+  Preassign people 20/80 across splits with both knowns and unknowns in each.
+  Order frontal then optional oblique references, probes and distractors
+  prospectively. First occurrence determines person order, then up to two
+  references and remaining probes in input order up to ten photos per person.
+  Gallery-only distractors do not count toward the 30 known + 20 unknown
+  minimum across splits. Keep five or more usable photos per study subject.
+  Do not replace failed enrollment attempts after scoring.
+
+~~~sh
+# Python 3.12, from the trial branch root
+python -m venv /tmp/trial
+. /tmp/trial/bin/activate
+python -m pip install -r requirements-test.txt onnxruntime requests pynacl argon2-cffi keyring
+python -m pytest -q tests/test_independent_intake.py tests/test_phase2_independent.py
+# Set PRIVATE to the approved directory containing plan.json
+python scripts/prepare_independent.py "${PRIVATE:?}"
+~~~
+
+Rerun the last command after interruption (at most twice, never retry 403).
+A server ignoring Range restarts at zero. Inspect incorrect partial files
+privately. A changed plan requires a fresh directory. provenance.json binds
+the plan and archive. inventory.json counts indexed members only, with
+split counts and exclusions. exclusions.json records reasons. Inspect
+screening.json and review all near matches privately. Ordered filtering
+is conservative and may exclude related frames even when a face fails later.
+Only manifest.json passing I0 screening and the minimum can proceed. Record
+its printed digest privately. Report eligible counts, coverage gaps and
+exceptions before I2 freeze. Use I2 commands unchanged, setting
+ARMS="candidate_090 exploratory_080" if only candidate access is authorized.
+No validation benchmark until the independent review is complete.
