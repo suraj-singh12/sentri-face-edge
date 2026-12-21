@@ -395,4 +395,58 @@ SQLCipher store per process).
   `SHA256SUMS`) are archived on `evidence/model-neutrality` under
   `evidence/phase-2/p2.2-p2.3/2026-12-21-windows-muct/`.
 
+## I7 · Windows PICS 2D Colour Cohort, MUCT policy analysis & consolidated recommendation (21 December 2026)
+
+### Second independent cohort: PICS 2D Colour (`Aberdeen` + `Iranian` + `Pain`)
+
+* **Acquisition & screening:** `Aberdeen.zip` alone contained 37 identities with
+  `>= 5` photos (vs 50 required by `scripts/prepare_independent.py`, `30` known +
+  `20` unknown). It was supplemented with `Iranian.zip` (34 women, 5
+  orientations; `if1a`/`if3a`/`if4a` merged into `if1`/`if3`/`if4`) and
+  `pain.zip` (23 identities, 6 emotions + pain + 45°/90° poses) from the same
+  `pics.stir.ac.uk/2D_face_sets.htm` repository (`clean_adrian1.jpg` excluded).
+  Ground-truth boxes were localized independently with OpenCV Haar Cascades
+  (`1,237/1,262 = 98.0%`, 25 centered-portrait fallbacks; zero YuNet circularity).
+* **Freeze (`manifest SHA-256 e42b9997656d8956a463a7c0fe479d956a06046626d98cd914920114fb55dab0`):**
+  `1,262` staged → `584` excluded (`515` near/mirror, `15` cap, `54`
+  insufficient) → **`678` qualified photos across `135` distinct identities**
+  (`calibration`: 23 enrolled / 9 known [64] / 7 unknown [57], locked G=`[10, 23]`;
+  `validation`: 77 enrolled / 36 known [228] / 28 unknown [209], locked G=`[50, 77]`).
+* **Candidate-only validation results (frozen policy `0.47 / 0.52 / 0.57`, gap `0.21`):**
+  * **Validation G=50 (`0.90` & `0.80`):** Detection `379/437 (86.7%)`, Eval
+    FNIR `43.42% (99/228)`, Eval FPIR **`0.48% (1/209)`**, Check Primary FPIR
+    **`0.00% (0/209)`**, wrong-known `0`, p50 `157.3 / 159.3 ms`, peak `~569 MiB`.
+  * **Validation G=77 (`0.90` & `0.80`):** Enrollment `78/94` refs confirmed
+    (`65/77` people enrolled; `15` quality-failed on lower-sharpness video stills
+    + `1` localization-failed), Detection `379/437 (86.7%)`, Eval FNIR
+    `43.42% (99/228)` (`extreme` 67°–90°: `91.67%`, `expression`: `73.81%`,
+    `tilted`: `67.47%`, `moderate`: `1.11%`), Eval FPIR `5.26% (11/209)`, Check
+    Primary FPIR `4.78% (10/209)`, wrong-known `0`, p50 `162.8 / 160.0 ms`, peak
+    `~570 MiB`. The `+10 Strong` unknown matches between G=50 and G=77 occurred
+    exclusively in `moderate` when adding Aberdeen `first_last` distractors
+    (filename-label ambiguity caveat).
+
+### Observational MUCT policy analysis (M5)
+
+* All 6 MUCT validation FPIR errors (`lookalike` identical twins) scored
+  `Strong` (`>= 0.57`) and cleared the `0.21` margin across all three policies.
+* All 6 non-twin unknown deferrals on MUCT validation G=97 landed in `Possible`
+  (`[0.47, 0.52)`): without the `0.21` ambiguity guard, Queue/Possible FPIR
+  doubled (`3.47%` → `6.94%`, non-twin `0.00%` → `3.59%`), and `Check a photo`
+  (Likely `>= 0.52`, no gap) leaked `1/12 (8.33%)` on calibration G=47.
+* The `0.21` guard introduced **0 additional missed known suggestions** on MUCT
+  (`known_defer = 0` across all 249 validation and 51 calibration known probes).
+
+### InsightFace baseline (`#212`) & consolidated recommendation
+
+* **Baseline (`#212`):** Zero local InsightFace `.onnx` files or operator
+  non-commercial declaration exist on the Windows VM; historical MAPIR
+  InsightFace results (`2026-12-20-validation/results.json`) remain strictly
+  separate.
+* **Recommendation:** **A. Continue qualification.** Sanitized consolidated
+  report (`report.html`, `summary.json`, `SHA256SUMS`) is archived on
+  `evidence/model-neutrality` under
+  `evidence/phase-2/p2.2-p2.3/2026-12-21-windows-consolidated/`.
+
+
 
