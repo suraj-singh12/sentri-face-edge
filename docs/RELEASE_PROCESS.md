@@ -351,6 +351,8 @@ Run `node --test tests/downloads.test.mjs` for local routing fixtures.
 `SentriFaceEdge-X.Y.Z-LGPL-Corresponding-Source-Windows-x64.zip` with the pinned
 sources, the producers' build recipes (`packaging/lgpl`) and replacement
 instructions. Every input is verified against `packaging/lgpl/sources.json`.
+Downloads retry rate limits and temporary server or network failures with bounded
+exponential backoff that honours `Retry-After`; a permanent error fails at once.
 The archive is published beside the installer through each approved branded route.
 
 ## Development qualification (#141)
