@@ -661,6 +661,52 @@ class InitWorkflowTest(unittest.TestCase):
                     session_id=session.session_id)
             self.assertEqual(engine.store.get_init_session(session.session_id).status, 'processing_failed')
 
+    def test_deep_upload_check_review_and_cleanup(self):
+        import hashlib
+        import uuid
+        from sentriface.api_server import _discard_upload_batch, _image_paths, _save_upload_chunk
+        from sentriface.engine import _canonical_source_path, _iter_images
+        from sentriface.media_registry import media_content_identity
+        from sentriface.secure_files import win_long_path
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / ("d" * max(1, 122 - len(temp)))
+            engine = build_dev_engine(root)
+            engine.initialize()
+            image = Path(temp) / "test.png"
+            self._write_image(image, 120)
+            data = image.read_bytes()
+            digest = hashlib.sha256(data).hexdigest()
+            obj = root / "uploads" / "objects" / (digest + ".png")
+            name = "旅" * 180 + ".png"
+            folder = "Family/" + "旅行" * 42 + "/Album"
+            first, second = str(uuid.uuid4()), str(uuid.uuid4())
+            single, link = _save_upload_chunk(root, first, name, name, data)
+            self.assertGreater(len(str(link)), 260)
+            self.assertTrue(engine.prepare_additions(link, allow_bad_quality=True))
+            with patch("sentriface.api_server.os.link", side_effect=PermissionError):
+                with self.assertRaises(PermissionError):
+                    _save_upload_chunk(root, second, name, folder + "/" + name, data)
+            batch, deep = _save_upload_chunk(root, second, name, folder + "/" + name, data)
+            self.assertEqual(_image_paths(batch), [deep])
+            self.assertEqual(_iter_images(batch), [deep])
+            self.assertEqual(_canonical_source_path(deep, root), str(obj))
+            self.assertEqual(media_content_identity(obj), digest)
+            self.assertTrue(_discard_upload_batch(root, first))
+            self.assertFalse(single.exists())
+            self.assertEqual(win_long_path(deep).read_bytes(), data)
+            result = engine.create_queue_session(batch, allow_bad_quality=True)
+            media = engine.list_init_session_media(result.session.session_id)
+            self.assertEqual([item["source_folder"] for item in media], [folder])
+            self.assertEqual(Path(media[0]["media_path"]), obj)
+            journal = engine.cleanup.schedule([batch], "test deep upload")
+            engine.cleanup.run(journal, lambda: [str(deep)])
+            self.assertTrue(win_long_path(deep).exists())
+            journal = engine.cleanup.schedule([batch], "test retry cleanup")
+            engine.cleanup.run(journal, engine.store.list_all_file_references)
+            self.assertFalse(batch.exists())
+            self.assertEqual(obj.read_bytes(), data)
+
     def test_session_media_reports_uploaded_subfolder_for_content_stored_uploads(self):
         from sentriface.api_server import _save_upload_chunk
         with tempfile.TemporaryDirectory() as temp:

@@ -22,16 +22,23 @@ class ProtectedFileError(RuntimeError):
     """Raised when a managed encrypted file is invalid or cannot be authenticated."""
 
 
-def win_long_path(path: Path) -> Path:
+def win_long_path(path: Path, *, force: bool = False) -> Path:
     """Return a Windows extended-length path when needed so MAX_PATH does not break valid deep paths."""
     if sys.platform != "win32":
         return path
     raw = os.path.abspath(os.fspath(path))
-    if len(raw) < 240 or raw.startswith("\\\\?\\"):
+    if (not force and len(raw.encode("utf-16-le", "surrogatepass")) < 480) or raw.startswith("\\\\?\\"):
         return path
     if raw.startswith("\\\\"):
         return Path("\\\\?\\UNC\\" + raw[2:])
     return Path("\\\\?\\" + raw)
+
+
+def walk_filesystem(root: Path):
+    """Walk even short roots in extended form, keeping public paths prefix-free."""
+    native = win_long_path(root, force=True)
+    for child in native.rglob("*"):
+        yield root / child.relative_to(native) if native != root else child
 
 
 def is_protected_file(path: Path) -> bool:
