@@ -202,6 +202,7 @@ def assemble_commercial(version: str, commit: str, dist: Path, root: Path, out: 
                 or installed.get("installer_sha256") != recorded or installed.get("application_sha256") != files[application]
                 or installed.get("authorized_payload_sha256") != payload_digest
                 or "legacy-sibling-payload-preserved-and-ignored" not in (lifecycle.get("scenarios") or [])
+                or "same-machine-safety-copy-and-kit" not in (lifecycle.get("scenarios") or [])
                 or acceptance.get("installer_lifecycle_sha256") != sha256(evidence / "installer-lifecycle-rehearsal.json")
                 or acceptance.get("native_runtime_sha256") != sha256(dist / "packaged-runtime.json")
                 or acceptance.get("dependency_inventory_sha256") != sha256(dist / "dependency-inventory.json")
