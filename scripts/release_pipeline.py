@@ -468,7 +468,7 @@ class GitHub:
 
     def _call(self, repository: str, method: str, url: str, body: bytes | None = None,
               content_type: str = "application/json", accept: str = "application/vnd.github+json",
-              *, expected_status: int | None = None) -> Any:
+              *, expected_status: int | None = None, raw_response: bool = False) -> Any:
         if not url.startswith(("https://api.github.com/", "https://uploads.github.com/")):
             raise ReleaseError("Refusing to send a credential to an unexpected host")
         if method != "GET" and repository != INSTALLER_ORIGIN.repository:
@@ -495,7 +495,7 @@ class GitHub:
             raise ReleaseError(f"GitHub {method} for {repository} failed: {exc.reason}") from None
         except TimeoutError:
             raise ReleaseError(f"GitHub {method} for {repository} timed out") from None
-        if accept == "application/octet-stream":
+        if raw_response or accept == "application/octet-stream":
             return data
         try:
             return json.loads(data) if data else {}
@@ -526,7 +526,8 @@ class GitHub:
 
     def qualification_zip(self, artifact_id: int) -> bytes:
         url = f"https://api.github.com/repos/{SOURCE_REPOSITORY}/actions/artifacts/{artifact_id}/zip"
-        return self._call(SOURCE_REPOSITORY, "GET", url, accept="application/octet-stream", expected_status=200)
+        # Actions negotiates JSON for the redirect, then returns signed ZIP bytes.
+        return self._call(SOURCE_REPOSITORY, "GET", url, expected_status=200, raw_response=True)
 
     def tag_commit(self, repository: str, tag: str) -> str | None:
         """Resolve an existing lightweight or annotated release tag."""

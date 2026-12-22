@@ -1511,3 +1511,25 @@ def test_formal_assembly_requires_same_machine_recovery(tmp_path, monkeypatch):
     monkeypatch.setitem(globals(), "fake_lifecycle", missing_recovery)
     with pytest.raises(rp.ReleaseError, match="Formal Commercial qualification"):
         write_formal_commercial(root, dist, tmp_path / "commercial")
+
+
+def test_actions_zip_and_release_asset_use_distinct_media_types(monkeypatch):
+    import io
+
+    seen = []
+
+    def fetch(request, timeout):
+        seen.append((request.full_url, request.get_header("Accept")))
+        response = io.BytesIO(b"PK\x03\x04\xff")
+        response.status = 200
+        return response
+
+    monkeypatch.setattr(rp.urllib.request, "urlopen", fetch)
+    repo = rp.SOURCE_REPOSITORY
+    client = rp.GitHub({repo: "test"})
+    assert client.qualification_zip(123) == b"PK\x03\x04\xff"
+    assert client.download(repo, {"id": 456}) == b"PK\x03\x04\xff"
+    assert seen == [
+        (f"https://api.github.com/repos/{repo}/actions/artifacts/123/zip", "application/vnd.github+json"),
+        (f"https://api.github.com/repos/{repo}/releases/assets/456", "application/octet-stream"),
+    ]
