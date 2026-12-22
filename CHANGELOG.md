@@ -4,8 +4,10 @@ See [release history and customer availability](docs/RELEASES.md) for publicatio
 
 ## Unreleased Windows editions
 
-**Proposed 3.2.0 · unreleased.** Includes clearer setup and recovery, the corrected support address and the Edge and Edge Flex editions.
+**3.2.0 · unsigned Windows x64 pilot pending qualification.** Includes clearer setup and recovery, the corrected support address and the Edge and Edge Flex editions.
 
+- Windows can stage individual photos and nested folders even when the internal batch path exceeds 260 characters. File names and folder structure remain subject to filesystem limits.
+- Reference photos now explain quality warnings and suggest a clearer photo. The operator still decides whether to save each reference.
 - SentriFace Edge protects a library’s recognition configuration after the first successful activation. You can restore recognition with the original files, matching settings and usage details.
 - SentriFace Edge Flex retains administrator replacement and rollback for compatible libraries, including earlier configurable installations. See [upgrade guidance](docs/PILOT.md#windows-editions-in-development).
 

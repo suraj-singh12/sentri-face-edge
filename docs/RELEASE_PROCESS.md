@@ -114,6 +114,21 @@ Retain each complete distribution in its own release, including checksums, prove
 
 The #201 coordinator requires the [paired acceptance update](issue-205.md) before the first cut. The private acceptance record needs `installed` results of `{"edge":"pass","flex":"pass"}`, `manifest_sha256` for Edge and `flex_manifest_sha256` for Flex, plus the release SHA, run, evidence and explicit approvals. Verify readback before publication and again before customer activation. Only the Edge manifest digest goes into the customer pin. Never publish the owner draft.
 
+### 3.2.0 pilot acceptance
+
+The owner authorized an unsigned Windows x64 BYOM pilot under #201 and #214. This scope supersedes earlier checklists for 3.2.0 only.
+
+| Check | Disposition |
+| --- | --- |
+| Authenticode | Excluded. Keep unsigned pilot warnings, SHA-256 and provenance checks. |
+| Upgrade from published 3.1.0 | Waived and unverified. Reinstall and simulated downgrade checks provide different evidence. |
+| Second host | Excluded. No cross-machine claim. |
+| Licensed matching and real-photo operator workflow | Unverified. No owner-supplied evaluation licence, recognition files or photos. Product licence enforcement and human confirmation remain mandatory. |
+| Same-machine recovery | Required for each edition. The installed lifecycle exercises Safety Copy restore, encrypted export, kit recovery into a fresh directory and restart on the same host. |
+| Release evidence | Require both exact installers, lifecycle records, licence refusal, edition identity, weight-free payloads, compliance and both manifest digests. Review independently before completing the private receipt. |
+
+Record omissions explicitly with the receipt evidence. An installed pass applies only to the in-scope checks. Keep the private readback and customer verification gates. Never enable historical 3.1.0 as a rollback download. Preserve the verified prior Worker configuration even when both slots are empty.
+
 ### Installed release acceptance
 
 `scripts/windows_release_acceptance.py` runs the release-only installed checks on a disposable Windows host as administrator. Keep the inputs JSON, licence token, recognition files and photos outside the checkout. Each run writes a JSON report of hashes, counts and outcomes. A report counts as release evidence only with `"status": "PASS"` from the exact cut installers.
@@ -127,7 +142,7 @@ python scripts/windows_release_acceptance.py upgrade --prior-installer SentriFac
 python scripts/windows_release_acceptance.py recognition --edition edge --installer SentriFaceEdge-X.Y.Z-x64.exe --inputs C:\private\inputs.json --workspace C:\private\edge --report C:\private\edge.json
 ```
 
-The inputs file declares `authorization`, `license_token_file`, `models` and `replacement_models`; a release run refuses to start without them. Each model entry has `detector`, `recognizer`, optional `calibration`, their `*_sha256` values and an `install` usage declaration with `"accept_responsibility": true`. `photos` lists `known` enrollment and query pairs, `unknown` photos and `multi_face` photos. Every face must be decided before the review can be completed. Edge must refuse replacement and rollback; Flex must replace and switch back. `--attach URL` exercises the harness against a running source server and reports only `HARNESS-ONLY`. Same-machine backup and recovery stays covered by `evidence/issue-205/installed.py`. The owner removed second-host recovery from the release requirements on 2026-12-21.
+The inputs file declares `authorization`, `license_token_file`, `models` and `replacement_models`; a release run refuses to start without them. Each model entry has `detector`, `recognizer`, optional `calibration`, their `*_sha256` values and an `install` usage declaration with `"accept_responsibility": true`. `photos` lists `known` enrollment and query pairs, `unknown` photos and `multi_face` photos. Every face must be decided before the review can be completed. Edge must refuse replacement and rollback; Flex must replace and switch back. `--attach URL` exercises the harness against a running source server and reports only `HARNESS-ONLY`. The installed lifecycle invokes `scripts/check_installed_recovery.py` for same-machine recovery. The licensed and genuine-upgrade commands above apply when included in the release scope. The owner removed second-host recovery from the release requirements on 2026-12-21.
 
 Keep the original 3.0.0 and 3.1.0 Commercial filenames and manifests for verification and recovery. They are ineligible for customer slots. Check the [release index](RELEASES.md) for availability.
 
