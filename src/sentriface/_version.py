@@ -1,3 +1,3 @@
 """The single application and release version authority."""
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "3.2.0"
