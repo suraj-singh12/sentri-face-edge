@@ -1077,3 +1077,32 @@ def test_dismissing_focused_toast_does_not_pause_the_next_message(app):
     _password_notice(page)
     expect(toast).to_have_count(0, timeout=7000)
     assert errors == []
+
+
+def test_reference_warning_requires_operator_confirmation(served_app):
+    page, errors, tmp, server = served_app
+    _sign_up(page)
+    person = server.engine.store.create_person("Reference Owner")
+    page.reload()
+    page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).click()
+    page.get_by_text("Reference Owner", exact=True).first.click()
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Reference photos…").click()
+    page.get_by_role("button", name="Add reference photo…").click()
+    dialog = page.get_by_role("dialog", name="Add a reference photo")
+    dialog.get_by_role("checkbox").check()
+    with page.expect_response("**/api/reference-prepare") as response:
+        dialog.locator("input[type=file]").set_input_files(str(_image(tmp / "warn.png", 91)))
+    payload = response.value.json()
+    assert payload["quality"].lower() == "warn"
+    assert "missing_landmarks" in payload["quality_reasons"]
+    expect(dialog.get_by_text("Some facial features are hard to see.", exact=False)).to_be_visible()
+    expect(dialog.get_by_text("good quality", exact=False)).to_have_count(0)
+    expect(dialog.get_by_text("Poor-quality reference decision")).to_have_count(0)
+    _shot(page, "reference-warning")
+    with page.expect_request("**/api/reference-confirm") as request:
+        dialog.get_by_role("button", name="Confirm Reference Only").click()
+    assert request.value.post_data_json["recognition_state"] == "GOOD"
+    assert request.value.post_data_json["person_id"] == person.person_id
+    expect(dialog).to_be_hidden()
+    assert not errors

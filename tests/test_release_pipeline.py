@@ -151,7 +151,7 @@ def fake_lifecycle(commercial, app):
     return {"contract": "sentriface.installer-lifecycle-rehearsal", "contract_version": 1,
             "commercial_installer_sha256": commercial, "research_installer_sha256": None,
             "application_sha256": app, "status": "PASS",
-            "scenarios": sorted(rp.COMMERCIAL_SCENARIOS | {"legacy-sibling-payload-preserved-and-ignored"})}
+            "scenarios": sorted(rp.COMMERCIAL_SCENARIOS | {"legacy-sibling-payload-preserved-and-ignored", "same-machine-safety-copy-and-kit"})}
 
 
 def write_formal_commercial(root, dist, out, *, rehearsal=False, edition="edge"):
@@ -1497,3 +1497,17 @@ def test_public_metadata_refuses_private_product_and_owner_links(tmp_path, value
     (dist / "dependency-inventory.json").write_text(json.dumps({"related": value}))
     with pytest.raises(rp.ReleaseError, match="private archive"):
         rp.assemble_commercial(VERSION, COMMIT, dist, root, tmp_path / "public")
+
+
+def test_formal_assembly_requires_same_machine_recovery(tmp_path, monkeypatch):
+    root, dist = write_commercial(tmp_path)
+    original = fake_lifecycle
+
+    def missing_recovery(installer, app):
+        result = original(installer, app)
+        result["scenarios"].remove("same-machine-safety-copy-and-kit")
+        return result
+
+    monkeypatch.setitem(globals(), "fake_lifecycle", missing_recovery)
+    with pytest.raises(rp.ReleaseError, match="Formal Commercial qualification"):
+        write_formal_commercial(root, dist, tmp_path / "commercial")

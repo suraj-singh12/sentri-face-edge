@@ -91,7 +91,7 @@ from sentriface.paths import default_data_dir, default_log_dir
 from sentriface.recovery import RecoveryError, RecoveryService, available_recovery_destinations, recover_master_key
 from sentriface.secure_storage import INTEGRITY_ERRORS, StorageSecurityError, database_is_encrypted, load_or_create_master_key, protect_existing_managed_data, store_master_key, validate_recovered_master_key
 from sentriface.secure_storage import load_linux_source_master_key
-from sentriface.secure_files import read_protected_bytes, write_protected_bytes
+from sentriface.secure_files import read_protected_bytes, walk_filesystem, win_long_path, write_protected_bytes
 from sentriface.offline_guard import install_offline_guard, offline_guard_installed, require_local_path
 from sentriface.os_network_policy import (
     OsNetworkPolicyError,
@@ -2007,7 +2007,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     "path": str(saved_dir),
                     "stored_path": str(saved_path),
                     "media_path": _canonical_source_path(saved_path, self.server.config.data_dir),
-                    "stored_size": saved_path.stat().st_size,
+                    "stored_size": win_long_path(saved_path).stat().st_size,
                 })
                 return
             payload = _with_authenticated_attribution(self._read_json(), self._operation_actor())
@@ -2630,9 +2630,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     "upload",
                     filename=payload.get("filename"),
                     path=str(saved_path),
-                    stored_size=saved_path.stat().st_size,
+                    stored_size=win_long_path(saved_path).stat().st_size,
                 )
-                self._json({"path": str(saved_path), "stored_size": saved_path.stat().st_size})
+                self._json({"path": str(saved_path), "stored_size": win_long_path(saved_path).stat().st_size})
                 return
             if parsed.path == "/api/upload-batch":
                 saved_dir, count, rejected = _save_upload_batch(
@@ -4519,11 +4519,11 @@ def _query_bool(query: str, key: str) -> bool:
 
 
 def _image_paths(source: Path) -> list[Path]:
-    if source.is_file():
+    if win_long_path(source).is_file():
         return [source] if source.suffix.lower() in IMAGE_EXTENSIONS else []
-    if not source.exists():
+    if not win_long_path(source).exists():
         raise KeyError(f"Source path does not exist: {source}")
-    return sorted(path for path in source.rglob("*") if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS)
+    return sorted(path for path in walk_filesystem(source) if win_long_path(path).is_file() and path.suffix.lower() in IMAGE_EXTENSIONS)
 
 
 def _save_upload(data_dir: Path, filename: str, data_url: str, upload_subdir: Path = Path("uploads"), storage_key: bytes | None = None, known_objects: dict[str, Path] | None = None) -> Path:
@@ -4596,7 +4596,7 @@ def _store_upload_object(
     digest = hashlib.sha256(data).hexdigest()
     target = data_dir / "uploads" / "objects" / f"{digest}{suffix}"
     with _UPLOAD_OBJECT_LOCK:
-        if target.exists():
+        if win_long_path(target).exists():
             existing_digest = hashlib.sha256(
                 read_protected_bytes(target, storage_key)
             ).hexdigest()
@@ -4606,10 +4606,10 @@ def _store_upload_object(
                 )
             return target
         legacy = known_objects.get(digest) if known_objects is not None else None
-        if legacy is not None and legacy.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
+        if legacy is not None and win_long_path(legacy).exists():
+            win_long_path(target.parent).mkdir(parents=True, exist_ok=True)
             try:
-                os.link(legacy, target)
+                os.link(win_long_path(legacy), win_long_path(target))
             except OSError:
                 write_protected_bytes(target, data, storage_key)
         else:
@@ -4621,9 +4621,9 @@ def _store_upload_object(
 
 def _stage_upload_object(stage_dir: Path, stored: Path, suffix: str) -> Path:
     """Expose a canonical object inside a queue batch without copying bytes."""
-    stage_dir.mkdir(parents=True, exist_ok=True)
+    win_long_path(stage_dir).mkdir(parents=True, exist_ok=True)
     staged = stage_dir / f"{stored.stem}-{uuid.uuid4().hex}{suffix}"
-    os.link(stored, staged)
+    os.link(win_long_path(stored), win_long_path(staged))
     return staged
 
 
@@ -4652,9 +4652,9 @@ def _save_upload_chunk(
 
 def _discard_upload_batch(data_dir: Path, upload_id: str) -> bool:
     batch_dir = data_dir / _upload_batch_subdir(upload_id)
-    if not batch_dir.exists():
+    if not win_long_path(batch_dir).exists():
         return False
-    shutil.rmtree(batch_dir)
+    shutil.rmtree(win_long_path(batch_dir, force=True))
     return True
 
 
@@ -4682,11 +4682,11 @@ def _save_upload_batch(data_dir: Path, files: list[dict[str, Any]], storage_key:
                 storage_key,
                 known_objects,
             )
-            count += int(saved.exists())
+            count += int(win_long_path(saved).exists())
         except (InputValidationError, KeyError, TypeError, ValueError):
             rejected += 1
     if count == 0:
-        shutil.rmtree(batch_dir, ignore_errors=True)
+        shutil.rmtree(win_long_path(batch_dir, force=True), ignore_errors=True)
         raise InputValidationError(
             "No valid image files selected",
             "no_valid_images",
@@ -4711,6 +4711,12 @@ def _safe_relative_upload_path(relative_path: str) -> Path:
         or any(part in {"", ".", ".."} for part in parts)
         or any(len(part) > 255 or any(ord(char) < 32 for char in part) for part in parts)
         or parts[0].endswith(":")
+        or (os.name == "nt" and any(
+            len(part.encode("utf-16-le", "surrogatepass")) > 510
+            or part.endswith((" ", ".")) or Path(part).is_reserved()
+            or any(char in '<>:"|?*' for char in part)
+            for part in parts
+        ))
     ):
         raise InputValidationError("Invalid upload path", "invalid_path")
     return Path(*parts)

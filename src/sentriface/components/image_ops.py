@@ -6,7 +6,7 @@ from typing import Any
 
 from sentriface.errors import InputImageError
 from sentriface.models import DetectedFace
-from sentriface.secure_files import is_protected_file, read_protected_bytes, write_protected_bytes
+from sentriface.secure_files import win_long_path, is_protected_file, read_protected_bytes, write_protected_bytes
 # Todo: crop_face() & crop_face_without_alignment() are similar!
 
 '''
@@ -27,7 +27,7 @@ ARCFACE_TEMPLATE = (
 def load_bgr_image(image_path: Path, storage_key: bytes | None = None) -> Any:
     path = image_path.resolve()
     try:
-        stat = path.stat()
+        stat = win_long_path(path).stat()
         image = _cached_imread(str(path), stat.st_mtime_ns, stat.st_size, storage_key)
     except OSError:
         image = _cached_imread(str(path), 0, 0, storage_key)
@@ -39,7 +39,7 @@ def load_bgr_image(image_path: Path, storage_key: bytes | None = None) -> Any:
 @lru_cache(maxsize=8)
 def _cached_imread(path: str, mtime_ns: int, size: int, storage_key: bytes | None) -> Any:
     image_path = Path(path)
-    if is_protected_file(image_path):
+    if win_long_path(image_path) != image_path or is_protected_file(image_path):
         encoded = read_protected_bytes(image_path, storage_key)
         values = _numpy().frombuffer(encoded, dtype=_numpy().uint8)
         return _cv2().imdecode(values, _cv2().IMREAD_COLOR)

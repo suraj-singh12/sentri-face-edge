@@ -1,6 +1,6 @@
 # SentriFace Edge release index
 
-**Proposed 3.2.0 · unreleased.** The planned Windows cut pairs Edge for customer downloads with owner-distributed Edge Flex. [Qualification is pending](https://github.com/suraj-singh12/sentri-face-edge/issues/214).
+**3.2.0 · unsigned Windows x64 pilot pending qualification.** [Edge](releases/3.2.0.md) is the customer edition. [Edge Flex](releases/3.2.0-flex.md) stays private. Both require licensed recognition files supplied separately. [Acceptance scope and exclusions](RELEASE_PROCESS.md#320-pilot-acceptance) · [Live qualification record](https://github.com/suraj-singh12/sentri-face-edge/issues/214). No publication date or download is confirmed yet.
 
 [Windows setup](PILOT.md) · [Changelog](../CHANGELOG.md) · [Maintainer checklist](RELEASE_PROCESS.md#release-records)
 

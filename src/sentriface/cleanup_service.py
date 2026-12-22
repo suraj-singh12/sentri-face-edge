@@ -5,6 +5,7 @@ import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from sentriface.secure_files import walk_filesystem, win_long_path
 from typing import Callable, Iterable
 
 
@@ -85,26 +86,26 @@ class CleanupService:
         return completed
 
     def _remove_unreferenced(self, target: Path, protected: set[Path]) -> None:
-        if target.is_dir():
+        if win_long_path(target).is_dir():
             for child in sorted(
-                target.rglob("*"),
+                walk_filesystem(target),
                 key=lambda candidate: len(candidate.parts),
                 reverse=True,
             ):
                 resolved = child.resolve()
-                if child.is_file() and resolved not in protected:
-                    child.unlink()
-                elif child.is_dir():
+                if win_long_path(child).is_file() and resolved not in protected:
+                    win_long_path(child).unlink()
+                elif win_long_path(child).is_dir():
                     try:
-                        child.rmdir()
+                        win_long_path(child).rmdir()
                     except OSError:
                         pass
             try:
-                target.rmdir()
+                win_long_path(target).rmdir()
             except OSError:
                 pass
-        elif target.exists() and target not in protected:
-            target.unlink()
+        elif win_long_path(target).exists() and target not in protected:
+            win_long_path(target).unlink()
 
     def _managed(self, path: Path) -> bool:
         return any(path == root or root in path.parents for root in self.managed_roots)

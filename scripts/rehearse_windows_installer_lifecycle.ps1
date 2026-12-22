@@ -177,6 +177,9 @@ foreach ($scenario in @(
 
 if ($CreateSyntheticFixture) {
     $scenarios += "legacy-sibling-payload-preserved-and-ignored"
+    & $PythonExecutable (Join-Path $Root "scripts\check_installed_recovery.py") (Join-Path $InstallDir "SentriFaceEdge.exe") $Edition
+    if ($LASTEXITCODE -ne 0) { throw "Installed same-machine recovery failed" }
+    $scenarios += "same-machine-safety-copy-and-kit"
 }
 
 $summary = [ordered]@{
