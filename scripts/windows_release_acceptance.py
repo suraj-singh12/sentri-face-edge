@@ -7,7 +7,7 @@
 Runs use the real installed executable and authorized private inputs declared in a
 JSON file kept outside the checkout. Reports record hashes, counts and outcomes only.
 Use a disposable Windows host as administrator, never a customer machine. Same-machine
-backup and recovery stays covered by evidence/issue-205/installed.py.
+backup and recovery runs in the installed lifecycle with disposable data.
 """
 from __future__ import annotations
 
@@ -133,9 +133,16 @@ class App:
     def env(self):
         return dict(os.environ, SENTRIFACE_DATA_DIR=str(self.data_dir))
 
-    def start(self):
+    def start(self, recovery=None):
         if self.exe:
-            self.process = subprocess.Popen([str(self.exe), "--port", str(PORT)], cwd=self.exe.parent, env=self.env())
+            args = [str(self.exe), "--port", str(PORT)]
+            if recovery:
+                args.extend(["--recover-kit", str(recovery[0])])
+            self.process = subprocess.Popen(args, cwd=self.exe.parent, env=self.env(),
+                                            stdin=subprocess.PIPE if recovery else None)
+            if recovery:
+                with self.process.stdin as stream:
+                    stream.write((recovery[1] + "\n").encode())
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         for _ in range(180):
             require(not self.process or self.process.poll() is None, "The installed application exited during startup")
@@ -154,14 +161,19 @@ class App:
             require(self.process.wait(timeout=90) == 0, "The application did not shut down cleanly")
         self.process = None
 
-    def call(self, path, payload=None, *, reject=None):
+    def call(self, path, payload=None, *, reject=None, backup_password=None):
         binary = isinstance(payload, bytes)
         request = urllib.request.Request(
             f"{self.base}/api/{path}", data=payload if binary or payload is None else json.dumps(payload).encode(),
             headers={"X-SentriFace-Session": self.session,
                      "Content-Type": "application/octet-stream" if binary else "application/json"})
+        if backup_password:
+            request.add_header("X-SentriFace-Backup-Passphrase",
+                               base64.urlsafe_b64encode(backup_password.encode()).decode())
         try:
             with self.opener.open(request, timeout=900) as response:
+                if path.endswith("/encrypted-download"):
+                    return response.read()
                 result = json.load(response)
         except urllib.error.HTTPError as error:
             try:
@@ -178,9 +190,9 @@ class App:
 
 
 @contextmanager
-def running(app):
-    app.start()
+def running(app, recovery=None):
     try:
+        app.start(recovery)
         yield app
     finally:
         app.stop()

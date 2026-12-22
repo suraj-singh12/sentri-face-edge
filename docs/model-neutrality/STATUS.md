@@ -1,5 +1,9 @@
 # Live campaign state and next action
 
+## 3.2.0 unsigned pilot · #201 and #214
+
+#226 landed at 06e22c6 with the same tree as dev 811e857. The pilot work incorporates that main parent. #220 covers deep Windows staging and #221 corrects reference warnings. See [current acceptance scope](../RELEASE_PROCESS.md#320-pilot-acceptance). Keep Phase 2 separate. Verify the exact release run, archive and customer paths before recording publication. Earlier preparation entries below are historical.
+
 ## Phase 1 preparation · [#216](https://github.com/suraj-singh12/sentri-face-edge/issues/216)
 
 Proposed 3.2.0 remains unreleased. #204 and #206 landed. Earlier review instructions below are historical. Main cf1069b and prior dev 9743625 share tree afacdfde354b5d4d76a78fa57b269d501d33a8a5. Commit 2867eed reconciles main with dev ad04a8f and preserves the dev tree. The planned cut retains only Edge and Edge Flex. The separate Research workflow stays retired. Preserve both parents when integrating. Recheck ancestry and the final diff before promotion. Release rehearsal #201 and formal qualification #214 remain outstanding. No change to production recognition or formal publication.

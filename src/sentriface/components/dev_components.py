@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import random
 from pathlib import Path
+from sentriface.secure_files import win_long_path
 
 from sentriface.models import DetectedFace, Embedding, FaceBox
 from sentriface.components.image_ops import load_bgr_image
@@ -18,7 +19,7 @@ class WholeImageFaceDetector:
         self.storage_key = storage_key
 
     def detect(self, image_path: Path) -> list[DetectedFace]:
-        if not image_path.exists():
+        if not win_long_path(image_path).exists():
             raise FileNotFoundError(image_path)
         width, height = _image_size(image_path, self.storage_key)
         return [

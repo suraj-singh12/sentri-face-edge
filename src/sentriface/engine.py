@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from contextvars import ContextVar
 from math import sqrt
 from pathlib import Path
+from sentriface.secure_files import walk_filesystem, win_long_path
 from typing import Callable
 
 from sentriface.components.image_ops import load_bgr_image, save_face_crop
@@ -447,6 +448,7 @@ class FaceEngine:
         self.graph.set_photo_review_face_decision(review.review_id, "face-1", "ACCEPT_EXISTING_PERSON", person_id=person_id,
             recognition_detail={"embedding_state": "PROOF_ONLY" if pending.quality.status.value.lower() == "bad" else "GOOD"})
         return {"review_id": review.review_id, "quality": pending.quality.status.value,
+                "quality_reasons": list(pending.quality.reasons),
                 "quality_score": pending.quality.score, "image_path": pending.source_image}
 
     def confirm_reference(self, review_id: str, person_id: str, operation_id: str,
@@ -1739,8 +1741,8 @@ class FaceEngine:
             batch_root = (self.config.data_dir / "uploads" / "batches").resolve()
             # Restore reanchors scans to the shared media directory. Ownership
             # of one Attach draft never authorizes recursively sweeping it.
-            if source_path.is_file() or batch_root in source_path.parents:
-                if not (dismiss_attachment and source_path.is_dir() and self._queue_source_is_shared(session_id, source_path)):
+            if win_long_path(source_path).is_file() or batch_root in source_path.parents:
+                if not (dismiss_attachment and win_long_path(source_path).is_dir() and self._queue_source_is_shared(session_id, source_path)):
                     cleanup_paths.append(source_path)
         else:
             cleanup_paths.append(session.source_path)
@@ -1778,21 +1780,21 @@ class FaceEngine:
         ]
         if not any(resolved == root or root in resolved.parents for root in managed_roots):
             return
-        if resolved.is_dir():
-            for child in sorted(resolved.rglob("*"), key=lambda item: len(item.parts), reverse=True):
-                if child.is_file() and child.resolve() not in protected_paths:
-                    child.unlink()
-                elif child.is_dir():
+        if win_long_path(resolved).is_dir():
+            for child in sorted(walk_filesystem(resolved), key=lambda item: len(item.parts), reverse=True):
+                if win_long_path(child).is_file() and child.resolve() not in protected_paths:
+                    win_long_path(child).unlink()
+                elif win_long_path(child).is_dir():
                     try:
-                        child.rmdir()
+                        win_long_path(child).rmdir()
                     except OSError:
                         pass
             try:
-                resolved.rmdir()
+                win_long_path(resolved).rmdir()
             except OSError:
                 pass
-        elif resolved.exists() and resolved not in protected_paths:
-            resolved.unlink()
+        elif win_long_path(resolved).exists() and resolved not in protected_paths:
+            win_long_path(resolved).unlink()
 
     def get_init_group(self, session_id: str, group_id: str) -> InitGroup:
         return self._get_init_group(session_id, group_id)
@@ -2423,15 +2425,15 @@ def _iter_images(
     source_path: Path,
     checkpoint: Callable[[str], None] | None = None,
 ) -> list[Path]:
-    if source_path.is_file():
+    if win_long_path(source_path).is_file():
         return [source_path] if source_path.suffix.lower() in IMAGE_EXTENSIONS else []
-    if not source_path.exists():
+    if not win_long_path(source_path).exists():
         raise KeyError(f"Source path does not exist: {source_path}")
     images: list[Path] = []
-    for path in source_path.rglob("*"):
+    for path in walk_filesystem(source_path):
         if checkpoint:
             checkpoint("discovering_images")
-        if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS:
+        if win_long_path(path).is_file() and path.suffix.lower() in IMAGE_EXTENSIONS:
             images.append(path)
             if len(images) > MAX_QUEUE_IMAGES:
                 raise KeyError(
@@ -2447,7 +2449,7 @@ def _uploaded_media_folders(source_root: Path, data_dir: Path) -> dict[str, str]
     Uploaded images are stored once by content, so the canonical media path no
     longer carries the operator's folder structure; the staged hard links do.
     """
-    if not source_root.is_dir():
+    if not win_long_path(source_root).is_dir():
         return {}
     folders: dict[str, str] = {}
     try:
@@ -2472,7 +2474,7 @@ def _canonical_source_path(image_path: Path, data_dir: Path) -> str:
         return str(image_path)
     candidate = data_dir / "uploads" / "objects" / f"{digest}{image_path.suffix.lower()}"
     try:
-        if candidate.exists() and image_path.samefile(candidate):
+        if win_long_path(candidate).exists() and win_long_path(image_path).samefile(win_long_path(candidate)):
             return str(candidate)
     except OSError:
         pass

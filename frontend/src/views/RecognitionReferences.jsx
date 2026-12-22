@@ -5,6 +5,29 @@ import { mediaUrl } from "../utils.js";
 import { usePersistentState } from "../hooks/usePersistentState.js";
 import { SfNote, SfSheetSub } from "../components/R4Layout.jsx";
 
+const QUALITY_NOTES = {
+  too_blurry: "The photo looks blurry.",
+  too_dark: "The photo looks dark.",
+  too_bright: "The photo looks too bright.",
+  face_too_small: "The face is small in this photo.",
+  face_box_outside_image: "Part of the face may be out of view.",
+  missing_landmarks: "Some facial features are hard to see.",
+  low_detector_confidence: "The face is hard to see.",
+};
+
+export function ReferenceQuality({ draft }) {
+  switch (String(draft.quality).toLowerCase()) {
+    case "good":
+      return <SfNote tone="pos">One face detected · good quality.</SfNote>;
+    case "bad":
+      return <SfNote tone="warn">One face detected · low quality. Decide how it may be used.</SfNote>;
+    default: {
+      const reason = draft.quality_reasons?.map(key => QUALITY_NOTES[key]).find(Boolean);
+      return <SfNote tone="warn">One face detected · usable. {reason || "The face may be hard to recognize."} Choose a sharper photo if you have one.</SfNote>;
+    }
+  }
+}
+
 const REFERENCE_LIMIT = 4;
 const STATE_CAPTIONS = {
   GOOD: "Reference Only · used for recognition",
@@ -123,9 +146,7 @@ export function RecognitionReferences({ opened, onClose, person, data = {}, acti
       {!draft ? null : <div className="sf-ref-selected">
         <Image src={mediaUrl(draft.image_path)} fit="cover" alt="Staged Reference Only image" className="sf-ref-staged" />
         <Stack gap={8} className="sf-grow">
-          {poor
-            ? <SfNote tone="warn">One face detected · low quality. Decide how it may be used.</SfNote>
-            : <SfNote tone="pos">One face detected · good quality.</SfNote>}
+          <ReferenceQuality draft={draft} />
           {poor && <Select allowDeselect={false} label="Poor-quality reference decision" value={quality} onChange={setQuality} disabled={busy}
             data={[{ value: "PROOF_ONLY", label: "Proof Only — kept, excluded from recognition" }, { value: "POOR_ACCEPTED", label: "Accept poor quality for recognition" }]} />}
         </Stack>
