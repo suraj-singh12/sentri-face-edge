@@ -3993,10 +3993,12 @@ class SQLiteIdentityStore:
                 available = conn.execute("SELECT deleted_at FROM embeddings WHERE embedding_id=?", (record["embedding_id"],)).fetchone()[0] is None
                 record["recognition_eligible"] = bool(available and record["active"] and person[0] == "ACTIVE"
                     and not sample["conflict"] and record["recognition_state"] != "PROOF_ONLY")
-            drafts = [dict(row) for row in conn.execute("""SELECT r.review_id, p.quality_status AS quality, r.media_path AS image_path
+            drafts = [dict(row) for row in conn.execute("""SELECT r.review_id, p.quality_status AS quality, p.quality_reasons, r.media_path AS image_path
                 FROM photo_reviews r JOIN photo_review_faces f ON f.review_id=r.review_id
                 JOIN pending_additions p ON p.pending_id=f.staged_face_id
                 WHERE r.source='reference-only' AND r.status='IN_PROGRESS' AND f.person_id=? ORDER BY r.created_at""", (person_id,))]
+            for draft in drafts:
+                draft["quality_reasons"] = json.loads(draft["quality_reasons"])
             canonical = _resolve_canonical_person_id(conn, person_id)
             encounter_coverage = any(
                 authority[a["embedding_id"]]["owner"] == canonical

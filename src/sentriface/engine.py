@@ -448,6 +448,7 @@ class FaceEngine:
         self.graph.set_photo_review_face_decision(review.review_id, "face-1", "ACCEPT_EXISTING_PERSON", person_id=person_id,
             recognition_detail={"embedding_state": "PROOF_ONLY" if pending.quality.status.value.lower() == "bad" else "GOOD"})
         return {"review_id": review.review_id, "quality": pending.quality.status.value,
+                "quality_reasons": list(pending.quality.reasons),
                 "quality_score": pending.quality.score, "image_path": pending.source_image}
 
     def confirm_reference(self, review_id: str, person_id: str, operation_id: str,

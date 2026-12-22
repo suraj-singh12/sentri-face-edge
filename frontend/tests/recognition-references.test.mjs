@@ -4,8 +4,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MantineProvider } from '@mantine/core';
 import { createServer } from 'vite';
-let server, References;
-before(async()=>{server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});References=(await server.ssrLoadModule('/src/views/RecognitionReferences.jsx')).RecognitionReferences;});
+let server, References, ReferenceQuality;
+before(async()=>{server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});({RecognitionReferences:References, ReferenceQuality}=await server.ssrLoadModule('/src/views/RecognitionReferences.jsx'));});
 after(async()=>server?.close());
 function render(props={}) {
   const previous=globalThis.document;
@@ -34,4 +34,16 @@ test('read-only and cap constrain the same reference controls',()=>{
   const button=html.match(/<button[^]*?Add reference photo…<\/span>[^]*?<\/button>/)?.[0];
   assert.ok(button);assert.match(button,/disabled=""/);
  }
+});
+
+test('reference guidance separates good, usable and poor photos', () => {
+  const note = (quality, quality_reasons) => renderToStaticMarkup(
+    React.createElement(MantineProvider, {env:'test'},
+      React.createElement(ReferenceQuality, {draft:{quality, quality_reasons}})));
+  assert.match(note('good'), /good quality/);
+  assert.match(note('BAD'), /low quality. Decide how it may be used/);
+  assert.match(note('warn', ['too_blurry']), /usable.*blurry.*sharper photo/);
+  assert.match(note('WARN', ['too_dark']), /looks dark/);
+  assert.match(note('warn', []), /may be hard to recognize/);
+  assert.doesNotMatch(note('warn'), /good quality/);
 });
