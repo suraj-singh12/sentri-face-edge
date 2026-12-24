@@ -1,5 +1,7 @@
 # <img src="frontend/public/apple-touch-icon.png" width="36" height="36" align="absmiddle" alt=""> SentriFace Edge
 
+[Owner guides](user-docs/README.md) · [Handoff](docs/HANDOFF.md) · [Operating procedure](docs/SOP.md) · [Project state](docs/PROJECT_STATE.md)
+
 Offline face recognition and photo review for Windows. Compare possible matches, confirm identities and trace connections across Events.
 
 ![Windows x64 · CPU only · Commercial pilot](docs/images/platform.svg)
