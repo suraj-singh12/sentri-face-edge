@@ -1,5 +1,11 @@
 # SentriFace Edge contributor guidance
 
+## Mandatory reading order
+
+Follow the repository instructions below, including any existing reading sequence. Before work, read [README](README.md), [documentation map](docs/README.md), [handoff](docs/HANDOFF.md), [project state](docs/PROJECT_STATE.md) and [release index](docs/RELEASES.md). Then read the [operating procedure](docs/SOP.md) and corresponding [owner guides](user-docs/README.md). Check for nested instructions. Reconcile the handoff with the current branch, working tree, remote main, open PRs and checks. Preserve unrelated edits and private files.
+
+Use the dated state and release index for current scope. Older baseline, schema and Windows version statements below belong to the milestones they describe. Preserve the campaign reading requirements and the separate issue, merge, promotion and release approvals.
+
 ## Standing development and release flow
 
 Follow [release cut](docs/RELEASE_PROCESS.md#release-cut) for explicit owner release requests. Start every change with a self-contained issue and latest dev. Keep ordinary development separate from release. Update and review all applicable docs before promotion. A cut ends with verified Windows downloads, retained owner assets, current records and clean repository state. Preserve exact approvals and stop on material blockers. No release from a discussion or ordinary merge.
@@ -177,3 +183,18 @@ Preserve its separation from `%LOCALAPPDATA%\SentriFace` and the exact-scope
 development credential reset. Treat `tools/wipe_clean_this_machine_installation_and_data.py`
 as destructive. Never execute it on a machine with required product data; use
 a disposable fixture for release acceptance.
+
+## Documentation maintenance after every merge into main
+
+The developer or agent responsible for the merge must complete this review, including for documentation-only merges.
+
+1. Inspect the actual landed `main` commit, its tree and the relevant diff against the previous tip.
+2. Review affected engineering documents and the handoff against that implementation.
+3. Review the corresponding owner guides in `user-docs/`.
+4. Update affected architecture diagrams, system maps, commands, workflows, infrastructure descriptions and project state.
+5. Correct outdated references and broken links. Check command names against the implementation and render changed diagrams.
+6. Distinguish implemented, merged, released, deployed or installed, and verified states. Tie evidence to the revision and environment tested.
+7. Record unresolved work, limitations and the next safe action.
+8. Confirm the documentation review in the completion report before declaring the work complete.
+
+Include foreseeable documentation changes in the original PR. After integration check consistency once more. If a discrepancy remains, make a focused documentation correction through the normal workflow. Leave accurate files alone. Record a clean review in the closeout without creating a follow-up commit just to record the review.
