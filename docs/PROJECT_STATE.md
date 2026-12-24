@@ -1,5 +1,13 @@
 # SentriFace Edge project state
 
+## Live tracker · 24 December 2026
+
+**Ledger** · [PR #231](https://github.com/suraj-singh12/sentri-face-edge/pull/231) merged the owner reference at `295b1290` after the prior fixes below. [Main CI](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51517644169) covers documentation routing. It does not qualify a Windows build.
+
+**Decisions and ownership** · Keep [approved campaign decisions](model-neutrality/DECISIONS.md), [findings](model-neutrality/FINDINGS.md), [evidence custody](model-neutrality/EVIDENCE.md) and the [roadmap](model-neutrality/ROADMAP.md) authoritative. The two editions share a source but require separate installed evidence. Keep recognition files outside source and preserve human review of suggestions. Proposals in open branches remain independent.
+
+**Next** · Release owner and reviewer, reconcile [#214](https://github.com/suraj-singh12/sentri-face-edge/issues/214) against the exact candidate and [release process](RELEASE_PROCESS.md). Resolve the failed packaging evidence, verify both edition identities, refusal tests, installed lifecycle and archive digests before any publication claim. Keep promotion, release authorization and physical acceptance separate. No retry is implied. See [handoff](HANDOFF.md) and [system map](../user-docs/SYSTEM_MAP.md).
+
 ## 24 December 2026 · stable documentation baseline
 
 Reviewed [main at ac558b7d](https://github.com/suraj-singh12/sentri-face-edge/commit/ac558b7da3bd3bf9d605d07c317a0095c61c515e) against the committed implementation. [PR #228](https://github.com/suraj-singh12/sentri-face-edge/pull/228) brought the Windows staging-path and reference fixes to main. Dev `330a3769f6964935c160abf9f30f53eb8ee50583` had the same tree. [Main CI](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51022000497) passed. [Owner documentation #229](https://github.com/suraj-singh12/sentri-face-edge/issues/229) changes no release input under the packaging or release-notes directories.
