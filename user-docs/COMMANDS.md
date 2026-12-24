@@ -1,0 +1,14 @@
+# SentriFace Edge · commands
+
+[Owner guide](README.md) · [Project state](../docs/PROJECT_STATE.md)
+
+| Command from checkout root | Purpose |
+|---|---|
+| `git status -sb` | Identify branch and local changes |
+| `./run.sh` | Start synthetic development on macOS or Linux |
+| `.\run.ps1` | Start Windows development in PowerShell |
+| `python -m pytest -q` | Backend tests in the active test environment |
+| `npm --prefix frontend test` | Run interface tests |
+| `npm --prefix frontend run build` | Regenerate packaged interface assets for UI changes |
+
+Use [development prerequisites](../docs/DEVELOPMENT_MODE.md). Open http://127.0.0.1:8765 for source development. Synthetic recognition cannot establish real model quality. Installed users should follow [Windows setup](../docs/PILOT.md).
