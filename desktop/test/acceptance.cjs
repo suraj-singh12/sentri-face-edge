@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const electron = require('electron');
-const { BrowserWindow, dialog } = electron;
+const { BrowserWindow } = electron;
 
 const out = process.env.SFE_ACCEPTANCE_OUT;
 const scenario = process.env.SFE_ACCEPTANCE_SCENARIO;
@@ -17,16 +17,23 @@ const emit = (event, value = null) => fs.appendFileSync(path.join(out, 'events.n
   JSON.stringify({ event, value, at: Date.now() }) + '\n');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-// Script the host's native dialogs. Record only their type and buttons.
-dialog.showMessageBox = async (...args) => {
-  const options = args.find(item => item && typeof item === 'object' && 'message' in item);
-  const response = answers.length ? answers.shift() : (options.cancelId ?? 0);
-  emit('dialog', { type: options.type, buttons: options.buttons, response, message: options.message });
-  return { response };
-};
-dialog.showErrorBox = (_title, message) => emit('error-box', message);
+// An uncaught error here would otherwise open a blocking native error box.
+process.on('uncaughtException', error => {
+  emit('failed', 'uncaught ' + String(error && error.message || error).slice(0, 200));
+  process.exit(3);
+});
 
 const host = require('../main.cjs');
+// Script the host's native dialogs. Record only their type, buttons and copy.
+host.host.dialog = {
+  showMessageBox: async (...args) => {
+    const options = args.find(item => item && typeof item === 'object' && 'message' in item);
+    const response = answers.length ? answers.shift() : (options.cancelId ?? 0);
+    emit('dialog', { type: options.type, buttons: options.buttons, response, message: options.message });
+    return { response };
+  },
+  showErrorBox: (_title, message) => emit('error-box', message),
+};
 const steps = fs.readFileSync(path.join(__dirname, 'steps.js'), 'utf8');
 const png = process.env.SFE_ACCEPTANCE_PNG ? fs.readFileSync(process.env.SFE_ACCEPTANCE_PNG).toString('base64') : '';
 for (const name of ['spawned', 'ready', 'renderer-gone', 'renderer-recovered', 'backend-lost', 'startup-failed',
@@ -76,6 +83,7 @@ host.events.on('shown', async win => {
     }
     emit('login', await signIn());
     if (scenario === 'first-run') {
+      emit('versions', { electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, v8: process.versions.v8 });
       await run('workspace');
       emit('workspace');
       await shot('workspace');

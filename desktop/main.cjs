@@ -1,7 +1,7 @@
 'use strict';
 // SentriFace desktop host (#239). Opt-in and unreleased. Browser operation stays the default.
 // One sandboxed window, one supervised backend, no renderer bridge, no remote content.
-const { app, BrowserWindow, Menu, dialog, nativeImage, powerMonitor, screen, session } = require('electron');
+const { app, BrowserWindow, Menu, dialog, powerMonitor, screen, session } = require('electron');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const policy = require('./lib/policy.cjs');
@@ -16,6 +16,8 @@ const events = new EventEmitter();
 const host = {
   product: DEFAULT_PRODUCT, phase: 'starting', backend: null, target: null, window: null, splash: null,
   restarts: 0, startupAttempts: 0, rendererCrashes: [], closing: false, profileDir: null,
+  // Native dialogs, looked up at use. The acceptance entry substitutes scripted answers.
+  dialog,
 };
 module.exports = { events, host, lockWorkstation: source => lockWorkstation(source) };
 
@@ -28,7 +30,7 @@ const MAX_STARTUP_ATTEMPTS = 3;
 const LOCK_GRACE_MS = 1500;
 
 function fatal(message) {
-  dialog.showErrorBox(host.product, message);
+  host.dialog.showErrorBox(host.product, message);
   app.exit(2);
 }
 
@@ -66,7 +68,8 @@ function main() {
     event.preventDefault();
     shutdown('quit');
   });
-  app.on('window-all-closed', () => shutdown('closed'));
+  // During a failure the operator's dialog choice decides, not the last window closing.
+  app.on('window-all-closed', () => { if (host.phase === 'running') shutdown('closed'); });
   app.on('web-contents-created', (_event, contents) => {
     contents.setWindowOpenHandler(({ url }) => {
       externalLink(url);
@@ -204,7 +207,7 @@ async function startupFailed(reason) {
   closeSplash();
   hideWindow();
   const retry = reason !== 'already_running' && host.startupAttempts < MAX_STARTUP_ATTEMPTS;
-  const { response } = await dialog.showMessageBox({
+  const { response } = await host.dialog.showMessageBox({
     type: 'error', title: host.product, message: messages.startupMessage(reason),
     buttons: retry ? ['Try again', 'Close'] : ['Close'], defaultId: 0, cancelId: retry ? 1 : 0, noLink: true,
   });
@@ -220,7 +223,7 @@ async function backendLost() {
   events.emit('backend-lost');
   hideWindow();
   const restart = host.restarts < MAX_RESTARTS;
-  const { response } = await dialog.showMessageBox({
+  const { response } = await host.dialog.showMessageBox({
     type: 'error', title: host.product, message: messages.backendStopped,
     buttons: restart ? ['Restart SentriFace', 'Close'] : ['Close'], defaultId: 0, cancelId: restart ? 1 : 0, noLink: true,
   });
@@ -312,7 +315,7 @@ function rendererGone(details) {
   const backendReady = host.backend?.control('recover');
   events.emit('renderer-gone', details.reason, host.rendererCrashes.length);
   if (host.rendererCrashes.length > 1 || !backendReady) {
-    dialog.showMessageBox({ type: 'error', title: host.product, message: messages.rendererLost, buttons: ['Close'], noLink: true });
+    host.dialog.showMessageBox({ type: 'error', title: host.product, message: messages.rendererLost, buttons: ['Close'], noLink: true });
     return shutdown('renderer', 1);
   }
   host.window.webContents.reload();
@@ -345,7 +348,7 @@ function externalLink(url) {
   events.emit('external-blocked');
   if (Date.now() - lastExternalNotice < 3000 || !host.window || host.window.isDestroyed()) return;
   lastExternalNotice = Date.now();
-  dialog.showMessageBox(host.window, {
+  host.dialog.showMessageBox(host.window, {
     type: 'info', title: host.product, message: messages.externalLink(policy.externalLinkSummary(url)), buttons: ['OK'], noLink: true,
   });
 }
@@ -370,7 +373,7 @@ async function shutdown(reason, code = 0) {
   }
   closeSplash();
   const slow = setTimeout(() => {
-    dialog.showMessageBox({ type: 'info', title: host.product, message: messages.finishing, buttons: ['OK'], noLink: true });
+    host.dialog.showMessageBox({ type: 'info', title: host.product, message: messages.finishing, buttons: ['OK'], noLink: true });
   }, 8000);
   const exitCode = host.backend ? await host.backend.stop() : null;
   clearTimeout(slow);

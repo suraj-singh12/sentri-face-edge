@@ -74,14 +74,17 @@ jobs:
         run: python -m pytest -q tests/test_desktop_service.py tests/test_operator_drafts.py tests/test_activity_classification.py tests/test_one_window_auth.py
       - name: Real-window acceptance (Windows)
         if: runner.os == 'Windows'
+        timeout-minutes: 28
         env:
           PAIRED: ${{ github.event.inputs.paired || '7' }}
         run: python scripts/desktop_acceptance.py --out "${{ runner.temp }}/desktop-evidence" --cycles 10 --paired ([int]$env:PAIRED)
       - name: Real-window acceptance (macOS)
         if: runner.os == 'macOS'
+        timeout-minutes: 20
         run: python scripts/desktop_acceptance.py --out "${{ runner.temp }}/desktop-evidence" --cycles 3
       - name: Real-window acceptance (Linux, private display and key store)
         if: runner.os == 'Linux'
+        timeout-minutes: 20
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/tools" && cd "$RUNNER_TEMP/tools"
@@ -95,7 +98,7 @@ jobs:
             'head -c32 /dev/urandom | base64 | gnome-keyring-daemon --unlock --components=secrets >/dev/null; exec "$@"' \
             desktop python scripts/desktop_acceptance.py --out "$RUNNER_TEMP/desktop-evidence" --cycles 3
       - name: Retain sanitized synthetic evidence
-        if: always() && !cancelled()
+        if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: desktop-${{ matrix.os }}-${{ github.run_attempt }}

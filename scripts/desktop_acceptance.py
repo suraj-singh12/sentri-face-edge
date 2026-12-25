@@ -141,6 +141,9 @@ class Lab:
         self.canary = "SFE-CANARY-" + secrets.token_hex(6)
         self.records: list[dict] = []
 
+    def redact(self, text: str) -> str:
+        return text.replace(self.account["password"], "<password>").replace(self.canary, "<canary>")
+
     def library(self, name: str) -> Path:
         return self.root / name
 
@@ -151,7 +154,7 @@ class Lab:
         print("DESKTOP", json.dumps(record, separators=(",", ":"))[:1500], flush=True)
         return record
 
-    def launch(self, scenario: str, library: str = "library", *, dialogs=(), timeout=150, label=None) -> dict:
+    def launch(self, scenario: str, library: str = "library", *, dialogs=(), timeout=90, label=None) -> dict:
         data_dir = self.library(library)
         run_out = self.root / "runs" / (label or scenario)
         run_out.mkdir(parents=True, exist_ok=True)
@@ -182,6 +185,7 @@ class Lab:
                     offset += 1
                     event = json.loads(line)
                     name, value, at = event["event"], event["value"], event["at"]
+                    print("EVENT", label or scenario, name, self.redact(json.dumps(value))[:300], at - started, flush=True)
                     record["events"].setdefault(name, value if value is not None else True)
                     if name in {"ready", "shown", "gate", "workspace"} and f"{name}_ms" not in record:
                         record[f"{name}_ms"] = at - started
@@ -244,6 +248,8 @@ class Lab:
         record["library_plaintext_matches"] = scan(data_dir, needles)["matches"]
         stderr_text = (run_out / "host-stderr.txt").read_bytes().decode("utf-8", "replace")
         record["stderr_secret"] = any(needle.decode() in stderr_text for needle in needles)
+        if record.get("timeout") or record["events"].get("failed") or "gate" not in record["events"]:
+            print("HOST STDERR TAIL", self.redact(stderr_text[-2500:]), flush=True)
         return self.save(record)
 
     def browser(self, library: str, label: str) -> dict:
@@ -400,7 +406,9 @@ def main() -> int:
         only = set(args.only.split(",")) if args.only else None
         want = lambda name: only is None or name in only  # noqa: E731
         if want("lifecycle"):
-            lab.launch("first-run")
+            first = lab.launch("first-run", timeout=150)
+            if "workspace" not in first["events"]:
+                raise SystemExit("The first desktop launch did not reach the workspace. See EVENT lines and stderr above.")
             lab.launch("restart-restore")
             lab.launch("second-launch")
             lab.launch("renderer-crash")
