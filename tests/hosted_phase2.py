@@ -40,8 +40,14 @@ def record(label, **values):
 
 def configure(engine, profile="research"):
     p, m, h = (.47, .52, .57) if profile == "research" else (.65, .80, 1.)
+    context = {}
+    if hasattr(engine.config, "phase2_calibration_version"):
+        version = "mapir-conservative-v1" if profile == "research" else "phase2-evaluation-v1"
+        context["phase2_calibration_version"] = version
     engine.config = replace(engine.config, possible_confidence=p, medium_confidence=m,
-                            high_confidence=h, onnx_intra_threads=1)
+                            high_confidence=h, onnx_intra_threads=1, **context)
+    if context:
+        assert engine._queue_possible_threshold() == p
 
 
 @contextmanager
@@ -223,18 +229,45 @@ def test_policy(served_app, monkeypatch, label, score, second, primary, queue, v
     if label in {"weak", "possible", "tie"}:
         panel.screenshot(path=str(OUT / f"check-{label}.png"), animations="disabled")
     page.get_by_role("button", name="Check another photo").click()
+    assert not engine.store.list_embeddings()
+    # Queue reranks committed and draft samples independently of Check.
+    # Supply distinct, normalized gallery fixtures and inject the same
+    # controlled scores at its dot-product boundary (avoid float32 drift).
+    import sentriface.engine as implementation
+    synthetic = {}
+    for i, match in enumerate(ranked):
+        unit = tuple(float(j == i) for j in range(engine.config.embedding_dim))
+        synthetic[unit] = match.score
+        engine.store.add_embedding(match.person_id, unit, 1.)
+    before = {e.embedding_id for e in engine.store.list_embeddings()}
+    assert len(before) == len(ids)
+    engine._rebuild_index()
+    dot = implementation._cosine
+    calls = set()
+
+    def controlled(left, right):
+        ref = tuple(right)
+        if ref in synthetic:
+            calls.add(ref)
+            return synthetic[ref]
+        return dot(left, right)
+
+    monkeypatch.setattr(implementation, "_cosine", controlled)
     _tab(page, "Review photos")
     page.locator("input[type=file][multiple]:not([webkitdirectory])").first.set_input_files(
         _image(tmp / "queue.png", 19))
     page.get_by_role("button", name="Confirm Event grouping").click()
     _event_details(page, page.get_by_role("region", name="Event details"), "Synthetic", "Test site")
     expect(page.get_by_role("button", name="Create new person")).to_be_visible()
-    yes = page.get_by_role("button", name=re.compile(r"Yes, this is First"))
+    # Equal scores are sorted by person ID in encounter review.
+    expected = names[ids.index(min(ids))] if score == second else "First"
+    yes = page.get_by_role("button", name=re.compile(r"Yes, this is " + expected))
     if queue:
         expect(yes).to_be_visible()
     else:
         expect(yes).to_have_count(0)
-    assert not errors and not engine.store.list_embeddings()
+    assert not errors and calls == set(synthetic)
+    assert before == {e.embedding_id for e in engine.store.list_embeddings()}
     assert all(not engine.store.list_observations_for_person(i) for i in ids)
     record("policy-" + label, primary=primary, secondary_only=not primary, queue=queue,
            evaluator=verdict, observations_before_confirmation=0)
@@ -328,3 +361,86 @@ def test_windows_matrix(tmp_path):
         finally:
             browser.close()
     assert len(rows) == 8 and all(row["status"] == "passed" for row in rows)
+
+
+def test_browser_restart(tmp_path):
+    directory = tmp_path / "restart"
+    outside = []
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            for turn in range(2):
+                with serving(directory) as (engine, url, _):
+                    page = browser.new_page()
+                    page.set_default_timeout(15000)
+                    page.on("request", lambda req: outside.append(1) if not req.url.startswith(url + "/") else None)
+                    page.goto(url)
+                    if turn == 0:
+                        _sign_up(page)
+                        owner = engine.store.create_person("Restart fixture").person_id
+                        _tab(page, "Review photos")
+                        paths = [_image(tmp_path / f"batch{i}.png", 110 + i) for i in range(2)]
+                        page.locator("input[type=file][multiple]:not([webkitdirectory])").first.set_input_files(paths)
+                        page.get_by_role("button", name="Confirm Event grouping").wait_for()
+                        assert engine.store.list_init_sessions()
+                    else:
+                        _sign_in(page, "smoke-owner", PASSWORD)
+                        _tab(page, "People")
+                        expect(page.get_by_text("Restart fixture", exact=True).first).to_be_visible()
+                        assert engine.store.get_person(owner).name == "Restart fixture"
+                        assert engine.store.list_init_sessions()
+                    page.close()
+            assert not outside
+            version = browser.version
+        finally:
+            browser.close()
+    shutil.rmtree(directory)
+    assert not directory.exists()
+    record("restart", chromium=version, external_page_requests=0, persisted_profile=True,
+           pending_batch=True, closed=True)
+
+
+def test_legacy_link(tmp_path):
+    """Use the app's exact staging arguments in a native non-longPathAware child."""
+    import subprocess
+    from sentriface.api_server import _stage_upload_object
+
+    suite = os.environ["P2_SUITE"]
+    original = suite == "legacy_original"
+    rows = []
+    with tempfile.TemporaryDirectory() as temp:
+        for depth in (108, 109, 130):
+            root = Path(temp) / ("旅行 " + "d" * (depth - len(temp) - 4))
+            assert len(str(root)) == depth
+            obj = root / "uploads" / "objects" / ("1" * 64 + ".png")
+            obj.parent.mkdir(parents=True)
+            obj.write_bytes(b"synthetic")
+            stage = root / "uploads" / "batches" / ("2" * 32)
+            results = []
+
+            def native(src, dst):
+                child = subprocess.run([os.environ["P2_LINK"], str(src), str(dst)],
+                                       capture_output=True, text=True, check=False)
+                assert child.returncode in (0, 1)
+                code = int(child.stdout.strip()) if child.returncode else 0
+                results.append(dict(root=depth, length=depth + 151,
+                                    extended=str(dst).startswith("\\\\?\\"), winerror=code))
+                if code:
+                    raise OSError(code, "native link")
+
+            try:
+                with patch("sentriface.api_server.os.link", native):
+                    target = _stage_upload_object(stage, obj, ".png")
+                assert os.path.samefile(obj, target)
+            except OSError:
+                if not results or not results[-1]["winerror"]:
+                    raise
+            assert len(results) == 1
+            rows.extend(results)
+    record(suite + "-boundary", rows=rows)
+    for row in rows:
+        assert row["extended"] == (not original)
+        if original and row["length"] >= 260:
+            assert row["winerror"] in (3, 206)
+        else:
+            assert not row["winerror"]

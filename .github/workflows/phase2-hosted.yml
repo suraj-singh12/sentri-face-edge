@@ -4,7 +4,9 @@ on:
     branches: [feature/issue-200-hosted-qualification]
     paths:
       - 'qa-evidence/phase2/hosted_*.py'
-      - 'tests/test_hosted_phase2.py'
+      - 'qa-evidence/phase2/historical_replay.py'
+      - 'qa-evidence/phase2/hosted_link.c'
+      - 'tests/hosted_phase2.py'
       - 'tests/test_phase2_*.py'
 permissions:
   contents: read
@@ -24,6 +26,7 @@ jobs:
       OMP_NUM_THREADS: '1'
       OPENBLAS_NUM_THREADS: '1'
       VECLIB_MAXIMUM_THREADS: '1'
+      P2_SCOPE: ${{ startsWith(github.event.head_commit.message, '[focused]') && 'focused' || 'full' }}
       PYTHONUTF8: '1'
       SENTRIFACE_BROWSER_SMOKE: '1'
       PIP_DISABLE_PIP_VERSION_CHECK: '1'
@@ -36,11 +39,11 @@ jobs:
           python-version: '3.12'
           architecture: ${{ runner.os == 'macOS' && 'arm64' || 'x64' }}
       - uses: actions/setup-node@v4
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && env.P2_SCOPE == 'full'
         with:
           node-version: '22'
       - name: Frontend tests
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && env.P2_SCOPE == 'full'
         working-directory: frontend
         run: |
           npm ci --no-audit --no-fund
@@ -49,7 +52,7 @@ jobs:
         if: '!cancelled()'
         id: deps
         run: |
-          python -m pip install -c requirements-release.lock ".[test,qa]" psutil==7.2.2
+          python -m pip install -c requirements-release.lock ".[test,qa]" requests psutil==7.2.2
           python -m pip check
       - name: Isolated Chromium
         if: "!cancelled() && steps.deps.outcome == 'success'"
@@ -70,6 +73,13 @@ jobs:
           ref: c00984fead5d4dbcacf1b29b383813fab08b44bc
           path: .comparison
           persist-credentials: false
+      - name: Build native legacy-path test process
+        if: "!cancelled() && runner.os == 'Windows' && steps.deps.outcome == 'success'"
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /W4 /Fe:"%RUNNER_TEMP%\phase2-link.exe" qa-evidence\phase2\hosted_link.c /link /MANIFEST:NO || exit /b 1
       - name: Run synthetic qualification
         if: "!cancelled() && steps.deps.outcome == 'success'"
         run: python qa-evidence/phase2/hosted_run.py

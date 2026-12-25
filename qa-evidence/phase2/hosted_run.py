@@ -64,10 +64,14 @@ def suite(name, targets, cwd=ROOT, extra=None):
                                 errors="replace", capture_output=True)
         counts = dict(passed=0, skipped=0, failed=0, errors=0)
         nonpass = []
+        modules = {}
         if report.exists():
             for case in ET.parse(report).iter("testcase"):
                 state = next((s for s in ("failure", "error", "skipped") if case.find(s) is not None), None)
                 counts[{None: "passed", "failure": "failed", "error": "errors", "skipped": "skipped"}[state]] += 1
+                module = case.get("classname", "").removeprefix("tests.").split(".")[0]
+                if state is None:
+                    modules[module] = modules.get(module, 0) + 1
                 if state:
                     label = case.get("name", "").split("[")[0]
                     nonpass.append([label, state])
@@ -76,7 +80,7 @@ def suite(name, targets, cwd=ROOT, extra=None):
                         frames = re.findall(r"([\w-]+\.py):(\d+)", case.find(state).text or "")
                         kind = re.findall(r"\b[A-Za-z]+(?:Error|Exception)\b", case.find(state).get("message", ""))
                         print("P2 failure", name, label, frames[-5:], kind[:3])
-        save(name, dict(**counts, nonpass=nonpass, exit=result.returncode))
+        save(name, dict(**counts, nonpass=nonpass, exit=result.returncode, passed_by_module=modules))
         if result.returncode or not counts["passed"]:
             failures.append(name)
 
@@ -89,39 +93,49 @@ if summary.is_file() and hashlib.sha256(summary.read_bytes().replace(b"\r\n", b"
 else:
     failures.append("missing or changed public summary")
 suite("research", ["tests/test_phase2_" + s + ".py" for s in (
-    "validation", "comparison", "funnel", "independent", "archive_audit", "followup_report", "models", "parity"
+    "historical", "validation", "comparison", "funnel", "independent", "archive_audit", "followup_report", "models", "parity"
 )] + ["tests/test_verify_baseline_bundle.py", "tests/test_independent_intake.py",
       "tests/test_windows_path_depth_probe.py"])
-suite("storage", ["tests/test_init_workflow.py", "tests/test_recognition_references.py",
-                  "tests/test_photo_review_finalization.py"])
-suite("browser", [
-    "tests/test_browser_smoke.py::test_operator_workflows_smoke",
-    "tests/test_browser_smoke.py::test_discard_session_asks_first_and_stays_until_confirmed",
-    "tests/test_browser_smoke.py::test_nested_folder_upload_suggests_one_encounter_per_subfolder",
-    "tests/test_browser_operator_flows.py::test_check_low_quality_photo_retains_operator_choice",
-    "tests/test_browser_operator_flows.py::test_cancel_check_drops_late_result_and_releases_its_staging",
-    "tests/test_browser_operator_flows.py::test_clicking_a_face_in_a_shared_queue_group_stages_only_that_face",
-])
+full = os.environ.get("P2_SCOPE") != "focused"
+if full:
+    suite("storage", ["tests/test_init_workflow.py", "tests/test_recognition_references.py",
+                      "tests/test_photo_review_finalization.py"])
+    suite("browser", [
+        "tests/test_browser_smoke.py::test_operator_workflows_smoke",
+        "tests/test_browser_smoke.py::test_discard_session_asks_first_and_stays_until_confirmed",
+        "tests/test_browser_smoke.py::test_nested_folder_upload_suggests_one_encounter_per_subfolder",
+        "tests/test_browser_operator_flows.py::test_check_low_quality_photo_retains_operator_choice",
+        "tests/test_browser_operator_flows.py::test_cancel_check_drops_late_result_and_releases_its_staging",
+        "tests/test_browser_operator_flows.py::test_clicking_a_face_in_a_shared_queue_group_stages_only_that_face",
+    ])
 test = "tests/hosted_phase2.py"
-suite("behavior", [test, "-k", "not windows_matrix and not lifecycle"])
-suite("lifecycle", [test + "::test_lifecycle"])
+suite("behavior", [test, "-k", "not windows_matrix and not lifecycle and not legacy_link"])
+if full:
+    suite("lifecycle", [test + "::test_lifecycle"])
 if sys.platform == "win32":
+    dev = ROOT / ".comparison"
+    if dev.is_dir():
+        assert (dev / "requirements-release.lock").read_bytes() == (ROOT / "requirements-release.lock").read_bytes()
+        shutil.copyfile(ROOT / test, dev / test)
+        helper = {"P2_LINK": str(Path(os.environ["RUNNER_TEMP"]) / "phase2-link.exe")}
+        suite("legacy_original", [test + "::test_legacy_link"], extra=helper)
+        suite("legacy_dev", [test + "::test_legacy_link"], dev, extra=helper)
+    else:
+        failures.append("missing dev checkout")
+if sys.platform == "win32" and full:
     sys.path.insert(0, str(ROOT / "scripts"))
     import windows_path_depth_probe as probe
     with tempfile.TemporaryDirectory() as sandbox:
         save("probe", dict(enabled=probe.long_paths_enabled(), boundary=probe.failing_depth(),
                            rows=[probe.exercise(sandbox, n) for n in (0, 108, 109, 130)]))
     suite("original", [test + "::test_windows_matrix"])
-    dev = ROOT / ".comparison"
     if dev.is_dir():
-        assert (dev / "requirements-release.lock").read_bytes() == (ROOT / "requirements-release.lock").read_bytes()
-        shutil.copyfile(ROOT / test, dev / test)
         suite("corrected", [test + "::test_windows_matrix"], dev)
         suite("dev_regression", ["tests/test_init_workflow.py", "-k", "deep_upload_check_review_and_cleanup"], dev)
     else:
         failures.append("missing dev checkout")
 for path in sorted(OUT.glob("*.json")):
-    if path.stem in ("metrics", "enrollment", "original-paths", "corrected-paths") or path.stem.startswith("policy-"):
+    if path.stem.endswith("-boundary") or path.stem in ("metrics", "enrollment", "restart", "original-paths", "corrected-paths") or path.stem.startswith("policy-"):
         print("P2", path.stem, path.read_text(encoding="utf-8").strip())
 if failures:
     raise SystemExit("Failed: " + ", ".join(failures))
