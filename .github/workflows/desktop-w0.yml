@@ -1,0 +1,22 @@
+name: Desktop W0 lab
+on:
+  push:
+    branches: [experiment/desktop-w0-validation]
+    paths: ['.github/workflows/desktop-w0.yml', 'experiments/standalone/**']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-w0-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  probe:
+    if: github.event.repository.private == false && github.repository == 'suraj-singh12/sentri-face-edge'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - name: Identify standard hosted environment
+        run: node -e "const os=require('node:os'); console.log('W0 runner',os.platform(),os.release(),os.arch(),os.cpus()[0].model,os.cpus().length,os.totalmem())"
