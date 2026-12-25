@@ -20,7 +20,7 @@ import onnxruntime as ort
 
 from benchmark import digest, load_manifest, peak_memory_mib, summary
 from compare import PINS, Capture, enroll
-from funnel import Funnel, bands, contained
+from funnel import Funnel, bands, contained, iou
 from mapir import face_signature
 from operating_points import Policy, Probe, decision
 from trial import Scores, components, detection_interval, gallery_plan, select_gallery, summarize
@@ -130,6 +130,19 @@ def assign(annotations, results):
     return matched
 
 
+def assign_secondary(annotations, matched, boxes, results):
+    """Pair spare boxes to missed labels once, without changing primary matches."""
+    remaining = set(range(len(annotations))) - matched.keys()
+    secondary = {}
+    for i in sorted(boxes, key=lambda idx: (-results[idx].face.box.confidence, idx)):
+        eligible = [j for j in sorted(remaining) if contained(boxes[i], annotations[j]["box"])]
+        if eligible:
+            j = max(eligible, key=lambda idx: iou(boxes[i], annotations[idx]["box"]))
+            secondary[j] = i
+            remaining.remove(j)
+    return secondary
+
+
 def measure(engine, photos, policy, *, independent=False):
     people, gallery, enrollment = enroll(engine, photos)
     enrollment["references_failed"] = enrollment["attempted"] - enrollment.get("confirmed", 0)
@@ -193,6 +206,13 @@ def measure(engine, photos, policy, *, independent=False):
             early.append(elapsed[-1])
         else:
             partial.append(elapsed[-1])
+        boxes = {}
+        if len(matched) < len(labels):
+            for i, result in enumerate(results):
+                if i not in matched.values():
+                    box = result.face.box
+                    boxes[i] = (box.x, box.y, box.width, box.height)
+        secondary = assign_secondary(labels, matched, boxes, results)
         for j, face in enumerate(labels):
             key, role = face["id"], face["role"]
             known = role == "known"
@@ -200,16 +220,25 @@ def measure(engine, photos, policy, *, independent=False):
             if j not in matched:
                 counts[role + "_missed"] += 1
                 record(Probe(key, known))
-                spare = [i for i in range(len(results)) if i not in matched.values()]
-                boxes = {i: (b.x, b.y, b.width, b.height) for i, b in ((i, results[i].face.box) for i in spare)}
                 label = tuple(face["box"])
                 truth = people.get(key)
                 for tracker in (funnels[None], funnels[condition]):
                     tracker.missed(role, truth, label, list(boxes.values()))
-                inside = [i for i in spare if contained(boxes[i], label)]
-                if inside:
-                    # Secondary box-rule analysis only. The IoU >= .50 result above stands.
-                    other = results[max(inside, key=lambda i: results[i].face.box.confidence)].matches
+                # The original funnel's no_box means no contained spare, even if the
+                # detector emitted a box. Record mutually exclusive contexts per miss.
+                if not results:
+                    context = "no_detections"
+                elif not boxes:
+                    context = "all_boxes_assigned"
+                elif j in secondary:
+                    context = "secondary_match"
+                elif any(contained(box, label) for box in boxes.values()):
+                    context = "secondary_conflict"
+                else:
+                    context = "outside_secondary_rule"
+                counts[f"{role}_missed_{context}"] += 1
+                if j in secondary:
+                    other = results[secondary[j]].matches
                     ids = [m.person_id for m in other]
                     alt = Probe(key, known, ids.index(truth) + 1 if truth in ids else None,
                                 other[0].score if other else None,

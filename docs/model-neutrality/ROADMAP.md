@@ -123,3 +123,7 @@ Use [the registered trial](INDEPENDENT.md) once a custodian clears #211 and the 
 ## Phase 2 qualification follow-up · 21 December 2026
 
 Next, on the Windows host with the private inputs, one diagnostic funnel replay per cohort under a new lock, labelled exploratory. Then verified PICS boxes, custodian review of the Aberdeen labels and first-party authority in #211, the #212 bundle, #220 on Windows for #199, and Mac acceptance for #200. Owner targets remain proposed.
+
+## Phase 2 Mac preflight · 26 December 2026
+
+[Mac preflight and condition bounds](INDEPENDENT.md#i9--mac-preflight-and-condition-bounds) · First verify enforceable native isolation and the group regression cases. Then perform #200 with disposable credentials and library, and independently obtain custodian review for #211. Maintain #212 as a separate prerequisite for the paired comparison.

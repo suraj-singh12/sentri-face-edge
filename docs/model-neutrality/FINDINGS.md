@@ -94,3 +94,7 @@ N41 remains open. [Independent trial review](INDEPENDENT.md) found no admissible
 ## Phase 2 qualification follow-up · 21 December 2026
 
 N41 remains open. New records P2Q-01 to P2Q-08 in [I8](INDEPENDENT.md#i8--qualification-follow-up-21-december-2026): the GOOD-only benchmark rule behind the PICS reference count, bounded enrollment and box-rule losses, the quarantined nested-gallery jump, CRLF-only checksums, agent-only authority records, the Windows MAX_PATH upload defect ([#220](https://github.com/suraj-singh12/sentri-face-edge/issues/220)) and WARN shown as good quality ([#221](https://github.com/suraj-singh12/sentri-face-edge/issues/221)).
+
+## Phase 2 Mac preflight · 26 December 2026
+
+[Mac preflight and condition bounds](INDEPENDENT.md#i9--mac-preflight-and-condition-bounds) · P2Q-09 and P2Q-10 identify group handling defects in research tooling. P2Q-11 bounds missing references in 28–31 of 31 PICS expression misses. P2Q-12 records the Mac isolation gate. Python regression verification and private replay remain pending. N41 remains open.

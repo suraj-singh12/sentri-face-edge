@@ -556,3 +556,27 @@ cohort under a new lock, as in the evidence README, and archive only the
 `enrollment` counters and `funnel` block after small-cell review. Then
 verify PICS boxes, have the custodian check the Aberdeen labels, and
 record owner authority in #211. **A · continue independent qualification.**
+
+## I9 · Mac preflight and condition bounds
+
+[Offline HTML](https://github.com/suraj-singh12/sentri-face-edge/blob/ed7e671b9d55ca993a8f83a57d55b737f38cfa24/evidence/phase-2/p2.2-p2.3/2026-12-26-mac-preflight/report.html) · [Reproduction and hashes](https://github.com/suraj-singh12/sentri-face-edge/tree/ed7e671b9d55ca993a8f83a57d55b737f38cfa24/evidence/phase-2/p2.2-p2.3/2026-12-26-mac-preflight/) · [Research patch](https://github.com/suraj-singh12/sentri-face-edge/commit/f01add544ac6a665421991e8d392bf4de21d6e1d) on #222 at 44c1edeb75758d35f8700ac8c159952a6ef7b29e. Open stack #195 → #209 → #213 → #222. The #222 pull-request workflow was skipped at inspection. No new CI pass is claimed.
+
+### Findings and limits
+
+- **P2Q-09 · #197.** The shared enrollment loop unpacked a single face before excluding probes. A group photo could pass screening but abort measurement. The group test had mocked enrollment. Filter non-gallery probes first, retain the single-face gallery requirement and test both cases.
+- **P2Q-10 · #197.** Secondary containment previously let two missed labels reuse one spare box. Assign once, highest confidence first with highest overlap and stable index ties. This is a diagnostic heuristic. Primary IoU ≥ .50 remains unchanged. The legacy funnel’s `no_box` means no contained spare. Use the new role-specific `*_missed_*` counts in total and conditions to separate zero detections, all boxes already assigned, secondary match, competing labels and boxes outside the rule. Neither rule determines whether a human annotation was right.
+- **P2Q-11 · #218.** Both PICS validation galleries at both detector settings agree. Of 99 known misses, 33 failed label matching, 9 ranked first below Possible, 1 ranked first but deferred, and 56 were outside the top five. Twelve low genuine pairs minus nine required for the rank-one rejections leave room for at most three enrolled retrieval failures. Thus at least 28 of 31 expression misses, 16 of 19 tilted searches outside the top five and 3 of 6 extreme searches outside the top five lacked a confirmed reference. The three-search allowance is shared. The archive cannot resolve WARN versus BAD or identify an individual cause. The analysis function agreed on all four rows and rejected five altered inputs. No fresh inference.
+- **P2Q-12 · #200.** The session reported Darwin arm64 but allowed broad reads. The requested lab was absent and a tighter sandbox was denied. Local project execution stopped before any setup. No local inventory, Keychain access, browser, test run, resource sampling or app measurements. No assertion of native hardware or strict isolation. The launcher normally writes inside the checkout. A dedicated disposable layout and isolated credential context are prerequisites here.
+
+### Verification still required
+
+In a native session with an enforced lab-only read/write boundary, preconfigured private home, caches, temp, runtime, credentials, one CPU thread and disposable profile, use a fresh checkout and an isolated Python 3.12 environment constrained by requirements-release.lock. No personal Keychain or existing library. From the research checkout with that interpreter active:
+
+```sh
+python -m pip check
+python -m pytest -q tests/test_phase2_validation.py tests/test_phase2_comparison.py tests/test_phase2_funnel.py tests/test_phase2_independent.py tests/test_phase2_archive_audit.py tests/test_verify_baseline_bundle.py
+```
+
+Record skips separately, including fixture-dependent workers. Inspect the owner procedure in PHASE2.md before any app run. Bind loopback only, use a fresh offline library and test enrollment, review, confirmation, rejection, cancellation, restart and scoped reset. Record preparation separately. Measure cold and warm time to model readiness, completed p50/p95 with sample counts, empty/partial/error calls separately, peak RSS and retained growth, CPU and pressure for each isolated engine. Confirm shutdown.
+
+Use the evidence README commands to replicate aggregate bounds without private data. For #211 verify the exact cohort, authority, sessions, ground truth and exclusions before any replay. The current independent screen requires verified sessions and absence from prior studies. Do not assert those flags for a historical cohort without evidence. A historical-only protocol must preserve truthful provenance and remain exploratory. For #212 use `python scripts/verify_baseline_bundle.py "$PRIVATE/base" --engine` only with verified permission and the complete quartet. No substitution. The Windows #199/#220 matrix and the #198 policy decision remain separate. Discard this research branch to roll back.
