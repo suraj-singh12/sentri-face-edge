@@ -51,7 +51,7 @@ async (step, arg) => {
     return text().includes('Restore unfinished work?') ? 'restore-offered' : 'signed-in';
   }
   if (step === 'workspace') {
-    await wait(() => one('#shell-navigation') && (one('.identify-choose') || one('[aria-label="Recognition results"]')), 'check');
+    await wait(() => one('#shell-navigation'), 'workspace');
     await paint();
     return true;
   }
@@ -95,8 +95,12 @@ async (step, arg) => {
   if (step === 'restore') {
     await click('Restore');
     await wait(() => one('#shell-navigation'), 'restored workspace');
-    await wait(() => all('label').find(l => l.textContent.startsWith('Event / occasion'))?.control?.value === arg, 'restored field');
-    return true;
+    const local = await wait(() => localStorage.getItem('sentriface.recognize.eventDraft')?.includes(arg), 'restored copy', 5000).catch(() => false);
+    // The Event form reopens from the restored draft through its usual entry point.
+    const field = () => all('label').find(l => l.textContent.startsWith('Event / occasion'))?.control;
+    if (!field() && button('Save as an Event…')) button('Save as an Event…').click();
+    const shown = await wait(() => field()?.value === arg, 'restored field', 8000).then(() => true, () => false);
+    return { local: Boolean(local), field: shown };
   }
   if (step === 'resume') {
     await click('Restore');

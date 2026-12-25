@@ -101,10 +101,13 @@ function applyMenu() {
   ]));
 }
 
-function lockDownUnusedSession(ses) {
+function lockDownUnusedSession(ses, allowStartupPage = false) {
   ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   ses.setPermissionCheckHandler(() => false);
-  ses.webRequest.onBeforeRequest((_details, callback) => callback({ cancel: true }));
+  // Only the splash's own inline page may load, and it runs no script.
+  ses.webRequest.onBeforeRequest((details, callback) => callback({
+    cancel: !(allowStartupPage && details.resourceType === 'mainFrame' && details.url.startsWith('data:text/html;charset=utf-8,')),
+  }));
   ses.on('will-download', event => event.preventDefault());
 }
 
@@ -148,7 +151,7 @@ function createAppSession() {
 function showSplash() {
   if (host.splash && !host.splash.isDestroyed()) return;
   const ses = session.fromPartition('sentriface-startup', { cache: false });
-  lockDownUnusedSession(ses);
+  lockDownUnusedSession(ses, true);
   host.splash = new BrowserWindow({
     title: host.product, icon: ICON, width: 440, height: 220, resizable: false, maximizable: false,
     fullscreenable: false, show: true, backgroundColor: '#ffffff',
@@ -372,6 +375,8 @@ async function shutdown(reason, code = 0) {
     host.window.hide();
   }
   closeSplash();
+  // Release idle keep-alive sockets so the backend is not waiting on a hidden page.
+  host.session?.closeAllConnections().catch(() => {});
   const slow = setTimeout(() => {
     host.dialog.showMessageBox({ type: 'info', title: host.product, message: messages.finishing, buttons: ['OK'], noLink: true });
   }, 8000);

@@ -191,6 +191,11 @@ def main(argv: list[str] | None = None) -> int:
             if linux_source_onnx else load_or_create_master_key(data_dir)
         )
         setup_logging(debug=False, log_dir=default_log_dir(data_dir), storage_key=storage_key, require_persistent=True)
+        if sys.platform == "win32":
+            # Load the imaging and inference libraries on this thread before
+            # readiness, never during the first upload (W0 finding at c5cc246f).
+            import cv2  # noqa: F401
+            import onnxruntime  # noqa: F401
         server = create_server(
             host="127.0.0.1",
             port=0,

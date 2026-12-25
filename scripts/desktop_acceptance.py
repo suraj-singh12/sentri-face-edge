@@ -252,42 +252,25 @@ class Lab:
             print("HOST STDERR TAIL", self.redact(stderr_text[-2500:]), flush=True)
         return self.save(record)
 
-    def browser(self, library: str, label: str) -> dict:
-        """The same journey in the existing browser mode, for the paired comparison."""
-        from playwright.sync_api import sync_playwright
-
-        data_dir = self.library(library)
-        steps = (DESKTOP / "test" / "steps.js").read_text(encoding="utf-8")
-        png = __import__("base64").b64encode(self.png.read_bytes()).decode("ascii")
-        env = host_environment(dict(os.environ))
-        env["PYTHONUTF8"] = "1"
-        started = now_ms()
-        backend = subprocess.Popen([sys.executable, "-m", "sentriface.ui", "--runtime", "dev", "--data-dir", str(data_dir), "--port", "0"],
-                                   env=env, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        tree = Tree(backend.pid)
-        record = {"scenario": label, "arm": "browser", "platform": sys.platform}
-        try:
-            port = None
-            for line in backend.stdout:
-                match = re.search(r"http://127\.0\.0\.1:(\d+)", line)
-                if match:
-                    port = int(match.group(1))
-                    break
-            assert port, "browser backend did not start"
-            record["ready_ms"] = now_ms() - started
-            with sync_playwright() as pw:
-                before = {p.pid for p in psutil.Process().children(recursive=True)}
-                chrome = pw.chromium.launch(executable_path=CHROME[sys.platform], headless=False, chromium_sandbox=True,
-                                            args=["--window-size=1280,860"])
+    def _browser_journey(self, sync_playwright, tree, record, started, port, steps, png):
+        with sync_playwright() as pw:
+            before = {p.pid for p in psutil.Process().children(recursive=True)}
+            chrome = pw.chromium.launch(executable_path=CHROME[sys.platform], headless=False, chromium_sandbox=True,
+                                        args=["--window-size=1280,860"])
+            try:
                 for proc in psutil.Process().children(recursive=True):
-                    if proc.pid not in before and proc.pid != backend.pid and proc.ppid() in before | {os.getpid()}:
-                        tree.attach(proc.pid)
+                    if proc.pid not in before:
+                        try:
+                            if proc.name().lower().startswith(("chrome", "google")):
+                                tree.attach(proc.pid)
+                        except psutil.Error:
+                            pass
                 page = chrome.new_page(viewport={"width": 1280, "height": 860})
                 record["shown_ms"] = now_ms() - started
                 page.goto(f"http://127.0.0.1:{port}/", timeout=30000)
                 page.evaluate(f"({steps})('gate', null)")
                 record["gate_ms"] = now_ms() - started
-                page.evaluate(f"({steps})('login', {json.dumps(self.account)})")
+                page.evaluate(f"([s, a]) => ({steps})(s, a)", ["login", self.account])
                 page.evaluate(f"({steps})('workspace', null)")
                 record["workspace_ms"] = now_ms() - started
                 start = tree.sample()
@@ -304,8 +287,40 @@ class Lab:
                     timings.append(page.evaluate(f"([s, a]) => ({steps})(s, a)", ["upload", png]))
                 record["events"] = {"review": timings}
                 record["active_rss_mib"] = tree.sample()["rss"]
-                closing = now_ms()
+            finally:
+                record["_closing"] = now_ms()
                 chrome.close()
+
+    def browser(self, library: str, label: str) -> dict:
+        """The same journey in the existing browser mode, for the paired comparison."""
+        from playwright.sync_api import sync_playwright
+
+        data_dir = self.library(library)
+        steps = (DESKTOP / "test" / "steps.js").read_text(encoding="utf-8")
+        png = __import__("base64").b64encode(self.png.read_bytes()).decode("ascii")
+        env = host_environment(dict(os.environ))
+        env["PYTHONUTF8"] = "1"
+        started = now_ms()
+        backend = subprocess.Popen([sys.executable, "-u", "-m", "sentriface.ui", "--runtime", "dev", "--data-dir", str(data_dir), "--port", "0"],
+                                   env=env, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        tree = Tree(backend.pid)
+        record = {"scenario": label, "arm": "browser", "platform": sys.platform}
+        try:
+            port = None
+            for line in backend.stdout:
+                match = re.search(r"http://127\.0\.0\.1:(\d+)", line)
+                if match:
+                    port = int(match.group(1))
+                    break
+            assert port, "browser backend did not start"
+            record["ready_ms"] = now_ms() - started
+            closing = None
+            try:
+                self._browser_journey(sync_playwright, tree, record, started, port, steps, png)
+                closing = record.pop("_closing")
+            except Exception as exc:  # Keep the comparison going; record the failure.
+                record["failed"] = self.redact(str(exc))[:300]
+                closing = now_ms()
             stop_browser_backend(backend, data_dir)
             record["shutdown_ms"] = now_ms() - closing
             time.sleep(1.5)
@@ -376,7 +391,7 @@ def verdicts(records: list[dict]) -> dict:
         "draft_checkpointed": first.get("checkpointed") is True,
         "restart_loses_browser_copy": (ev("restart-restore").get("before-restore") or {}).get("local") is False,
         "restart_offers_restore": (ev("restart-restore").get("before-restore") or {}).get("restoreOffered") is True,
-        "restart_restores_draft": bool((ev("restart-restore").get("after-restore") or {}).get("field")),
+        "restart_restores_draft": (ev("restart-restore").get("restored") or {}) == {"local": True, "field": True},
         "second_launch_focuses": ev("second-launch").get("second-exit") == 0 and (ev("second-launch").get("second-result") or {}) == {"restored": True, "windows": 1},
         "renderer_recovers_behind_sign_in": bool(ev("renderer-crash").get("renderer-recovered")) and "reopened its window" in str(ev("renderer-crash").get("recovered-gate")),
         "backend_loss_controlled": bool(ev("backend-crash").get("backend-lost")) and bool(ev("backend-crash").get("restarted")),
@@ -423,7 +438,7 @@ def main() -> int:
                 except OSError:
                     pass
                 lab.launch("cycle", label="occupied-port")
-            browser = subprocess.Popen([sys.executable, "-m", "sentriface.ui", "--runtime", "dev", "--data-dir", str(lab.library("library")), "--port", "0"],
+            browser = subprocess.Popen([sys.executable, "-u", "-m", "sentriface.ui", "--runtime", "dev", "--data-dir", str(lab.library("library")), "--port", "0"],
                                        cwd=ROOT, env=host_environment(dict(os.environ)), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
             try:
                 for line in browser.stdout:

@@ -43,6 +43,11 @@ for (const name of ['spawned', 'ready', 'renderer-gone', 'renderer-recovered', '
 let blocked = 0;
 host.events.on('request', allowed => { if (!allowed) blocked += 1; });
 let shownCount = 0;
+const watched = ['/api/upload', '/api/upload-chunk', '/api/recognize', '/api/photo-review', '/api/drafts', '/media'];
+host.events.once('created', win => win.webContents.session.webRequest.onCompleted(details => {
+  const route = new URL(details.url).pathname;
+  if (watched.includes(route) && details.statusCode >= 400) emit('http', [route, details.statusCode]);
+}));
 
 host.events.on('shown', async win => {
   shownCount += 1;
@@ -137,7 +142,7 @@ host.events.on('shown', async win => {
       // The partition is in memory, so the browser copy is gone. Only the checkpoint remains.
       emit('before-restore', await run('state', canary));
       await shot('restore-offer');
-      await run('restore', canary);
+      emit('restored', await run('restore', canary));
       emit('after-restore', await run('state', canary));
       await shot('restored');
     } else if (scenario === 'second-launch') {
