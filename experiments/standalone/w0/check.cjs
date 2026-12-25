@@ -57,7 +57,11 @@ events.once('shown', async win => {
     Promise.race([promise, delay(timeout).then(() => { throw Error('timeout'); })]);
   try {
     phase('gate');
-    emit(stage, await run(stage));
+    if (fs.existsSync(path.join(root, 'expect-setup'))) {
+      await action('setupReady');
+      assert.equal(await run(stage), 'setup');
+      emit(stage, 'setup');
+    } else emit(stage, await run(stage));
     if (mode === 'screen') await shot('login');
     if (mode === 'movie') await delay(5200);
     if (mode === 'state') emit('restarted', await action('state'));

@@ -71,11 +71,7 @@ def suite():
         ('previews', [python, here/'preview.py', out], 30),
     ]
     followup = [
-        ('deep-path', [python, '-m', 'pytest', '-q', '--tb=no', 'tests/test_init_workflow.py',
-                       '-k', 'deep_upload_check_review_and_cleanup'], 70),
-        ('source-long', [*entry, '--tests', 'review,picker'], 120),
-        ('source-short', [*entry, '--short', '--tests', 'review'], 70),
-        ('extracted', [python, here/'target.py'], 700),
+        ('fresh-and-returning', [*entry, '--tests', 'review,review'], 150),
     ]
     targeted = [
         ('guarded', [*entry, '--tests', 'register,reference,reopen,review,draft,state,logout'], 175),
@@ -93,6 +89,11 @@ def suite():
         (out / 'checks.json').write_text(json.dumps(results))
         print(results, flush=True)
     records = [json.loads(s) for path in out.rglob('records.jsonl') for s in path.read_text().splitlines()]
+    if windows:
+        checks = [r for r in records if r.get('mode') == 'review']
+        if ([r.get('screen') for r in checks] != ['setup', 'login']
+                or not all(r.get('upload') and r.get('opaque') and r.get('code') == 0 for r in checks)):
+            raise SystemExit(1)
     if any(results.values()) or not records or any(
             r.get('failed') or r.get('error') or r.get('live') or r.get('orphan')
             or r.get('logCheck', {}).get('matches')

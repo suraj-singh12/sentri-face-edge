@@ -13,7 +13,10 @@ async (step, png) => {
   const click = async (selector, text) => (await wait(() => all(selector).find(
     el => !el.disabled && (!text || el.textContent.trim() === text)))).click();
   const nav = label => click('#shell-navigation button[aria-label="' + label + '"]');
-  if (step === 'register') {
+  if (step === 'setupReady') {
+    await wait(() => one('input[autocomplete=name]') &&
+      all('button').some(el => el.textContent.trim() === 'Create account' && !el.disabled));
+  } else if (step === 'register') {
     await nav('People');
     await click('button', 'Add person');
     await click('[role=menuitem]', 'Add without photo');

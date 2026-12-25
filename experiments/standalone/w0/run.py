@@ -190,6 +190,12 @@ def browser(env, file, tree, data, pw):
 def desktop(env, file, tree, data, mode):
     root = file.parent
     trace = root / 'events.ndjson'
+    # The first focus recheck can briefly expose Sign in on an empty library.
+    marker = root / 'expect-setup'
+    if (root / 'library' / 'sentriface.db').exists():
+        marker.unlink(missing_ok=True)
+    else:
+        marker.touch()
     trace.write_bytes(b'')
     cmd = [args.electron] if args.bundle else [args.electron, HERE / 'check.cjs']
     if args.bundle:
