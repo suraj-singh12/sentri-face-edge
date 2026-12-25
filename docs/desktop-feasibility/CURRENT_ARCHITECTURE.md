@@ -1,0 +1,49 @@
+# D0 · What ships and what runs
+
+## Verified baseline · 25 December 2026 UTC
+
+[main cf8aec1](https://github.com/suraj-singh12/sentri-face-edge/commit/cf8aec1ba137341b304b7fa53b152ae52c637d8f) and [dev c00984f](https://github.com/suraj-singh12/sentri-face-edge/commit/c00984fead5d4dbcacf1b29b383813fab08b44bc) resolved to the same Git tree `dbd1dd626fb9a56c7e4b82397413e2ee7723af68`. Both push workflow queries returned success. The requested branch was absent. Work started at the exact main commit. No research branches were used.
+
+[PR #226](https://github.com/suraj-singh12/sentri-face-edge/pull/226) was followed by [#228](https://github.com/suraj-singh12/sentri-face-edge/pull/228) at `ac558b7da3bd3bf9d605d07c317a0095c61c515e` (Windows staging and reference fixes), [#231](https://github.com/suraj-singh12/sentri-face-edge/pull/231) and [#234](https://github.com/suraj-singh12/sentri-face-edge/pull/234) (owner workflow and tracker). The dated [tracker](../PROJECT_STATE.md) predates its own promotion. [Release index](../RELEASES.md) records the 3.1.0 private pilot, source `588f04728b02132f08fb2aa68bef5ca03d01873e`. The [3.2.0 packaging failure](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51033870942) at `146719655f6b5df9e64e5f2ca234db93337bc68b` and [#214](https://github.com/suraj-singh12/sentri-face-edge/issues/214) are separate release work. No paired release or customer download is inferred. Development `_version.py` still says 2.0.0.
+
+## Current path
+
+```mermaid
+flowchart LR
+  I[Elevated Inno Setup] --> S[Desktop or Start shortcut]
+  S --> P[SentriFaceEdge.exe / ui.py]
+  P --> G[OS guard, lock, vault and startup]
+  G --> A[Python API and static files]
+  B[Separate browser and React] <-->|IPv4 loopback 8765| A
+  A --> E[FaceEngine and CPU runtime]
+  E -->|suggestions| B
+  B -->|human decisions via API| A
+  E --> D[(SQLCipher and encrypted media)]
+  A --> M[Retention and Safety Copy]
+  M --> R[External recovery volume]
+```
+
+### Launch to shutdown
+
+1. [Installer](../../installer/SentriFaceEdge.iss) creates both shortcuts and offers post-install launch as the original user. [Build](../../build_release.ps1) compiles [ui.py](../../src/sentriface/ui.py) via Nuitka standalone with the console disabled. It delegates immediately to [api_server.main](../../src/sentriface/api_server.py). No window, tray or browser invocation was found in this chain. The development scripts [run.ps1](../../run.ps1) and [run.sh](../../run.sh) and [development guide](../DEVELOPMENT_MODE.md) rely on a separate browser. Closing its tab is independent of stopping the Python process.
+2. `main` parses host, port, runtime and special shutdown, recovery-kit and self-test paths. The ordinary default is ONNX at `127.0.0.1:8765`. A collision fails startup. `create_server(port=0)` binds an OS-selected port directly. Packaged ONNX calls `_startup_network_policy` before ordinary data access. [os_network_policy.py](../../src/sentriface/os_network_policy.py) checks active service, profiles, direction, action and executable. [runtime_hardening.InstanceLock](../../src/sentriface/runtime_hardening.py) holds a nonblocking per-data-directory file lock (msvcrt or flock). A competing process fails instead of focusing a window.
+3. Validate local managed paths, optionally recover a key before creating a database, obtain the per-directory OS-vault key and configure encrypted logs. `create_server` installs [offline_guard](../../src/sentriface/offline_guard.py), admits IPv4 loopback only, assesses hardware, checks pending restore state, cleans scoped temporaries and protects existing managed data. It initializes the [SQLite store](../../src/sentriface/storage/sqlite_store.py), schema 38, [edition admission](../../src/sentriface/recognition_policy.py), model bundle reconciliation and matching profile. Failed model readiness leaves recovery available with recognition blocked where supported. The synthetic engine in source mode is a separate path.
+4. [FaceEngine.initialize](../../src/sentriface/engine.py) and `SentriFaceApiServer.__init__` set up the engine, backup/restore reconciliation, recovery, auth, licensing, integrity, request limits, inference slots and maintenance. Database access starts before interactive login. `serve_forever` accepts requests after startup. No customer-run web server is required.
+5. `SentriFaceApiHandler._serve_index` injects a launch secret into the checked-in [Vite index](../../src/sentriface/ui_static/index.html). [useApiClient.js](../../frontend/src/hooks/useApiClient.js) sends session and window headers. [AuthGate](../../frontend/src/components/AuthGate.jsx) checks status, handles first-owner signup, login, password changes, lock through logout, pagehide release, reload handoff and focus rechecks. [AuthService](../../src/sentriface/auth.py) owns Argon2id, lockout, roles, one-session/window arbitration, 15 s heartbeat, 45 s stale window and 30 min idle limit. The HttpOnly SameSite Strict cookie has an eight-hour Max-Age. The service exempts only selected routes and enforces role, licence and model readiness independently. Auth status and heartbeat are passive. Check background backup polling against the actual inactivity requirement.
+6. [useFileUploads](../../frontend/src/hooks/useFileUploads.js) sends File bodies to `/api/upload-chunk` with batch and relative name metadata. The handler validates, bounds, decodes and deduplicates objects, then stages links via `_stage_upload_object`. [useRecognizeController](../../frontend/src/hooks/useRecognizeController.js) requests `/api/recognize`. `FaceEngine.recognize` uses local CPU models and the bound gallery. [useQueueController](../../frontend/src/hooks/useQueueController.js) polls progress and can request cancellation. Keep `complete_photo_review` and `complete_encounter_review` behind explicit human completion. [Evidence and journal](../DOMAIN_MODEL.md) stay transactional. Graph and World are projections.
+7. `_maintenance_loop` checks expired faces, cleans interrupted backup staging, reassesses the recovery anchor and calls `RecoveryService.automatic_backup_if_due` on startup, wake signals and hourly waits. Default interval is 24 hours. [SentriFaceApp](../../frontend/src/SentriFaceApp.jsx) refreshes backups every two minutes for eligible users. `_network_policy_loop` checks every 30 seconds when policy is supplied and stops serving on loss. No independent Windows backup scheduler was found in the launcher or installer.
+8. Signal handlers and [WindowsShutdownSignal](../../src/sentriface/runtime_hardening.py) delegate to `graceful_shutdown`. It closes admission through `OperationGate`, cancels queues, signals workers, waits up to ten seconds by default and calls shutdown even if drain returned false. `server_close` makes bounded waits, closes the engine and releases the lock. A timeout alone cannot establish durable completion. [BackupService.recover_interrupted_restores](../../src/sentriface/backup_service.py) reconciles prior intent on restart. Never delete recovery evidence to unblock launch.
+
+## State and portability
+
+| Authority | Location or constraint |
+|---|---|
+| Installed program | Program Files / SentriFace Edge. Edge and Flex share install identity. Administrative install, ordinary user launch. |
+| Data | [paths.py](../../src/sentriface/paths.py) uses %LOCALAPPDATA%/SentriFace on Windows, ~/Library/Application Support/SentriFace on macOS and XDG data home/sentriface on Linux. Source development uses separate -Dev or -dev locations. Preserve the exact path because [secure_storage._keyring_account](../../src/sentriface/secure_storage.py) derives its account from that path. |
+| Library | [RuntimeConfig](../../src/sentriface/config.py) places sentriface.db, faces, index, backups under that root. Also models, logs, uploads/objects, uploads/batches, .restore-intents and .sentriface.instance.lock. Scoped stale-file scavenging and managed temporary cleanup do not cover browser profiles. Keep licensed models and calibration separately from external copies. |
+| Activation | [WindowsRegistryLicenseStore](../../src/sentriface/licensing/authority.py) uses HKCU Software/SentriFaceEdge/Licensing/v2, LicenseToken. SFE3 is verified locally against Windows machine identity. This is distinct from the installer's HKLM edition marker. |
+| Browser | [usePersistentState](../../frontend/src/hooks/usePersistentState.js), [useFollowupDraft](../../frontend/src/hooks/useFollowupDraft.js) and [useAppData](../../frontend/src/hooks/useAppData.js) use origin-local state, sealed restricted fields, restore notices and Blob exports. [utils.js](../../frontend/src/utils.js) carries the page token on media URLs. Folder input, drag/drop, clipboard, keyboard focus, reload, visibility, abort and downloads require real renderer tests. No dedicated printing route found. |
+
+Windows x64 is the sole pilot installer. macOS and Linux have source operation and backend CI. [macOS entitlements](../../packaging/macos/SentriFace.entitlements) and [Linux systemd unit](../../packaging/linux/sentriface.service) are starting points, not qualified desktop packages. See [packaging](PACKAGING_AND_DISTRIBUTION.md).
+
+Live issue checks included [#220 deep paths](https://github.com/suraj-singh12/sentri-face-edge/issues/220) (fix on main, retest through the shell), [#196 focus](https://github.com/suraj-singh12/sentri-face-edge/issues/196), [#138 disconnected Safety Copy](https://github.com/suraj-singh12/sentri-face-edge/issues/138), [#125 responsiveness](https://github.com/suraj-singh12/sentri-face-edge/issues/125), [#143 compliance](https://github.com/suraj-singh12/sentri-face-edge/issues/143) and [#99 Live](https://github.com/suraj-singh12/sentri-face-edge/issues/99). Open PRs included independent research, design evidence and People changes. No pending PR formed part of the baseline.
