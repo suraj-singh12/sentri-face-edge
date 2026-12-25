@@ -12,6 +12,8 @@ Use Git and Python 3.12. From the checkout root, launch the synthetic developmen
 
 Synthetic mode treats the whole image as one face and uses the image bytes to produce a test vector. Keep this library separate from ONNX data. See the platform instructions below before switching runtimes. For a packaged Windows installation use the [pilot guide](PILOT.md).
 
+To try the Civilian or Defence application profile without a licence, add `--profile civilian` or `--profile defence` to `dev` or `onnx`. See [development profiles](#civilian-and-defence-development-profiles).
+
 ## Build and test
 
 The Windows launcher checks the [runtime](../requirements/requirements-runtime.txt), [test](../requirements/requirements-test.txt) and [index](../requirements/requirements-index.txt) dependency lists when deciding whether to refresh the development environment. Both launchers install from [project metadata](../pyproject.toml) using the [release lock](../requirements-release.lock).
@@ -326,6 +328,123 @@ npm --prefix frontend run build
   files around model authority.
 - A production-path refusal is intentional. Do not work around it with an
   environment alias, junction, or nested directory.
+
+## Civilian and Defence development profiles
+
+**Unreleased source-development feature ([#242](https://github.com/suraj-singh12/sentri-face-edge/issues/242)).** A developer can run the existing Civilian or Defence behaviour from a Git checkout without issuing, activating or changing a commercial licence. No installer, packaged build or customer installation includes this option.
+
+### Profile, edition and runtime
+
+| Term | Values | What it controls |
+| --- | --- | --- |
+| Application profile | Defence, Civilian | Defence shows and requires Rank and Country for a new person. Civilian omits both from entry, details, search, sorting, grouping, Find, World filters, review forms, merge conflicts, saved form drafts and API responses. Civilian keeps the values already stored in the library and its backups. |
+| Product edition | SentriFace Edge, SentriFace Edge Flex | How a packaged Windows installation protects or replaces its recognition files. The [release index](RELEASES.md#planned-windows-editions) describes the editions. A profile never changes the edition. |
+| Source runtime | `dev` (synthetic), `onnx` (real local models) | Whether recognition is simulated or uses your onboarded ONNX pair. The profile works the same way with both. |
+
+In a packaged, licensed installation the verified licence alone decides the profile. In source development licensing is not enforced. Without `--profile` the source runtime keeps its existing behaviour: Rank and Country are shown and no profile rule is applied on the server.
+
+### Commands
+
+| Platform | Synthetic | Real ONNX |
+| --- | --- | --- |
+| macOS or Linux | `./run.sh dev --profile civilian`<br>`./run.sh dev --profile defence` | `./run.sh onnx --profile civilian`<br>`./run.sh onnx --profile defence` |
+| Windows PowerShell | `.\run.ps1 dev --profile civilian`<br>`.\run.ps1 dev --profile defence` | `.\run.ps1 onnx --profile civilian`<br>`.\run.ps1 onnx --profile defence` |
+
+`--profile=civilian` is also accepted, and the value is not case-sensitive. Combine the option with any other application option, for example `./run.sh dev --profile civilian --port 8790`. Omit it to run exactly as before. `./run.sh help` and `.\run.ps1 help` list the option. The launcher prints the effective profile at startup, and the application prints `Simulated development profile: Civilian.` (or Defence) before its address. `models` and `reset` refuse `--profile`.
+
+The launcher passes the choice to the application as `--development-profile`. Use that name only when you start `python -m sentriface.ui` directly from a checkout.
+
+### Separate libraries and switching
+
+The profile is a startup choice. It is not saved in the library, the browser or any licence store. Restart with another value, or without the option, to change it.
+
+- **One library, both profiles.** Stop the app, then restart against the same data directory with the other profile. Switching from Defence to Civilian and back keeps every stored Rank and Country. Civilian edits, merges and drafts never erase them.
+- **Independent libraries.** Give each profile its own disposable directory with `SENTRIFACE_DEV_DATA_DIR`. Use a different `--port` to run two at once. Two processes cannot share one directory.
+- **Synthetic and ONNX stay apart.** Keep one directory per runtime, as described for [macOS](#synthetic-development) and [Windows](#data-isolation-and-reset). Each ONNX directory needs its own `models` onboarding.
+
+The launcher never resets or migrates a library because of a profile. `reset` still removes only the default development directory. Delete a custom directory yourself after checking its path.
+
+**Mac, Civilian with real ONNX models in a dedicated directory.** Substitute paths to your own authorised files. Real models are not needed for any automated test.
+
+```bash
+export SENTRIFACE_DEV_DATA_DIR="$HOME/Library/Application Support/SentriFace-Dev-ONNX-Civilian"
+DETECTOR="$PWD/models/local-detector.onnx"
+RECOGNIZER="$PWD/models/local-recognizer.onnx"
+
+./run.sh models \
+  --detector-source "$DETECTOR" \
+  --detector-sha256 "$(shasum -a 256 "$DETECTOR" | awk '{print $1}')" \
+  --recognizer-source "$RECOGNIZER" \
+  --recognizer-sha256 "$(shasum -a 256 "$RECOGNIZER" | awk '{print $1}')" \
+  --usage-basis noncommercial-research \
+  --authorized-by "$USER" \
+  --accept-model-responsibility
+
+./run.sh onnx --profile civilian --port 8790
+```
+
+Open `http://127.0.0.1:8790`. Restart the same directory with `./run.sh onnx --profile defence --port 8790` to compare Defence. `unset SENTRIFACE_DEV_DATA_DIR` returns later launches to the default directory.
+
+**Mac or Linux, synthetic Civilian and Defence side by side:**
+
+```bash
+SENTRIFACE_DEV_DATA_DIR="$HOME/Library/Application Support/SentriFace-Dev-Civilian" ./run.sh dev --profile civilian --port 8790
+SENTRIFACE_DEV_DATA_DIR="$HOME/Library/Application Support/SentriFace-Dev-Defence" ./run.sh dev --profile defence --port 8791
+```
+
+Run each command in its own terminal.
+
+**Windows PowerShell, dedicated directories:**
+
+```powershell
+$env:SENTRIFACE_DEV_DATA_DIR = "$env:LOCALAPPDATA\SentriFace-Dev-Civilian"
+.\run.ps1 dev --profile civilian --port 8790
+
+$env:SENTRIFACE_DEV_DATA_DIR = "$env:LOCALAPPDATA\SentriFace-Dev-ONNX-Defence"
+.\run.ps1 onnx --profile defence --port 8791
+
+Remove-Item Env:SENTRIFACE_DEV_DATA_DIR
+```
+
+Onboard models into the ONNX directory first with `.\run.ps1 models`, as in [Windows real ONNX development](#real-onnx-development-1).
+
+### What changes on screen
+
+| Place | Civilian | Defence |
+| --- | --- | --- |
+| Settings → License & activation | **Profile** row: *Civilian · Simulated for source development. No license is active.* | Same row with Defence |
+| Notifications | *Civilian development profile* | *Defence development profile* |
+| Add person, Create new person, review follow-up | No Rank or Country fields | Rank and Country required |
+| People search, sort and group | *Search name, ID or labels*; no Rank or Country options | Rank and Country included |
+| Person details, Find, World | Rank and Country hidden; searching for a stored value finds nothing | Shown and searchable |
+
+The panel still says *Activation is not required*. It never shows a licence ID, edition, type or validity for a simulated profile. Synthetic mode also keeps its *Demo mode* notice.
+
+### Licensing boundary
+
+- The option works only in an unpackaged, uncompiled Git checkout of the source edition with licensing unenforced. Packaged Edge and Edge Flex builds, frozen or compiled builds and an enforced licence authority refuse it at startup, before any data, key or licence is opened.
+- The licence authority, signed tokens, public keys and stored licence state are unchanged. The licence status keeps `status: not_enforced`, `licensed: false` and no licence details. It adds only `development_profile`.
+- While a profile is simulated, the server refuses `POST /api/license/activate` with `development_profile_active` (HTTP 409). Nothing is written to the licence store.
+- A verified licence always wins: the simulated value applies only where licensing is not enforced.
+- No browser setting, query parameter, local storage value, environment variable or API request can choose a profile. The interface only displays what the server reports.
+- Authentication, roles, model checks and edition protection are unchanged.
+
+### Troubleshooting
+
+| Message | Meaning |
+| --- | --- |
+| `Unknown development profile: … Use civilian or defence.` | Only `civilian` and `defence` are accepted. American *defense* is refused. |
+| `--profile applies only to dev and onnx.` | Remove the option from `models`, `reset` or `help`. |
+| `A development profile is available only when running from an unpackaged Git checkout` | The code is packaged, compiled or not in a Git checkout. Use the installed product's licence instead. |
+| `A development profile cannot be used where licensing is enforced` | The runtime enforces licensing. The verified licence decides the profile. |
+| `Restart without a development profile before activating a licence` | Activation is refused while a profile is simulated. |
+| The interface still shows the previous profile | Reload the page after restarting. |
+
+`Another SentriFace process already owns this data store` and port conflicts have the same causes as in ordinary source development.
+
+### Verification scope
+
+[Backend tests](../tests/test_development_profile.py) cover the default, both profiles, invalid values, packaged and enforced refusal, signed-licence precedence, untouched licence state, Civilian restrictions on direct submissions and searches, Defence rules, Defence → Civilian → Defence preservation across restarts, roles and command-line forwarding for `dev` and `onnx`. The [macOS/Linux](../tests/test_source_launcher.py) and [PowerShell](../tests/test_windows_source_launcher.py) launcher tests check forwarding with custom ports and data directories. A [browser test](../tests/test_browser_operator_flows.py) drives both profiles in the real interface. ONNX coverage checks startup wiring without models. It does not perform real-model inference.
 
 ## QA Foundation #17
 

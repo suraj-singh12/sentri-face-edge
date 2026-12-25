@@ -91,7 +91,7 @@ The 2026-10-01 correction persists Remove/Restore selection across restart befor
 
 ## People (`people`)
 
-The verified Defence profile shows Rank and Country. The Civilian profile omits both from ordinary entry, details and search, and preserves retained values in data and backups. This policy also applies to review, Find and graph views.
+The verified Defence profile shows Rank and Country. The Civilian profile omits both from ordinary entry, details and search, and preserves retained values in data and backups. This policy also applies to review, Find and graph views. Source development can simulate either profile without a licence ([#242](DEVELOPMENT_MODE.md#civilian-and-defence-development-profiles)).
 
 Check a photo and Review photos keep unfinished follow-up forms through expiry and renewal. Civilian operators can continue editing ordinary fields. Restoring Defence access recovers the protected entries for the same draft. Cancelling or replacing a draft clears its protected entries.
 
