@@ -92,6 +92,7 @@ def test_group_matching_scored_reject_and_early_exit(monkeypatch):
     assert totals["extra"] == totals["extra_primary"] == 1
     assert totals["known_missed"] == totals["unknown_missed"] == totals["unknown_reject"] == 1
     assert totals["check_correct"] == totals["known_defer"] == 1
+    assert totals["known_missed_no_detections"] == totals["unknown_missed_no_detections"] == 1
     assert report["evaluator"]["fnir"]["errors"] == 2
     assert report["all_ms"]["n"] == 2 and report["all_labels_scored_ms"]["n"] == 1
     assert report["no_detection_ms"]["n"] == 1
@@ -176,3 +177,15 @@ def test_screening_upload_plain_and_encrypted_match_for_exif(tmp_path, orientati
     assert expected.shape[:2] == ((80, 48) if orientation >= 5 else (48, 80))
     np.testing.assert_array_equal(load_bgr_image(path), expected)
     np.testing.assert_array_equal(load_bgr_image(protected, key), expected)
+
+
+def test_secondary_boxes_are_exclusive_and_cannot_displace_primary_matches():
+    labels = [{"box": [0, 0, 100, 100]}, {"box": [10, 10, 70, 70]}]
+    results = [SimpleNamespace(face=SimpleNamespace(box=FaceBox(20, 20, 30, 30, score)))
+               for score in (.8, .9)]
+    box = (20, 20, 30, 30)
+    # Both labels contain the same spare. The higher IoU wins it, once.
+    assert validate.assign_secondary(labels, {}, {0: box}, results) == {1: 0}
+    assert validate.assign_secondary(labels, {}, {0: box, 1: box}, results) == {1: 1, 0: 0}
+    assert validate.assign_secondary(labels, {1: 1}, {0: box}, results) == {0: 0}
+    assert validate.assign_secondary(labels, {}, {0: (150, 150, 10, 10)}, results) == {}

@@ -59,9 +59,14 @@ def enroll(engine, photos):
     people = {}
     counts = Counter()
     for photo in photos:
-        face, = photo["faces"]
-        if face["role"] != "gallery":
-            continue
+        faces = photo["faces"]
+        if not faces:
+            raise ValueError("Expected at least one annotated face")
+        if not any(face["role"] == "gallery" for face in faces):
+            continue  # Probe photos may contain multiple known and unknown faces.
+        if len(faces) != 1:
+            raise ValueError("Require single-face gallery photos")
+        face = faces[0]
         counts["attempted"] += 1
         key = face["id"]
         if key not in people:

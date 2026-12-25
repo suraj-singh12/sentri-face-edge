@@ -179,3 +179,15 @@ def test_reference_quality_rejections_record_app_status_and_reasons(tmp_path):
     assert counts["confirmed"] == 1 and counts["quality_failed"] == 3
     assert counts["quality_failed_warn"] == 2 and counts["quality_failed_bad"] == 1
     assert counts["quality_reason_too_blurry"] == 3 and counts["quality_reason_too_dark"] == 1
+
+
+def test_enrollment_skips_group_probes_before_unpacking_gallery_faces():
+    engine = SimpleNamespace(store=SimpleNamespace(list_embeddings=lambda: []))
+    probes = [{"faces": [{"role": "known"}, {"role": "unknown"}]}]
+    assert compare.enroll(engine, probes) == ({}, [], {"enrolled_people": 0})
+
+
+@pytest.mark.parametrize("roles", [[], ["gallery", "known"], ["unknown", "gallery"], ["gallery", "gallery"]])
+def test_enrollment_refuses_empty_or_mixed_gallery_photos(roles):
+    with pytest.raises(ValueError, match="annotated face|single-face gallery"):
+        compare.enroll(None, [{"faces": [{"role": role} for role in roles]}])
