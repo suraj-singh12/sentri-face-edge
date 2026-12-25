@@ -16,12 +16,17 @@ MODE="${1:-dev}"
 
 usage() {
   cat <<'EOF'
-Usage: ./run.sh [dev|onnx|models|reset|help] [model-setup options]
+Usage: ./run.sh [dev|onnx|models|reset|help] [--profile civilian|defence] [options]
 
   dev     Start the synthetic, no-model source runtime (default).
   onnx    Start the real ONNX source runtime using this development authority.
   models  Install operator-supplied models into this development authority.
   reset   Remove only this development authority after an explicit confirmation.
+
+  --profile civilian|defence
+          With dev or onnx, simulate that application profile in this
+          unlicensed source runtime. Omit it to keep the existing behaviour.
+          No licence is issued, activated or changed.
 
 Set SENTRIFACE_DEV_DATA_DIR to use a different development authority. It must
 not be the installed-product SentriFace data directory.
@@ -47,6 +52,52 @@ case "$MODE" in
     exit 2
     ;;
 esac
+
+# Development profile selection (#242). The backend repeats every check and
+# refuses packaged or licensing-enforced runtimes.
+DEVELOPMENT_PROFILE=""
+typeset -a FORWARDED_ARGS=()
+PROFILE_SEEN=0
+while (( $# > 0 )); do
+  case "$1" in
+    --profile|--profile=*)
+      if [[ "$MODE" != "dev" && "$MODE" != "onnx" ]]; then
+        print -u2 -r -- "--profile applies only to dev and onnx."
+        exit 2
+      fi
+      if (( PROFILE_SEEN )); then
+        print -u2 -r -- "Specify --profile only once."
+        exit 2
+      fi
+      PROFILE_SEEN=1
+      if [[ "$1" == "--profile" ]]; then
+        if (( $# < 2 )); then
+          print -u2 -r -- "--profile requires civilian or defence."
+          exit 2
+        fi
+        DEVELOPMENT_PROFILE="${2:l}"
+        shift 2
+      else
+        DEVELOPMENT_PROFILE="${${1#--profile=}:l}"
+        shift
+      fi
+      if [[ "$DEVELOPMENT_PROFILE" != "civilian" && "$DEVELOPMENT_PROFILE" != "defence" ]]; then
+        print -u2 -r -- "Unknown development profile: ${DEVELOPMENT_PROFILE:-<empty>}. Use civilian or defence."
+        usage >&2
+        exit 2
+      fi
+      ;;
+    *)
+      FORWARDED_ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
+set -- "${FORWARDED_ARGS[@]}"
+typeset -a PROFILE_ARGS=()
+if [[ -n "$DEVELOPMENT_PROFILE" ]]; then
+  PROFILE_ARGS=(--development-profile "$DEVELOPMENT_PROFILE")
+fi
 
 if [[ "$MODE" == "reset" ]]; then
   if [[ "$DEV_DATA_DIR:A" != "$DEFAULT_DEV_DATA_DIR:A" ]]; then
@@ -117,6 +168,11 @@ if [[ ! -f "$FINGERPRINT_FILE" ]] \
 fi
 
 print "SentriFace source mode: $MODE"
+if [[ -n "$DEVELOPMENT_PROFILE" ]]; then
+  print "Development profile: $DEVELOPMENT_PROFILE (simulated; licensing is not enforced and no licence is issued or changed)"
+elif [[ "$MODE" == "dev" || "$MODE" == "onnx" ]]; then
+  print "Development profile: not selected (existing unlicensed behaviour)"
+fi
 print "Source-development data: $DEV_DATA_DIR"
 INSTALLED_DATA_DIR="$PRODUCTION_DATA_DIR"
 if [[ "$OSTYPE" == linux* ]]; then
@@ -126,10 +182,10 @@ print "Installed-product data remains separate: $INSTALLED_DATA_DIR"
 
 case "$MODE" in
   dev)
-    exec "$PYTHON" -m sentriface.ui --runtime dev --data-dir "$DEV_DATA_DIR" "$@"
+    exec "$PYTHON" -m sentriface.ui --runtime dev --data-dir "$DEV_DATA_DIR" "${PROFILE_ARGS[@]}" "$@"
     ;;
   onnx)
-    exec "$PYTHON" -m sentriface.ui --runtime onnx --allow-unpackaged-source-onnx --data-dir "$DEV_DATA_DIR" "$@"
+    exec "$PYTHON" -m sentriface.ui --runtime onnx --allow-unpackaged-source-onnx --data-dir "$DEV_DATA_DIR" "${PROFILE_ARGS[@]}" "$@"
     ;;
   models)
     exec "$PYTHON" -m sentriface.model_setup --models-dir "$DEV_DATA_DIR/models" "$@"

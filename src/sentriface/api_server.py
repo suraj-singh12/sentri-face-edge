@@ -86,6 +86,12 @@ from sentriface.logging_config import redact_log_text, sanitize_log_details
 from sentriface.licensing import LicenseAuthority
 from sentriface.licensing.authority import packaged_windows_license_enforced
 from sentriface.licensing.profile import civilian_projection, reject_civilian_input, require_defence_fields
+from sentriface.development_profile import (
+    PROFILES as DEVELOPMENT_PROFILES,
+    describe as describe_development_profile,
+    rank_country as development_rank_country,
+    require_eligible as require_development_profile,
+)
 from sentriface.form_drafts import open_draft_fields
 from sentriface.paths import default_data_dir, default_log_dir
 from sentriface.recovery import RecoveryError, RecoveryService, available_recovery_destinations, recover_master_key
@@ -488,7 +494,15 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         instance_lock: InstanceLock | None = None,
         license_authority: LicenseAuthority | None = None,
         linux_source_onnx: bool = False,
+        development_profile: str | None = None,
     ) -> None:
+        license_authority = license_authority or LicenseAuthority(
+            enforced=packaged_windows_license_enforced(),
+        )
+        # Refuse before binding: only unenforced source development may simulate a profile (#242).
+        self.development_profile = require_development_profile(
+            development_profile, license_enforced=license_authority.enforced,
+        )
         super().__init__(server_address, SentriFaceApiHandler)
         self.engine = engine
         self.config = config
@@ -520,9 +534,7 @@ class SentriFaceApiServer(ThreadingHTTPServer):
         self.shutting_down = threading.Event()
         self._closed = False
         self.instance_lock = instance_lock
-        self.license = license_authority or LicenseAuthority(
-            enforced=packaged_windows_license_enforced(),
-        )
+        self.license = license_authority
         self.model_bundles = model_bundles or ModelBundleAuthority(
             config.detector_model.parent
         )
@@ -827,6 +839,16 @@ class SentriFaceApiServer(ThreadingHTTPServer):
                         item.unlink()
         except OSError as exc:
             self.log_event("startup-scavenge-failed", error=str(exc))
+
+    def license_status_payload(self) -> dict[str, Any]:
+        payload = self.license.status().as_dict(enforced=self.license.enforced)
+        profile = getattr(self, "development_profile", None)
+        if profile is not None and not self.license.enforced:
+            # A simulated profile, never a licence: status stays not_enforced (#242).
+            payload["rank_country"] = development_rank_country(profile)
+            payload["development_profile"] = profile
+        return payload
+
     def log_event(self, event: str, **details: Any) -> None:
         safe_details = _sanitize_log_details(details)
         item = {
@@ -1276,6 +1298,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             return False
         result = self.server.license.status()
         if not self.server.license.enforced:
+            # None keeps the existing unenforced policy. Only an eligible source
+            # runtime holds a simulated Civilian (False) or Defence (True) profile.
+            self._profile_rank_country = development_rank_country(getattr(self.server, "development_profile", None))
             return False
         if result.licensed:
             self._profile_rank_country = result.rank_country
@@ -1404,7 +1429,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json(auth_status_payload(self.server.auth, self.auth_user, self._auth_token(), self._window_id(), self.window_state))
                 return
             if parsed.path == "/api/license/status":
-                self._json(self.server.license.status().as_dict(enforced=self.server.license.enforced))
+                self._json(self.server.license_status_payload())
                 return
             if parsed.path == "/api/temporary-names/next":
                 # Issue #122 B1: a preview for the Name placeholder; nothing is allocated.
@@ -2029,6 +2054,14 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 token = payload.get("token")
                 if not isinstance(token, str):
                     raise InputValidationError("License token must be text", "invalid_license_token")
+                if getattr(self.server, "development_profile", None) is not None and not self.server.license.enforced:
+                    # Keep stored licence state untouched while a profile is simulated (#242).
+                    self._json({
+                        **self.server.license_status_payload(),
+                        "error": "Restart without a development profile before activating a licence",
+                        "code": "development_profile_active",
+                    }, status=HTTPStatus.CONFLICT)
+                    return
                 result = self.server.license.activate(token)
                 response = result.as_dict(enforced=self.server.license.enforced)
                 if result.licensed:
@@ -3845,6 +3878,7 @@ def create_server(
     instance_lock: InstanceLock | None = None,
     linux_source_onnx: bool = False,
     source_runtime_admitted: bool = False,
+    development_profile: str | None = None,
 ) -> SentriFaceApiServer:
     install_offline_guard()
     normalized_host = host.strip().casefold()
@@ -3861,6 +3895,8 @@ def create_server(
         raise ValueError("Runtime must be dev or onnx")
     if linux_source_onnx and runtime != "onnx":
         raise ValueError("Linux source custody requires ONNX source runtime")
+    # Refuse an ineligible development profile before opening data or keys (#242).
+    require_development_profile(development_profile, license_enforced=packaged_windows_license_enforced())
     if linux_source_onnx or source_runtime_admitted:
         _startup_network_policy(runtime, allow_unpacked_source=True)
     data_dir = require_local_path(data_dir or default_data_dir()).expanduser().absolute()
@@ -3950,11 +3986,14 @@ def create_server(
             model_bundles=authority,
             instance_lock=runtime_lock,
             linux_source_onnx=linux_source_onnx,
+            development_profile=development_profile,
         )
         server.source_runtime_admitted = runtime == "onnx" and (source_runtime_admitted or linux_source_onnx) and not getattr(sys, "frozen", False)
         if linux_source_onnx:
             server.key_protection = "linux-source-development-file"
-        server.log_event("startup", runtime=runtime, port=server.server_port)
+        server.log_event("startup", runtime=runtime, port=server.server_port, **(
+            {"development_profile": server.development_profile} if server.development_profile else {}
+        ))
         if not server.model_ready:
             server.log_event("model-setup-required", error=server.model_error)
         return server
@@ -4039,6 +4078,15 @@ def main() -> int:
             "boundary; unavailable in packaged builds"
         ),
     )
+    parser.add_argument(
+        "--development-profile",
+        choices=DEVELOPMENT_PROFILES,
+        help=(
+            "Simulate the Civilian or Defence application profile in unpackaged, "
+            "unlicensed source development; refused in packaged or licensing-enforced "
+            "runtimes and never creates or changes a licence"
+        ),
+    )
     parser.add_argument("--quiet-debug", action="store_true", help="Disable verbose UI debug logs")
     parser.add_argument("--debug", action="store_true", help="Enable local diagnostic logging")
     parser.add_argument("--recover-kit", type=Path, help="Install a disaster-recovery key before startup")
@@ -4068,6 +4116,15 @@ def main() -> int:
         help=argparse.SUPPRESS,
     )
     args = parser.parse_args()
+
+    if args.development_profile is not None:
+        # Refuse before any data, key or licence access (#242).
+        try:
+            require_development_profile(
+                args.development_profile, license_enforced=packaged_windows_license_enforced(),
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
 
     if args.request_shutdown:
         return 0 if WindowsShutdownSignal.request(args.data_dir) else 3
@@ -4148,6 +4205,7 @@ def main() -> int:
             instance_lock=runtime_lock,
             linux_source_onnx=linux_source_onnx,
             source_runtime_admitted=args.allow_unpackaged_source_onnx,
+            development_profile=args.development_profile,
         )
     except ModelSetupError as exc:
         if runtime_lock is not None and server is None:
@@ -4172,6 +4230,8 @@ def main() -> int:
         print(message)
         _show_packaged_startup_error("SentriFace could not start safely. Restart the app. If this continues, contact support.")
         return 2
+    if server.development_profile:
+        print(describe_development_profile(server.development_profile))
     print(f"SentriFace UI running at http://{args.host}:{server.server_port}")
     previous_handlers = _install_shutdown_signal_handlers(server)
     installer_signal = WindowsShutdownSignal(args.data_dir).create()
