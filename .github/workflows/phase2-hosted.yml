@@ -56,12 +56,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
+        os: ${{ fromJSON(startsWith(github.event.head_commit.message, '[edge-batch]') && '["windows-2025"]' || '["ubuntu-24.04","windows-2025","macos-15"]') }}
     env:
       OMP_NUM_THREADS: '1'
       OPENBLAS_NUM_THREADS: '1'
       VECLIB_MAXIMUM_THREADS: '1'
-      P2_SCOPE: ${{ startsWith(github.event.head_commit.message, '[focused]') && 'focused' || 'full' }}
+      P2_SCOPE: ${{ startsWith(github.event.head_commit.message, '[edge-batch]') && 'edge' || startsWith(github.event.head_commit.message, '[focused]') && 'focused' || 'full' }}
       PYTHONUTF8: '1'
       SENTRIFACE_BROWSER_SMOKE: '1'
       PIP_DISABLE_PIP_VERSION_CHECK: '1'
@@ -90,10 +90,10 @@ jobs:
           python -m pip install -c requirements-release.lock ".[test,qa]" requests psutil==7.2.2
           python -m pip check
       - name: Isolated Chromium
-        if: "!cancelled() && steps.deps.outcome == 'success'"
+        if: "!cancelled() && env.P2_SCOPE != 'edge' && steps.deps.outcome == 'success'"
         run: python -m playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
       - name: Fetch only public aggregate for integrity tests
-        if: "!cancelled() && steps.deps.outcome == 'success'"
+        if: "!cancelled() && env.P2_SCOPE != 'edge' && steps.deps.outcome == 'success'"
         uses: actions/checkout@v4
         with:
           ref: 92d08667d4daba8fb6ef6cafdc8ffaa2cb8299dd

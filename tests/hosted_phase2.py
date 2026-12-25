@@ -444,3 +444,68 @@ def test_legacy_link(tmp_path):
             assert row["winerror"] in (3, 206)
         else:
             assert not row["winerror"]
+
+
+def test_edge_legacy_batch(tmp_path):
+    """Exercise a real Edge batch with the native legacy process at the final link."""
+    import subprocess
+    from sentriface import api_server
+
+    suite = os.environ["P2_SUITE"]
+    rows = []
+    link = os.link
+    sources = [str(_image(tmp_path / f"sample{i}.png", 90 + i)) for i in range(2)]
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="msedge")
+        try:
+            for profile in ("owner", "research"):
+                for depth in (0, 118):
+                    with tempfile.TemporaryDirectory() as temp:
+                        root = Path(temp) / ("QA 旅行" + "x" * max(0, depth - len(temp) - 6))
+                        if depth:
+                            assert len(str(root)) == depth
+                        attempts = []
+                        expected_error = suite == "edge_original" and depth == 118
+
+                        def boundary(source, target, *args, **kwargs):
+                            if "batches" not in Path(target).parts:
+                                return link(source, target, *args, **kwargs)
+                            cmd = [os.environ["P2_LINK"], str(source), str(target)]
+                            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+                            assert result.returncode in (0, 1)
+                            error = int(result.stdout) if result.returncode else 0
+                            extended = str(target).startswith("\\\\?\\")
+                            attempts.append(dict(length=len(str(target)) - 4 * extended,
+                                                 extended=extended, winerror=error))
+                            if error:
+                                import ctypes
+                                raise ctypes.WinError(error)
+
+                        with serving(root, profile) as (engine, url, _):
+                            page = browser.new_page()
+                            page.set_default_timeout(15000)
+                            page.goto(url)
+                            _sign_up(page)
+                            _tab(page, "Review photos")
+                            with patch.object(api_server.os, "link", boundary):
+                                with page.expect_response(lambda r: "/api/upload-chunk?" in r.url) as resp:
+                                    page.locator("input[type=file][multiple]:not([webkitdirectory])").first.set_input_files(sources)
+                                if expected_error:
+                                    assert not resp.value.ok
+                                    assert not engine.store.list_init_sessions()
+                                else:
+                                    assert resp.value.ok
+                                    page.get_by_role("button", name="Confirm Event grouping").wait_for()
+                                    assert engine.store.list_init_sessions()
+                            page.close()
+                        assert attempts
+                        rows.append(dict(profile=profile, root=len(str(root)), first_http=resp.value.status,
+                                         first_link=attempts[0], expecting_failure=expected_error))
+                        record(suite + "-batch", rows=rows, edge=browser.version)
+                        assert all(a["winerror"] == (3 if expected_error else 0) for a in attempts)
+                        assert all(a["length"] == len(str(root)) + 151 for a in attempts)
+                        assert all(a["extended"] == (suite == "edge_dev" and depth == 118) for a in attempts)
+                    assert not Path(temp).exists()
+        finally:
+            browser.close()
+    assert len(rows) == 4

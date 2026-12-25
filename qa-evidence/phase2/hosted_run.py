@@ -86,6 +86,19 @@ def suite(name, targets, cwd=ROOT, extra=None):
 
 
 host()
+if os.environ.get("P2_SCOPE") == "edge":
+    assert sys.platform == "win32"
+    test = "tests/hosted_phase2.py"
+    dev = ROOT / ".comparison"
+    assert (dev / "requirements-release.lock").read_bytes() == (ROOT / "requirements-release.lock").read_bytes()
+    shutil.copyfile(ROOT / test, dev / test)
+    helper = {"P2_LINK": str(Path(os.environ["RUNNER_TEMP"]) / "phase2-link.exe")}
+    for lane, checkout in (("edge_original", ROOT), ("edge_dev", dev)):
+        suite(lane, [test + "::test_edge_legacy_batch"], checkout, extra=helper)
+        result = OUT / (lane + "-batch.json")
+        if result.is_file():
+            print("P2", result.stem, result.read_text(encoding="utf-8").strip())
+    raise SystemExit(1 if failures else 0)
 summary = ROOT / ".aggregate/evidence/phase-2/p2.2-p2.3/2026-12-21-windows-consolidated/summary.json"
 if summary.is_file() and hashlib.sha256(summary.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == (
         "7db74da51aa60b1d3f99fc806b4317d25e4569587bdad8a98d2e006c2a2c99fb"):
@@ -109,7 +122,7 @@ if full:
         "tests/test_browser_operator_flows.py::test_clicking_a_face_in_a_shared_queue_group_stages_only_that_face",
     ])
 test = "tests/hosted_phase2.py"
-suite("behavior", [test, "-k", "not windows_matrix and not lifecycle and not legacy_link"])
+suite("behavior", [test, "-k", "not windows_matrix and not lifecycle and not legacy_link and not edge_legacy_batch"])
 if full:
     suite("lifecycle", [test + "::test_lifecycle"])
 if sys.platform == "win32":
