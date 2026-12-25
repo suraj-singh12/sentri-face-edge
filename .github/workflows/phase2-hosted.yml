@@ -1,0 +1,85 @@
+name: Phase 2 hosted qualification
+on:
+  push:
+    branches: [feature/issue-200-hosted-qualification]
+    paths:
+      - 'qa-evidence/phase2/hosted_*.py'
+      - 'tests/test_hosted_phase2.py'
+      - 'tests/test_phase2_*.py'
+permissions:
+  contents: read
+concurrency:
+  group: phase2-hosted-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  qualify:
+    name: Synthetic / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      VECLIB_MAXIMUM_THREADS: '1'
+      PYTHONUTF8: '1'
+      SENTRIFACE_BROWSER_SMOKE: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: ${{ runner.os == 'macOS' && 'arm64' || 'x64' }}
+      - uses: actions/setup-node@v4
+        if: runner.os == 'Linux'
+        with:
+          node-version: '22'
+      - name: Frontend tests
+        if: runner.os == 'Linux'
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+      - name: Locked dependencies and QA tools
+        if: '!cancelled()'
+        id: deps
+        run: |
+          python -m pip install -c requirements-release.lock ".[test,qa]" psutil==7.2.2
+          python -m pip check
+      - name: Isolated Chromium
+        if: "!cancelled() && steps.deps.outcome == 'success'"
+        run: python -m playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      - name: Fetch only public aggregate for integrity tests
+        if: "!cancelled() && steps.deps.outcome == 'success'"
+        uses: actions/checkout@v4
+        with:
+          ref: 92d08667d4daba8fb6ef6cafdc8ffaa2cb8299dd
+          path: .aggregate
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /evidence/phase-2/p2.2-p2.3/2026-12-21-windows-consolidated/summary.json
+      - name: Frozen dev comparison for 199 and 220
+        if: "!cancelled() && runner.os == 'Windows' && steps.deps.outcome == 'success'"
+        uses: actions/checkout@v4
+        with:
+          ref: c00984fead5d4dbcacf1b29b383813fab08b44bc
+          path: .comparison
+          persist-credentials: false
+      - name: Run synthetic qualification
+        if: "!cancelled() && steps.deps.outcome == 'success'"
+        run: python qa-evidence/phase2/hosted_run.py
+      - name: Aggregate results and cropped synthetic screens only
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase2-${{ runner.os }}-${{ github.run_attempt }}
+          path: |
+            hosted-output/*.json
+            hosted-output/check-*.png
+          retention-days: 14
+          if-no-files-found: warn
