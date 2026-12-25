@@ -144,6 +144,26 @@ host.events.on('shown', async win => {
         timings.push(await run('upload', png));
       }
       emit('review', timings);
+    } else if (scenario === 'parity') {
+      emit('views', await run('views'));
+      const key = (keyCode, modifiers = []) => {
+        for (const type of ['keyDown', 'keyUp']) contents.sendInputEvent({ type, keyCode, modifiers });
+      };
+      contents.focus();
+      key('Space', ['control']);
+      emit('find-open', await run('findOpen'));
+      await shot('find');
+      key('Escape');
+      emit('find-closed', await run('findClosed'));
+      const saved = path.join(out, 'export.jsonl');
+      const finished = new Promise(resolve => contents.session.once('will-download', (_event, item) => {
+        item.setSavePath(saved); // stands in for the operator choosing a location
+        item.once('done', (_e, state) => resolve(state));
+      }));
+      await run('export');
+      const state = await Promise.race([finished, delay(10000).then(() => 'timeout')]);
+      emit('export', { state, bytes: fs.existsSync(saved) ? fs.statSync(saved).size : 0 });
+      await shot('settings');
     } else if (scenario === 'restart-restore') {
       // The partition is in memory, so the browser copy is gone. Only the checkpoint remains.
       emit('before-restore', await run('state', canary));

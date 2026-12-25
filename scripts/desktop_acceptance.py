@@ -358,7 +358,8 @@ def summarize(records: list[dict]) -> dict:
 
     arms = {}
     for arm in ("desktop", "browser"):
-        items = [r for r in records if r.get("arm") == arm]
+        # Paired rounds only. Warm-up launches are excluded.
+        items = [r for r in records if r.get("arm") == arm and r["scenario"].startswith("pair-")]
         if items:
             arms[arm] = {key: series(items, key) for key in (
                 "ready_ms", "shown_ms", "gate_ms", "workspace_ms", "idle_rss_mib", "idle_cpu_pct", "active_rss_mib",
@@ -399,6 +400,9 @@ def verdicts(records: list[dict]) -> dict:
         "renderer_recovers_behind_sign_in": "renderer-recovered" in ev("renderer-crash") and "reopened its window" in str(ev("renderer-crash").get("recovered-gate")),
         "backend_loss_controlled": "backend-lost" in ev("backend-crash") and ev("backend-crash").get("restarted") is True,
         "os_lock_conceals": ev("os-lock").get("os-locked") is True,
+        "views_reachable": bool(ev("parity").get("views")) and all(ev("parity")["views"].values()),
+        "find_shortcut_and_escape": ev("parity").get("find-open") is True and ev("parity").get("find-closed") is True,
+        "export_saved_through_host": (ev("parity").get("export") or {}).get("state") == "completed" and (ev("parity").get("export") or {}).get("bytes", 0) > 0,
         "occupied_browser_port": bool(ev("occupied-port").get("workspace")),
         "already_running_refused": ev("already-running").get("startup-failed") == ["already_running"] and by.get("already-running", {}).get("code") == 1,
         "abnormal_exit_backend_stops": "abnormal" in by and not by["abnormal"].get("backend_survived") and by["abnormal"].get("survivors") == 0,
@@ -433,6 +437,7 @@ def main() -> int:
             lab.launch("renderer-crash")
             lab.launch("backend-crash", dialogs=[0])
             lab.launch("os-lock")
+            lab.launch("parity")
             import socket
 
             with socket.socket() as occupied:

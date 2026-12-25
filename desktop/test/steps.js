@@ -110,6 +110,28 @@ async (step, arg) => {
     await wait(() => one('#shell-navigation'), 'resumed workspace');
     return true;
   }
+  if (step === 'views') {
+    const reached = {};
+    for (const [label, ready] of [['Review photos', () => one('input[webkitdirectory]')], ['People', () => text().includes('People')],
+      ['Events', () => text().includes('Events')], ['World', () => text().includes('World')], ['Check a photo', () => one('#shell-navigation')]]) {
+      await nav(label);
+      reached[label] = await wait(ready, label, 8000).then(() => true, () => false);
+      await paint();
+    }
+    return reached;
+  }
+  if (step === 'findOpen') {
+    return Boolean(await wait(() => document.activeElement?.getAttribute('aria-label') === 'Find a person, Event or place', 'find', 5000).catch(() => null));
+  }
+  if (step === 'findClosed') {
+    return await wait(() => !one('[aria-label="Find a person, Event or place"]'), 'find closed', 5000).then(() => true, () => false);
+  }
+  if (step === 'export') {
+    await nav('Settings');
+    await click('Activity log', 'button, a, [role=tab]');
+    await click('Export…');
+    return true;
+  }
   if (step === 'discard') {
     await click('Discard…');
     await click('Discard unfinished work');
