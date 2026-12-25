@@ -61,3 +61,7 @@ Check archived evidence with `qa-evidence/phase2/archive_audit.py` before commis
 ## Mac lab and Check score bands · 26 December 2026
 
 [I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · Verify a lab-only read and write policy before running the I9 tests. Measure actual secondary list displays, choices and cancellations separately. Reproduce the archived score partition from the linked aggregate only.
+
+## Phase 2 hosted qualification · 26 December 2026
+
+[I11 handoff](INDEPENDENT.md#i11--hosted-qualification-handoff) · Use the [bounded workflow](../../.github/workflows/phase2-hosted.yml) on `feature/issue-200-hosted-qualification`. A relevant push selects full checks unless explicitly prefixed [focused], [windows-pins] or [edge-batch]. No private input or credential. For historical replay follow the separate evidence README. Never assert prospective independence for the archived cohorts.
