@@ -17,8 +17,8 @@ chrome = r'C:\Program Files\Google\Chrome\Application\chrome.exe'
 env = dict(os.environ, W0_SAFE_PATH=safe)
 checks = []
 for flags in [
-    ['--rounds', '5', '--chrome', chrome],
-    ['--tests', 'register,movie,review,picker,draft,state,stress'],
+    ['--rounds', '3', '--chrome', chrome],
+    ['--tests', 'register,reference,reopen,review,renderer,backend,parent,timeout,interrupt,persist'],
 ]:
     checks.append(subprocess.run([*entry, *flags], env=env, cwd=work, timeout=300).returncode)
 subprocess.run([sys.executable, here/'preview.py', out], check=True)

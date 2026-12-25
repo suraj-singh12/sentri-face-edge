@@ -55,6 +55,11 @@ def start():
             or edition() != "source" or getattr(sys, "frozen", False)
             or sys.stdin.isatty() or sys.stdout.isatty()):
         raise RuntimeError("Requires a disposable source lab")
+    if sys.platform == "win32":
+        # Match staged.py. Verify imaging and inference imports on the owner
+        # thread before reporting readiness, never during the first POST.
+        import cv2  # noqa: F401
+        import onnxruntime  # noqa: F401
     data = root / "library"
     if os.environ.get("SFE_UI"):
         api_server.STATIC_DIR = Path(os.environ["SFE_UI"])

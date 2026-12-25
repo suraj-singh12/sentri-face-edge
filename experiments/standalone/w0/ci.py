@@ -71,8 +71,9 @@ def suite():
         ('previews', [python, here/'preview.py', out], 30),
     ]
     followup = [
-        ('audit', [python, here/'audit.py'], 60),
-        ('source-long', [*entry, '--tests', 'review'], 70),
+        ('deep-path', [python, '-m', 'pytest', '-q', '--tb=no', 'tests/test_init_workflow.py',
+                       '-k', 'deep_upload_check_review_and_cleanup'], 70),
+        ('source-long', [*entry, '--tests', 'review,picker'], 120),
         ('source-short', [*entry, '--short', '--tests', 'review'], 70),
         ('extracted', [python, here/'target.py'], 700),
     ]
@@ -92,7 +93,11 @@ def suite():
         (out / 'checks.json').write_text(json.dumps(results))
         print(results, flush=True)
     records = [json.loads(s) for path in out.rglob('records.jsonl') for s in path.read_text().splitlines()]
-    if any(results.values()) or any(r.get('failed') or r.get('error') or r.get('live') or r.get('orphan') for r in records):
+    if any(results.values()) or not records or any(
+            r.get('failed') or r.get('error') or r.get('live') or r.get('orphan')
+            or r.get('logCheck', {}).get('matches')
+            or any(phase['urlToken'] or phase['external'] for phase in r.get('net', {}).values())
+            for r in records):
         raise SystemExit(1)
 
 

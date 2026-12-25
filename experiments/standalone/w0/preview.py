@@ -6,7 +6,7 @@ from pathlib import Path
 import cv2
 
 root = Path(sys.argv[1])
-for name in ['login', 'workspace', 'people', 'review', 'locked', 'native', 'startup']:
+for name in ['login', 'workspace', 'people', 'review', 'locked', 'native', 'startup', 'warning', 'reopened']:
     path = root / (name + '.png')
     if not path.is_file():
         continue

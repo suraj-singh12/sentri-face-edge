@@ -71,7 +71,7 @@ async function show({ port, key, media }) {
   });
   isolated.webRequest.onCompleted(d => {
     const api = new URL(d.url).pathname;
-    if (['/api/upload', '/api/upload-file', '/api/recognize', '/media'].includes(api))
+    if (['/api/upload', '/api/upload-chunk', '/api/reference-prepare', '/api/reference-confirm', '/api/recognize', '/media'].includes(api))
       events.emit('http', api, d.statusCode);
   });
   isolated.webRequest.onBeforeSendHeaders((d, cb) => {
