@@ -341,7 +341,7 @@ npm --prefix frontend run build
 | Product edition | SentriFace Edge, SentriFace Edge Flex | How a packaged Windows installation protects or replaces its recognition files. The [release index](RELEASES.md#planned-windows-editions) describes the editions. A profile never changes the edition. |
 | Source runtime | `dev` (synthetic), `onnx` (real local models) | Whether recognition is simulated or uses your onboarded ONNX pair. The profile works the same way with both. |
 
-In a packaged, licensed installation the verified licence alone decides the profile. In source development licensing is not enforced. Without `--profile` the source runtime keeps its existing behaviour: Rank and Country are shown and no profile rule is applied on the server.
+In a packaged, licensed installation the verified licence alone decides the profile. In source development licensing is not enforced. Without `--profile` the source runtime keeps its existing behaviour, which shows Rank and Country.
 
 ### Commands
 
@@ -423,7 +423,7 @@ The panel still says *Activation is not required*. It never shows a licence ID, 
 ### Licensing boundary
 
 - The option works only in an unpackaged, uncompiled Git checkout of the source edition with licensing unenforced. Packaged Edge and Edge Flex builds, frozen or compiled builds and an enforced licence authority refuse it at startup, before any data, key or licence is opened.
-- The licence authority, signed tokens, public keys and stored licence state are unchanged. The licence status keeps `status: not_enforced`, `licensed: false` and no licence details. It adds only `development_profile`.
+- The licence authority, signed tokens, public keys and stored licence state are unchanged. The licence status keeps `status: not_enforced`, `licensed: false` and no licence details. It adds `development_profile` and sets `rank_country` to match.
 - While a profile is simulated, the server refuses `POST /api/license/activate` with `development_profile_active` (HTTP 409). Nothing is written to the licence store.
 - A verified licence always wins: the simulated value applies only where licensing is not enforced.
 - No browser setting, query parameter, local storage value, environment variable or API request can choose a profile. The interface only displays what the server reports.
@@ -434,7 +434,7 @@ The panel still says *Activation is not required*. It never shows a licence ID, 
 | Message | Meaning |
 | --- | --- |
 | `Unknown development profile: … Use civilian or defence.` | Only `civilian` and `defence` are accepted. American *defense* is refused. |
-| `--profile applies only to dev and onnx.` | Remove the option from `models`, `reset` or `help`. |
+| `--profile applies only to dev and onnx.` | Remove the option from `models` or `reset`. |
 | `A development profile is available only when running from an unpackaged Git checkout` | The code is packaged, compiled or not in a Git checkout. Use the installed product's licence instead. |
 | `A development profile cannot be used where licensing is enforced` | The runtime enforces licensing. The verified licence decides the profile. |
 | `Restart without a development profile before activating a licence` | Activation is refused while a profile is simulated. |
