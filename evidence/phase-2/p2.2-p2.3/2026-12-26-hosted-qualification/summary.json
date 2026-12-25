@@ -1,0 +1,1374 @@
+{
+  "summary": {
+    "by_host": {
+      "macos-15": {
+        "pass": 221,
+        "skipped": 5
+      },
+      "windows-2025": {
+        "pass": 232,
+        "skipped": 4
+      },
+      "ubuntu-24.04": {
+        "pass": 221,
+        "skipped": 5
+      }
+    },
+    "pytest_pass": 674,
+    "pytest_skip": 14,
+    "frontend_node_pass": 263,
+    "method": "Per OS use full storage, browser and lifecycle, focused research and behavior, Windows full matrix and dev regression, both native boundary suites and both Edge batch suites. Replace the Windows baseline verifier module with the pin job and add three checkout cases. Count no superseded retry twice."
+  },
+  "runs": [
+    {
+      "sha": "f4335534526d764a5e962b09787b0f299196b377",
+      "url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51849371735",
+      "records": {
+        "macos-15": {
+          "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51849371735/job/160298344227",
+          "conclusion": "failure",
+          "artifact": {
+            "url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51849371735/artifacts/17872634293",
+            "sha256": "sha256:718090c6f62bc6bd3514936719d5a39e99a2ad45697e338668c7f467fdd2aac6",
+            "expires": "2027-01-08T21:20:00Z"
+          },
+          "failures": [
+            "research tests.test_independent_intake [('__init__.py', '90'), ('test_independent_intake.py', '14'), ('prepare_independent.py', '14')] []",
+            "behavior test_policy [('hosted_phase2.py', '234')] ['AssertionError']",
+            "behavior test_policy [('hosted_phase2.py', '234')] ['AssertionError']",
+            "behavior test_policy [('hosted_phase2.py', '234')] ['AssertionError']",
+            "behavior test_policy [('hosted_phase2.py', '234')] ['AssertionError']"
+          ],
+          "host": {
+            "arch": "arm64",
+            "available_mib": 3248,
+            "cipher": "4.12.0 community",
+            "cpu": 3,
+            "cv": "4.11.0",
+            "os": "macOS-15.8.3-arm64-arm-64bit",
+            "providers": [
+              "CoreMLExecutionProvider",
+              "AzureExecutionProvider",
+              "CPUExecutionProvider"
+            ],
+            "python": "3.12.10",
+            "revision": "f4335534526d764a5e962b09787b0f299196b377",
+            "runner_arch": "ARM64",
+            "total_mib": 7168,
+            "versions": {
+              "numpy": "1.26.4",
+              "onnxruntime": "1.28.0",
+              "opencv-python-headless": "4.11.0.86",
+              "playwright": "1.66.1",
+              "psutil": "7.2.2",
+              "pytest": "9.1.1",
+              "sqlcipher3": "0.6.2"
+            }
+          },
+          "research": {
+            "errors": 1,
+            "exit": 2,
+            "failed": 0,
+            "nonpass": [
+              [
+                "tests.test_independent_intake",
+                "error"
+              ]
+            ],
+            "passed": 0,
+            "skipped": 0
+          },
+          "storage": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [
+              [
+                "test_init_confirm_existing_person",
+                "skipped"
+              ],
+              [
+                "test_init_scan_groups_and_confirms",
+                "skipped"
+              ]
+            ],
+            "passed": 99,
+            "skipped": 2
+          },
+          "browser": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 7,
+            "skipped": 0
+          },
+          "behavior": {
+            "errors": 0,
+            "exit": 1,
+            "failed": 4,
+            "nonpass": [
+              [
+                "test_policy",
+                "failure"
+              ],
+              [
+                "test_policy",
+                "failure"
+              ],
+              [
+                "test_policy",
+                "failure"
+              ],
+              [
+                "test_policy",
+                "failure"
+              ]
+            ],
+            "passed": 2,
+            "skipped": 0
+          },
+          "lifecycle": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 1,
+            "skipped": 0
+          },
+          "enrollment": {
+            "app_states": [
+              "GOOD",
+              "GOOD",
+              "POOR_ACCEPTED",
+              "PROOF_ONLY"
+            ],
+            "attempted": 4,
+            "bad": 1,
+            "confirmed": 1,
+            "localization": 1,
+            "no_reference": 3,
+            "warn": 1
+          },
+          "metrics": {
+            "active_median_mib": 167.89,
+            "cpu_pct": 97.54,
+            "empty": 0,
+            "growth_mib": 1.45,
+            "idle_mib": 164.98,
+            "injected_empty": 1,
+            "n": 60,
+            "p50_ms": 3.44,
+            "p95_ms": 6.905,
+            "samples": 32,
+            "seconds": 0.438,
+            "startup_ms": [
+              184.59,
+              131.74,
+              237.49
+            ],
+            "tree_peak_mib": 168.91
+          },
+          "policy-weak": {
+            "evaluator": "reject",
+            "observations_before_confirmation": 0,
+            "primary": false,
+            "queue": false,
+            "secondary_only": true
+          }
+        },
+        "windows-2025": {
+          "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51849371735/job/160298344623",
+          "conclusion": "failure",
+          "artifact": {
+            "url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51849371735/artifacts/17873930131",
+            "sha256": "sha256:cb4307674a83b75d72cba05a348b5a642efecd5f771d6e86aaacea4789b9af67",
+            "expires": "2027-01-08T21:23:43Z"
+          },
+          "failures": [
+            "research tests.test_independent_intake [('__init__.py', '90'), ('test_independent_intake.py', '14'), ('prepare_independent.py', '14')] []",
+            "behavior test_policy [('hosted_phase2.py', '234')] ['AssertionError']",
+            "behavior test_policy [('hosted_phase2.py', '234')] ['AssertionError']",
+            "behavior test_policy [('hosted_phase2.py', '234')] ['AssertionError']",
+            "behavior test_policy [('hosted_phase2.py', '234')] ['AssertionError']"
+          ],
+          "host": {
+            "arch": "amd64",
+            "available_mib": 13318,
+            "cipher": "4.12.0 community",
+            "cpu": 4,
+            "cv": "4.11.0",
+            "os": "Windows-2025Server-10.0.26100-SP0",
+            "providers": [
+              "AzureExecutionProvider",
+              "CPUExecutionProvider"
+            ],
+            "python": "3.12.10",
+            "revision": "f4335534526d764a5e962b09787b0f299196b377",
+            "runner_arch": "X64",
+            "total_mib": 16378,
+            "versions": {
+              "numpy": "1.26.4",
+              "onnxruntime": "1.28.0",
+              "opencv-python-headless": "4.11.0.86",
+              "playwright": "1.66.1",
+              "psutil": "7.2.2",
+              "pytest": "9.1.1",
+              "sqlcipher3": "0.6.2"
+            }
+          },
+          "research": {
+            "errors": 1,
+            "exit": 2,
+            "failed": 0,
+            "nonpass": [
+              [
+                "tests.test_independent_intake",
+                "error"
+              ]
+            ],
+            "passed": 0,
+            "skipped": 0
+          },
+          "storage": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [
+              [
+                "test_init_confirm_existing_person",
+                "skipped"
+              ],
+              [
+                "test_init_scan_groups_and_confirms",
+                "skipped"
+              ]
+            ],
+            "passed": 99,
+            "skipped": 2
+          },
+          "browser": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 7,
+            "skipped": 0
+          },
+          "behavior": {
+            "errors": 0,
+            "exit": 1,
+            "failed": 4,
+            "nonpass": [
+              [
+                "test_policy",
+                "failure"
+              ],
+              [
+                "test_policy",
+                "failure"
+              ],
+              [
+                "test_policy",
+                "failure"
+              ],
+              [
+                "test_policy",
+                "failure"
+              ]
+            ],
+            "passed": 2,
+            "skipped": 0
+          },
+          "lifecycle": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 1,
+            "skipped": 0
+          },
+          "probe": {
+            "boundary": 109,
+            "enabled": true,
+            "rows": [
+              {
+                "data_dir_length": 60,
+                "object_directory": "ok",
+                "object_write": "ok",
+                "stage_directory": "ok",
+                "staged_hard_link": "ok",
+                "staged_hard_link_length": 211,
+                "staged_stat": "ok"
+              },
+              {
+                "data_dir_length": 108,
+                "object_directory": "ok",
+                "object_write": "ok",
+                "stage_directory": "ok",
+                "staged_hard_link": "ok",
+                "staged_hard_link_length": 259,
+                "staged_stat": "ok"
+              },
+              {
+                "data_dir_length": 109,
+                "object_directory": "ok",
+                "object_write": "ok",
+                "stage_directory": "ok",
+                "staged_hard_link": "ok",
+                "staged_hard_link_length": 260,
+                "staged_stat": "ok"
+              },
+              {
+                "data_dir_length": 130,
+                "object_directory": "ok",
+                "object_write": "ok",
+                "stage_directory": "ok",
+                "staged_hard_link": "ok",
+                "staged_hard_link_length": 281,
+                "staged_stat": "ok"
+              }
+            ]
+          },
+          "original": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 1,
+            "skipped": 0
+          },
+          "corrected": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 1,
+            "skipped": 0
+          },
+          "dev_regression": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 1,
+            "skipped": 0
+          },
+          "corrected-paths": {
+            "browser": "161.0.8219.4",
+            "rows": [
+              {
+                "link": 205,
+                "profile": "owner",
+                "root": 54,
+                "stage": "closed",
+                "status": "passed",
+                "target": 0
+              },
+              {
+                "link": 259,
+                "profile": "owner",
+                "root": 108,
+                "stage": "closed",
+                "status": "passed",
+                "target": 108
+              },
+              {
+                "link": 260,
+                "profile": "owner",
+                "root": 109,
+                "stage": "closed",
+                "status": "passed",
+                "target": 109
+              },
+              {
+                "link": 281,
+                "profile": "owner",
+                "root": 130,
+                "stage": "closed",
+                "status": "passed",
+                "target": 130
+              },
+              {
+                "link": 205,
+                "profile": "research",
+                "root": 54,
+                "stage": "closed",
+                "status": "passed",
+                "target": 0
+              },
+              {
+                "link": 259,
+                "profile": "research",
+                "root": 108,
+                "stage": "closed",
+                "status": "passed",
+                "target": 108
+              },
+              {
+                "link": 260,
+                "profile": "research",
+                "root": 109,
+                "stage": "closed",
+                "status": "passed",
+                "target": 109
+              },
+              {
+                "link": 281,
+                "profile": "research",
+                "root": 130,
+                "stage": "closed",
+                "status": "passed",
+                "target": 130
+              }
+            ]
+          },
+          "enrollment": {
+            "app_states": [
+              "GOOD",
+              "GOOD",
+              "POOR_ACCEPTED",
+              "PROOF_ONLY"
+            ],
+            "attempted": 4,
+            "bad": 1,
+            "confirmed": 1,
+            "localization": 1,
+            "no_reference": 3,
+            "warn": 1
+          },
+          "metrics": {
+            "active_median_mib": 89.18,
+            "cpu_pct": 100.32,
+            "empty": 0,
+            "growth_mib": 0,
+            "idle_mib": 88.13,
+            "injected_empty": 1,
+            "n": 60,
+            "p50_ms": 4.261,
+            "p95_ms": 5.955,
+            "samples": 93,
+            "seconds": 0.374,
+            "startup_ms": [
+              393.09,
+              251.29,
+              318.55
+            ],
+            "tree_peak_mib": 155.78
+          },
+          "original-paths": {
+            "browser": "161.0.8219.4",
+            "rows": [
+              {
+                "link": 205,
+                "profile": "owner",
+                "root": 54,
+                "stage": "closed",
+                "status": "passed",
+                "target": 0
+              },
+              {
+                "link": 259,
+                "profile": "owner",
+                "root": 108,
+                "stage": "closed",
+                "status": "passed",
+                "target": 108
+              },
+              {
+                "link": 260,
+                "profile": "owner",
+                "root": 109,
+                "stage": "closed",
+                "status": "passed",
+                "target": 109
+              },
+              {
+                "link": 281,
+                "profile": "owner",
+                "root": 130,
+                "stage": "closed",
+                "status": "passed",
+                "target": 130
+              },
+              {
+                "link": 205,
+                "profile": "research",
+                "root": 54,
+                "stage": "closed",
+                "status": "passed",
+                "target": 0
+              },
+              {
+                "link": 259,
+                "profile": "research",
+                "root": 108,
+                "stage": "closed",
+                "status": "passed",
+                "target": 108
+              },
+              {
+                "link": 260,
+                "profile": "research",
+                "root": 109,
+                "stage": "closed",
+                "status": "passed",
+                "target": 109
+              },
+              {
+                "link": 281,
+                "profile": "research",
+                "root": 130,
+                "stage": "closed",
+                "status": "passed",
+                "target": 130
+              }
+            ]
+          },
+          "policy-weak": {
+            "evaluator": "reject",
+            "observations_before_confirmation": 0,
+            "primary": false,
+            "queue": false,
+            "secondary_only": true
+          }
+        },
+        "ubuntu-24.04": {
+          "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51849371735/job/160298344552",
+          "conclusion": "failure",
+          "artifact": {
+            "url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51849371735/artifacts/17873138946",
+            "sha256": "sha256:0ec76bbff4492a248f3f1bcc4b8a514c6a5d3bfecdda29ebc304a04a4f316624",
+            "expires": "2027-01-08T21:20:09Z"
+          },
+          "failures": [
+            "research tests.test_independent_intake [('__init__.py', '90'), ('test_independent_intake.py', '14'), ('prepare_independent.py', '14')] []",
+            "behavior test_policy [('hosted_phase2.py', '234')] ['AssertionError']",
+            "behavior test_policy [('hosted_phase2.py', '234')] ['AssertionError']",
+            "behavior test_policy [('hosted_phase2.py', '234')] ['AssertionError']",
+            "behavior test_policy [('hosted_phase2.py', '234')] ['AssertionError']"
+          ],
+          "host": {
+            "arch": "x86_64",
+            "available_mib": 14631,
+            "cipher": "4.12.0 community",
+            "cpu": 4,
+            "cv": "4.11.0",
+            "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "providers": [
+              "AzureExecutionProvider",
+              "CPUExecutionProvider"
+            ],
+            "python": "3.12.16",
+            "revision": "f4335534526d764a5e962b09787b0f299196b377",
+            "runner_arch": "X64",
+            "total_mib": 15983,
+            "versions": {
+              "numpy": "1.26.4",
+              "onnxruntime": "1.28.0",
+              "opencv-python-headless": "4.11.0.86",
+              "playwright": "1.66.1",
+              "psutil": "7.2.2",
+              "pytest": "9.1.1",
+              "sqlcipher3": "0.6.2"
+            }
+          },
+          "research": {
+            "errors": 1,
+            "exit": 2,
+            "failed": 0,
+            "nonpass": [
+              [
+                "tests.test_independent_intake",
+                "error"
+              ]
+            ],
+            "passed": 0,
+            "skipped": 0
+          },
+          "storage": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [
+              [
+                "test_init_confirm_existing_person",
+                "skipped"
+              ],
+              [
+                "test_init_scan_groups_and_confirms",
+                "skipped"
+              ]
+            ],
+            "passed": 99,
+            "skipped": 2
+          },
+          "browser": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 7,
+            "skipped": 0
+          },
+          "behavior": {
+            "errors": 0,
+            "exit": 1,
+            "failed": 4,
+            "nonpass": [
+              [
+                "test_policy",
+                "failure"
+              ],
+              [
+                "test_policy",
+                "failure"
+              ],
+              [
+                "test_policy",
+                "failure"
+              ],
+              [
+                "test_policy",
+                "failure"
+              ]
+            ],
+            "passed": 2,
+            "skipped": 0
+          },
+          "lifecycle": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 1,
+            "skipped": 0
+          },
+          "enrollment": {
+            "app_states": [
+              "GOOD",
+              "GOOD",
+              "POOR_ACCEPTED",
+              "PROOF_ONLY"
+            ],
+            "attempted": 4,
+            "bad": 1,
+            "confirmed": 1,
+            "localization": 1,
+            "no_reference": 3,
+            "warn": 1
+          },
+          "metrics": {
+            "active_median_mib": 140.18,
+            "cpu_pct": 114.5,
+            "empty": 0,
+            "growth_mib": 0.04,
+            "idle_mib": 131.91,
+            "injected_empty": 1,
+            "n": 60,
+            "p50_ms": 1.932,
+            "p95_ms": 2.825,
+            "samples": 77,
+            "seconds": 0.279,
+            "startup_ms": [
+              108.43,
+              80.53,
+              78.4
+            ],
+            "tree_peak_mib": 204.41
+          },
+          "policy-weak": {
+            "evaluator": "reject",
+            "observations_before_confirmation": 0,
+            "primary": false,
+            "queue": false,
+            "secondary_only": true
+          }
+        }
+      }
+    },
+    {
+      "sha": "82af2c515c91309e816dc62fd50767679f73a89a",
+      "url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850217561",
+      "records": {
+        "macos-15": {
+          "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850217561/job/160301028299",
+          "conclusion": "success",
+          "artifact": {
+            "url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850217561/artifacts/17873586426",
+            "sha256": "sha256:4a071a23b23f92f06dc89e8cf613eed56309b5076c8f1a72e47d04b8b3c1ccfa",
+            "expires": "2027-01-08T21:26:07Z"
+          },
+          "failures": [],
+          "host": {
+            "arch": "arm64",
+            "available_mib": 3252,
+            "cipher": "4.12.0 community",
+            "cpu": 3,
+            "cv": "4.11.0",
+            "os": "macOS-15.8.3-arm64-arm-64bit",
+            "providers": [
+              "CoreMLExecutionProvider",
+              "AzureExecutionProvider",
+              "CPUExecutionProvider"
+            ],
+            "python": "3.12.10",
+            "revision": "82af2c515c91309e816dc62fd50767679f73a89a",
+            "runner_arch": "ARM64",
+            "total_mib": 7168,
+            "versions": {
+              "numpy": "1.26.4",
+              "onnxruntime": "1.28.0",
+              "opencv-python-headless": "4.11.0.86",
+              "playwright": "1.66.1",
+              "psutil": "7.2.2",
+              "pytest": "9.1.1",
+              "sqlcipher3": "0.6.2"
+            }
+          },
+          "research": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [
+              [
+                "test_fictional_worker",
+                "skipped"
+              ],
+              [
+                "test_real_phase2_runtime_matches_reference_tensor_and_loads_both_models",
+                "skipped"
+              ],
+              [
+                "test_windows_exercise_separates_os_path_handling",
+                "skipped"
+              ]
+            ],
+            "passed": 107,
+            "passed_by_module": {
+              "test_independent_intake": 5,
+              "test_phase2_archive_audit": 8,
+              "test_phase2_comparison": 13,
+              "test_phase2_followup_report": 2,
+              "test_phase2_funnel": 6,
+              "test_phase2_historical": 12,
+              "test_phase2_independent": 7,
+              "test_phase2_models": 8,
+              "test_phase2_parity": 19,
+              "test_phase2_validation": 17,
+              "test_verify_baseline_bundle": 7,
+              "test_windows_path_depth_probe": 3
+            },
+            "skipped": 3
+          },
+          "behavior": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 7,
+            "passed_by_module": {
+              "hosted_phase2": 7
+            },
+            "skipped": 0
+          },
+          "enrollment": {
+            "app_states": [
+              "GOOD",
+              "GOOD",
+              "POOR_ACCEPTED",
+              "PROOF_ONLY"
+            ],
+            "attempted": 4,
+            "bad": 1,
+            "confirmed": 1,
+            "localization": 1,
+            "no_reference": 3,
+            "warn": 1
+          },
+          "policy-duplicate": {
+            "evaluator": "defer",
+            "observations_before_confirmation": 0,
+            "primary": true,
+            "queue": true,
+            "secondary_only": false
+          },
+          "policy-possible": {
+            "evaluator": "possible",
+            "observations_before_confirmation": 0,
+            "primary": false,
+            "queue": true,
+            "secondary_only": true
+          },
+          "policy-single": {
+            "evaluator": "defer",
+            "observations_before_confirmation": 0,
+            "primary": true,
+            "queue": true,
+            "secondary_only": false
+          },
+          "policy-tie": {
+            "evaluator": "defer",
+            "observations_before_confirmation": 0,
+            "primary": true,
+            "queue": true,
+            "secondary_only": false
+          },
+          "policy-weak": {
+            "evaluator": "reject",
+            "observations_before_confirmation": 0,
+            "primary": false,
+            "queue": false,
+            "secondary_only": true
+          },
+          "restart": {
+            "chromium": "161.0.8219.4",
+            "closed": true,
+            "external_page_requests": 0,
+            "pending_batch": true,
+            "persisted_profile": true
+          }
+        },
+        "windows-2025": {
+          "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850217561/job/160301028177",
+          "conclusion": "failure",
+          "artifact": {
+            "url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850217561/artifacts/17873546573",
+            "sha256": "sha256:7b45f3c188b583eb3b1dc9d9c9e73a7abd1e5b3d3e467c53186d7d94ac6eed62",
+            "expires": "2027-01-08T21:26:53Z"
+          },
+          "failures": [
+            "research test_pins_match_the_tracked_calibration_and_preregistered_space [('test_verify_baseline_bundle.py', '17')] ['AssertionError']"
+          ],
+          "host": {
+            "arch": "amd64",
+            "available_mib": 13655,
+            "cipher": "4.12.0 community",
+            "cpu": 4,
+            "cv": "4.11.0",
+            "os": "Windows-2025Server-10.0.26100-SP0",
+            "providers": [
+              "AzureExecutionProvider",
+              "CPUExecutionProvider"
+            ],
+            "python": "3.12.10",
+            "revision": "82af2c515c91309e816dc62fd50767679f73a89a",
+            "runner_arch": "X64",
+            "total_mib": 16378,
+            "versions": {
+              "numpy": "1.26.4",
+              "onnxruntime": "1.28.0",
+              "opencv-python-headless": "4.11.0.86",
+              "playwright": "1.66.1",
+              "psutil": "7.2.2",
+              "pytest": "9.1.1",
+              "sqlcipher3": "0.6.2"
+            }
+          },
+          "research": {
+            "errors": 0,
+            "exit": 1,
+            "failed": 1,
+            "nonpass": [
+              [
+                "test_fictional_worker",
+                "skipped"
+              ],
+              [
+                "test_real_phase2_runtime_matches_reference_tensor_and_loads_both_models",
+                "skipped"
+              ],
+              [
+                "test_pins_match_the_tracked_calibration_and_preregistered_space",
+                "failure"
+              ]
+            ],
+            "passed": 107,
+            "passed_by_module": {
+              "test_independent_intake": 5,
+              "test_phase2_archive_audit": 8,
+              "test_phase2_comparison": 13,
+              "test_phase2_followup_report": 2,
+              "test_phase2_funnel": 6,
+              "test_phase2_historical": 12,
+              "test_phase2_independent": 7,
+              "test_phase2_models": 8,
+              "test_phase2_parity": 19,
+              "test_phase2_validation": 17,
+              "test_verify_baseline_bundle": 6,
+              "test_windows_path_depth_probe": 4
+            },
+            "skipped": 2
+          },
+          "behavior": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 7,
+            "passed_by_module": {
+              "hosted_phase2": 7
+            },
+            "skipped": 0
+          },
+          "legacy_original": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 1,
+            "passed_by_module": {
+              "hosted_phase2": 1
+            },
+            "skipped": 0
+          },
+          "legacy_dev": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 1,
+            "passed_by_module": {
+              "hosted_phase2": 1
+            },
+            "skipped": 0
+          },
+          "enrollment": {
+            "app_states": [
+              "GOOD",
+              "GOOD",
+              "POOR_ACCEPTED",
+              "PROOF_ONLY"
+            ],
+            "attempted": 4,
+            "bad": 1,
+            "confirmed": 1,
+            "localization": 1,
+            "no_reference": 3,
+            "warn": 1
+          },
+          "legacy_dev-boundary": {
+            "rows": [
+              {
+                "extended": true,
+                "length": 259,
+                "root": 108,
+                "winerror": 0
+              },
+              {
+                "extended": true,
+                "length": 260,
+                "root": 109,
+                "winerror": 0
+              },
+              {
+                "extended": true,
+                "length": 281,
+                "root": 130,
+                "winerror": 0
+              }
+            ]
+          },
+          "legacy_original-boundary": {
+            "rows": [
+              {
+                "extended": false,
+                "length": 259,
+                "root": 108,
+                "winerror": 0
+              },
+              {
+                "extended": false,
+                "length": 260,
+                "root": 109,
+                "winerror": 3
+              },
+              {
+                "extended": false,
+                "length": 281,
+                "root": 130,
+                "winerror": 3
+              }
+            ]
+          },
+          "policy-duplicate": {
+            "evaluator": "defer",
+            "observations_before_confirmation": 0,
+            "primary": true,
+            "queue": true,
+            "secondary_only": false
+          },
+          "policy-possible": {
+            "evaluator": "possible",
+            "observations_before_confirmation": 0,
+            "primary": false,
+            "queue": true,
+            "secondary_only": true
+          },
+          "policy-single": {
+            "evaluator": "defer",
+            "observations_before_confirmation": 0,
+            "primary": true,
+            "queue": true,
+            "secondary_only": false
+          },
+          "policy-tie": {
+            "evaluator": "defer",
+            "observations_before_confirmation": 0,
+            "primary": true,
+            "queue": true,
+            "secondary_only": false
+          },
+          "policy-weak": {
+            "evaluator": "reject",
+            "observations_before_confirmation": 0,
+            "primary": false,
+            "queue": false,
+            "secondary_only": true
+          },
+          "restart": {
+            "chromium": "161.0.8219.4",
+            "closed": true,
+            "external_page_requests": 0,
+            "pending_batch": true,
+            "persisted_profile": true
+          }
+        },
+        "ubuntu-24.04": {
+          "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850217561/job/160301027821",
+          "conclusion": "success",
+          "artifact": {
+            "url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850217561/artifacts/17873742346",
+            "sha256": "sha256:9e2d94b3b709df62a91f5ff609aa0b328adb1d9cbc73e0d9d37aa391368c48f0",
+            "expires": "2027-01-08T21:26:08Z"
+          },
+          "failures": [],
+          "host": {
+            "arch": "x86_64",
+            "available_mib": 14705,
+            "cipher": "4.12.0 community",
+            "cpu": 4,
+            "cv": "4.11.0",
+            "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+            "providers": [
+              "AzureExecutionProvider",
+              "CPUExecutionProvider"
+            ],
+            "python": "3.12.16",
+            "revision": "82af2c515c91309e816dc62fd50767679f73a89a",
+            "runner_arch": "X64",
+            "total_mib": 15983,
+            "versions": {
+              "numpy": "1.26.4",
+              "onnxruntime": "1.28.0",
+              "opencv-python-headless": "4.11.0.86",
+              "playwright": "1.66.1",
+              "psutil": "7.2.2",
+              "pytest": "9.1.1",
+              "sqlcipher3": "0.6.2"
+            }
+          },
+          "research": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [
+              [
+                "test_fictional_worker",
+                "skipped"
+              ],
+              [
+                "test_real_phase2_runtime_matches_reference_tensor_and_loads_both_models",
+                "skipped"
+              ],
+              [
+                "test_windows_exercise_separates_os_path_handling",
+                "skipped"
+              ]
+            ],
+            "passed": 107,
+            "passed_by_module": {
+              "test_independent_intake": 5,
+              "test_phase2_archive_audit": 8,
+              "test_phase2_comparison": 13,
+              "test_phase2_followup_report": 2,
+              "test_phase2_funnel": 6,
+              "test_phase2_historical": 12,
+              "test_phase2_independent": 7,
+              "test_phase2_models": 8,
+              "test_phase2_parity": 19,
+              "test_phase2_validation": 17,
+              "test_verify_baseline_bundle": 7,
+              "test_windows_path_depth_probe": 3
+            },
+            "skipped": 3
+          },
+          "behavior": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 7,
+            "passed_by_module": {
+              "hosted_phase2": 7
+            },
+            "skipped": 0
+          },
+          "enrollment": {
+            "app_states": [
+              "GOOD",
+              "GOOD",
+              "POOR_ACCEPTED",
+              "PROOF_ONLY"
+            ],
+            "attempted": 4,
+            "bad": 1,
+            "confirmed": 1,
+            "localization": 1,
+            "no_reference": 3,
+            "warn": 1
+          },
+          "policy-duplicate": {
+            "evaluator": "defer",
+            "observations_before_confirmation": 0,
+            "primary": true,
+            "queue": true,
+            "secondary_only": false
+          },
+          "policy-possible": {
+            "evaluator": "possible",
+            "observations_before_confirmation": 0,
+            "primary": false,
+            "queue": true,
+            "secondary_only": true
+          },
+          "policy-single": {
+            "evaluator": "defer",
+            "observations_before_confirmation": 0,
+            "primary": true,
+            "queue": true,
+            "secondary_only": false
+          },
+          "policy-tie": {
+            "evaluator": "defer",
+            "observations_before_confirmation": 0,
+            "primary": true,
+            "queue": true,
+            "secondary_only": false
+          },
+          "policy-weak": {
+            "evaluator": "reject",
+            "observations_before_confirmation": 0,
+            "primary": false,
+            "queue": false,
+            "secondary_only": true
+          },
+          "restart": {
+            "chromium": "161.0.8219.4",
+            "closed": true,
+            "external_page_requests": 0,
+            "pending_batch": true,
+            "persisted_profile": true
+          }
+        }
+      }
+    },
+    {
+      "sha": "9b8f1ea73d0274ec92b36b8a41d5fedf561a4820",
+      "url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850557065",
+      "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850557065/job/160302144379",
+      "conclusion": "success",
+      "passed": 10,
+      "bytes": [
+        {
+          "path": "models/calibration.json",
+          "original_matches": false,
+          "original_crlf": 14,
+          "lf_restores": true,
+          "pinned": true,
+          "same_blob": true,
+          "current_crlf": 0
+        },
+        {
+          "path": "models/phase2-evaluation-v1.json",
+          "original_matches": false,
+          "original_crlf": 12,
+          "lf_restores": true,
+          "pinned": true,
+          "same_blob": true,
+          "current_crlf": 0
+        },
+        {
+          "path": "qa-evidence/phase2/mapir-conservative-v1.json",
+          "original_matches": false,
+          "original_crlf": 12,
+          "lf_restores": true,
+          "pinned": true,
+          "same_blob": true,
+          "current_crlf": 0
+        }
+      ]
+    },
+    {
+      "sha": "ecc289b4a7c9715daad7ab774d2c47be25afd935",
+      "url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850748196",
+      "records": {
+        "windows-2025": {
+          "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850748196/job/160302781823",
+          "conclusion": "success",
+          "artifact": {
+            "url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850748196/artifacts/17873942767",
+            "sha256": "sha256:a98107068cf40154e366c313d8a37c48a7e936d7c1af43da6b68feac9c63da47",
+            "expires": "2027-01-08T21:31:14Z"
+          },
+          "failures": [],
+          "host": {
+            "arch": "amd64",
+            "available_mib": 13485,
+            "cipher": "4.12.0 community",
+            "cpu": 4,
+            "cv": "4.11.0",
+            "os": "Windows-2025Server-10.0.26100-SP0",
+            "providers": [
+              "AzureExecutionProvider",
+              "CPUExecutionProvider"
+            ],
+            "python": "3.12.10",
+            "revision": "ecc289b4a7c9715daad7ab774d2c47be25afd935",
+            "runner_arch": "X64",
+            "total_mib": 16378,
+            "versions": {
+              "numpy": "1.26.4",
+              "onnxruntime": "1.28.0",
+              "opencv-python-headless": "4.11.0.86",
+              "playwright": "1.66.1",
+              "psutil": "7.2.2",
+              "pytest": "9.1.1",
+              "sqlcipher3": "0.6.2"
+            }
+          },
+          "edge_original": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 1,
+            "passed_by_module": {
+              "hosted_phase2": 1
+            },
+            "skipped": 0
+          },
+          "edge_original-batch": {
+            "edge": "159.0.4402.55",
+            "rows": [
+              {
+                "expecting_failure": false,
+                "first_http": 200,
+                "first_link": {
+                  "extended": false,
+                  "length": 205,
+                  "winerror": 0
+                },
+                "profile": "owner",
+                "root": 54
+              },
+              {
+                "expecting_failure": true,
+                "first_http": 400,
+                "first_link": {
+                  "extended": false,
+                  "length": 269,
+                  "winerror": 3
+                },
+                "profile": "owner",
+                "root": 118
+              },
+              {
+                "expecting_failure": false,
+                "first_http": 200,
+                "first_link": {
+                  "extended": false,
+                  "length": 205,
+                  "winerror": 0
+                },
+                "profile": "research",
+                "root": 54
+              },
+              {
+                "expecting_failure": true,
+                "first_http": 400,
+                "first_link": {
+                  "extended": false,
+                  "length": 269,
+                  "winerror": 3
+                },
+                "profile": "research",
+                "root": 118
+              }
+            ]
+          },
+          "edge_dev": {
+            "errors": 0,
+            "exit": 0,
+            "failed": 0,
+            "nonpass": [],
+            "passed": 1,
+            "passed_by_module": {
+              "hosted_phase2": 1
+            },
+            "skipped": 0
+          },
+          "edge_dev-batch": {
+            "edge": "159.0.4402.55",
+            "rows": [
+              {
+                "expecting_failure": false,
+                "first_http": 200,
+                "first_link": {
+                  "extended": false,
+                  "length": 205,
+                  "winerror": 0
+                },
+                "profile": "owner",
+                "root": 54
+              },
+              {
+                "expecting_failure": false,
+                "first_http": 200,
+                "first_link": {
+                  "extended": true,
+                  "length": 269,
+                  "winerror": 0
+                },
+                "profile": "owner",
+                "root": 118
+              },
+              {
+                "expecting_failure": false,
+                "first_http": 200,
+                "first_link": {
+                  "extended": false,
+                  "length": 205,
+                  "winerror": 0
+                },
+                "profile": "research",
+                "root": 54
+              },
+              {
+                "expecting_failure": false,
+                "first_http": 200,
+                "first_link": {
+                  "extended": true,
+                  "length": 269,
+                  "winerror": 0
+                },
+                "profile": "research",
+                "root": 118
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
