@@ -3,6 +3,7 @@ import ctypes as c
 from ctypes import wintypes as w
 import struct
 import time
+import psutil
 import cv2
 import numpy as np
 
@@ -18,10 +19,13 @@ def owner(hwnd):
 
 
 def dialog(pid, action, file):
+    parent = psutil.Process(pid)
+    def mine(hwnd):
+        return owner(hwnd) in {pid, *(child.pid for child in parent.children(recursive=True))}
     def find(hwnd, found):
         buf = c.create_unicode_buffer(128)
         u.GetClassNameW(w.HWND(hwnd), buf, 128)
-        if u.IsWindowVisible(w.HWND(hwnd)) and owner(hwnd) == pid and buf.value == '#32770':
+        if u.IsWindowVisible(w.HWND(hwnd)) and buf.value == '#32770' and mine(hwnd):
             found.append(hwnd)
         return True
     found = []
@@ -35,14 +39,21 @@ def dialog(pid, action, file):
     time.sleep(.5)
     if action == 'select':
         # Standard file dialog file-name combo, never a global key sequence.
-        combo = u.GetDlgItem(hwnd, 1148)
-        assert combo
-        edit = u.FindWindowExW(w.HWND(combo), None, 'ComboBox', None) or combo
-        field = u.FindWindowExW(w.HWND(edit), None, 'Edit', None)
-        assert field and owner(field) == pid
+        edits = []
+        def collect(child, _):
+            buf = c.create_unicode_buffer(128)
+            u.GetClassNameW(w.HWND(child), buf, 128)
+            if buf.value == 'Edit' and u.IsWindowVisible(w.HWND(child)) and mine(child):
+                edits.append(child)
+            return True
+        u.EnumChildWindows(hwnd, callback(collect), 0)
+        assert len(edits) == 1
+        field = edits[0]
         assert u.SendMessageW(w.HWND(field), 12, 0, str(file))
-    assert owner(hwnd.value) == pid
-    u.PostMessageW(hwnd, 0x111, 1 if action == 'select' else 2, 0)
+    assert mine(hwnd.value)
+    button = u.GetDlgItem(hwnd, 1 if action == 'select' else 2)
+    assert button and mine(button)
+    u.PostMessageW(w.HWND(button), 0x00F5, 0, 0)
 
 
 def frame(handle, pid):

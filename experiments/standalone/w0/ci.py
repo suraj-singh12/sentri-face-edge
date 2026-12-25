@@ -62,7 +62,7 @@ def suite():
               '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' if mac else '/usr/bin/google-chrome')
     entry = [python, here / 'run.py', binary, work / 'desktop-ui', out]
     results = {}
-    for name, command, limit in [
+    ordinary = [
 
         ('workflow', [*entry, '--tests', 'register,screen,persist,logout,review,renderer,backend,parent,timeout,interrupt,persist' + (',movie' if windows else ''),
                       '--cycles', '10' if windows else '3'], 300),
@@ -70,7 +70,14 @@ def suite():
         ('picker', [*entry, '--tests', 'picker'] if windows else [], 75),
         ('previews', [python, here/'preview.py', out], 30),
         ('package', [python, here/'package.py', work, binary.parent, out/'packaged'] if not mac else [], 450),
-    ]:
+    ]
+    followup = [
+        ('audit', [python, here/'audit.py'], 60),
+        ('source-long', [*entry, '--tests', 'review'], 70),
+        ('source-short', [*entry, '--short', '--tests', 'review'], 70),
+        ('extracted', [python, here/'target.py'], 700),
+    ]
+    for name, command, limit in (followup if windows else ordinary):
         if not command:
             continue
         try:

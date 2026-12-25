@@ -20,8 +20,8 @@ from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from lab import lab
-from measure import fixture
+from lab import lab  # noqa: E402
+from measure import fixture  # noqa: E402
 
 clock = time.monotonic
 WIN = sys.platform == 'win32'
@@ -125,7 +125,15 @@ def browser(env, file, tree, data, pw):
     png = base64.b64encode(file.read_bytes()).decode('ascii')
     existing = set(psutil.Process().children(recursive=True))
     start = clock()
-    with subprocess.Popen([sys.executable, '-I', HERE.parent / 'sidecar.py', '--browser-baseline'],
+    cmd = [sys.executable, '-I', HERE.parent / 'sidecar.py']
+    if args.bundle:
+        resources = args.electron.parent / 'resources'
+        prefix = resources / 'python'
+        cmd = [prefix / ('python.exe' if WIN else 'bin/python3.12'), '-I', '-S', '-B', resources / 'app/staged.py']
+        env = dict(env, SFE_BUNDLE=str(prefix), SFE_UI=str(HERE.parents[2] / 'src/sentriface/ui_static'))
+        if not WIN:
+            env['LD_LIBRARY_PATH'] = str(prefix / 'lib')
+    with subprocess.Popen([*cmd, '--browser-baseline'],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env) as backend:
         tree.attach(backend.pid)
         try:
@@ -154,7 +162,18 @@ def browser(env, file, tree, data, pw):
                 tree.phase = 'upload'
                 data['upload'] = page.evaluate('png => (' + script + ')("upload",png)', png)
                 data['active'] = tree.sample()
-                time.sleep(.45)
+                if data['mode'] == 'browser-stress':
+                    actions = (HERE / 'actions.js').read_text(encoding='utf8')
+                    data['series'] = []
+                    for _ in range(59):
+                        page.evaluate(actions, 'clear')
+                        latency = page.evaluate('png => (' + script + ')("upload",png)', png)
+                        data['series'].append([latency, tree.sample()])
+                        time.sleep(.45)
+                    time.sleep(15)
+                    data['series'].append([True, tree.sample()])
+                else:
+                    time.sleep(.45)
                 tree.phase = 'shutdown'
                 close = clock()
             finally:
@@ -181,7 +200,7 @@ def desktop(env, file, tree, data, mode):
         proc = subprocess.Popen(cmd, env=dict(env, SFE_CHECK=mode), cwd=root, stdout=subprocess.DEVNULL,
                                 stderr=err)
     tree.attach(proc.pid)
-    end = clock() + (165 if mode == 'idle' else 55)
+    end = clock() + (165 if mode in ('idle', 'stress') else 55)
     closed = None
     offset = 0
     backend = None
@@ -230,6 +249,11 @@ def desktop(env, file, tree, data, mode):
                 elif name == 'picker':
                     from picker import choose
                     choose(proc.pid, value, file)
+                elif name == 'response':
+                    if mode not in ('repeat', 'stress') or value[1] >= 400:
+                        data.setdefault('responses', []).append(value)
+                elif name in ('repeat', 'settled'):
+                    data.setdefault('series', []).append([value, tree.sample()])
                 elif name == 'closing':
                     closed = at
                 elif name == 'ended':
@@ -275,20 +299,24 @@ def desktop(env, file, tree, data, mode):
 
 def trial(env, mode, i=1, pw=None):
     file = fixture(env, i)
+    (file.parent / 'error-classes').unlink(missing_ok=True)
     data = dict(mode=mode, trial=i, bundle=args.bundle)
     tree = Watch()
     tree.thread.start()
     try:
-        if mode == 'browser':
+        if mode in ('browser', 'browser-stress'):
             browser(env, file, tree, data, pw)
         else:
             desktop(env, file, tree, data, mode)
     except Exception as error:
         data['error'] = type(error).__name__
         import traceback
-        data['line'] = [frame.lineno for frame in traceback.extract_tb(error.__traceback__) if frame.filename == __file__]
+        data['line'] = [(Path(frame.filename).name, frame.lineno) for frame in traceback.extract_tb(error.__traceback__)[-4:]]
     finally:
         tree.finish(data)
+    diag = file.parent / 'error-classes'
+    if diag.exists():
+        data['exceptions'] = [json.loads(line) for line in diag.read_text().splitlines()[:3]]
     db = file.parent / 'library' / 'sentriface.db'
     if db.exists():
         with db.open('rb') as f:
@@ -309,7 +337,7 @@ def main():
               revision=os.environ.get('GITHUB_SHA', 'local'), bundle=args.bundle))
     with ExitStack() as stack:
         def fresh():
-            parent = Path(stack.enter_context(tempfile.TemporaryDirectory())) / ('SentriFace É W0 ' + 'x'*46)
+            parent = Path(stack.enter_context(tempfile.TemporaryDirectory())) / ('W0' if args.short else 'SentriFace É W0 ' + 'x'*46)
             parent.mkdir()
             env = stack.enter_context(lab(parent))
             env['SFE_UI'] = str(args.ui.resolve())
@@ -317,12 +345,22 @@ def main():
         env = fresh()
         if args.tests:
             with socket.socket() as occupied:
-                occupied.bind(('127.0.0.1', 8765))
-                occupied.listen()
+                try:
+                    occupied.bind(('127.0.0.1', 8765))
+                    occupied.listen()
+                except OSError as error:
+                    import errno
+                    if error.errno != errno.EADDRINUSE:
+                        raise
+                    save(dict(default_port='already in use, untouched'))
                 for mode in args.tests.split(','):
                     if mode == 'picker' and MAC:
                         continue
-                    data = trial(env, mode)
+                    if mode == 'browser-stress':
+                        with sync_playwright() as driver:
+                            data = trial(fresh(), mode, pw=driver)
+                    else:
+                        data = trial(env, mode)
                     if 'gate' not in data and mode != 'timeout':
                         raise RuntimeError('No usable gate, stopping this suite')
         if args.cycles:
@@ -347,6 +385,7 @@ if __name__ == '__main__':
     parser.add_argument('--tests', default='')
     parser.add_argument('--rounds', type=int, default=0)
     parser.add_argument('--cycles', type=int, default=0)
+    parser.add_argument('--short', action='store_true')
     parser.add_argument('--bundle', action='store_true')
     parser.add_argument('--chrome', default='/usr/lib/chromium/chromium')
     args = parser.parse_args()

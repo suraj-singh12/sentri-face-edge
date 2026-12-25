@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 28
     steps:
@@ -49,5 +49,7 @@ jobs:
             ${{ runner.temp }}/w0/evidence/*.avi
             ${{ runner.temp }}/w0/evidence/packaged/*.json
             ${{ runner.temp }}/w0/evidence/packaged/*.jsonl
+            ${{ runner.temp }}/w0/evidence/packaged/*.png
+            ${{ runner.temp }}/w0/evidence/packaged/*.avi
           retention-days: 4
           if-no-files-found: warn

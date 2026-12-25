@@ -14,6 +14,17 @@ from sentriface.recognition_policy import edition
 
 
 class DesktopHandler(SentriFaceApiHandler):
+    def _error(self, exc):
+        if os.environ.get("SFE_CHECK"):
+            import traceback
+            # No messages, file paths, arguments, HTTP headers, payloads or locals.
+            error = {"type": type(exc).__name__, "win": getattr(exc, "winerror", None),
+                     "frames": [(frame.name, frame.lineno)
+                                for frame in traceback.extract_tb(exc.__traceback__)[-5:]]}
+            with (Path(os.environ["SFE_LAB"]) / "error-classes").open("a") as report:
+                print(json.dumps(error), file=report)
+        super()._error(exc)
+
     def parse_request(self):
         if not super().parse_request():
             return False
@@ -48,6 +59,9 @@ def start():
                       require_persistent=True)
         ready = {"port": server.server_port}
         if sys.argv[1:] != ["--browser-baseline"]:
+            # Authenticated React polls backup status every 120s. The production
+            # classifier is path-based, so this also conservatively excludes POST.
+            api_server.PASSIVE_AUTH_ENDPOINTS.add("/api/backups")
             server.desktop_key = secrets.token_hex(32)
             server.RequestHandlerClass = DesktopHandler
             ready["key"] = server.desktop_key

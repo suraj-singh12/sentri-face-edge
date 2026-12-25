@@ -109,6 +109,11 @@ def build(work, runtime, out):
     info.update(sha256=sha(archive), zip=archive.stat().st_size)
     (out/'unsigned.json').write_text(json.dumps(info, indent=2))
     print('W0INVENTORY', json.dumps({k: v for k, v in info.items() if k != 'binaries'}), flush=True)
+    import base64
+    import zlib
+    hashes = base64.b64encode(zlib.compress(json.dumps(info['binaries']).encode())).decode('ascii')
+    for offset in range(0, len(hashes), 3000):
+        print('W0HASH', offset, hashes[offset:offset+3000])
     print('Unsigned ephemeral lab', info['sha256'], info['zip'], info['bytes'], flush=True)
     shutil.rmtree(root)
     # Extract into a fresh directory. Restore executable bits from our own archive.

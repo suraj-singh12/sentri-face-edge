@@ -18,6 +18,8 @@ if (process.platform === 'win32') app.setAppUserModelId('SentriFace.SyntheticLab
 app.setPath('userData', join(root, 'profile'));
 app.setPath('sessionData', join(root, 'profile'));
 app.commandLine.appendSwitch('disable-background-networking');
+// Numeric IPv4 loopback is sufficient. Never rely on this hint as OS containment.
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1');
 let window, child, spawned, closing = false, ended = false, failed = false, timer;
 
 function stop(error = false) {
@@ -66,6 +68,11 @@ async function show({ port, key, media }) {
     events.emit('request', permitted, url.origin === origin, url.searchParams.has('session'),
       url.pathname === '/api/backups', url.pathname === '/media');
     cb({ cancel: !permitted });
+  });
+  isolated.webRequest.onCompleted(d => {
+    const api = new URL(d.url).pathname;
+    if (['/api/upload', '/api/upload-file', '/api/recognize', '/media'].includes(api))
+      events.emit('http', api, d.statusCode);
   });
   isolated.webRequest.onBeforeSendHeaders((d, cb) => {
     if (!allow(d)) return cb({ cancel: true });

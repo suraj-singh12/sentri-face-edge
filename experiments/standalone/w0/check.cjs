@@ -22,6 +22,7 @@ events.on('request', (allowed, local, token, backup, media) => {
   if (backup) counts.backup++;
   if (media) counts.media++;
 });
+events.on('http', (api, status) => emit('response', [api, status]));
 events.once('timeout', () => emit('timeout'));
 events.once('spawned', pid => emit('pid', pid));
 events.once('ready', elapsed => emit('ready', elapsed));
@@ -58,16 +59,20 @@ events.once('shown', async win => {
     emit(stage, await run(stage));
     if (mode === 'screen') await shot('login');
     if (mode === 'movie') await delay(5200);
+    if (mode === 'state') emit('restarted', await action('state'));
     if (mode === 'renderer') { wc.forcefullyCrashRenderer(); return; }
     if (mode === 'parent' || mode === 'backend') return; // controlled by outer harness
     phase('login');
     emit(stage, await run(stage));
     if (mode === 'movie') {
       await delay(6200);
+      phase('people');
       await action('persist');
       await delay(6400);
+      phase('back');
       await action('again');
       await delay(1500);
+      phase('review');
       await run('upload');
       await delay(9700);
       await action('lock');
@@ -95,6 +100,9 @@ events.once('shown', async win => {
       assert.equal(await action('permission'), 'denied');
       // Request a different *loopback* origin. A policy failure still cannot egress.
       assert(await js("fetch('http://127.0.0.1:32731/blocked-test').then(()=>false,()=>true)"));
+      const policyBlocked = await wc.session.fetch('http://127.0.0.1:32731/private-probe')
+        .then(() => false, () => true);
+      assert(policyBlocked);
       emit('isolation', { denied: net.chrome?.blocked || 0, title: win.getTitle(),
         icon: !nativeImage.createFromPath(path.join(process.env.SFE_UI, 'sentriface-icon-64.png')).isEmpty(),
         size: win.getSize(), dpi: screen.getDisplayMatching(win.getBounds()).scaleFactor,
@@ -135,7 +143,10 @@ events.once('shown', async win => {
         phase(test);
         const point = await run('picker');
         emit('picker', test);
-        for (const type of ['mouseDown', 'mouseUp'])
+        win.focus();
+        wc.focus();
+        if (process.platform === 'win32') await js("document.querySelector('input.hidden-file').click()");
+        else for (const type of ['mouseDown', 'mouseUp'])
           wc.sendInputEvent({ type, ...point, button: 'left', clickCount: 1 });
         if (test === 'select') emit('picked', await run('picked'));
         else emit('cancelled', await action('cancelled'));
@@ -163,6 +174,23 @@ events.once('shown', async win => {
       }
       emit(stage, await run(stage));
       if (mode === 'review') await shot('review');
+      if (mode === 'repeat' || mode === 'stress') {
+        for (let i = 0; i < (mode === 'repeat' ? 11 : 59); i++) {
+          await action('clear');
+          emit('repeat', await run('upload'));
+          await delay(450);
+        }
+        await delay(mode === 'repeat' ? 3000 : 15000);
+        emit('settled', true);
+      }
+      if (mode === 'draft') {
+        phase('draft');
+        await action('draft');
+        emit('pending', await action('state'));
+        await shot('draft');
+        await action('lock');
+        emit('afterLock', await action('state'));
+      }
       if (mode === 'bench') await delay(450);
     }
   } catch (error) {

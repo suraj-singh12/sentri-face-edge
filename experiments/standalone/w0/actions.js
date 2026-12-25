@@ -45,6 +45,21 @@ async step => {
   } else if (step === 'again') {
     await nav('Check a photo');
     await wait(() => one('.identify-choose'));
+  } else if (step === 'clear') {
+    await click('button', 'Check another photo');
+    await wait(() => one('.identify-choose'));
+  } else if (step === 'draft') {
+    await click('button', 'Save as an Event…');
+    const input = await wait(() => all('label').find(l => l.textContent.startsWith('Event / occasion'))?.control);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set.call(input, 'W0 unfinished');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await wait(() => localStorage.getItem('sentriface.recognize.eventDraft')?.includes('W0 unfinished'));
+  } else if (step === 'state') {
+    return {
+      draft: !!localStorage.getItem('sentriface.recognize.eventDraft')?.includes('W0 unfinished'),
+      review: !!JSON.parse(localStorage.getItem('sentriface.recognize.result')),
+      view: !!localStorage.getItem('sentriface.activeView')
+    };
   } else if (step === 'permission') {
     return await Notification.requestPermission();
   } else if (step === 'cancelled') {
