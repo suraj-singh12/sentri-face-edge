@@ -46,7 +46,9 @@ class WindowsSourceLauncherTest(unittest.TestCase):
             env = dict(os.environ, LOCALAPPDATA=temporary)
             result = self._run("help", env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("dev|onnx|models|reset|help", result.stdout)
+        self.assertIn("dev|onnx|desktop|models|reset|help", result.stdout)
+        # The desktop window stays opt-in and labelled unreleased (#239).
+        self.assertIn("opt-in desktop window (unreleased)", result.stdout)
         self.assertIn("installed-product", result.stdout)
 
     def test_moved_requirements_preserve_existing_dependency_fingerprint(self) -> None:
