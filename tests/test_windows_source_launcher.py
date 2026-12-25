@@ -160,7 +160,9 @@ class SourceLauncherProfileTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self._temporary = tempfile.TemporaryDirectory()
-        self.root = Path(self._temporary.name)
+        # Windows runners report TEMP as an 8.3 short path. The launcher prints
+        # the long form, so compare against the resolved directory.
+        self.root = Path(os.path.realpath(self._temporary.name))
         self.checkout = self.root / "checkout"
         self.record = self.root / "python-argv.txt"
         self.local = self.root / "local"
