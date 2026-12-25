@@ -28,6 +28,7 @@ const RENDERER_CRASH_WINDOW_MS = 5 * 60_000;
 const MAX_RESTARTS = 2;
 const MAX_STARTUP_ATTEMPTS = 3;
 const LOCK_GRACE_MS = 1500;
+const MAX_LOAD_ATTEMPTS = 3;
 
 function fatal(message) {
   host.dialog.showErrorBox(host.product, message);
@@ -296,8 +297,24 @@ function openWindow() {
   contents.on('did-fail-load', (_event, code, _description, _url, mainFrame) => {
     if (mainFrame && code !== -3 && !host.closing) events.emit('load-failed', code);
   });
-  contents.on('did-finish-load', () => {
+  // A transient socket error can leave Chromium's error page in the window. Show the
+  // window only once the application itself has loaded, retrying a bounded number of times.
+  let attempts = 0;
+  const load = () => {
+    attempts += 1;
+    win.loadURL(host.target.origin + '/').catch(() => {});
+  };
+  contents.on('did-finish-load', async () => {
     if (host.closing || win !== host.window) return;
+    const ours = await contents.executeJavaScript(
+      'document.querySelector(\'meta[name="sentriface-shell"]\')?.content === "desktop"', false).catch(() => false);
+    if (host.closing || win !== host.window) return;
+    if (!ours) {
+      events.emit('load-retry', attempts);
+      if (attempts < MAX_LOAD_ATTEMPTS && host.target) return void setTimeout(load, 500 * attempts);
+      return void startupFailed('startup');
+    }
+    attempts = 0;
     if (host.phase !== 'running') {
       host.phase = 'running';
       closeSplash();
@@ -307,7 +324,7 @@ function openWindow() {
     events.emit('shown', win);
   });
   events.emit('created', win);
-  win.loadURL(host.target.origin + '/').catch(() => {});
+  load();
 }
 
 function rendererGone(details) {

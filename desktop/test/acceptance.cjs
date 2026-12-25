@@ -39,7 +39,7 @@ host.host.dialog = {
 const steps = fs.readFileSync(path.join(__dirname, 'steps.js'), 'utf8');
 const png = process.env.SFE_ACCEPTANCE_PNG ? fs.readFileSync(process.env.SFE_ACCEPTANCE_PNG).toString('base64') : '';
 for (const name of ['spawned', 'ready', 'renderer-gone', 'renderer-recovered', 'backend-lost', 'startup-failed',
-  'activated', 'closing', 'ended', 'lock', 'external-blocked', 'navigation-blocked', 'profile-swept', 'duplicate', 'download']) {
+  'activated', 'closing', 'ended', 'lock', 'external-blocked', 'navigation-blocked', 'profile-swept', 'duplicate', 'download', 'load-failed', 'load-retry']) {
   host.events.on(name, (...values) => emit(name, values.filter(v => typeof v !== 'object' || v === null || !('getURL' in v))));
 }
 let blocked = 0;
