@@ -53,3 +53,7 @@ Use [the independent protocol](INDEPENDENT.md) for fixed known/unknown probes an
 ## Phase 2 qualification follow-up · 21 December 2026
 
 Check archived evidence with `qa-evidence/phase2/archive_audit.py` before commissioning a rerun. A changed evaluator invalidates existing private locks: freeze a new lock and label the replay exploratory. Verify Windows-written checksums against both LF and CRLF forms.
+
+## Phase 2 Mac preflight · 26 December 2026
+
+[Mac preflight and condition bounds](INDEPENDENT.md#i9--mac-preflight-and-condition-bounds) · Verify the read boundary with a safe external canary before running any project code. Retain identities and private locks outside Git. The research tool changes invalidate previous code digests. Keep historical single-session studies separate from prospective independent validation.

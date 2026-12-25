@@ -87,3 +87,7 @@ Authorized operators should request that reference from the owner and locate the
 ## Phase 2 qualification follow-up · 21 December 2026
 
 [Derived audit, standalone report and LF digests](https://github.com/suraj-singh12/sentri-face-edge/tree/786f002dcbc61cd665a86061af5ee7638ab2ca1e/evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups) at evidence commit 786f002dcbc61cd665a86061af5ee7638ab2ca1e, from the archived consolidated summary at 92d08667 and tool revision 98f2f48. The 2026-12-21 Windows MUCT and consolidated `SHA256SUMS` match the CRLF form only. The new directory carries `.gitattributes` with `-text`.
+
+## Phase 2 Mac preflight · 26 December 2026
+
+[Report](https://github.com/suraj-singh12/sentri-face-edge/blob/ed7e671b9d55ca993a8f83a57d55b737f38cfa24/evidence/phase-2/p2.2-p2.3/2026-12-26-mac-preflight/report.html) · [Reproduction, bounds and digests](https://github.com/suraj-singh12/sentri-face-edge/tree/ed7e671b9d55ca993a8f83a57d55b737f38cfa24/evidence/phase-2/p2.2-p2.3/2026-12-26-mac-preflight/) · separate evidence branch `evidence/issue-200-mac-preflight-20261226`, commit ed7e671b9d55ca993a8f83a57d55b737f38cfa24. Derived solely from the earlier Windows aggregates. No Mac benchmark, photographic inference or original record replacement.

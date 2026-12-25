@@ -220,3 +220,7 @@ Continue with the [independent study](INDEPENDENT.md) and its versioned registra
 ## Phase 2 qualification follow-up · 21 December 2026
 
 Policy comparisons for MUCT and PICS are in [I8](INDEPENDENT.md#i8--qualification-follow-up-21-december-2026). The #209 synthetic parity checks remain the app-behavior record.
+
+## Phase 2 Mac preflight · 26 December 2026
+
+[Mac preflight and condition bounds](INDEPENDENT.md#i9--mac-preflight-and-condition-bounds) · Group probes can now pass the enrollment loop. Pending regression verification, the secondary diagnostic uses each spare detection at most once. Existing evaluator, app projections and primary IoU rule are unchanged.
