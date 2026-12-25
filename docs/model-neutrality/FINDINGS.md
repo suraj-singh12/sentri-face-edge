@@ -98,3 +98,7 @@ N41 remains open. New records P2Q-01 to P2Q-08 in [I8](INDEPENDENT.md#i8--qualif
 ## Phase 2 Mac preflight · 26 December 2026
 
 [Mac preflight and condition bounds](INDEPENDENT.md#i9--mac-preflight-and-condition-bounds) · P2Q-09 and P2Q-10 identify group handling defects in research tooling. P2Q-11 bounds missing references in 28–31 of 31 PICS expression misses. P2Q-12 records the Mac isolation gate. Python regression verification and private replay remain pending. N41 remains open.
+
+## Mac lab and Check score bands · 26 December 2026
+
+[I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · P2Q-13 separates weak top scores from Possible-only and primary prompts. In PICS G=77 only nine of 65 weak known searches ranked the labeled person first. No operator exposure count.

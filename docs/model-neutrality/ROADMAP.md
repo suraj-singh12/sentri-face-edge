@@ -127,3 +127,7 @@ Next, on the Windows host with the private inputs, one diagnostic funnel replay 
 ## Phase 2 Mac preflight · 26 December 2026
 
 [Mac preflight and condition bounds](INDEPENDENT.md#i9--mac-preflight-and-condition-bounds) · First verify enforceable native isolation and the group regression cases. Then perform #200 with disposable credentials and library, and independently obtain custodian review for #211. Maintain #212 as a separate prerequisite for the paired comparison.
+
+## Mac lab and Check score bands · 26 December 2026
+
+[I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · After enforceable Mac isolation, run the I9 tests and owner workflow. Include weak secondary browsing in #198. Verify the Phase 2 Windows matrix separately after the #227 product correction.

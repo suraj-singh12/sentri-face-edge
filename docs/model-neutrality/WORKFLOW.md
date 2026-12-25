@@ -57,3 +57,7 @@ Check archived evidence with `qa-evidence/phase2/archive_audit.py` before commis
 ## Phase 2 Mac preflight · 26 December 2026
 
 [Mac preflight and condition bounds](INDEPENDENT.md#i9--mac-preflight-and-condition-bounds) · Verify the read boundary with a safe external canary before running any project code. Retain identities and private locks outside Git. The research tool changes invalidate previous code digests. Keep historical single-session studies separate from prospective independent validation.
+
+## Mac lab and Check score bands · 26 December 2026
+
+[I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · Verify a lab-only read and write policy before running the I9 tests. Measure actual secondary list displays, choices and cancellations separately. Reproduce the archived score partition from the linked aggregate only.
