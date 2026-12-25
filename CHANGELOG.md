@@ -11,6 +11,12 @@ See [release history and customer availability](docs/RELEASES.md) for publicatio
 - SentriFace Edge protects a library’s recognition configuration after the first successful activation. You can restore recognition with the original files, matching settings and usage details.
 - SentriFace Edge Flex retains administrator replacement and rollback for compatible libraries, including earlier configurable installations. See [upgrade guidance](docs/PILOT.md#windows-editions-in-development).
 
+## In development · not part of 3.2.0 or any release
+
+- An opt-in desktop window for source development runs the same interface and local service in a sandboxed Electron window (#236, #239). Browser operation remains the default. No installer includes it. See the [desktop record](docs/desktop/README.md).
+- Automatic backup and queue-progress checks no longer keep an unattended session signed in. Ordinary work still counts as activity (#237).
+- Unfinished work is checkpointed, encrypted, to the signed-in account. After sign-in SentriFace offers to restore or discard it. Another account on the same browser no longer reopens it (#238).
+
 ## 3.1.0 Commercial pilot · 19 December 2026
 
 Published privately for Windows x64.

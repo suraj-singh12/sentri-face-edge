@@ -12,5 +12,7 @@ Start at [the documentation map](README.md). [AGENT_HANDOFF.md](AGENT_HANDOFF.md
 | Persistence | [SQLite store](../src/sentriface/storage/sqlite_store.py), [domain rules](DOMAIN_MODEL.md) | Journal changes atomically. Rebuild derived views from saved evidence. |
 | Restore and upgrades | [Backup service](../src/sentriface/backup_service.py), [pilot guide](PILOT.md) | Preserve originals, edition compatibility, model rights and recovery material. Never test against a live library. |
 | Packaging | [Release process](RELEASE_PROCESS.md), [CI routing](ci-efficiency/README.md) | Preserve unsigned pilot limits and separate published downloads from repository branches. |
+| Desktop host (opt-in, unreleased) | [Desktop record](desktop/README.md) → [host](../desktop/main.cjs) → [backend](../src/sentriface/desktop_service.py) | Keep sandbox, launch proof and browser default. Packaged mode is refused until W3. |
+| Draft checkpoints | [operator_drafts.py](../src/sentriface/operator_drafts.py), [recovery gate](../frontend/src/components/DraftRecoveryGate.jsx) | Owner from session, capability per entry, encrypted in the library, never evidence. |
 
 Use the [source setup](DEVELOPMENT_MODE.md) and only authorised fixtures. Before new qualification, check the exact revision and exclusions in the existing evidence. Record findings and next steps in the relevant issue.

@@ -8,6 +8,18 @@
 
 **Next** · Release owner and reviewer, reconcile [#214](https://github.com/suraj-singh12/sentri-face-edge/issues/214) against the exact candidate and [release process](RELEASE_PROCESS.md). Resolve the failed packaging evidence, verify both edition identities, refusal tests, installed lifecycle and archive digests before any publication claim. Keep promotion, release authorization and physical acceptance separate. No retry is implied. See [handoff](HANDOFF.md) and [system map](../user-docs/SYSTEM_MAP.md).
 
+## 25 December 2026 · standalone desktop W0.5, W1, W2 in review
+
+**Unreleased, opt-in engineering work on `feature/236-standalone-desktop`.** Baseline dev `c00984fe`. [Master #236](https://github.com/suraj-singh12/sentri-face-edge/issues/236): [W0.5 #237](https://github.com/suraj-singh12/sentri-face-edge/issues/237) corrected polling-driven idle extension and traced draft loss, [W1 #239](https://github.com/suraj-singh12/sentri-face-edge/issues/239) added the sandboxed Electron host and launch-proof backend, [W2 #238](https://github.com/suraj-singh12/sentri-face-edge/issues/238) added encrypted per-account draft checkpoints. See the [desktop record](desktop/README.md), [findings](desktop/FINDINGS.md) and [acceptance](desktop/ACCEPTANCE.md).
+
+| State | Boundary |
+|---|---|
+| Implemented, hosted-runner verified | Candidate `9dabb710`: every check passed on Windows Server (10 of 10 cycles, 7 paired rounds), Ubuntu 22.04, Ubuntu 24.04 and macOS arm64. [Acceptance](desktop/ACCEPTANCE.md), [evidence at be6ef205](https://github.com/suraj-singh12/sentri-face-edge/tree/be6ef205eca0621f6aebddb4ddba80aadc56d3f5/evidence/original/2026-12-25). Synthetic recognition only |
+| Not merged, released, packaged or installed | One draft PR to dev. No installer, signing, version change or customer download |
+| Pending | W3 packaging, Windows 11 VM and disconnected trials, physical 8 GB PC, redistribution clearance, W4 pilot |
+
+Browser mode remains the default and unchanged apart from the idle-clock correction, account-scoped drafts and their checkpoints. **Next** · Owner reviews the PR and acceptance evidence, then decides on merge and on authorizing W3.
+
 ## 24 December 2026 · stable documentation baseline
 
 Reviewed [main at ac558b7d](https://github.com/suraj-singh12/sentri-face-edge/commit/ac558b7da3bd3bf9d605d07c317a0095c61c515e) against the committed implementation. [PR #228](https://github.com/suraj-singh12/sentri-face-edge/pull/228) brought the Windows staging-path and reference fixes to main. Dev `330a3769f6964935c160abf9f30f53eb8ee50583` had the same tree. [Main CI](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51022000497) passed. [Owner documentation #229](https://github.com/suraj-singh12/sentri-face-edge/issues/229) changes no release input under the packaging or release-notes directories.

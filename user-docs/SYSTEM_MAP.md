@@ -14,4 +14,6 @@ flowchart TD
   Library --> Copy[Verified external Safety Copy]
 ```
 
+An opt-in desktop window is in engineering review. It shows the same local application in its own window and is not part of any installer yet. [Desktop record](../docs/desktop/README.md)
+
 Website enquiries and licence administration happen separately. Edge verifies the transferred licence locally. Keep the recovery kit and its code apart. [Privacy](../PRIVACY.md)

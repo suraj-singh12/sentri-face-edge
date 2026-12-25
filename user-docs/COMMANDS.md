@@ -7,6 +7,8 @@
 | `git status -sb` | Identify branch and local changes |
 | `./run.sh` | Start synthetic development on macOS or Linux |
 | `.\run.ps1` | Start Windows development in PowerShell |
+| `./run.sh desktop` or `.\run.ps1 desktop` | Open source development in the opt-in desktop window. Unreleased. [Desktop record](../docs/desktop/README.md) |
+| `python scripts/desktop_acceptance.py --out DIR` | Real-window desktop acceptance with synthetic data |
 | `python -m pytest -q` | Backend tests in the active test environment |
 | `npm --prefix frontend test` | Run interface tests |
 | `npm --prefix frontend run build` | Regenerate packaged interface assets for UI changes |

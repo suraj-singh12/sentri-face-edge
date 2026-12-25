@@ -12,6 +12,10 @@ Use Git and Python 3.12. From the checkout root, launch the synthetic developmen
 
 Synthetic mode treats the whole image as one face and uses the image bytes to produce a test vector. Keep this library separate from ONNX data. See the platform instructions below before switching runtimes. For a packaged Windows installation use the [pilot guide](PILOT.md).
 
+### Opt-in desktop window (unreleased)
+
+`./run.sh desktop` or `.\run.ps1 desktop` opens the same synthetic source runtime in a sandboxed Electron window instead of a browser tab. The first run downloads the pinned Electron runtime and verifies its SHA-256. Browser mode stays the default. See the [desktop record](desktop/README.md) for security, lifecycle, rollback and tests.
+
 ## Build and test
 
 The Windows launcher checks the [runtime](../requirements/requirements-runtime.txt), [test](../requirements/requirements-test.txt) and [index](../requirements/requirements-index.txt) dependency lists when deciding whether to refresh the development environment. Both launchers install from [project metadata](../pyproject.toml) using the [release lock](../requirements-release.lock).
