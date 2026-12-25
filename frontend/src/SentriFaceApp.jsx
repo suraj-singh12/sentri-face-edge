@@ -240,7 +240,7 @@ function LicensedWorkspace({ user, logout, lock, changePassword, license }) {
   const { loadBackups } = actions;
   useEffect(() => {
     if (!canBackups) return undefined;
-    const refreshBackups = () => loadBackups({ silent: true }).catch(() => {});
+    const refreshBackups = () => loadBackups({ silent: true, background: true }).catch(() => {});
     refreshBackups();
     const timer = window.setInterval(refreshBackups, 120000);
     return () => window.clearInterval(timer);

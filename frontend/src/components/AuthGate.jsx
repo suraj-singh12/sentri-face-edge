@@ -28,7 +28,7 @@ export function AuthGate({ children }) {
   const checkStatus = useCallback(async (headers) => {
     const generation = ++statusGeneration.current;
     try {
-      const next = await apiGet("/api/auth/status", { silent: true, dedupe: false, headers });
+      const next = await apiGet("/api/auth/status", { silent: true, dedupe: false, headers, background: true });
       if (generation !== statusGeneration.current) return null;
       // Keep the same object when nothing changed so focus re-checks do not re-render the app.
       setStatus((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
@@ -85,7 +85,7 @@ export function AuthGate({ children }) {
     // Check in so the server knows this window is still open, and notice another window taking over.
     const heartbeat = window.setInterval(async () => {
       try {
-        const next = await apiPost("/api/auth/window", { action: "heartbeat" }, { silent: true });
+        const next = await apiPost("/api/auth/window", { action: "heartbeat" }, { silent: true, background: true });
         if (next?.window !== windowState) refresh();
       } catch (_) { /* Session and window errors refresh the gate through events. */ }
     }, (status?.window_heartbeat_seconds || 15) * 1000);

@@ -274,7 +274,7 @@ export function useQueueController({
       if (progressRequestInFlight) return;
       progressRequestInFlight = true;
       try {
-        const payload = await apiGet(`/api/queue-progress?job_id=${encodeURIComponent(jobId)}`);
+        const payload = await apiGet(`/api/queue-progress?job_id=${encodeURIComponent(jobId)}`, { background: true });
         if (canceledQueueJobs.current.has(jobId)) return;
         setQueueProgress((current) => normalizeQueueProgress({ ...current, ...payload, jobId, startedAt }));
       } catch {

@@ -292,6 +292,20 @@ PUBLIC_AUTH_ENDPOINTS = {
 
 # Window check-ins and status checks are not operator activity for the idle timeout.
 PASSIVE_AUTH_ENDPOINTS = {"/api/auth/status", "/api/auth/window"}
+# Reads the interface repeats on a timer without operator input (#237). Creating
+# a backup or starting a scan remains activity because those use other methods
+# or paths.
+PASSIVE_AUTH_READS = {("GET", "/api/backups"), ("GET", "/api/queue-progress")}
+# A client may declare a request automatic. The declaration can only withhold
+# an activity refresh. It never extends or restores a session.
+ACTIVITY_HEADER = "X-SentriFace-Activity"
+
+
+def operator_activity(method: str, path: str, declared: str | None = None) -> bool:
+    """Return whether an authenticated request counts as operator activity."""
+    if path in PASSIVE_AUTH_ENDPOINTS or (method, path) in PASSIVE_AUTH_READS:
+        return False
+    return (declared or "").strip().casefold() != "background"
 # What an account with an administrator-set password may still do.
 PASSWORD_CHANGE_ENDPOINTS = {"/api/auth/logout", "/api/auth/set-password", "/api/auth/window"}
 WINDOW_BLOCKED_MESSAGES = {
@@ -1203,7 +1217,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
     def _reject_user_authorization(self, method: str, path: str) -> bool:
         required = _required_capability(method, path)
         token, window_id = self._auth_token(), self._window_id()
-        user = self.server.auth.authenticate(token, window_id, touch=path not in PASSIVE_AUTH_ENDPOINTS)
+        user = self.server.auth.authenticate(
+            token, window_id, touch=operator_activity(method, path, self.headers.get(ACTIVITY_HEADER)),
+        )
         self.auth_user = user
         # Requests without a window ID (images, scripts) are not tied to a window.
         # A reloaded tab names the window it replaces, so it is not blocked by its own unload.
