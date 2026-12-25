@@ -9,14 +9,42 @@ concurrency:
   group: desktop-w0-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  probe:
+  lab:
     if: github.event.repository.private == false && github.repository == 'suraj-singh12/sentri-face-edge'
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15, ubuntu-24.04]
+        os: [windows-latest, macos-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
+    timeout-minutes: 28
     steps:
       - name: Identify standard hosted environment
         run: node -e "const os=require('node:os'); console.log('W0 runner',os.platform(),os.release(),os.arch(),os.cpus()[0].model,os.cpus().length,os.totalmem())"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-release.lock
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Provision isolated source lab and verify Electron
+        run: python experiments/standalone/w0/ci.py provision
+      - name: Exercise real windows, backend, recovery and paired trials
+        run: python experiments/standalone/w0/ci.py execute
+      - name: Retain only synthetic captures and aggregate diagnostics
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: W0-${{ matrix.os }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/w0/evidence/*.json
+            ${{ runner.temp }}/w0/evidence/*.jsonl
+            ${{ runner.temp }}/w0/evidence/*.png
+          retention-days: 4
+          if-no-files-found: warn

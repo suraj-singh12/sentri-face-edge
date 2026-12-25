@@ -12,6 +12,8 @@ const root = process.env.SFE_LAB;
 if (!root || !existsSync(join(root, '.synthetic'))) throw Error('Run lab.py');
 
 app.enableSandbox();
+app.setName('SentriFace Edge Lab');
+app.setPath('crashDumps', join(root, 'profile'));
 if (process.platform === 'win32') app.setAppUserModelId('SentriFace.SyntheticLab');
 app.setPath('userData', join(root, 'profile'));
 app.setPath('sessionData', join(root, 'profile'));
@@ -34,7 +36,7 @@ function finish() {
   app.exit(failed ? 1 : 0);
 }
 
-async function show({ port, key }) {
+async function show({ port, key, media }) {
   if (closing) return;
   if (!Number.isInteger(port) || port < 1 || port > 65535 ||
       typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)) return stop(true);
@@ -49,6 +51,7 @@ async function show({ port, key }) {
   isolated.on('will-download', e => e.preventDefault());
   Menu.setApplicationMenu(null);
   window = new BrowserWindow({
+    icon: join(process.env.SFE_UI || join(__dirname, '../../src/sentriface/ui_static'), 'sentriface-icon-64.png'),
     title: 'SentriFace Edge · Synthetic lab', width: 1280, height: 900, show: false,
     webPreferences: { session: isolated, nodeIntegration: false, contextIsolation: true,
       sandbox: true, webSecurity: true, devTools: false, webviewTag: false,
@@ -57,12 +60,20 @@ async function show({ port, key }) {
   const wc = window.webContents;
   const id = wc.id;
   const allow = d => !closing && allowed(d, origin, id);
-  isolated.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !allow(d) }));
+  isolated.webRequest.onBeforeRequest((d, cb) => {
+    const permitted = allow(d);
+    const url = new URL(d.url);
+    events.emit('request', permitted, url.origin === origin, url.searchParams.has('session'),
+      url.pathname === '/api/backups', url.pathname === '/media');
+    cb({ cancel: !permitted });
+  });
   isolated.webRequest.onBeforeSendHeaders((d, cb) => {
     if (!allow(d)) return cb({ cancel: true });
     for (const name of Object.keys(d.requestHeaders))
       if (name.toLowerCase() === 'x-sentriface-desktop') delete d.requestHeaders[name];
     d.requestHeaders['X-SentriFace-Desktop'] = key;
+    if (media && new URL(d.url).pathname === '/media')
+      d.requestHeaders['X-SentriFace-Session'] = media;
     cb({ requestHeaders: d.requestHeaders });
   });
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -72,6 +83,7 @@ async function show({ port, key }) {
   wc.on('render-process-gone', () => stop(true));
   window.on('page-title-updated', e => e.preventDefault());
   window.on('close', e => { e.preventDefault(); stop(); });
+  events.emit('created', window);
   await window.loadURL(origin + '/');
   clearTimeout(timer);
   if (!closing) {
@@ -81,11 +93,15 @@ async function show({ port, key }) {
 }
 
 function launch() {
-  timer = setTimeout(() => stop(true), 30000);
+  timer = setTimeout(() => {
+    events.emit('timeout');
+    stop(true);
+  }, process.env.SFE_CHECK === 'timeout' ? 50 : 30000);
   spawned = performance.now();
   child = spawn(process.env.SFE_PYTHON, ['-I', join(__dirname, 'sidecar.py')], {
     windowsHide: true, stdio: ['pipe', 'pipe', 'ignore']
   });
+  events.emit('spawned', child.pid);
   child.stdin.on('error', () => stop(true));
   child.once('error', () => stop(true));
   child.once('close', code => {

@@ -7,6 +7,7 @@ import secrets
 import sys
 import threading
 
+from sentriface import api_server
 from sentriface.api_server import SentriFaceApiHandler, create_server
 from sentriface.logging_config import setup_logging
 from sentriface.recognition_policy import edition
@@ -39,6 +40,8 @@ def start():
             or sys.stdin.isatty() or sys.stdout.isatty()):
         raise RuntimeError("Requires a disposable source lab")
     data = root / "library"
+    if os.environ.get("SFE_UI"):
+        api_server.STATIC_DIR = Path(os.environ["SFE_UI"])
     server = create_server(port=0, data_dir=data, runtime="dev")
     try:
         setup_logging(log_dir=data / "logs", storage_key=server.config.storage_key,
@@ -48,6 +51,8 @@ def start():
             server.desktop_key = secrets.token_hex(32)
             server.RequestHandlerClass = DesktopHandler
             ready["key"] = server.desktop_key
+            if os.environ.get("SFE_UI"):
+                ready["media"] = server.session_token
 
         def watch_owner():
             # A close message or lost parent has the same meaning.

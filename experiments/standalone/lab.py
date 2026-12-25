@@ -11,8 +11,8 @@ HERE = Path(__file__).resolve().parent
 
 
 @contextmanager
-def lab():
-    with tempfile.TemporaryDirectory(prefix="sfe-lab-") as tmp:
+def lab(parent=None):
+    with tempfile.TemporaryDirectory(prefix="sfe-lab-", dir=parent) as tmp:
         root = Path(tmp).resolve()
         (root / ".synthetic").touch()
         (root / "profile").mkdir()
