@@ -1,0 +1,149 @@
+{
+  "rejectedControls": 7,
+  "rows": [
+    {
+      "cohort": "muct",
+      "key": "calibration-47-candidate_090",
+      "scored": 63,
+      "primary": 52,
+      "possible": 1,
+      "weakKnown": 0,
+      "weakRankOne": 0,
+      "weakUnknown": 10,
+      "deferredPossible": 1,
+      "deferredPrimary": 1
+    },
+    {
+      "cohort": "muct",
+      "key": "calibration-47-exploratory_080",
+      "scored": 63,
+      "primary": 52,
+      "possible": 1,
+      "weakKnown": 0,
+      "weakRankOne": 0,
+      "weakUnknown": 10,
+      "deferredPossible": 1,
+      "deferredPrimary": 1
+    },
+    {
+      "cohort": "muct",
+      "key": "validation-50-candidate_090",
+      "scored": 422,
+      "primary": 255,
+      "possible": 5,
+      "weakKnown": 0,
+      "weakRankOne": 0,
+      "weakUnknown": 162,
+      "deferredPossible": 5,
+      "deferredPrimary": 0
+    },
+    {
+      "cohort": "muct",
+      "key": "validation-50-exploratory_080",
+      "scored": 422,
+      "primary": 255,
+      "possible": 5,
+      "weakKnown": 0,
+      "weakRankOne": 0,
+      "weakUnknown": 162,
+      "deferredPossible": 5,
+      "deferredPrimary": 0
+    },
+    {
+      "cohort": "muct",
+      "key": "validation-97-candidate_090",
+      "scored": 422,
+      "primary": 255,
+      "possible": 6,
+      "weakKnown": 0,
+      "weakRankOne": 0,
+      "weakUnknown": 161,
+      "deferredPossible": 6,
+      "deferredPrimary": 0
+    },
+    {
+      "cohort": "muct",
+      "key": "validation-97-exploratory_080",
+      "scored": 422,
+      "primary": 255,
+      "possible": 6,
+      "weakKnown": 0,
+      "weakRankOne": 0,
+      "weakUnknown": 161,
+      "deferredPossible": 6,
+      "deferredPrimary": 0
+    },
+    {
+      "cohort": "pics_2d_colour",
+      "key": "calibration-23-candidate_090",
+      "scored": 92,
+      "primary": 33,
+      "possible": 1,
+      "weakKnown": 12,
+      "weakRankOne": 7,
+      "weakUnknown": 46,
+      "deferredPossible": 0,
+      "deferredPrimary": 0
+    },
+    {
+      "cohort": "pics_2d_colour",
+      "key": "calibration-23-exploratory_080",
+      "scored": 94,
+      "primary": 33,
+      "possible": 1,
+      "weakKnown": 13,
+      "weakRankOne": 8,
+      "weakUnknown": 47,
+      "deferredPossible": 0,
+      "deferredPrimary": 0
+    },
+    {
+      "cohort": "pics_2d_colour",
+      "key": "validation-50-candidate_090",
+      "scored": 379,
+      "primary": 127,
+      "possible": 5,
+      "weakKnown": 65,
+      "weakRankOne": 9,
+      "weakUnknown": 182,
+      "deferredPossible": 2,
+      "deferredPrimary": 0
+    },
+    {
+      "cohort": "pics_2d_colour",
+      "key": "validation-50-exploratory_080",
+      "scored": 379,
+      "primary": 127,
+      "possible": 5,
+      "weakKnown": 65,
+      "weakRankOne": 9,
+      "weakUnknown": 182,
+      "deferredPossible": 2,
+      "deferredPrimary": 0
+    },
+    {
+      "cohort": "pics_2d_colour",
+      "key": "validation-77-candidate_090",
+      "scored": 379,
+      "primary": 137,
+      "possible": 5,
+      "weakKnown": 65,
+      "weakRankOne": 9,
+      "weakUnknown": 172,
+      "deferredPossible": 2,
+      "deferredPrimary": 0
+    },
+    {
+      "cohort": "pics_2d_colour",
+      "key": "validation-77-exploratory_080",
+      "scored": 379,
+      "primary": 137,
+      "possible": 5,
+      "weakKnown": 65,
+      "weakRankOne": 9,
+      "weakUnknown": 172,
+      "deferredPossible": 2,
+      "deferredPrimary": 0
+    }
+  ]
+}
