@@ -270,7 +270,10 @@ class Lab:
                 page.goto(f"http://127.0.0.1:{port}/", timeout=30000)
                 page.evaluate(f"({steps})('gate', null)")
                 record["gate_ms"] = now_ms() - started
-                page.evaluate(f"([s, a]) => ({steps})(s, a)", ["login", self.account])
+                if page.evaluate(f"([s, a]) => ({steps})(s, a)", ["login", self.account]) == "restore-offered":
+                    # The checkpoint from the previous browser launch, offered in a fresh profile (#238).
+                    record["restore_offered"] = True
+                    page.evaluate(f"({steps})('discard', null)")
                 page.evaluate(f"({steps})('workspace', null)")
                 record["workspace_ms"] = now_ms() - started
                 start = tree.sample()
@@ -382,7 +385,7 @@ def verdicts(records: list[dict]) -> dict:
     iso = first.get("isolation") or {}
     checks = {
         "window_and_frontend": bool(first.get("workspace")) and by.get("first-run", {}).get("code") == 0,
-        "renderer_hardening": prefs == {"sandbox": True, "contextIsolation": True, "nodeIntegration": False, "devTools": False,
+        "renderer_hardening": prefs == {"sandbox": True, "contextIsolation": True, "nodeIntegration": False, "devToolsOpened": False,
                                         "webviewTag": False, "webSecurity": True, "preload": False},
         "renderer_isolation": iso.get("node") is False and iso.get("popup") is False and iso.get("notification") == "denied"
         and iso.get("foreign") == "blocked" and iso.get("mediaToken") is False and iso.get("shell") == "desktop",
@@ -393,13 +396,14 @@ def verdicts(records: list[dict]) -> dict:
         "restart_offers_restore": (ev("restart-restore").get("before-restore") or {}).get("restoreOffered") is True,
         "restart_restores_draft": (ev("restart-restore").get("restored") or {}) == {"local": True, "field": True},
         "second_launch_focuses": ev("second-launch").get("second-exit") == 0 and (ev("second-launch").get("second-result") or {}) == {"restored": True, "windows": 1},
-        "renderer_recovers_behind_sign_in": bool(ev("renderer-crash").get("renderer-recovered")) and "reopened its window" in str(ev("renderer-crash").get("recovered-gate")),
-        "backend_loss_controlled": bool(ev("backend-crash").get("backend-lost")) and bool(ev("backend-crash").get("restarted")),
+        "renderer_recovers_behind_sign_in": "renderer-recovered" in ev("renderer-crash") and "reopened its window" in str(ev("renderer-crash").get("recovered-gate")),
+        "backend_loss_controlled": "backend-lost" in ev("backend-crash") and ev("backend-crash").get("restarted") is True,
         "os_lock_conceals": ev("os-lock").get("os-locked") is True,
         "occupied_browser_port": bool(ev("occupied-port").get("workspace")),
         "already_running_refused": ev("already-running").get("startup-failed") == ["already_running"] and by.get("already-running", {}).get("code") == 1,
-        "abnormal_exit_backend_stops": not by.get("abnormal", {}).get("backend_survived", True) and by.get("abnormal", {}).get("survivors") == 0,
-        "abnormal_residue_swept": bool(ev("after-abnormal").get("profile-swept")),
+        "abnormal_exit_backend_stops": "abnormal" in by and not by["abnormal"].get("backend_survived") and by["abnormal"].get("survivors") == 0,
+        "abnormal_residue_swept": (ev("after-abnormal").get("profile-swept") or {}).get("removed", 0) > 0
+        and (ev("after-abnormal").get("profile-swept") or {}).get("failed") == 0,
         "no_survivors": all(r.get("survivors", 0) == 0 for r in records),
         "no_profile_secrets": all(r.get("profile", {}).get("matches", 0) == 0 for r in records if "profile" in r),
         "no_library_plaintext": all(r.get("library_plaintext_matches", 0) == 0 for r in records if "library_plaintext_matches" in r),

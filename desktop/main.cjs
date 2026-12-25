@@ -61,7 +61,7 @@ function main() {
     app.exit(0);
     return;
   }
-  events.emit('profile-swept', profile.sweepProfile(host.profileDir));
+  host.sweep = profile.sweepProfile(host.profileDir);
   app.on('second-instance', focusExisting);
   app.on('before-quit', event => {
     if (host.closing) return;
@@ -384,7 +384,7 @@ async function shutdown(reason, code = 0) {
   clearTimeout(slow);
   host.target = null;
   events.emit('ended', code, exitCode);
-  profile.sweepProfile(host.profileDir);
+  profile.sweepProfile(host.profileDir, { retries: 0 });
   app.exit(code);
 }
 

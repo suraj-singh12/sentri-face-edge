@@ -24,6 +24,8 @@ process.on('uncaughtException', error => {
 });
 
 const host = require('../main.cjs');
+// The startup sweep runs before this entry can listen. Record its result.
+emit('profile-swept', host.host.sweep || null);
 // Script the host's native dialogs. Record only their type, buttons and copy.
 host.host.dialog = {
   showMessageBox: async (...args) => {
@@ -55,7 +57,9 @@ host.events.on('shown', async win => {
   const run = (step, arg = null) => contents.executeJavaScript('(' + steps + ')(' + JSON.stringify(step) + ',' + JSON.stringify(arg) + ')', true);
   const signIn = async () => {
     const result = await run('login', account);
-    if (result === 'restore-offered' && scenario !== 'restart-restore') await run('resume');
+    // Timed launches start clean: the previous launch's review is discarded, not reopened.
+    if (result === 'restore-offered' && scenario === 'bench') await run('discard');
+    else if (result === 'restore-offered' && scenario !== 'restart-restore') await run('resume');
     return result;
   };
   const shot = async name => {
@@ -93,8 +97,10 @@ host.events.on('shown', async win => {
       emit('workspace');
       await shot('workspace');
       const prefs = contents.getLastWebPreferences();
+      contents.openDevTools({ mode: 'detach' }); // must have no effect with devTools disabled
+      await delay(500);
       emit('preferences', { sandbox: prefs.sandbox, contextIsolation: prefs.contextIsolation, nodeIntegration: prefs.nodeIntegration,
-        devTools: prefs.devTools, webviewTag: prefs.webviewTag, webSecurity: prefs.webSecurity, preload: Boolean(prefs.preload) });
+        devToolsOpened: contents.isDevToolsOpened(), webviewTag: prefs.webviewTag, webSecurity: prefs.webSecurity, preload: Boolean(prefs.preload) });
       emit('isolation', await run('isolation'));
       const before = contents.getURL();
       await contents.executeJavaScript('location.assign("http://127.0.0.1:9/elsewhere"), true', true).catch(() => {});

@@ -96,8 +96,11 @@ async (step, arg) => {
     await click('Restore');
     await wait(() => one('#shell-navigation'), 'restored workspace');
     const local = await wait(() => localStorage.getItem('sentriface.recognize.eventDraft')?.includes(arg), 'restored copy', 5000).catch(() => false);
-    // The Event form reopens from the restored draft through its usual entry point.
+    // The workspace reopens on the operator's last view. The draft lives in Check a photo,
+    // and the Event form reopens there through its usual entry point.
     const field = () => all('label').find(l => l.textContent.startsWith('Event / occasion'))?.control;
+    if (!field()) await nav('Check a photo');
+    await wait(() => field() || button('Save as an Event…'), 'event entry', 6000).catch(() => null);
     if (!field() && button('Save as an Event…')) button('Save as an Event…').click();
     const shown = await wait(() => field()?.value === arg, 'restored field', 8000).then(() => true, () => false);
     return { local: Boolean(local), field: shown };
@@ -105,6 +108,12 @@ async (step, arg) => {
   if (step === 'resume') {
     await click('Restore');
     await wait(() => one('#shell-navigation'), 'resumed workspace');
+    return true;
+  }
+  if (step === 'discard') {
+    await click('Discard…');
+    await click('Discard unfinished work');
+    await wait(() => one('#shell-navigation'), 'workspace after discard');
     return true;
   }
   if (step === 'checkpointed') {

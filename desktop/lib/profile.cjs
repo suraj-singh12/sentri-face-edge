@@ -31,14 +31,15 @@ function claimProfile(dir) {
 }
 
 // Remove every entry except the keep-list. Links are removed, never followed.
-function sweepProfile(dir) {
+// At exit Chromium still holds files open on Windows, so retries only add delay.
+function sweepProfile(dir, { retries = 2 } = {}) {
   if (!fs.existsSync(path.join(dir, MARKER))) return { removed: 0, failed: 0 };
   let removed = 0;
   let failed = 0;
   for (const name of fs.readdirSync(dir)) {
     if (KEEP.has(name)) continue;
     try {
-      fs.rmSync(path.join(dir, name), { recursive: true, force: true, maxRetries: 2 });
+      fs.rmSync(path.join(dir, name), { recursive: true, force: true, maxRetries: retries });
       removed += 1;
     } catch {
       failed += 1; // Still open on Windows. Removed at the next startup.
