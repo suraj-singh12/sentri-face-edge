@@ -33,9 +33,10 @@ function Test-SameOrNestedPath([string]$First, [string]$Second) {
 
 function Show-Usage {
     @"
-Usage: .\run.ps1 [dev|onnx|models|reset|help] [model-setup options]
+Usage: .\run.ps1 [dev|onnx|desktop|models|reset|help] [model-setup options]
 
   dev     Start the synthetic, no-model source runtime (default).
+  desktop Open the synthetic runtime in the opt-in desktop window (unreleased).
   onnx    Start the real ONNX source runtime using this development authority.
   models  Install operator-supplied models into this development authority.
   reset   Remove only the default development authority after confirmation.
@@ -66,7 +67,7 @@ switch ($Mode.ToLowerInvariant()) {
         Show-Usage
         exit 0
     }
-    { $_ -in @("dev", "onnx", "models", "reset") } {
+    { $_ -in @("dev", "onnx", "desktop", "models", "reset") } {
         $Mode = $_
     }
     default {
@@ -237,6 +238,9 @@ switch ($Mode) {
     }
     "onnx" {
         & $Python -m sentriface.ui --runtime onnx --allow-unpackaged-source-onnx --data-dir $DevDataDir @ModeArguments
+    }
+    "desktop" {
+        & $Python (Join-Path $PSScriptRoot "scripts\desktop_dev.py") --data-dir $DevDataDir @ModeArguments
     }
     "models" {
         & $Python -m sentriface.model_setup --models-dir (Join-Path $DevDataDir "models") @ModeArguments

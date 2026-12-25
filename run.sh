@@ -16,9 +16,10 @@ MODE="${1:-dev}"
 
 usage() {
   cat <<'EOF'
-Usage: ./run.sh [dev|onnx|models|reset|help] [model-setup options]
+Usage: ./run.sh [dev|onnx|desktop|models|reset|help] [model-setup options]
 
   dev     Start the synthetic, no-model source runtime (default).
+  desktop Open the synthetic runtime in the opt-in desktop window (unreleased).
   onnx    Start the real ONNX source runtime using this development authority.
   models  Install operator-supplied models into this development authority.
   reset   Remove only this development authority after an explicit confirmation.
@@ -38,7 +39,7 @@ case "$MODE" in
     usage
     exit 0
     ;;
-  dev|onnx|models|reset)
+  dev|onnx|desktop|models|reset)
     if (( $# > 0 )); then shift; fi
     ;;
   *)
@@ -130,6 +131,9 @@ case "$MODE" in
     ;;
   onnx)
     exec "$PYTHON" -m sentriface.ui --runtime onnx --allow-unpackaged-source-onnx --data-dir "$DEV_DATA_DIR" "$@"
+    ;;
+  desktop)
+    exec "$PYTHON" "$PROJECT_DIR/scripts/desktop_dev.py" --data-dir "$DEV_DATA_DIR" "$@"
     ;;
   models)
     exec "$PYTHON" -m sentriface.model_setup --models-dir "$DEV_DATA_DIR/models" "$@"

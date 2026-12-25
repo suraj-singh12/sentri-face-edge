@@ -1,5 +1,10 @@
 export function mediaUrl(path) {
-  const session = globalThis.document?.querySelector('meta[name="sentriface-session-token"]')?.content || "";
+  const document = globalThis.document;
+  // The desktop host adds the page token to media requests, so its URLs carry none (#239).
+  if (document?.querySelector('meta[name="sentriface-shell"]')?.content === "desktop") {
+    return `/media?path=${encodeURIComponent(path)}`;
+  }
+  const session = document?.querySelector('meta[name="sentriface-session-token"]')?.content || "";
   return `/media?path=${encodeURIComponent(path)}&session=${encodeURIComponent(session)}`;
 }
 

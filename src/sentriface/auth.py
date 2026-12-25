@@ -40,6 +40,8 @@ SESSION_END_MESSAGES = {
     "expired": "Your session expired. Sign in again to continue.",
     "idle_timeout": "You were signed out after a period of inactivity.",
     "signed_in_elsewhere": "You signed in from another window. Only one window can be used at a time.",
+    "workstation_locked": "SentriFace locked when this computer was locked or went to sleep. Sign in to continue.",
+    "desktop_recovered": "SentriFace reopened its window after a problem. Sign in to continue.",
 }
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT_MINUTES = 15
@@ -535,6 +537,14 @@ class AuthService:
                 password_stamp=stamp,
             )
         return token
+
+    def revoke_all_sessions(self, reason: str) -> int:
+        """End every session, for example when the desktop host sees the computer lock."""
+        with self._lock:
+            digests = list(self._sessions)
+            for digest in digests:
+                self._end_session(digest, reason)
+        return len(digests)
 
     def _revoke_user_sessions(self, user_id: str, reason: str) -> None:
         with self._lock:

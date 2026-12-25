@@ -1,0 +1,383 @@
+'use strict';
+// SentriFace desktop host (#239). Opt-in and unreleased. Browser operation stays the default.
+// One sandboxed window, one supervised backend, no renderer bridge, no remote content.
+const { app, BrowserWindow, Menu, dialog, nativeImage, powerMonitor, screen, session } = require('electron');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+const policy = require('./lib/policy.cjs');
+const profile = require('./lib/profile.cjs');
+const messages = require('./lib/messages.cjs');
+const { Backend, childEnvironment } = require('./lib/backend.cjs');
+const { sourceConfiguration } = require('./lib/config.cjs');
+const { productName: DEFAULT_PRODUCT } = require('./package.json');
+
+// Lifecycle observations. The acceptance driver listens. Nothing here accepts input.
+const events = new EventEmitter();
+const host = {
+  product: DEFAULT_PRODUCT, phase: 'starting', backend: null, target: null, window: null, splash: null,
+  restarts: 0, startupAttempts: 0, rendererCrashes: [], closing: false, profileDir: null,
+};
+module.exports = { events, host, lockWorkstation: source => lockWorkstation(source) };
+
+const ICON = process.platform === 'win32'
+  ? path.join(__dirname, '..', 'packaging', 'windows', 'SentriFace.ico')
+  : path.join(__dirname, '..', 'src', 'sentriface', 'ui_static', 'sentriface-icon-64.png');
+const RENDERER_CRASH_WINDOW_MS = 5 * 60_000;
+const MAX_RESTARTS = 2;
+const MAX_STARTUP_ATTEMPTS = 3;
+const LOCK_GRACE_MS = 1500;
+
+function fatal(message) {
+  dialog.showErrorBox(host.product, message);
+  app.exit(2);
+}
+
+function main() {
+  if (app.isPackaged && policy.debugSwitches(process.argv).length) return fatal(messages.debugging);
+  let config;
+  try {
+    config = sourceConfiguration(process.argv, { packaged: app.isPackaged });
+    host.profileDir = profile.claimProfile(profile.profileDirectory(config.dataDir));
+  } catch {
+    return fatal(messages.configuration);
+  }
+  host.config = config;
+  app.enableSandbox();
+  app.setName(host.product);
+  if (process.platform === 'win32') app.setAppUserModelId('SentriFace.Edge.Desktop');
+  // Mitigations only. Operating-system policy remains the containment boundary.
+  app.commandLine.appendSwitch('disable-background-networking');
+  app.commandLine.appendSwitch('no-proxy-server');
+  app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1');
+  app.commandLine.appendSwitch('disable-features', 'MediaRouter,Translate,OptimizationHints');
+  app.setPath('userData', host.profileDir);
+  app.setPath('sessionData', host.profileDir);
+  app.setPath('crashDumps', path.join(host.profileDir, 'crash'));
+  // Electron keys the lock to userData, so each library has one desktop window.
+  if (!app.requestSingleInstanceLock()) {
+    events.emit('duplicate');
+    app.exit(0);
+    return;
+  }
+  events.emit('profile-swept', profile.sweepProfile(host.profileDir));
+  app.on('second-instance', focusExisting);
+  app.on('before-quit', event => {
+    if (host.closing) return;
+    event.preventDefault();
+    shutdown('quit');
+  });
+  app.on('window-all-closed', () => shutdown('closed'));
+  app.on('web-contents-created', (_event, contents) => {
+    contents.setWindowOpenHandler(({ url }) => {
+      externalLink(url);
+      return { action: 'deny' };
+    });
+    contents.on('will-attach-webview', event => event.preventDefault());
+  });
+  app.whenReady().then(ready).catch(() => fatal(messages.startupMessage('startup')));
+}
+
+function ready() {
+  applyMenu();
+  lockDownUnusedSession(session.defaultSession);
+  host.session = createAppSession();
+  for (const name of ['lock-screen', 'suspend', ...(process.platform === 'darwin' ? ['user-did-resign-active'] : [])]) {
+    powerMonitor.on(name, () => lockWorkstation(name));
+  }
+  if (process.platform !== 'win32') powerMonitor.on('shutdown', () => shutdown('os-shutdown'));
+  startBackend();
+}
+
+function applyMenu() {
+  if (process.platform !== 'darwin') return Menu.setApplicationMenu(null);
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'appMenu', submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { type: 'separator' }, { role: 'quit' }] },
+    { role: 'editMenu' },
+    { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }] },
+    { role: 'windowMenu' },
+  ]));
+}
+
+function lockDownUnusedSession(ses) {
+  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  ses.setPermissionCheckHandler(() => false);
+  ses.webRequest.onBeforeRequest((_details, callback) => callback({ cancel: true }));
+  ses.on('will-download', event => event.preventDefault());
+}
+
+function trusted(contents) {
+  return Boolean(host.window && !host.window.isDestroyed() && contents === host.window.webContents);
+}
+
+function createAppSession() {
+  // In memory only: cookies, storage and cache end with the process.
+  const ses = session.fromPartition('sentriface-desktop', { cache: false });
+  ses.setProxy({ mode: 'direct' });
+  const clipboard = (contents, permission) => permission === 'clipboard-sanitized-write' && trusted(contents);
+  ses.setPermissionRequestHandler((contents, permission, callback) => callback(clipboard(contents, permission)));
+  ses.setPermissionCheckHandler((contents, permission) => clipboard(contents, permission));
+  ses.setDevicePermissionHandler(() => false);
+  const target = () => host.target && host.window && !host.window.isDestroyed()
+    ? { ...host.target, webContentsId: host.window.webContents.id } : null;
+  ses.webRequest.onBeforeRequest((details, callback) => {
+    const allowed = !host.closing && policy.requestAllowed(details, target());
+    events.emit('request', allowed, details);
+    callback({ cancel: !allowed });
+  });
+  ses.webRequest.onBeforeSendHeaders((details, callback) => {
+    const current = target();
+    if (host.closing || !policy.requestAllowed(details, current)) return callback({ cancel: true });
+    callback({ requestHeaders: policy.requestHeaders(details.requestHeaders, details, current) });
+  });
+  ses.on('will-download', (event, item, contents) => {
+    const allowed = trusted(contents) && policy.downloadAllowed(item.getURL(), host.target?.origin);
+    events.emit('download', allowed, item);
+    if (!allowed) return event.preventDefault();
+    // No save path: Electron asks the operator where to save. Nothing opens automatically.
+    item.setSaveDialogOptions({
+      title: 'Save from ' + host.product,
+      defaultPath: path.join(app.getPath('downloads'), policy.safeFileName(item.getFilename())),
+    });
+  });
+  return ses;
+}
+
+function showSplash() {
+  if (host.splash && !host.splash.isDestroyed()) return;
+  const ses = session.fromPartition('sentriface-startup', { cache: false });
+  lockDownUnusedSession(ses);
+  host.splash = new BrowserWindow({
+    title: host.product, icon: ICON, width: 440, height: 220, resizable: false, maximizable: false,
+    fullscreenable: false, show: true, backgroundColor: '#ffffff',
+    webPreferences: { session: ses, sandbox: true, contextIsolation: true, javascript: false, devTools: false,
+      nodeIntegration: false, webviewTag: false, navigateOnDragDrop: false, spellcheck: false },
+  });
+  host.splash.removeMenu();
+  host.splash.on('close', event => {
+    if (host.closing || host.phase !== 'starting') return;
+    event.preventDefault();
+    shutdown('splash');
+  });
+  const page = '<!doctype html><meta charset="utf-8"><title>' + host.product + '</title>' +
+    '<body style="font:15px system-ui,sans-serif;margin:0;display:grid;place-items:center;height:100vh;color:#1f2933">' +
+    '<div style="text-align:center"><strong style="font-size:18px">' + host.product + '</strong>' +
+    '<p>Opening the local library…</p></div></body>';
+  host.splash.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(page));
+}
+
+function closeSplash() {
+  if (host.splash && !host.splash.isDestroyed()) host.splash.destroy();
+  host.splash = null;
+}
+
+function startBackend() {
+  host.phase = 'starting';
+  host.target = null;
+  host.startupAttempts += 1;
+  showSplash();
+  const backend = host.backend = new Backend({
+    command: host.config.command, args: host.config.args, env: childEnvironment(process.env),
+  });
+  backend.on('ready', (record, elapsed) => {
+    if (host.closing || backend !== host.backend) return;
+    host.target = { origin: record.origin, proof: record.proof, session: record.session };
+    host.product = record.product;
+    events.emit('ready', elapsed, backend.pid);
+    openWindow();
+  });
+  backend.on('failed', reason => {
+    if (!host.closing && backend === host.backend) startupFailed(reason);
+  });
+  backend.on('exit', ({ previous }) => {
+    if (backend !== host.backend || host.closing) return;
+    if (previous === 'starting') return startupFailed('startup');
+    if (previous === 'ready') backendLost();
+  });
+  backend.start();
+  events.emit('spawned', backend.pid);
+}
+
+async function startupFailed(reason) {
+  host.phase = 'failed';
+  host.target = null;
+  events.emit('startup-failed', reason);
+  closeSplash();
+  hideWindow();
+  const retry = reason !== 'already_running' && host.startupAttempts < MAX_STARTUP_ATTEMPTS;
+  const { response } = await dialog.showMessageBox({
+    type: 'error', title: host.product, message: messages.startupMessage(reason),
+    buttons: retry ? ['Try again', 'Close'] : ['Close'], defaultId: 0, cancelId: retry ? 1 : 0, noLink: true,
+  });
+  if (host.closing) return;
+  await host.backend?.stop();
+  if (retry && response === 0) return startBackend();
+  shutdown('startup-failed', 1);
+}
+
+async function backendLost() {
+  host.phase = 'failed';
+  host.target = null; // Every further request is refused.
+  events.emit('backend-lost');
+  hideWindow();
+  const restart = host.restarts < MAX_RESTARTS;
+  const { response } = await dialog.showMessageBox({
+    type: 'error', title: host.product, message: messages.backendStopped,
+    buttons: restart ? ['Restart SentriFace', 'Close'] : ['Close'], defaultId: 0, cancelId: restart ? 1 : 0, noLink: true,
+  });
+  if (host.closing) return;
+  if (restart && response === 0) {
+    host.restarts += 1;
+    host.startupAttempts = 0;
+    return startBackend();
+  }
+  shutdown('backend-lost', 1);
+}
+
+function hideWindow() {
+  if (host.window && !host.window.isDestroyed()) host.window.hide();
+}
+
+function visibleBounds(saved) {
+  if (!saved) return {};
+  const area = screen.getDisplayMatching(saved).workArea;
+  const visible = saved.x < area.x + area.width - 80 && saved.y < area.y + area.height - 80 &&
+    saved.x + saved.width > area.x + 80 && saved.y >= area.y - 10;
+  const width = Math.min(saved.width, area.width);
+  const height = Math.min(saved.height, area.height);
+  return visible ? { x: saved.x, y: saved.y, width, height } : { width, height };
+}
+
+function openWindow() {
+  if (host.window && !host.window.isDestroyed()) {
+    host.window.removeAllListeners('close');
+    host.window.destroy();
+  }
+  const saved = profile.readWindowState(host.profileDir);
+  const win = host.window = new BrowserWindow({
+    title: host.product, icon: ICON, show: false, width: 1280, height: 860, minWidth: 900, minHeight: 600,
+    ...visibleBounds(saved), backgroundColor: '#ffffff', autoHideMenuBar: true,
+    webPreferences: {
+      session: host.session, sandbox: true, contextIsolation: true, nodeIntegration: false,
+      nodeIntegrationInWorker: false, nodeIntegrationInSubFrames: false, webSecurity: true,
+      allowRunningInsecureContent: false, devTools: false, webviewTag: false, navigateOnDragDrop: false,
+      spellcheck: false, safeDialogs: true, enableWebSQL: false, plugins: false, experimentalFeatures: false,
+    },
+  });
+  if (saved?.maximized) win.maximize();
+  const contents = win.webContents;
+  win.on('page-title-updated', event => event.preventDefault());
+  win.on('close', event => {
+    if (host.closing) return;
+    event.preventDefault();
+    shutdown('window');
+  });
+  contents.on('will-navigate', (event, url) => {
+    if (policy.navigationAllowed(url, host.target?.origin)) return;
+    event.preventDefault();
+    events.emit('navigation-blocked');
+    if (!url.startsWith(host.target?.origin || '\0')) externalLink(url);
+  });
+  contents.on('will-frame-navigate', event => {
+    if (!event.isMainFrame) event.preventDefault();
+  });
+  contents.on('will-redirect', (event, url) => {
+    if (!policy.navigationAllowed(url, host.target?.origin)) event.preventDefault();
+  });
+  contents.on('render-process-gone', (_event, details) => rendererGone(details));
+  // Windows sign-out or shutdown. Ask the backend to finish durable work first.
+  win.on('session-end', () => shutdown('os-session-end'));
+  contents.on('before-input-event', zoomShortcut);
+  contents.on('did-fail-load', (_event, code, _description, _url, mainFrame) => {
+    if (mainFrame && code !== -3 && !host.closing) events.emit('load-failed', code);
+  });
+  contents.on('did-finish-load', () => {
+    if (host.closing || win !== host.window) return;
+    if (host.phase !== 'running') {
+      host.phase = 'running';
+      closeSplash();
+      win.show();
+      win.focus();
+    }
+    events.emit('shown', win);
+  });
+  events.emit('created', win);
+  win.loadURL(host.target.origin + '/').catch(() => {});
+}
+
+function rendererGone(details) {
+  if (host.closing || details.reason === 'clean-exit') return;
+  const now = Date.now();
+  host.rendererCrashes = host.rendererCrashes.filter(at => now - at < RENDERER_CRASH_WINDOW_MS).concat(now);
+  // The replacement page requires sign-in. Nothing from the lost page is trusted.
+  const backendReady = host.backend?.control('recover');
+  events.emit('renderer-gone', details.reason, host.rendererCrashes.length);
+  if (host.rendererCrashes.length > 1 || !backendReady) {
+    dialog.showMessageBox({ type: 'error', title: host.product, message: messages.rendererLost, buttons: ['Close'], noLink: true });
+    return shutdown('renderer', 1);
+  }
+  host.window.webContents.reload();
+  events.emit('renderer-recovered');
+}
+
+async function lockWorkstation(source) {
+  if (host.phase !== 'running' || !host.window || host.window.isDestroyed()) return false;
+  events.emit('lock', source);
+  // Ask the interface to save its checkpoint and lock, then end every session regardless.
+  const asked = host.window.webContents.executeJavaScript('window.dispatchEvent(new Event("sentriface-desktop-lock")), true', false);
+  await Promise.race([asked.catch(() => false), new Promise(resolve => setTimeout(resolve, LOCK_GRACE_MS))]);
+  await new Promise(resolve => setTimeout(resolve, LOCK_GRACE_MS));
+  return host.backend?.control('lock') || false;
+}
+
+function zoomShortcut(event, input) {
+  if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
+  const contents = host.window?.webContents;
+  if (!contents) return;
+  const level = contents.getZoomLevel();
+  const next = { '=': level + 0.5, '+': level + 0.5, '-': level - 0.5, '0': 0 }[input.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  contents.setZoomLevel(Math.max(-2, Math.min(3, next)));
+}
+
+let lastExternalNotice = 0;
+function externalLink(url) {
+  events.emit('external-blocked');
+  if (Date.now() - lastExternalNotice < 3000 || !host.window || host.window.isDestroyed()) return;
+  lastExternalNotice = Date.now();
+  dialog.showMessageBox(host.window, {
+    type: 'info', title: host.product, message: messages.externalLink(policy.externalLinkSummary(url)), buttons: ['OK'], noLink: true,
+  });
+}
+
+function focusExisting() {
+  const target = host.window && !host.window.isDestroyed() && host.phase === 'running' ? host.window : host.splash;
+  if (!target || target.isDestroyed()) return;
+  if (target.isMinimized()) target.restore();
+  target.show();
+  target.focus();
+  events.emit('activated');
+}
+
+async function shutdown(reason, code = 0) {
+  if (host.closing) return;
+  host.closing = true;
+  host.phase = 'closing';
+  events.emit('closing', reason);
+  if (host.window && !host.window.isDestroyed()) {
+    profile.writeWindowState(host.profileDir, host.window.getNormalBounds(), host.window.isMaximized());
+    host.window.hide();
+  }
+  closeSplash();
+  const slow = setTimeout(() => {
+    dialog.showMessageBox({ type: 'info', title: host.product, message: messages.finishing, buttons: ['OK'], noLink: true });
+  }, 8000);
+  const exitCode = host.backend ? await host.backend.stop() : null;
+  clearTimeout(slow);
+  host.target = null;
+  events.emit('ended', code, exitCode);
+  profile.sweepProfile(host.profileDir);
+  app.exit(code);
+}
+
+main();
