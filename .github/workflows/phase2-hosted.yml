@@ -3,6 +3,11 @@ on:
   push:
     branches: [feature/issue-200-hosted-qualification]
     paths:
+      - '.gitattributes'
+      - 'models/calibration.json'
+      - 'models/phase2-evaluation-v1.json'
+      - 'qa-evidence/phase2/mapir-conservative-v1.json'
+      - 'tests/test_verify_baseline_bundle.py'
       - 'qa-evidence/phase2/hosted_*.py'
       - 'qa-evidence/phase2/historical_replay.py'
       - 'qa-evidence/phase2/hosted_link.c'
@@ -14,7 +19,37 @@ concurrency:
   group: phase2-hosted-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  pin-check:
+    if: startsWith(github.event.head_commit.message, '[windows-pins]')
+    runs-on: windows-2025
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 82af2c515c91309e816dc62fd50767679f73a89a
+          path: .before
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /models/calibration.json
+            /models/phase2-evaluation-v1.json
+            /qa-evidence/phase2/mapir-conservative-v1.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - run: python -m pip install -c requirements-release.lock ".[test,qa]" requests
+      - run: python -m pip check
+      - name: Verify byte pins and the affected baseline suite
+        run: python -m pytest -q -s --tb=short tests/test_phase2_checkout.py tests/test_verify_baseline_bundle.py
   qualify:
+    if: "!startsWith(github.event.head_commit.message, '[windows-pins]')"
     name: Synthetic / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30

@@ -93,7 +93,7 @@ if summary.is_file() and hashlib.sha256(summary.read_bytes().replace(b"\r\n", b"
 else:
     failures.append("missing or changed public summary")
 suite("research", ["tests/test_phase2_" + s + ".py" for s in (
-    "historical", "validation", "comparison", "funnel", "independent", "archive_audit", "followup_report", "models", "parity"
+    "checkout", "historical", "validation", "comparison", "funnel", "independent", "archive_audit", "followup_report", "models", "parity"
 )] + ["tests/test_verify_baseline_bundle.py", "tests/test_independent_intake.py",
       "tests/test_windows_path_depth_probe.py"])
 full = os.environ.get("P2_SCOPE") != "focused"
