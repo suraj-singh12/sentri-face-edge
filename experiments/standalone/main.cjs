@@ -98,7 +98,9 @@ function launch() {
     stop(true);
   }, process.env.SFE_CHECK === 'timeout' ? 50 : 30000);
   spawned = performance.now();
-  child = spawn(process.env.SFE_PYTHON, ['-I', join(__dirname, 'sidecar.py')], {
+  const args = app.isPackaged ? ['-I', '-S', '-B', join(__dirname, 'staged.py')]
+    : ['-I', join(__dirname, 'sidecar.py')];
+  child = spawn(process.env.SFE_PYTHON, args, {
     windowsHide: true, stdio: ['pipe', 'pipe', 'ignore']
   });
   events.emit('spawned', child.pid);

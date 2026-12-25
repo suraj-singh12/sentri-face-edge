@@ -66,7 +66,9 @@ def fixture(env, seed):
     image = np.random.default_rng(seed).integers(0, 255, (240, 240, 3), dtype=np.uint8)
     cv2.circle(image, (120, 120), 70, (200, 180, 160), -1)
     file = Path(env["SFE_LAB"]) / "test.png"
-    assert cv2.imwrite(str(file), image)
+    ok, encoded = cv2.imencode(".png", image)
+    assert ok
+    file.write_bytes(encoded.tobytes())
     return file
 
 

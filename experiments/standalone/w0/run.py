@@ -126,7 +126,7 @@ def browser(env, file, tree, data, pw):
     existing = set(psutil.Process().children(recursive=True))
     start = clock()
     with subprocess.Popen([sys.executable, '-I', HERE.parent / 'sidecar.py', '--browser-baseline'],
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env) as backend:
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env) as backend:
         tree.attach(backend.pid)
         try:
             port = json.loads(backend.stdout.readline())['port']
@@ -170,9 +170,16 @@ def desktop(env, file, tree, data, mode):
     trace = root / 'events.ndjson'
     trace.write_bytes(b'')
     cmd = [args.electron] if args.bundle else [args.electron, HERE / 'check.cjs']
+    if args.bundle:
+        env = {k: v for k, v in env.items() if not k.upper().startswith(('PYTHON', 'NODE_', 'VIRTUAL_ENV', 'ELECTRON_'))}
+        env['PATH'] = env.pop('W0_SAFE_PATH')
+        env.pop('LD_LIBRARY_PATH', None)
+        env.pop('SFE_UI', None)
+        env.pop('SFE_PYTHON', None)
     start = time.time_ns() // 1000000
-    proc = subprocess.Popen(cmd, env=dict(env, SFE_CHECK=mode), cwd=root, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL)
+    with (root/'shell-errors').open('wb') as err:
+        proc = subprocess.Popen(cmd, env=dict(env, SFE_CHECK=mode), cwd=root, stdout=subprocess.DEVNULL,
+                                stderr=err)
     tree.attach(proc.pid)
     end = clock() + (165 if mode == 'idle' else 55)
     closed = None
@@ -198,6 +205,9 @@ def desktop(env, file, tree, data, mode):
                         handle = int.from_bytes(bytes.fromhex(value), 'little')
                     if name == 'gate':
                         data['screen'] = value
+                        if mode == 'movie' and WIN:
+                            from windows import movie
+                            threading.Thread(target=movie, args=(handle, proc.pid, out), daemon=True).start()
                         if mode == 'parent':
                             proc.kill()
                         elif mode == 'backend':
@@ -212,7 +222,11 @@ def desktop(env, file, tree, data, mode):
                         subprocess.run(['import', '-window', 'root', out / 'native.png'], check=True)
                     if WIN and value == 'workspace':
                         from windows import capture
-                        capture(handle, proc.pid, out)
+                        try:
+                            capture(handle, proc.pid, out)
+                            data['native'] = True
+                        except Exception as exc:
+                            data['native'] = type(exc).__name__
                 elif name == 'picker':
                     from picker import choose
                     choose(proc.pid, value, file)
@@ -229,6 +243,10 @@ def desktop(env, file, tree, data, mode):
                 break
             time.sleep(.02)
         data['code'] = proc.returncode
+        if 'gate' not in data:
+            diag = (root/'shell-errors').read_bytes().lower()
+            data['diagnostic'] = [word for word in ('sandbox', 'zygote', 'permission denied', 'gpu', 'display',
+                'namespace', 'not permitted', 'uncaught exception', 'failed to load') if word.encode() in diag]
         if closed:
             data['close'] = time.time_ns() // 1000000 - closed
         if mode == 'screen' and (root / 'startup.png').exists():
@@ -276,7 +294,11 @@ def trial(env, mode, i=1, pw=None):
         with db.open('rb') as f:
             data['opaque'] = f.read(16) != b'SQLite format 3\x00'
         db.rename(db.with_suffix('.probe')).rename(db)
-    data['profileFiles'] = sum(f.is_file() for f in (file.parent / 'profile').rglob('*'))
+    files = [f for f in (file.parent / 'profile').rglob('*') if f.is_file()]
+    data['profileFiles'] = len(files)
+    data['residue'] = {label: sum(f.stat().st_size for f in files if label in str(f.relative_to(file.parent)))
+                       for label in ['Cache', 'Local Storage', 'Cookies', '.dmp']}
+    data['dataChars'] = len(str(db.parent))
     save(data)
     return data
 

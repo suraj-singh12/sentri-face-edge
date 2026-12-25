@@ -73,3 +73,24 @@ def capture(handle, pid, out):
     image = frame(handle, pid)
     assert image.std() > 5
     assert cv2.imwrite(str(out / 'native.png'), image)
+
+
+def movie(handle, pid, out):
+    """Time-sampled 33 s native HWND recording. Never read a screen DC."""
+    first = frame(handle, pid)
+    assert first.std() > 5
+    path = out / 'walkthrough.avi'
+    size = first.shape[1], first.shape[0]
+    video = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*'MJPG'), 4, size)
+    assert video.isOpened()
+    try:
+        start = time.monotonic()
+        for i in range(132):
+            time.sleep(max(0, start + i/4 - time.monotonic()))
+            video.write(frame(handle, pid))
+    except Exception:
+        video.release()
+        path.unlink(missing_ok=True)
+        return
+    finally:
+        video.release()

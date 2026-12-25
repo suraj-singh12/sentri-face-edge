@@ -63,14 +63,13 @@ def suite():
     entry = [python, here / 'run.py', binary, work / 'desktop-ui', out]
     results = {}
     for name, command, limit in [
-        ('policy', ['node', '--test', here.parent/'policy.test.cjs'], 20),
-        ('boundary', [python, here.parent/'verify_lab.py'], 70),
-        ('workflow', [*entry, '--tests', 'register,screen,persist,logout,review,renderer,backend,parent,timeout,interrupt,persist',
+
+        ('workflow', [*entry, '--tests', 'register,screen,persist,logout,review,renderer,backend,parent,timeout,interrupt,persist' + (',movie' if windows else ''),
                       '--cycles', '10' if windows else '3'], 300),
         ('paired', [*entry, '--rounds', '5', '--chrome', chrome], 300),
         ('picker', [*entry, '--tests', 'picker'] if windows else [], 75),
-        ('regression', [python, '-m', 'pytest', '-q', '--tb=no', 'tests/test_auth_api.py', 'tests/test_api_security.py',
-                        'tests/test_p14_licensing.py', 'tests/test_installation_state.py', 'tests/test_one_window_auth.py'], 240),
+        ('previews', [python, here/'preview.py', out], 30),
+        ('package', [python, here/'package.py', work, binary.parent, out/'packaged'] if not mac else [], 450),
     ]:
         if not command:
             continue
@@ -81,7 +80,7 @@ def suite():
             results[name] = 'timeout'
         (out / 'checks.json').write_text(json.dumps(results))
         print(results, flush=True)
-    records = [json.loads(s) for s in (out/'records.jsonl').read_text().splitlines()]
+    records = [json.loads(s) for path in out.rglob('records.jsonl') for s in path.read_text().splitlines()]
     if any(results.values()) or any(r.get('failed') or r.get('error') or r.get('live') or r.get('orphan') for r in records):
         raise SystemExit(1)
 

@@ -57,12 +57,24 @@ events.once('shown', async win => {
     phase('gate');
     emit(stage, await run(stage));
     if (mode === 'screen') await shot('login');
+    if (mode === 'movie') await delay(5200);
     if (mode === 'renderer') { wc.forcefullyCrashRenderer(); return; }
     if (mode === 'parent' || mode === 'backend') return; // controlled by outer harness
     phase('login');
     emit(stage, await run(stage));
-    if (mode === 'cycle') return win.close();
-    if (mode === 'register' || mode === 'persist') {
+    if (mode === 'movie') {
+      await delay(6200);
+      await action('persist');
+      await delay(6400);
+      await action('again');
+      await delay(1500);
+      await run('upload');
+      await delay(9700);
+      await action('lock');
+      await delay(7000);
+      emit('movie', true);
+    } else if (mode === 'cycle') return win.close();
+    else if (mode === 'register' || mode === 'persist') {
       phase(mode);
       await action(mode);
       emit(mode, true);
