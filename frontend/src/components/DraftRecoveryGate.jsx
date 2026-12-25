@@ -11,6 +11,7 @@ import { AdmissionGate, GateActions, GateNotice } from "./AdmissionGate.jsx";
 import { formatBackupDateTime } from "../utils.js";
 
 const CHECKPOINT_DELAY_MS = 1200;
+const naturalList = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
 // Shown after sign-in, before the workspace reads its saved state (#238).
 export function DraftRecoveryGate({ user, children }) {
@@ -66,7 +67,7 @@ export function DraftRecoveryGate({ user, children }) {
       <AdmissionGate
         icon={IconRestore}
         title="Restore unfinished work?"
-        text={`SentriFace kept ${describeDrafts(offer.entries).join(", ")} for this account${saved ? ` (last changed ${saved})` : ""}.`}
+        text={`SentriFace kept ${naturalList(describeDrafts(offer.entries))} for this account${saved ? ` (last changed ${saved})` : ""}.`}
       >
         <GateNotice tone="info" title="Nothing has been saved as evidence">
           Restoring reopens your draft exactly as you left it. Identities are confirmed only when you complete the review.
