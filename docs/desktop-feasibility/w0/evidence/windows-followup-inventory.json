@@ -1,0 +1,31 @@
+{
+  "bytes": 644188096,
+  "files": 2467,
+  "packages": {
+    "PyNaCl": "1.6.2",
+    "argon2-cffi": "25.1.0",
+    "argon2-cffi-bindings": "25.1.0",
+    "cffi": "2.1.1",
+    "colorama": "0.4.6",
+    "cryptography": "50.0.0",
+    "flatbuffers": "25.12.19",
+    "jaraco.classes": "3.4.0",
+    "jaraco.context": "6.1.2",
+    "jaraco.functools": "4.6.0",
+    "keyring": "25.7.0",
+    "loguru": "0.7.3",
+    "more-itertools": "11.1.0",
+    "numpy": "1.26.4",
+    "onnxruntime": "1.28.0",
+    "opencv-python-headless": "4.11.0.86",
+    "packaging": "26.3",
+    "protobuf": "7.35.1",
+    "pycparser": "3.0",
+    "pywin32-ctypes": "0.2.3",
+    "sqlcipher3": "0.6.2",
+    "win32_setctime": "1.2.0"
+  },
+  "python": "3.12.10",
+  "sha256": "25fd4c59c042ad6d21960e27d1f9c4610ea744a3d231398263785826c3706fb7",
+  "zip": 267761006
+}

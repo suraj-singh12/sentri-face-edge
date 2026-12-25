@@ -1,0 +1,16 @@
+{
+  "package": "76a5eb3c7c336c869425283e4e17977218ed05b089707bdd8aad934cf9d2bda5",
+  "native_windows": 1,
+  "close": "Alt+F4",
+  "library_remained": false,
+  "profile_files": {
+    "profile/Network Persistent State": 111,
+    "profile/Preferences": 41,
+    "profile/Local State": 57,
+    "profile/Session Storage/MANIFEST-000002": 50,
+    "profile/Session Storage/LOCK": 0,
+    "profile/Session Storage/LOG": 182,
+    "profile/Session Storage/CURRENT": 16,
+    "profile/Session Storage/000003.log": 30
+  }
+}

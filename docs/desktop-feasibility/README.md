@@ -1,5 +1,7 @@
 # SentriFace Edge · Standalone desktop feasibility
 
+> **W0 continuation** • See the [current qualification record](w0/README.md), [offline W0 report](w0/SentriFace-Desktop-W0-Qualification.html) and [updated handoff](w0/HANDOFF.md). The original feasibility assessment below is historical.
+
 **B — Promising, subject to specific platform validation.** Adopt a small, sandboxed Electron shell for a controlled Windows trial. Keep the React UI, compiled Python service and installer. The fallback is a direct Windows WebView2 host with a private Fixed Version runtime. This branch is research only. No integration, release, licence change or deployment is approved.
 
 [Open the offline owner report](SentriFace-Standalone-Feasibility.html) · [Linux measurements](PROTOTYPE_RESULTS.md) · [Next steps](HANDOFF.md)

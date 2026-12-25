@@ -1,5 +1,7 @@
 # Experimental handoff · 25 December 2026 UTC
 
+> **W0 continuation** • See the [current qualification record](w0/README.md), [offline W0 report](w0/SentriFace-Desktop-W0-Qualification.html) and [updated handoff](w0/HANDOFF.md). The original feasibility assessment below is historical.
+
 **Status B.** One-agent feasibility pass complete. The decision is a recommendation, with no authority to integrate, publish or alter product behavior. This file is the experimental tracker. The [product tracker](../PROJECT_STATE.md), campaign, owner guides, installer and release procedures remain unchanged because no shipping contract changed.
 
 | Checkpoint | Evidence and remaining question |

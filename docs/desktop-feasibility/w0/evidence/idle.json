@@ -1,0 +1,1 @@
+{"idle_minutes": 30, "original_touch": {"/api/auth/status": false, "/api/auth/window": false, "/api/backups": true}, "expired": 401, "passive_backup_touch": false, "cipher": "4.12.0 community", "integrity": "ok", "users": 1}

@@ -1,0 +1,2 @@
+{"label": "original", "udp53_connect": 12, "udp53_send_calls": 12, "udp_send_calls": 12, "udp6_443_unreachable": 2, "loopback_connect": 30, "other_connect": 0}
+{"label": "rule", "udp53_connect": 0, "udp53_send_calls": 0, "udp_send_calls": 0, "udp6_443_unreachable": 4, "loopback_connect": 30, "other_connect": 0}
