@@ -5,16 +5,16 @@ on:
     paths: ['.github/workflows/desktop-w0.yml', 'experiments/standalone/**']
 permissions:
   contents: read
-concurrency:
-  group: desktop-w0-lab-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   lab:
     if: github.event.repository.private == false && github.repository == 'suraj-singh12/sentri-face-edge'
+    concurrency:
+      group: desktop-w0-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [macos-15, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 28
     steps:

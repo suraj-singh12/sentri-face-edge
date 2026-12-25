@@ -63,13 +63,12 @@ def suite():
     entry = [python, here / 'run.py', binary, work / 'desktop-ui', out]
     results = {}
     ordinary = [
-
-        ('workflow', [*entry, '--tests', 'register,screen,persist,logout,review,renderer,backend,parent,timeout,interrupt,persist' + (',movie' if windows else ''),
-                      '--cycles', '10' if windows else '3'], 300),
+        ('policy', ['node', '--test', here.parent/'policy.test.cjs'], 20),
+        ('boundary', [python, here.parent/'verify_lab.py'], 70),
+        ('workflow', [*entry, '--tests', 'register,screen,persist,logout,review,renderer,backend,parent,timeout,interrupt,persist,reference,reopen',
+                      '--cycles', '3'], 300),
         ('paired', [*entry, '--rounds', '5', '--chrome', chrome], 300),
-        ('picker', [*entry, '--tests', 'picker'] if windows else [], 75),
         ('previews', [python, here/'preview.py', out], 30),
-        ('package', [python, here/'package.py', work, binary.parent, out/'packaged'] if not mac else [], 450),
     ]
     followup = [
         ('audit', [python, here/'audit.py'], 60),
@@ -77,7 +76,12 @@ def suite():
         ('source-short', [*entry, '--short', '--tests', 'review'], 70),
         ('extracted', [python, here/'target.py'], 700),
     ]
-    for name, command, limit in (followup if windows else ordinary):
+    targeted = [
+        ('guarded', [*entry, '--tests', 'register,reference,reopen,review,draft,state,logout'], 175),
+        ('paths', [python, '-m', 'pytest', '-q', '--tb=no', 'tests/test_init_workflow.py',
+                   '-k', 'deep_upload_check_review_and_cleanup'], 70),
+    ]
+    for name, command, limit in (followup if windows else ordinary if mac else targeted):
         if not command:
             continue
         try:

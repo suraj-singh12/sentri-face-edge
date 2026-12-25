@@ -47,6 +47,7 @@ class Watch:
         self.roles = set()
         self.stopped = threading.Event()
         self.net = {}
+        self.nonlocal_services = set()
         self.phase = 'startup'
         self.peak = self.gaps = 0
         self.thread = threading.Thread(target=self.monitor, daemon=True)
@@ -78,6 +79,8 @@ class Watch:
                     try:
                         for c in proc.net_connections('inet'):
                             if c.raddr:
+                                if c.raddr.ip not in ('127.0.0.1', '::1'):
+                                    self.nonlocal_services.add((proc.name(), c.type.name, c.raddr.port))
                                 n[0 if c.raddr.ip in ('127.0.0.1', '::1') else 4 if c.raddr.port == 53 else 1] += 1
                             elif c.status == 'LISTEN' and c.laddr.ip not in ('127.0.0.1', '::1'):
                                 n[2] += 1
@@ -102,7 +105,7 @@ class Watch:
         self.thread.join(5)
         time.sleep(1)
         data.update(live=self.sample()['n'], peak=self.peak, gaps=self.gaps,
-                    sockets=self.net, roles=sorted(self.roles))
+                    sockets=self.net, roles=sorted(self.roles), nonlocalServices=sorted(self.nonlocal_services))
         if data['live']:
             time.sleep(4)
             data['live5'] = self.sample()['n']
@@ -298,8 +301,9 @@ def desktop(env, file, tree, data, mode):
 
 
 def trial(env, mode, i=1, pw=None):
-    file = fixture(env, i)
+    file = fixture(env, 91 if mode == 'reference' else i)
     (file.parent / 'error-classes').unlink(missing_ok=True)
+    (file.parent / 'log-counts').unlink(missing_ok=True)
     data = dict(mode=mode, trial=i, bundle=args.bundle)
     tree = Watch()
     tree.thread.start()
@@ -314,6 +318,9 @@ def trial(env, mode, i=1, pw=None):
         data['line'] = [(Path(frame.filename).name, frame.lineno) for frame in traceback.extract_tb(error.__traceback__)[-4:]]
     finally:
         tree.finish(data)
+    audit = file.parent / 'log-counts'
+    if audit.exists():
+        data['logCheck'] = json.loads(audit.read_text())
     diag = file.parent / 'error-classes'
     if diag.exists():
         data['exceptions'] = [json.loads(line) for line in diag.read_text().splitlines()[:3]]

@@ -1,5 +1,5 @@
 // Runs only in the lab automation harness, against React's real controls.
-async step => {
+async (step, png) => {
   const one = s => document.querySelector(s);
   const all = s => Array.from(document.querySelectorAll(s));
   const wait = async fn => {
@@ -34,6 +34,27 @@ async step => {
   } else if (step === 'persist') {
     await nav('People');
     await wait(() => document.body.innerText.includes('Synthetic Example'));
+  } else if (step === 'openPerson') {
+    await nav('People');
+    const name = await wait(() => all('*').find(x => !x.children.length && x.textContent.trim() === 'Synthetic Example' && x.offsetWidth));
+    name.click();
+    await click('button[aria-label="More"]');
+    await click('[role=menuitem]', 'Reference photos…');
+    await wait(() => one('[role=dialog] .sf-ref-heading'));
+  } else if (step === 'reference') {
+    await click('[role=dialog] button', 'Add reference photo…');
+    await click('[role=dialog] input[type=checkbox]');
+    const input = await wait(() => one('[role=dialog] input[type=file]:enabled'));
+    const dt = new DataTransfer();
+    dt.items.add(new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], 'warn.png', {type:'image/png'}));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await wait(() => document.body.innerText.includes('Some facial features are hard to see.'));
+  } else if (step === 'confirm') {
+    await click('[role=dialog] button', 'Confirm Reference Only');
+    await wait(() => document.body.innerText.includes('Reference photo added.'));
+  } else if (step === 'referencePresent') {
+    await wait(() => one('.sf-ref-tile[data-active] img')?.naturalWidth);
   } else if (step === 'lock') {
     await nav('Settings');
     await click('button', 'Lock SentriFace');

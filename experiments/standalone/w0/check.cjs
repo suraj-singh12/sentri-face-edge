@@ -43,7 +43,8 @@ events.once('shown', async win => {
   const js = code => wc.executeJavaScript(code, true);
   const run = step => js('(' + script + ')(' + JSON.stringify(step) + ',' +
     JSON.stringify(step === 'upload' ? png : '') + ')');
-  const action = step => js('(' + actions + ')(' + JSON.stringify(step) + ')');
+  const action = step => js('(' + actions + ')(' + JSON.stringify(step) + ',' +
+    JSON.stringify(step === 'reference' ? png : '') + ')');
   const shot = async name => {
     await delay(420);
     const image = await wc.capturePage();
@@ -84,6 +85,20 @@ events.once('shown', async win => {
       await action(mode);
       emit(mode, true);
       await shot('people');
+    } else if (mode === 'reference' || mode === 'reopen') {
+      phase('openPerson');
+      await action('openPerson');
+      if (mode === 'reference') {
+        phase('reference');
+        await action('reference');
+        await shot('warning');
+        phase('confirm');
+        await action('confirm');
+      }
+      phase('referencePresent');
+      await action('referencePresent');
+      await shot('reopened');
+      emit(mode, true);
     } else if (mode === 'screen') {
       await shot('workspace');
       phase('chrome');

@@ -14,6 +14,11 @@ from sentriface.recognition_policy import edition
 
 
 class DesktopHandler(SentriFaceApiHandler):
+    def _set_auth_cookie(self, token):
+        if hasattr(self.server, "audit_values"):
+            self.server.audit_values.add(token)
+        super()._set_auth_cookie(token)
+
     def _error(self, exc):
         if os.environ.get("SFE_CHECK"):
             import traceback
@@ -64,6 +69,16 @@ def start():
             api_server.PASSIVE_AUTH_ENDPOINTS.add("/api/backups")
             server.desktop_key = secrets.token_hex(32)
             server.RequestHandlerClass = DesktopHandler
+            if os.environ.get("SFE_CHECK"):
+                from loguru import logger
+                server.audit_values = {server.desktop_key, server.session_token}
+                counts = {"records": 0, "matches": 0}
+
+                def audit(message):
+                    counts["records"] += 1
+                    counts["matches"] += int(any(value in str(message) for value in server.audit_values))
+
+                audit_sink = logger.add(audit, level="TRACE")
             ready["key"] = server.desktop_key
             if os.environ.get("SFE_UI"):
                 ready["media"] = server.session_token
@@ -87,6 +102,9 @@ def start():
         while not server.operation_gate.wait_for_idle(1):
             pass
         server.server_close()
+        if hasattr(server, "audit_values"):
+            logger.remove(audit_sink)
+            (root / "log-counts").write_text(json.dumps(counts))
 
 
 if __name__ == "__main__":
