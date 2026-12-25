@@ -87,6 +87,7 @@ from sentriface.licensing import LicenseAuthority
 from sentriface.licensing.authority import packaged_windows_license_enforced
 from sentriface.licensing.profile import civilian_projection, reject_civilian_input, require_defence_fields
 from sentriface.form_drafts import open_draft_fields
+from sentriface.operator_drafts import OperatorDrafts
 from sentriface.paths import default_data_dir, default_log_dir
 from sentriface.recovery import RecoveryError, RecoveryService, available_recovery_destinations, recover_master_key
 from sentriface.secure_storage import INTEGRITY_ERRORS, StorageSecurityError, database_is_encrypted, load_or_create_master_key, protect_existing_managed_data, store_master_key, validate_recovered_master_key
@@ -342,6 +343,9 @@ def _required_capability(method: str, path: str) -> str | None:
     if (method, path) in PUBLIC_AUTH_ENDPOINTS:
         return None
     if path in {"/api/auth/logout", "/api/auth/change-password", "/api/auth/window", "/api/auth/set-password"}:
+        return "view"
+    if path in {"/api/drafts", "/api/drafts/discard"}:
+        # Each entry also needs the capability of the work it reopens (#238).
         return "view"
     if path == "/api/license/status":
         return "view"
@@ -1305,6 +1309,12 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             status=HTTPStatus.PAYMENT_REQUIRED,
         )
         return True
+    def _operator_drafts(self) -> OperatorDrafts:
+        drafts = getattr(self.server, "operator_drafts", None)
+        if drafts is None:
+            raise RuntimeError("Draft checkpoints are unavailable")
+        return drafts
+
     def _set_auth_cookie(self, token: str) -> None:
         self.pending_auth_cookie = f"{AUTH_COOKIE_NAME}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={8 * 60 * 60}"
 
@@ -1426,6 +1436,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 # Issue #122 B1: a preview for the Name placeholder; nothing is allocated.
                 request_id = parse_qs(parsed.query).get("request_id", [""])[0]
                 self._json(self.server.engine.store.preview_temporary_name(request_id or None))
+                return
+            if parsed.path == "/api/drafts":
+                self._json(self._operator_drafts().read(self.auth_user.user_id, self.auth_user.capabilities))
                 return
             if parsed.path == "/api/models/lineage":
                 space, inventory = self.server.inspect_model_lineage(_query_value(parsed.query, "bundle_id"))
@@ -2027,6 +2040,16 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 })
                 return
             payload = _with_authenticated_attribution(self._read_json(), self._operation_actor())
+            if parsed.path == "/api/drafts":
+                entries = payload.get("entries")
+                if self._profile_rank_country is False and isinstance(entries, dict):
+                    entries = {key: None if value is None else civilian_projection(value) for key, value in entries.items()}
+                self._json(self._operator_drafts().save(self.auth_user.user_id, self.auth_user.capabilities, entries))
+                return
+            if parsed.path == "/api/drafts/discard":
+                self._operator_drafts().discard(self.auth_user.user_id)
+                self._json({"discarded": True})
+                return
             if parsed.path == "/api/form-draft/open":
                 if self._profile_rank_country is False:
                     self._json({"error": "Saved profile fields are unavailable.", "code": "rank_country_unavailable"},
@@ -2178,6 +2201,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     reason=payload.get("reason"),
                     reload_callback=self.server.engine.reload_after_restore,
                 )
+                # Unfinished work from before the restored records is not reopened (#238).
+                self._operator_drafts().discard_all()
                 self._json({"restore": result})
                 return
             if parsed.path == "/api/photo-review":
@@ -3967,6 +3992,7 @@ def create_server(
             instance_lock=runtime_lock,
             linux_source_onnx=linux_source_onnx,
         )
+        server.operator_drafts = OperatorDrafts(config.data_dir, config.storage_key)
         server.source_runtime_admitted = runtime == "onnx" and (source_runtime_admitted or linux_source_onnx) and not getattr(sys, "frozen", False)
         if linux_source_onnx:
             server.key_protection = "linux-source-development-file"

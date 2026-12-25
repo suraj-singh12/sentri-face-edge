@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { noteDraftChange } from "../draftCheckpoint.js";
 
 export function usePersistentState(key, initialValue, project = null) {
   const [value, setValue] = useState(() => {
@@ -15,6 +16,7 @@ export function usePersistentState(key, initialValue, project = null) {
   useEffect(() => {
     try {
       window.localStorage.setItem(key, JSON.stringify(project ? project(value) : value));
+      noteDraftChange(key);
     } catch (error) {
       console.debug("[sentriface-ui] unable to save state", key, error);
     }

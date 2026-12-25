@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import nacl from "tweetnacl";
 import { discardRestrictedCache, FormDraftContext, useRankCountry } from "./useProductProfile.js";
+import { noteDraftChange } from "../draftCheckpoint.js";
 
 const fieldNames = ["rank", "country"];
 const empty = { data: null, boxes: {}, fields: {} };
@@ -62,6 +63,7 @@ export function useFollowupDraft(form, canEdit, apiPost) {
     try {
       const saved = draft.data && { version: 1, data: draft.data, boxes: draft.boxes };
       window.localStorage.setItem(key, JSON.stringify(saved));
+      noteDraftChange(key);
     } catch (error) { console.debug("[sentriface-ui] unable to save follow-up", key, error); }
   }, [key, draft]);
 
