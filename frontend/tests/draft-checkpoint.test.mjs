@@ -70,8 +70,8 @@ test("#238 changes are announced for draft keys only and flushes run before lock
 
 test("#238 lock and sign-out checkpoint first and the desktop lock request uses the same path", () => {
   const gate = source("components/AuthGate.jsx");
-  assert.match(gate, /const logout = async \(\) => \{\n\s+await flushDrafts\(\);/);
-  assert.match(gate, /const lock = async \(\) => \{\n\s+await flushDrafts\(\);/);
+  assert.match(gate, /const logout = async \(\) => \{\s+await flushDrafts\(\);/);
+  assert.match(gate, /const lock = async \(\) => \{\s+await flushDrafts\(\);/);
   assert.match(gate, /sentriface-desktop-lock/);
   assert.match(source("SentriFaceApp.jsx"), /<DraftRecoveryGate user=\{auth\.user\}>/);
   assert.match(source("hooks/usePersistentState.js"), /noteDraftChange\(key\)/);
@@ -86,5 +86,5 @@ test("#237 timers and status checks declare themselves automatic", () => {
 });
 
 test("#239 desktop media URLs carry no page token", () => {
-  assert.match(source("utils.js"), /sentriface-shell"\]'\)\?\.content === "desktop"\) \{\n\s+return `\/media\?path=\$\{encodeURIComponent\(path\)\}`;/);
+  assert.match(source("utils.js"), /sentriface-shell"\]'\)\?\.content === "desktop"\) \{\s+return `\/media\?path=\$\{encodeURIComponent\(path\)\}`;/);
 });
