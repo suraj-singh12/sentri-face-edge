@@ -1,0 +1,314 @@
+{
+  "validation-50-candidate_090": {
+    "known": 228,
+    "correct": 129,
+    "missedLabel": 33,
+    "belowAtRank1": 9,
+    "deferred": 1,
+    "outsideTop5": 56,
+    "enrolledOutsideTop5": [
+      0,
+      3
+    ],
+    "detectedWithoutReference": [
+      53,
+      56
+    ],
+    "byCondition": {
+      "moderate": {
+        "known": 90,
+        "correct": 89,
+        "missedLabel": 0,
+        "belowAtRank1": 1,
+        "deferred": 0,
+        "outsideTop5": 0,
+        "detectedWithoutReference": [
+          0,
+          0
+        ]
+      },
+      "extreme": {
+        "known": 12,
+        "correct": 1,
+        "missedLabel": 5,
+        "belowAtRank1": 0,
+        "deferred": 0,
+        "outsideTop5": 6,
+        "detectedWithoutReference": [
+          3,
+          6
+        ]
+      },
+      "tilted": {
+        "known": 83,
+        "correct": 27,
+        "missedLabel": 28,
+        "belowAtRank1": 8,
+        "deferred": 1,
+        "outsideTop5": 19,
+        "detectedWithoutReference": [
+          16,
+          19
+        ]
+      },
+      "appearance": {
+        "known": 1,
+        "correct": 1,
+        "missedLabel": 0,
+        "belowAtRank1": 0,
+        "deferred": 0,
+        "outsideTop5": 0,
+        "detectedWithoutReference": [
+          0,
+          0
+        ]
+      },
+      "expression": {
+        "known": 42,
+        "correct": 11,
+        "missedLabel": 0,
+        "belowAtRank1": 0,
+        "deferred": 0,
+        "outsideTop5": 31,
+        "detectedWithoutReference": [
+          28,
+          31
+        ]
+      }
+    }
+  },
+  "validation-77-candidate_090": {
+    "known": 228,
+    "correct": 129,
+    "missedLabel": 33,
+    "belowAtRank1": 9,
+    "deferred": 1,
+    "outsideTop5": 56,
+    "enrolledOutsideTop5": [
+      0,
+      3
+    ],
+    "detectedWithoutReference": [
+      53,
+      56
+    ],
+    "byCondition": {
+      "moderate": {
+        "known": 90,
+        "correct": 89,
+        "missedLabel": 0,
+        "belowAtRank1": 1,
+        "deferred": 0,
+        "outsideTop5": 0,
+        "detectedWithoutReference": [
+          0,
+          0
+        ]
+      },
+      "extreme": {
+        "known": 12,
+        "correct": 1,
+        "missedLabel": 5,
+        "belowAtRank1": 0,
+        "deferred": 0,
+        "outsideTop5": 6,
+        "detectedWithoutReference": [
+          3,
+          6
+        ]
+      },
+      "tilted": {
+        "known": 83,
+        "correct": 27,
+        "missedLabel": 28,
+        "belowAtRank1": 8,
+        "deferred": 1,
+        "outsideTop5": 19,
+        "detectedWithoutReference": [
+          16,
+          19
+        ]
+      },
+      "appearance": {
+        "known": 1,
+        "correct": 1,
+        "missedLabel": 0,
+        "belowAtRank1": 0,
+        "deferred": 0,
+        "outsideTop5": 0,
+        "detectedWithoutReference": [
+          0,
+          0
+        ]
+      },
+      "expression": {
+        "known": 42,
+        "correct": 11,
+        "missedLabel": 0,
+        "belowAtRank1": 0,
+        "deferred": 0,
+        "outsideTop5": 31,
+        "detectedWithoutReference": [
+          28,
+          31
+        ]
+      }
+    }
+  },
+  "validation-50-exploratory_080": {
+    "known": 228,
+    "correct": 129,
+    "missedLabel": 33,
+    "belowAtRank1": 9,
+    "deferred": 1,
+    "outsideTop5": 56,
+    "enrolledOutsideTop5": [
+      0,
+      3
+    ],
+    "detectedWithoutReference": [
+      53,
+      56
+    ],
+    "byCondition": {
+      "moderate": {
+        "known": 90,
+        "correct": 89,
+        "missedLabel": 0,
+        "belowAtRank1": 1,
+        "deferred": 0,
+        "outsideTop5": 0,
+        "detectedWithoutReference": [
+          0,
+          0
+        ]
+      },
+      "extreme": {
+        "known": 12,
+        "correct": 1,
+        "missedLabel": 5,
+        "belowAtRank1": 0,
+        "deferred": 0,
+        "outsideTop5": 6,
+        "detectedWithoutReference": [
+          3,
+          6
+        ]
+      },
+      "tilted": {
+        "known": 83,
+        "correct": 27,
+        "missedLabel": 28,
+        "belowAtRank1": 8,
+        "deferred": 1,
+        "outsideTop5": 19,
+        "detectedWithoutReference": [
+          16,
+          19
+        ]
+      },
+      "appearance": {
+        "known": 1,
+        "correct": 1,
+        "missedLabel": 0,
+        "belowAtRank1": 0,
+        "deferred": 0,
+        "outsideTop5": 0,
+        "detectedWithoutReference": [
+          0,
+          0
+        ]
+      },
+      "expression": {
+        "known": 42,
+        "correct": 11,
+        "missedLabel": 0,
+        "belowAtRank1": 0,
+        "deferred": 0,
+        "outsideTop5": 31,
+        "detectedWithoutReference": [
+          28,
+          31
+        ]
+      }
+    }
+  },
+  "validation-77-exploratory_080": {
+    "known": 228,
+    "correct": 129,
+    "missedLabel": 33,
+    "belowAtRank1": 9,
+    "deferred": 1,
+    "outsideTop5": 56,
+    "enrolledOutsideTop5": [
+      0,
+      3
+    ],
+    "detectedWithoutReference": [
+      53,
+      56
+    ],
+    "byCondition": {
+      "moderate": {
+        "known": 90,
+        "correct": 89,
+        "missedLabel": 0,
+        "belowAtRank1": 1,
+        "deferred": 0,
+        "outsideTop5": 0,
+        "detectedWithoutReference": [
+          0,
+          0
+        ]
+      },
+      "extreme": {
+        "known": 12,
+        "correct": 1,
+        "missedLabel": 5,
+        "belowAtRank1": 0,
+        "deferred": 0,
+        "outsideTop5": 6,
+        "detectedWithoutReference": [
+          3,
+          6
+        ]
+      },
+      "tilted": {
+        "known": 83,
+        "correct": 27,
+        "missedLabel": 28,
+        "belowAtRank1": 8,
+        "deferred": 1,
+        "outsideTop5": 19,
+        "detectedWithoutReference": [
+          16,
+          19
+        ]
+      },
+      "appearance": {
+        "known": 1,
+        "correct": 1,
+        "missedLabel": 0,
+        "belowAtRank1": 0,
+        "deferred": 0,
+        "outsideTop5": 0,
+        "detectedWithoutReference": [
+          0,
+          0
+        ]
+      },
+      "expression": {
+        "known": 42,
+        "correct": 11,
+        "missedLabel": 0,
+        "belowAtRank1": 0,
+        "deferred": 0,
+        "outsideTop5": 31,
+        "detectedWithoutReference": [
+          28,
+          31
+        ]
+      }
+    }
+  }
+}
