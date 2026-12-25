@@ -1,0 +1,190 @@
+{
+  "summary": {
+    "arms": {
+      "desktop": {
+        "ready_ms": {
+          "median": 1155,
+          "min": 1135,
+          "max": 2963,
+          "n": 7
+        },
+        "shown_ms": {
+          "median": 1465,
+          "min": 1445,
+          "max": 3301,
+          "n": 7
+        },
+        "gate_ms": {
+          "median": 1520,
+          "min": 1492,
+          "max": 3357,
+          "n": 7
+        },
+        "workspace_ms": {
+          "median": 1949,
+          "min": 1920,
+          "max": 3796,
+          "n": 7
+        },
+        "idle_rss_mib": {
+          "median": 433,
+          "min": 424,
+          "max": 443,
+          "n": 7
+        },
+        "idle_cpu_pct": {
+          "median": 1.3,
+          "min": 0.26,
+          "max": 1.55,
+          "n": 7
+        },
+        "active_rss_mib": {
+          "median": 462,
+          "min": 457,
+          "max": 464,
+          "n": 7
+        },
+        "peak_rss_mib": {
+          "median": 464,
+          "min": 461,
+          "max": 473,
+          "n": 7
+        },
+        "shutdown_ms": {
+          "median": 1196,
+          "min": 1120,
+          "max": 1268,
+          "n": 7
+        },
+        "idle_processes": {
+          "median": 6,
+          "min": 6,
+          "max": 6,
+          "n": 7
+        },
+        "review_total_ms": {
+          "median": 187.0,
+          "min": 171,
+          "max": 220,
+          "n": 14
+        },
+        "review_api_ms": {
+          "median": 110.0,
+          "min": 104,
+          "max": 162,
+          "n": 14
+        }
+      },
+      "browser": {
+        "ready_ms": {
+          "median": 691,
+          "min": 667,
+          "max": 1228,
+          "n": 7
+        },
+        "shown_ms": {
+          "median": 1564,
+          "min": 1542,
+          "max": 2189,
+          "n": 7
+        },
+        "gate_ms": {
+          "median": 2133,
+          "min": 1906,
+          "max": 2859,
+          "n": 7
+        },
+        "workspace_ms": {
+          "median": 2610,
+          "min": 2531,
+          "max": 3606,
+          "n": 7
+        },
+        "idle_rss_mib": {
+          "median": 497,
+          "min": 493,
+          "max": 500,
+          "n": 7
+        },
+        "idle_cpu_pct": {
+          "median": 1.04,
+          "min": 0.26,
+          "max": 1.3,
+          "n": 7
+        },
+        "active_rss_mib": {
+          "median": 569,
+          "min": 564,
+          "max": 575,
+          "n": 7
+        },
+        "peak_rss_mib": {
+          "median": 569,
+          "min": 564,
+          "max": 575,
+          "n": 7
+        },
+        "shutdown_ms": {
+          "median": 989,
+          "min": 976,
+          "max": 1021,
+          "n": 7
+        },
+        "idle_processes": {
+          "median": 9,
+          "min": 9,
+          "max": 9,
+          "n": 7
+        },
+        "review_total_ms": {
+          "median": 214.0,
+          "min": 171,
+          "max": 260,
+          "n": 14
+        },
+        "review_api_ms": {
+          "median": 142.5,
+          "min": 101,
+          "max": 173,
+          "n": 14
+        }
+      }
+    },
+    "cycles": {
+      "count": 10,
+      "clean": 10
+    },
+    "survivors": 0,
+    "failures": [],
+    "profile_secret_matches": 0,
+    "library_plaintext_matches": 0
+  },
+  "checks": {
+    "window_and_frontend": true,
+    "renderer_hardening": true,
+    "renderer_isolation": true,
+    "navigation_blocked": true,
+    "draft_survives_lock": true,
+    "draft_checkpointed": true,
+    "restart_loses_browser_copy": true,
+    "restart_offers_restore": true,
+    "restart_restores_draft": true,
+    "second_launch_focuses": true,
+    "renderer_recovers_behind_sign_in": true,
+    "backend_loss_controlled": true,
+    "os_lock_conceals": true,
+    "views_reachable": true,
+    "find_shortcut_and_escape": true,
+    "export_saved_through_host": true,
+    "occupied_browser_port": true,
+    "already_running_refused": true,
+    "abnormal_exit_backend_stops": true,
+    "abnormal_residue_swept": true,
+    "no_survivors": true,
+    "no_profile_secrets": true,
+    "no_library_plaintext": true,
+    "no_stderr_secrets": true
+  },
+  "runtime": "45.8.2",
+  "revision": "9dabb7104123051403901f6187b26d95df4ae6cd"
+}
