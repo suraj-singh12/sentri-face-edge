@@ -119,3 +119,7 @@ Research recommendation **A · continue independent qualification**, pending own
 ## Phase 2 Mac preflight · 26 December 2026
 
 [Mac preflight and condition bounds](INDEPENDENT.md#i9--mac-preflight-and-condition-bounds) · Recommendation A remains provisional. No profile, threshold, human confirmation, product, commercial or redistribution change. Do not treat a new diagnostic lock as proof of independence.
+
+## Mac lab and Check score bands · 26 December 2026
+
+[I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · A · Continue independent qualification. Retain all thresholds, evaluator-only margin and mandatory confirmation pending owner review. No pilot, redistribution or release.

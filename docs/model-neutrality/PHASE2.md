@@ -338,3 +338,7 @@ The [validation record](VALIDATION.md) reconciles the revised historical results
 ## Phase 2 Mac preflight · 26 December 2026
 
 [Mac preflight and condition bounds](INDEPENDENT.md#i9--mac-preflight-and-condition-bounds) · The launcher’s owner smoke profile uses 0.65 / 0.80 / 1.00. Record it separately from the research profile at 0.47 / 0.52 / 0.57. Do not start the launcher in a shared credential context or a personal browser. This preflight gives no native acceptance.
+
+## Mac lab and Check score bands · 26 December 2026
+
+[I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · The lab is available but the session cannot enforce its boundary. Check secondary scores below Possible separately from primary prompts. No Mac qualification or change to recognition behavior.

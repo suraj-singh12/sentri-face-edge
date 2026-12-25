@@ -224,3 +224,7 @@ Policy comparisons for MUCT and PICS are in [I8](INDEPENDENT.md#i8--qualificatio
 ## Phase 2 Mac preflight · 26 December 2026
 
 [Mac preflight and condition bounds](INDEPENDENT.md#i9--mac-preflight-and-condition-bounds) · Group probes can now pass the enrollment loop. Pending regression verification, the secondary diagnostic uses each spare detection at most once. Existing evaluator, app projections and primary IoU rule are unchanged.
+
+## Mac lab and Check score bands · 26 December 2026
+
+[I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · The 0.21 gap deferred no primary opportunity in eight validation rows but one per setting in MUCT calibration G=47. Keep actual secondary views and Queue decisions separate from top-score eligibility.

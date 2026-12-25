@@ -183,3 +183,7 @@ Branch `feature/phase2-qualification-followups` from #213 ad92de73. Archived MUC
 ## Phase 2 Mac preflight · 26 December 2026
 
 [Mac preflight and condition bounds](INDEPENDENT.md#i9--mac-preflight-and-condition-bounds) · #200 remains blocked before native execution. The research stack through #222 was open at 44c1edeb75758d35f8700ac8c159952a6ef7b29e. No overlapping Mac PR was visible. Branch `feature/issue-200-mac-qualification-20261226` contains an unexecuted group-probe correction. #177, #197–#200, #211, #212 and #218 remain open.
+
+## Mac lab and Check score bands · 26 December 2026
+
+[I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · The requested lab now exists. Isolation still fails before native execution. I9 tests and #200 remain pending. No new photographic results.

@@ -91,3 +91,7 @@ Authorized operators should request that reference from the owner and locate the
 ## Phase 2 Mac preflight · 26 December 2026
 
 [Report](https://github.com/suraj-singh12/sentri-face-edge/blob/ed7e671b9d55ca993a8f83a57d55b737f38cfa24/evidence/phase-2/p2.2-p2.3/2026-12-26-mac-preflight/report.html) · [Reproduction, bounds and digests](https://github.com/suraj-singh12/sentri-face-edge/tree/ed7e671b9d55ca993a8f83a57d55b737f38cfa24/evidence/phase-2/p2.2-p2.3/2026-12-26-mac-preflight/) · separate evidence branch `evidence/issue-200-mac-preflight-20261226`, commit ed7e671b9d55ca993a8f83a57d55b737f38cfa24. Derived solely from the earlier Windows aggregates. No Mac benchmark, photographic inference or original record replacement.
+
+## Mac lab and Check score bands · 26 December 2026
+
+[I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · [Report](https://github.com/suraj-singh12/sentri-face-edge/blob/de8016feaa8c785cf62ab13abce95c44eac4c792/evidence/phase-2/p2.2-p2.3/2026-12-26-mac-policy/report.html) · [Reproduction and controls](https://github.com/suraj-singh12/sentri-face-edge/tree/de8016feaa8c785cf62ab13abce95c44eac4c792/evidence/phase-2/p2.2-p2.3/2026-12-26-mac-policy/) · [Source](https://github.com/suraj-singh12/sentri-face-edge/commit/054564b57baa412de86927d69d5d40ab5900ab73) · Separate branch `evidence/issue-200-mac-policy-20261226` at de8016feaa8c785cf62ab13abce95c44eac4c792. Only sanitized Windows aggregates and a Mac permissions checkpoint.
