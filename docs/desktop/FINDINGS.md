@@ -113,3 +113,22 @@ Found while closing W2 ([#248](https://github.com/suraj-singh12/sentri-face-edge
 | The installed browser edition's firewall rule must never be rewritten by the desktop installer | Design review of `Install-OfflinePolicy.ps1` | Rule names are parameters. The desktop installer uses its own two rules; a stand-in browser rule is checked unchanged after install, reinstall and uninstall |
 
 Open: the FFmpeg corresponding-source companion, signing, Windows 11 and disconnected-network trials, and redistribution review. See [packaging](PACKAGING.md#redistribution-inventory).
+
+### Independent review of the W2 closure and W3 diff (26 December 2026, `58e4cc60`)
+
+No blocker. The installed host and service cannot be driven into development, browser or debugging mode; the desktop installer cannot modify or remove the browser rule; no write is cut short; the workflow uploads no binary and holds no secret; the browser build path is unchanged. Open items, each for the next W3 revision unless noted:
+
+| Severity | Finding | Planned fix |
+|---|---|---|
+| Should fix | If the backend rule disappears mid-session, the existing 30-second policy check stops the service, which reports `stopped`; the window then closes without explanation (still fail-closed) | Report `stopping` with reason `protection` and show the protection message with Close only; treat an exit as intended only with code 0 |
+| Should fix | The host rule is verified at start only; the 30-second loop re-checks the backend rule only | Add the host executable and rule to the loop in desktop builds |
+| Fixed in this revision | `build_shell.py` was missing from CI packaging routing | Added to `DUAL_FILES` in `scripts/ci_packaging_scope.py` |
+| Nit | The shipped `Remove-OfflinePolicy.ps1` defaults to the browser rule if an administrator runs it by hand | Remove the desktop rules inline in `[UninstallRun]` |
+| Nit | Both installers' shutdown helper signals the library's running service, so either can close the other edition's app gracefully | Document, or check for the own service first |
+| Nit | When nothing accepted the stop signal, setup waits 30 s and says the app "is still finishing work" | Distinct message for code 3 |
+| Nit | A failed upgrade after `[InstallDelete]` leaves no backend, and the window then reports an invalid library location | A specific "reinstall SentriFace" message for a missing backend |
+| Nit | The browser installer does not check the desktop edition | Mirror the edition guard |
+| Nit | `ELECTRON_ENABLE_LOGGING` and `ELECTRON_LOG_FILE` still enable Chromium logging | Refuse or clear them in an installed build |
+| Nit | The `editions` dispatch input is interpolated into PowerShell | Pass through `env` and validate against `edge` and `flex` |
+| Nit | `desktop-packaging.yml` does not trigger on `api_server.py` or `runtime_hardening.py` | Add both paths |
+| Nit | Drain elapsed time excludes up to 10 s before the loop; backend logs slow at 60 s, window at 120 s | Align and document |

@@ -109,6 +109,8 @@ COMMERCIAL_FILES = {
     "src/sentriface/offline_guard.py",
     "scripts/smoke_installed_package.py",
     "src/sentriface/os_network_policy.py",
+    # Decides which firewall rule a compiled build verifies (#236 W3).
+    "src/sentriface/build_shell.py",
     "src/sentriface/ui.py",
     "src/sentriface/windows_shutdown.py",
     "tests/test_os_network_policy.py",
