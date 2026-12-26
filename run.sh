@@ -25,7 +25,7 @@ Usage: ./run.sh [dev|onnx|desktop|models|reset|help] [--profile civilian|defence
   reset   Remove only this development authority after an explicit confirmation.
 
   --profile civilian|defence
-          With dev or onnx, simulate that application profile in this
+          With dev, onnx or desktop, simulate that application profile in this
           unlicensed source runtime. Omit it to keep the existing behaviour.
           No licence is issued, activated or changed.
 
@@ -62,8 +62,8 @@ PROFILE_SEEN=0
 while (( $# > 0 )); do
   case "$1" in
     --profile|--profile=*)
-      if [[ "$MODE" != "dev" && "$MODE" != "onnx" ]]; then
-        print -u2 -r -- "--profile applies only to dev and onnx."
+      if [[ "$MODE" != "dev" && "$MODE" != "onnx" && "$MODE" != "desktop" ]]; then
+        print -u2 -r -- "--profile applies only to dev, onnx and desktop."
         exit 2
       fi
       if (( PROFILE_SEEN )); then
@@ -171,7 +171,7 @@ fi
 print "SentriFace source mode: $MODE"
 if [[ -n "$DEVELOPMENT_PROFILE" ]]; then
   print "Development profile: $DEVELOPMENT_PROFILE (simulated; licensing is not enforced and no licence is issued or changed)"
-elif [[ "$MODE" == "dev" || "$MODE" == "onnx" ]]; then
+elif [[ "$MODE" == "dev" || "$MODE" == "onnx" || "$MODE" == "desktop" ]]; then
   print "Development profile: not selected (existing unlicensed behaviour)"
 fi
 print "Source-development data: $DEV_DATA_DIR"
@@ -189,7 +189,7 @@ case "$MODE" in
     exec "$PYTHON" -m sentriface.ui --runtime onnx --allow-unpackaged-source-onnx --data-dir "$DEV_DATA_DIR" "${PROFILE_ARGS[@]}" "$@"
     ;;
   desktop)
-    exec "$PYTHON" "$PROJECT_DIR/scripts/desktop_dev.py" --data-dir "$DEV_DATA_DIR" "$@"
+    exec "$PYTHON" "$PROJECT_DIR/scripts/desktop_dev.py" --data-dir "$DEV_DATA_DIR" "${PROFILE_ARGS[@]}" "$@"
     ;;
   models)
     exec "$PYTHON" -m sentriface.model_setup --models-dir "$DEV_DATA_DIR/models" "$@"

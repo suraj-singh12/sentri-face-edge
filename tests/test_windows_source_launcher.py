@@ -238,6 +238,25 @@ class SourceLauncherProfileTest(unittest.TestCase):
                 ]])
                 self.assertIn(f"Development profile: {profile} (simulated;", result.stdout)
 
+    def test_desktop_mode_forwards_the_profile_to_the_desktop_launcher(self) -> None:
+        # A recording stand-in, so nothing downloads or starts a window.
+        (self.checkout / "scripts").mkdir()
+        (self.checkout / "scripts" / "desktop_dev.py").write_text(
+            "import os, sys\n"
+            "with open(os.environ['SENTRIFACE_TEST_ARGV'], 'a', encoding='utf-8') as record:\n"
+            "    record.write('\\n'.join(sys.argv) + '\\n--end--\\n')\n",
+            encoding="utf-8",
+        )
+        custom = self.root / "custom development root"
+        self.env["SENTRIFACE_DEV_DATA_DIR"] = str(custom)
+        for profile in ("civilian", "defence", None):
+            self.record.unlink(missing_ok=True)
+            result, calls = self._launch("desktop", *(("--profile", profile) if profile else ()))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(calls), 1)
+            self.assertTrue(calls[0][0].endswith("desktop_dev.py"), calls)
+            self.assertEqual(calls[0][1:], ["--data-dir", str(custom), *(("--development-profile", profile) if profile else ())])
+
     def test_omitted_profile_keeps_existing_arguments_and_equals_form_is_accepted(self) -> None:
         result, calls = self._launch("dev", "--port", "8791")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -255,8 +274,8 @@ class SourceLauncherProfileTest(unittest.TestCase):
             (("dev", "--profile=commercial"), "Unknown development profile: commercial"),
             (("onnx", "--profile"), "--profile requires civilian or defence"),
             (("dev", "--profile", "civilian", "--profile", "defence"), "Specify --profile only once"),
-            (("models", "--profile", "civilian"), "--profile applies only to dev and onnx"),
-            (("reset", "--profile", "civilian"), "--profile applies only to dev and onnx"),
+            (("models", "--profile", "civilian"), "--profile applies only to dev, onnx and desktop"),
+            (("reset", "--profile", "civilian"), "--profile applies only to dev, onnx and desktop"),
         ):
             result, calls = self._launch(*arguments)
             self.assertEqual(result.returncode, 2, (arguments, result.stdout, result.stderr))

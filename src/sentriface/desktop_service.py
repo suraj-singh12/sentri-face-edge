@@ -34,6 +34,8 @@ from sentriface.api_server import (
     validate_managed_storage,
 )
 from sentriface.offline_guard import require_local_path
+from sentriface.development_profile import PROFILES as DEVELOPMENT_PROFILES, require_eligible
+from sentriface.licensing.authority import packaged_windows_license_enforced
 from sentriface.runtime_hardening import InstanceLock, RuntimeReadinessError
 from sentriface.secure_storage import load_linux_source_master_key, load_or_create_master_key
 
@@ -153,6 +155,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--runtime", choices=("dev", "onnx"), default="onnx")
     parser.add_argument("--allow-unpackaged-source-onnx", action="store_true")
+    parser.add_argument("--development-profile", choices=DEVELOPMENT_PROFILES)
     return parser
 
 
@@ -165,6 +168,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.runtime == "dev" and policy.edition() != "source":
         write_record(pipe, failure_record("runtime"))
+        return 2
+    try:
+        # Refuse an ineligible simulated profile before opening any data or keys (#242).
+        require_eligible(args.development_profile, license_enforced=packaged_windows_license_enforced())
+    except ValueError:
+        write_record(pipe, failure_record("profile"))
         return 2
     from sentriface.logging_config import setup_logging
 
@@ -205,6 +214,7 @@ def main(argv: list[str] | None = None) -> int:
             instance_lock=runtime_lock,
             linux_source_onnx=linux_source_onnx,
             source_runtime_admitted=args.allow_unpackaged_source_onnx,
+            development_profile=args.development_profile,
         )
     except Exception as exc:  # Fail closed with a reason, never a stack trace or path.
         if runtime_lock is not None and server is None:

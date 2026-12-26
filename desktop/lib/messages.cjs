@@ -8,6 +8,7 @@ const STARTUP = {
   protocol: 'SentriFace could not start its local service safely.',
   spawn: 'SentriFace could not start its local service.',
   not_supervised: 'SentriFace could not start its local service safely.',
+  profile: 'A development profile is available only in unlicensed source development. Start without --profile.',
   startup: 'SentriFace could not open the library safely.',
 };
 

@@ -43,7 +43,7 @@ un.ps1 [dev|onnx|desktop|models|reset|help] [--profile civilian|defence] [option
   reset   Remove only the default development authority after confirmation.
 
   --profile civilian|defence
-          With dev or onnx, simulate that application profile in this
+          With dev, onnx or desktop, simulate that application profile in this
           unlicensed source runtime. Omit it to keep the existing behaviour.
           No licence is issued, activated or changed.
 
@@ -97,8 +97,8 @@ for ($index = 0; $index -lt $ModeArguments.Count; $index++) {
         $ForwardedArguments += $ModeArguments[$index]
         continue
     }
-    if ($Mode -notin @("dev", "onnx")) {
-        Exit-WithError "--profile applies only to dev and onnx."
+    if ($Mode -notin @("dev", "onnx", "desktop")) {
+        Exit-WithError "--profile applies only to dev, onnx and desktop."
     }
     if ($null -ne $DevelopmentProfile) {
         Exit-WithError "Specify --profile only once."
@@ -275,7 +275,7 @@ $env:SENTRIFACE_DEV_MODE = "1"
 Write-Host "SentriFace source mode: $Mode"
 if ($DevelopmentProfile) {
     Write-Host "Development profile: $DevelopmentProfile (simulated; licensing is not enforced and no licence is issued or changed)"
-} elseif ($Mode -in @("dev", "onnx")) {
+} elseif ($Mode -in @("dev", "onnx", "desktop")) {
     Write-Host "Development profile: not selected (existing unlicensed behaviour)"
 }
 Write-Host "Source-development data: $DevDataDir"
@@ -289,7 +289,7 @@ switch ($Mode) {
         & $Python -m sentriface.ui --runtime onnx --allow-unpackaged-source-onnx --data-dir $DevDataDir @LaunchArguments
     }
     "desktop" {
-        & $Python (Join-Path $PSScriptRoot "scripts\desktop_dev.py") --data-dir $DevDataDir @ModeArguments
+        & $Python (Join-Path $PSScriptRoot "scripts\desktop_dev.py") --data-dir $DevDataDir @LaunchArguments
     }
     "models" {
         & $Python -m sentriface.model_setup --models-dir (Join-Path $DevDataDir "models") @ModeArguments

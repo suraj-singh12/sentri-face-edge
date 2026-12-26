@@ -18,12 +18,16 @@ function sourceConfiguration(argv, { packaged }) {
   const dataDir = option(argv, 'data-dir');
   const python = option(argv, 'python');
   const runtime = option(argv, 'runtime') || 'dev';
+  const profile = option(argv, 'profile');
   if (!dataDir || !python || !path.isAbsolute(dataDir) || !path.isAbsolute(python)) throw Error('Absolute paths required');
   if (!['dev', 'onnx'].includes(runtime)) throw Error('Unknown runtime');
+  if (profile !== undefined && !['civilian', 'defence'].includes(profile)) throw Error('Unknown development profile');
   if (!fs.statSync(python, { throwIfNoEntry: false })?.isFile()) throw Error('Python runtime not found');
   const args = ['-I', '-m', 'sentriface.desktop_service', '--data-dir', dataDir, '--runtime', runtime];
   if (runtime === 'onnx') args.push('--allow-unpackaged-source-onnx');
-  return { dataDir: path.resolve(dataDir), command: python, args, runtime };
+  // Simulated in unlicensed source development only. The backend refuses it elsewhere (#242).
+  if (profile) args.push('--development-profile', profile);
+  return { dataDir: path.resolve(dataDir), command: python, args, runtime, profile: profile || null };
 }
 
 module.exports = { sourceConfiguration };

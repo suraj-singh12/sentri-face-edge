@@ -152,3 +152,53 @@ def test_the_backend_refuses_to_run_without_a_supervising_host(monkeypatch, caps
     monkeypatch.setattr("sys.stdin", Terminal())
     assert desktop_service.main(["--data-dir", tempfile.gettempdir(), "--runtime", "dev"]) == 2
     assert json.loads(capsys.readouterr().out) == {"protocol": 1, "status": "failed", "reason": "not_supervised"}
+
+
+def test_desktop_backend_refuses_an_ineligible_profile_before_opening_data(tmp_path, monkeypatch, capsys):
+    """#242 boundary in desktop mode: an enforced runtime never simulates a profile."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    monkeypatch.setattr(desktop_service, "packaged_windows_license_enforced", lambda: True)
+    opened = []
+    monkeypatch.setattr(desktop_service, "load_or_create_master_key", lambda *args: opened.append(args))
+    data = tmp_path / "library"
+    assert desktop_service.main(["--data-dir", str(data), "--runtime", "dev", "--development-profile", "civilian"]) == 2
+    assert json.loads(capsys.readouterr().out) == {"protocol": 1, "status": "failed", "reason": "profile"}
+    assert opened == [] and not data.exists()
+
+
+@pytest.mark.parametrize("profile", ["civilian", "defence", None])
+def test_desktop_backend_forwards_an_eligible_profile_to_the_server(tmp_path, monkeypatch, capsys, profile):
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    captured = {}
+
+    def capture(**kwargs):
+        captured.update(kwargs)
+        raise RuntimeError("stop after capture")
+
+    monkeypatch.setattr(desktop_service, "create_server", capture)
+    arguments = ["--data-dir", str(tmp_path / "library"), "--runtime", "dev"]
+    if profile:
+        arguments += ["--development-profile", profile]
+    assert desktop_service.main(arguments) == 2
+    assert captured["development_profile"] == profile and captured["port"] == 0
+    assert json.loads(capsys.readouterr().out)["reason"] == "startup"
+
+
+def test_desktop_profile_reaches_licence_status_through_the_launch_proof(tmp_path):
+    server = create_server(port=0, data_dir=tmp_path / "data", runtime="dev", debug=False, development_profile="defence")
+    desktop_service.attach_desktop_boundary(server)
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    thread.start()
+    try:
+        call(server, "POST", "/api/auth/signup", body={"username": "owner", "display_name": "Owner", "password": PASSWORD})
+        _, _, headers = call(server, "POST", "/api/auth/login", body={"username": "owner", "password": PASSWORD})
+        cookie = headers["Set-Cookie"].split(";", 1)[0]
+        status, body, _ = call(server, "GET", "/api/license/status", cookie=cookie)
+        payload = json.loads(body)
+        assert status == 200 and payload["development_profile"] == "defence" and payload["rank_country"] is True
+        assert payload["status"] == "not_enforced"
+        assert call(server, "GET", "/api/license/status", cookie=cookie, proof=False)[0] == 403
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

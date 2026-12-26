@@ -161,4 +161,9 @@ test('source launch requires absolute paths and never accepts arbitrary commands
   assert.throws(() => sourceConfiguration(['--sentriface-data-dir=/a', '--sentriface-data-dir=/b', '--sentriface-python=' + python], { packaged: false }));
   assert.throws(() => sourceConfiguration(['--sentriface-data-dir=/a', '--sentriface-python=' + python, '--sentriface-runtime=shell'], { packaged: false }));
   assert.throws(() => sourceConfiguration(['--sentriface-data-dir=/a', '--sentriface-python=' + python], { packaged: true }));
+  assert.equal(config.profile, null);
+  const defence = sourceConfiguration(['--sentriface-data-dir=' + path.resolve('lib-x'), '--sentriface-python=' + python, '--sentriface-profile=defence'], { packaged: false });
+  assert.deepEqual(defence.args.slice(-2), ['--development-profile', 'defence']);
+  assert.throws(() => sourceConfiguration(['--sentriface-data-dir=/a', '--sentriface-python=' + python, '--sentriface-profile=commercial'], { packaged: false }));
+  assert.throws(() => sourceConfiguration(['--sentriface-data-dir=/a', '--sentriface-python=' + python, '--sentriface-profile=civilian', '--sentriface-profile=defence'], { packaged: false }));
 });

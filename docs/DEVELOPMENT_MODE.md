@@ -16,7 +16,7 @@ To try the Civilian or Defence application profile without a licence, add `--pro
 
 ### Opt-in desktop window (unreleased)
 
-`./run.sh desktop` or `.\run.ps1 desktop` opens the same synthetic source runtime in a sandboxed Electron window instead of a browser tab. The first run downloads the pinned Electron runtime and verifies its SHA-256. Browser mode stays the default. See the [desktop record](desktop/README.md) for security, lifecycle, rollback and tests.
+`./run.sh desktop` or `.\run.ps1 desktop` opens the same synthetic source runtime in a sandboxed Electron window instead of a browser tab. The first run downloads the pinned Electron runtime and verifies its SHA-256. Browser mode stays the default. `desktop` also accepts `--profile civilian|defence` with the same eligibility checks as `dev`. See the [desktop record](desktop/README.md) for security, lifecycle, rollback and tests.
 
 ## Build and test
 

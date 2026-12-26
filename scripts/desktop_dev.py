@@ -98,20 +98,27 @@ def host_environment(env: dict[str, str]) -> dict[str, str]:
     return {name: value for name, value in env.items() if not name.upper().startswith(blocked)}
 
 
-def host_command(executable: Path, data_dir: Path, runtime: str, entry: Path | None = None) -> list[str]:
-    return [
+def host_command(executable: Path, data_dir: Path, runtime: str, entry: Path | None = None,
+                 profile: str | None = None) -> list[str]:
+    command = [
         str(executable),
         str(entry or DESKTOP),
         f"--sentriface-data-dir={data_dir}",
         f"--sentriface-python={Path(sys.executable).absolute()}",
         f"--sentriface-runtime={runtime}",
     ]
+    if profile:
+        # The backend repeats the eligibility check before opening any data (#242).
+        command.append(f"--sentriface-profile={profile}")
+    return command
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--data-dir", type=Path, required=True, help="source-development library location")
     parser.add_argument("--runtime", choices=("dev", "onnx"), default="dev")
+    parser.add_argument("--development-profile", choices=("civilian", "defence"),
+                        help="simulate Civilian or Defence in unlicensed source development (#242)")
     parser.add_argument("--archive", type=Path, help="pre-downloaded pinned Electron ZIP for offline machines")
     parser.add_argument("--fetch-only", action="store_true", help="verify the runtime and exit")
     args = parser.parse_args(argv)
@@ -122,7 +129,10 @@ def main(argv: list[str] | None = None) -> int:
     data_dir = args.data_dir.expanduser().absolute()
     print("SentriFace desktop mode (unreleased engineering feature)")
     print(f"Source-development data: {data_dir}")
-    return subprocess.call(host_command(executable, data_dir, args.runtime), env=host_environment(dict(os.environ)), cwd=ROOT)
+    if args.development_profile:
+        print(f"Development profile: {args.development_profile} (simulated; no licence is issued or changed)")
+    command = host_command(executable, data_dir, args.runtime, profile=args.development_profile)
+    return subprocess.call(command, env=host_environment(dict(os.environ)), cwd=ROOT)
 
 
 if __name__ == "__main__":
