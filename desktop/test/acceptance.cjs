@@ -39,6 +39,8 @@ host.host.dialog = {
 const steps = fs.readFileSync(path.join(__dirname, 'steps.js'), 'utf8');
 const workflows = fs.readFileSync(path.join(__dirname, 'workflows.js'), 'utf8');
 const folder = process.env.SFE_ACCEPTANCE_FOLDER;
+// Reference media cannot later become Event media, so Check a photo uses a different image.
+const checkPng = process.env.SFE_ACCEPTANCE_CHECK ? fs.readFileSync(process.env.SFE_ACCEPTANCE_CHECK).toString('base64') : png;
 const operator = { username: 'acceptance-operator', password: account.password + '-operator' };
 // Request activity during the idle trial: path and whether it declared itself automatic.
 const idleRequests = [];
@@ -72,24 +74,33 @@ host.events.once('created', win => {
 // Falls back to page-built files when the debugger is unavailable.
 async function chooseFolder(contents, run) {
   const files = fs.readdirSync(folder, { recursive: true }).filter(name => name.endsWith('.png')).map(name => path.join(folder, name));
+  const send = (method, params) => contents.debugger.sendCommand(method, params);
+  // Returns how many files the input holds after the call.
+  const setFiles = async list => {
+    const { root } = await send('DOM.getDocument', { depth: -1, pierce: true });
+    const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: 'input[type=file][webkitdirectory]' });
+    const { object } = await send('DOM.resolveNode', { nodeId });
+    await send('DOM.setFileInputFiles', { nodeId, files: list });
+    const { result } = await send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true,
+      functionDeclaration: 'function () { return this.files.length; }' });
+    return result.value;
+  };
+  let reason = '';
   try {
     contents.debugger.attach('1.3');
     try {
-      const { root } = await contents.debugger.sendCommand('DOM.getDocument', { depth: -1, pierce: true });
-      const { nodeId } = await contents.debugger.sendCommand('DOM.querySelector', { nodeId: root.nodeId, selector: 'input[type=file][webkitdirectory]' });
-      try {
-        await contents.debugger.sendCommand('DOM.setFileInputFiles', { nodeId, files: [folder] });
-        return { method: 'debugger-directory', files: files.length };
-      } catch {
-        await contents.debugger.sendCommand('DOM.setFileInputFiles', { nodeId, files });
-        return { method: 'debugger-files', files: files.length };
-      }
+      if (await setFiles([folder]).catch(() => 0)) return { method: 'debugger-directory', files: files.length };
+      if (await setFiles(files)) return { method: 'debugger-files', files: files.length };
+      reason = 'no files accepted';
     } finally {
       contents.debugger.detach();
     }
   } catch (error) {
+    reason = String(error.message).slice(0, 120);
+  }
+  {
     await run('queueFallback', files.map(file => ({ name: path.basename(file), data: fs.readFileSync(file).toString('base64') })));
-    return { method: 'page-files', files: files.length, reason: String(error.message).slice(0, 120) };
+    return { method: 'page-files', files: files.length, reason };
   }
 }
 
@@ -232,7 +243,7 @@ host.events.on('shown', async win => {
         const nativePicker = process.env.SFE_ACCEPTANCE_PICKER === '1';
         if (!nativePicker) {
           // No native chooser automation here. Continue with a page-supplied photo.
-          await attempt('photo-upload', async () => { await flow('pickerArm'); return run('upload', png); });
+          await attempt('photo-upload', async () => { await flow('pickerArm'); return run('upload', checkPng); });
         }
         for (const action of nativePicker ? ['cancel', 'select'] : []) {
           await attempt('picker-' + action, async () => {
@@ -248,6 +259,9 @@ host.events.on('shown', async win => {
           });
         }
         await attempt('draft', async () => {
+          // The draft needs a recognition result. Supply one if the chooser did not.
+          const ready = await contents.executeJavaScript("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Save as an Event…')", true);
+          if (!ready) { await flow('pickerArm'); await run('upload', checkPng); }
           await run('draft', canary);
           await delay(2500);
           return { checkpointed: await run('checkpointed', canary) };
@@ -315,13 +329,14 @@ host.events.on('shown', async win => {
       await shot('idle-expired');
     } else if (scenario === 'interrupt') {
       await run('workspace');
+      await contents.executeJavaScript('(' + workflows + ')("pickerArm", null)', true);
       host.events.on('request', (allowed, details) => {
         if (allowed && /\/api\/(upload-chunk|recognize)$/.test(new URL(details.url).pathname) && !host.host.closing) {
           emit('interrupted', new URL(details.url).pathname);
           setTimeout(() => win.close(), 15);
         }
       });
-      void run('upload', png).catch(() => {});
+      void run('upload', png).catch(() => { emit('failed', 'upload did not start'); win.close(); });
       return;
     } else if (scenario === 'bench') {
       await run('workspace');

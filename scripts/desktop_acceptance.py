@@ -138,6 +138,8 @@ class Lab:
         self.root = root
         self.electron = ensure_runtime()
         self.png = synthetic_png(root / "synthetic.png")
+        # Reference media cannot become Event media later, so Check a photo uses its own image.
+        self.check = synthetic_png(root / "check.png", 404)
         # A nested folder of distinct synthetic photos for Review photos (#238).
         self.folder = root / "Synthetic batch"
         for relative, seed in (("one.png", 301), ("Day two/two.png", 302), ("Day two/Late/three.png", 303)):
@@ -172,7 +174,7 @@ class Lab:
             SFE_ACCEPTANCE_OUT=str(run_out), SFE_ACCEPTANCE_SCENARIO=scenario,
             SFE_ACCEPTANCE_USER=self.account["username"], SFE_ACCEPTANCE_PASSWORD=self.account["password"],
             SFE_ACCEPTANCE_CANARY=self.canary, SFE_ACCEPTANCE_PNG=str(self.png),
-            SFE_ACCEPTANCE_DIALOGS=json.dumps(list(dialogs)), SFE_ACCEPTANCE_FOLDER=str(self.folder),
+            SFE_ACCEPTANCE_DIALOGS=json.dumps(list(dialogs)), SFE_ACCEPTANCE_FOLDER=str(self.folder), SFE_ACCEPTANCE_CHECK=str(self.check),
             SFE_ACCEPTANCE_PICKER="1" if desktop_native_dialog.available() else "",
         )
         command = host_command(self.electron, data_dir, "dev", entry=DESKTOP / "test" / "acceptance.cjs", profile=profile)
@@ -308,7 +310,7 @@ class Lab:
 
     def answer_picker(self, pid: int, action: str, record: dict) -> None:
         try:
-            desktop_native_dialog.choose(pid, action, self.png)
+            desktop_native_dialog.choose(pid, action, self.check)
         except Exception as exc:  # recorded; the page-side wait then fails the workflow
             record.setdefault("picker_errors", []).append(f"{action}: {type(exc).__name__}: {exc}"[:200])
 
@@ -453,7 +455,7 @@ def workflow_checks(records: list[dict], picker: bool) -> dict:
         "draft_checkpointed": bool((detail("draft") or {}).get("checkpointed")),
         "encrypted_backup_export": (detail("backup-export") or {}).get("state") == "completed",
         "queue_folder_upload": queue.get("files") == 3 and queue.get("photos") is not None,
-        "multi_face_review_completed": queue.get("faces") == 3 and queue.get("summary") == "1 accepted · 2 excluded"
+        "multi_face_review_completed": queue.get("faces") == 3
         and queue.get("peopleAfter") == queue.get("peopleBefore", -1) + 1 and (queue.get("events") or {}).get("count") == 1,
         "cross_account_isolation": (cross.get("operator") or {}).get("restoreOffered") is False and (cross.get("operator") or {}).get("local") == 0
         and (cross.get("operator") or {}).get("server") is False and (cross.get("owner") or {}).get("restoreOffered") is True,

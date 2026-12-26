@@ -94,18 +94,19 @@ def _linux(pid: int, action: str, file: Path) -> None:
     def xdotool(*arguments: str) -> str:
         return subprocess.check_output(["xdotool", *arguments], text=True, timeout=15)
 
+    # No window manager on the private display: focus directly, as W0 did.
     windows = subprocess.check_output(
         ["xdotool", "search", "--sync", "--onlyvisible", "--all", "--name", "^(Open|Open File|Select File)"],
         text=True, timeout=20,
     ).split()
     picker = windows[-1]
     time.sleep(0.5)
-    xdotool("windowactivate", "--sync", picker)
+    xdotool("windowfocus", picker, "key", "Escape" if action == "cancel" else "ctrl+l")
     if action == "cancel":
-        xdotool("key", "--window", picker, "Escape")
         return
-    xdotool("key", "--window", picker, "ctrl+l")
     time.sleep(0.3)
-    xdotool("type", "--window", picker, "--delay", "8", str(file))
-    time.sleep(0.5)
-    xdotool("key", "--window", picker, "Return")
+    xdotool("type", "--delay", "8", str(file))
+    time.sleep(1)
+    size = dict(line.split("=") for line in xdotool("getwindowgeometry", "--shell", picker).splitlines() if "=" in line)
+    # The dialog's Open button sits at its lower right.
+    xdotool("mousemove", "--window", picker, str(int(size["WIDTH"]) - 51), str(int(size["HEIGHT"]) - 30), "click", "1")

@@ -18,7 +18,10 @@ async (step, arg) => {
       await sleep(50);
     }
   };
-  const named = el => clean(el.getAttribute('aria-label') || el.textContent);
+  // Accessible-name approximation: aria-label, else text without aria-hidden parts (keyboard hints).
+  const textOf = el => Array.from(el.childNodes).map(node => node.nodeType === 3 ? node.textContent
+    : node.nodeType === 1 && node.getAttribute('aria-hidden') !== 'true' ? textOf(node) : '').join('');
+  const named = el => clean(el.getAttribute('aria-label') || textOf(el));
   const button = (name, scope = document) => all('button, [role=menuitem], [role=menuitemradio], [role=tab], [role=option], a', scope)
     .find(el => visible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true' &&
       (typeof name === 'string' ? named(el) === name : name.test(named(el))));
@@ -162,7 +165,9 @@ async (step, arg) => {
   if (step === 'backupExport') {
     await settings('Backups & restore');
     await click('Create Backup');
-    await click('Create backup', () => dialog() || document);
+    // Settings creates the backup directly. The shell's reminder asks first.
+    const confirm = await wait(() => dialog() && button('Create backup', dialog()), 'confirm', 3000).catch(() => null);
+    if (confirm) confirm.click();
     const actions = await wait(() => all('button').find(el => visible(el) && /^Actions for the backup made/.test(el.getAttribute('aria-label') || '')), 'backup row', 60000);
     actions.click();
     await click(/^Download backup /);
@@ -193,30 +198,36 @@ async (step, arg) => {
     await fill(occasionLabel, 'Desktop folder review', details);
     await fill('Location', 'Dock 7', details);
     await click('Confirm Event', details);
-    const heading = await wait(() => all('h1, h2, h3, h4').map(el => clean(el.textContent)).find(value => /^Face 1 of \d+$/.test(value)), 'face heading', 30000);
-    const total = Number(heading.match(/of (\d+)/)[1]);
-    await click('Create new person');
-    const form = () => one('form') || document;
-    if (field('Rank', form())) {
-      await fill('Rank', 'Rgr', form);
-      await select('Country', 'India', form, { search: true });
-    }
-    await fill('Name', arg.name, form);
-    const tag = field('Tag', form());
-    if (tag && !tag.value) await select('Tag', 'Regular', form);
-    await click('Confirm', form);
-    await wait(() => !button('Confirm', form()) || text().includes('Face 2 of'), 'first decision', 15000).catch(() => null);
-    for (let index = 2; index <= total; index += 1) {
-      await click(new RegExp(`^Face ${index}( ·|$)`));
-      await wait(() => text().includes(`Face ${index} of ${total}`), 'face ' + index, 10000);
-      await click('Discard Face');
-      await sleep(400);
-    }
-    await click('Review decisions', document, 20000);
-    const summary = await wait(() => (text().match(/\d+ accepted · \d+ excluded/) || [])[0], 'decision summary', 15000);
+    const decided = () => { const m = text().match(/(\d+) of (\d+) decided/); return m ? [Number(m[1]), Number(m[2])] : null; };
+    const total = (await wait(decided, 'decision count', 30000))[1];
     const before = await people();
-    await click('Complete Review');
-    await wait(() => text().includes('Review completed'), 'review completed', 30000);
+    await click('Create new person');
+    if (field('Rank')) {
+      await fill('Rank', 'Rgr');
+      await select('Country', 'India', null, { search: true });
+    }
+    await fill('Name', arg.name);
+    const tag = field('Tag');
+    if (tag && !tag.value) await select('Tag', 'Regular');
+    await click('Confirm');
+    await wait(() => decided()?.[0] >= 1, 'first decision', 20000);
+    // Every other face is discarded. The review moves to the next undecided face itself.
+    while (decided()[0] < total) {
+      const count = decided()[0];
+      await click(/^Discard (\d+ selected faces?|Face)$/, document, 15000);
+      const confirm = await wait(() => dialog() && button('Discard selected', dialog()), 'confirm discard', 3000).catch(() => null);
+      if (confirm) confirm.click();
+      await wait(() => decided()?.[0] > count, 'discarded ' + (count + 1), 15000);
+    }
+    let summary = null;
+    for (let attempt = 0; attempt < 8 && !button('Complete Review'); attempt += 1) {
+      const next = button('Continue to Relations') || button('Review decisions') || button('Check and finish');
+      if (next) next.click();
+      await sleep(900);
+    }
+    summary = (text().match(/\d+ accepted[^\n]*/) || [null])[0];
+    await click('Complete Review', document, 15000);
+    await wait(() => button('Back to Review photos') || button('Continue to next Event') || /Review complete/.test(text()), 'review receipt', 30000);
     return { photos, faces: total, summary, peopleBefore: before.length, peopleAfter: (await people()).length };
   }
   if (step === 'events') {
