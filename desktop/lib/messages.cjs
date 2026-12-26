@@ -27,6 +27,11 @@ module.exports = {
   backendStopped: 'SentriFace stopped unexpectedly. Saved records and checkpointed drafts are kept. Sign in again after it restarts.',
   rendererLost: 'The SentriFace window stopped responding twice. SentriFace will close to protect your records. Saved records and checkpointed drafts are kept.',
   finishing: 'SentriFace is finishing saving your work and will close automatically.',
+  protectionLost: 'SentriFace stopped to protect your records. Its offline protection (the Windows Defender Firewall rules ' +
+    'for this installation) is no longer in place, so it will not run until the protection is restored. Work that was ' +
+    'already being saved was completed. Saved records and checkpointed drafts are kept. Ask your administrator to ' +
+    'restore the protection, or reinstall SentriFace, then choose Try again. Support code: protection-lost.',
+  missingService: 'SentriFace is not installed completely: its local service is missing. Reinstall SentriFace. Your files have been kept.',
   finishingText: (active, seconds, stalled) => {
     const work = active === null ? 'Your work' : active === 1 ? '1 operation' : `${active} operations`;
     const lines = [`Finishing saving your work. ${work} still in progress${seconds ? ` (${seconds} s)` : ''}.`,

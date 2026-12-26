@@ -264,3 +264,36 @@ test('startup failures that a retry cannot fix offer only Close', () => {
   for (const retryable of ['startup', 'timeout', 'protocol', 'spawn', 'models']) assert.ok(!messages.FINAL_STARTUP_REASONS.includes(retryable));
   assert.throws(() => messages.FINAL_STARTUP_REASONS.push('x'));
 });
+
+test('a crash after a stop record is still a crash, and a protection stop carries its reason', async () => {
+  const child = fakeChild();
+  const backend = new Backend({ command: 'backend', args: [], env: {}, spawnImpl: () => child });
+  const statuses = [];
+  backend.on('status', status => statuses.push(status));
+  const ready = new Promise(resolve => backend.once('ready', resolve));
+  backend.start();
+  child.stdout.write(JSON.stringify({ protocol: 1, status: 'ready', port: 50126, proof: 'a'.repeat(64), session: 'Y'.repeat(43), product: 'SentriFace Edge', edition: 'edge' }) + '\n');
+  await ready;
+  child.stdout.write('{"protocol":1,"status":"stopping","reason":"protection"}\n{"protocol":1,"status":"stopped","elapsed":0}\n');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(statuses[0].reason, 'protection');
+  const exit = new Promise(resolve => backend.once('exit', resolve));
+  child.emit('exit', 3221225477, null); // access violation after the record
+  const result = await exit;
+  assert.equal(result.expected, false);
+  assert.equal(result.finished.status, 'stopping');
+});
+
+test('loss of offline protection is explained, offers recovery and names a support code', () => {
+  assert.match(messages.protectionLost, /offline protection/);
+  assert.match(messages.protectionLost, /Windows Defender Firewall/);
+  assert.match(messages.protectionLost, /Try again/);
+  assert.match(messages.protectionLost, /kept/);
+  assert.match(messages.protectionLost, /protection-lost/);
+  assert.match(messages.missingService, /Reinstall/);
+  // The host routes the reason to its own handler and ignores the following exit.
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.cjs'), 'utf8');
+  assert.match(main, /status\.reason === 'protection'\) return protectionLost\(backend\)/);
+  assert.match(main, /host\.phase === 'protection'\) return;/);
+  assert.match(main, /ELECTRON_ENABLE_LOGGING/);
+});

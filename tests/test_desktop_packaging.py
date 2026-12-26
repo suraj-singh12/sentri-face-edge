@@ -48,7 +48,9 @@ def test_the_installer_firewalls_both_programs_and_removes_only_its_rules():
     assert "InstallRule(ExpandConstant('{app}\\{#MyBackendExe}'), '{#MyBackendRule}'" in ISS
     assert "InstallRule(ExpandConstant('{app}\\{#MyHostExe}'), '{#MyHostRule}'" in ISS
     uninstall = ISS.split("[UninstallRun]", 1)[1].split("[Code]", 1)[0]
-    assert "-RuleName {#MyHostRule}" in uninstall and "-RuleName {#MyBackendRule}" in uninstall
+    assert "-Name '{#MyHostRule}','{#MyBackendRule}'" in uninstall and "Remove-NetFirewallRule" in uninstall
+    # No installed removal script whose default is the browser rule.
+    assert "Remove-OfflinePolicy.ps1" not in ISS
     # Setup refuses to continue when a rule cannot be verified, and rolls back a failed first install.
     assert "SentriFace offline firewall setup or verification failed" in ISS
     assert "procedure DeinitializeSetup" in ISS and "RemoveRules()" in ISS
@@ -126,3 +128,20 @@ def test_the_ffmpeg_notice_names_source_licence_and_replacement():
     for text in ("proprietary_codecs=false", "Lesser General Public License", "Corresponding source", "replace ffmpeg.dll",
                  module.pins()["ffmpeg"]["library"]["win32-x64"]):
         assert text in notice
+
+
+def test_only_sealed_installers_leave_the_runner_and_inputs_never_reach_script_text():
+    # Plain text checks: the project does not depend on a YAML parser.
+    package = WORKFLOW.split("\n  corresponding-source:", 1)[0]
+    uploads = package.split("uses: actions/upload-artifact")[1:]
+    assert len(uploads) == 2
+    sealed = uploads[1]
+    assert "path: desktop-delivery/*.sealed" in sealed and "retention-days: 1" in sealed
+    assert "desktop-delivery" not in uploads[0]
+    guard = package.split("- name: Retain the sealed delivery for one day", 1)[1].split("uses:", 1)[0]
+    assert "workflow_dispatch" in guard and "RECIPIENT_KEY" in guard
+    scripts = [block.split("\n      - ", 1)[0] for block in package.split("run: |")[1:]]
+    assert scripts and all("${{" not in block for block in scripts)
+    assert "- name: Accept only known editions" in package.split("steps:", 1)[1].split("- uses:", 1)[0]
+    source = WORKFLOW.split("\n  corresponding-source:", 1)[1]
+    assert "runs-on: ubuntu-latest" in source and "out/*.zip" in source

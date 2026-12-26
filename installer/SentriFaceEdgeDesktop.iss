@@ -82,7 +82,6 @@ Source: "..\EULA.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\packaging\windows\Install-OfflinePolicy.ps1"; Flags: dontcopy
-Source: "..\packaging\windows\Remove-OfflinePolicy.ps1"; DestDir: "{app}\support"; Flags: ignoreversion
 
 [InstallDelete]
 ; A reinstall replaces the backend completely, so no stale module from another build remains.
@@ -99,8 +98,8 @@ Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyHostExe}"; WorkingDir:
 Filename: "{app}\{#MyHostExe}"; Description: "Open {#MyAppName}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\support\Remove-OfflinePolicy.ps1"" -RuleName {#MyHostRule}"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveDesktopHostFirewall"
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\support\Remove-OfflinePolicy.ps1"" -RuleName {#MyBackendRule}"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveDesktopBackendFirewall"
+; Inline and by exact name: no removal script that defaults to the browser rule is left installed.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -Command ""Get-NetFirewallRule -Name '{#MyHostRule}','{#MyBackendRule}' -ErrorAction SilentlyContinue | Remove-NetFirewallRule"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveDesktopFirewallRules"
 
 [Code]
 var
@@ -269,8 +268,16 @@ begin
     FailureReason := 'Setup could not ask the SentriFace desktop app to close. Close it and try again.';
     exit;
   end;
-  // 3: no backend of this user accepted the signal. Only acceptable if nothing is left running.
-  if (ResultCode <> 0) and (ResultCode <> 3) then begin
+  // 3: no service of this user's library accepted the signal (for example, the app runs for another account).
+  if ResultCode = 3 then begin
+    if WaitForApplicationExit(5, Exited) and Exited then begin
+      Result := True;
+      exit;
+    end;
+    FailureReason := 'The SentriFace desktop app is open for another Windows account or did not accept the request to close. Close it there and try again.';
+    exit;
+  end;
+  if ResultCode <> 0 then begin
     FailureReason := 'The SentriFace desktop app did not accept the request to close (code ' + IntToStr(ResultCode) + '). Close it and try again.';
     exit;
   end;

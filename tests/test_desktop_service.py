@@ -371,3 +371,24 @@ def test_a_desktop_build_never_serves_the_browser_interface(monkeypatch, capsys)
     for argv in (["--request-shutdown"], ["--release-self-test", "--self-test-report", "r"], ["--version"]):
         assert desktop_entry.main(argv) == 0
     assert seen == ["browser"] * 3
+
+
+def test_after_a_protection_loss_nothing_is_served_even_on_an_open_connection(desktop):
+    connection = http.client.HTTPConnection("127.0.0.1", desktop.server_port, timeout=10)
+    try:
+        def get(path):
+            connection.putrequest("GET", path, skip_host=True, skip_accept_encoding=True)
+            connection.putheader("Host", f"127.0.0.1:{desktop.server_port}")
+            connection.putheader(desktop_service.PROOF_HEADER, desktop.desktop_proof)
+            connection.putheader("X-SentriFace-Session", desktop.session_token)
+            connection.endheaders()
+            response = connection.getresponse()
+            response.read()
+            return response.status
+
+        assert get("/api/health") == 200
+        desktop.network_policy_violation = True  # the keep-alive socket stays open
+        assert get("/api/auth/status") == 503
+    finally:
+        connection.close()
+    assert call(desktop, "GET", "/api/health")[0] == 503

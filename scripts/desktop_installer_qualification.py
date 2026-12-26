@@ -378,6 +378,158 @@ def protection_failure(report: Report, label: str, rule: str) -> None:
     host.wait(10)
 
 
+def ui_window(pid: int, dialog: bool = False):
+    import uiautomation as auto
+
+    wanted = (lambda c: c == "#32770") if dialog else (lambda c: c.startswith("Chrome_WidgetWin"))
+    window = wait(lambda: next((w for w in visible_windows({pid}) if wanted(w["class"]) and w["title"]), None), 30, 0.5)
+    if window is None:
+        raise RuntimeError("window not found")
+    minimize_foreign()
+    ctypes.windll.user32.ShowWindow(window["hwnd"], 9)  # SW_RESTORE
+    ctypes.windll.user32.SetForegroundWindow(window["hwnd"])
+    root = auto.ControlFromHandle(window["hwnd"])
+    try:
+        root.SetActive()
+    except Exception:  # noqa: BLE001 - activation is best effort; focus is checked per field
+        pass
+    return root
+
+
+def scrolled(control):
+    """Bring an element into view through its own UI Automation pattern, never by coordinates."""
+    try:
+        control.GetScrollItemPattern().ScrollIntoView()
+    except Exception:  # noqa: BLE001 - elements already in view may not offer the pattern
+        pass
+    return control
+
+
+def type_into(root, label: str, value: str) -> bool:
+    import uiautomation as auto
+
+    field = scrolled(root.EditControl(Name=label, searchDepth=60))
+    field.SetFocus()
+    focused = bool(wait(lambda: field.HasKeyboardFocus, 3, 0.2))
+    if focused:
+        auto.SendKeys(value, interval=0.02, waitTime=0.2)
+    return focused
+
+
+def short_texts(pid: int) -> list[str]:
+    return [t for t in ui_texts({pid}) if len(t) < 160][:40]
+
+
+def host_process() -> subprocess.Popen | psutil.Process:
+    hosts = [p for p in own_processes() if p.info["name"].casefold() == HOST.casefold() and
+             not any(a.startswith("--type=") for a in (p.cmdline() or []))]
+    if not hosts:
+        raise RuntimeError("the desktop window process is not running")
+    return hosts[0]
+
+
+def create_owner_account(report: Report, pid: int, password: str) -> bool:
+    root = ui_window(pid)
+    focus = {label: type_into(root, label, value)
+             for label, value in (("Account name", "owner"), ("Password", password), ("Confirm password", password))}
+    name = root.EditControl(Name="Account name", searchDepth=60).GetValuePattern().Value
+    report.observe("account_fields_focused", focus)
+    report.check("owner-account fields take keyboard focus and input", all(focus.values()) and name == "owner", name_ok=name == "owner")
+    report.screenshot("owner-account-filled")
+    button = scrolled(root.ButtonControl(Name="Create account", searchDepth=60))
+    rect = button.BoundingRectangle
+    report.observe("create_account_button", {"top": rect.top, "bottom": rect.bottom, "screen_height": ctypes.windll.user32.GetSystemMetrics(1)})
+    report.check("Create account is reachable by scrolling at this screen size",
+                 0 <= rect.top and rect.bottom <= ctypes.windll.user32.GetSystemMetrics(1))
+    report.screenshot("owner-account-submit-in-view")
+    button.GetInvokePattern().Invoke()
+    return bool(wait(lambda: not any(FIRST_RUN in t for t in ui_texts({pid})), 60, 1.0))
+
+
+def licence_screen(report: Report, pid: int) -> bool:
+    """The restricted Settings view of an unlicensed installed build: licence panel with Activate."""
+    seen: list[str] = []
+
+    def shown():
+        nonlocal seen
+        seen = ui_texts({pid})
+        return any("licen" in t.casefold() for t in seen) and any(t == "Activate" for t in seen)
+
+    ok = bool(wait(shown, 60, 1.0))
+    report.observe("licence_screen_texts", [t for t in seen if len(t) < 120][:40])
+    return ok
+
+
+def sign_in_with_keyboard(report: Report, pid: int, password: str) -> bool:
+    """Account name, Tab to Password, Enter: the keyboard path an operator uses."""
+    import uiautomation as auto
+
+    try:
+        root = ui_window(pid)
+        if not type_into(root, "Account name", "owner"):
+            return False
+        auto.SendKeys("{Tab}", waitTime=0.3)
+        moved = bool(root.EditControl(Name="Password", searchDepth=60).HasKeyboardFocus)
+        auto.SendKeys(password, interval=0.02, waitTime=0.2)
+        auto.SendKeys("{Enter}", waitTime=0.5)
+        signed_in = bool(wait(lambda: not any(SIGN_IN in t for t in ui_texts({pid})), 60, 1.0))
+        report.observe("keyboard_sign_in", {"tab_moved_to_password": moved, "signed_in": signed_in})
+        return moved and signed_in
+    except Exception as exc:  # noqa: BLE001
+        report.observe("keyboard_sign_in_error", f"{type(exc).__name__}: {str(exc)[:200]}")
+        return False
+
+
+def restore_rule(which: str, program: Path) -> None:
+    """Restore a rule exactly as the installer creates it, with the shipped policy script."""
+    script = Path(__file__).resolve().parents[1] / "packaging" / "windows" / "Install-OfflinePolicy.ps1"
+    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(script),
+                    "-ExecutablePath", str(program), "-RuleName", RULES[which],
+                    "-DisplayName", f"SentriFace Edge Desktop (Experimental) {which} - deny outbound connections"],
+                   check=True, timeout=120, capture_output=True)
+
+
+def press_dialog(pid: int, name: str) -> None:
+    dialog = ui_window(pid, dialog=True)
+    dialog.ButtonControl(Name=name, searchDepth=12).GetInvokePattern().Invoke()
+
+
+def runtime_protection_loss(report: Report, which: str, program: Path, *, restore: bool, password: str | None = None) -> None:
+    label = f"{which} rule lost mid-session"
+    host = host_process()
+    powershell(f"Remove-NetFirewallRule -Name '{RULES[which]}' -ErrorAction Stop")
+    removed = time.monotonic()
+    shown, texts = wait_for_text("no longer in place", 90)
+    report.check(f"{label}: the operator is told why SentriFace stopped", shown, texts=None if shown else texts[:25])
+    report.metric(f"protection_loss_detected_seconds_{which}", round(time.monotonic() - removed, 1) if shown else None)
+    report.check(f"{label}: the service stops serving", bool(wait(lambda: not listening(backends()), 60)))
+    report.check(f"{label}: the application window is hidden",
+                 not [w for w in visible_windows({host.pid}) if w["class"].startswith("Chrome_WidgetWin")])
+    report.check(f"{label}: firewall policy was not weakened", firewall_rule(RULES[which]) is None and
+                 firewall_rule(BROWSER_RULE) is not None)
+    report.screenshot(f"protection-lost-{which}")
+    if restore:
+        restore_rule(which, program)
+        press_dialog(host.pid, "Try again")
+        back, _ = wait_for_text(SIGN_IN if password else FIRST_RUN, 90)
+        report.check(f"{label}: Try again recovers normally once protection is restored", back and len(backends()) == 1)
+        if password:
+            report.check(f"{label}: signing in again reaches the licence screen",
+                         sign_in_with_keyboard(report, host.pid, password) and licence_screen(report, host.pid))
+    else:
+        press_dialog(host.pid, "Try again")
+        refused, texts = wait_for_text("could not confirm its offline protection", 90)
+        report.check(f"{label}: Try again without protection is refused", refused and not listening(backends()),
+                     texts=None if refused else texts[:25])
+        report.screenshot(f"protection-still-missing-{which}")
+        press_dialog(host.pid, "Close")
+        gone = wait(lambda: not own_processes(), 60)
+        report.check(f"{label}: Close leaves no SentriFace process running", bool(gone),
+                     remaining=[p.info["name"] for p in own_processes()])
+        if not gone:
+            kill_all()
+
+
 def qualify(installer: Path, manifest: dict, edition: str, report: Report, work: Path) -> None:
     product = PRODUCTS[edition]
     library = Path(os.environ["LOCALAPPDATA"]) / "SentriFace"
@@ -471,44 +623,25 @@ def qualify(installer: Path, manifest: dict, edition: str, report: Report, work:
     report.check("second instance exits and leaves one backend", bool(exited) and len(backends()) == 1,
                  backends=len(backends()))
 
-    # Owner account, then the licence entry screen of an unlicensed installed build.
-    licensed_screen = account_created = False
+    # Owner account through UI Automation elements only: no screen coordinates, so a control below
+    # the visible part of a 1024x768 window is scrolled into view, focused and invoked.
+    password = "Lantern-" + secrets.token_hex(6) + "-Quartz-58"
+    account_created = licensed_screen = False
     try:
-        import uiautomation as auto
-
-        password = "Lantern-" + secrets.token_hex(6) + "-Quartz-58"
-        window = next(w for w in visible_windows({host.pid}) if w["class"].startswith("Chrome_WidgetWin") and w["title"])
-        report.observe("foreign_windows_minimized", minimize_foreign())
-        ctypes.windll.user32.SetForegroundWindow(window["hwnd"])
-        root = auto.ControlFromHandle(window["hwnd"])
-        typed = {}
-        for label, value in (("Account name", "owner"), ("Password", password), ("Confirm password", password)):
-            field = root.EditControl(Name=label, searchDepth=60)
-            # A real click activates the window and focuses the field, so the keystrokes land there.
-            field.Click(simulateMove=False, waitTime=0.3)
-            typed[label] = bool(field.HasKeyboardFocus)
-            auto.SendKeys(value, interval=0.02, waitTime=0.3)
-        name_field = root.EditControl(Name="Account name", searchDepth=60)
-        if name_field.GetValuePattern().Value != "owner":
-            # Keystrokes did not land. Fall back to UI Automation values, which Chromium turns into input events.
-            for label, value in (("Account name", "owner"), ("Password", password), ("Confirm password", password)):
-                root.EditControl(Name=label, searchDepth=60).GetValuePattern().SetValue(value)
-            typed["fallback"] = "value-pattern"
-        report.observe("account_fields_focused", typed)
-        report.screenshot("owner-account-filled")
-        root.ButtonControl(Name="Create account", searchDepth=60).Click(simulateMove=False, waitTime=0.5)
-        account_created = bool(wait(lambda: not any(FIRST_RUN in t for t in ui_texts({host.pid})), 60, 1.0))
+        account_created = create_owner_account(report, host.pid, password)
         report.check("owner account created through the installed window", account_created,
-                     texts=None if account_created else [t for t in ui_texts({host.pid}) if len(t) < 160][:40])
-        licensed_screen, texts = wait_for_text("licen", 60)
+                     texts=None if account_created else short_texts(host.pid))
+        licensed_screen = licence_screen(report, host.pid)
         report.check("unlicensed installed build asks for a licence after the owner account", licensed_screen,
-                     texts=None if licensed_screen else texts[:30])
-        report.observe("after_account_texts", [t for t in texts if len(t) < 120][:40])
+                     texts=None if licensed_screen else short_texts(host.pid))
     except Exception as exc:
-        report.check("unlicensed installed build asks for a licence after the owner account", False,
-                     error=f"{type(exc).__name__}: {str(exc)[:200]}")
+        report.check("owner account created through the installed window", False, error=f"{type(exc).__name__}: {str(exc)[:200]}")
+        report.check("unlicensed installed build asks for a licence after the owner account", False)
     report.screenshot("licence-entry")
-    report.metric("shutdown_seconds_window_close", stop_by_window(report, "first session", host))
+
+    # Protection lost mid-session (window rule): explained, nothing served, recovery once restored.
+    runtime_protection_loss(report, "host", host_exe, restore=True, password=password if account_created else None)
+    report.metric("shutdown_seconds_window_close", stop_by_window(report, "first session", host_process()))
     report.check("library kept after closing", library.is_dir())
 
     # Warm start with NODE_OPTIONS injection, then an external stop as the installer sends it.
@@ -521,7 +654,12 @@ def qualify(installer: Path, manifest: dict, edition: str, report: Report, work:
     report.metric("warm_start_seconds", warm)
     report.check("NODE_OPTIONS ignored by the installed host", not marker.exists())
     report.screenshot("warm-launch-sign-in")
+    report.check("owner account persists after restart: keyboard sign-in reaches the licence screen",
+                 account_created and sign_in_with_keyboard(report, host.pid, password) and licence_screen(report, host.pid))
+    report.screenshot("warm-launch-signed-in")
     report.metric("idle_after_warm_start", sample_usage(10))
+    # A longer idle sample with the protection watch active, to measure its cost.
+    report.metric("idle_60s_with_protection_watch", sample_usage(60))
     started = time.monotonic()
     helper = subprocess.run([str(backend_exe), "--request-shutdown"], timeout=60, cwd=backend_exe.parent)
     gone = wait(lambda: not own_processes(), 60)
@@ -531,7 +669,13 @@ def qualify(installer: Path, manifest: dict, edition: str, report: Report, work:
     if not gone:
         kill_all()
 
-    # Fail closed: each firewall rule removed in turn, then restored by reinstalling.
+    # Protection lost mid-session (service rule), not restored: Try again refuses, Close leaves nothing running.
+    host, _ = start_and_wait_interactive(report, "launch before service-rule loss", returning)
+    runtime_protection_loss(report, "backend", backend_exe, restore=False)
+    restore_rule("backend", backend_exe)
+    report.check("service rule restored for the next steps", rule_covers(firewall_rule(RULES["backend"]), backend_exe))
+
+    # Fail closed at start: each firewall rule removed in turn, then restored by reinstalling.
     for which in ("host", "backend"):
         protection_failure(report, f"{which} rule removed", RULES[which])
         code, seconds = run_installer(installer, work / f"reinstall-{which}.log")
@@ -543,7 +687,8 @@ def qualify(installer: Path, manifest: dict, edition: str, report: Report, work:
     # The library survives reinstall: the owner account still exists (sign-in, not first run).
     host, again = start_and_wait_interactive(report, "launch after reinstall", returning)
     report.metric("start_after_reinstall_seconds", again)
-    report.check("library and owner account kept through reinstall", account_created and again is not None)
+    report.check("library and owner account kept through reinstall", account_created and again is not None and
+                 sign_in_with_keyboard(report, host.pid, password) and licence_screen(report, host.pid))
 
     # Uninstall while the app is running: it is asked to close, then removed.
     removal = uninstaller()

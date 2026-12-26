@@ -84,6 +84,12 @@ class DesktopRequestHandler(SentriFaceApiHandler):
     def parse_request(self) -> bool:
         if not super().parse_request():
             return False
+        if getattr(self.server, "network_policy_violation", False):
+            # Offline protection was lost: nothing more is served, not even on an open
+            # keep-alive connection. Work already admitted finishes (#236 W3).
+            self.close_connection = True
+            self.send_error(HTTPStatus.SERVICE_UNAVAILABLE)
+            return False
         authority = f"127.0.0.1:{self.server.server_port}"
         proofs = self.headers.get_all(PROOF_HEADER) or []
         origins = self.headers.get_all("Origin") or []
@@ -204,6 +210,36 @@ def request_stop(server: SentriFaceApiServer, pipe: StatusPipe, reason: str) -> 
     server.graceful_shutdown()
 
 
+def protection_lost(server: SentriFaceApiServer, pipe: StatusPipe, rule: str, detail: str) -> None:
+    """Fail closed after a confirmed loss of either firewall rule during a session.
+
+    New requests are refused at once, admitted writes finish, and the host is told
+    why the service is stopping so it can explain it. Firewall policy is never touched.
+    """
+    server.network_policy_violation = True
+    server.log_event("desktop-protection-lost", rule=rule, error=detail[:200])
+    pipe.write(status_record("stopping", reason="protection"))
+    server.graceful_shutdown()
+
+
+def protection_targets() -> list[tuple[Path, str]]:
+    """The compiled service and the desktop window, each with its own outbound rule."""
+    return [
+        (Path(sys.executable).resolve(), build_shell.backend_rule_name()),
+        (host_executable(), build_shell.DESKTOP_HOST_RULE),
+    ]
+
+
+def start_protection_monitor(server: SentriFaceApiServer, pipe: StatusPipe, stop: threading.Event):
+    from sentriface.protection_monitor import ProtectionMonitor
+
+    # The browser server's 30-second check covers only the service. This one covers both programs.
+    server.network_policy_stop.set()
+    monitor = ProtectionMonitor(protection_targets(), lambda rule, detail: protection_lost(server, pipe, rule, detail))
+    threading.Thread(target=monitor.run, args=(stop,), name="sentriface-desktop-protection", daemon=True).start()
+    return monitor
+
+
 def packaged() -> bool:
     return bool(getattr(sys, "frozen", False)) or "__compiled__" in globals()
 
@@ -320,6 +356,9 @@ def main(argv: list[str] | None = None) -> int:
             target=lambda: installer_signal.wait() and request_stop(server, status, "requested"),
             name="sentriface-installer-shutdown", daemon=True,
         ).start()
+    if packaged() and sys.platform == "win32":
+        monitor = start_protection_monitor(server, status, stop)
+        server.log_event("desktop-protection-watch", mode="starting", targets=len(monitor.targets))
     server.log_event("desktop-ready", port=server.server_port)
     status.write(readiness_record(server))
     threading.Thread(

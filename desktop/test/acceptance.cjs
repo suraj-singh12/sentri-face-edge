@@ -110,6 +110,58 @@ async function chooseFolder(contents, run) {
   }
 }
 
+// The first-run owner form at a 1024x768 screen (content about 1008x689) at 100, 125, 150 and
+// 200 % display scaling. Zoom stands in for scaling: both shrink the CSS viewport the same way.
+// Every control must be reachable by scrolling and by real Tab key presses, and the page must
+// never need horizontal scrolling. Nothing here changes the form.
+async function accountLayout(win, contents) {
+  const original = { size: win.getContentSize(), zoom: contents.getZoomFactor() };
+  const results = [];
+  try {
+    win.setContentSize(1008, 689);
+    for (const scale of [1, 1.25, 1.5, 2]) {
+      contents.setZoomFactor(scale);
+      await delay(400);
+      await contents.executeJavaScript(`(() => {
+        const name = [...document.querySelectorAll('input')].find(i => i.labels?.[0]?.textContent.trim().startsWith('Account name'));
+        window.scrollTo(0, 0); name?.focus(); return Boolean(name);
+      })()`, true);
+      const order = [];
+      for (let press = 0; press < 14; press += 1) {
+        contents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' });
+        contents.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' });
+        await delay(120);
+        const focused = await contents.executeJavaScript(`(() => {
+          const el = document.activeElement; const r = el.getBoundingClientRect();
+          const label = el.labels?.[0]?.textContent.trim() || el.getAttribute('aria-label') || el.textContent.trim();
+          return { label: label.slice(0, 40), inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth };
+        })()`, true);
+        order.push(focused);
+        if (focused.label === 'Create account') break;
+      }
+      const probe = await contents.executeJavaScript(`(async () => {
+        const button = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Create account');
+        button.scrollIntoView({ block: 'center' });
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const r = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        const root = document.scrollingElement;
+        return { viewport: [innerWidth, innerHeight], scrollable: root.scrollHeight > innerHeight,
+          inView: r.top >= 0 && r.bottom <= innerHeight, uncovered: hit === button || button.contains(hit),
+          horizontalOverflow: root.scrollWidth > innerWidth + 1 };
+      })()`, true);
+      const reached = order.find(item => item.label === 'Create account');
+      results.push({ scale, ...probe, tabReachesSubmit: Boolean(reached), focusedInView: Boolean(reached?.inView),
+        tabStops: order.map(item => item.label) });
+    }
+  } finally {
+    contents.setZoomFactor(original.zoom);
+    win.setContentSize(...original.size);
+    await delay(300);
+  }
+  return results;
+}
+
 host.events.on('shown', async win => {
   shownCount += 1;
   const contents = win.webContents;
@@ -132,6 +184,7 @@ host.events.on('shown', async win => {
     const gate = await run('gate');
     emit('gate', gate.screen);
     if (shownCount === 1 && ['first-run', 'cycle'].includes(scenario) && gate.screen === 'setup') await shot('setup');
+    if (shownCount === 1 && scenario === 'first-run' && gate.screen === 'setup') emit('account-layout', await accountLayout(win, contents));
     if (scenario === 'renderer-crash' && shownCount === 2) {
       emit('recovered-gate', gate.text);
       await shot('renderer-recovered');

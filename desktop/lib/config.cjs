@@ -54,7 +54,7 @@ function packagedConfiguration(argv, { execPath, env, platform = process.platfor
   const appDir = path.dirname(path.resolve(execPath));
   const command = path.join(appDir, BACKEND_DIRECTORY, BACKEND_EXECUTABLE);
   const stat = fs.lstatSync(command, { throwIfNoEntry: false });
-  if (!stat || !stat.isFile() || stat.isSymbolicLink()) throw Error('Installed backend missing');
+  if (!stat || !stat.isFile() || stat.isSymbolicLink()) throw Object.assign(Error('Installed backend missing'), { code: 'SFE_MISSING_SERVICE' });
   const base = env.LOCALAPPDATA;
   if (!base || !path.isAbsolute(base)) throw Error('Local application data is unavailable');
   // The same library the installed browser edition uses (sentriface.paths.default_data_dir).
