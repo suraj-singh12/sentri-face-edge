@@ -120,3 +120,11 @@ Append immutable, dated evidence sets by phase, milestone and finding ID. Each e
 - [P2.2–P2.3 #211 Windows MAPIR, MUCT and PICS 2D consolidated report](evidence/phase-2/p2.2-p2.3/2026-12-21-windows-consolidated/report.html) · [Summary](evidence/phase-2/p2.2-p2.3/2026-12-21-windows-consolidated/summary.json) · [SHA-256, CRLF form](evidence/phase-2/p2.2-p2.3/2026-12-21-windows-consolidated/SHA256SUMS) · LF digests in the follow-up record below
 
 - [P2.2–P2.3 #177, #197–#200, #211, #212, #218 · Qualification follow-up](evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/README.md) · [Standalone report](evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/report.html) · [Derived audit](evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/audit.json) · [SHA-256](evidence/phase-2/p2.2-p2.3/2026-12-21-qualification-followups/SHA256SUMS)
+
+- [P2.2–P2.3 #200 Mac preflight and PICS condition bounds · 26 December 2026](evidence/phase-2/p2.2-p2.3/2026-12-26-mac-preflight/) · [Report](evidence/phase-2/p2.2-p2.3/2026-12-26-mac-preflight/report.html) (index entry added 26 December 2026; directory unchanged)
+
+- [P2.2–P2.3 #198 and #200 Mac lab and Check score bands · 26 December 2026](evidence/phase-2/p2.2-p2.3/2026-12-26-mac-policy/) · [Report](evidence/phase-2/p2.2-p2.3/2026-12-26-mac-policy/report.html) (index entry added 26 December 2026; directory unchanged)
+
+- [P2.2–P2.3 #177, #198–#200, #218 hosted synthetic qualification · 26 December 2026](evidence/phase-2/p2.2-p2.3/2026-12-26-hosted-qualification/README.md) · [Standalone report](evidence/phase-2/p2.2-p2.3/2026-12-26-hosted-qualification/SentriFace-Phase2-Hosted-Qualification.html) · [Summary](evidence/phase-2/p2.2-p2.3/2026-12-26-hosted-qualification/summary.json) (index entry added 26 December 2026; directory unchanged)
+
+- [P2.2–P2.3 #177, #197–#200, #211, #212, #218 engineering closure and photographic readiness · 26 December 2026](evidence/phase-2/p2.2-p2.3/2026-12-26-engineering-closure/README.md) · [Standalone report](evidence/phase-2/p2.2-p2.3/2026-12-26-engineering-closure/SentriFace-Phase2-Engineering-Closure.html) · [Summary](evidence/phase-2/p2.2-p2.3/2026-12-26-engineering-closure/summary.json) · [SHA-256](evidence/phase-2/p2.2-p2.3/2026-12-26-engineering-closure/SHA256SUMS)

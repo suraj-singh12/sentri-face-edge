@@ -1,0 +1,1024 @@
+{
+ "title": "SentriFace Phase 2 \u00b7 Engineering closure and photographic readiness",
+ "date": "26 December 2026",
+ "branch": "feature/issue-200-hosted-qualification",
+ "pr": 244,
+ "head": "f5903d00fe630e5368e7992d4c19c1df3e2a09fb",
+ "runs": [
+  {
+   "id": 51877355204,
+   "url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51877355204",
+   "sha": "cefcc29e7478362adf881f015a999226529834a7",
+   "hosts": {
+    "Linux x64": {
+     "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51877355204/job/160388341071",
+     "green": true,
+     "totals": {
+      "errors": 0,
+      "failed": 0,
+      "passed": 1976,
+      "skipped": 232
+     },
+     "lanes": {
+      "behavior": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 7,
+       "skipped": 0
+      },
+      "browser": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 148,
+       "skipped": 0
+      },
+      "complete": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1820,
+       "skipped": 232
+      },
+      "lifecycle": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      }
+     },
+     "expected": [
+      "complete",
+      "browser",
+      "behavior",
+      "lifecycle"
+     ],
+     "missing": [],
+     "revision": "cefcc29e7478362adf881f015a999226529834a7",
+     "platform": {
+      "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+      "arch": "x86_64",
+      "python": "3.12.16",
+      "cpu": 4,
+      "total_mib": 15982,
+      "cipher": "4.12.0 community",
+      "providers": [
+       "AzureExecutionProvider",
+       "CPUExecutionProvider"
+      ],
+      "versions": {
+       "numpy": "1.26.4",
+       "onnxruntime": "1.28.0",
+       "opencv-python-headless": "4.11.0.86",
+       "playwright": "1.66.1",
+       "psutil": "7.2.2",
+       "pytest": "9.1.1",
+       "sqlcipher3": "0.6.2"
+      }
+     },
+     "node": {
+      "tests": 263,
+      "pass": 263,
+      "fail": 0
+     },
+     "ui_bundle_matches": true
+    },
+    "macOS ARM64": {
+     "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51877355204/job/160388341360",
+     "green": true,
+     "totals": {
+      "errors": 0,
+      "failed": 0,
+      "passed": 1804,
+      "skipped": 264
+     },
+     "lanes": {
+      "behavior": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 7,
+       "skipped": 0
+      },
+      "browser": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 8,
+       "skipped": 0
+      },
+      "complete": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1788,
+       "skipped": 264
+      },
+      "lifecycle": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      }
+     },
+     "expected": [
+      "complete",
+      "browser",
+      "behavior",
+      "lifecycle"
+     ],
+     "missing": [],
+     "revision": "cefcc29e7478362adf881f015a999226529834a7",
+     "platform": {
+      "os": "macOS-15.8.3-arm64-arm-64bit",
+      "arch": "arm64",
+      "python": "3.12.10",
+      "cpu": 3,
+      "total_mib": 7168,
+      "cipher": "4.12.0 community",
+      "providers": [
+       "CoreMLExecutionProvider",
+       "AzureExecutionProvider",
+       "CPUExecutionProvider"
+      ],
+      "versions": {
+       "numpy": "1.26.4",
+       "onnxruntime": "1.28.0",
+       "opencv-python-headless": "4.11.0.86",
+       "playwright": "1.66.1",
+       "psutil": "7.2.2",
+       "pytest": "9.1.1",
+       "sqlcipher3": "0.6.2"
+      }
+     }
+    },
+    "Windows x64": {
+     "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51877355204/job/160388341349",
+     "green": true,
+     "totals": {
+      "errors": 0,
+      "failed": 0,
+      "passed": 1817,
+      "skipped": 258
+     },
+     "lanes": {
+      "behavior": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 7,
+       "skipped": 0
+      },
+      "browser": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 8,
+       "skipped": 0
+      },
+      "complete": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1794,
+       "skipped": 258
+      },
+      "corrected": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "dev_regression": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "edge_dev": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "edge_original": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "legacy_dev": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "legacy_original": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "lifecycle": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "original": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      }
+     },
+     "expected": [
+      "complete",
+      "browser",
+      "behavior",
+      "lifecycle",
+      "legacy_original",
+      "legacy_dev",
+      "original",
+      "corrected",
+      "dev_regression",
+      "edge_original",
+      "edge_dev"
+     ],
+     "missing": [],
+     "revision": "cefcc29e7478362adf881f015a999226529834a7",
+     "platform": {
+      "os": "Windows-2025Server-10.0.26100-SP0",
+      "arch": "amd64",
+      "python": "3.12.10",
+      "cpu": 4,
+      "total_mib": 16378,
+      "cipher": "4.12.0 community",
+      "providers": [
+       "AzureExecutionProvider",
+       "CPUExecutionProvider"
+      ],
+      "versions": {
+       "numpy": "1.26.4",
+       "onnxruntime": "1.28.0",
+       "opencv-python-headless": "4.11.0.86",
+       "playwright": "1.66.1",
+       "psutil": "7.2.2",
+       "pytest": "9.1.1",
+       "sqlcipher3": "0.6.2"
+      }
+     }
+    }
+   },
+   "artifacts": [
+    {
+     "digest": "sha256:843ff09821c7c1b1dda1958b3d53128fc75cf70b4a1ab5b035e19b594a30933b",
+     "expires_at": "2027-01-09T01:51:37Z",
+     "id": 17885536017,
+     "name": "phase2-Windows-1",
+     "size_in_bytes": 308197
+    },
+    {
+     "digest": "sha256:9b392b9a7270ca9f80a8311dd3d0379ba720df58f224b7e92f343c24c9f8e291",
+     "expires_at": "2027-01-09T01:51:52Z",
+     "id": 17884493643,
+     "name": "phase2-Linux-1",
+     "size_in_bytes": 322432
+    },
+    {
+     "digest": "sha256:264c2eb376817a4d06a6497bd3e0176a0f8f6cac4edc31fe46c1106d8184446a",
+     "expires_at": "2027-01-09T01:36:43Z",
+     "id": 17884458024,
+     "name": "phase2-macOS-1",
+     "size_in_bytes": 320965
+    }
+   ],
+   "conclusion": "success"
+  },
+  {
+   "id": 51880615247,
+   "url": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51880615247",
+   "sha": "66d978ffa35f788e80082d692979389ae5f15e7a",
+   "hosts": {
+    "Linux x64": {
+     "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51880615247/job/160398847750",
+     "green": true,
+     "totals": {
+      "errors": 0,
+      "failed": 0,
+      "passed": 1977,
+      "skipped": 232
+     },
+     "lanes": {
+      "behavior": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 7,
+       "skipped": 0
+      },
+      "browser": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 148,
+       "skipped": 0
+      },
+      "complete": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1821,
+       "skipped": 232
+      },
+      "lifecycle": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      }
+     },
+     "expected": [
+      "complete",
+      "browser",
+      "behavior",
+      "lifecycle"
+     ],
+     "missing": [],
+     "revision": "66d978ffa35f788e80082d692979389ae5f15e7a",
+     "platform": {
+      "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+      "arch": "x86_64",
+      "python": "3.12.16",
+      "cpu": 4,
+      "total_mib": 15983,
+      "cipher": "4.12.0 community",
+      "providers": [
+       "AzureExecutionProvider",
+       "CPUExecutionProvider"
+      ],
+      "versions": {
+       "numpy": "1.26.4",
+       "onnxruntime": "1.28.0",
+       "opencv-python-headless": "4.11.0.86",
+       "playwright": "1.66.1",
+       "psutil": "7.2.2",
+       "pytest": "9.1.1",
+       "sqlcipher3": "0.6.2"
+      }
+     },
+     "node": {
+      "tests": 263,
+      "pass": 263,
+      "fail": 0
+     },
+     "ui_bundle_matches": true
+    },
+    "macOS ARM64": {
+     "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51880615247/job/160398848004",
+     "green": true,
+     "totals": {
+      "errors": 0,
+      "failed": 0,
+      "passed": 1805,
+      "skipped": 264
+     },
+     "lanes": {
+      "behavior": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 7,
+       "skipped": 0
+      },
+      "browser": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 8,
+       "skipped": 0
+      },
+      "complete": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1789,
+       "skipped": 264
+      },
+      "lifecycle": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      }
+     },
+     "expected": [
+      "complete",
+      "browser",
+      "behavior",
+      "lifecycle"
+     ],
+     "missing": [],
+     "revision": "66d978ffa35f788e80082d692979389ae5f15e7a",
+     "platform": {
+      "os": "macOS-15.8.3-arm64-arm-64bit",
+      "arch": "arm64",
+      "python": "3.12.10",
+      "cpu": 3,
+      "total_mib": 7168,
+      "cipher": "4.12.0 community",
+      "providers": [
+       "CoreMLExecutionProvider",
+       "AzureExecutionProvider",
+       "CPUExecutionProvider"
+      ],
+      "versions": {
+       "numpy": "1.26.4",
+       "onnxruntime": "1.28.0",
+       "opencv-python-headless": "4.11.0.86",
+       "playwright": "1.66.1",
+       "psutil": "7.2.2",
+       "pytest": "9.1.1",
+       "sqlcipher3": "0.6.2"
+      }
+     }
+    },
+    "Windows x64": {
+     "job": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51880615247/job/160398848087",
+     "green": true,
+     "totals": {
+      "errors": 0,
+      "failed": 0,
+      "passed": 1818,
+      "skipped": 258
+     },
+     "lanes": {
+      "behavior": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 7,
+       "skipped": 0
+      },
+      "browser": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 8,
+       "skipped": 0
+      },
+      "complete": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1795,
+       "skipped": 258
+      },
+      "corrected": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "dev_regression": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "edge_dev": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "edge_original": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "legacy_dev": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "legacy_original": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "lifecycle": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      },
+      "original": {
+       "errors": 0,
+       "exit": 0,
+       "failed": 0,
+       "passed": 1,
+       "skipped": 0
+      }
+     },
+     "expected": [
+      "complete",
+      "browser",
+      "behavior",
+      "lifecycle",
+      "legacy_original",
+      "legacy_dev",
+      "original",
+      "corrected",
+      "dev_regression",
+      "edge_original",
+      "edge_dev"
+     ],
+     "missing": [],
+     "revision": "66d978ffa35f788e80082d692979389ae5f15e7a",
+     "platform": {
+      "os": "Windows-2025Server-10.0.26100-SP0",
+      "arch": "amd64",
+      "python": "3.12.10",
+      "cpu": 4,
+      "total_mib": 16378,
+      "cipher": "4.12.0 community",
+      "providers": [
+       "AzureExecutionProvider",
+       "CPUExecutionProvider"
+      ],
+      "versions": {
+       "numpy": "1.26.4",
+       "onnxruntime": "1.28.0",
+       "opencv-python-headless": "4.11.0.86",
+       "playwright": "1.66.1",
+       "psutil": "7.2.2",
+       "pytest": "9.1.1",
+       "sqlcipher3": "0.6.2"
+      }
+     }
+    }
+   },
+   "artifacts": [
+    {
+     "digest": "sha256:9c106d17b75eda6773a7839202e3c4675ce36185cdaca978641b77211aac2373",
+     "expires_at": "2027-01-09T02:22:31Z",
+     "id": 17886461885,
+     "name": "phase2-Windows-1",
+     "size_in_bytes": 308197
+    },
+    {
+     "digest": "sha256:9fd896f66401fc16ed1a5f1a7ffad9865e203f29b7811b1156e237829bf757dc",
+     "expires_at": "2027-01-09T02:10:40Z",
+     "id": 17886320807,
+     "name": "phase2-macOS-1",
+     "size_in_bytes": 320967
+    },
+    {
+     "digest": "sha256:390f10c69bc79836db6e34337af598816b1fb39c6903880bd3cca9500f572c29",
+     "expires_at": "2027-01-09T02:24:24Z",
+     "id": 17886319851,
+     "name": "phase2-Linux-1",
+     "size_in_bytes": 322433
+    }
+   ],
+   "conclusion": "success"
+  }
+ ],
+ "headline": "One full three-platform matrix passed on the final research revision. No photographic inference, real model weights or private data were used, so this establishes engineering compatibility only, not recognition accuracy, photographic qualification or commercial readiness.",
+ "scope_note": "Full scope: complete default pytest collection per host, opt-in browser cases, synthetic behavior and lifecycle, and on Windows the native legacy link, browser path matrix on both trees, dev regression, both Edge legacy batches and the original-byte checkout comparison. Each host writes one consolidated record that fails if any expected lane is missing.",
+ "skip_note": "Skips are opt-in browser cases outside the browser lane (Linux runs both browser files in the browser lane), platform-specific tests such as Windows-only installer compiler checks and POSIX-only fixtures, CI-plan tests that need the optional cmarkgfm renderer absent from the locked extras, and model-dependent workers that need private weights. Windows totals include four cases run on the dev comparison tree.",
+ "fixes": [
+  {
+   "id": "P2Q-19",
+   "issue": "#177",
+   "commit": "cefcc29e7478362adf881f015a999226529834a7",
+   "text": "The complete collection exposed a latent candidate-line regression: the Phase 2 reset change (1591852b) reworded the default source-development refusal and broke test_linux_reset_refuses_custom_authority on Linux. Default refusal restored, Phase 2 path given its own message, three regression tests added. Test expectation unchanged."
+  },
+  {
+   "id": "P2Q-20",
+   "issue": "#212",
+   "commit": "b394bf02",
+   "text": "verify_baseline_bundle.py accepted a copy of the tracked development record models/model-usage.json as an operator declaration. It now refuses that record. It still cannot authenticate a declaration."
+  }
+ ],
+ "platform_matrix": [
+  [
+   "Complete default pytest collection",
+   "PASS",
+   "PASS",
+   "PASS",
+   "Every tests/test_*.py on the research tree"
+  ],
+  [
+   "Opt-in browser cases",
+   "PASS",
+   "PASS",
+   "PASS",
+   "Linux: both dev CI browser files; others: six selected cases plus the Phase 2 Check browse case"
+  ],
+  [
+   "Frontend Node tests and UI bundle rebuild",
+   "PASS",
+   "not run",
+   "not run",
+   "Linux only by design: 263 tests, rebuilt bundle equals committed assets"
+  ],
+  [
+   "Immutable calibration checksums",
+   "PASS",
+   "PASS",
+   "PASS",
+   "Three pinned files; Windows also compared with the original CRLF checkout"
+  ],
+  [
+   "Application suggestion-policy cases",
+   "PASS",
+   "PASS",
+   "PASS",
+   "Five controlled Check and Queue cases (weak, Possible, single, tie, duplicate)"
+  ],
+  [
+   "Enrollment instrumentation",
+   "PASS",
+   "PASS",
+   "PASS",
+   "GOOD, WARN, BAD and localization in the benchmark; WARN, POOR_ACCEPTED and PROOF_ONLY in Reference Only"
+  ],
+  [
+   "Previously corrected harness defects",
+   "PASS",
+   "PASS",
+   "PASS",
+   "Intake dependency, Queue fixture samples, Windows byte pins"
+  ],
+  [
+   "Research tooling regressions",
+   "PASS",
+   "PASS",
+   "PASS",
+   "Validation, comparison, funnel, independent, archive audit, historical, parity, reset, verifier, intake, depth probe"
+  ],
+  [
+   "Restart persistence and lifecycle (synthetic)",
+   "PASS",
+   "PASS",
+   "PASS",
+   "Fictional profile and pending batch survive restart"
+  ],
+  [
+   "Windows legacy link boundary",
+   "not applicable",
+   "not applicable",
+   "PASS",
+   "Original fails at 260 and 281 characters, dev passes all three"
+  ],
+  [
+   "Windows browser path matrix and dev regression",
+   "not applicable",
+   "not applicable",
+   "PASS",
+   "Both trees, both profiles, both depths"
+  ],
+  [
+   "Edge legacy batch",
+   "not applicable",
+   "not applicable",
+   "PASS",
+   "Original returns HTTP 400 at 269 characters; dev reaches grouping"
+  ],
+  [
+   "Real model inference or photographs",
+   "not run",
+   "not run",
+   "not run",
+   "No weights or authorized photographs in hosted CI by design"
+  ]
+ ],
+ "platform_note": "Hosted runners are synthetic engineering checks. They are not the physical isolated Apple silicon acceptance (#200), not a model-backed Windows owner workflow and not installer or field acceptance.",
+ "photographic": [
+  [
+   "MAPIR R2, Windows, 16 people, 6-person galleries",
+   "InsightFace / YuNet 0.90 / exploratory 0.80",
+   "Correct prompts 62/65, 44/65, 52/65; FNIR 4.62%, 32.31%, 20.00%; 0/24 false unknown prompts each; candidate median 142.5 ms vs 224.3 ms; peak 577.8 vs 412.9 MiB",
+   "One session; both partitions informed 0.80; two unknown people"
+  ],
+  [
+   "MUCT validation, 97-person gallery",
+   "YuNet 0.90 and 0.80 (identical)",
+   "Detection 422/422; FNIR 0/249; FPIR 6/173, all from one identical-twin pair; non-twin 0/167",
+   "Single sitting; custody and exclusions unverified"
+  ],
+  [
+   "PICS validation, 77-person gallery",
+   "YuNet 0.90 and 0.80 (identical)",
+   "Detection 379/437; FNIR 99/228, of which 53 to 89 had no usable reference; 0 wrong known; FPIR 11/209 quarantined (1/209 at 50 people)",
+   "Haar boxes; filename labels; 15 of 94 references failed GOOD-only enrollment"
+  ],
+  [
+   "Policy, all cohorts",
+   "Evaluator vs Queue vs Check",
+   "MUCT validation 249\u00b76\u00b76 vs 249\u00b712\u00b70 vs 249\u00b76\u00b70 (correct\u00b7false\u00b7deferred)",
+   "Tier-derived from archived scores"
+  ]
+ ],
+ "recovery": [
+  [
+   "MAPIR",
+   "Zenodo DOI, CC BY 4.0, archive SHA-256 bd1002f2\u2026, seed 177, selection code, counts",
+   "Manifest digest depends on the private folder path",
+   "Reproducible re-derivation from the public deposit (not downloaded here); ineligible for independent validation"
+  ],
+  [
+   "MUCT",
+   "Source URL, counts, split sizes, manifest digest dd7712f5\u2026, intake code",
+   "Listing rule (1,011 of 3,755 images), archive digests, built ZIP, plan.json, box rule, original lock",
+   "Not recoverable as the same cohort; rebuild only as a newly registered exploratory cohort"
+  ],
+  [
+   "PICS",
+   "Source URLs, counts, merges, one excluded file, manifest digest e42b9997\u2026 pinned",
+   "Zip digests, Haar box generator, plan.json, label review, original lock",
+   "Not recoverable as the same cohort; same as MUCT"
+  ],
+  [
+   "Private custody",
+   "Folder names recorded in #211",
+   "Access to the Devin Windows VM (not attempted)",
+   "Only the VM operator can say whether originals survive"
+  ]
+ ],
+ "recovery_note": "The manifests embed plan strings (ids, sessions, captures, boxes, authorization references) that were never committed, so no rebuild can be proven byte-identical. The original cohorts can be replayed only if the VM operator returns the original manifest, lock and photo tree to an owner-controlled machine.",
+ "shortlist": [
+  {
+   "name": "Color FERET (NIST)",
+   "fields": {
+    "Official source": "https://www.nist.gov/itl/products-and-services/color-feret-database",
+    "Composition": "11,338 colour images of 994 people, 13 pose categories, December 1993 to August 1996",
+    "Sessions": "Some people photographed again on later days (duplicate sets)",
+    "Permitted use": "Case-by-case release to face-recognition researchers; no further distribution, including within the requesting organisation or company",
+    "Access": "Email colorferet@nist.gov for an account, sign the release agreement, download",
+    "Approval": "Owner signs for the requesting organisation",
+    "Private local evaluation": "Yes, within the agreement",
+    "Hosted evaluation": "No",
+    "Suitability": "High: over 100 identities, multi-day probes, pose and expression, several hundred withheld unknowns possible; 1990s scans",
+    "Effort": "Request turnaround unknown; about one engineering day for a plan generator"
+   }
+  },
+  {
+   "name": "FRGC v2.0 still images (Notre Dame CVRL)",
+   "fields": {
+    "Official source": "https://cvrl.nd.edu/projects/data",
+    "Composition": "Publisher-reported validation partition of 466 people and 4,007 subject sessions with controlled and uncontrolled stills",
+    "Sessions": "Many sessions per person across an academic year",
+    "Permitted use": "Research by the licensee; no redistribution",
+    "Access": "Written request by the researcher's institution to the UND principal investigator; signed licence",
+    "Approval": "Institutional signatory required",
+    "Private local evaluation": "Yes for the licensee",
+    "Hosted evaluation": "No",
+    "Suitability": "Very high for session separation and realistic lighting",
+    "Effort": "Weeks for institutional signature; large download; one plan generator"
+   }
+  },
+  {
+   "name": "ND-TWINS-2009-2010 (Notre Dame CVRL)",
+   "fields": {
+    "Official source": "https://cvrl.nd.edu/projects/data",
+    "Composition": "24,050 colour photos of 435 Twins Days attendees, indoor and outdoor natural light",
+    "Sessions": "2009 and 2010 festivals",
+    "Permitted use": "As FRGC; Notre Dame and West Virginia University copyright",
+    "Access": "Institutional request, signed licence",
+    "Approval": "Institutional signatory required",
+    "Private local evaluation": "Yes for the licensee",
+    "Hosted evaluation": "No",
+    "Suitability": "Supplement for twin and lookalike false matches (the MUCT failure mode)",
+    "Effort": "As FRGC; can share one request"
+   }
+  }
+ ],
+ "shortlist_note": "Investigated here: Color FERET, FRGC v2.0, ND-TWINS-2009-2010 and MOBIO, from publisher pages and licence documents as indexed by search. Direct page fetches returned HTTP 403 in this environment. MOBIO was not shortlisted: video only, so frames would be derivatives the importer does not accept, under an institutional EULA. Read every agreement in full before signing.",
+ "baseline": {
+  "files": [
+   [
+    "detector.onnx",
+    "det_500m.onnx (SCRFD-500MF)",
+    "InsightFace v0.7 buffalo_s.zip",
+    "5e4447f50245bbd7966bd6c0fa52938c61474a04ec7def48753668a9d8b4ea3a"
+   ],
+   [
+    "recognizer.onnx",
+    "w600k_r50.onnx (ArcFace R50)",
+    "InsightFace v0.7 buffalo_l.zip",
+    "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43"
+   ],
+   [
+    "calibration.json",
+    "models/calibration.json (LF Git bytes)",
+    "This repository",
+    "37e4b50752594e7474db5f6a7de461c2eedfb90c62c9e16a0bd013e22a984dff"
+   ],
+   [
+    "model-usage.json",
+    "Operator's own declaration",
+    "Written by sentriface.model_setup",
+    "Fields checked: usage_basis noncommercial-research, authorized_by, accepted_at, operator_declaration, declared hashes; not the tracked template"
+   ]
+  ],
+  "checklist": [
+   "Decide whether this paired comparison is permitted under the InsightFace non-commercial research terms, or obtain a licence. Record a non-sensitive reference in #212.",
+   "On the private machine, obtain buffalo_s.zip and buffalo_l.zip from the official v0.7 release, or copy byte-identical files from an existing owner installation.",
+   "Write the flat bundle in $PRIVATE/base with python -m sentriface.model_setup --models-dir \"$PRIVATE/base\" and the three pinned SHA-256 values, usage basis noncommercial-research and a new declaration.",
+   "Run python scripts/verify_baseline_bundle.py \"$PRIVATE/base\" and then with --engine. Expect space 077ea1d5\u2026a242b and tiers 0.40/0.50/0.60.",
+   "Post only ready: true or the missing list to #212. Never upload weights, declarations or paths."
+  ]
+ },
+ "policy_note": "Frozen values unchanged: Possible 0.47, Likely 0.52, Strong 0.57, evaluator gap 0.21, YuNet arms 0.90 and 0.80. Rows are proposals for the owner; implementing any row is a separate approved product issue. Policy experiments stay off the held-out validation split.",
+ "policy": [
+  [
+   "Human confirmation",
+   "Required for every suggestion",
+   "Not applicable",
+   "Keep mandatory, including Strong and duplicates",
+   "Twins scored Strong; only a person with context can catch them"
+  ],
+  [
+   "Possible match 0.47\u20130.52",
+   "Check: listed only; Queue: one-click accept",
+   "Suggest only with 0.21 gap",
+   "List to inspect; no one-click accept in Queue",
+   "MUCT: removes 6 of 12 false one-click suggestions, loses none; PICS: removes 2 false, moves 3 correct into the list"
+  ],
+  [
+   "Primary suggestion",
+   "Top score 0.52 or more",
+   "0.47 or more with 0.21 gap",
+   "0.52 or more and next different person at least 0.21 lower",
+   "Gap deferred no validation score of 0.52 or more; caught 1 calibration false suggestion"
+  ],
+  [
+   "Ties and close runners-up",
+   "Primary",
+   "Deferred",
+   "No primary; show both people",
+   "Avoids choosing between near-equal people"
+  ],
+  [
+   "One-person gallery",
+   "Primary at 0.52",
+   "Always deferred",
+   "Primary only at 0.57; otherwise list",
+   "No measurement exists; keeps a margin without making the library useless"
+  ],
+  [
+   "Duplicate 0.9999",
+   "Primary duplicate",
+   "Gap first, then duplicate label",
+   "Duplicate notice; conflict review if another person is close",
+   "Same photo under two people is a data problem"
+  ],
+  [
+   "Weak results below 0.47",
+   "Listed for browsing",
+   "Rejected",
+   "Hide by default; explicit search-all browsing",
+   "PICS: 9 of 65 weak known searches had the right person on top"
+  ],
+  [
+   "WARN references",
+   "Accepted as GOOD, labelled good quality (#221)",
+   "Rejected (GOOD only)",
+   "Accept with operator choice; relabel usable with warnings",
+   "GOOD-only lost 12 of 77 PICS people"
+  ],
+  [
+   "Twins and lookalikes",
+   "No special handling",
+   "No special handling",
+   "Confirmation, operator guidance, twins cohort evaluation",
+   "No threshold separated the MUCT twins"
+  ]
+ ],
+ "issues": [
+  [
+   "#177",
+   "OPEN",
+   "P2.0 first-party rights and notices (N41); paired baseline and held-out validation on a fresh authorized cohort; owner adoption decision",
+   "Owner, private machine"
+  ],
+  [
+   "#197",
+   "OPEN",
+   "Approve targets; frozen candidate on a fresh multi-session cohort with larger galleries, groups and lookalikes",
+   "Owner"
+  ],
+  [
+   "#198",
+   "OPEN",
+   "Decide intended weak, Possible, tie, single-gallery and duplicate behavior (policy package)",
+   "Owner"
+  ],
+  [
+   "#199",
+   "OPEN",
+   "Hosted evidence now covers reproduction, component and both profiles at both depths on dev; owner closure decision; model-backed run unverified",
+   "Owner"
+  ],
+  [
+   "#200",
+   "OPEN",
+   "Physical isolated Apple silicon owner procedure with offline models, disposable credentials, scoped reset and real resource measurements",
+   "Owner on a Mac"
+  ],
+  [
+   "#211",
+   "OPEN",
+   "Signed dataset agreement, authorization in the owner's words, custodian exclusion receipt, reviewed plan, locked preflight",
+   "Owner and custodian"
+  ],
+  [
+   "#212",
+   "OPEN",
+   "Use decision, private quartet, verifier ready",
+   "Owner"
+  ],
+  [
+   "#218",
+   "OPEN",
+   "Paired private sub-check attribution; decide whether WARN counts as enrolled in a separate arm",
+   "Owner, private machine"
+  ]
+ ],
+ "procedure": [
+  "Owner-controlled offline machine, Python 3.12, encrypted owner-only folder outside Git, one CPU thread, fresh checkout of the research branch.",
+  "Install with requirements-release.lock and run the tool self-tests (intake, independent, validation, comparison, funnel, verifier).",
+  "Prepare candidate weights with scripts/prepare_phase2_models.py, then --offline. Prepare the #212 bundle only if approved.",
+  "Stage the signed dataset as source.zip and a reviewed plan.json from a committed generator; run scripts/prepare_independent.py for identity and session separation, duplicate and leakage screening.",
+  "Review screening.json and exclusions.json privately; post counts only.",
+  "Freeze with qa-evidence/phase2/validate.py --freeze before any model loads.",
+  "Optional historical exploratory replay only with original manifests and locks, using historical_replay.py; never counts as independent.",
+  "Run calibration then validation per locked gallery size, candidate-only or with the baseline arm on the same lock, one process per arm.",
+  "Performance (stage times, early exits, peak RSS) is recorded per run.",
+  "Review small cells, archive aggregate JSON and SHA256SUMS on a new evidence branch, never raw results, ids or paths."
+ ],
+ "next": "Next executable assignment: after the owner signs the Color FERET agreement and records authorization in #211, commit a FERET plan generator with synthetic tests, then run this procedure candidate-only on the owner's private machine. Add the baseline arm when #212 is ready.",
+ "boundaries": [
+  "No merge into dev or main, no release, no deployment, no installer build.",
+  "No product behavior, recognition threshold, detector arm, evaluator gap or calibration byte change.",
+  "No photographs, identities, weights or private declarations accessed, downloaded or uploaded.",
+  "No access to the owner's MacBook or the Devin VM.",
+  "Standalone desktop #236 and development profile #242 untouched."
+ ],
+ "revisions": {
+  "Final tested revision (run 51880615247)": "66d978ffa35f788e80082d692979389ae5f15e7a",
+  "First consolidated run (run 51877355204)": "cefcc29e7478362adf881f015a999226529834a7",
+  "Previous research head (I11)": "83fa52b78db4cd99fd22a6113cbb2b875c975692",
+  "Stack base #243": "d946cd94e20086e6c5addfee4b41796ba95878e3",
+  "Windows dev comparison checkout": "c00984fead5d4dbcacf1b29b383813fab08b44bc",
+  "Original pinned bytes for checkout comparison": "82af2c515c91309e816dc62fd50767679f73a89a",
+  "Public aggregate for historical tests": "92d08667d4daba8fb6ef6cafdc8ffaa2cb8299dd",
+  "Previous hosted evidence": "004d1e8a4a0db1bc801525b3a514643e0bb74aec",
+  "Research head when archived (documentation only after the tested revision)": "f5903d00fe630e5368e7992d4c19c1df3e2a09fb"
+ },
+ "summary": {
+  "final_run": "https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51880615247",
+  "final_revision": "66d978ffa35f788e80082d692979389ae5f15e7a",
+  "all_green": true,
+  "pytest_passed_by_host": {
+   "Linux x64": 1977,
+   "macOS ARM64": 1805,
+   "Windows x64": 1818
+  },
+  "pytest_skipped_by_host": {
+   "Linux x64": 232,
+   "macOS ARM64": 264,
+   "Windows x64": 258
+  },
+  "node_passed_linux": 263,
+  "method": "One job per host on the same revision; totals add every lane of that host. Passed counts do not overlap. Skipped counts include opt-in browser cases that the browser lane then ran. Windows totals include four cases run against the dev comparison tree (legacy_dev, corrected, dev_regression, edge_dev). The Windows browser matrix and Edge cases count one test each although they contain eight and four combinations.",
+  "photographic_inference": "none",
+  "private_inputs": "none"
+ }
+}
