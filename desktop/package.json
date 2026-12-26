@@ -1,0 +1,11 @@
+{
+  "name": "sentriface-edge-desktop",
+  "productName": "SentriFace Edge",
+  "description": "Opt-in desktop host for SentriFace Edge. Unreleased engineering feature (#236).",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "main.cjs",
+  "scripts": {
+    "test": "node --test test/*.test.cjs"
+  }
+}

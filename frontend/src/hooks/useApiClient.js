@@ -20,6 +20,10 @@ export const RELOADED_FROM_WINDOW_ID = readReloadedFrom();
 export const WINDOW_CODES = ["window_in_use", "window_replaced"];
 export const SESSION_ENDED_CODES = ["authentication_required", "setup_required", "page_session_expired", "password_change_required", ...WINDOW_CODES];
 
+// Timers and status checks declare themselves automatic, so they never keep an
+// unattended session open (#237). The server can only withhold activity for them.
+export const BACKGROUND_REQUEST = { "X-SentriFace-Activity": "background" };
+
 function authorizedHeaders(headers = {}) {
   return { ...headers, "X-SentriFace-Session": SESSION_TOKEN, "X-SentriFace-Window": WINDOW_ID };
 }
@@ -125,7 +129,7 @@ export function useApiClient() {
     try {
       return await readResponse(await fetch(path, {
         ...init,
-        headers: authorizedHeaders(init.headers),
+        headers: authorizedHeaders(options.background ? { ...init.headers, ...BACKGROUND_REQUEST } : init.headers),
         signal: controller.signal,
       }), options);
     } catch (error) {
@@ -148,6 +152,7 @@ export function useApiClient() {
     if (options.signal || options.dedupe === false) return request(path, { headers: options.headers }, options);
     const existing = GET_REQUESTS_IN_FLIGHT.get(path);
     if (existing) return existing;
+    if (options.background) return request(path, {}, options);
     const pending = request(path, {}, options).finally(() => {
       if (GET_REQUESTS_IN_FLIGHT.get(path) === pending) GET_REQUESTS_IN_FLIGHT.delete(path);
     });

@@ -4,6 +4,7 @@ import { IconAppWindow, IconKey, IconLock, IconRefresh } from "@tabler/icons-rea
 
 import { RELOADED_FROM_WINDOW_ID, rememberWindowForReload, releaseWindow, useApiClient } from "../hooks/useApiClient.js";
 import { requiredFieldErrors } from "../utils.js";
+import { flushDrafts } from "../draftCheckpoint.js";
 import { AdmissionGate, GateActions, GateNotice, PasswordGuidance, SetupSteps } from "./AdmissionGate.jsx";
 
 export function AuthGate({ children }) {
@@ -28,7 +29,7 @@ export function AuthGate({ children }) {
   const checkStatus = useCallback(async (headers) => {
     const generation = ++statusGeneration.current;
     try {
-      const next = await apiGet("/api/auth/status", { silent: true, dedupe: false, headers });
+      const next = await apiGet("/api/auth/status", { silent: true, dedupe: false, headers, background: true });
       if (generation !== statusGeneration.current) return null;
       // Keep the same object when nothing changed so focus re-checks do not re-render the app.
       setStatus((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
@@ -85,7 +86,7 @@ export function AuthGate({ children }) {
     // Check in so the server knows this window is still open, and notice another window taking over.
     const heartbeat = window.setInterval(async () => {
       try {
-        const next = await apiPost("/api/auth/window", { action: "heartbeat" }, { silent: true });
+        const next = await apiPost("/api/auth/window", { action: "heartbeat" }, { silent: true, background: true });
         if (next?.window !== windowState) refresh();
       } catch (_) { /* Session and window errors refresh the gate through events. */ }
     }, (status?.window_heartbeat_seconds || 15) * 1000);
@@ -179,16 +180,31 @@ export function AuthGate({ children }) {
   };
 
   const logout = async () => {
+    await flushDrafts();
     try { await apiPost("/api/auth/logout", {}, { silent: true }); } catch (_) { /* Clear the local view regardless. */ }
     endSession(false);
     showToast("Signed out", "gray");
   };
 
   const lock = async () => {
+    await flushDrafts();
     const result = await apiPost("/api/auth/logout", {}, { silent: true });
     if (!result?.logged_out) throw new Error("Could not lock SentriFace. Try again.");
     endSession(true);
   };
+
+  // The desktop host asks for this when the computer locks or sleeps (#238).
+  const lockRef = useRef(null);
+  lockRef.current = { lock, endSession };
+  useEffect(() => {
+    const lockForWorkstation = () => {
+      if (!windowActive.current) return;
+      const current = lockRef.current;
+      current.lock().catch(() => current.endSession(true));
+    };
+    window.addEventListener("sentriface-desktop-lock", lockForWorkstation);
+    return () => window.removeEventListener("sentriface-desktop-lock", lockForWorkstation);
+  }, []);
 
   const changePassword = async (currentPassword, newPassword) => {
     await apiPost("/api/auth/change-password", { current_password: currentPassword, new_password: newPassword });

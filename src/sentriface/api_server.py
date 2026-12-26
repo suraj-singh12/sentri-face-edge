@@ -93,6 +93,7 @@ from sentriface.development_profile import (
     require_eligible as require_development_profile,
 )
 from sentriface.form_drafts import open_draft_fields
+from sentriface.operator_drafts import OperatorDrafts, restricted_entries
 from sentriface.paths import default_data_dir, default_log_dir
 from sentriface.recovery import RecoveryError, RecoveryService, available_recovery_destinations, recover_master_key
 from sentriface.secure_storage import INTEGRITY_ERRORS, StorageSecurityError, database_is_encrypted, load_or_create_master_key, protect_existing_managed_data, store_master_key, validate_recovered_master_key
@@ -298,6 +299,24 @@ PUBLIC_AUTH_ENDPOINTS = {
 
 # Window check-ins and status checks are not operator activity for the idle timeout.
 PASSIVE_AUTH_ENDPOINTS = {"/api/auth/status", "/api/auth/window"}
+# Reads the interface repeats on a timer without operator input (#237). Creating
+# a backup or starting a scan remains activity because those use other methods
+# or paths.
+PASSIVE_AUTH_READS = {
+    ("GET", "/api/backups"), ("GET", "/api/queue-progress"),
+    # The interface rereads licence status when the window gains focus (#240 review).
+    ("GET", "/api/license/status"),
+}
+# A client may declare a request automatic. The declaration can only withhold
+# an activity refresh. It never extends or restores a session.
+ACTIVITY_HEADER = "X-SentriFace-Activity"
+
+
+def operator_activity(method: str, path: str, declared: str | None = None) -> bool:
+    """Return whether an authenticated request counts as operator activity."""
+    if path in PASSIVE_AUTH_ENDPOINTS or (method, path) in PASSIVE_AUTH_READS:
+        return False
+    return (declared or "").strip().casefold() != "background"
 # What an account with an administrator-set password may still do.
 PASSWORD_CHANGE_ENDPOINTS = {"/api/auth/logout", "/api/auth/set-password", "/api/auth/window"}
 WINDOW_BLOCKED_MESSAGES = {
@@ -334,6 +353,9 @@ def _required_capability(method: str, path: str) -> str | None:
     if (method, path) in PUBLIC_AUTH_ENDPOINTS:
         return None
     if path in {"/api/auth/logout", "/api/auth/change-password", "/api/auth/window", "/api/auth/set-password"}:
+        return "view"
+    if path in {"/api/drafts", "/api/drafts/discard"}:
+        # Each entry also needs the capability of the work it reopens (#238).
         return "view"
     if path == "/api/license/status":
         return "view"
@@ -466,6 +488,11 @@ class OperationGate:
         with self._condition:
             self._shutting_down = True
             self._condition.notify_all()
+
+    def active_count(self) -> int:
+        """Admitted operations still running, counting exclusive work as one."""
+        with self._condition:
+            return self._active_operations + int(self._exclusive_active)
 
     def wait_for_idle(self, timeout: float) -> bool:
         deadline = time.monotonic() + max(0.0, timeout)
@@ -1225,7 +1252,9 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
     def _reject_user_authorization(self, method: str, path: str) -> bool:
         required = _required_capability(method, path)
         token, window_id = self._auth_token(), self._window_id()
-        user = self.server.auth.authenticate(token, window_id, touch=path not in PASSIVE_AUTH_ENDPOINTS)
+        user = self.server.auth.authenticate(
+            token, window_id, touch=operator_activity(method, path, self.headers.get(ACTIVITY_HEADER)),
+        )
         self.auth_user = user
         # Requests without a window ID (images, scripts) are not tied to a window.
         # A reloaded tab names the window it replaces, so it is not blocked by its own unload.
@@ -1314,6 +1343,12 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             status=HTTPStatus.PAYMENT_REQUIRED,
         )
         return True
+    def _operator_drafts(self) -> OperatorDrafts:
+        drafts = getattr(self.server, "operator_drafts", None)
+        if drafts is None:
+            raise RuntimeError("Draft checkpoints are unavailable")
+        return drafts
+
     def _set_auth_cookie(self, token: str) -> None:
         self.pending_auth_cookie = f"{AUTH_COOKIE_NAME}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={8 * 60 * 60}"
 
@@ -1435,6 +1470,15 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 # Issue #122 B1: a preview for the Name placeholder; nothing is allocated.
                 request_id = parse_qs(parsed.query).get("request_id", [""])[0]
                 self._json(self.server.engine.store.preview_temporary_name(request_id or None))
+                return
+            if parsed.path == "/api/drafts":
+                drafts = self._operator_drafts().read(self.auth_user.user_id, self.auth_user.capabilities)
+                if self._profile_rank_country is False:
+                    # Project here so sealed follow-up fields survive a Civilian restore (#238).
+                    drafts["entries"] = restricted_entries(drafts["entries"], civilian_projection)
+                    self._json(drafts, project=False)
+                else:
+                    self._json(drafts)
                 return
             if parsed.path == "/api/models/lineage":
                 space, inventory = self.server.inspect_model_lineage(_query_value(parsed.query, "bundle_id"))
@@ -2036,6 +2080,16 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 })
                 return
             payload = _with_authenticated_attribution(self._read_json(), self._operation_actor())
+            if parsed.path == "/api/drafts":
+                entries = payload.get("entries")
+                if self._profile_rank_country is False and isinstance(entries, dict):
+                    entries = restricted_entries(entries, civilian_projection)
+                self._json(self._operator_drafts().save(self.auth_user.user_id, self.auth_user.capabilities, entries))
+                return
+            if parsed.path == "/api/drafts/discard":
+                self._operator_drafts().discard(self.auth_user.user_id)
+                self._json({"discarded": True})
+                return
             if parsed.path == "/api/form-draft/open":
                 if self._profile_rank_country is False:
                     self._json({"error": "Saved profile fields are unavailable.", "code": "rank_country_unavailable"},
@@ -2195,6 +2249,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                     reason=payload.get("reason"),
                     reload_callback=self.server.engine.reload_after_restore,
                 )
+                # Unfinished work from before the restored records is not reopened (#238).
+                self._operator_drafts().discard_all()
                 self._json({"restore": result})
                 return
             if parsed.path == "/api/photo-review":
@@ -3572,8 +3628,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _json(self, payload: dict[str, Any], status: int = 200) -> None:
-        if self._profile_rank_country is False:
+    def _json(self, payload: dict[str, Any], status: int = 200, *, project: bool = True) -> None:
+        if project and self._profile_rank_country is False:
             payload = civilian_projection(payload)
         body = json.dumps(public_review_metadata(payload), separators=(",", ":"), default=str).encode("utf-8")
         self.send_response(status)
@@ -3988,6 +4044,7 @@ def create_server(
             linux_source_onnx=linux_source_onnx,
             development_profile=development_profile,
         )
+        server.operator_drafts = OperatorDrafts(config.data_dir, config.storage_key)
         server.source_runtime_admitted = runtime == "onnx" and (source_runtime_admitted or linux_source_onnx) and not getattr(sys, "frozen", False)
         if linux_source_onnx:
             server.key_protection = "linux-source-development-file"

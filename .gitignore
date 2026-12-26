@@ -19,6 +19,9 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# Pinned desktop runtime downloaded for source development (#239)
+.desktop-runtime/
+
 # Build and release outputs
 build/
 dist/

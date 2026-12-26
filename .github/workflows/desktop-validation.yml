@@ -1,0 +1,159 @@
+name: Desktop validation
+
+# Opt-in desktop host engineering checks (#236, #237, #239, #238).
+# Synthetic recognition, disposable libraries and generated credentials only.
+# Read-only. No packaging, release, signing or secrets. Evidence is sanitized
+# JSON and screenshots of the synthetic interface, kept for 14 days.
+on:
+  push:
+    # Desktop topic branches and the desktop integration branch (#236). PRs into the
+    # integration branch qualify here on their head; ci.yml runs the repository suites.
+    branches: ['feature/236-*', integration/standalone-desktop]
+    paths:
+      - '.github/workflows/desktop-validation.yml'
+      - 'desktop/**'
+      - 'scripts/desktop_*.py'
+      - 'src/sentriface/**'
+      - 'frontend/src/**'
+      - 'tests/test_desktop_service.py'
+      - 'tests/test_operator_drafts.py'
+      - 'tests/test_activity_classification.py'
+      - 'tests/test_os_network_policy.py'
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: 'JSON list of runner labels'
+        default: '["windows-latest","ubuntu-22.04","ubuntu-24.04","macos-latest"]'
+      paired:
+        description: 'Paired browser and desktop rounds on Windows'
+        default: '0'
+      idle:
+        description: 'Run the 30-minute real-time idle-lock trial on Windows'
+        default: 'true'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    if: github.repository == 'suraj-singh12/sentri-face-edge'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every push qualifies one common revision on all four platforms.
+        os: ${{ fromJSON(github.event.inputs.platforms || '["windows-latest","ubuntu-22.04","ubuntu-24.04","macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-release.lock
+      - name: Identify hosted environment
+        shell: bash
+        run: |
+          python -c "import platform, os; print('runner', platform.platform(), platform.machine(), os.cpu_count())"
+          node --version
+      - name: Install source dependencies
+        run: python -m pip install --disable-pip-version-check -c requirements-release.lock -e ".[test]" psutil==7.2.2 playwright==1.66.1
+      - name: Verify the pinned desktop runtime
+        run: python scripts/desktop_dev.py --data-dir unused --fetch-only
+      - name: Linux SUID sandbox helper (keeps the Chromium sandbox enabled)
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          helper=$(find .desktop-runtime -name chrome-sandbox -type f | head -1)
+          sudo chown root:root "$helper"
+          sudo chmod 4755 "$helper"
+      - name: Desktop host unit tests
+        run: node --test desktop/test/host.test.cjs
+      - name: Focused backend tests
+        run: python -m pytest -q tests/test_desktop_service.py tests/test_operator_drafts.py tests/test_activity_classification.py tests/test_one_window_auth.py tests/test_os_network_policy.py
+      - name: Real-window acceptance (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 28
+        env:
+          PAIRED: ${{ github.event.inputs.paired || '0' }}
+        run: python scripts/desktop_acceptance.py --out "${{ runner.temp }}/desktop-evidence" --cycles 10 --paired ([int]$env:PAIRED)
+      - name: Real-window acceptance (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 20
+        run: python scripts/desktop_acceptance.py --out "${{ runner.temp }}/desktop-evidence" --cycles 3
+      - name: Real-window acceptance (Linux, private display and key store)
+        if: runner.os == 'Linux'
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          sudo apt-get install -y --no-install-recommends xdotool >/dev/null
+          export SFE_PRIVATE_XVFB=1
+          mkdir -p "$RUNNER_TEMP/tools" && cd "$RUNNER_TEMP/tools"
+          apt-get download gnome-keyring libgcr-base-3-1 libgck-1-0 >/dev/null
+          for deb in *.deb; do dpkg-deb -x "$deb" .; done
+          cd "$GITHUB_WORKSPACE"
+          export PATH="$RUNNER_TEMP/tools/usr/bin:$PATH"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/tools/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1440x1000x24 -nolisten tcp" bash -ec \
+            'head -c32 /dev/urandom | base64 | gnome-keyring-daemon --unlock --components=secrets >/dev/null; exec "$@"' \
+            desktop python scripts/desktop_acceptance.py --out "$RUNNER_TEMP/desktop-evidence" --cycles 3
+      - name: Retain sanitized synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: desktop-${{ matrix.os }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/desktop-evidence/*.json
+            ${{ runner.temp }}/desktop-evidence/*.jsonl
+            ${{ runner.temp }}/desktop-evidence/*.png
+          retention-days: 14
+          if-no-files-found: warn
+
+  # Real elapsed time: a signed-in administrator window left untouched for over 30 minutes
+  # while backup and window polls continue (#237, #238). Windows only, in parallel.
+  idle-lock:
+    # 30 minutes of runner time: on integration pushes and on request, not on every topic push.
+    if: >-
+      github.repository == 'suraj-singh12/sentri-face-edge' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/integration/standalone-desktop') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.idle != 'false'))
+    runs-on: windows-latest
+    timeout-minutes: 50
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-release.lock
+      - name: Install source dependencies
+        run: python -m pip install --disable-pip-version-check -c requirements-release.lock -e ".[test]" psutil==7.2.2 playwright==1.66.1
+      - name: Verify the pinned desktop runtime
+        run: python scripts/desktop_dev.py --data-dir unused --fetch-only
+      - name: Real-time idle lock with background polling
+        timeout-minutes: 42
+        run: python scripts/desktop_acceptance.py --out "${{ runner.temp }}/idle-evidence" --only idle --cycles 0
+      - name: Retain sanitized synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: desktop-idle-windows-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/idle-evidence/*.json
+            ${{ runner.temp }}/idle-evidence/*.jsonl
+            ${{ runner.temp }}/idle-evidence/*.png
+          retention-days: 14
+          if-no-files-found: warn

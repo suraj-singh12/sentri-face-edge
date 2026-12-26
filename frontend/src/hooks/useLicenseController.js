@@ -22,7 +22,8 @@ export function useLicenseController() {
   const refresh = useCallback(async () => {
     const request = ++generation.current;
     try {
-      const next = await apiGet("/api/license/status", { silent: true, dedupe: false });
+      // Focus and expiry refreshes are status checks, not operator activity (#237).
+      const next = await apiGet("/api/license/status", { silent: true, dedupe: false, background: true });
       if (request === generation.current) {
         applyStatus(next);
         setError("");

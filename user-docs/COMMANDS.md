@@ -8,6 +8,8 @@
 | `./run.sh` | Start synthetic development on macOS or Linux |
 | `.\run.ps1` | Start Windows development in PowerShell |
 | `./run.sh dev --profile civilian` or `.\run.ps1 onnx --profile defence` | Simulate an application profile in source development. No licence is issued. [Profiles](../docs/DEVELOPMENT_MODE.md#civilian-and-defence-development-profiles) |
+| `./run.sh desktop` or `.\run.ps1 desktop` | Open source development in the opt-in desktop window. Unreleased. Accepts `--profile civilian\|defence`. [Desktop record](../docs/desktop/README.md) |
+| `python scripts/desktop_acceptance.py --out DIR` | Real-window desktop acceptance with synthetic data |
 | `python -m pytest -q` | Backend tests in the active test environment |
 | `npm --prefix frontend test` | Run interface tests |
 | `npm --prefix frontend run build` | Regenerate packaged interface assets for UI changes |

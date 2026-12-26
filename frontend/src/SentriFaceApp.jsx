@@ -8,6 +8,7 @@ import { ShellSidebar } from "./components/ShellSidebar.jsx";
 import { usePersistentState } from "./hooks/usePersistentState.js";
 import { AuthGate } from "./components/AuthGate.jsx";
 import { ConfirmDialog } from "./components/ConfirmDialog.jsx";
+import { DraftRecoveryGate } from "./components/DraftRecoveryGate.jsx";
 import { FindPalette } from "./components/FindPalette.jsx";
 import { ToastStack } from "./components/ToastStack.jsx";
 import { ModelGate } from "./components/ModelGate.jsx";
@@ -50,7 +51,9 @@ export default function SentriFaceApp() {
       <AuthGate>{(auth) => (
         <ModelGate user={auth.user} logout={auth.logout}>
           <RecoveryGate user={auth.user} logout={auth.logout}>
-            <SentriFaceShell {...auth} />
+            <DraftRecoveryGate user={auth.user}>
+              <SentriFaceShell {...auth} />
+            </DraftRecoveryGate>
           </RecoveryGate>
         </ModelGate>
       )}</AuthGate>
@@ -243,7 +246,7 @@ function LicensedWorkspace({ user, logout, lock, changePassword, license }) {
   const { loadBackups } = actions;
   useEffect(() => {
     if (!canBackups) return undefined;
-    const refreshBackups = () => loadBackups({ silent: true }).catch(() => {});
+    const refreshBackups = () => loadBackups({ silent: true, background: true }).catch(() => {});
     refreshBackups();
     const timer = window.setInterval(refreshBackups, 120000);
     return () => window.clearInterval(timer);

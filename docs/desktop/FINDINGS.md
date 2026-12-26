@@ -1,0 +1,95 @@
+# W0.5 · Desktop feasibility findings resolved
+
+[Desktop record](README.md) · [Issue #237](https://github.com/suraj-singh12/sentri-face-edge/issues/237) · [W0 evidence at c5cc246f](https://github.com/suraj-singh12/sentri-face-edge/tree/c5cc246faf3855addcd296c25588ee2d75fe2b06/docs/desktop-feasibility/w0)
+
+Baseline: dev `c00984fead5d4dbcacf1b29b383813fab08b44bc` (same tree as main `cf8aec1b`). The W0 experiment branches were read, not merged. Their fixed credentials, synthetic lab server, path-based passive rule and automation stayed behind. Only these patterns were reused after review: launch proof plus exact authority, stdin end-of-input as the stop signal, in-memory partition, the media-token header move, and the in-process acceptance entry.
+
+## A · Draft loss
+
+**Reproduced.** W0 recorded the loss on Windows and Linux ([records](https://github.com/suraj-singh12/sentri-face-edge/blob/c5cc246faf3855addcd296c25588ee2d75fe2b06/docs/desktop-feasibility/w0/evidence/debian-interactive.jsonl)). The W1 acceptance scenario `restart-restore` reproduces it again on the new host before offering the W2 checkpoint: after restart the window's own copy of the Event draft is absent (`before-restore.local = false`).
+
+**Cause.** The interface keeps unfinished work in `localStorage` under `sentriface.*` keys through [usePersistentState](../../frontend/src/hooks/usePersistentState.js) and [useFollowupDraft](../../frontend/src/hooks/useFollowupDraft.js). Lock survives because the keys outlive the unmounted workspace. Browser restart survives only because browser mode always uses port 8765 and a persistent browser profile. The desktop window uses an in-memory partition and an OS-assigned port. Either change alone discards the copy. Persisting the partition would write the same values to disk in plaintext, so it was rejected.
+
+| Interface state | Baseline location | Lock | Browser restart | Desktop restart (W0) | After W2 |
+|---|---|---|---|---|---|
+| People, Events, confirmed decisions, journal | Encrypted library | Kept | Kept | Kept | Unchanged |
+| Per-face review decisions and staged review media | Encrypted library (`photo_reviews`) | Kept | Kept | Kept but unreachable: the review reference lived only in `sentriface.recognize.result` | Reference checkpointed |
+| Check a photo result, selected face, gallery, target person | `localStorage`, plaintext | Kept | Kept | **Lost** | Checkpointed |
+| Event draft: place, occasion, notes, mentions | `localStorage`, plaintext | Kept | Kept | **Lost** | Checkpointed |
+| Follow-up person details | `localStorage`; rank and country sealed to the installation key | Kept | Kept | **Lost** | Checkpointed, still sealed |
+| Review photos session, grouping, selection, accepted flag | `localStorage` | Kept | Kept | **Lost** | Checkpointed |
+| Reference photo commands | `localStorage` | Kept | Kept | **Lost** | Checkpointed |
+| Upload in flight | React memory | Lost | Lost | Lost | Unchanged. Select the photo again. Staged server files follow existing cleanup |
+| Preferences: sidebar, sort, quality filter, toast position | `localStorage` | Kept | Kept | Reset | Not drafts. Reset per desktop launch |
+
+**Second defect found.** The baseline keys are not account-scoped. On a shared browser profile the next account to sign in reopens the previous account's unfinished work. W2 corrects this with an owner marker and per-account checkpoints. Recorded on [#238](https://github.com/suraj-singh12/sentri-face-edge/issues/238) because it is in that scope.
+
+**Design adopted for W2.** Debounced checkpoints of the named keys to one protected file per account in the library, AES-GCM through the existing [protected file format](../../src/sentriface/secure_files.py), key derived from the library storage key, owner from the session, capability per entry, 14-day expiry, discard on library restore, fail-closed on unreadable files. No schema change. Restore is an explicit choice and only reopens interface state.
+
+## B · Inactivity locking
+
+**Reproduced and corrected.** Every authenticated request refreshed the 30-minute idle clock except `/api/auth/status` and `/api/auth/window`. The administrator backup refresh (`GET /api/backups` every 120 s) and queue progress (`GET /api/queue-progress` every second during a scan) therefore kept unattended sessions open, and a 403 for a role without the capability still refreshed it.
+
+| Request | Trigger | Baseline | Now |
+|---|---|---|---|
+| `GET /api/auth/status` | Load, focus, visibility, after errors | Passive | Passive |
+| `POST /api/auth/window` heartbeat | Every 15 s | Passive | Passive |
+| `GET /api/backups` | Every 120 s for backup roles | **Activity** | Passive |
+| `GET /api/queue-progress` | Every 1 s during a scan | **Activity** | Passive |
+| `GET /api/health` | Public, no session | None | None |
+| Desktop supervision | stdin pipe, no HTTP | n/a | None |
+| Draft checkpoint after typing | Operator edit | n/a | Activity |
+| Draft checkpoint on page exit | Automatic | n/a | Declared background |
+| Any other request | Operator action | Activity | Activity |
+
+`X-SentriFace-Activity: background` lets the interface declare timers. It can only withhold a refresh. [Tests](../../tests/test_activity_classification.py) fail four of four on the baseline and pass after the change: classifier, every role at 29 then 31 minutes, re-lock and stale cookie rejection, and a real-clock run with the idle limit shortened to 2.4 s while polling continues.
+
+**Addendum · 26 December 2026.** The [independent review and the real-time idle trial](ACCEPTANCE.md#26-december-2026--w2-completion-after-the-242-merge) found two more automatic requests that counted as activity, both now passive:
+
+| Request | Trigger | Before | Now |
+|---|---|---|---|
+| `GET /api/license/status` | Window gains focus, licence expiry | Activity | Passive on the server, declared background |
+| `POST /api/drafts` checkpoint | Interface state written, including right after sign-in | Activity | Declared background, unchanged values not resent |
+
+A signed-in administrator window left untouched on Windows then locked at 30.2 minutes with every one of 138 API requests automatic, and was still signed in at 28 minutes.
+
+## C · Chromium profile lifecycle
+
+The desktop profile is `<library>-Desktop` beside the library, never a browser profile. It is created only empty or adopted only with its marker, set to mode 0700 on POSIX, and swept at startup and after shutdown, except the marker, window bounds and Chromium's own singleton lock entries. The app session is in memory with its HTTP cache disabled. The default session refuses every request. Crash reporting is not started. See [profile.cjs](../../desktop/lib/profile.cjs).
+
+W0's eight residual files are explained by Chromium state written after the quit callback: `Local State`, `Preferences`, network state and storage bookkeeping for the unused default session. The acceptance run inventories names and sizes after every launch, scans the profile, the library and host stderr for the draft canary and password, and checks the next launch sweeps residue after an abnormal host kill. Results: [acceptance record](ACCEPTANCE.md#profile-and-secrets). No secure-erasure claim is made.
+
+## D · Synthetic review timing
+
+One controlled Windows comparison: same runner, same revision, one warm-up per arm, then seven pairs with alternating order, each arm on its own disposable library with the same generated image. Each upload is split into total UI latency and server-plus-transport time from Resource Timing of `/api/*` requests. The first upload in each launch is excluded as warm-up. Results and interpretation: [acceptance record](ACCEPTANCE.md#paired-windows-comparison). Recognition thresholds and behaviour were not changed.
+
+## E · Network and dependency readiness
+
+**Containment evidence reused.** W0 showed renderer allowlisting, zero DNS sends after the resolver rule on Debian, and two scoped Windows Firewall program rules that left loopback working. None of that is OS-level denial proof. The W1 host keeps the same mitigations and adds a refused default session.
+
+**Windows controls still required (W3).** Add the desktop executable path to [Install-OfflinePolicy.ps1](../../packaging/windows/Install-OfflinePolicy.ps1). Chromium's renderer, GPU, utility and crashpad roles run from the same executable, so one program rule covers them. Verify ActiveStore after install and reboot. Apply Electron fuses at packaging: RunAsNode off, NODE_OPTIONS off, CLI inspect off, embedded ASAR integrity on, only load app from ASAR on, file-protocol privileges off. Rename the executable and ship the backend from protected Program Files. Repeat W0's disconnected and monitored-network trials on a Windows 11 VM.
+
+**Redistribution and corresponding-source checklist** for Electron 45.8.2 (Chromium 156.0.8078.159, the current stable line on 18 December 2026, with 44 and 43 still supported). Engineering checklist, not legal clearance.
+
+| Component in the archive | Obligation to verify before any distribution | Official source |
+|---|---|---|
+| Electron (`LICENSE`, MIT) | Ship the licence text | [v45.8.2 release](https://github.com/electron/electron/releases/tag/v45.8.2) |
+| Chromium and bundled third parties (`LICENSES.chromium.html`) | Ship the notice file unchanged with each build | Included in the pinned archive |
+| FFmpeg (`ffmpeg.dll`, `libffmpeg.so`) | LGPL corresponding source for the exact Chromium revision, build configuration, replacement instructions. Add to the [LGPL companion](../RELEASE_PROCESS.md#lgpl-companion) | [FFmpeg legal](https://ffmpeg.org/legal.html), [Chromium third_party/ffmpeg](https://chromium.googlesource.com/chromium/third_party/ffmpeg) |
+| Node.js inside Electron | Node licence and its bundled dependency notices | [Node licence](https://github.com/nodejs/node/blob/main/LICENSE) |
+| SwiftShader and Vulkan loader (Linux, Windows) | Apache-2.0 and MIT notices | Included in `LICENSES.chromium.html` |
+| Existing Python runtime, ONNX Runtime, SQLCipher, OpenCV | Unchanged. Keep current notices and LGPL sources | [THIRD_PARTY_NOTICES](../../THIRD_PARTY_NOTICES.md) |
+
+No runtime binary was published. CI downloads the archive by SHA-256 inside the job and uploads only JSON and screenshots.
+
+## Gate outcome
+
+| Gate | Result |
+|---|---|
+| Draft-loss reproduced and safe strategy | Met |
+| Inactivity correction with regression coverage | Met |
+| Profile lifecycle understood and controlled | Met. See acceptance for measured residue |
+| Performance discrepancy investigated | Met. See acceptance |
+| Decisive architecture or security blocker | None found |
+
+Deferred, not prerequisites for opt-in engineering code: Windows 11 physical acceptance, disconnected workstation testing, final redistribution clearance.

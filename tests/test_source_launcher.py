@@ -187,6 +187,19 @@ def test_launcher_forwards_profile_with_custom_port_and_data_root(tmp_path, mode
     assert f"Source-development data: {custom}" in result.stdout
 
 
+@pytest.mark.parametrize("profile", ["civilian", "defence", None])
+def test_desktop_mode_forwards_the_profile_to_the_desktop_launcher(tmp_path, profile) -> None:
+    custom = tmp_path / "custom development root"
+    selection = ("--profile", profile) if profile else ()
+    result, calls = _launch(tmp_path, "desktop", *selection, data_dir=custom)
+    assert result.returncode == 0, result.stderr
+    assert len(calls) == 1
+    assert calls[0][0].endswith("desktop_dev.py")
+    expected = ["--data-dir", str(custom), *(("--development-profile", profile) if profile else ())]
+    assert calls[0][1:] == expected
+    assert ("Development profile: " + (f"{profile} (simulated;" if profile else "not selected")) in result.stdout
+
+
 def test_launcher_without_profile_keeps_existing_arguments(tmp_path) -> None:
     result, calls = _launch(tmp_path, "dev", "--port", "8791")
     assert result.returncode == 0, result.stderr
@@ -212,8 +225,8 @@ def test_launcher_accepts_equals_form_and_normalizes_case(tmp_path) -> None:
     (("onnx", "--profile"), "--profile requires civilian or defence"),
     (("dev", "--profile=",), "Unknown development profile: <empty>"),
     (("dev", "--profile", "civilian", "--profile", "defence"), "Specify --profile only once"),
-    (("models", "--profile", "civilian"), "--profile applies only to dev and onnx"),
-    (("reset", "--profile", "civilian"), "--profile applies only to dev and onnx"),
+    (("models", "--profile", "civilian"), "--profile applies only to dev, onnx and desktop"),
+    (("reset", "--profile", "civilian"), "--profile applies only to dev, onnx and desktop"),
 ])
 def test_launcher_rejects_invalid_profile_before_starting(tmp_path, arguments, message) -> None:
     result, calls = _launch(tmp_path, *arguments)
