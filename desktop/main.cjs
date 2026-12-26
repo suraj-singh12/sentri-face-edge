@@ -453,12 +453,13 @@ async function shutdown(reason, code = 0) {
     host.window.hide();
   }
   closeSplash();
-  // Release idle keep-alive sockets so the backend is not waiting on a hidden page.
-  host.session?.closeAllConnections().catch(() => {});
   const started = Date.now();
   let lastActive = null;
   let changedAt = started;
   const onStatus = status => {
+    // Admitted work is finished. Only now release the page's idle keep-alive sockets, so the
+    // backend can close its listener. Closing them earlier aborted requests still in flight.
+    if (status.status === 'stopped') host.session?.closeAllConnections().catch(() => {});
     if (status.status !== 'draining') return;
     if (status.active !== lastActive) { lastActive = status.active; changedAt = Date.now(); }
     if (Date.now() - started >= FINISHING_NOTICE_MS)

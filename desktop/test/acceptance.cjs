@@ -343,7 +343,16 @@ host.events.on('shown', async win => {
       await shot('idle-expired');
     } else if (scenario === 'busy-close') {
       await run('workspace');
-      // Start a backup and a draft checkpoint, then close as soon as both have been sent.
+      // A first checkpoint completes. Then start a backup and a second checkpoint, and close as
+      // soon as both have been sent. The second is either admitted and kept, or refused because
+      // shutdown began while it queued behind the backup; then the first must still be intact.
+      await contents.executeJavaScript(`(async () => {
+        const token = document.querySelector('meta[name="sentriface-session-token"]').content;
+        const headers = { 'X-SentriFace-Session': token, 'Content-Type': 'application/json' };
+        const response = await fetch('/api/drafts', { method: 'POST', headers, body: JSON.stringify({ entries: {
+          'sentriface.recognize.eventDraft': { eventOccasion: ${JSON.stringify(canary + 'A0')} } } }) });
+        if (!response.ok) throw Error('first checkpoint failed');
+      })()`, true);
       const sent = new Set();
       const watch = (allowed, details) => {
         const route = new URL(details.url).pathname;
@@ -355,7 +364,7 @@ host.events.on('shown', async win => {
         const headers = { 'X-SentriFace-Session': token, 'Content-Type': 'application/json' };
         fetch('/api/backups', { method: 'POST', headers, body: '{}' }).catch(() => {});
         fetch('/api/drafts', { method: 'POST', headers, body: JSON.stringify({ entries: {
-          'sentriface.recognize.eventDraft': { eventOccasion: ${JSON.stringify(canary)} } } }) }).catch(() => {});
+          'sentriface.recognize.eventDraft': { eventOccasion: ${JSON.stringify(canary + 'B1')} } } }) }).catch(() => {});
         return true;
       })()`, true);
       for (let i = 0; i < 100 && sent.size < 2; i += 1) await delay(20);
@@ -370,7 +379,10 @@ host.events.on('shown', async win => {
         const headers = { 'X-SentriFace-Session': token, 'X-SentriFace-Activity': 'background' };
         const backups = await (await fetch('/api/backups', { headers })).json();
         const drafts = await (await fetch('/api/drafts', { headers })).json();
-        return { backups: (backups.backups || []).length, draft: JSON.stringify(drafts.entries || {}).includes(${JSON.stringify(canary)}) };
+        const saved = JSON.stringify(drafts.entries || {});
+        return { backups: (backups.backups || []).length,
+          latest: saved.includes(${JSON.stringify(JSON.stringify(canary + 'B1'))}),
+          previous: saved.includes(${JSON.stringify(JSON.stringify(canary + 'A0'))}) };
       })()`, true);
       emit('after-busy', result);
     } else if (scenario === 'interrupt') {

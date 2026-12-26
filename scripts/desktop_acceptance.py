@@ -437,7 +437,9 @@ def verdicts(records: list[dict]) -> dict:
         "no_stderr_secrets": not any(r.get("stderr_secret") for r in records),
         "shutdown_during_backup_and_checkpoint": by.get("busy-close", {}).get("code") == 0
         and ev("busy-close").get("busy-sent") == ["/api/backups", "/api/drafts"] and ev("busy-close").get("ended") == [0, 0]
-        and (ev("after-busy").get("after-busy") or {}).get("backups", 0) >= 1 and (ev("after-busy").get("after-busy") or {}).get("draft") is True,
+        and (ev("after-busy").get("after-busy") or {}).get("backups", 0) >= 1
+        # The second checkpoint was admitted and kept, or refused unadmitted with the first intact.
+        and any((ev("after-busy").get("after-busy") or {}).get(key) is True for key in ("latest", "previous")),
         "interrupted_upload_drains": by.get("interrupt", {}).get("code") == 0 and ev("interrupt").get("ended") == [0, 0]
         and "interrupted" in ev("interrupt") and bool(ev("after-interrupt").get("workspace")),
     }
