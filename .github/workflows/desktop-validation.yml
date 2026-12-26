@@ -121,7 +121,11 @@ jobs:
   # Real elapsed time: a signed-in administrator window left untouched for over 30 minutes
   # while backup and window polls continue (#237, #238). Windows only, in parallel.
   idle-lock:
-    if: github.repository == 'suraj-singh12/sentri-face-edge' && (github.event_name == 'push' || github.event.inputs.idle != 'false')
+    # 30 minutes of runner time: on integration pushes and on request, not on every topic push.
+    if: >-
+      github.repository == 'suraj-singh12/sentri-face-edge' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/integration/standalone-desktop') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.idle != 'false'))
     runs-on: windows-latest
     timeout-minutes: 50
     env:
