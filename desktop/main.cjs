@@ -1,5 +1,5 @@
 'use strict';
-// SentriFace desktop host (#239). Opt-in and unreleased. Browser operation stays the default.
+// SentriFace desktop host (#239, #236 W3). Opt-in and unreleased. Browser operation stays the default.
 // One sandboxed window, one supervised backend, no renderer bridge, no remote content.
 const { app, BrowserWindow, Menu, dialog, powerMonitor, screen, session } = require('electron');
 const path = require('node:path');
@@ -8,22 +8,28 @@ const policy = require('./lib/policy.cjs');
 const profile = require('./lib/profile.cjs');
 const messages = require('./lib/messages.cjs');
 const { Backend, childEnvironment } = require('./lib/backend.cjs');
-const { sourceConfiguration } = require('./lib/config.cjs');
-const { productName: DEFAULT_PRODUCT } = require('./package.json');
+const { buildIdentity, packagedConfiguration, sourceConfiguration } = require('./lib/config.cjs');
+const manifest = require('./package.json');
+const DEFAULT_PRODUCT = manifest.productName;
 
 // Lifecycle observations. The acceptance driver listens. Nothing here accepts input.
 const events = new EventEmitter();
 const host = {
   product: DEFAULT_PRODUCT, phase: 'starting', backend: null, target: null, window: null, splash: null,
-  restarts: 0, startupAttempts: 0, rendererCrashes: [], closing: false, profileDir: null,
+  restarts: 0, startupAttempts: 0, rendererCrashes: [], closing: false, profileDir: null, identity: null,
   // Native dialogs, looked up at use. The acceptance entry substitutes scripted answers.
   dialog,
 };
 module.exports = { events, host, lockWorkstation: source => lockWorkstation(source) };
 
-const ICON = process.platform === 'win32'
+// An installed build carries its icon in the executable. Source runs use the repository icons.
+const ICON = app.isPackaged ? undefined : process.platform === 'win32'
   ? path.join(__dirname, '..', 'packaging', 'windows', 'SentriFace.ico')
   : path.join(__dirname, '..', 'src', 'sentriface', 'ui_static', 'sentriface-icon-64.png');
+// Operators see progress while work finishes, and an explanation if it is slow. Nothing is cut short.
+const FINISHING_NOTICE_MS = 3000;
+const FINISHING_STALL_MS = 120_000;
+const { FINAL_STARTUP_REASONS } = messages;
 const RENDERER_CRASH_WINDOW_MS = 5 * 60_000;
 const MAX_RESTARTS = 2;
 const MAX_STARTUP_ATTEMPTS = 3;
@@ -36,10 +42,19 @@ function fatal(message) {
 }
 
 function main() {
-  if (app.isPackaged && policy.debugSwitches(process.argv).length) return fatal(messages.debugging);
+  if (app.isPackaged) {
+    // Refuse before the remote-debugging server could start, then drop the switches anyway.
+    if (policy.debugSwitches(process.argv).length) return fatal(messages.debugging);
+    for (const name of ['remote-debugging-port', 'remote-debugging-pipe', 'inspect', 'inspect-brk', 'js-flags', 'enable-logging'])
+      app.commandLine.removeSwitch(name);
+  }
   let config;
   try {
-    config = sourceConfiguration(process.argv, { packaged: app.isPackaged });
+    host.identity = buildIdentity(manifest);
+    if (app.isPackaged !== Boolean(host.identity)) throw Error('Build identity and packaging disagree');
+    config = app.isPackaged
+      ? packagedConfiguration(process.argv, { execPath: process.execPath, env: process.env, identity: host.identity })
+      : sourceConfiguration(process.argv, { packaged: false });
     host.profileDir = profile.claimProfile(profile.profileDirectory(config.dataDir));
   } catch {
     return fatal(messages.configuration);
@@ -47,7 +62,11 @@ function main() {
   host.config = config;
   app.enableSandbox();
   app.setName(host.product);
-  if (process.platform === 'win32') app.setAppUserModelId('SentriFace.Edge.Desktop');
+  if (process.platform === 'win32') {
+    app.setAppUserModelId(host.identity
+      ? `SentriFace.${host.identity.edition === 'flex' ? 'EdgeFlex' : 'Edge'}.Desktop.Experimental`
+      : 'SentriFace.Edge.Desktop');
+  }
   // Mitigations only. Operating-system policy remains the containment boundary.
   app.commandLine.appendSwitch('disable-background-networking');
   app.commandLine.appendSwitch('no-proxy-server');
@@ -149,27 +168,58 @@ function createAppSession() {
   return ses;
 }
 
-function showSplash() {
-  if (host.splash && !host.splash.isDestroyed()) return;
+const escapeHtml = value => String(value).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+
+// A small script-free status page, shared by the splash and the finishing notice.
+function statusWindow(lines) {
   const ses = session.fromPartition('sentriface-startup', { cache: false });
-  lockDownUnusedSession(ses, true);
-  host.splash = new BrowserWindow({
-    title: host.product, icon: ICON, width: 440, height: 220, resizable: false, maximizable: false,
+  if (!host.startupSessionReady) {
+    lockDownUnusedSession(ses, true);
+    host.startupSessionReady = true;
+  }
+  const win = new BrowserWindow({
+    title: host.product, icon: ICON, width: 460, height: 240, resizable: false, maximizable: false,
     fullscreenable: false, show: true, backgroundColor: '#ffffff',
     webPreferences: { session: ses, sandbox: true, contextIsolation: true, javascript: false, devTools: false,
       nodeIntegration: false, webviewTag: false, navigateOnDragDrop: false, spellcheck: false },
   });
-  host.splash.removeMenu();
+  win.removeMenu();
+  setStatus(win, lines);
+  return win;
+}
+
+function setStatus(win, lines) {
+  if (!win || win.isDestroyed()) return;
+  const page = '<!doctype html><meta charset="utf-8"><title>' + escapeHtml(host.product) + '</title>' +
+    '<body style="font:15px system-ui,sans-serif;margin:0;display:grid;place-items:center;height:100vh;color:#1f2933">' +
+    '<div style="text-align:center;padding:0 24px"><strong style="font-size:18px">' + escapeHtml(host.product) + '</strong>' +
+    lines.map(line => '<p>' + escapeHtml(line) + '</p>').join('') + '</div></body>';
+  win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(page)).catch(() => {});
+}
+
+function showSplash() {
+  if (host.splash && !host.splash.isDestroyed()) return;
+  host.splash = statusWindow(['Opening the local library…']);
   host.splash.on('close', event => {
     if (host.closing || host.phase !== 'starting') return;
     event.preventDefault();
     shutdown('splash');
   });
-  const page = '<!doctype html><meta charset="utf-8"><title>' + host.product + '</title>' +
-    '<body style="font:15px system-ui,sans-serif;margin:0;display:grid;place-items:center;height:100vh;color:#1f2933">' +
-    '<div style="text-align:center"><strong style="font-size:18px">' + host.product + '</strong>' +
-    '<p>Opening the local library…</p></div></body>';
-  host.splash.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(page));
+}
+
+// Shown while admitted work finishes after a close request. It cannot be closed early:
+// closing it would not make the work finish sooner, and SentriFace never abandons a write.
+function showFinishing(active, seconds, stalled) {
+  const lines = messages.finishingText(active, seconds, stalled);
+  if (!host.finishing || host.finishing.isDestroyed()) {
+    host.finishing = statusWindow(lines);
+    host.finishing.on('close', event => { if (!host.finished) event.preventDefault(); });
+    events.emit('finishing-shown', active);
+  } else setStatus(host.finishing, lines);
+  if (stalled && !host.stallReported) {
+    host.stallReported = true;
+    events.emit('finishing-stalled', active);
+  }
 }
 
 function closeSplash() {
@@ -187,17 +237,27 @@ function startBackend() {
   });
   backend.on('ready', (record, elapsed) => {
     if (host.closing || backend !== host.backend) return;
+    // An installed host only serves the backend of its own edition.
+    if (host.config.packaged && record.edition !== host.config.edition) return startupFailed('edition');
     host.target = { origin: record.origin, proof: record.proof, session: record.session };
-    host.product = record.product;
+    host.product = host.identity ? `${record.product} Desktop (Experimental)` : record.product;
     events.emit('ready', elapsed, backend.pid);
     openWindow();
+  });
+  backend.on('status', status => {
+    if (backend !== host.backend) return;
+    events.emit('backend-status', status);
+    // The installer or Windows asked the backend to stop. Close with it, quietly.
+    if (status.status === 'stopping' && !host.closing) shutdown('backend-' + (status.reason || 'stop'));
   });
   backend.on('failed', reason => {
     if (!host.closing && backend === host.backend) startupFailed(reason);
   });
-  backend.on('exit', ({ previous }) => {
+  backend.on('exit', ({ previous, expected }) => {
     if (backend !== host.backend || host.closing) return;
     if (previous === 'starting') return startupFailed('startup');
+    // A backend that drained and reported its stop was shut down on purpose.
+    if (previous === 'ready' && expected) return shutdown('backend-stopped');
     if (previous === 'ready') backendLost();
   });
   backend.start();
@@ -211,7 +271,7 @@ async function startupFailed(reason) {
   closeSplash();
   hideWindow();
   // Retrying cannot help when the library is in use or the launch itself is not eligible.
-  const retry = !['already_running', 'profile', 'runtime'].includes(reason) && host.startupAttempts < MAX_STARTUP_ATTEMPTS;
+  const retry = !FINAL_STARTUP_REASONS.includes(reason) && host.startupAttempts < MAX_STARTUP_ATTEMPTS;
   const { response } = await host.dialog.showMessageBox({
     type: 'error', title: host.product, message: messages.startupMessage(reason),
     buttons: retry ? ['Try again', 'Close'] : ['Close'], defaultId: 0, cancelId: retry ? 1 : 0, noLink: true,
@@ -395,11 +455,22 @@ async function shutdown(reason, code = 0) {
   closeSplash();
   // Release idle keep-alive sockets so the backend is not waiting on a hidden page.
   host.session?.closeAllConnections().catch(() => {});
-  const slow = setTimeout(() => {
-    host.dialog.showMessageBox({ type: 'info', title: host.product, message: messages.finishing, buttons: ['OK'], noLink: true });
-  }, 8000);
+  const started = Date.now();
+  let lastActive = null;
+  let changedAt = started;
+  const onStatus = status => {
+    if (status.status !== 'draining') return;
+    if (status.active !== lastActive) { lastActive = status.active; changedAt = Date.now(); }
+    if (Date.now() - started >= FINISHING_NOTICE_MS)
+      showFinishing(status.active, status.elapsed, Date.now() - changedAt >= FINISHING_STALL_MS);
+  };
+  host.backend?.on('status', onStatus);
+  const notice = setTimeout(() => showFinishing(lastActive, Math.round((Date.now() - started) / 1000), false), FINISHING_NOTICE_MS);
   const exitCode = host.backend ? await host.backend.stop() : null;
-  clearTimeout(slow);
+  clearTimeout(notice);
+  host.backend?.off('status', onStatus);
+  host.finished = true;
+  if (host.finishing && !host.finishing.isDestroyed()) host.finishing.destroy();
   host.target = null;
   events.emit('ended', code, exitCode);
   profile.sweepProfile(host.profileDir, { retries: 0 });

@@ -489,6 +489,11 @@ class OperationGate:
             self._shutting_down = True
             self._condition.notify_all()
 
+    def active_count(self) -> int:
+        """Admitted operations still running, counting exclusive work as one."""
+        with self._condition:
+            return self._active_operations + int(self._exclusive_active)
+
     def wait_for_idle(self, timeout: float) -> bool:
         deadline = time.monotonic() + max(0.0, timeout)
         with self._condition:

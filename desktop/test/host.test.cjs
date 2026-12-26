@@ -67,7 +67,7 @@ test('inspection and remote-debugging switches are detected', () => {
 });
 
 test('readiness records are strict and bounded', () => {
-  const good = { protocol: 1, status: 'ready', port: 50123, proof: 'b'.repeat(64), session: 'T'.repeat(43), product: 'SentriFace Edge' };
+  const good = { protocol: 1, status: 'ready', port: 50123, proof: 'b'.repeat(64), session: 'T'.repeat(43), product: 'SentriFace Edge', edition: 'edge' };
   assert.equal(parseReadiness(JSON.stringify(good)).origin, 'http://127.0.0.1:50123');
   for (const bad of [{ ...good, protocol: 2 }, { ...good, port: 80 }, { ...good, proof: 'short' },
     { ...good, product: 'Other' }, { ...good, session: 'bad token!' }])
@@ -99,7 +99,7 @@ test('the supervisor reports readiness once, forwards locks and stops through en
   const backend = new Backend({ command: 'python', args: [], env: {}, spawnImpl: () => child });
   const ready = new Promise(resolve => backend.once('ready', resolve));
   backend.start();
-  child.stdout.write(JSON.stringify({ protocol: 1, status: 'ready', port: 50123, proof: 'c'.repeat(64), session: 'U'.repeat(43), product: 'SentriFace Edge' }) + '\n');
+  child.stdout.write(JSON.stringify({ protocol: 1, status: 'ready', port: 50123, proof: 'c'.repeat(64), session: 'U'.repeat(43), product: 'SentriFace Edge', edition: 'source' }) + '\n');
   assert.equal((await ready).port, 50123);
   child.stdout.write('ignored later output\n');
   assert.equal(backend.control('lock'), true);
@@ -166,4 +166,100 @@ test('source launch requires absolute paths and never accepts arbitrary commands
   assert.deepEqual(defence.args.slice(-2), ['--development-profile', 'defence']);
   assert.throws(() => sourceConfiguration(['--sentriface-data-dir=/a', '--sentriface-python=' + python, '--sentriface-profile=commercial'], { packaged: false }));
   assert.throws(() => sourceConfiguration(['--sentriface-data-dir=/a', '--sentriface-python=' + python, '--sentriface-profile=civilian', '--sentriface-profile=defence'], { packaged: false }));
+});
+
+const { parseStatus } = require('../lib/backend.cjs');
+const { buildIdentity, packagedConfiguration } = require('../lib/config.cjs');
+const messages = require('../lib/messages.cjs');
+
+test('status records after readiness are bounded, typed and never trusted beyond their fields', () => {
+  assert.deepEqual(parseStatus(JSON.stringify({ protocol: 1, status: 'draining', active: 2, elapsed: 14 })),
+    { status: 'draining', active: 2, elapsed: 14, reason: null });
+  assert.deepEqual(parseStatus(JSON.stringify({ protocol: 1, status: 'stopping', reason: 'requested' })),
+    { status: 'stopping', active: null, elapsed: null, reason: 'requested' });
+  assert.equal(parseStatus(JSON.stringify({ protocol: 1, status: 'ready', port: 1 })), null);
+  assert.equal(parseStatus(JSON.stringify({ protocol: 2, status: 'draining' })), null);
+  assert.equal(parseStatus('not json'), null);
+  assert.equal(parseStatus('x'.repeat(5000)), null);
+  assert.equal(parseStatus(JSON.stringify({ protocol: 1, status: 'stopping', reason: '../../etc' })).reason, null);
+  assert.equal(parseStatus(JSON.stringify({ protocol: 1, status: 'draining', active: -1 })).active, null);
+});
+
+test('the supervisor forwards drain progress and treats a reported stop as expected', async () => {
+  const child = fakeChild();
+  const backend = new Backend({ command: 'backend', args: [], env: {}, spawnImpl: () => child });
+  const statuses = [];
+  backend.on('status', status => statuses.push(status.status));
+  const ready = new Promise(resolve => backend.once('ready', resolve));
+  backend.start();
+  child.stdout.write(JSON.stringify({ protocol: 1, status: 'ready', port: 50123, proof: 'd'.repeat(64), session: 'V'.repeat(43), product: 'SentriFace Edge', edition: 'edge' }) + '\n');
+  await ready;
+  child.stdout.write('{"protocol":1,"status":"draining","active":1,"elapsed":2}\n{"protocol":1,"status":"stopped","elapsed":3}\n');
+  await new Promise(resolve => setImmediate(resolve));
+  const exit = new Promise(resolve => backend.once('exit', resolve));
+  child.emit('exit', 0, null); // the backend stopped by itself, for example for the installer
+  const result = await exit;
+  assert.deepEqual(statuses, ['draining', 'stopped']);
+  assert.equal(result.expected, true);
+  assert.equal(result.finished.status, 'stopped');
+});
+
+test('a crash without a stop record is not expected, and readiness must name its edition', async () => {
+  const child = fakeChild();
+  const backend = new Backend({ command: 'backend', args: [], env: {}, spawnImpl: () => child });
+  const ready = new Promise(resolve => backend.once('ready', resolve));
+  backend.start();
+  child.stdout.write(JSON.stringify({ protocol: 1, status: 'ready', port: 50124, proof: 'e'.repeat(64), session: 'W'.repeat(43), product: 'SentriFace Edge Flex', edition: 'flex' }) + '\n');
+  assert.equal((await ready).edition, 'flex');
+  const exit = new Promise(resolve => backend.once('exit', resolve));
+  child.emit('exit', 1, null);
+  assert.equal((await exit).expected, false);
+  const noEdition = { protocol: 1, status: 'ready', port: 50125, proof: 'f'.repeat(64), session: 'X'.repeat(43), product: 'SentriFace Edge' };
+  assert.equal(parseReadiness(JSON.stringify(noEdition)).status, 'failed');
+});
+
+test('an installed build takes its backend and library from the installation, never the command line', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sfe-installed- É '));
+  try {
+    const exe = path.join(root, 'SentriFaceEdgeDesktop.exe');
+    fs.writeFileSync(exe, '');
+    const identity = buildIdentity({ sentriface: { edition: 'flex', channel: 'experimental', commit: 'a'.repeat(40) } });
+    const env = { LOCALAPPDATA: path.join(root, 'Local AppData') };
+    assert.throws(() => packagedConfiguration([exe], { execPath: exe, env, platform: 'win32', identity }), /backend/i);
+    fs.mkdirSync(path.join(root, 'backend'));
+    fs.writeFileSync(path.join(root, 'backend', 'SentriFaceEdge.exe'), '');
+    const config = packagedConfiguration([exe, 'C:\\some\\file.jpg'], { execPath: exe, env, platform: 'win32', identity });
+    assert.equal(config.command, path.join(root, 'backend', 'SentriFaceEdge.exe'));
+    assert.equal(config.dataDir, path.join(root, 'Local AppData', 'SentriFace'));
+    assert.deepEqual(config.args, ['--desktop-service', '--data-dir', config.dataDir, '--runtime', 'onnx']);
+    assert.equal(config.edition, 'flex');
+    assert.equal(config.profile, null);
+    for (const refused of ['--sentriface-profile=defence', '--SENTRIFACE-data-dir=C:\\x', '--sentriface-python=C:\\py.exe'])
+      assert.throws(() => packagedConfiguration([exe, refused], { execPath: exe, env, platform: 'win32', identity }), /Development options/);
+    assert.throws(() => packagedConfiguration([exe], { execPath: exe, env: {}, platform: 'win32', identity }));
+    assert.throws(() => packagedConfiguration([exe], { execPath: exe, env, platform: 'linux', identity }));
+    assert.throws(() => packagedConfiguration([exe], { execPath: exe, env, platform: 'win32', identity: null }));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('build identity is strict and source runs have none', () => {
+  assert.equal(buildIdentity({ productName: 'SentriFace Edge' }), null);
+  for (const bad of [{ edition: 'pro', channel: 'experimental', commit: 'a'.repeat(40) },
+    { edition: 'edge', channel: 'stable', commit: 'a'.repeat(40) }, { edition: 'edge', channel: 'experimental', commit: 'HEAD' }])
+    assert.throws(() => buildIdentity({ sentriface: bad }));
+});
+
+test('the finishing notice always explains what it is waiting for', () => {
+  assert.match(messages.finishingText(2, 12, false).join(' '), /2 operations still in progress \(12 s\)/);
+  assert.match(messages.finishingText(1, 0, false).join(' '), /1 operation still in progress\./);
+  assert.match(messages.finishingText(null, 4, true).join(' '), /longer than usual.*drain-slow/);
+  for (const reason of ['protection', 'edition']) assert.doesNotMatch(messages.startupMessage(reason), /could not open the library safely/);
+});
+
+test('startup failures that a retry cannot fix offer only Close', () => {
+  assert.deepEqual([...messages.FINAL_STARTUP_REASONS].sort(), ['already_running', 'edition', 'profile', 'protection', 'runtime']);
+  for (const retryable of ['startup', 'timeout', 'protocol', 'spawn', 'models']) assert.ok(!messages.FINAL_STARTUP_REASONS.includes(retryable));
+  assert.throws(() => messages.FINAL_STARTUP_REASONS.push('x'));
 });

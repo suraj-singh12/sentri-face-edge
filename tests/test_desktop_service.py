@@ -202,3 +202,159 @@ def test_desktop_profile_reaches_licence_status_through_the_launch_proof(tmp_pat
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def _signed_in_cookie(server):
+    call(server, "POST", "/api/auth/signup", body={"username": "owner", "display_name": "Owner", "password": PASSWORD})
+    _, _, headers = call(server, "POST", "/api/auth/login", body={"username": "owner", "password": PASSWORD})
+    return headers["Set-Cookie"].split(";", 1)[0]
+
+
+def test_shutdown_waits_for_admitted_work_and_reports_progress(desktop):
+    """#236 W2 'Finishing…': new work is refused, admitted work finishes, the host is told how much remains."""
+    entered, release = threading.Event(), threading.Event()
+
+    def busy():
+        with desktop.operation_gate.shared():  # stands in for a backup, checkpoint or upload in progress
+            entered.set()
+            release.wait(5)
+
+    worker = threading.Thread(target=busy, daemon=True)
+    worker.start()
+    assert entered.wait(5)
+    records = []
+    threading.Timer(1.0, release.set).start()
+    waited = desktop_service.wait_for_durable_idle(desktop, records.append, interval=0.2)
+    assert waited >= 0.9
+    assert records and all(record["status"] == "draining" and record["active"] == 1 for record in records)
+    assert desktop.operation_gate.active_count() == 0
+    with pytest.raises(Exception):
+        with desktop.operation_gate.shared():
+            pass  # admission stays closed after the drain
+
+
+def test_a_stalled_request_cannot_hold_shutdown_open(desktop, monkeypatch):
+    """A client that sends headers and then nothing is dropped after the idle limit."""
+    import socket
+
+    monkeypatch.setattr(desktop_service.DesktopRequestHandler, "timeout", 0.5)
+    cookie = _signed_in_cookie(desktop)
+    stalled = socket.create_connection(("127.0.0.1", desktop.server_port), timeout=5)
+    try:
+        authority = f"127.0.0.1:{desktop.server_port}"
+        stalled.sendall((
+            f"POST /api/drafts HTTP/1.1\r\nHost: {authority}\r\n{desktop_service.PROOF_HEADER}: {desktop.desktop_proof}\r\n"
+            f"X-SentriFace-Session: {desktop.session_token}\r\nCookie: {cookie}\r\nContent-Type: application/json\r\n"
+            "Content-Length: 4096\r\n\r\n{"
+        ).encode())
+        deadline = threading.Event()
+        for _ in range(50):
+            if desktop.operation_gate.active_count():
+                break
+            deadline.wait(0.05)
+        records = []
+        assert desktop_service.wait_for_durable_idle(desktop, records.append, interval=0.2) < 5
+        assert desktop.operation_gate.active_count() == 0
+    finally:
+        stalled.close()
+
+
+def test_an_external_stop_is_announced_before_the_drain():
+    with tempfile.TemporaryDirectory() as temp:
+        server = create_server(port=0, data_dir=Path(temp) / "data", runtime="dev", debug=False)
+        try:
+            stream = io.StringIO()
+            pipe = desktop_service.StatusPipe(stream)
+            serving = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+            serving.start()
+            desktop_service.request_stop(server, pipe, "requested")
+            serving.join(5)
+            assert not serving.is_alive()
+            assert json.loads(stream.getvalue()) == {"protocol": 1, "status": "stopping", "reason": "requested"}
+        finally:
+            server.server_close()
+
+
+@pytest.mark.parametrize("arguments", [
+    ["--runtime", "dev"],
+    ["--runtime", "onnx", "--allow-unpackaged-source-onnx"],
+    ["--runtime", "onnx", "--development-profile", "defence"],
+])
+def test_an_installed_backend_refuses_every_development_switch(tmp_path, monkeypatch, capsys, arguments):
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    monkeypatch.setattr(desktop_service, "packaged", lambda: True)
+    monkeypatch.setattr(desktop_service.policy, "edition", lambda: "edge")
+    opened = []
+    monkeypatch.setattr(desktop_service, "load_or_create_master_key", lambda *a: opened.append(a))
+    assert desktop_service.main(["--data-dir", str(tmp_path / "library"), *arguments]) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "runtime"
+    assert opened == [] and not (tmp_path / "library").exists()
+
+
+def test_an_installed_backend_fails_closed_without_the_desktop_build_or_its_host_rule(tmp_path, monkeypatch, capsys):
+    from sentriface import build_shell
+
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    monkeypatch.setattr(desktop_service, "packaged", lambda: True)
+    opened = []
+    monkeypatch.setattr(desktop_service, "load_or_create_master_key", lambda *a: opened.append(a))
+    import sys
+
+    captured_stdout = sys.stdout
+    # A browser build's backend cannot serve the desktop host.
+    assert desktop_service.main(["--data-dir", str(tmp_path / "library"), "--runtime", "onnx"]) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "protection"
+    sys.stdout = captured_stdout  # main() points stdout at stderr for the rest of the process
+    # A desktop build without a verified host firewall rule refuses too.
+    monkeypatch.setattr(build_shell, "BUILD_SHELL", "desktop")
+    checked = []
+
+    def refuse(executable, rule):
+        checked.append((executable.name, rule))
+        raise RuntimeError("rule missing")
+
+    monkeypatch.setattr(desktop_service.sys, "platform", "win32")
+    monkeypatch.setattr(desktop_service, "require_os_network_policy", refuse)
+    assert desktop_service.main(["--data-dir", str(tmp_path / "library"), "--runtime", "onnx"]) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "protection"
+    assert checked == [("SentriFaceEdgeDesktop.exe", build_shell.DESKTOP_HOST_RULE)]
+    assert opened == []
+
+
+def test_rule_names_follow_the_build_shell(monkeypatch):
+    from sentriface import build_shell
+
+    assert build_shell.backend_rule_name() == "SentriFaceEdge-BlockOutbound"
+    monkeypatch.setattr(build_shell, "BUILD_SHELL", "desktop")
+    assert build_shell.backend_rule_name() == "SentriFaceEdgeDesktop-BlockOutbound-Backend"
+    for name in (build_shell.BROWSER_RULE, build_shell.DESKTOP_BACKEND_RULE, build_shell.DESKTOP_HOST_RULE):
+        assert build_shell.RULE_NAME_PATTERN.fullmatch(name)
+
+
+def test_the_compiled_entry_dispatches_only_an_explicit_first_argument(monkeypatch):
+    from sentriface import desktop_entry
+
+    seen = []
+    monkeypatch.setattr("sentriface.desktop_service.main", lambda argv: seen.append(("desktop", argv)) or 0)
+    monkeypatch.setattr("sentriface.api_server.main", lambda: seen.append(("browser", None)) or 0)
+    monkeypatch.setattr("sys.argv", ["SentriFaceEdge.exe", "--desktop-service", "--data-dir", "x"])
+    assert desktop_entry.main() == 0
+    monkeypatch.setattr("sys.argv", ["SentriFaceEdge.exe", "--request-shutdown", "--desktop-service"])
+    assert desktop_entry.main() == 0
+    assert seen == [("desktop", ["--desktop-service", "--data-dir", "x"]), ("browser", None)]
+
+
+def test_a_desktop_build_never_serves_the_browser_interface(monkeypatch, capsys):
+    from sentriface import build_shell, desktop_entry
+
+    seen, shown = [], []
+    monkeypatch.setattr(build_shell, "BUILD_SHELL", build_shell.DESKTOP)
+    monkeypatch.setattr("sentriface.api_server.main", lambda: seen.append("browser") or 0)
+    monkeypatch.setattr("sentriface.api_server._show_packaged_startup_error", shown.append)
+    for argv in ([], ["--port", "8765"], ["--runtime", "dev"], ["--desktop-servicex"]):
+        assert desktop_entry.main(argv) == 2
+    assert seen == [] and shown == [desktop_entry.REFUSED_MESSAGE] * 4
+    # The installer's stop helper, the build self-test and --version keep working.
+    for argv in (["--request-shutdown"], ["--release-self-test", "--self-test-report", "r"], ["--version"]):
+        assert desktop_entry.main(argv) == 0
+    assert seen == ["browser"] * 3

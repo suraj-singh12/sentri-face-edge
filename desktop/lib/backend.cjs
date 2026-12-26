@@ -1,7 +1,8 @@
 'use strict';
 // Supervises the one Python backend owned by this window (#239).
-// Readiness arrives once on the child's standard output. Control records go to
-// its standard input. Closing standard input asks the backend to stop safely.
+// Readiness arrives once on the child's standard output, followed only by short
+// status records (drain progress, an external stop). Control records go to its
+// standard input. Closing standard input asks the backend to stop safely.
 const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 
@@ -21,14 +22,36 @@ function parseReadiness(line) {
   if (record.status === 'failed') {
     return { status: 'failed', reason: typeof record.reason === 'string' ? record.reason.slice(0, 40) : 'startup' };
   }
-  const { port, proof, session, product } = record;
+  const { port, proof, session, product, edition } = record;
   if (record.status !== 'ready' || !Number.isInteger(port) || port < 1024 || port > 65535 ||
       typeof proof !== 'string' || !/^[a-f0-9]{64}$/.test(proof) ||
       typeof session !== 'string' || !/^[A-Za-z0-9_-]{20,128}$/.test(session) ||
       !['SentriFace Edge', 'SentriFace Edge Flex'].includes(product)) {
     return { status: 'failed', reason: 'protocol' };
   }
-  return { status: 'ready', port, proof, session, product, origin: 'http://127.0.0.1:' + port };
+  if (!['edge', 'flex', 'source'].includes(edition)) return { status: 'failed', reason: 'protocol' };
+  return { status: 'ready', port, proof, session, product, edition, origin: 'http://127.0.0.1:' + port };
+}
+
+const STATUSES = new Set(['draining', 'stopping', 'stopped']);
+
+// Later records are advisory. Anything malformed is ignored, never trusted.
+function parseStatus(line) {
+  if (typeof line !== 'string' || !line || line.length > RECORD_LIMIT) return null;
+  let record;
+  try {
+    record = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (!record || record.protocol !== PROTOCOL || !STATUSES.has(record.status)) return null;
+  const count = value => (Number.isInteger(value) && value >= 0 && value < 1e6 ? value : null);
+  return {
+    status: record.status,
+    active: count(record.active),
+    elapsed: count(record.elapsed),
+    reason: typeof record.reason === 'string' && /^[a-z_]{1,24}$/.test(record.reason) ? record.reason : null,
+  };
 }
 
 function childEnvironment(env, platform = process.platform) {
@@ -58,21 +81,36 @@ class Backend extends EventEmitter {
       env: this.env, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
     });
     let buffer = '';
+    let readied = false;
     const timer = setTimeout(() => this.fail('timeout'), this.timeoutMs);
+    const onLine = line => {
+      if (!readied) {
+        readied = true;
+        clearTimeout(timer);
+        const record = parseReadiness(line);
+        if (record.status !== 'ready') return this.fail(record.reason);
+        if (this.state !== 'starting') return;
+        this.state = 'ready';
+        this.ready = record;
+        return this.emit('ready', record, Date.now() - this.startedAt);
+      }
+      const status = parseStatus(line);
+      if (!status) return;
+      if (status.status !== 'draining') this.finished = this.finished || status;
+      this.emit('status', status);
+    };
     const onData = chunk => {
       buffer += chunk.toString('utf8');
-      if (buffer.length > RECORD_LIMIT && !buffer.includes('\n')) return this.fail('protocol');
-      const end = buffer.indexOf('\n');
-      if (end < 0) return;
-      clearTimeout(timer);
-      child.stdout.off('data', onData);
-      child.stdout.resume(); // Discard anything later. The backend writes nothing else.
-      const record = parseReadiness(buffer.slice(0, end).trim());
-      if (record.status !== 'ready') return this.fail(record.reason);
-      if (this.state !== 'starting') return;
-      this.state = 'ready';
-      this.ready = record;
-      this.emit('ready', record, Date.now() - this.startedAt);
+      for (let end = buffer.indexOf('\n'); end >= 0; end = buffer.indexOf('\n')) {
+        const line = buffer.slice(0, end).trim();
+        buffer = buffer.slice(end + 1);
+        onLine(line);
+      }
+      if (buffer.length > RECORD_LIMIT) {
+        // An overlong line is refused before readiness and dropped after it.
+        if (!readied) return this.fail('protocol');
+        buffer = '';
+      }
     };
     child.stdout.on('data', onData);
     child.stdin.on('error', () => {});
@@ -82,7 +120,8 @@ class Backend extends EventEmitter {
       const previous = this.state;
       this.state = 'exited';
       this.exitCode = code;
-      this.emit('exit', { code, signal, expected: previous === 'stopping', previous });
+      // A backend that drained and reported its stop exited on purpose, even if the host did not ask.
+      this.emit('exit', { code, signal, expected: previous === 'stopping' || Boolean(this.finished), previous, finished: this.finished || null });
     });
     return this;
   }
@@ -122,4 +161,4 @@ class Backend extends EventEmitter {
   }
 }
 
-module.exports = { Backend, PROTOCOL, RECORD_LIMIT, childEnvironment, parseReadiness };
+module.exports = { Backend, PROTOCOL, RECORD_LIMIT, childEnvironment, parseReadiness, parseStatus };

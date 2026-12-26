@@ -10,7 +10,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-WINDOWS_RULE_NAME = "SentriFaceEdge-BlockOutbound"
+from sentriface import build_shell
+
+# The browser installer's rule. A desktop build checks its own rules (build_shell).
+WINDOWS_RULE_NAME = build_shell.BROWSER_RULE
 
 
 class OsNetworkPolicyError(RuntimeError):
@@ -31,11 +34,11 @@ class OsNetworkPolicyStatus:
         }
 
 
-def inspect_os_network_policy(executable: Path | None = None) -> OsNetworkPolicyStatus:
+def inspect_os_network_policy(executable: Path | None = None, rule_name: str | None = None) -> OsNetworkPolicyStatus:
     """Inspect active kernel/OS policy without generating any network traffic."""
     executable = (executable or Path(sys.executable)).resolve()
     if sys.platform == "win32":
-        return _inspect_windows_firewall(executable)
+        return _inspect_windows_firewall(executable, rule_name or build_shell.backend_rule_name())
     if sys.platform == "darwin":
         return _inspect_macos_sandbox(executable)
     if sys.platform.startswith("linux"):
@@ -47,8 +50,8 @@ def inspect_os_network_policy(executable: Path | None = None) -> OsNetworkPolicy
     )
 
 
-def require_os_network_policy(executable: Path | None = None) -> OsNetworkPolicyStatus:
-    status = inspect_os_network_policy(executable)
+def require_os_network_policy(executable: Path | None = None, rule_name: str | None = None) -> OsNetworkPolicyStatus:
+    status = inspect_os_network_policy(executable, rule_name)
     if not status.enforced:
         raise OsNetworkPolicyError(
             "SentriFace refused real-model startup because OS-enforced offline mode "
@@ -57,7 +60,9 @@ def require_os_network_policy(executable: Path | None = None) -> OsNetworkPolicy
     return status
 
 
-def _inspect_windows_firewall(executable: Path) -> OsNetworkPolicyStatus:
+def _inspect_windows_firewall(executable: Path, rule_name: str = WINDOWS_RULE_NAME) -> OsNetworkPolicyStatus:
+    if not build_shell.RULE_NAME_PATTERN.fullmatch(rule_name):
+        return OsNetworkPolicyStatus(False, "windows-firewall", "The firewall rule name is invalid")
     if executable.name.casefold() in {"python.exe", "pythonw.exe", "py.exe"}:
         return OsNetworkPolicyStatus(
             False,
@@ -71,7 +76,7 @@ def _inspect_windows_firewall(executable: Path) -> OsNetworkPolicyStatus:
         "foreach($p in (Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction SilentlyContinue)){"
         "$profMap[[string]$p.Name]=[string]$p.Enabled"
         "};"
-        f"$rule=Get-NetFirewallRule -Name '{WINDOWS_RULE_NAME}' "
+        f"$rule=Get-NetFirewallRule -Name '{rule_name}' "
         "-PolicyStore ActiveStore -ErrorAction SilentlyContinue;"
         "$ruleObj=$null;"
         "if($rule){"
@@ -100,7 +105,7 @@ def _inspect_windows_firewall(executable: Path) -> OsNetworkPolicyStatus:
         return OsNetworkPolicyStatus(
             False,
             "windows-firewall",
-            f"Unable to inspect Windows Defender Firewall policy for {WINDOWS_RULE_NAME}",
+            f"Unable to inspect Windows Defender Firewall policy for {rule_name}",
         )
     try:
         payload = json.loads(result.stdout)
@@ -146,7 +151,7 @@ def _inspect_windows_firewall(executable: Path) -> OsNetworkPolicyStatus:
         return OsNetworkPolicyStatus(
             False,
             "windows-firewall",
-            f"Active firewall rule {WINDOWS_RULE_NAME} was not found",
+            f"Active firewall rule {rule_name} was not found",
         )
     try:
         program = str(Path(rule["program"]).resolve())
@@ -160,7 +165,7 @@ def _inspect_windows_firewall(executable: Path) -> OsNetworkPolicyStatus:
         return OsNetworkPolicyStatus(
             False,
             "windows-firewall",
-            f"Firewall rule {WINDOWS_RULE_NAME} does not cover all firewall profiles (profile: {rule_profile or 'none'})",
+            f"Firewall rule {rule_name} does not cover all firewall profiles (profile: {rule_profile or 'none'})",
         )
 
     enforced = (
@@ -175,7 +180,7 @@ def _inspect_windows_firewall(executable: Path) -> OsNetworkPolicyStatus:
         (
             f"Outbound initiation is blocked for {executable} across active Windows Defender Firewall profiles"
             if enforced
-            else f"Firewall rule {WINDOWS_RULE_NAME} does not match the running executable {executable}"
+            else f"Firewall rule {rule_name} does not match the running executable {executable}"
         ),
     )
 

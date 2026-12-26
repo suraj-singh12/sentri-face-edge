@@ -1,8 +1,10 @@
 """Supervised backend for the opt-in SentriFace desktop host (#239).
 
 The Electron host starts this module without a shell. Standard output carries
-exactly one readiness record. Standard input carries short control records
-from the host. End of input means the host has gone and requests a safe stop.
+one readiness record, then only short status records (drain progress and the
+reason for a stop the host did not request). Standard input carries short
+control records from the host. End of input means the host has gone and
+requests a safe stop.
 
 Browser operation through ``sentriface.ui`` is unchanged. This module adds one
 launch proof that every request must carry, an exact loopback authority and an
@@ -16,11 +18,13 @@ import os
 import secrets
 import sys
 import threading
+import time
 from http import HTTPStatus
 from pathlib import Path
 from typing import IO, Any
 
 from sentriface import api_server
+from sentriface import build_shell
 from sentriface import recognition_policy as policy
 from sentriface import __version__
 from sentriface.api_server import (
@@ -34,6 +38,7 @@ from sentriface.api_server import (
     validate_managed_storage,
 )
 from sentriface.offline_guard import require_local_path
+from sentriface.os_network_policy import require_os_network_policy
 from sentriface.development_profile import PROFILES as DEVELOPMENT_PROFILES, require_eligible
 from sentriface.licensing.authority import packaged_windows_license_enforced
 from sentriface.runtime_hardening import InstanceLock, RuntimeReadinessError
@@ -44,6 +49,27 @@ PROOF_HEADER = "X-SentriFace-Desktop"
 CONTROL_LINE_LIMIT = 64
 # Session end reasons the host can request. The interface explains each one.
 LOCK_REASONS = {"lock": "workstation_locked", "recover": "desktop_recovered"}
+# A socket that sends nothing for this long is abandoned, so a stalled upload or
+# a vanished client cannot hold shutdown open forever (#236 W2). Database work is
+# never interrupted: only waiting on the network times out.
+IDLE_SOCKET_SECONDS = 120
+DRAIN_REPORT_SECONDS = 2.0
+DRAIN_SLOW_SECONDS = 60.0
+
+
+class StatusPipe:
+    """Serialize readiness and status records from several threads."""
+
+    def __init__(self, stream: IO[str]) -> None:
+        self._stream = stream
+        self._lock = threading.Lock()
+
+    def write(self, record: dict[str, Any]) -> None:
+        with self._lock:
+            try:
+                write_record(self._stream, record)
+            except (OSError, ValueError):
+                pass  # The host has gone. Shutdown continues regardless.
 
 
 class DesktopRequestHandler(SentriFaceApiHandler):
@@ -52,6 +78,8 @@ class DesktopRequestHandler(SentriFaceApiHandler):
     The existing page token, account cookie, window, role, licence and model
     checks still apply afterwards. The proof alone grants no user data.
     """
+
+    timeout = IDLE_SOCKET_SECONDS
 
     def parse_request(self) -> bool:
         if not super().parse_request():
@@ -143,15 +171,61 @@ def follow_host(server: SentriFaceApiServer, control: IO[bytes], stop: threading
         threading.Thread(target=server.graceful_shutdown, name="sentriface-desktop-stop", daemon=True).start()
 
 
-def wait_for_durable_idle(server: SentriFaceApiServer) -> None:
-    """The drain timeout is not a safe-to-kill signal. Wait for writes to finish."""
-    server.operation_gate.begin_shutdown()
-    while not server.operation_gate.wait_for_idle(1):
-        pass
+def status_record(status: str, **details: Any) -> dict[str, Any]:
+    return {"protocol": PROTOCOL, "status": status, **details}
+
+
+def wait_for_durable_idle(server: SentriFaceApiServer, report=None, *, interval: float = DRAIN_REPORT_SECONDS,
+                          slow_after: float = DRAIN_SLOW_SECONDS) -> float:
+    """Wait for admitted work to finish, reporting progress. Never abandons a write.
+
+    The drain timeout is not a safe-to-kill signal. New work is already refused;
+    work in progress is allowed to finish however long it takes, and the host is
+    told how much remains so the operator is never left without an explanation.
+    """
+    gate = server.operation_gate
+    gate.begin_shutdown()
+    started = time.monotonic()
+    logged_slow = False
+    while not gate.wait_for_idle(interval):
+        elapsed = time.monotonic() - started
+        active = gate.active_count()
+        if report is not None:
+            report(status_record("draining", active=active, elapsed=round(elapsed)))
+        if not logged_slow and elapsed >= slow_after:
+            logged_slow = True
+            server.log_event("desktop-drain-slow", active=active, seconds=round(elapsed))
+    return time.monotonic() - started
+
+
+def request_stop(server: SentriFaceApiServer, pipe: StatusPipe, reason: str) -> None:
+    """A stop the host did not ask for, such as the installer or Windows sign-out."""
+    pipe.write(status_record("stopping", reason=reason))
+    server.graceful_shutdown()
+
+
+def packaged() -> bool:
+    return bool(getattr(sys, "frozen", False)) or "__compiled__" in globals()
+
+
+def host_executable() -> Path:
+    """The installed desktop host. The backend lives in its backend folder."""
+    return Path(sys.executable).resolve().parent.parent / build_shell.DESKTOP_HOST_EXECUTABLE
+
+
+def require_packaged_desktop() -> None:
+    """A compiled backend serves the desktop host only from a desktop build, with both rules active."""
+    if build_shell.shell() != build_shell.DESKTOP:
+        raise PermissionError("This build does not include the desktop shell")
+    if sys.platform == "win32":
+        # The backend's own rule is checked by the normal startup policy. The host and
+        # all of its Chromium child processes run from one executable, covered here.
+        require_os_network_policy(host_executable(), build_shell.DESKTOP_HOST_RULE)
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="SentriFace desktop backend. Started by the desktop host.")
+    parser.add_argument("--desktop-service", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--runtime", choices=("dev", "onnx"), default="onnx")
     parser.add_argument("--allow-unpackaged-source-onnx", action="store_true")
@@ -169,6 +243,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.runtime == "dev" and policy.edition() != "source":
         write_record(pipe, failure_record("runtime"))
         return 2
+    if packaged():
+        if args.allow_unpackaged_source_onnx or args.development_profile or args.runtime != "onnx":
+            # Development switches are never honoured by an installed build (#242).
+            write_record(pipe, failure_record("runtime"))
+            return 2
+        try:
+            require_packaged_desktop()
+        except Exception:
+            # Fail closed without detail: no protected host, no backend.
+            write_record(pipe, failure_record("protection"))
+            return 2
     try:
         # Refuse an ineligible simulated profile before opening any data or keys (#242).
         require_eligible(args.development_profile, license_enforced=packaged_windows_license_enforced())
@@ -224,16 +309,17 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     attach_desktop_boundary(server)
+    status = StatusPipe(pipe)
     stop = threading.Event()
     previous_handlers = _install_shutdown_signal_handlers(server)
     installer_signal = WindowsShutdownSignal(data_dir).create()
     if os.name == "nt":
         threading.Thread(
-            target=lambda: installer_signal.wait() and server.graceful_shutdown(),
+            target=lambda: installer_signal.wait() and request_stop(server, status, "requested"),
             name="sentriface-installer-shutdown", daemon=True,
         ).start()
     server.log_event("desktop-ready", port=server.server_port)
-    write_record(pipe, readiness_record(server))
+    status.write(readiness_record(server))
     threading.Thread(
         target=follow_host, args=(server, sys.stdin.buffer, stop), name="sentriface-desktop-host", daemon=True,
     ).start()
@@ -241,7 +327,8 @@ def main(argv: list[str] | None = None) -> int:
         server.serve_forever(poll_interval=0.1)
     finally:
         stop.set()
-        wait_for_durable_idle(server)
+        waited = wait_for_durable_idle(server, status.write)
+        status.write(status_record("stopped", elapsed=round(waited)))
         installer_signal.close()
         import signal
 
