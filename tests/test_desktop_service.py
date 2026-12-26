@@ -391,7 +391,13 @@ def test_after_a_protection_loss_nothing_is_served_even_on_an_open_connection(de
         assert get("/api/auth/status") == 503
     finally:
         connection.close()
-    assert call(desktop, "GET", "/api/health")[0] == 503
+    # A new connection is refused before any routing: a 503, or on Windows often a reset,
+    # because the server closes without reading the request.
+    try:
+        status = call(desktop, "GET", "/api/health")[0]
+    except (ConnectionError, http.client.HTTPException):
+        status = None
+    assert status in (503, None)
 
 
 def test_compiled_sources_carry_no_private_distribution_reference():
