@@ -1,0 +1,939 @@
+{
+  "contract": "sentriface.distribution-compliance-manifest",
+  "contract_version": 1,
+  "cpython_license": {
+    "license": "PSF-2.0",
+    "path": "python/CPython-LICENSE.txt",
+    "present": true,
+    "sha256": "e502c6b880ff58d614901495a9009c136539cd0b1e2a2abb8fc00b934c203419",
+    "version": "3.12.10"
+  },
+  "frontend_packages": [
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/babel_runtime-7.29.7/LICENSE",
+          "sha256": "117da2af0d4ce0fe1c8e19b5cff9dcd806adf973d328d27b11d4448c4ff24f76"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "@babel/runtime",
+      "version": "7.29.7"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/floating-ui_core-1.8.0/LICENSE",
+          "sha256": "0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "@floating-ui/core",
+      "version": "1.8.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/floating-ui_dom-1.8.0/LICENSE",
+          "sha256": "0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "@floating-ui/dom",
+      "version": "1.8.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/floating-ui_react-0.27.20/LICENSE",
+          "sha256": "0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "@floating-ui/react",
+      "version": "0.27.20"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/floating-ui_react-dom-2.1.9/LICENSE",
+          "sha256": "0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "@floating-ui/react-dom",
+      "version": "2.1.9"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/floating-ui_utils-0.2.12/LICENSE",
+          "sha256": "0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "@floating-ui/utils",
+      "version": "0.2.12"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/mantine_core-9.3.0/LICENSE",
+          "sha256": "61c765e625bc25d55143f14de7554685c52f21d9e671d3d204304691a163d06a"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "@mantine/core",
+      "version": "9.3.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/mantine_hooks-9.3.0/LICENSE",
+          "sha256": "61c765e625bc25d55143f14de7554685c52f21d9e671d3d204304691a163d06a"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "@mantine/hooks",
+      "version": "9.3.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/mantine_notifications-9.3.0/LICENSE",
+          "sha256": "61c765e625bc25d55143f14de7554685c52f21d9e671d3d204304691a163d06a"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "@mantine/notifications",
+      "version": "9.3.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/mantine_store-9.3.0/LICENSE",
+          "sha256": "61c765e625bc25d55143f14de7554685c52f21d9e671d3d204304691a163d06a"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "@mantine/store",
+      "version": "9.3.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/tabler_icons-3.44.0/LICENSE",
+          "sha256": "b740a1d46122672da62833e97f7e7c8a13fa85cbc7445b584b297cc00dde93db"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "@tabler/icons",
+      "version": "3.44.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/tabler_icons-react-3.44.0/LICENSE",
+          "sha256": "b740a1d46122672da62833e97f7e7c8a13fa85cbc7445b584b297cc00dde93db"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "@tabler/icons-react",
+      "version": "3.44.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/clsx-2.1.1/license",
+          "sha256": "9a9edad7baae52622bddf3c15b2ef8a33d2c89f2d25408ad13e8a7481c6b0c97"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "clsx",
+      "version": "2.1.1"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/csstype-3.2.3/LICENSE",
+          "sha256": "11d55bd4541c75ee7879547ac49089c489163dae49551389713c3d026cab383e"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "csstype",
+      "version": "3.2.3"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/detect-node-es-1.1.0/LICENSE",
+          "sha256": "54b32293ea560d22cd9b62af9b2cda1a030d910a48c6601d227c5ff2338d95f8"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "detect-node-es",
+      "version": "1.1.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/dom-helpers-5.2.1/LICENSE",
+          "sha256": "1b0a9ba95a67bc484e028b13c61b83fc5aa1ca7957d1e2d43c2b0f70d9e9dd45"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "dom-helpers",
+      "version": "5.2.1"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/get-nonce-1.0.1/LICENSE",
+          "sha256": "acf3b087b348d2f2e731b9d4131af185aad694c1204ce14a46909483fd42da05"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "get-nonce",
+      "version": "1.0.1"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/js-tokens-4.0.0/LICENSE",
+          "sha256": "2213d91c606205c71eb051a199478cdc2adde945893404d7f1421436dd6d5cc1"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "js-tokens",
+      "version": "4.0.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/loose-envify-1.4.0/LICENSE",
+          "sha256": "4eb7543b08d955a6d23fcc224601d43ff566e775be918805e26210d7f6eb4893"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "loose-envify",
+      "version": "1.4.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/object-assign-4.1.1/license",
+          "sha256": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "object-assign",
+      "version": "4.1.1"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/prop-types-15.8.1/LICENSE",
+          "sha256": "f657f99d3fb9647db92628e96007aabb46e5f04f33e49999075aab8e250ca7ce"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "prop-types",
+      "version": "15.8.1"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/react-19.2.8/LICENSE",
+          "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "react",
+      "version": "19.2.8"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/react-dom-19.2.8/LICENSE",
+          "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "react-dom",
+      "version": "19.2.8"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/react-is-16.13.1/LICENSE",
+          "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "react-is",
+      "version": "16.13.1"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/react-number-format-5.4.5/LICENSE",
+          "sha256": "55aaf8cf3f0c02371907f2c6fdd8bb366647fd6d4be0cfcc403e62613597cab8"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "react-number-format",
+      "version": "5.4.5"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/react-remove-scroll-2.7.2/LICENSE",
+          "sha256": "30f0cfddf483d1128e3610205020f2041a6c5e837aa999e0aa82e5576187d4a9"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "react-remove-scroll",
+      "version": "2.7.2"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/react-remove-scroll-bar-2.3.8/react-remove-scroll-bar-2.3.8-LICENSE.txt",
+          "sha256": "17bde5f383545eabb973feb1ea4128936cade24805edd092b3d9c0e4fc2c6761"
+        }
+      ],
+      "license_source": "supplemental_package_license",
+      "name": "react-remove-scroll-bar",
+      "version": "2.3.8"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/react-style-singleton-2.2.3/LICENSE",
+          "sha256": "30f0cfddf483d1128e3610205020f2041a6c5e837aa999e0aa82e5576187d4a9"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "react-style-singleton",
+      "version": "2.2.3"
+    },
+    {
+      "declared_license": "BSD-3-Clause",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/react-transition-group-4.4.5/LICENSE",
+          "sha256": "b9adc17ad75a847d8743be2843935f0842a0ea4f45e7b0c7e17ed0be98614b9b"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "react-transition-group",
+      "version": "4.4.5"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/scheduler-0.27.0/LICENSE",
+          "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "scheduler",
+      "version": "0.27.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/tabbable-6.5.0/LICENSE",
+          "sha256": "8e714750725e75c8b31172ef84c0805f94873f86e3b5cfca8a948553f0778fa1"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "tabbable",
+      "version": "6.5.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/tagged-tag-1.0.0/license",
+          "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "tagged-tag",
+      "version": "1.0.0"
+    },
+    {
+      "declared_license": "0BSD",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/tslib-2.8.1/LICENSE.txt",
+          "sha256": "210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "tslib",
+      "version": "2.8.1"
+    },
+    {
+      "declared_license": "Unlicense",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/tweetnacl-1.0.3/LICENSE",
+          "sha256": "88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "tweetnacl",
+      "version": "1.0.3"
+    },
+    {
+      "declared_license": "(MIT OR CC0-1.0)",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/type-fest-5.8.0/license-cc0",
+          "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+        },
+        {
+          "path": "frontend/type-fest-5.8.0/license-mit",
+          "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "type-fest",
+      "version": "5.8.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/use-callback-ref-1.3.3/LICENSE",
+          "sha256": "30f0cfddf483d1128e3610205020f2041a6c5e837aa999e0aa82e5576187d4a9"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "use-callback-ref",
+      "version": "1.3.3"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "frontend/use-sidecar-1.1.3/LICENSE",
+          "sha256": "30f0cfddf483d1128e3610205020f2041a6c5e837aa999e0aa82e5576187d4a9"
+        }
+      ],
+      "license_source": "npm_tarball",
+      "name": "use-sidecar",
+      "version": "1.1.3"
+    }
+  ],
+  "frontend_packages_missing_copyright_license_file": [],
+  "frontend_packages_without_tarball_license_file": [
+    "react-remove-scroll-bar"
+  ],
+  "inno_setup_evidence": {
+    "compiler": "Inno Setup 7.1.1",
+    "compiler_banner_note": "Installed Inno Setup 7.1.1 license.txt permits commercial use subject to copyright/notice retention; ISCC 7.1.1 banner prints 'Non-commercial use only'. JR Software's official purchase FAQ states commercial purchase is requested but not strictly required.",
+    "license_file": "tooling/InnoSetup-license.txt",
+    "official_purchase_faq": "https://jrsoftware.org/inno-setup/purchase",
+    "sha256": "2e5346868c2a18434489824e11d65c3031620f792fefc415d05f19cd441abf5c"
+  },
+  "inventory_vs_compliance_distinction": "dependency-inventory.json lists build-detected packages; this compliance manifest verifies the installed verbatim upstream license texts, copyright notices, exact LGPL DLL hashes, replacement documentation, and remaining pre-distribution legal obligations.",
+  "lgpl_document": {
+    "path": "LGPL_SOURCE_AND_REPLACEMENT.md",
+    "sha256": "9395c9e37f504d2876348cebd0fc0c77134ccb0bb4a93c12755dfa7b878266bb"
+  },
+  "lgpl_native_libraries": [
+    {
+      "bundled_license_text": "python/opencv-python-headless-4.11.0.86/LICENSE-3RD-PARTY.txt",
+      "license": "LGPL-2.1-or-later (FFmpeg video I/O plugin)",
+      "parent_package": "opencv-python-headless==4.11.0.86",
+      "relative_path": "cv2/opencv_videoio_ffmpeg4110_64.dll",
+      "replacement_mechanism": "Dynamically loaded DLL at {app}\\cv2\\opencv_videoio_ffmpeg4110_64.dll. Recipients may replace this DLL with a binary-compatible modified build without relinking SentriFaceEdge.exe.",
+      "sha256": "f0460320ac08c074bdf6d5a19f5c13d204e585e85030fdd40e20a3c0b3adeb67",
+      "size_bytes": 27954688,
+      "upstream_source_coordinates": "opencv-python-headless==4.11.0.86 (OpenCV 4.11.0 / FFmpeg 4.4.5 [avcodec 58.134.100, avformat 58.76.100]: https://ffmpeg.org/releases/ffmpeg-4.4.5.tar.xz)"
+    },
+    {
+      "bundled_license_text": "python/numpy-1.26.4/LICENSE.txt",
+      "license": "BSD-3-Clause (OpenBLAS/LAPACK) + GPL-3.0-with-GCC-exception (libgfortran) + LGPL-2.1-or-later (statically linked libquadmath)",
+      "parent_package": "numpy==1.26.4",
+      "relative_path": "numpy.libs/libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_3_0-2bde3a66a51006b2b53eb373ff767a3f.dll",
+      "replacement_mechanism": "Dynamically loaded DLL at {app}\\numpy.libs\\libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_3_0-2bde3a66a51006b2b53eb373ff767a3f.dll. Recipients may replace this DLL with a binary-compatible modified build without relinking SentriFaceEdge.exe.",
+      "sha256": "57b87772bf676b5c2d718c79dddc9f039d79ec3319fee1398cc305adff7b69e5",
+      "size_bytes": 38168576,
+      "upstream_source_coordinates": "numpy==1.26.4 Windows wheel OpenBLAS/GCC toolchain (OpenBLAS v0.3.23-293-gc2f4bdbb; GCC 10.3.0 libquadmath: https://gcc.gnu.org/git/?p=gcc.git;a=tree;f=libquadmath)"
+    }
+  ],
+  "packages_missing_copyright_license_file": [],
+  "packages_without_wheel_license_file": [
+    "flatbuffers",
+    "loguru"
+  ],
+  "python_packages": [
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/argon2-cffi-25.1.0/LICENSE",
+          "sha256": "b6944d386e87ccf49d9632da083685a4b7624733e686a7fe283dd2d428341d77"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "argon2-cffi",
+      "version": "25.1.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/argon2-cffi-bindings-25.1.0/LICENSE",
+          "sha256": "5abc73c43079fccfe6c4dc710af2dfb4a59a6539b1434236f6ef8c75b0150d61"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "argon2-cffi-bindings",
+      "version": "25.1.0"
+    },
+    {
+      "declared_license": "MPL-2.0",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/certifi-2026.7.22/LICENSE",
+          "sha256": "e93716da6b9c0d5a4a1df60fe695b370f0695603d21f6f83f053e42cfc10caf7"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "certifi",
+      "version": "2026.7.22"
+    },
+    {
+      "declared_license": "MIT-0",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/cffi-2.1.1/LICENSE",
+          "sha256": "5ba24ddc57067f9249add644c3afc41a5d6dc37e23433ef759d95df370b0af63"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "cffi",
+      "version": "2.1.1"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/charset-normalizer-3.5.0/LICENSE",
+          "sha256": "18577485d3704f1a479ded8e573c0976cfed315fd2fd17983fa988da4c2f70d1"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "charset-normalizer",
+      "version": "3.5.0"
+    },
+    {
+      "declared_license": "BSD License",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/colorama-0.4.6/LICENSE.txt",
+          "sha256": "cac35c02686e5d04a5a7140bfb3b36e73aed496656e891102e428886d7930318"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "colorama",
+      "version": "0.4.6"
+    },
+    {
+      "declared_license": "Apache-2.0 OR BSD-3-Clause",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/cryptography-50.0.0/LICENSE",
+          "sha256": "3e0c7c091a948b82533ba98fd7cbb40432d6f1a9acbf85f5922d2f99a93ae6bb"
+        },
+        {
+          "path": "python/cryptography-50.0.0/LICENSE.APACHE",
+          "sha256": "aac73b3148f6d1d7111dbca32099f68d26c644c6813ae1e4f05f6579aa2663fe"
+        },
+        {
+          "path": "python/cryptography-50.0.0/LICENSE.BSD",
+          "sha256": "602c4c7482de6479dd2e9793cda275e5e63d773dacd1eca689232ab7008fb4fb"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "cryptography",
+      "version": "50.0.0"
+    },
+    {
+      "declared_license": "Apache 2.0",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/flatbuffers-25.12.19/flatbuffers-25.12.19-LICENSE.txt",
+          "sha256": "26ab0e6304ed2ab73a6358d8a520f11562ce66d148e46979d591a5d28ca1e6c9"
+        }
+      ],
+      "license_source": "supplemental_package_license",
+      "name": "flatbuffers",
+      "version": "25.12.19"
+    },
+    {
+      "declared_license": "BSD-3-Clause",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/idna-3.18/LICENSE.md",
+          "sha256": "1a9a4f0e3d479a27240ddd59a9137a66ab4a0f9dfdc8ca6188cc0bfd85187f04"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "idna",
+      "version": "3.18"
+    },
+    {
+      "declared_license": "MIT License",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/jaraco.classes-3.4.0/LICENSE",
+          "sha256": "86da0f01aeae46348a3c3d465195dc1ceccde79f79e87769a64b8da04b2a4741"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "jaraco.classes",
+      "version": "3.4.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/jaraco.context-6.1.2/LICENSE",
+          "sha256": "9755a18519666e5f0f4cae3daad3d7012bcae48a600b31237d75e9fe134e6683"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "jaraco.context",
+      "version": "6.1.2"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/jaraco.functools-4.6.0/LICENSE",
+          "sha256": "9755a18519666e5f0f4cae3daad3d7012bcae48a600b31237d75e9fe134e6683"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "jaraco.functools",
+      "version": "4.6.0"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/keyring-25.7.0/LICENSE",
+          "sha256": "5a57cb4db85e2a2dd88c290628908add57e3451449e0a9a71fdfb38776fd759d"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "keyring",
+      "version": "25.7.0"
+    },
+    {
+      "declared_license": "MIT License",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/loguru-0.7.3/loguru-0.7.3-LICENSE.txt",
+          "sha256": "25a1c2636b69d18833fc31d45e3ef3438f0292c76e407b1af105077ee678b96d"
+        }
+      ],
+      "license_source": "supplemental_package_license",
+      "name": "loguru",
+      "version": "0.7.3"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/more-itertools-11.1.0/LICENSE",
+          "sha256": "09f1c8c9e941af3e584d59641ea9b87d83c0cb0fd007eb5ef391a7e2643c1a46"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "more-itertools",
+      "version": "11.1.0"
+    },
+    {
+      "declared_license": "Copyright (c) 2005-2023, NumPy Developers.\nAll rights reserved.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are\nmet:\n\n    * Redistributions of source code must retain the above copyright\n       notice, this list of conditions and the following disclaimer.\n\n    * Redistributions in binary form must reproduce the above\n       copyright notice, this list of conditions and the following\n       disclaimer in th",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/numpy-1.26.4/LICENSE.txt",
+          "sha256": "e261222a74adff28f88160dac1c5cb302d93b67e9ca989eb83bf311e11a9970a"
+        },
+        {
+          "path": "python/numpy-1.26.4/LICENSE-2.txt",
+          "sha256": "d544761558b510866c21f7e8a2d5716fca76e0b98117e3b6b86314db7244d150"
+        },
+        {
+          "path": "python/numpy-1.26.4/LICENSE",
+          "sha256": "d78dbb208b80d92b4d333e41a4baae50d12444f46e53199fa7726a91de6e2da7"
+        },
+        {
+          "path": "python/numpy-1.26.4/LICENSE.md",
+          "sha256": "b4bc2f4fa1c95778f1ed3dd8f14706bece399475b978f9f34b5d3cd72521b48a"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "numpy",
+      "version": "1.26.4"
+    },
+    {
+      "declared_license": "MIT License",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/onnxruntime-1.28.0/LICENSE",
+          "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674"
+        },
+        {
+          "path": "python/onnxruntime-1.28.0/ThirdPartyNotices.txt",
+          "sha256": "fb0af774b4d7cffc5b9d046f2aaeade2f37df2f80abf8033c95dfffcc77a8866"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "onnxruntime",
+      "version": "1.28.0"
+    },
+    {
+      "declared_license": "Apache 2.0",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/opencv-python-headless-4.11.0.86/LICENSE-3RD-PARTY.txt",
+          "sha256": "0b33c5be17819d10ecad11360c6f2bd5a7df7c0f80a3314a81e28070d93818e2"
+        },
+        {
+          "path": "python/opencv-python-headless-4.11.0.86/LICENSE.txt",
+          "sha256": "edef0fac1eb08d29d34563f724742e078da2513e196133a12c6ad9ff01e26107"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "opencv-python-headless",
+      "version": "4.11.0.86"
+    },
+    {
+      "declared_license": "3-Clause BSD License",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/protobuf-7.35.1/LICENSE",
+          "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "protobuf",
+      "version": "7.35.1"
+    },
+    {
+      "declared_license": "Apache-2.0",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/PyNaCl-1.6.2/LICENSE",
+          "sha256": "77af5bbded959114b6d7a5eea518b2be364e04f4f4a95f9e87d9870c27713d24"
+        },
+        {
+          "path": "python/PyNaCl-1.6.2/LICENSE.libsodium.txt",
+          "sha256": "93e7cac854d71cdafc9d9e4e9f8fd28d87ae541b3dda224d7c8fe23d37875704"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "PyNaCl",
+      "version": "1.6.2"
+    },
+    {
+      "declared_license": "BSD-3-Clause",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/pywin32-ctypes-0.2.3/LICENSE.txt",
+          "sha256": "dfa83b3e2709adfcdb838d9ad55823ca674abb780e60563d9dd9544ccbf785e9"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "pywin32-ctypes",
+      "version": "0.2.3"
+    },
+    {
+      "declared_license": "Apache-2.0",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/requests-2.34.2/LICENSE",
+          "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b"
+        },
+        {
+          "path": "python/requests-2.34.2/NOTICE",
+          "sha256": "f5110972dedad2b4e9d314518daf3b7d72d6e02e499acd802181de6f74571dcc"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "requests",
+      "version": "2.34.2"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/sqlcipher3-0.6.2/LICENSE",
+          "sha256": "d2af98975b150bf6ff5ef99785b56b4b5979024a4ab3117253f1cd777f98bad6"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "sqlcipher3",
+      "version": "0.6.2"
+    },
+    {
+      "declared_license": "MIT",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/urllib3-2.7.0/LICENSE.txt",
+          "sha256": "130e3a64d5fdd5d096a752694634a7d9df284469de86e5732100268041e3d686"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "urllib3",
+      "version": "2.7.0"
+    },
+    {
+      "declared_license": "MIT license",
+      "has_copyright_license_file": true,
+      "license_files": [
+        {
+          "path": "python/win32_setctime-1.2.0/LICENSE",
+          "sha256": "2f2d766c4cef27a40d4b3c17d3e02e5b5b9ddffba2544a93f99ffafe05778518"
+        }
+      ],
+      "license_source": "wheel",
+      "name": "win32_setctime",
+      "version": "1.2.0"
+    }
+  ],
+  "supplemental_canonical_licenses": [
+    {
+      "path": "supplemental/Apache-2.0.txt",
+      "sha256": "e8de1a7393457e9c88768b78e6ba790622fbefb040ce48194c2cb0f1b6d4e9ff"
+    },
+    {
+      "path": "supplemental/InnoSetup-7.1.1-license.txt",
+      "sha256": "2e5346868c2a18434489824e11d65c3031620f792fefc415d05f19cd441abf5c"
+    },
+    {
+      "path": "supplemental/MIT-License.txt",
+      "sha256": "6f4a4f16c0c5b20cb6c545b541a0716f7f3289b3ec4ecf4666c6d305d7afe8dd"
+    },
+    {
+      "path": "supplemental/SQLCipher-BSD-3-Clause.txt",
+      "sha256": "774c325927320ca7822994792ec70602b6421e34cea1eeb45599837c2251ef41"
+    }
+  ],
+  "unresolved_pre_distribution_obligations": [
+    {
+      "id": "lgpl-companion-corresponding-source",
+      "severity": "release_gate_before_external_commercial_distribution",
+      "summary": "Host or accompany exact-version LGPL-2.1+ corresponding source archives alongside the Commercial installer on the same distribution channel (LGPL-2.1 Section 6(a)/(d)) for the detected LGPL DLLs, or replace/remove those DLLs before external distribution. No 3-year written-offer commitment is assumed on the owner's behalf."
+    },
+    {
+      "id": "commercial-customer-eula",
+      "severity": "owner_legal_review_before_commercial_sale",
+      "summary": "Commercial EULA.txt is displayed by the installer (requiring explicit acceptance) and installed beside LICENSE and THIRD_PARTY_NOTICES.md; final owner legal sign-off is required before external commercial sale."
+    },
+    {
+      "id": "inno-setup-7-banner-vs-license-evidence",
+      "severity": "owner_acknowledged_evidence",
+      "summary": "Inno Setup 7.1.1 retained per owner decision; verbatim license.txt and official purchase FAQ URL (https://jrsoftware.org/inno-setup/purchase) are preserved alongside the observed ISCC 'Non-commercial use only' banner."
+    }
+  ]
+}

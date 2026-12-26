@@ -1,0 +1,528 @@
+{
+  "checks": [
+    {
+      "name": "installer matches the build manifest",
+      "passed": true
+    },
+    {
+      "name": "fresh runner: no library and no desktop installation",
+      "passed": true
+    },
+    {
+      "exit_code": 0,
+      "name": "silent install succeeds",
+      "passed": true
+    },
+    {
+      "folder": "C:\\Program Files\\SentriFace Edge Desktop Experimental",
+      "name": "installed under Program Files",
+      "passed": true
+    },
+    {
+      "name": "no model files installed",
+      "passed": true
+    },
+    {
+      "name": "installed host is the built host",
+      "passed": true
+    },
+    {
+      "name": "installed backend is the built backend",
+      "passed": true
+    },
+    {
+      "name": "open-codec FFmpeg installed",
+      "passed": true
+    },
+    {
+      "name": "Electron default app absent",
+      "passed": true
+    },
+    {
+      "name": "fuses recorded as required",
+      "passed": true
+    },
+    {
+      "actual": "SentriFace Edge Desktop (Experimental)",
+      "name": "SentriFaceEdgeDesktop.exe product name",
+      "passed": true
+    },
+    {
+      "actual": "SentriFace Edge",
+      "name": "SentriFaceEdge.exe product name",
+      "passed": true
+    },
+    {
+      "display_name": "SentriFace Edge Desktop (Experimental)",
+      "name": "uninstall registration",
+      "passed": true,
+      "version": "2.0.0"
+    },
+    {
+      "name": "edition registered",
+      "passed": true
+    },
+    {
+      "name": "Start menu shortcut",
+      "passed": true
+    },
+    {
+      "name": "host firewall rule covers the window and its Chromium processes",
+      "passed": true
+    },
+    {
+      "name": "backend firewall rule covers the service",
+      "passed": true
+    },
+    {
+      "name": "browser-edition rule untouched by install",
+      "passed": true
+    },
+    {
+      "backends": 0,
+      "name": "debugging switch refused: no backend started",
+      "passed": true
+    },
+    {
+      "name": "debugging switch refused: nothing listening",
+      "passed": true,
+      "ports": []
+    },
+    {
+      "backends": 0,
+      "name": "development option refused: no backend started",
+      "passed": true
+    },
+    {
+      "name": "development option refused: nothing listening",
+      "passed": true,
+      "ports": []
+    },
+    {
+      "backends": 0,
+      "name": "Chromium switch refused: no backend started",
+      "passed": true
+    },
+    {
+      "name": "Chromium switch refused: nothing listening",
+      "passed": true,
+      "ports": []
+    },
+    {
+      "backends": 0,
+      "name": "run-as-node refused: no backend started",
+      "passed": true
+    },
+    {
+      "name": "run-as-node refused: nothing listening",
+      "passed": true,
+      "ports": []
+    },
+    {
+      "name": "run-as-node refused: injected code did not run",
+      "passed": true
+    },
+    {
+      "exited": 2,
+      "name": "backend never serves the browser interface",
+      "passed": true
+    },
+    {
+      "exit_code": 2,
+      "name": "backend refuses dev runtime",
+      "passed": true,
+      "reason": "runtime"
+    },
+    {
+      "exit_code": 2,
+      "name": "backend refuses source ONNX switch",
+      "passed": true,
+      "reason": "runtime"
+    },
+    {
+      "exit_code": 2,
+      "name": "backend refuses development profile",
+      "passed": true,
+      "reason": "runtime"
+    },
+    {
+      "name": "refusals created no library",
+      "passed": true
+    },
+    {
+      "expected": "Create the owner account for this computer",
+      "name": "first launch: interactive screen shown",
+      "passed": true,
+      "seconds": 4.67,
+      "texts": null
+    },
+    {
+      "backends": 1,
+      "name": "first launch: one backend listening on loopback only",
+      "passed": true
+    },
+    {
+      "consoles": [],
+      "name": "first launch: no console window",
+      "passed": true
+    },
+    {
+      "name": "first launch: no web browser started",
+      "passed": true
+    },
+    {
+      "name": "first launch created the library in the user profile",
+      "passed": true
+    },
+    {
+      "name": "models are not bundled and the app starts without them",
+      "passed": true
+    },
+    {
+      "backends": 1,
+      "name": "second instance exits and leaves one backend",
+      "passed": true
+    },
+    {
+      "name": "owner account created through the installed window",
+      "passed": false,
+      "texts": [
+        "SentriFace Edge Desktop (Experimental)",
+        "Chrome Legacy Window",
+        "SentriFace Edge",
+        "Create the owner account for this computer",
+        "This first account is the Administrator. It is needed to set up face recognition and the safety copy.",
+        "Setup progress",
+        "1 \u00b7 Administrator",
+        "1",
+        "\u00b7",
+        "Administrator",
+        "2 \u00b7 Face recognition",
+        "2",
+        "Face recognition",
+        "3 \u00b7 Safety copy",
+        "3",
+        "Safety copy",
+        "Private by default",
+        ".",
+        "Your account and face data stay on this computer. Nothing is sent to an online service.",
+        "Account name",
+        "Required. You will use this name to sign in.",
+        "Your name (optional)",
+        "Password",
+        "Show or hide password",
+        "Confirm password",
+        "Password requirements",
+        "At least 12 characters: met",
+        "At least 12 characters",
+        ": met",
+        "Different from the account name: met",
+        "Different from the account name",
+        "Create account"
+      ]
+    },
+    {
+      "name": "unlicensed installed build asks for a licence after the owner account",
+      "passed": false,
+      "texts": [
+        "SentriFace Edge Desktop (Experimental)",
+        "Chrome Legacy Window",
+        "SentriFace Edge",
+        "Create the owner account for this computer",
+        "This first account is the Administrator. It is needed to set up face recognition and the safety copy.",
+        "Setup progress",
+        "1 \u00b7 Administrator",
+        "1",
+        "\u00b7",
+        "Administrator",
+        "2 \u00b7 Face recognition",
+        "2",
+        "Face recognition",
+        "3 \u00b7 Safety copy",
+        "3",
+        "Safety copy",
+        "Private by default",
+        ".",
+        "Your account and face data stay on this computer. Nothing is sent to an online service.",
+        "Account name",
+        "Required. You will use this name to sign in.",
+        "Your name (optional)",
+        "Password",
+        "Show or hide password",
+        "Confirm password",
+        "Password requirements",
+        "At least 12 characters: met",
+        "At least 12 characters",
+        ": met",
+        "Different from the account name: met"
+      ]
+    },
+    {
+      "name": "first session: closing the window stops the app and its backend",
+      "passed": true,
+      "remaining": [],
+      "seconds": 1.39
+    },
+    {
+      "name": "library kept after closing",
+      "passed": true
+    },
+    {
+      "expected": "Create the owner account for this computer",
+      "name": "warm launch: interactive screen shown",
+      "passed": true,
+      "seconds": 4.28,
+      "texts": null
+    },
+    {
+      "backends": 1,
+      "name": "warm launch: one backend listening on loopback only",
+      "passed": true
+    },
+    {
+      "consoles": [],
+      "name": "warm launch: no console window",
+      "passed": true
+    },
+    {
+      "name": "warm launch: no web browser started",
+      "passed": true
+    },
+    {
+      "name": "NODE_OPTIONS ignored by the installed host",
+      "passed": true
+    },
+    {
+      "exit_code": 0,
+      "name": "installer stop request closes the window and backend quietly",
+      "passed": true
+    },
+    {
+      "name": "host rule removed: start refused with the offline-protection message",
+      "passed": true,
+      "texts": null
+    },
+    {
+      "name": "host rule removed: backend not serving",
+      "passed": true
+    },
+    {
+      "exit_code": 0,
+      "name": "reinstall after host rule removal succeeds",
+      "passed": true
+    },
+    {
+      "name": "reinstall restores the host rule",
+      "passed": true
+    },
+    {
+      "name": "backend rule removed: start refused with the offline-protection message",
+      "passed": true,
+      "texts": null
+    },
+    {
+      "name": "backend rule removed: backend not serving",
+      "passed": true
+    },
+    {
+      "exit_code": 0,
+      "name": "reinstall after backend rule removal succeeds",
+      "passed": true
+    },
+    {
+      "name": "reinstall restores the backend rule",
+      "passed": true
+    },
+    {
+      "name": "browser-edition rule untouched by reinstall",
+      "passed": true
+    },
+    {
+      "expected": "Create the owner account for this computer",
+      "name": "launch after reinstall: interactive screen shown",
+      "passed": true,
+      "seconds": 4.28,
+      "texts": null
+    },
+    {
+      "backends": 1,
+      "name": "launch after reinstall: one backend listening on loopback only",
+      "passed": true
+    },
+    {
+      "consoles": [],
+      "name": "launch after reinstall: no console window",
+      "passed": true
+    },
+    {
+      "name": "launch after reinstall: no web browser started",
+      "passed": true
+    },
+    {
+      "name": "library and owner account kept through reinstall",
+      "passed": false
+    },
+    {
+      "exit_code": 0,
+      "name": "silent uninstall succeeds while the app is open",
+      "passed": true
+    },
+    {
+      "leftovers": [
+        "unins000.exe"
+      ],
+      "name": "program files removed",
+      "passed": true
+    },
+    {
+      "name": "uninstall registration removed",
+      "passed": true
+    },
+    {
+      "name": "edition registration removed",
+      "passed": true
+    },
+    {
+      "name": "Start menu shortcut removed",
+      "passed": true
+    },
+    {
+      "name": "both desktop firewall rules removed",
+      "passed": true
+    },
+    {
+      "name": "browser-edition rule untouched by uninstall",
+      "passed": true
+    },
+    {
+      "name": "user library kept after uninstall",
+      "passed": true
+    }
+  ],
+  "class": "production-candidate installer (unsigned, experimental)",
+  "commit": "58e4cc6019e49c4d681d66008e245a99194f34ad",
+  "contract": "sentriface.desktop-installer-qualification",
+  "contract_version": 1,
+  "edition": "edge",
+  "installer": "SentriFaceEdge-Desktop-Experimental-2.0.0-58e4cc6019e4-x64.exe",
+  "installer_sha256": "f983f11a041d1aecb72a9c53003243052ac3379f0ca52d88fac99dc0a2c8c03d",
+  "metrics": {
+    "first_start_seconds": 4.67,
+    "idle_after_first_start": {
+      "backend_private_mb": 159.2,
+      "cpu_cores": 4,
+      "cpu_percent_total": 0.2,
+      "private_mb": 269.0,
+      "processes": 5,
+      "working_set_mb": 420.6
+    },
+    "idle_after_warm_start": {
+      "backend_private_mb": 159.0,
+      "cpu_cores": 4,
+      "cpu_percent_total": 0.2,
+      "private_mb": 272.5,
+      "processes": 5,
+      "working_set_mb": 423.1
+    },
+    "install_seconds": 23.9,
+    "installed_bytes": 662232096,
+    "installed_files": 228,
+    "installer_bytes": 177456535,
+    "reinstall_seconds_backend": 23.7,
+    "reinstall_seconds_host": 23.7,
+    "shutdown_seconds_external_request": 1.38,
+    "shutdown_seconds_window_close": 1.39,
+    "start_after_reinstall_seconds": 4.28,
+    "uninstall_seconds": 4.6,
+    "warm_start_seconds": 4.28
+  },
+  "observations": {
+    "Chromium switch refused-windows": [
+      "Error"
+    ],
+    "account_fields_focused": {
+      "Account name": true,
+      "Confirm password": true,
+      "Password": true
+    },
+    "after_account_texts": [
+      "SentriFace Edge Desktop (Experimental)",
+      "Chrome Legacy Window",
+      "SentriFace Edge",
+      "Create the owner account for this computer",
+      "This first account is the Administrator. It is needed to set up face recognition and the safety copy.",
+      "Setup progress",
+      "1 \u00b7 Administrator",
+      "1",
+      "\u00b7",
+      "Administrator",
+      "2 \u00b7 Face recognition",
+      "2",
+      "Face recognition",
+      "3 \u00b7 Safety copy",
+      "3",
+      "Safety copy",
+      "Private by default",
+      ".",
+      "Your account and face data stay on this computer. Nothing is sent to an online service.",
+      "Account name",
+      "Required. You will use this name to sign in.",
+      "Your name (optional)",
+      "Password",
+      "Show or hide password",
+      "Confirm password",
+      "Password requirements",
+      "At least 12 characters: met",
+      "At least 12 characters",
+      ": met",
+      "Different from the account name: met",
+      "Different from the account name",
+      "Create account"
+    ],
+    "debugging switch refused-windows": [
+      "Error"
+    ],
+    "development option refused-windows": [
+      "Error"
+    ],
+    "foreign_windows_minimized": 0,
+    "host_signature": "NotSigned",
+    "process_names": [
+      "SentriFaceEdge.exe",
+      "SentriFaceEdgeDesktop.exe"
+    ],
+    "run-as-node refused-windows": [
+      "Error"
+    ],
+    "runner": {
+      "cpus": 4,
+      "memory_gb": 16.0,
+      "os": "Windows-2025Server-10.0.26100-SP0"
+    },
+    "window_profile_kept": true
+  },
+  "product": "SentriFace Edge Desktop (Experimental)",
+  "screenshots": [
+    "debugging-switch-refused.png",
+    "development-option-refused.png",
+    "Chromium-switch-refused.png",
+    "run-as-node-refused.png",
+    "backend-started-directly.png",
+    "first-launch-owner-account.png",
+    "owner-account-filled.png",
+    "licence-entry.png",
+    "warm-launch-sign-in.png",
+    "host-rule-removed.png",
+    "backend-rule-removed.png"
+  ],
+  "summary": {
+    "failed": [
+      "owner account created through the installed window",
+      "unlicensed installed build asks for a licence after the owner account",
+      "library and owner account kept through reinstall"
+    ],
+    "passed": 68,
+    "seconds": 302.1,
+    "total": 71
+  }
+}

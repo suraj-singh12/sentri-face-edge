@@ -11,3 +11,6 @@ No installer, executable, archive or credential is stored here. Installers were 
 | `w3-packaging-531efd7d-edge`, `w3-packaging-531efd7d-flex` | [51933137890](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51933137890) | `531efd7d` | Experimental installer build records, hashes, inspection, Inno logs, qualification JSON and screenshots. 65/71 each; the six misses were harness defects corrected in `58e4cc60` |
 
 Later runs are added beside these. `SHA256SUMS-w2-closure-w3` lists every file added here.
+
+| `w3-packaging-58e4cc60-edge`, `w3-packaging-58e4cc60-flex` | [51940050947](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51940050947) | `58e4cc60` | 68/71 each. Licence screen not reached: the harness click on Create account missed a button below the visible window |
+| `SentriFace-Desktop-W2-Closure-W3.html` | — | `8242db3a`, `58e4cc60` | Offline report with embedded screenshots |
