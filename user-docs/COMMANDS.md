@@ -7,6 +7,7 @@
 | `git status -sb` | Identify branch and local changes |
 | `./run.sh` | Start synthetic development on macOS or Linux |
 | `.\run.ps1` | Start Windows development in PowerShell |
+| `./run.sh dev --profile civilian` or `.\run.ps1 onnx --profile defence` | Simulate an application profile in source development. No licence is issued. [Profiles](../docs/DEVELOPMENT_MODE.md#civilian-and-defence-development-profiles) |
 | `python -m pytest -q` | Backend tests in the active test environment |
 | `npm --prefix frontend test` | Run interface tests |
 | `npm --prefix frontend run build` | Regenerate packaged interface assets for UI changes |

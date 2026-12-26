@@ -59,12 +59,12 @@ The [release index](docs/RELEASES.md) covers qualification, known limitations an
 
 ## Developer resources
 
-Source development uses Python 3.12. The default launch uses synthetic recognition. Backend CI runs on Windows, macOS and Ubuntu. The pilot installer targets Windows x64 only.
+Source development uses Python 3.12. The default launch uses synthetic recognition. Add `--profile civilian` or `--profile defence` to try either application profile without a licence. Backend CI runs on Windows, macOS and Ubuntu. The pilot installer targets Windows x64 only.
 
 | Guide | What you’ll find |
 | :--- | :--- |
 | <img src="docs/images/architecture.svg" alt="" align="absmiddle">  **[Architecture](docs/ARCHITECTURE_STATE.md)** | Service boundaries, storage and evidence |
-| <img src="docs/images/terminal.svg" alt="" align="absmiddle">  **[Development setup](docs/DEVELOPMENT_MODE.md)** | Run locally on Windows, macOS or Linux |
+| <img src="docs/images/terminal.svg" alt="" align="absmiddle">  **[Development setup](docs/DEVELOPMENT_MODE.md)** | Run locally on Windows, macOS or Linux, including [Civilian and Defence profiles](docs/DEVELOPMENT_MODE.md#civilian-and-defence-development-profiles) |
 | <img src="docs/images/test.svg" alt="" align="absmiddle">  **[Build and test](docs/DEVELOPMENT_MODE.md#build-and-test)** | Rebuild the interface and run local tests |
 | <img src="docs/images/release.svg" alt="" align="absmiddle">  **[Release process](docs/RELEASE_PROCESS.md)** | Qualify, archive and distribute a build |
 | <img src="docs/images/guide.svg" alt="" align="absmiddle">  **[Documentation index](docs/README.md)** | Product guides and engineering records |

@@ -133,3 +133,98 @@ def test_reset_keeps_database_key_if_file_removal_fails(tmp_path, monkeypatch) -
         reset(dev)
     assert (dev / "sentriface.db").read_bytes() == b"encrypted database"
     assert deleted == []
+
+
+def _fake_checkout(tmp_path: Path) -> tuple[Path, Path]:
+    """Copy run.sh beside a recording Python so forwarding is tested without bootstrapping."""
+    root = Path(__file__).resolve().parents[1]
+    checkout = tmp_path / "checkout"
+    (checkout / ".venv312" / "bin").mkdir(parents=True)
+    for name in ("run.sh", "pyproject.toml", "requirements-release.lock"):
+        shutil.copy2(root / name, checkout / name)
+    record = tmp_path / "python-argv.txt"
+    python = checkout / ".venv312" / "bin" / "python"
+    python.write_text(
+        "#!/bin/sh\n"
+        '[ "$1" = "-c" ] && exit 0\n'
+        'printf "%s\\n" "$@" >> "$SENTRIFACE_TEST_ARGV"\n'
+        'printf "%s\\n" "--end--" >> "$SENTRIFACE_TEST_ARGV"\n',
+        encoding="utf-8",
+    )
+    python.chmod(0o755)
+    material = b"".join((checkout / name).read_bytes() for name in ("pyproject.toml", "requirements-release.lock"))
+    (checkout / ".venv312" / ".sentriface-dependencies.sha256").write_text(
+        __import__("hashlib").sha256(material).hexdigest() + "\n", encoding="utf-8",
+    )
+    return checkout, record
+
+
+def _launch(tmp_path: Path, *arguments: str, data_dir: Path | None = None) -> tuple[subprocess.CompletedProcess, list[str]]:
+    zsh = shutil.which("zsh")
+    if os.name == "nt" or zsh is None or shutil.which("shasum") is None:
+        pytest.skip("launcher execution requires zsh and shasum")
+    checkout, record = _fake_checkout(tmp_path)
+    env = {**os.environ, "HOME": str(tmp_path / "home"), "SENTRIFACE_TEST_ARGV": str(record)}
+    env.pop("SENTRIFACE_DEV_DATA_DIR", None)
+    if data_dir is not None:
+        env["SENTRIFACE_DEV_DATA_DIR"] = str(data_dir)
+    result = subprocess.run([zsh, str(checkout / "run.sh"), *arguments], env=env, capture_output=True, text=True, timeout=60)
+    calls = record.read_text(encoding="utf-8").split("--end--\n")[:-1] if record.exists() else []
+    return result, [call.splitlines() for call in calls]
+
+
+@pytest.mark.parametrize("mode", ["dev", "onnx"])
+@pytest.mark.parametrize("profile", ["civilian", "defence"])
+def test_launcher_forwards_profile_with_custom_port_and_data_root(tmp_path, mode, profile) -> None:
+    custom = tmp_path / "custom development root"
+    result, calls = _launch(tmp_path, mode, "--port", "8790", "--profile", profile, data_dir=custom)
+    assert result.returncode == 0, result.stderr
+    assert len(calls) == 1, "the launcher must not reinstall dependencies"
+    runtime = ["--runtime", "dev"] if mode == "dev" else ["--runtime", "onnx", "--allow-unpackaged-source-onnx"]
+    assert calls[0] == ["-m", "sentriface.ui", *runtime, "--data-dir", str(custom),
+                        "--development-profile", profile, "--port", "8790"]
+    assert f"Development profile: {profile} (simulated;" in result.stdout
+    assert f"Source-development data: {custom}" in result.stdout
+
+
+def test_launcher_without_profile_keeps_existing_arguments(tmp_path) -> None:
+    result, calls = _launch(tmp_path, "dev", "--port", "8791")
+    assert result.returncode == 0, result.stderr
+    default = tmp_path / "home" / "Library" / "Application Support" / "SentriFace-Dev"
+    assert calls == [["-m", "sentriface.ui", "--runtime", "dev", "--data-dir", str(default), "--port", "8791"]]
+    assert "Development profile: not selected" in result.stdout
+
+    result, calls = _launch(tmp_path / "bare")
+    assert result.returncode == 0, result.stderr
+    assert calls[0][:4] == ["-m", "sentriface.ui", "--runtime", "dev"]
+    assert "--development-profile" not in calls[0]
+
+
+def test_launcher_accepts_equals_form_and_normalizes_case(tmp_path) -> None:
+    result, calls = _launch(tmp_path, "onnx", "--profile=Civilian")
+    assert result.returncode == 0, result.stderr
+    assert calls[0][-2:] == ["--development-profile", "civilian"]
+
+
+@pytest.mark.parametrize(("arguments", "message"), [
+    (("dev", "--profile", "defense"), "Unknown development profile: defense"),
+    (("dev", "--profile=commercial"), "Unknown development profile: commercial"),
+    (("onnx", "--profile"), "--profile requires civilian or defence"),
+    (("dev", "--profile=",), "Unknown development profile: <empty>"),
+    (("dev", "--profile", "civilian", "--profile", "defence"), "Specify --profile only once"),
+    (("models", "--profile", "civilian"), "--profile applies only to dev and onnx"),
+    (("reset", "--profile", "civilian"), "--profile applies only to dev and onnx"),
+])
+def test_launcher_rejects_invalid_profile_before_starting(tmp_path, arguments, message) -> None:
+    result, calls = _launch(tmp_path, *arguments)
+    assert result.returncode == 2
+    assert message in result.stderr
+    assert calls == []
+
+
+def test_launcher_usage_documents_profile_selection(tmp_path) -> None:
+    result, calls = _launch(tmp_path, "help")
+    assert result.returncode == 0
+    assert "--profile civilian|defence" in result.stdout
+    assert "No licence is issued, activated or changed." in result.stdout
+    assert calls == []

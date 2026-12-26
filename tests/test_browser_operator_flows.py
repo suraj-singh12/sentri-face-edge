@@ -4818,3 +4818,115 @@ def test_a16_review_photos_quality_switch_sits_right_of_its_text_and_still_works
     page.locator(".batch-options .mantine-Switch-track").click()
     expect(switch).to_be_checked()
     expect(page.get_by_text("Low-quality samples can produce less reliable matches.")).to_have_count(0)
+
+
+class _ProfileServer:
+    """One synthetic source runtime with a simulated development profile (#242)."""
+
+    def __init__(self, data_dir: Path, profile: str | None):
+        from sentriface.api_server import create_server
+
+        self.server = create_server(port=0, data_dir=data_dir, runtime="dev", development_profile=profile)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        return self.server
+
+    def __exit__(self, *_):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=10)
+
+
+def _profile_page(browser, server, tmp):
+    page = _App(browser, f"http://127.0.0.1:{server.server_port}/", tmp, server).page()
+    if server.auth.setup_required():
+        _sign_up(page)
+    else:
+        _sign_in(page, "smoke-owner", PASSWORD)
+        page.get_by_role("navigation", name="Main navigation").get_by_role("button", name="People", exact=True).wait_for()
+    return page
+
+
+def _profile_shot(page, name):
+    # Settle toasts and Mantine transitions so the evidence shows the final screen.
+    _clear_toasts(page)
+    page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
+    _shot(page, name)
+
+
+def _profile_indicators(page, label):
+    page.get_by_role("button", name=re.compile("^Notifications")).click()
+    notice = page.get_by_role("dialog", name="Notifications").or_(page.locator(".shell-notification-popover"))
+    expect(notice.get_by_text(f"{label} development profile", exact=True)).to_be_visible()
+    expect(notice.get_by_text("Simulated for source development. No license is active.", exact=True)).to_be_visible()
+    _profile_shot(page, f"242-{label.lower()}-notification")
+    page.keyboard.press("Escape")
+    _settings(page, "License & activation")
+    expect(page.get_by_text(f"{label} · Simulated for source development. No license is active.", exact=True)).to_be_visible()
+    expect(page.get_by_text("Activation is not required", exact=True)).to_be_visible()
+    _profile_shot(page, f"242-{label.lower()}-settings-license")
+
+
+def test_development_profiles_switch_restricted_fields_without_losing_them(tmp_path):
+    """#242 Defence → Civilian → Defence on one disposable synthetic library, with fictional data."""
+    from playwright.sync_api import sync_playwright
+
+    data = tmp_path / "data"
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.environ.get("SENTRIFACE_QA_CHROMIUM") or None)
+        try:
+            with _ProfileServer(data, "defence") as server:
+                page = _profile_page(browser, server, tmp_path)
+                dialog = _no_photo_form(page)
+                expect(_field(dialog, "Rank")).to_be_visible()
+                expect(_field(dialog, "Country")).to_be_visible()
+                _field(dialog, "Name").fill("Fictional Traveller")
+                _fill_no_photo_context(page, dialog, rank="Quartermaster")
+                _profile_shot(page, "242-defence-create-person")
+                dialog.get_by_role("button", name="Add person", exact=True).click()
+                expect(dialog).to_be_hidden()
+                identifier = _person(page, "Fictional Traveller")["person_id"]
+                expect(page.get_by_placeholder("Search name, ID, role, country or Labels")).to_be_visible()
+                _open_profile(page, "Fictional Traveller")
+                expect(page.get_by_text("Quartermaster", exact=True).first).to_be_visible()
+                _profile_shot(page, "242-defence-person-details")
+                _profile_indicators(page, "Defence")
+                page.context.close()
+
+            with _ProfileServer(data, "civilian") as server:
+                page = _profile_page(browser, server, tmp_path)
+                dialog = _no_photo_form(page)
+                expect(_field(dialog, "Name")).to_be_visible()
+                expect(_field(dialog, "Rank")).to_have_count(0)
+                expect(_field(dialog, "Country")).to_have_count(0)
+                _profile_shot(page, "242-civilian-create-person")
+                page.keyboard.press("Escape")
+                expect(dialog).to_be_hidden()
+                search = page.get_by_placeholder("Search name, ID or labels")
+                expect(search).to_be_visible()
+                search.fill("Quartermaster")
+                expect(page.get_by_role("button", name="Open Fictional Traveller", exact=True)).to_have_count(0)
+                search.fill("Fictional")
+                expect(page.get_by_role("button", name="Open Fictional Traveller", exact=True)).to_be_visible()
+                _profile_shot(page, "242-civilian-people-search")
+                search.fill("")
+                _open_profile(page, "Fictional Traveller")
+                expect(page.get_by_text("Quartermaster", exact=True)).to_have_count(0)
+                expect(page.get_by_text("India", exact=True)).to_have_count(0)
+                _profile_shot(page, "242-civilian-person-details")
+                body = json.dumps(_api(page, f"/api/person?person_id={identifier}")["body"])
+                assert "Quartermaster" not in body and "India" not in body
+                assert _api(page, "/api/find?q=Quartermaster")["body"]["people"] == []
+                _profile_indicators(page, "Civilian")
+                page.context.close()
+
+            with _ProfileServer(data, "defence") as server:
+                page = _profile_page(browser, server, tmp_path)
+                assert _api(page, f"/api/person?person_id={identifier}")["body"]["person"]["metadata"]["rank"] == "Quartermaster"
+                _open_profile(page, "Fictional Traveller")
+                expect(page.get_by_text("Quartermaster", exact=True).first).to_be_visible()
+                page.context.close()
+        finally:
+            browser.close()

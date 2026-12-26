@@ -120,6 +120,7 @@ export function LicensePanel({ license, canActivate = false }) {
         {licensed ? <SfRow title="Type" description={[titleCase(details?.license_type), validity(details)].filter(Boolean).join(" · ")} /> : null}
         {licensed && details?.issued_at ? <SfRow title="Issued" description={formatSystemDate(details.issued_at)} /> : null}
         {!licensed && !status.machine_id ? <SfRow title="License" description="No license is needed while licensing is not enforced." /> : null}
+        {!licensed && !enforced && status.development_profile ? <SfRow title="Profile" description={`${titleCase(status.development_profile)} · Simulated for source development. No license is active.`} /> : null}
       </SfRows>
       {licensed && canActivate && replacing && activationForm}
       <Group justify="flex-end" mt={12}>

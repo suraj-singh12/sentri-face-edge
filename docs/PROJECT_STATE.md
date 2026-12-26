@@ -8,6 +8,18 @@
 
 **Next** · Release owner and reviewer, reconcile [#214](https://github.com/suraj-singh12/sentri-face-edge/issues/214) against the exact candidate and [release process](RELEASE_PROCESS.md). Resolve the failed packaging evidence, verify both edition identities, refusal tests, installed lifecycle and archive digests before any publication claim. Keep promotion, release authorization and physical acceptance separate. No retry is implied. See [handoff](HANDOFF.md) and [system map](../user-docs/SYSTEM_MAP.md).
 
+## 25 December 2026 · development profile selection (#242)
+
+**Source development only. No release, installer, licence or version change.** [Issue #242](https://github.com/suraj-singh12/sentri-face-edge/issues/242) adds `--profile civilian|defence` to `./run.sh` and `.\run.ps1` for `dev` and `onnx`, from baseline dev `c00984fe`. The server applies the existing Civilian or Defence request policy only in an unpackaged Git checkout with licensing unenforced. See [development profiles](DEVELOPMENT_MODE.md#civilian-and-defence-development-profiles).
+
+| State | Boundary |
+|---|---|
+| Implemented and tested | Backend, launcher, interface and browser tests listed in the [verification scope](DEVELOPMENT_MODE.md#verification-scope). Synthetic data only. ONNX coverage is startup wiring, not inference |
+| Decisions | Omitted option keeps existing behaviour. Defence applies verified-Defence rules, including required Rank and Country. Activation is refused while a profile is simulated. A verified licence always decides |
+| Not covered | Real-model inference, installed Windows acceptance and physical hardware. CI routing decides any Windows packaging check |
+
+Integration, CI evidence and screenshots are recorded on #242 and its PRs. **Next** · After the dev merge and the separately approved main promotion, close #242 with the landed revisions.
+
 ## 24 December 2026 · stable documentation baseline
 
 Reviewed [main at ac558b7d](https://github.com/suraj-singh12/sentri-face-edge/commit/ac558b7da3bd3bf9d605d07c317a0095c61c515e) against the committed implementation. [PR #228](https://github.com/suraj-singh12/sentri-face-edge/pull/228) brought the Windows staging-path and reference fixes to main. Dev `330a3769f6964935c160abf9f30f53eb8ee50583` had the same tree. [Main CI](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51022000497) passed. [Owner documentation #229](https://github.com/suraj-singh12/sentri-face-edge/issues/229) changes no release input under the packaging or release-notes directories.
