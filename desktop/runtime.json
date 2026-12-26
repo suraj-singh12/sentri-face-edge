@@ -1,10 +1,23 @@
 {
-  "comment": "Pinned Electron runtime for source development and CI (#239). Verified by SHA-256 before extraction. Not redistributed.",
+  "comment": "Pinned Electron runtime for source development, CI and the experimental Windows desktop package (#239, #236 W3). Verified by SHA-256 before extraction.",
   "electron": "45.8.2",
   "url": "https://github.com/electron/electron/releases/download/v{version}/electron-v{version}-{target}.zip",
   "archives": {
     "win32-x64": "995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3",
     "linux-x64": "fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3",
     "darwin-arm64": "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e"
-  }
+  },
+  "ffmpeg": {
+    "comment": "Electron's FFmpeg build without proprietary codecs (proprietary_codecs=false, ffmpeg_branding=Chromium). Replaces the bundled H.264/AAC-capable ffmpeg.dll in the Windows package. SentriFace plays no audio or video.",
+    "url": "https://github.com/electron/electron/releases/download/v{version}/ffmpeg-v{version}-{target}.zip",
+    "archives": {
+      "win32-x64": "4b751554d9d914290c8292622df5997cfa8fd5055b63d1704b601bcf051418f1"
+    },
+    "library": {
+      "win32-x64": "22996d33741bc8eeea2417d739d22b73fe810647303c14b5843196268c8ba4d7"
+    }
+  },
+  "chromium": "156.0.8078.159",
+  "node": "24.24.0",
+  "v8": "15.6.75.113-electron"
 }

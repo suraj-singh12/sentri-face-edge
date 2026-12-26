@@ -2,6 +2,74 @@
 
 [Desktop record](README.md) · [Findings](FINDINGS.md) · [Offline report](SentriFace-Desktop-W05-W1-W2.html) · [Evidence at be6ef205](https://github.com/suraj-singh12/sentri-face-edge/tree/be6ef205eca0621f6aebddb4ddba80aadc56d3f5/evidence/original/2026-12-25)
 
+## 26 December 2026 · W2 closure and W3 experimental installers
+
+**Branches.** W2 closure on `feature/236-standalone-desktop` (PR [#240](https://github.com/suraj-singh12/sentri-face-edge/pull/240), now targeting `integration/standalone-desktop`). W3 on `feature/236-w3-windows-packaging`. Issues [#248](https://github.com/suraj-singh12/sentri-face-edge/issues/248)–[#251](https://github.com/suraj-singh12/sentri-face-edge/issues/251).
+
+### W2 closure · synthetic engineering acceptance
+
+| Run | Revision | Windows Server | Ubuntu 22.04 | Ubuntu 24.04 | macOS arm64 |
+|---|---|---|---|---|---|
+| [51931338069](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51931338069) | `2e10cc86` (timing correction) | 41 of 42: chooser passed; new busy-close check failed | 42 of 42 | 42 of 42 | 40 of 40 |
+| [51931338069](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51931338069) idle trial | `2e10cc86` | 4 of 4, locked at 30 min | | | |
+| [51933137802](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51933137802) | `531efd7d` (W3 head) | 42 of 42 | 42 of 42 | 42 of 42 | runner never assigned |
+| [51935124766](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51935124766) | **`8242db3a` (PR #240 head)** | **42 of 42** | **42 of 42** | **42 of 42** | **40 of 40** (attempt 2; attempt 1 never got a runner) |
+
+macOS has no native-chooser automation, so its two chooser checks do not apply. Every assertion of the earlier rounds is unchanged; two checks were added (`shutdown_during_backup_and_checkpoint` and the chooser cleanup event).
+
+| W2 item | Result at `8242db3a` |
+|---|---|
+| Windows native chooser (30 s bounded wait, one retry after dismissing a late dialog, window diagnostics) | Cancel and select pass. No retry was needed in this run |
+| macOS backup export (open the row menu only after the new row exists and nothing is still being created) | Pass |
+| Close during a backup and a draft checkpoint | Exit 0 and a clean next start on all four. Windows: backup kept, second checkpoint refused unadmitted (queued behind the exclusive backup), first checkpoint intact. Linux and macOS: backup and second checkpoint kept |
+| Close during an upload | Drain, exit 0, next launch opens, all four |
+| Five #240 review corrections | Defence draft fields under Civilian: `civilian_hides_rank_country` and `tests/test_operator_drafts.py`. No false restore prompt: `restart_offers_restore`, `draft_restored_for_owner`. Licence refresh and checkpoints are not activity: idle trial (`idle_polls_all_declared_background`, 120 window heartbeats, 15 backup polls, 1 status check, 1 checkpoint, all background). No useless retries: `already_running_refused` with Close only |
+| `--profile civilian`, `--profile defence` | `civilian_profile_simulated`, `defence_profile_simulated` on all four |
+
+Lifecycle timings at `8242db3a`, median of 10 (Windows) or 3 launches, ms: backend ready / usable sign-in / shutdown. Windows Server 988 / 1262 / 1220. Ubuntu 22.04 464 / 595 / 188. Ubuntu 24.04 504 / 614 / 191. macOS 1318 / 1731 / 544. Peak host-tree memory 449, 739, 768 and 578 MiB.
+
+The status window during a long drain (after 3 s) and the stall explanation (after 120 s) did not appear in these runs because every drain finished in under 2 s. They are covered by `desktop/test/host.test.cjs` and `tests/test_desktop_service.py`, not by a real-window run.
+
+### W3 · production-candidate installer qualification
+
+Experimental installers built by `build_release.ps1 -DesktopExperimental` and qualified by `desktop_installer_qualification.py` on fresh hosted Windows Server 2025 runners (4 vCPU, 16 GB), one per edition. Installers were not uploaded.
+
+| Run | Revision | Edge Desktop | Edge Flex Desktop |
+|---|---|---|---|
+| [51933137890](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51933137890) | `531efd7d` | 65 of 71 | 65 of 71 |
+| [51940050947](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51940050947) | **`58e4cc60`** | **68 of 71** | **68 of 71** |
+
+At `531efd7d` six harness defects: the refusal probes gave the service `NUL` as standard input, which Windows reports as a terminal, so it stopped earlier with `not_supervised`; the runner's agent terminal covered the window, so input for the owner account went elsewhere. Both were corrected in `58e4cc60`. The three checks still missing at `58e4cc60` share one remaining harness defect: the form was filled correctly (screenshot `owner-account-filled`), but **Create account** sits below the visible part of the 1024×768 window and the coordinate click missed it. As a result the owner account was not created, the licence screen that follows was not reached, and the "account kept through reinstall" check had nothing to find. The fix (invoke the button through UI Automation, or press Enter in the last field) was not run, because this round's CI correction budget was used. **The licence entry screen of the installed build is therefore not verified by CI.** It is item 4 of the [owner checklist](PACKAGING.md#windows-11-owner-checklist).
+
+| Verified on both editions at `58e4cc60` | |
+|---|---|
+| Installer and files | Installer hash matches the build manifest. Silent install to `C:\Program Files\SentriFace Edge Desktop Experimental`. Installed host, service and `ffmpeg.dll` match the built hashes. Open-codec FFmpeg. No `default_app.asar`. No model file. Product names "SentriFace Edge Desktop (Experimental)" and "SentriFace Edge Flex Desktop (Experimental)" (service: "SentriFace Edge", "SentriFace Edge Flex"). Not signed |
+| Registration | Uninstall entry with the experimental name, edition value, Start menu shortcut |
+| Firewall | Host rule covers `SentriFaceEdgeDesktop.exe` and service rule covers `backend\SentriFaceEdge.exe`, outbound, block, all profiles. A stand-in `SentriFaceEdge-BlockOutbound` rule stays identical through install, two reinstalls and uninstall |
+| Refusals | `--remote-debugging-port`, `--sentriface-data-dir`, `--no-sandbox` and `ELECTRON_RUN_AS_NODE` with `-e`: no service, nothing listening, injected code never ran. `NODE_OPTIONS --require` ignored. Service started directly: message box, nothing served. Service refuses `--runtime dev`, `--allow-unpackaged-source-onnx`, `--development-profile` with reason `runtime` and creates no library |
+| First launch | Owner-account screen of a new library, one service listening on loopback only, no console window, no web browser started, library created under `%LOCALAPPDATA%\SentriFace`, no models needed to start |
+| Second instance | Exits and leaves one service |
+| Shutdown | Closing the window and the installer's `--request-shutdown` each stop the window and service; the library is kept |
+| Fail closed | Host rule removed, then service rule removed: each start shows "SentriFace could not confirm its offline protection…" with Close only and no service. Reinstall restores each rule |
+| Uninstall | While the app is open: it closes, files, registration, shortcut and both rules are removed, the library is kept |
+
+| Measure (`58e4cc60`) | Edge Desktop | Edge Flex Desktop |
+|---|---|---|
+| Installer | 177,456,535 bytes (169.2 MiB) | 177,445,273 bytes (169.2 MiB) |
+| Installed footprint | 662,232,096 bytes in 228 files | 662,232,153 bytes in 228 files |
+| Silent install / reinstall / uninstall with the app open | 23.9 s / 23.7 s / 4.6 s | 30.5 s / 28.1–29.3 s / 5.6 s |
+| Start to the first interactive screen: first, warm, after reinstall | 4.67 s, 4.28 s, 4.28 s | 7.33 s, 6.61 s, 5.52 s |
+| Idle after start (15 s and 10 s samples) | 5 processes, 0.2 % CPU, 269–273 MiB private (service 159 MiB), 421–423 MiB working set | 5 processes, 0.2–0.5 % CPU, 267–269 MiB private (service 159 MiB), 419–420 MiB working set |
+| Shutdown: window closed, installer request | 1.39 s, 1.38 s | 1.22 s, 1.58 s |
+
+Start times are measured through UI Automation, polled once a second, from process start to the readable owner-account or sign-in text, so they include up to a second of polling. Installer SHA-256: Edge `f983f11a041d1aecb72a9c53003243052ac3379f0ca52d88fac99dc0a2c8c03d`, Flex `b6f8610e839600d89a42d98fc55301c5513d2205c7a4f4d2d296f035c00da1fa`. These hashes identify discarded CI builds; an owner build of the same commit will differ (Nuitka output is not bit-reproducible), while the Electron, FFmpeg and runtime pins are the same.
+
+Screenshots (first launch, filled owner form, each refusal, each protection failure) are in the [evidence branch](https://github.com/suraj-singh12/sentri-face-edge/tree/evidence/236-standalone-desktop/evidence/original/2026-12-26) and the [offline report](SentriFace-Desktop-W2-Closure-W3.html).
+
+### Not covered in this round
+
+Licensed operation and the licence screen after the owner account (harness gap above), real models, Windows 11, a standard user, disconnected and monitored networks, SmartScreen, DPI and Snap, failed or cancelled installs and upgrades, the edition and downgrade refusals, a real browser-edition installation side by side, mid-session removal of a firewall rule (see the [independent review](FINDINGS.md#independent-review-of-the-w2-closure-and-w3-diff-26-december-2026-58e4cc60)), signing.
+
 ## 26 December 2026 · W2 completion after the #242 merge
 
 **Revisions.** Feature branch `feature/236-standalone-desktop` after merging dev `94a7eca0` (Civilian and Defence development profiles, [#242](https://github.com/suraj-singh12/sentri-face-edge/issues/242)) in `62b27d93`. Product code is identical from `bd55b7da` to `13c27dda`; the later commits change only the acceptance harness and records.

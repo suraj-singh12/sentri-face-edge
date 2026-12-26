@@ -440,6 +440,9 @@ def verdicts(records: list[dict]) -> dict:
         and (ev("after-busy").get("after-busy") or {}).get("backups", 0) >= 1
         # The second checkpoint was admitted and kept, or refused unadmitted with the first intact.
         and any((ev("after-busy").get("after-busy") or {}).get(key) is True for key in ("latest", "previous")),
+        "account_form_reachable_small_and_scaled": len(ev("first-run").get("account-layout") or []) == 4 and all(
+            item.get("inView") and item.get("uncovered") and item.get("tabReachesSubmit") and item.get("focusedInView")
+            and not item.get("horizontalOverflow") for item in ev("first-run").get("account-layout") or []),
         "interrupted_upload_drains": by.get("interrupt", {}).get("code") == 0 and ev("interrupt").get("ended") == [0, 0]
         and "interrupted" in ev("interrupt") and bool(ev("after-interrupt").get("workspace")),
     }

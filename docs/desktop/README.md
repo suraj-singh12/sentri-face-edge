@@ -1,8 +1,8 @@
 # Standalone desktop · engineering record (#236)
 
-> **Unreleased, opt-in engineering feature.** Not part of any installer, release or customer download. Browser operation through `run.sh` / `run.ps1` remains the default and the only shipped mode.
+> **Unreleased, opt-in engineering feature.** Not part of any release or customer download. Browser operation through `run.sh` / `run.ps1` remains the default and the only shipped mode. Since W3 the window can also be built into **unsigned experimental Windows installers** for Edge and Edge Flex; see [packaging](PACKAGING.md). Desktop work integrates on `integration/standalone-desktop`, not dev ([AGENTS.md](../../AGENTS.md#standalone-desktop-integration-owner-approved-2026-12-26)).
 
-[Master #236](https://github.com/suraj-singh12/sentri-face-edge/issues/236) · [W0.5 #237](https://github.com/suraj-singh12/sentri-face-edge/issues/237) · [W1 #239](https://github.com/suraj-singh12/sentri-face-edge/issues/239) · [W2 #238](https://github.com/suraj-singh12/sentri-face-edge/issues/238) · [Findings](FINDINGS.md) · [Acceptance](ACCEPTANCE.md) · [Offline report](SentriFace-Desktop-W05-W1-W2.html) · [W2 completion report](SentriFace-Desktop-W2-Completion.html) · [Evidence](https://github.com/suraj-singh12/sentri-face-edge/tree/be6ef205eca0621f6aebddb4ddba80aadc56d3f5/evidence/original/2026-12-25)
+[Master #236](https://github.com/suraj-singh12/sentri-face-edge/issues/236) · [W2 closure #248](https://github.com/suraj-singh12/sentri-face-edge/issues/248) · [W3 packaging #249](https://github.com/suraj-singh12/sentri-face-edge/issues/249), [lifecycle #250](https://github.com/suraj-singh12/sentri-face-edge/issues/250), [redistribution #251](https://github.com/suraj-singh12/sentri-face-edge/issues/251) · [Packaging](PACKAGING.md) · [W0.5 #237](https://github.com/suraj-singh12/sentri-face-edge/issues/237) · [W1 #239](https://github.com/suraj-singh12/sentri-face-edge/issues/239) · [W2 #238](https://github.com/suraj-singh12/sentri-face-edge/issues/238) · [Findings](FINDINGS.md) · [Acceptance](ACCEPTANCE.md) · [Offline report](SentriFace-Desktop-W05-W1-W2.html) · [W2 completion report](SentriFace-Desktop-W2-Completion.html) · [W2 closure and W3 report](SentriFace-Desktop-W2-Closure-W3.html) · [Evidence](https://github.com/suraj-singh12/sentri-face-edge/tree/be6ef205eca0621f6aebddb4ddba80aadc56d3f5/evidence/original/2026-12-25)
 
 ## Launch and roll back
 
@@ -43,6 +43,9 @@ flowchart LR
 | [desktop_dev.py](../../scripts/desktop_dev.py) | Verified runtime download and sanitized launch for source development |
 | [desktop_acceptance.py](../../scripts/desktop_acceptance.py), [desktop/test/](../../desktop/test/) | Real-window acceptance, fault trials and paired timing |
 | [desktop-validation.yml](../../.github/workflows/desktop-validation.yml) | Branch-scoped, read-only hosted-runner validation |
+| [desktop_entry.py](../../src/sentriface/desktop_entry.py), [build_shell.py](../../src/sentriface/build_shell.py) | Compiled service entry of the experimental installer and its build marker, rule and executable names |
+| [package_desktop_windows.py](../../scripts/package_desktop_windows.py), [desktop/packaging/](../../desktop/packaging/) | Verified runtime, open-codec FFmpeg, ASAR, fuses and version resources (build time only) |
+| [SentriFaceEdgeDesktop.iss](../../installer/SentriFaceEdgeDesktop.iss), [desktop-packaging.yml](../../.github/workflows/desktop-packaging.yml), [desktop_installer_qualification.py](../../scripts/desktop_installer_qualification.py) | Experimental installer, its hosted build and its install-to-uninstall qualification |
 
 ## Security boundary
 
@@ -53,8 +56,8 @@ flowchart LR
 - Navigation and links: other URLs, redirects, frames, popups and dropped files are refused. External links show a short notice with the address to copy instead of opening another program.
 - Permissions: all denied except sanitized clipboard writes from the owning window, which the existing copy buttons use.
 - Downloads: only `blob:` URLs created by the owning window, through the native Save dialog with a sanitized name. Nothing opens automatically.
-- Inspection: packaged builds refuse inspection or remote-debugging switches. Packaged distribution is refused entirely until W3.
-- Containment: `--host-resolver-rules`, no proxy and no background networking are mitigations. Operating-system policy remains the boundary (W3).
+- Inspection: an installed build refuses every command-line argument, including inspection, remote-debugging and Chromium switches, and its fuses disable `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS` and `--inspect`. See [packaging](PACKAGING.md#security-of-the-installed-build).
+- Containment: `--host-resolver-rules`, no proxy and no background networking are mitigations. Operating-system policy is the boundary: the experimental installer adds outbound-block rules for the window and the service, and the service refuses to start without both.
 - Live: no endpoint, broker or integration was added. A later separately authorized broker can sit beside the desktop proof without sharing it.
 
 Residual risk: code running as the same user, an administrator or a compromised renderer can still act within the signed-in account. Physical workstation, disk encryption and OS sign-in controls still apply.
@@ -67,7 +70,7 @@ Residual risk: code running as the same user, an administrator or a compromised 
 | Second launch | Focuses and restores the existing window. Arguments are ignored |
 | Browser mode already holds the library | "SentriFace is already open…" with Close |
 | Port 8765 occupied | No effect. The desktop backend uses an OS-assigned port |
-| Close last window, Cmd+Q, Windows sign-out | Window hides, backend stops admission and waits for durable writes, "Finishing…" notice after 8 s, then exit |
+| Close last window, Cmd+Q, Windows sign-out, installer | Window hides, backend stops admission and lets admitted writes finish. After 3 s a status window counts the operations still running; after 120 s without progress it explains the delay (support code `drain-slow`). Then exit. No write is cut short |
 | Minimize | Keeps running, including backup maintenance |
 | Renderer crash | Sessions end, window reloads once behind sign-in. A second crash within 5 min closes safely |
 | Backend exit | Window hidden, requests refused. Operator chooses Restart (max 2) or Close. No silent restart |
@@ -93,13 +96,15 @@ Unsupported: an upload in progress, preferences such as sort order, and unsaved 
 | Interface | `npm --prefix frontend test` and `npm --prefix frontend run build` | Existing suite plus rebuilt assets |
 | Real window | `python scripts/desktop_acceptance.py --out DIR --cycles 10 [--paired 7]` | Lifecycle, security and the Defence and Civilian workflow journeys. See [acceptance](ACCEPTANCE.md). Needs a desktop session and OS key store |
 | Real-time idle lock | `python scripts/desktop_acceptance.py --out DIR --only idle --cycles 0` | Leaves a signed-in window untouched for over 30 minutes with polling. Opt-in because it is slow |
+| Packaging contracts | `python -m pytest -q tests/test_desktop_packaging.py tests/test_os_network_policy.py` | Installer identity and rules, build marker, upload restrictions, runtime pins, build tools |
+| Installed build | `desktop-packaging.yml` (hosted Windows only) | Install, first launch, refusals, fail-closed rules, reinstall, uninstall. See [packaging](PACKAGING.md#qualification-classes) |
 
 ## Remaining qualification and next actions
 
 | Item | Owner | Acceptance criterion |
 |---|---|---|
-| Desktop harness timing (W2 follow-up) | Desktop engineer | Windows native chooser wait raised to 30 s and the macOS backup row menu retried, then Windows and macOS journeys pass on one head. See [acceptance](ACCEPTANCE.md#26-december-2026--w2-completion-after-the-242-merge) |
-| W3 offline distribution ([roadmap](https://github.com/suraj-singh12/sentri-face-edge/blob/c5cc246faf3855addcd296c25588ee2d75fe2b06/docs/desktop-feasibility/IMPLEMENTATION_ROADMAP.md)) | Release engineer | Fused, renamed host and compiled backend in Program Files, packaged-mode configuration, firewall rule for the host path, notices and FFmpeg source, paired Edge and Flex installs, repair and uninstall |
+| W3 owner acceptance on Windows 11 ([#250](https://github.com/suraj-singh12/sentri-face-edge/issues/250)) | Owner | [Checklist](PACKAGING.md#windows-11-owner-checklist) completed for the qualified commit with a real licence and models |
+| FFmpeg corresponding-source companion ([#251](https://github.com/suraj-singh12/sentri-face-edge/issues/251)) | Release engineer | Companion archive of Chromium `third_party/ffmpeg` at the pinned revision, hashed, before any distribution beyond evaluation |
 | Windows 11 VM, standard user, disconnected and monitored network | Desktop and security engineers | No console flash, DPI and Snap, native picker and cancel, OS lock and resume, deny events for every helper |
 | Physical 8 GB field PC | Owner and QA | Paired workload and memory envelope agreed before the trial |
 | Redistribution clearance | Rights reviewer | Checklist in [findings](FINDINGS.md#e--network-and-dependency-readiness) completed for the exact build |

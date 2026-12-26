@@ -1,0 +1,13 @@
+{
+  "name": "sentriface-desktop-build",
+  "private": true,
+  "description": "Build-time tools for the experimental Windows desktop package (#236 W3). Never shipped.",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "engines": { "node": ">=22.12.0" },
+  "devDependencies": {
+    "@electron/asar": "4.3.4",
+    "@electron/fuses": "2.1.3",
+    "resedit": "3.1.1"
+  }
+}

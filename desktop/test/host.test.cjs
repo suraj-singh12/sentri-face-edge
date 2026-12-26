@@ -228,14 +228,15 @@ test('an installed build takes its backend and library from the installation, ne
     assert.throws(() => packagedConfiguration([exe], { execPath: exe, env, platform: 'win32', identity }), /backend/i);
     fs.mkdirSync(path.join(root, 'backend'));
     fs.writeFileSync(path.join(root, 'backend', 'SentriFaceEdge.exe'), '');
-    const config = packagedConfiguration([exe, 'C:\\some\\file.jpg'], { execPath: exe, env, platform: 'win32', identity });
+    const config = packagedConfiguration([exe], { execPath: exe, env, platform: 'win32', identity });
     assert.equal(config.command, path.join(root, 'backend', 'SentriFaceEdge.exe'));
     assert.equal(config.dataDir, path.join(root, 'Local AppData', 'SentriFace'));
     assert.deepEqual(config.args, ['--desktop-service', '--data-dir', config.dataDir, '--runtime', 'onnx']);
     assert.equal(config.edition, 'flex');
     assert.equal(config.profile, null);
-    for (const refused of ['--sentriface-profile=defence', '--SENTRIFACE-data-dir=C:\\x', '--sentriface-python=C:\\py.exe'])
-      assert.throws(() => packagedConfiguration([exe, refused], { execPath: exe, env, platform: 'win32', identity }), /Development options/);
+    for (const refused of ['--sentriface-profile=defence', '--SENTRIFACE-data-dir=C:\\x', '--sentriface-python=C:\\py.exe',
+      '--no-sandbox', '--proxy-server=http://10.0.0.1:8080', '--disable-web-security', 'C:\\Users\\x\\file.txt'])
+      assert.throws(() => packagedConfiguration([exe, refused], { execPath: exe, env, platform: 'win32', identity }), /Command-line options refused/);
     assert.throws(() => packagedConfiguration([exe], { execPath: exe, env: {}, platform: 'win32', identity }));
     assert.throws(() => packagedConfiguration([exe], { execPath: exe, env, platform: 'linux', identity }));
     assert.throws(() => packagedConfiguration([exe], { execPath: exe, env, platform: 'win32', identity: null }));
@@ -262,4 +263,37 @@ test('startup failures that a retry cannot fix offer only Close', () => {
   assert.deepEqual([...messages.FINAL_STARTUP_REASONS].sort(), ['already_running', 'edition', 'profile', 'protection', 'runtime']);
   for (const retryable of ['startup', 'timeout', 'protocol', 'spawn', 'models']) assert.ok(!messages.FINAL_STARTUP_REASONS.includes(retryable));
   assert.throws(() => messages.FINAL_STARTUP_REASONS.push('x'));
+});
+
+test('a crash after a stop record is still a crash, and a protection stop carries its reason', async () => {
+  const child = fakeChild();
+  const backend = new Backend({ command: 'backend', args: [], env: {}, spawnImpl: () => child });
+  const statuses = [];
+  backend.on('status', status => statuses.push(status));
+  const ready = new Promise(resolve => backend.once('ready', resolve));
+  backend.start();
+  child.stdout.write(JSON.stringify({ protocol: 1, status: 'ready', port: 50126, proof: 'a'.repeat(64), session: 'Y'.repeat(43), product: 'SentriFace Edge', edition: 'edge' }) + '\n');
+  await ready;
+  child.stdout.write('{"protocol":1,"status":"stopping","reason":"protection"}\n{"protocol":1,"status":"stopped","elapsed":0}\n');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(statuses[0].reason, 'protection');
+  const exit = new Promise(resolve => backend.once('exit', resolve));
+  child.emit('exit', 3221225477, null); // access violation after the record
+  const result = await exit;
+  assert.equal(result.expected, false);
+  assert.equal(result.finished.status, 'stopping');
+});
+
+test('loss of offline protection is explained, offers recovery and names a support code', () => {
+  assert.match(messages.protectionLost, /offline protection/);
+  assert.match(messages.protectionLost, /Windows Defender Firewall/);
+  assert.match(messages.protectionLost, /Try again/);
+  assert.match(messages.protectionLost, /kept/);
+  assert.match(messages.protectionLost, /protection-lost/);
+  assert.match(messages.missingService, /Reinstall/);
+  // The host routes the reason to its own handler and ignores the following exit.
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.cjs'), 'utf8');
+  assert.match(main, /status\.reason === 'protection'\) return protectionLost\(backend\)/);
+  assert.match(main, /host\.phase === 'protection'\) return;/);
+  assert.match(main, /ELECTRON_ENABLE_LOGGING/);
 });

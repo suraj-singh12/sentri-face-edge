@@ -20,7 +20,9 @@ param(
     [string]$InstallerVariants = "Commercial",
     [ValidateSet("edge", "flex")]
     [string]$Edition = "edge",
-    [switch]$RecordPayload
+    [switch]$RecordPayload,
+    # Experimental Electron desktop installer (#236 W3). Unsigned engineering build only.
+    [switch]$DesktopExperimental
 )
 
 $ErrorActionPreference = "Stop"
@@ -33,6 +35,9 @@ $CandidateBuild = -not $ProductionRelease
 $Edition = $Edition.ToLowerInvariant()
 $Product = if ($Edition -eq "flex") { "SentriFace Edge Flex" } else { "SentriFace Edge" }
 $Stem = $Product.Replace(" ", "")
+if ($DesktopExperimental -and $ProductionRelease) {
+    throw "The experimental desktop build is never a production release."
+}
 if ($ReferenceRuntimeDirectory) {
     if (-not $DevelopmentBuild -or $ProductionRelease) {
         throw "Reference runtime matching is restricted to development qualification."
@@ -261,6 +266,20 @@ $OutputRoot = Join-Path $Root "dist\windows-x64\$Version"
 if ($Edition -eq "flex") {
     $OutputRoot = Join-Path $Root "dist\flex\windows-x64\$Version"
 }
+$EntryName = "ui"
+if ($DesktopExperimental) {
+    # Its own output folder and backend entry. The build identity is the exact commit.
+    if (git status --porcelain) {
+        throw "Experimental desktop builds require a clean working tree so the recorded commit is exact."
+    }
+    $Commit = ([string](git rev-parse HEAD)).Trim()
+    if ($LASTEXITCODE -ne 0 -or $Commit -notmatch '^[0-9a-f]{40}$') {
+        throw "The build commit could not be identified."
+    }
+    $ShortCommit = $Commit.Substring(0, 12)
+    $EntryName = "desktop_entry"
+    $OutputRoot = Join-Path $Root "dist\desktop-experimental\$Edition\windows-x64\$Version"
+}
 Remove-ControlledDirectory $BuildRoot
 Remove-ControlledDirectory $OutputRoot
 New-Item -ItemType Directory -Path $BuildRoot, $OutputRoot -Force | Out-Null
@@ -294,7 +313,7 @@ try {
     Invoke-Checked "Verify installed Python dependency consistency" {
         & $ReleasePython -m pip check
     }
-    $Distribution = Join-Path $BuildRoot "ui.dist"
+    $Distribution = Join-Path $BuildRoot "$EntryName.dist"
     $Application = Join-Path $Distribution "SentriFaceEdge.exe"
     $RuntimeReport = Join-Path $OutputRoot "packaged-runtime.json"
     $DependencyReport = Join-Path $OutputRoot "dependency-inventory.json"
@@ -330,6 +349,17 @@ try {
         throw "Missing or ambiguous edition marker."
     }
     [IO.File]::WriteAllText($PolicyPath, $PolicySource.Replace($Marker, ('BUILD_EDITION = "' + $Edition + '"')))
+    $FileDescription = "$Product offline recognition"
+    if ($DesktopExperimental) {
+        $ShellPath = Join-Path $CompilerRoot "sentriface\build_shell.py"
+        $ShellSource = [IO.File]::ReadAllText($ShellPath)
+        $ShellMarker = 'BUILD_SHELL = "browser"'
+        if ($ShellSource.IndexOf($ShellMarker) -lt 0 -or $ShellSource.IndexOf($ShellMarker) -ne $ShellSource.LastIndexOf($ShellMarker)) {
+            throw "Missing or ambiguous build shell marker."
+        }
+        [IO.File]::WriteAllText($ShellPath, $ShellSource.Replace($ShellMarker, 'BUILD_SHELL = "desktop"'))
+        $FileDescription = "$Product desktop service (experimental)"
+    }
     $NuitkaArgs = @(
         "--mode=standalone",
         "--assume-yes-for-downloads",
@@ -339,7 +369,7 @@ try {
         "--windows-icon-from-ico=packaging\windows\SentriFace.ico",
         "--company-name=Suraj Singh",
         "--product-name=$Product",
-        "--file-description=$Product offline recognition",
+        "--file-description=$FileDescription",
         "--file-version=$VersionQuad",
         "--product-version=$VersionQuad",
         "--include-package=sentriface",
@@ -350,7 +380,7 @@ try {
         "--include-data-dir=src\sentriface\ui_static=sentriface\ui_static",
         "--nofollow-import-to=tkinter,hnswlib,qhnswlib",
         "--report=$BuildRoot\nuitka-report.xml",
-        "$CompilerRoot\sentriface\ui.py"
+        "$CompilerRoot\sentriface\$EntryName.py"
     )
     Invoke-Checked "Build Windows AMD64 standalone application" {
         $OldPythonPath = $env:PYTHONPATH
@@ -374,7 +404,7 @@ try {
             }
         }
     }
-    $NuitkaBuild = Join-Path $BuildRoot "ui.build"
+    $NuitkaBuild = Join-Path $BuildRoot "$EntryName.build"
     $UnusedCv2Data = Join-Path $Distribution "cv2\data"
     if (Test-Path -LiteralPath $UnusedCv2Data) {
         Remove-Item -LiteralPath $UnusedCv2Data -Recurse -Force
@@ -435,6 +465,48 @@ try {
 
     if ($RecordPayload) {
         Copy-Item -LiteralPath (Join-Path $LicenseBundleDir "LGPL_SOURCE_AND_REPLACEMENT.md") -Destination $OutputRoot
+    }
+    if ($DesktopExperimental) {
+        # The verified backend goes into the Electron host's backend folder (#236 W3).
+        $DesktopApp = Join-Path $BuildRoot "desktop-app"
+        $DesktopManifest = Join-Path $OutputRoot "desktop-build-manifest.json"
+        Invoke-Checked "Assemble the experimental desktop application" {
+            & $ReleasePython scripts\package_desktop_windows.py --backend $Distribution --output $DesktopApp --manifest $DesktopManifest --edition $Edition --commit $Commit --version $Version
+        }
+        $DesktopProduct = [string](Get-Content -Raw $DesktopManifest | ConvertFrom-Json).product
+        $ArtifactBase = "$Stem-Desktop-Experimental-$Version-$ShortCommit-x64"
+        $Installer = Join-Path $OutputRoot "$ArtifactBase.exe"
+        Invoke-Checked "Build Inno Setup experimental desktop installer" {
+            & $InnoCompiler "/DMyAppVersion=$Version" "/DMyAppVersionQuad=$VersionQuad" "/DMyEdition=$Edition" "/DMyCommit=$ShortCommit" "/DMySourceDir=$DesktopApp" "/O$OutputRoot" "/F$ArtifactBase" "installer\SentriFaceEdgeDesktop.iss"
+        }
+        $Expected = @(
+            @{ File = $Installer; Product = $DesktopProduct; ProductVersion = $Version },
+            @{ File = (Join-Path $DesktopApp "SentriFaceEdgeDesktop.exe"); Product = $DesktopProduct; ProductVersion = "$Version experimental $ShortCommit" },
+            @{ File = $Application; Product = $Product; ProductVersion = $VersionQuad }
+        )
+        foreach ($Item in $Expected) {
+            $Info = (Get-Item -LiteralPath $Item.File).VersionInfo
+            if ($Info.ProductName.TrimEnd() -cne $Item.Product -or
+                $Info.FileVersion.TrimEnd() -cne $VersionQuad -or
+                $Info.ProductVersion.TrimEnd() -cne $Item.ProductVersion) {
+                throw "Incorrect version or product metadata for $($Item.File)"
+            }
+        }
+        Invoke-Checked "Inspect the experimental desktop installer and backend content closure" {
+            & $ReleasePython scripts\inspect_release_artifacts.py --distribution $Distribution --installer $Installer --version $Version --report (Join-Path $OutputRoot "artifact-inspection-desktop.json") --forbidden-path $Root --variant Commercial
+        }
+        $InstallerDigest = (Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash.ToLowerInvariant()
+        [IO.File]::WriteAllText("$Installer.sha256", "$InstallerDigest  $(Split-Path -Leaf $Installer)`n", [Text.Encoding]::ASCII)
+        $ChecksumPath = Join-Path $OutputRoot "checksums.sha256"
+        $ChecksumLines = @(Get-ChildItem -LiteralPath $OutputRoot -File |
+            Where-Object { $_.FullName -ne $ChecksumPath -and $_.FullName -ne $BuildLog } |
+            Sort-Object Name |
+            ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" })
+        [IO.File]::WriteAllText($ChecksumPath, (($ChecksumLines -join "`n") + "`n"), [Text.Encoding]::ASCII)
+        $Succeeded = $true
+        Write-Host ""
+        Write-Host "Experimental desktop installer (unsigned, not a release): $Installer"
+        return
     }
     $Installers = @()
     $Variant = "Commercial"

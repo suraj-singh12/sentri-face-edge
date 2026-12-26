@@ -121,7 +121,9 @@ class Backend extends EventEmitter {
       this.state = 'exited';
       this.exitCode = code;
       // A backend that drained and reported its stop exited on purpose, even if the host did not ask.
-      this.emit('exit', { code, signal, expected: previous === 'stopping' || Boolean(this.finished), previous, finished: this.finished || null });
+      // A crash after a stop record is still a crash: only a clean exit counts.
+      const expected = previous === 'stopping' || (Boolean(this.finished) && code === 0);
+      this.emit('exit', { code, signal, expected, previous, finished: this.finished || null });
     });
     return this;
   }

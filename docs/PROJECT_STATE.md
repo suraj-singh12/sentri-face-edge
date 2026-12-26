@@ -8,6 +8,19 @@
 
 **Next** · Release owner and reviewer, reconcile [#214](https://github.com/suraj-singh12/sentri-face-edge/issues/214) against the exact candidate and [release process](RELEASE_PROCESS.md). Resolve the failed packaging evidence, verify both edition identities, refusal tests, installed lifecycle and archive digests before any publication claim. Keep promotion, release authorization and physical acceptance separate. No retry is implied. See [handoff](HANDOFF.md) and [system map](../user-docs/SYSTEM_MAP.md).
 
+## 26 December 2026 · desktop W2 closed, W3 experimental Windows installers built and qualified
+
+**Owner-approved integration branch `integration/standalone-desktop`** (created from dev `94a7eca0`; [AGENTS.md](../AGENTS.md#standalone-desktop-integration-owner-approved-2026-12-26)). PR [#240](https://github.com/suraj-singh12/sentri-face-edge/pull/240) was retargeted to it. Sub-issues [#248](https://github.com/suraj-singh12/sentri-face-edge/issues/248) (W2 closure), [#249](https://github.com/suraj-singh12/sentri-face-edge/issues/249) (W3 packaging), [#250](https://github.com/suraj-singh12/sentri-face-edge/issues/250) (installer lifecycle), [#251](https://github.com/suraj-singh12/sentri-face-edge/issues/251) (redistribution) and [#252](https://github.com/suraj-singh12/sentri-face-edge/issues/252) (W4, not started) are linked under #236. See [desktop acceptance](desktop/ACCEPTANCE.md#26-december-2026--w2-closure-and-w3-experimental-installers) and [packaging](desktop/PACKAGING.md).
+
+| State | Boundary |
+|---|---|
+| Implemented, hosted-runner verified | W2 at `8242db3a`: Windows 42/42, Ubuntu 22.04 and 24.04 42/42, macOS 40/40; idle trial 4/4 at `2e10cc86`. W3 at `58e4cc60`: Edge Desktop and Edge Flex Desktop installers 68 of 71 checks each (install, refusals, fail-closed rules, shutdown, reinstall, uninstall). The licence screen after the owner account was not reached because of a harness click defect |
+| Integrated | W2 (PR #240) into `integration/standalone-desktop` once its PR checks pass, as recorded in the acceptance record. W3 is open as a PR to the integration branch, not merged. Nothing on dev or main |
+| Not released, signed, published or delivered | No release, tag, version change, signing or upload of any installer. Installers were built and discarded on hosted runners. The private installer repository is not reachable from this automation; the owner builds locally ([procedure](desktop/PACKAGING.md#on-the-owners-windows-pc-private-delivery)) |
+| Pending | Owner Windows 11 checklist with real licence and models, FFmpeg corresponding-source companion, redistribution review, signing, physical 8 GB PC, W4 approval |
+
+**Next** · Desktop engineer: fix the qualification's **Create account** click and the two should-fix review items (mid-session rule loss explained; host rule in the 30-second check), rerun `desktop-packaging.yml` for both editions, then merge the W3 PR into the integration branch. Acceptance: 71 of 71 per edition. Owner: run the [Windows 11 checklist](desktop/PACKAGING.md#windows-11-owner-checklist) on a locally built installer and record it in #250. Promotion of the integration branch to dev needs a separate owner decision.
+
 ## 26 December 2026 · desktop W2 completed and reconciled with #242
 
 **Unreleased, opt-in engineering work on `feature/236-standalone-desktop`, PR [#240](https://github.com/suraj-singh12/sentri-face-edge/pull/240).** Merged dev `94a7eca0` (#242 development profiles) in `62b27d93`, keeping both implementations and regenerating the interface assets. Desktop mode now accepts `--profile civilian|defence` with the same eligibility checks. The remaining W2 workflows ran in the real desktop window on Windows Server, Ubuntu 22.04 and 24.04, and a 30-minute real-time idle trial on Windows locked despite polling. See the [W2 completion record](desktop/ACCEPTANCE.md#26-december-2026--w2-completion-after-the-242-merge).

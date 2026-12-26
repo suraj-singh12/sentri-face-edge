@@ -45,6 +45,10 @@ function main() {
   if (app.isPackaged) {
     // Refuse before the remote-debugging server could start, then drop the switches anyway.
     if (policy.debugSwitches(process.argv).length) return fatal(messages.debugging);
+    if (process.argv.length > 1) return fatal(messages.arguments);
+    // Chromium reads these before any script runs, so refuse rather than clear them.
+    if (['ELECTRON_ENABLE_LOGGING', 'ELECTRON_LOG_FILE', 'ELECTRON_ENABLE_STACK_DUMPING', 'ELECTRON_DEBUG_NOTIFICATIONS']
+      .some(name => process.env[name])) return fatal(messages.debugging);
     for (const name of ['remote-debugging-port', 'remote-debugging-pipe', 'inspect', 'inspect-brk', 'js-flags', 'enable-logging'])
       app.commandLine.removeSwitch(name);
   }
@@ -56,8 +60,9 @@ function main() {
       ? packagedConfiguration(process.argv, { execPath: process.execPath, env: process.env, identity: host.identity })
       : sourceConfiguration(process.argv, { packaged: false });
     host.profileDir = profile.claimProfile(profile.profileDirectory(config.dataDir));
-  } catch {
-    return fatal(messages.configuration);
+  } catch (error) {
+    // A failed or interrupted reinstall can leave the window without its service.
+    return fatal(error?.code === 'SFE_MISSING_SERVICE' ? messages.missingService : messages.configuration);
   }
   host.config = config;
   app.enableSandbox();
@@ -248,13 +253,16 @@ function startBackend() {
     if (backend !== host.backend) return;
     events.emit('backend-status', status);
     // The installer or Windows asked the backend to stop. Close with it, quietly.
-    if (status.status === 'stopping' && !host.closing) shutdown('backend-' + (status.reason || 'stop'));
+    if (status.status !== 'stopping' || host.closing) return;
+    // Offline protection was lost mid-session: stop serving and explain, never close silently.
+    if (status.reason === 'protection') return protectionLost(backend);
+    shutdown('backend-' + (status.reason || 'stop'));
   });
   backend.on('failed', reason => {
     if (!host.closing && backend === host.backend) startupFailed(reason);
   });
   backend.on('exit', ({ previous, expected }) => {
-    if (backend !== host.backend || host.closing) return;
+    if (backend !== host.backend || host.closing || host.phase === 'protection') return;
     if (previous === 'starting') return startupFailed('startup');
     // A backend that drained and reported its stop was shut down on purpose.
     if (previous === 'ready' && expected) return shutdown('backend-stopped');
@@ -280,6 +288,29 @@ async function startupFailed(reason) {
   await host.backend?.stop();
   if (retry && response === 0) return startBackend();
   shutdown('startup-failed', 1);
+}
+
+async function protectionLost(backend) {
+  if (host.phase === 'protection') return;
+  host.phase = 'protection';
+  host.target = null; // Every further request is refused by the host as well.
+  events.emit('protection-lost');
+  hideWindow();
+  // The service finishes admitted work and exits on its own. It never cuts a write short.
+  const exited = backend.stop();
+  const { response } = await host.dialog.showMessageBox({
+    type: 'error', title: host.product, message: messages.protectionLost,
+    buttons: ['Try again', 'Close'], defaultId: 0, cancelId: 1, noLink: true,
+  });
+  await exited;
+  if (host.closing) return;
+  events.emit('protection-choice', response === 0 ? 'retry' : 'close');
+  if (response === 0) {
+    // A new start repeats the full check of both rules. If they are still missing it says so.
+    host.startupAttempts = 0;
+    return startBackend();
+  }
+  shutdown('protection-lost', 1);
 }
 
 async function backendLost() {

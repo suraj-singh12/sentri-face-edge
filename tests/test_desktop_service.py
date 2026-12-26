@@ -319,6 +319,19 @@ def test_an_installed_backend_fails_closed_without_the_desktop_build_or_its_host
     assert json.loads(capsys.readouterr().out)["reason"] == "protection"
     assert checked == [("SentriFaceEdgeDesktop.exe", build_shell.DESKTOP_HOST_RULE)]
     assert opened == []
+    sys.stdout = captured_stdout
+    # With the host rule in place, a missing backend rule is the same protection failure.
+    from sentriface.os_network_policy import OsNetworkPolicyError
+
+    monkeypatch.setattr(desktop_service, "require_os_network_policy", lambda executable, rule: None)
+
+    def backend_rule_missing(*args, **kwargs):
+        raise OsNetworkPolicyError("Active firewall rule SentriFaceEdgeDesktop-BlockOutbound-Backend was not found")
+
+    monkeypatch.setattr(desktop_service, "_startup_network_policy", backend_rule_missing)
+    assert desktop_service.main(["--data-dir", str(tmp_path / "library"), "--runtime", "onnx"]) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "protection"
+    assert opened == []
 
 
 def test_rule_names_follow_the_build_shell(monkeypatch):
@@ -358,6 +371,33 @@ def test_a_desktop_build_never_serves_the_browser_interface(monkeypatch, capsys)
     for argv in (["--request-shutdown"], ["--release-self-test", "--self-test-report", "r"], ["--version"]):
         assert desktop_entry.main(argv) == 0
     assert seen == ["browser"] * 3
+
+
+def test_after_a_protection_loss_nothing_is_served_even_on_an_open_connection(desktop):
+    connection = http.client.HTTPConnection("127.0.0.1", desktop.server_port, timeout=10)
+    try:
+        def get(path):
+            connection.putrequest("GET", path, skip_host=True, skip_accept_encoding=True)
+            connection.putheader("Host", f"127.0.0.1:{desktop.server_port}")
+            connection.putheader(desktop_service.PROOF_HEADER, desktop.desktop_proof)
+            connection.putheader("X-SentriFace-Session", desktop.session_token)
+            connection.endheaders()
+            response = connection.getresponse()
+            response.read()
+            return response.status
+
+        assert get("/api/health") == 200
+        desktop.network_policy_violation = True  # the keep-alive socket stays open
+        assert get("/api/auth/status") == 503
+    finally:
+        connection.close()
+    # A new connection is refused before any routing: a 503, or on Windows often a reset,
+    # because the server closes without reading the request.
+    try:
+        status = call(desktop, "GET", "/api/health")[0]
+    except (ConnectionError, http.client.HTTPException):
+        status = None
+    assert status in (503, None)
 
 
 def test_compiled_sources_carry_no_private_distribution_reference():

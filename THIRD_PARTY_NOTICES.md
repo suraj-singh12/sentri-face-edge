@@ -118,6 +118,39 @@ open-source licenses:
 - **TweetNaCl (`tweetnacl`)** — Unlicense (public domain).
 - **Supporting UI runtime helpers** (`@babel/runtime`, `clsx`, `csstype`, `detect-node-es`, `dom-helpers`, `get-nonce`, `js-tokens`, `loose-envify`, `object-assign`, `prop-types`, `react-is`, `react-number-format`, `react-remove-scroll`, `react-remove-scroll-bar`, `react-style-singleton`, `tabbable`, `tagged-tag`, `use-callback-ref`, `use-sidecar`) — MIT License; `react-transition-group` — BSD-3-Clause License; `tslib` — 0BSD License; `type-fest` — MIT OR CC0-1.0.
 
+## Experimental Desktop Package Only (Electron Runtime, Unreleased)
+
+The unsigned experimental installers "SentriFace Edge Desktop (Experimental)"
+and "SentriFace Edge Flex Desktop (Experimental)" ([#236](https://github.com/suraj-singh12/sentri-face-edge/issues/236)
+W3) additionally redistribute the Electron runtime. The browser-mode installer
+does not contain any of it. Exact versions, download URLs and SHA-256 hashes
+are pinned in `desktop/runtime.json` and recorded per build in
+`desktop-build-manifest.json`.
+
+- **Electron 45.8.2** (`SentriFaceEdgeDesktop.exe` and its runtime files) — MIT
+  License, Copyright (c) Electron contributors and GitHub Inc. Installed as
+  `licenses/desktop-runtime/LICENSE`.
+- **Chromium 156.0.8078.159, V8 15.6.75.113 and Node.js 24.24.0**, as built into
+  Electron — BSD-3-Clause (Chromium, V8), MIT (Node.js) and the many component
+  licences listed in Electron's `LICENSES.chromium.html`, installed verbatim as
+  `licenses/desktop-runtime/LICENSES.chromium.html`.
+- **FFmpeg (`ffmpeg.dll`)** — LGPL-2.1-or-later. The package ships Electron's
+  separate FFmpeg build for the same release (`ffmpeg-v45.8.2-win32-x64.zip`,
+  built with `proprietary_codecs=false`), not the default `ffmpeg.dll`, so it
+  contains no H.264, H.265 or AAC decoders. SentriFace plays no audio or video.
+  Source: Chromium 156.0.8078.159 `third_party/ffmpeg` as used by Electron
+  v45.8.2. The library is loaded dynamically and can be replaced in the
+  installation folder; `licenses/desktop-runtime/FFMPEG.txt` gives the hashes,
+  source reference and replacement instructions. A downloadable
+  corresponding-source companion for this DLL is not yet produced; that is an
+  open item before any distribution beyond engineering evaluation.
+
+The experimental package is built with these tools, which are never shipped:
+`@electron/asar` 4.3.4 and `@electron/fuses` 2.1.3 (MIT) and `resedit` 3.1.1
+(MIT), locked in `desktop/packaging/package-lock.json`. No legal clearance of
+the Electron redistribution is claimed here; see
+`docs/desktop/PACKAGING.md#redistribution-inventory`.
+
 ## Build Tooling and Installer Stub Notices
 
 - **Inno Setup 7** (Copyright Jordan Russell & Martijn Laan) — Used to compile
