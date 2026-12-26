@@ -14,12 +14,12 @@
 
 | State | Boundary |
 |---|---|
-| Implemented, hosted-runner verified | W2: Windows chooser and macOS backup-menu synchronization, shutdown progress and stall explanation, connections released after the drain. W3: `build_release.ps1 -DesktopExperimental`, `installer/SentriFaceEdgeDesktop.iss`, fuses, ASAR integrity, open-codec FFmpeg, two outbound rules with fail-closed checks, refusal of every installed-host argument. Results per revision in the acceptance record |
-| Integrated | On `integration/standalone-desktop` only, as recorded in the acceptance record. Not on dev or main |
+| Implemented, hosted-runner verified | W2 at `8242db3a`: Windows 42/42, Ubuntu 22.04 and 24.04 42/42, macOS 40/40; idle trial 4/4 at `2e10cc86`. W3 at `58e4cc60`: Edge Desktop and Edge Flex Desktop installers 68 of 71 checks each (install, refusals, fail-closed rules, shutdown, reinstall, uninstall). The licence screen after the owner account was not reached because of a harness click defect |
+| Integrated | W2 (PR #240) into `integration/standalone-desktop` once its PR checks pass, as recorded in the acceptance record. W3 is open as a PR to the integration branch, not merged. Nothing on dev or main |
 | Not released, signed, published or delivered | No release, tag, version change, signing or upload of any installer. Installers were built and discarded on hosted runners. The private installer repository is not reachable from this automation; the owner builds locally ([procedure](desktop/PACKAGING.md#on-the-owners-windows-pc-private-delivery)) |
 | Pending | Owner Windows 11 checklist with real licence and models, FFmpeg corresponding-source companion, redistribution review, signing, physical 8 GB PC, W4 approval |
 
-**Next** · Owner runs the [Windows 11 checklist](desktop/PACKAGING.md#windows-11-owner-checklist) on a locally built installer of the integration head and records the result in #250. Promotion of the integration branch to dev needs a separate owner decision.
+**Next** · Desktop engineer: fix the qualification's **Create account** click and the two should-fix review items (mid-session rule loss explained; host rule in the 30-second check), rerun `desktop-packaging.yml` for both editions, then merge the W3 PR into the integration branch. Acceptance: 71 of 71 per edition. Owner: run the [Windows 11 checklist](desktop/PACKAGING.md#windows-11-owner-checklist) on a locally built installer and record it in #250. Promotion of the integration branch to dev needs a separate owner decision.
 
 ## 26 December 2026 · desktop W2 completed and reconciled with #242
 

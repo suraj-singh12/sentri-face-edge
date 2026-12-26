@@ -128,7 +128,11 @@ def main() -> None:
             for key, label, fmt in METRICS)
         metric_rows += f"<tr><td>Idle after first start (15 s)</td><td>{usage(metrics.get('idle_after_first_start'))}</td></tr>"
         metric_rows += f"<tr><td>Idle after warm start (10 s)</td><td>{usage(metrics.get('idle_after_warm_start'))}</td></tr>"
-        shots = "".join(figure(data["dir"] / name, name.removesuffix(".png").replace("-", " "))
+        # Captions say what the screen shows when a step was not reached.
+        reached = all(c["passed"] for c in checks if c["name"].startswith("owner account created"))
+        captions = {} if reached else {"licence-entry": "after Create account: licence screen not reached (harness click missed)",
+                                       "warm-launch-sign-in": "warm launch (no account yet, so the owner-account screen)"}
+        shots = "".join(figure(data["dir"] / name, captions.get(name.removesuffix(".png"), name.removesuffix(".png").replace("-", " ")))
                         for name in data.get("screenshots", []))
         manifest = data["manifest"]
         fuses = ", ".join(f"{k} {v}" for k, v in sorted((manifest.get("host") or {}).get("fuses", {}).items()))

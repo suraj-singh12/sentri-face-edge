@@ -132,3 +132,4 @@ No blocker. The installed host and service cannot be driven into development, br
 | Nit | The `editions` dispatch input is interpolated into PowerShell | Pass through `env` and validate against `edge` and `flex` |
 | Nit | `desktop-packaging.yml` does not trigger on `api_server.py` or `runtime_hardening.py` | Add both paths |
 | Nit | Drain elapsed time excludes up to 10 s before the loop; backend logs slow at 60 s, window at 120 s | Align and document |
+| Harness | The qualification's coordinate click on **Create account** misses: the button is below the visible part of the 1024×768 runner window, so the owner account and the licence screen after it were not reached at `58e4cc60` | Invoke the button through UI Automation or press Enter in the last field, then rerun `desktop-packaging.yml` |

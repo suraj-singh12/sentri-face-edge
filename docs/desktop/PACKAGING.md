@@ -79,7 +79,7 @@ Keep installers out of Git, public releases and public CI artifacts.
 
 | Class | What it proves | Where |
 |---|---|---|
-| Production-candidate installer (this page) | The exact installer installs, starts without a console or browser, shows the owner-account and licence screens of an unlicensed installed build, refuses development and debugging use, fails closed without either firewall rule, closes safely, reinstalls and uninstalls cleanly, keeping the library | `desktop-packaging.yml`, hosted Windows Server, per edition |
+| Production-candidate installer (this page) | The exact installer installs, starts without a console or browser at the owner-account screen, refuses development and debugging use, fails closed without either firewall rule, closes safely, reinstalls and uninstalls cleanly, keeping the library. 68 of 71 checks per edition at `58e4cc60`; the licence screen after the owner account was not reached (harness gap, see [acceptance](ACCEPTANCE.md#w3--production-candidate-installer-qualification)) | `desktop-packaging.yml`, hosted Windows Server, per edition |
 | Synthetic engineering acceptance | The desktop host and workflows in source mode with synthetic recognition, through a debugging channel the installed build refuses | `desktop-validation.yml`, [acceptance](ACCEPTANCE.md) |
 | Owner Windows 11 acceptance | Licensed operation, real models, standard user, monitored network, DPI, SmartScreen | [Checklist below](#windows-11-owner-checklist) |
 
