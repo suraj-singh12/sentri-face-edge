@@ -34,7 +34,8 @@ async (step, arg) => {
   };
   const dialog = name => all('[role=dialog]').find(el => visible(el) && (!name ||
     clean(el.getAttribute('aria-label')) === name || clean(document.getElementById(el.getAttribute('aria-labelledby'))?.textContent) === name));
-  const region = name => one(`[aria-label="${name}"]`);
+  // Retained workspaces keep hidden copies of some regions, so only a visible one counts.
+  const region = name => all(`[aria-label="${name}"]`).find(visible);
   const field = (label, scope = document) => {
     const found = all('label', scope).find(el => visible(el) && clean(el.textContent) === label);
     return found && (found.control || (found.htmlFor && document.getElementById(found.htmlFor)));

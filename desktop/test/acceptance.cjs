@@ -75,15 +75,20 @@ host.events.once('created', win => {
 async function chooseFolder(contents, run) {
   const files = fs.readdirSync(folder, { recursive: true }).filter(name => name.endsWith('.png')).map(name => path.join(folder, name));
   const send = (method, params) => contents.debugger.sendCommand(method, params);
-  // Returns how many files the input holds after the call.
+  // The input is reset after a choice, so acceptance is judged by the grouping step appearing.
+  const grouping = () => contents.executeJavaScript(`new Promise(resolve => {
+    const start = Date.now();
+    (function poll() {
+      if ([...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Confirm Event grouping')) return resolve(true);
+      if (Date.now() - start > 20000) return resolve(false);
+      setTimeout(poll, 200);
+    })();
+  })`, true);
   const setFiles = async list => {
     const { root } = await send('DOM.getDocument', { depth: -1, pierce: true });
     const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: 'input[type=file][webkitdirectory]' });
-    const { object } = await send('DOM.resolveNode', { nodeId });
     await send('DOM.setFileInputFiles', { nodeId, files: list });
-    const { result } = await send('Runtime.callFunctionOn', { objectId: object.objectId, returnByValue: true,
-      functionDeclaration: 'function () { return this.files.length; }' });
-    return result.value;
+    return grouping();
   };
   let reason = '';
   try {
