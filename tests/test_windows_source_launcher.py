@@ -15,31 +15,37 @@ LAUNCHER = ROOT / "run.ps1"
 POWERSHELL = shutil.which("powershell") or shutil.which("pwsh")
 
 
+def _run_launcher(
+    *arguments: str, env: dict[str, str], script: Path = LAUNCHER
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            POWERSHELL,
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(script),
+            *arguments,
+        ],
+        cwd=ROOT,
+        env=env,
+        text=True,
+        capture_output=True,
+        # A cold PowerShell process competes with parallel CI packaging jobs.
+        # Bound launcher smoke tests without treating runner load as a hang.
+        timeout=120,
+        check=False,
+    )
+
+
 @unittest.skipUnless(os.name == "nt" and POWERSHELL, "Windows PowerShell is required")
 class WindowsSourceLauncherTest(unittest.TestCase):
     def _run(
         self, *arguments: str, env: dict[str, str], script: Path = LAUNCHER
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [
-                POWERSHELL,
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-                str(script),
-                *arguments,
-            ],
-            cwd=ROOT,
-            env=env,
-            text=True,
-            capture_output=True,
-            # A cold PowerShell process competes with parallel CI packaging jobs.
-            # Bound launcher smoke tests without treating runner load as a hang.
-            timeout=120,
-            check=False,
-        )
+        return _run_launcher(*arguments, env=env, script=script)
 
     def test_help_does_not_bootstrap_and_documents_modes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -137,6 +143,130 @@ class WindowsSourceLauncherTest(unittest.TestCase):
             result = self._run("reset", "--yes", env=env)
             self.assertNotEqual(result.returncode, 0)
             self.assertTrue(marker.is_file())
+
+
+DEPENDENCY_FILES = (
+    "pyproject.toml",
+    "requirements/requirements-runtime.txt",
+    "requirements/requirements-test.txt",
+    "requirements/requirements-index.txt",
+    "requirements-release.lock",
+)
+
+
+@unittest.skipUnless(POWERSHELL, "PowerShell is required")
+class SourceLauncherProfileTest(unittest.TestCase):
+    """Development profile forwarding (#242) without bootstrapping or starting the UI."""
+
+    def setUp(self) -> None:
+        self._temporary = tempfile.TemporaryDirectory()
+        # Windows runners report TEMP as an 8.3 short path. The launcher prints
+        # the long form, so compare against the resolved directory.
+        self.root = Path(os.path.realpath(self._temporary.name))
+        self.checkout = self.root / "checkout"
+        self.record = self.root / "python-argv.txt"
+        self.local = self.root / "local"
+        self.local.mkdir()
+        self.checkout.mkdir()
+        shutil.copy2(LAUNCHER, self.checkout / "run.ps1")
+        for name in DEPENDENCY_FILES:
+            (self.checkout / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / name, self.checkout / name)
+        self.env = dict(os.environ, LOCALAPPDATA=str(self.local), SENTRIFACE_TEST_ARGV=str(self.record))
+        self.env.pop("SENTRIFACE_DEV_DATA_DIR", None)
+        venv = self.checkout / ".venv312"
+        if os.name == "nt":
+            # A real AMD64 Python 3.12 venv whose imports resolve to recording stubs.
+            subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True, timeout=120)
+            stubs = self.root / "stubs"
+            (stubs / "sentriface").mkdir(parents=True)
+            for module in ("cv2", "onnxruntime", "pytest", "sqlcipher3"):
+                (stubs / f"{module}.py").write_text("", encoding="utf-8")
+            (stubs / "sentriface" / "__init__.py").write_text("", encoding="utf-8")
+            (stubs / "sentriface" / "ui.py").write_text(
+                "import os, sys\n"
+                "with open(os.environ['SENTRIFACE_TEST_ARGV'], 'a', encoding='utf-8') as record:\n"
+                "    record.write('\\n'.join(['-m', 'sentriface.ui', *sys.argv[1:]]) + '\\n--end--\\n')\n",
+                encoding="utf-8",
+            )
+            self.env["PYTHONPATH"] = str(stubs)
+        else:
+            # PowerShell on macOS and Linux resolves Scripts\python.exe with a forward slash.
+            python = venv / "Scripts" / "python.exe"
+            python.parent.mkdir(parents=True)
+            python.write_text(
+                "#!/bin/sh\n"
+                '[ "$1" = "-c" ] && exit 0\n'
+                'printf "%s\\n" "$@" "--end--" >> "$SENTRIFACE_TEST_ARGV"\n',
+                encoding="utf-8",
+            )
+            python.chmod(0o755)
+        material = "\n".join(
+            f"{Path(name).name}={hashlib.sha256((ROOT / name).read_bytes()).hexdigest().upper()}"
+            for name in DEPENDENCY_FILES
+        )
+        (venv / ".sentriface-dependencies.sha256").write_text(
+            hashlib.sha256(material.encode()).hexdigest(), encoding="ascii",
+        )
+
+    def tearDown(self) -> None:
+        self._temporary.cleanup()
+
+    def _launch(self, *arguments: str) -> tuple[subprocess.CompletedProcess[str], list[list[str]]]:
+        result = _run_launcher(*arguments, env=self.env, script=self.checkout / "run.ps1")
+        calls = []
+        if self.record.exists():
+            calls = [call.splitlines() for call in self.record.read_text(encoding="utf-8").split("--end--\n")[:-1]]
+        return result, calls
+
+    def test_profile_port_and_custom_data_root_are_forwarded(self) -> None:
+        custom = self.root / "custom development root"
+        self.env["SENTRIFACE_DEV_DATA_DIR"] = str(custom)
+        for mode, runtime in (
+            ("dev", ["--runtime", "dev"]),
+            ("onnx", ["--runtime", "onnx", "--allow-unpackaged-source-onnx"]),
+        ):
+            for profile in ("civilian", "defence"):
+                self.record.unlink(missing_ok=True)
+                result, calls = self._launch(mode, "--port", "8790", "--profile", profile)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(calls, [[
+                    "-m", "sentriface.ui", *runtime, "--data-dir", str(custom),
+                    "--development-profile", profile, "--port", "8790",
+                ]])
+                self.assertIn(f"Development profile: {profile} (simulated;", result.stdout)
+
+    def test_omitted_profile_keeps_existing_arguments_and_equals_form_is_accepted(self) -> None:
+        result, calls = self._launch("dev", "--port", "8791")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        default = str(self.local / "SentriFace-Dev")
+        self.assertEqual(calls, [["-m", "sentriface.ui", "--runtime", "dev", "--data-dir", default, "--port", "8791"]])
+        self.assertIn("Development profile: not selected", result.stdout)
+        self.record.unlink()
+        result, calls = self._launch("onnx", "--profile=Defence")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls[0][-2:], ["--development-profile", "defence"])
+
+    def test_invalid_profile_is_rejected_before_bootstrap(self) -> None:
+        for arguments, message in (
+            (("dev", "--profile", "defense"), "Unknown development profile: defense"),
+            (("dev", "--profile=commercial"), "Unknown development profile: commercial"),
+            (("onnx", "--profile"), "--profile requires civilian or defence"),
+            (("dev", "--profile", "civilian", "--profile", "defence"), "Specify --profile only once"),
+            (("models", "--profile", "civilian"), "--profile applies only to dev and onnx"),
+            (("reset", "--profile", "civilian"), "--profile applies only to dev and onnx"),
+        ):
+            result, calls = self._launch(*arguments)
+            self.assertEqual(result.returncode, 2, (arguments, result.stdout, result.stderr))
+            self.assertIn(message, result.stderr)
+            self.assertEqual(calls, [])
+
+    def test_usage_documents_profile_selection(self) -> None:
+        result, calls = self._launch("help")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--profile civilian|defence", result.stdout)
+        self.assertIn("No licence is issued, activated or changed.", result.stdout)
+        self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":
