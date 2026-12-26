@@ -649,8 +649,9 @@ writes one `consolidated.json` per host and fails if any expected lane is missin
 | Run | Revision | Linux x64 | macOS 15 ARM64 | Windows x64 |
 |---|---|---|---|---|
 | [51877355204](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51877355204) | cefcc29e7478362adf881f015a999226529834a7 | PASS · 1,976 passed, 232 skipped, 263 Node | PASS · 1,804 passed, 264 skipped | PASS · 1,817 passed, 258 skipped |
+| **[51880615247](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51880615247) · final** | **66d978ffa35f788e80082d692979389ae5f15e7a** | **PASS · 1,977 passed, 232 skipped, 263 Node, UI bundle matches** | **PASS · 1,805 passed, 264 skipped** | **PASS · 1,818 passed, 258 skipped** |
 
-Skips are opt-in browser cases outside the browser lane, platform-specific tests and
+The final run tested the research code as it stands; later commits change documentation only. The one extra case per host in the final run is the P2Q-20 regression test. Skips are opt-in browser cases outside the browser lane, platform-specific tests and
 the model-dependent workers that need private weights. Per-module counts are in the
 aggregate artifacts and the evidence summary.
 
