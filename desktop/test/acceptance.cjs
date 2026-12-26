@@ -37,6 +37,12 @@ host.host.dialog = {
   showErrorBox: (_title, message) => emit('error-box', message),
 };
 const steps = fs.readFileSync(path.join(__dirname, 'steps.js'), 'utf8');
+const workflows = fs.readFileSync(path.join(__dirname, 'workflows.js'), 'utf8');
+const folder = process.env.SFE_ACCEPTANCE_FOLDER;
+const operator = { username: 'acceptance-operator', password: account.password + '-operator' };
+// Request activity during the idle trial: path and whether it declared itself automatic.
+const idleRequests = [];
+let idleWatch = false;
 const png = process.env.SFE_ACCEPTANCE_PNG ? fs.readFileSync(process.env.SFE_ACCEPTANCE_PNG).toString('base64') : '';
 for (const name of ['spawned', 'ready', 'renderer-gone', 'renderer-recovered', 'backend-lost', 'startup-failed',
   'activated', 'closing', 'ended', 'lock', 'external-blocked', 'navigation-blocked', 'profile-swept', 'duplicate', 'download', 'load-failed', 'load-retry']) {
@@ -46,10 +52,46 @@ let blocked = 0;
 host.events.on('request', allowed => { if (!allowed) blocked += 1; });
 let shownCount = 0;
 const watched = ['/api/upload', '/api/upload-chunk', '/api/recognize', '/api/photo-review', '/api/drafts', '/media'];
-host.events.once('created', win => win.webContents.session.webRequest.onCompleted(details => {
-  const route = new URL(details.url).pathname;
-  if (watched.includes(route) && details.statusCode >= 400) emit('http', [route, details.statusCode]);
-}));
+host.events.once('created', win => {
+  const { webRequest } = win.webContents.session;
+  webRequest.onCompleted(details => {
+    const route = new URL(details.url).pathname;
+    if (watched.includes(route) && details.statusCode >= 400) emit('http', [route, details.statusCode]);
+  });
+  // Observation only. The host's own header and request filters are unchanged.
+  webRequest.onSendHeaders(details => {
+    if (!idleWatch) return;
+    const route = new URL(details.url).pathname;
+    if (!route.startsWith('/api/')) return;
+    const declared = Object.entries(details.requestHeaders).some(([name, value]) => name.toLowerCase() === 'x-sentriface-activity' && value === 'background');
+    idleRequests.push([route, details.method, declared]);
+  });
+});
+
+// Real files for the folder chooser through Electron's in-process debugger (no port).
+// Falls back to page-built files when the debugger is unavailable.
+async function chooseFolder(contents, run) {
+  const files = fs.readdirSync(folder, { recursive: true }).filter(name => name.endsWith('.png')).map(name => path.join(folder, name));
+  try {
+    contents.debugger.attach('1.3');
+    try {
+      const { root } = await contents.debugger.sendCommand('DOM.getDocument', { depth: -1, pierce: true });
+      const { nodeId } = await contents.debugger.sendCommand('DOM.querySelector', { nodeId: root.nodeId, selector: 'input[type=file][webkitdirectory]' });
+      try {
+        await contents.debugger.sendCommand('DOM.setFileInputFiles', { nodeId, files: [folder] });
+        return { method: 'debugger-directory', files: files.length };
+      } catch {
+        await contents.debugger.sendCommand('DOM.setFileInputFiles', { nodeId, files });
+        return { method: 'debugger-files', files: files.length };
+      }
+    } finally {
+      contents.debugger.detach();
+    }
+  } catch (error) {
+    await run('queueFallback', files.map(file => ({ name: path.basename(file), data: fs.readFileSync(file).toString('base64') })));
+    return { method: 'page-files', files: files.length, reason: String(error.message).slice(0, 120) };
+  }
+}
 
 host.events.on('shown', async win => {
   shownCount += 1;
@@ -132,6 +174,155 @@ host.events.on('shown', async win => {
       emit('after-lock', await run('state', canary));
       await run('people');
       await shot('people');
+    } else if (scenario === 'workflows' || scenario === 'workflows-civilian') {
+      const flow = (step, arg = null) => contents.executeJavaScript('(' + workflows + ')(' + JSON.stringify(step) + ',' + JSON.stringify(arg) + ')', true);
+      // Each workflow is recorded separately, so one failure does not hide the rest.
+      const attempt = async (name, body) => {
+        try {
+          emit('workflow', [name, true, await body()]);
+        } catch (error) {
+          emit('workflow', [name, false, String(error && error.message || error).slice(0, 160)]);
+          await shot('failed-' + name);
+          await flow('closeDialog').catch(() => {});
+        }
+      };
+      const key = (keyCode, modifiers = []) => {
+        for (const type of ['keyDown', 'keyUp']) contents.sendInputEvent({ type, keyCode, modifiers });
+      };
+      await attempt('profile', () => flow('profile'));
+      if (scenario === 'workflows-civilian') {
+        await attempt('civilian-register-form', async () => {
+          const fields = await flow('noPhotoRankField');
+          await shot('civilian-add-person');
+          await flow('closeDialog');
+          return fields;
+        });
+        await attempt('civilian-licence-panel', async () => {
+          const row = await flow('licencePanel');
+          await shot('civilian-licence');
+          return row;
+        });
+        await attempt('civilian-people', () => flow('people'));
+      } else {
+        await attempt('register', async () => {
+          const result = await flow('register', { name: 'Synthetic Example' });
+          await shot('register');
+          return result;
+        });
+        await attempt('reference', async () => {
+          const result = await flow('reference', { name: 'Synthetic Example', png });
+          await shot('reference');
+          await flow('closeDialog');
+          return result;
+        });
+        await attempt('search', async () => {
+          await flow('closeDialog');
+          contents.focus();
+          key('Space', ['control']);
+          const result = await flow('find', { query: 'Synthetic Example' });
+          await shot('search');
+          key('Escape');
+          return result;
+        });
+        await attempt('filter', async () => {
+          const result = await flow('filter', { value: 'India', name: 'Synthetic Example' });
+          await shot('filter');
+          return result;
+        });
+        const nativePicker = process.env.SFE_ACCEPTANCE_PICKER === '1';
+        if (!nativePicker) {
+          // No native chooser automation here. Continue with a page-supplied photo.
+          await attempt('photo-upload', async () => { await flow('pickerArm'); return run('upload', png); });
+        }
+        for (const action of nativePicker ? ['cancel', 'select'] : []) {
+          await attempt('picker-' + action, async () => {
+            await flow('pickerArm');
+            emit('picker', action);
+            win.focus();
+            contents.focus();
+            await contents.executeJavaScript("document.querySelector('input.hidden-file').click(), true", true);
+            const result = await flow('pickerResult', action);
+            if (action === 'select') await shot('picker-selected');
+            if (result !== (action === 'cancel' ? 'cancel' : 'change')) throw Error('picker result ' + result);
+            return result;
+          });
+        }
+        await attempt('draft', async () => {
+          await run('draft', canary);
+          await delay(2500);
+          return { checkpointed: await run('checkpointed', canary) };
+        });
+        await attempt('backup-export', async () => {
+          const saved = path.join(out, 'export.sfbackup.enc');
+          const finished = new Promise(resolve => contents.session.once('will-download', (_event, item) => {
+            item.setSavePath(saved); // stands in for the operator choosing a location
+            item.once('done', (_e, state) => resolve(state));
+          }));
+          await flow('backupExport', { passphrase: 'Synthetic-export-' + canary.slice(-6) });
+          const state = await Promise.race([finished, delay(30000).then(() => 'timeout')]);
+          const bytes = fs.existsSync(saved) ? fs.readFileSync(saved) : Buffer.alloc(0);
+          await shot('backup-export');
+          const result = { state, bytes: bytes.length, plaintextCanary: bytes.includes(Buffer.from(canary)),
+            sqlite: bytes.includes(Buffer.from('SQLite format 3')), zip: bytes.subarray(0, 2).toString('latin1') === 'PK' };
+          fs.rmSync(saved, { force: true });
+          if (state !== 'completed' || !bytes.length || result.plaintextCanary || result.sqlite) throw Error(JSON.stringify(result));
+          return result;
+        });
+        await attempt('queue-folder', async () => {
+          await flow('queueStart');
+          const chosen = await chooseFolder(contents, flow);
+          emit('folder', chosen);
+          await delay(1000);
+          await shot('queue-grouping');
+          const review = await flow('queueReview', { name: 'Synthetic Folder Person' });
+          await shot('queue-completed');
+          const events = await flow('events', 'Desktop folder review');
+          await shot('events');
+          return { ...chosen, ...review, events };
+        });
+        await attempt('cross-account', async () => {
+          await flow('addAccount', operator);
+          await run('logout');
+          await flow('signIn', { username: operator.username, password: operator.password });
+          await flow('ownPassword', operator.password + '-own');
+          const asOperator = await flow('isolation', canary);
+          await shot('operator-workspace');
+          await run('logout');
+          const again = await run('login', account);
+          const asOwner = await flow('isolation', canary);
+          await shot('owner-restore-offer');
+          if (again === 'restore-offered') await run('restore', canary);
+          return { operator: asOperator, owner: asOwner, restored: (await run('state', canary)).field };
+        });
+        await attempt('no-duplicates', async () => ({ people: await flow('people') }));
+      }
+    } else if (scenario === 'idle') {
+      await run('workspace');
+      idleWatch = true;
+      const started = Date.now();
+      // No input of any kind from here. Background polls continue on their own timers.
+      await delay(28 * 60_000);
+      emit('idle-28min', await contents.executeJavaScript('Boolean(document.querySelector("#shell-navigation"))', true));
+      const signedOut = await run('signedOut', 6 * 60_000).catch(() => null);
+      idleWatch = false;
+      emit('idle-expired', { minutes: Math.round((Date.now() - started) / 6000) / 10, inactivityMessage: /signed out after a period of inactivity/.test(signedOut || '') });
+      const summary = {};
+      for (const [route, method, declared] of idleRequests) {
+        const name = method + ' ' + route + (declared ? ' (background)' : '');
+        summary[name] = (summary[name] || 0) + 1;
+      }
+      emit('idle-requests', summary);
+      await shot('idle-expired');
+    } else if (scenario === 'interrupt') {
+      await run('workspace');
+      host.events.on('request', (allowed, details) => {
+        if (allowed && /\/api\/(upload-chunk|recognize)$/.test(new URL(details.url).pathname) && !host.host.closing) {
+          emit('interrupted', new URL(details.url).pathname);
+          setTimeout(() => win.close(), 15);
+        }
+      });
+      void run('upload', png).catch(() => {});
+      return;
     } else if (scenario === 'bench') {
       await run('workspace');
       emit('workspace');

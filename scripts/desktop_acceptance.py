@@ -25,6 +25,7 @@ import psutil
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from desktop_dev import DESKTOP, ensure_runtime, host_command, host_environment  # noqa: E402
+import desktop_native_dialog  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 WIN = sys.platform == "win32"
@@ -39,11 +40,11 @@ def now_ms() -> int:
     return time.time_ns() // 1_000_000
 
 
-def synthetic_png(path: Path) -> Path:
+def synthetic_png(path: Path, seed: int = 237) -> Path:
     import cv2
     import numpy as np
 
-    rng = np.random.default_rng(237)
+    rng = np.random.default_rng(seed)
     image = (rng.random((360, 360, 3)) * 64).astype("uint8")
     cv2.circle(image, (180, 170), 110, (180, 170, 160), -1)
     cv2.circle(image, (140, 140), 14, (40, 40, 40), -1)
@@ -137,6 +138,12 @@ class Lab:
         self.root = root
         self.electron = ensure_runtime()
         self.png = synthetic_png(root / "synthetic.png")
+        # A nested folder of distinct synthetic photos for Review photos (#238).
+        self.folder = root / "Synthetic batch"
+        for relative, seed in (("one.png", 301), ("Day two/two.png", 302), ("Day two/Late/three.png", 303)):
+            target = self.folder / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            synthetic_png(target, seed)
         self.account = {"username": "acceptance-owner", "password": "Synthetic-" + secrets.token_urlsafe(18)}
         self.canary = "SFE-CANARY-" + secrets.token_hex(6)
         self.records: list[dict] = []
@@ -154,7 +161,7 @@ class Lab:
         print("DESKTOP", json.dumps(record, separators=(",", ":"))[:1500], flush=True)
         return record
 
-    def launch(self, scenario: str, library: str = "library", *, dialogs=(), timeout=90, label=None) -> dict:
+    def launch(self, scenario: str, library: str = "library", *, dialogs=(), timeout=90, label=None, profile=None) -> dict:
         data_dir = self.library(library)
         run_out = self.root / "runs" / (label or scenario)
         run_out.mkdir(parents=True, exist_ok=True)
@@ -165,14 +172,15 @@ class Lab:
             SFE_ACCEPTANCE_OUT=str(run_out), SFE_ACCEPTANCE_SCENARIO=scenario,
             SFE_ACCEPTANCE_USER=self.account["username"], SFE_ACCEPTANCE_PASSWORD=self.account["password"],
             SFE_ACCEPTANCE_CANARY=self.canary, SFE_ACCEPTANCE_PNG=str(self.png),
-            SFE_ACCEPTANCE_DIALOGS=json.dumps(list(dialogs)),
+            SFE_ACCEPTANCE_DIALOGS=json.dumps(list(dialogs)), SFE_ACCEPTANCE_FOLDER=str(self.folder),
+            SFE_ACCEPTANCE_PICKER="1" if desktop_native_dialog.available() else "",
         )
-        command = host_command(self.electron, data_dir, "dev", entry=DESKTOP / "test" / "acceptance.cjs")
+        command = host_command(self.electron, data_dir, "dev", entry=DESKTOP / "test" / "acceptance.cjs", profile=profile)
         started = now_ms()
         with (run_out / "host-stderr.txt").open("wb") as stderr:
             proc = subprocess.Popen(command, env=env, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=stderr)
         tree = Tree(proc.pid)
-        record = {"scenario": label or scenario, "platform": sys.platform, "events": {}}
+        record = {"scenario": label or scenario, "platform": sys.platform, "events": {}, "profile": profile}
         offset = 0
         closing = None
         backend_pid = None
@@ -187,6 +195,10 @@ class Lab:
                     name, value, at = event["event"], event["value"], event["at"]
                     print("EVENT", label or scenario, name, self.redact(json.dumps(value))[:300], at - started, flush=True)
                     record["events"].setdefault(name, value if value is not None else True)
+                    if name == "workflow":
+                        record.setdefault("workflows", {})[value[0]] = {"ok": value[1], "detail": value[2]}
+                    if name == "picker":
+                        threading.Thread(target=self.answer_picker, args=(proc.pid, value, record), daemon=True).start()
                     if name in {"ready", "shown", "gate", "workspace"} and f"{name}_ms" not in record:
                         record[f"{name}_ms"] = at - started
                     if name == "spawned" and value:
@@ -293,6 +305,12 @@ class Lab:
             finally:
                 record["_closing"] = now_ms()
                 chrome.close()
+
+    def answer_picker(self, pid: int, action: str, record: dict) -> None:
+        try:
+            desktop_native_dialog.choose(pid, action, self.png)
+        except Exception as exc:  # recorded; the page-side wait then fails the workflow
+            record.setdefault("picker_errors", []).append(f"{action}: {type(exc).__name__}: {exc}"[:200])
 
     def browser(self, library: str, label: str) -> dict:
         """The same journey in the existing browser mode, for the paired comparison."""
@@ -412,7 +430,42 @@ def verdicts(records: list[dict]) -> dict:
         "no_profile_secrets": all(r.get("profile", {}).get("matches", 0) == 0 for r in records if "profile" in r),
         "no_library_plaintext": all(r.get("library_plaintext_matches", 0) == 0 for r in records if "library_plaintext_matches" in r),
         "no_stderr_secrets": not any(r.get("stderr_secret") for r in records),
+        "interrupted_upload_drains": by.get("interrupt", {}).get("code") == 0 and ev("interrupt").get("ended") == [0, 0]
+        and "interrupted" in ev("interrupt") and bool(ev("after-interrupt").get("workspace")),
     }
+    return checks
+
+
+def workflow_checks(records: list[dict], picker: bool) -> dict:
+    """Per-workflow outcomes from the Defence and Civilian desktop journeys (#238)."""
+    by = {r["scenario"]: r for r in records}
+    flows = by.get("workflows", {}).get("workflows", {})
+    civilian = by.get("workflows-civilian", {}).get("workflows", {})
+    detail = lambda name, source=flows: (source.get(name) or {}).get("detail") if (source.get(name) or {}).get("ok") else None  # noqa: E731
+    queue = detail("queue-folder") or {}
+    cross = detail("cross-account") or {}
+    checks = {
+        "defence_profile_simulated": (detail("profile") or {}).get("profile") == "defence" and (detail("profile") or {}).get("rankCountry") is True,
+        "person_registration": bool((detail("register") or {}).get("rankField")) and "Synthetic Example" in ((detail("register") or {}).get("people") or []),
+        "reference_photo": bool((detail("reference") or {}).get("added")),
+        "search": bool((detail("search") or {}).get("found")),
+        "filtering": bool((detail("filter") or {}).get("shown")),
+        "draft_checkpointed": bool((detail("draft") or {}).get("checkpointed")),
+        "encrypted_backup_export": (detail("backup-export") or {}).get("state") == "completed",
+        "queue_folder_upload": queue.get("files") == 3 and queue.get("photos") is not None,
+        "multi_face_review_completed": queue.get("faces") == 3 and queue.get("summary") == "1 accepted · 2 excluded"
+        and queue.get("peopleAfter") == queue.get("peopleBefore", -1) + 1 and (queue.get("events") or {}).get("count") == 1,
+        "cross_account_isolation": (cross.get("operator") or {}).get("restoreOffered") is False and (cross.get("operator") or {}).get("local") == 0
+        and (cross.get("operator") or {}).get("server") is False and (cross.get("owner") or {}).get("restoreOffered") is True,
+        "draft_restored_for_owner": cross.get("restored") is True,
+        "no_duplicate_people": sorted((detail("no-duplicates") or {}).get("people") or []) == ["Synthetic Example", "Synthetic Folder Person"],
+        "civilian_profile_simulated": (detail("profile", civilian) or {}).get("profile") == "civilian" and (detail("profile", civilian) or {}).get("rankCountry") is False,
+        "civilian_hides_rank_country": detail("civilian-register-form", civilian) == {"rank": False, "country": False},
+        "civilian_licence_panel": bool(detail("civilian-licence-panel", civilian)),
+    }
+    if picker:
+        checks["native_picker_cancel"] = detail("picker-cancel") == "cancel"
+        checks["native_picker_select"] = detail("picker-select") == "change"
     return checks
 
 
@@ -458,6 +511,15 @@ def main() -> int:
                 stop_browser_backend(browser, lab.library("library"))
             lab.launch("abnormal")
             lab.launch("cycle", label="after-abnormal")
+            lab.launch("interrupt")
+            lab.launch("cycle", label="after-interrupt")
+        if want("workflows"):
+            lab.launch("workflows", "workflows", profile="defence", timeout=420)
+            lab.launch("workflows-civilian", "workflows", profile="civilian", timeout=180)
+        # The real-time idle trial takes over 30 minutes, so it runs only when named.
+        idle_trial = only is not None and "idle" in only
+        if idle_trial:
+            lab.launch("idle", "idle", timeout=40 * 60)
         if want("cycles"):
             for index in range(args.cycles):
                 lab.launch("cycle", label=f"cycle-{index + 1:02d}")
@@ -474,13 +536,24 @@ def main() -> int:
                     else:
                         lab.browser("paired-browser", f"pair-{index + 1}-browser")
             (args.out / "records.jsonl").write_text("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in lab.records), encoding="utf-8")
-        summary = {"summary": summarize(lab.records), "checks": verdicts(lab.records) if want("lifecycle") else {},
+        checks = verdicts(lab.records) if want("lifecycle") else {}
+        if want("workflows"):
+            checks.update(workflow_checks(lab.records, desktop_native_dialog.available()))
+        if idle_trial:
+            idle = next((r for r in lab.records if r["scenario"] == "idle"), {}).get("events", {})
+            requests = idle.get("idle-requests") or {}
+            checks["idle_session_lasts_28_minutes"] = idle.get("idle-28min") is True
+            checks["idle_lock_despite_polling"] = (idle.get("idle-expired") or {}).get("inactivityMessage") is True
+            checks["idle_background_polling_observed"] = any(k.startswith("GET /api/backups") for k in requests)
+            checks["idle_polls_all_declared_background"] = bool(requests) and all(
+                k.endswith("(background)") or k in {"GET /api/auth/status", "POST /api/auth/window"} for k in requests)
+        summary = {"summary": summarize(lab.records), "checks": checks,
                    "runtime": json.loads((DESKTOP / "runtime.json").read_text())["electron"],
                    "revision": subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()}
         (args.out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
         print(json.dumps(summary, indent=2))
         failed = [name for name, ok in summary["checks"].items() if not ok] + summary["summary"]["failures"]
-        if args.cycles and summary["summary"]["cycles"]["clean"] != summary["summary"]["cycles"]["count"]:
+        if want("cycles") and args.cycles and summary["summary"]["cycles"]["clean"] != summary["summary"]["cycles"]["count"]:
             failed.append("cycles")
         return 1 if failed else 0
 

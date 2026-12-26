@@ -154,7 +154,7 @@ async (step, arg) => {
     return text().slice(0, 600);
   }
   if (step === 'logout') {
-    (await wait(() => one('.shell-account'), 'account menu')).click();
+    (await wait(() => one('.shell-account') || one('[aria-label="Open account menu"]'), 'account menu')).click();
     await click('Sign out', '[role=menuitem]');
     await wait(() => one('input[autocomplete=username]') && !one('#shell-navigation'), 'signed out');
     return true;

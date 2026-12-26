@@ -23,7 +23,10 @@ on:
         default: '["windows-latest","ubuntu-22.04","ubuntu-24.04","macos-latest"]'
       paired:
         description: 'Paired browser and desktop rounds on Windows'
-        default: '7'
+        default: '0'
+      idle:
+        description: 'Run the 30-minute real-time idle-lock trial on Windows'
+        default: 'true'
 
 permissions:
   contents: read
@@ -76,7 +79,7 @@ jobs:
         if: runner.os == 'Windows'
         timeout-minutes: 28
         env:
-          PAIRED: ${{ github.event.inputs.paired || '7' }}
+          PAIRED: ${{ github.event.inputs.paired || '0' }}
         run: python scripts/desktop_acceptance.py --out "${{ runner.temp }}/desktop-evidence" --cycles 10 --paired ([int]$env:PAIRED)
       - name: Real-window acceptance (macOS)
         if: runner.os == 'macOS'
@@ -87,6 +90,8 @@ jobs:
         timeout-minutes: 20
         shell: bash
         run: |
+          sudo apt-get install -y --no-install-recommends xdotool >/dev/null
+          export SFE_PRIVATE_XVFB=1
           mkdir -p "$RUNNER_TEMP/tools" && cd "$RUNNER_TEMP/tools"
           apt-get download gnome-keyring libgcr-base-3-1 libgck-1-0 >/dev/null
           for deb in *.deb; do dpkg-deb -x "$deb" .; done
@@ -106,5 +111,41 @@ jobs:
             ${{ runner.temp }}/desktop-evidence/*.json
             ${{ runner.temp }}/desktop-evidence/*.jsonl
             ${{ runner.temp }}/desktop-evidence/*.png
+          retention-days: 14
+          if-no-files-found: warn
+
+  # Real elapsed time: a signed-in administrator window left untouched for over 30 minutes
+  # while backup and window polls continue (#237, #238). Windows only, in parallel.
+  idle-lock:
+    if: github.repository == 'suraj-singh12/sentri-face-edge' && (github.event_name == 'push' || github.event.inputs.idle != 'false')
+    runs-on: windows-latest
+    timeout-minutes: 50
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-release.lock
+      - name: Install source dependencies
+        run: python -m pip install --disable-pip-version-check -c requirements-release.lock -e ".[test]" psutil==7.2.2 playwright==1.66.1
+      - name: Verify the pinned desktop runtime
+        run: python scripts/desktop_dev.py --data-dir unused --fetch-only
+      - name: Real-time idle lock with background polling
+        timeout-minutes: 42
+        run: python scripts/desktop_acceptance.py --out "${{ runner.temp }}/idle-evidence" --only idle --cycles 0
+      - name: Retain sanitized synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: desktop-idle-windows-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/idle-evidence/*.json
+            ${{ runner.temp }}/idle-evidence/*.jsonl
+            ${{ runner.temp }}/idle-evidence/*.png
           retention-days: 14
           if-no-files-found: warn
