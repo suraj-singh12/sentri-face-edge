@@ -69,6 +69,7 @@ AUTOMATIC = [
     ("POST", "/api/auth/window", {"action": "heartbeat"}, None),
     ("GET", "/api/backups", None, None),
     ("GET", "/api/queue-progress?job_id=synthetic-job", None, None),
+    ("GET", "/api/license/status", None, None),
     # A declared timer read on an otherwise ordinary endpoint.
     ("GET", "/api/profile", None, BACKGROUND),
 ]
@@ -79,6 +80,7 @@ def test_classifier_withholds_activity_only_for_automatic_requests():
     assert operator_activity("POST", "/api/backups") is True  # creating a copy is a decision
     assert operator_activity("GET", "/api/backups") is False
     assert operator_activity("GET", "/api/queue-progress") is False
+    assert operator_activity("GET", "/api/license/status") is False
     assert operator_activity("POST", "/api/auth/window") is False
     assert operator_activity("GET", "/api/people", "background") is False
     assert operator_activity("GET", "/api/people", " Background ") is False

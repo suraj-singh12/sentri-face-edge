@@ -96,6 +96,8 @@ export function DraftRecoveryGate({ user, children }) {
 // Keep the account's checkpoint current while the workspace is open.
 function useDraftCheckpoints(enabled, apiPost) {
   const pending = useRef(new Set());
+  // Last value sent per key, so re-renders that rewrite the same state send nothing.
+  const sent = useRef(new Map());
   useEffect(() => {
     if (!enabled) return undefined;
     let timer = null;
@@ -104,14 +106,18 @@ function useDraftCheckpoints(enabled, apiPost) {
       pending.current.clear();
       if (!keys.length) return null;
       const local = readLocalDrafts(window.localStorage, keys);
-      return Object.fromEntries(keys.map((key) => [key, local[key] ?? null]));
+      const changed = keys.filter((key) => sent.current.get(key) !== JSON.stringify(local[key] ?? null));
+      if (!changed.length) return null;
+      return Object.fromEntries(changed.map((key) => [key, local[key] ?? null]));
     };
     const flush = async () => {
       window.clearTimeout(timer);
       const entries = take();
       if (!entries) return;
       try {
-        await apiPost("/api/drafts", { entries }, { silent: true });
+        // A checkpoint follows state, not operator input, so it never extends the session (#237).
+        await apiPost("/api/drafts", { entries }, { silent: true, background: true });
+        for (const [key, value] of Object.entries(entries)) sent.current.set(key, JSON.stringify(value));
       } catch {
         for (const key of Object.keys(entries)) pending.current.add(key);
       }

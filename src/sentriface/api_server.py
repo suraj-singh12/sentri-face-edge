@@ -302,7 +302,11 @@ PASSIVE_AUTH_ENDPOINTS = {"/api/auth/status", "/api/auth/window"}
 # Reads the interface repeats on a timer without operator input (#237). Creating
 # a backup or starting a scan remains activity because those use other methods
 # or paths.
-PASSIVE_AUTH_READS = {("GET", "/api/backups"), ("GET", "/api/queue-progress")}
+PASSIVE_AUTH_READS = {
+    ("GET", "/api/backups"), ("GET", "/api/queue-progress"),
+    # The interface rereads licence status when the window gains focus (#240 review).
+    ("GET", "/api/license/status"),
+}
 # A client may declare a request automatic. The declaration can only withhold
 # an activity refresh. It never extends or restores a session.
 ACTIVITY_HEADER = "X-SentriFace-Activity"

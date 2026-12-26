@@ -210,7 +210,8 @@ async function startupFailed(reason) {
   events.emit('startup-failed', reason);
   closeSplash();
   hideWindow();
-  const retry = reason !== 'already_running' && host.startupAttempts < MAX_STARTUP_ATTEMPTS;
+  // Retrying cannot help when the library is in use or the launch itself is not eligible.
+  const retry = !['already_running', 'profile', 'runtime'].includes(reason) && host.startupAttempts < MAX_STARTUP_ATTEMPTS;
   const { response } = await host.dialog.showMessageBox({
     type: 'error', title: host.product, message: messages.startupMessage(reason),
     buttons: retry ? ['Try again', 'Close'] : ['Close'], defaultId: 0, cancelId: retry ? 1 : 0, noLink: true,
