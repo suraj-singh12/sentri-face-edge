@@ -52,7 +52,7 @@ deployment and jurisdiction.
 
 ## Offline activation
 
-To use the installed Windows application, obtain a software licence for the target computer. An administrator can copy the **Machine ID** for the supplier, paste the complete issued licence into **Offline license** and choose **Activate**. The installed application checks it locally. Keep the issued licence private. The supplier’s software licence and your [model permissions](../models/MODELS.md) cover different rights.
+To use the installed Windows application, obtain a software licence for the target computer. An administrator can copy the **Machine ID** for the supplier, paste the complete issued licence into **Offline license** and choose **Activate**. The installed application checks it locally. Keep the issued licence private. The supplier’s software licence and your [model permissions](../models/MODELS.md) cover different rights. The source-development `--profile` option is not a licence and is refused by installed builds ([development profiles](DEVELOPMENT_MODE.md#civilian-and-defence-development-profiles)).
 
 Check [customer availability](RELEASES.md) before obtaining an installer. Each approved download must include the applicable terms, notices and matching source companion.
 
