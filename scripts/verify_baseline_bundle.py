@@ -73,7 +73,13 @@ def check(bundle):
         report["missing"].append("model-usage.json is not a JSON object")
         return report
     models = record.get("models") if isinstance(record.get("models"), dict) else {}
+    try:
+        template = json.loads((ROOT / "models" / "model-usage.json").read_bytes())
+    except (OSError, ValueError):
+        template = None
     checks = {
+        # The tracked development record is not this operator's declaration for #212.
+        "not_repository_template": record != template,
         "usage_basis_research": record.get("usage_basis") == RESEARCH_BASIS,
         "operator_declaration_present": bool(str(record.get("operator_declaration", "")).strip()),
         "authorized_by_present": bool(str(record.get("authorized_by", "")).strip()),
