@@ -594,3 +594,99 @@ The open stack through #222 continues in #241 at 054564b57baa412de86927d69d5d40a
 At both settings in PICS G=77, 379 matched labels partition into 137 Check primary opportunities, five Possible-only and 237 weaker scores. The last group comprises 172 labeled unknowns and 65 known probes. Only nine of those 65 ranked the labeled person first. G=50 has 127 primary, five Possible-only and 247 weaker. Retain the G=77 quarantine. In MUCT G=97 all 161 weak scores belong to labeled unknowns. These counts describe the top score available for secondary browsing. They cannot establish views, choices or saved identities.
 
 The evaluator's 0.21 gap deferred zero primary opportunities across eight validation rows. All deferrals came from Possible only. MUCT calibration G=47 supplies a counterexample with one primary deferral per arm. Keep splits and nested galleries separate. The in-memory aggregate analysis reconciled 12 rows and rejected seven altered inputs. Node file processing and browser rendering remain unverified. No policy change. In the isolated workflow test weak lists, choices and cancellation separately from primary prompts and confirmation. Continue independent qualification. No commercial, release or issue closure decision.
+
+## I11 · Hosted qualification handoff
+
+26 December 2026 · [Download report](https://github.com/suraj-singh12/sentri-face-edge/raw/004d1e8a4a0db1bc801525b3a514643e0bb74aec/evidence/phase-2/p2.2-p2.3/2026-12-26-hosted-qualification/SentriFace-Phase2-Hosted-Qualification.html) · [Evidence, CI and reproduction](https://github.com/suraj-singh12/sentri-face-edge/tree/004d1e8a4a0db1bc801525b3a514643e0bb74aec/evidence/phase-2/p2.2-p2.3/2026-12-26-hosted-qualification/) · [Workflow](https://github.com/suraj-singh12/sentri-face-edge/blob/ecc289b4a7c9715daad7ab774d2c47be25afd935/.github/workflows/phase2-hosted.yml)
+
+**A · Continue independent qualification.** Research branch `feature/issue-200-hosted-qualification`, stacked above #243 at d946cd94e20086e6c5addfee4b41796ba95878e3. Tested code ecc289b4a7c9715daad7ab774d2c47be25afd935. Dev comparison c00984fead5d4dbcacf1b29b383813fab08b44bc. Separate aggregate archive `evidence/issue-200-hosted-20261226` at 004d1e8a4a0db1bc801525b3a514643e0bb74aec. #213 → #222 → #241 → #243 remain open. No work on desktop, profile selection, product or release branches.
+
+| Run | Revision | Conclusion |
+| --- | --- | --- |
+| [51849371735](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51849371735) | [f4335534526d764a5e962b09787b0f299196b377](https://github.com/suraj-singh12/sentri-face-edge/commit/f4335534526d764a5e962b09787b0f299196b377) | FAIL · intake collection and Queue fixture |
+| [51850217561](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850217561) | [82af2c515c91309e816dc62fd50767679f73a89a](https://github.com/suraj-singh12/sentri-face-edge/commit/82af2c515c91309e816dc62fd50767679f73a89a) | FAIL · Windows byte pin only |
+| [51850557065](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850557065) | [9b8f1ea73d0274ec92b36b8a41d5fedf561a4820](https://github.com/suraj-singh12/sentri-face-edge/commit/9b8f1ea73d0274ec92b36b8a41d5fedf561a4820) | PASS · Windows checkout and verifier |
+| [51850748196](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51850748196) | [ecc289b4a7c9715daad7ab774d2c47be25afd935](https://github.com/suraj-singh12/sentri-face-edge/commit/ecc289b4a7c9715daad7ab774d2c47be25afd935) | PASS · Edge legacy batch |
+
+### What is established
+
+- **P2Q-14 · #197, #212.** The intake module requires requests explicitly under the lock. Windows Git converted the original LF calibration files to CRLF, invalidating the byte pins. Apply LF at checkout for exactly three paths. The previous Git blobs equal the corrected working files and all three hashes match. The verifier suite passed with fixtures only. No baseline bundle was present.
+- **P2Q-15 · #198.** The first Check fixture supplied no saved Queue references. Encounter review reranks eligible samples independently. With controlled gallery scores, 0.469 stayed secondary in Check and gave no Queue accept action. At 0.47 Check remained secondary and Queue offered acceptance. Single 0.52, tied 0.57 and 0.9999 against 0.91 offered primary and Queue acceptance while the evaluator deferred. No observation or new vector was saved by viewing. Preserve confirmation and the evaluator-only guard pending owner decision.
+- **P2Q-16 · #199, #220.** Chromium passed 16 combinations of synthetic profile, tree and path depth on Windows with long paths enabled. A separate native legacy process at the link boundary reproduced WinError 3 at 260 and 281 characters on the old tree. In Edge the short link worked, the 269-character original link yielded HTTP 400 and both profiles on pinned dev reached grouping at both depths. #227 already handles the extended paths. No registry edit or duplicate product patch. The untouched research tree still has the old staging implementation.
+- **P2Q-17 · #200.** ARM64 macOS 15.8.3, Python 3.12.10, ONNX Runtime CPU provider, OpenCV and SQLCipher checked. Three server starts in one measurement worker took 184.59, 131.74 and 237.49 ms to loopback HTTP. Sixty whole-image hash searches took 3.440 ms median and 6.905 ms p95. Sampled peak tree RSS 168.91 MiB. Browser sign-in after restart preserved the fictional profile and pending batch. No external page requests observed in that case. No physical M3, disconnected, Keychain, real inference or owner acceptance.
+- **P2Q-18 · #218.** The benchmark confirmed one GOOD and rejected WARN, BAD and one localization mismatch across four fixture identities. Reference Only accepted WARN as GOOD and explicit POOR_ACCEPTED kept enrollment. PROOF_ONLY left no eligible face. Reason counts reflect injected quality reports.
+
+### Acceptance and next work
+
+674 pytest passes and 14 skips after replacing superseded outcomes across the four runs. 221 passes each on Linux and macOS, 232 Windows. The 263 frontend tests passed on Linux. The [exact selection](../../qa-evidence/phase2/hosted_run.py) and evidence record identify each reused suite. Two model-dependent and two obsolete tests skipped per host plus the Windows-only exercise on non-Windows hosts. No claim of a full single-revision pass.
+
+1. Keep #177 on hold. Resolve first-party rights and notices, #211 approval, participant exclusions, label review and original locks. Preserve separate sources. Use the [historical-only tool](../../qa-evidence/phase2/historical_replay.py) exactly as documented in the evidence README. It refuses CI and requires a new output directory. No historical result qualifies as independent.
+2. Verify the authorized #212 quartet and its operator declaration with `python scripts/verify_baseline_bundle.py "$PRIVATE/base" --engine` offline. Approve targets and policy choices before new held-out work. Do not tune thresholds.
+3. Complete #200 on the physical isolated M3 with genuinely offline model startup, private disposable credentials, owner flows, scoped reset and real resource measurements. Verify model-backed Windows cases separately. Keep every issue open.
+
+Rollback by discarding this research branch. No schema, release, default policy or shipped workflow change.
+
+## I12 · Engineering closure and photographic readiness
+
+26 December 2026 · #177 with #197, #198, #199, #200, #211, #212 and #218 ·
+[Download report](https://github.com/suraj-singh12/sentri-face-edge/raw/4d9611ad266b9fb4c8e715a11dd1f27774c1f21f/evidence/phase-2/p2.2-p2.3/2026-12-26-engineering-closure/SentriFace-Phase2-Engineering-Closure.html) ·
+[Evidence and checksums](https://github.com/suraj-singh12/sentri-face-edge/tree/4d9611ad266b9fb4c8e715a11dd1f27774c1f21f/evidence/phase-2/p2.2-p2.3/2026-12-26-engineering-closure/)
+on `evidence/issue-200-engineering-closure-20261226`. Same research branch,
+continuing #244 above #243. No product behaviour, recognition threshold,
+detector arm, evaluator gap, calibration byte or release change. No photographs,
+weights or private declarations were used.
+
+### M1 · Consolidated full matrix
+
+The I11 totals were assembled from four partial runs. The full scope of
+[the workflow](../../.github/workflows/phase2-hosted.yml) now runs, on each host in
+one job: the complete default pytest collection (every `tests/test_*.py`, a superset
+of the earlier research and storage selections), the opt-in browser cases (on Linux
+the same two browser files as dev CI), the synthetic behavior and lifecycle cases, and
+on Windows the native legacy link, the browser path matrix on both trees, the dev
+regression, both Edge legacy batches and the original-byte checkout comparison against
+82af2c515c91309e816dc62fd50767679f73a89a. Linux also checks that a rebuilt UI bundle
+matches the committed assets. [`hosted_run.py`](../../qa-evidence/phase2/hosted_run.py)
+writes one `consolidated.json` per host and fails if any expected lane is missing.
+
+| Run | Revision | Linux x64 | macOS 15 ARM64 | Windows x64 |
+|---|---|---|---|---|
+| [51877355204](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51877355204) | cefcc29e7478362adf881f015a999226529834a7 | PASS · 1,976 passed, 232 skipped, 263 Node | PASS · 1,804 passed, 264 skipped | PASS · 1,817 passed, 258 skipped |
+| **[51880615247](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51880615247) · final** | **66d978ffa35f788e80082d692979389ae5f15e7a** | **PASS · 1,977 passed, 232 skipped, 263 Node, UI bundle matches** | **PASS · 1,805 passed, 264 skipped** | **PASS · 1,818 passed, 258 skipped** |
+
+The final run tested the research code as it stands; later commits change documentation only. The one extra case per host in the final run is the P2Q-20 regression test. Skips are opt-in browser cases outside the browser lane, platform-specific tests and
+the model-dependent workers that need private weights. Per-module counts are in the
+aggregate artifacts and the evidence summary.
+
+- **P2Q-19 · #177 (fixed).** The first complete collection exposed a latent candidate-line
+  regression from 1591852b: the Phase 2 reset change reworded the default
+  source-development refusal and broke `test_linux_reset_refuses_custom_authority` on
+  Linux. It reproduced locally on the research tree and not on dev 3c5f5216. The default
+  refusal text is restored, the Phase 2 path has its own message and
+  `tests/test_phase2_reset.py` covers both. The test expectation is unchanged.
+- **P2Q-20 · #212 (fixed).** `verify_baseline_bundle.py` accepted the tracked development
+  record `models/model-usage.json` as an operator declaration, because it only checked
+  that fields were present. It now refuses that exact record. It still cannot
+  authenticate a declaration.
+
+### M2–M6
+
+[Photographic readiness](PHOTOGRAPHIC_READINESS.md) records the cohort recovery status
+(MAPIR re-derivable from its pinned public deposit; MUCT and PICS not recoverable as
+the same cohorts), the ranked acquisition shortlist (Color FERET, FRGC v2.0 stills,
+ND-TWINS-2009-2010), the exact InsightFace quartet and owner checklist, and the private
+evaluation procedure. [Recognition policy](RECOGNITION_POLICY.md) is the owner decision
+package. Both are proposals and procedures only.
+
+### Acceptance and next work
+
+Keep every issue open. #199 now has hosted evidence for all three criteria at the
+link boundary (reproduction, component, both profiles at both depths on dev); the
+model-backed owner workflow stays unverified and closure is the owner's decision. #200 still needs the physical
+isolated Apple silicon owner run. #211 needs a signed dataset agreement, owner
+authorization in the owner's words and a custodian exclusion receipt. #212 needs the
+owner's use decision and the private quartet. #198 and #197 need the owner's policy and
+target decisions. #218 needs a paired private run. Next executable assignment: after
+the owner signs the Color FERET agreement and records authorization, commit a FERET
+plan generator with tests, then run the M6 procedure candidate-only on the owner's
+private machine.

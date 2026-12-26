@@ -187,3 +187,7 @@ Branch `feature/phase2-qualification-followups` from #213 ad92de73. Archived MUC
 ## Mac lab and Check score bands · 26 December 2026
 
 [I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · The requested lab now exists. Isolation still fails before native execution. I9 tests and #200 remain pending. No new photographic results.
+
+## Phase 2 hosted qualification · 26 December 2026
+
+[I11 handoff](INDEPENDENT.md#i11--hosted-qualification-handoff) · The hosted synthetic matrix and targeted corrections are complete. Physical owner acceptance, private verification and commercial rights are outstanding. All eight issues stay open.

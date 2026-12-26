@@ -8,7 +8,7 @@ This is the durable, living engineering entry point for every human and agent wo
 3. Reconcile live GitHub refs, PRs, CI and release state before work. Use current qualified dev as integration for this campaign. Do not reopen settled decisions or repeat valid evidence.
 4. Maintain the records throughout work and before every handoff; follow the approval and publication boundaries.
 
-The [Phase 2.0–2.3 candidate record](PHASE2.md) documents the isolated owner-approved engineering slice and its outstanding acceptance inputs.
+The [Phase 2.0–2.3 candidate record](PHASE2.md) documents the isolated owner-approved engineering slice and its outstanding acceptance inputs. On the Phase 2 research branch, [INDEPENDENT](INDEPENDENT.md) holds the dated research handoffs, [PHOTOGRAPHIC_READINESS](PHOTOGRAPHIC_READINESS.md) the cohort recovery status, dataset shortlist, baseline checklist and private evaluation procedure, and [RECOGNITION_POLICY](RECOGNITION_POLICY.md) the owner decision package (proposals only).
 
 ## Agreed direction
 - Phase 1: make active code, shipped software, guidance and distribution vendor neutral while preserving existing lawfully obtained compatible models and v3.0.0 application behavior. Qualify, merge to main and independently publish before Phase 2.

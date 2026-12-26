@@ -102,3 +102,7 @@ N41 remains open. New records P2Q-01 to P2Q-08 in [I8](INDEPENDENT.md#i8--qualif
 ## Mac lab and Check score bands · 26 December 2026
 
 [I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · P2Q-13 separates weak top scores from Possible-only and primary prompts. In PICS G=77 only nine of 65 weak known searches ranked the labeled person first. No operator exposure count.
+
+## Phase 2 hosted qualification · 26 December 2026
+
+[I11 handoff](INDEPENDENT.md#i11--hosted-qualification-handoff) · P2Q-14 to P2Q-18 cover Windows calibration line endings, encounter reranking, native staging errors, ARM64 dev-mode compatibility and controlled enrollment. N41 and private authorizations remain open.

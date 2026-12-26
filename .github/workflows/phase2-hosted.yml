@@ -1,0 +1,150 @@
+name: Phase 2 hosted qualification
+on:
+  push:
+    branches: [feature/issue-200-hosted-qualification]
+    paths:
+      - '.github/workflows/phase2-hosted.yml'
+      - '.gitattributes'
+      - 'models/calibration.json'
+      - 'models/phase2-evaluation-v1.json'
+      - 'qa-evidence/phase2/mapir-conservative-v1.json'
+      - 'tests/test_verify_baseline_bundle.py'
+      - 'qa-evidence/phase2/hosted_*.py'
+      - 'qa-evidence/phase2/historical_replay.py'
+      - 'qa-evidence/phase2/hosted_link.c'
+      - 'tests/hosted_phase2.py'
+      - 'tests/test_phase2_*.py'
+permissions:
+  contents: read
+concurrency:
+  group: phase2-hosted-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  pin-check:
+    if: startsWith(github.event.head_commit.message, '[windows-pins]')
+    runs-on: windows-2025
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 82af2c515c91309e816dc62fd50767679f73a89a
+          path: .before
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /models/calibration.json
+            /models/phase2-evaluation-v1.json
+            /qa-evidence/phase2/mapir-conservative-v1.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - run: python -m pip install -c requirements-release.lock ".[test,qa]" requests
+      - run: python -m pip check
+      - name: Verify byte pins and the affected baseline suite
+        run: python -m pytest -q -s --tb=short tests/test_phase2_checkout.py tests/test_verify_baseline_bundle.py
+  qualify:
+    if: "!startsWith(github.event.head_commit.message, '[windows-pins]')"
+    name: Synthetic / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    # Full scope runs the complete default pytest collection (about 20 minutes on Windows).
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(startsWith(github.event.head_commit.message, '[edge-batch]') && '["windows-2025"]' || '["ubuntu-24.04","windows-2025","macos-15"]') }}
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      VECLIB_MAXIMUM_THREADS: '1'
+      P2_SCOPE: ${{ startsWith(github.event.head_commit.message, '[edge-batch]') && 'edge' || startsWith(github.event.head_commit.message, '[focused]') && 'focused' || 'full' }}
+      PYTHONUTF8: '1'
+      SENTRIFACE_BROWSER_SMOKE: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: ${{ runner.os == 'macOS' && 'arm64' || 'x64' }}
+      - uses: actions/setup-node@v4
+        if: runner.os == 'Linux' && env.P2_SCOPE == 'full'
+        with:
+          node-version: '22'
+      - name: Frontend tests
+        if: runner.os == 'Linux' && env.P2_SCOPE == 'full'
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+      - name: Rebuilt UI assets match the committed bundle
+        if: runner.os == 'Linux' && env.P2_SCOPE == 'full'
+        run: |
+          npm --prefix frontend run build
+          git diff --exit-code -- src/sentriface/ui_static
+      - name: Locked dependencies and QA tools
+        if: '!cancelled()'
+        id: deps
+        run: |
+          python -m pip install -c requirements-release.lock ".[test,qa]" requests psutil==7.2.2
+          python -m pip check
+      - name: Isolated Chromium
+        if: "!cancelled() && env.P2_SCOPE != 'edge' && steps.deps.outcome == 'success'"
+        run: python -m playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      - name: Fetch only public aggregate for integrity tests
+        if: "!cancelled() && env.P2_SCOPE != 'edge' && steps.deps.outcome == 'success'"
+        uses: actions/checkout@v4
+        with:
+          ref: 92d08667d4daba8fb6ef6cafdc8ffaa2cb8299dd
+          path: .aggregate
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /evidence/phase-2/p2.2-p2.3/2026-12-21-windows-consolidated/summary.json
+      - name: Original pinned bytes for the Windows checkout comparison
+        if: "!cancelled() && runner.os == 'Windows' && env.P2_SCOPE == 'full' && steps.deps.outcome == 'success'"
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 82af2c515c91309e816dc62fd50767679f73a89a
+          path: .before
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /models/calibration.json
+            /models/phase2-evaluation-v1.json
+            /qa-evidence/phase2/mapir-conservative-v1.json
+      - name: Frozen dev comparison for 199 and 220
+        if: "!cancelled() && runner.os == 'Windows' && steps.deps.outcome == 'success'"
+        uses: actions/checkout@v4
+        with:
+          ref: c00984fead5d4dbcacf1b29b383813fab08b44bc
+          path: .comparison
+          persist-credentials: false
+      - name: Build native legacy-path test process
+        if: "!cancelled() && runner.os == 'Windows' && steps.deps.outcome == 'success'"
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /W4 /Fe:"%RUNNER_TEMP%\phase2-link.exe" qa-evidence\phase2\hosted_link.c /link /MANIFEST:NO || exit /b 1
+      - name: Run synthetic qualification
+        if: "!cancelled() && steps.deps.outcome == 'success'"
+        run: python qa-evidence/phase2/hosted_run.py
+      - name: Aggregate results and cropped synthetic screens only
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase2-${{ runner.os }}-${{ github.run_attempt }}
+          path: |
+            hosted-output/*.json
+            hosted-output/check-*.png
+          retention-days: 14
+          if-no-files-found: warn

@@ -123,3 +123,7 @@ Research recommendation **A · continue independent qualification**, pending own
 ## Mac lab and Check score bands · 26 December 2026
 
 [I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · A · Continue independent qualification. Retain all thresholds, evaluator-only margin and mandatory confirmation pending owner review. No pilot, redistribution or release.
+
+## Phase 2 hosted qualification · 26 December 2026
+
+[I11 handoff](INDEPENDENT.md#i11--hosted-qualification-handoff) · A · Continue independent qualification. Keep the score tiers, detector arms, evaluator-only gap and human confirmation. No synthetic pass authorizes adoption or redistribution.

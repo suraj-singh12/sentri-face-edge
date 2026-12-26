@@ -1,3 +1,7 @@
 frontend/index.html text eol=lf
 src/sentriface/ui_static/index.html text eol=lf
 src/sentriface/ui_static/assets/* text eol=lf -whitespace
+# Byte-pinned Phase 2 calibration inputs. Do not convert LF to CRLF.
+models/calibration.json text eol=lf
+models/phase2-evaluation-v1.json text eol=lf
+qa-evidence/phase2/mapir-conservative-v1.json text eol=lf

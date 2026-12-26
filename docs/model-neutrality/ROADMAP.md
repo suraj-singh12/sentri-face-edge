@@ -131,3 +131,7 @@ Next, on the Windows host with the private inputs, one diagnostic funnel replay 
 ## Mac lab and Check score bands · 26 December 2026
 
 [I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · After enforceable Mac isolation, run the I9 tests and owner workflow. Include weak secondary browsing in #198. Verify the Phase 2 Windows matrix separately after the #227 product correction.
+
+## Phase 2 hosted qualification · 26 December 2026
+
+[I11 handoff](INDEPENDENT.md#i11--hosted-qualification-handoff) · Prioritize custody and label checks, historical-only diagnostics, prospective approval and physical owner verification. Retain model-backed Windows verification as separate from the synthetic legacy-process check.

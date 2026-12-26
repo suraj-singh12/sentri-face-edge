@@ -57,3 +57,22 @@ def test_different_bytes_are_refused_without_printing_paths(tmp_path):
     assert str(tmp_path) not in result.stdout
     report = json.loads(result.stdout)
     assert report["files"]["detector.onnx"] == "different bytes" and not report["ready"]
+
+
+def test_tracked_development_declaration_is_not_an_operator_declaration(tmp_path, monkeypatch):
+    """Copying models/model-usage.json from the repository must not satisfy #212."""
+    for name in verify.PINS:
+        (tmp_path / name).write_bytes(name.encode())
+    template = json.loads((ROOT / "models/model-usage.json").read_bytes())
+    pins = {name: verify.digest(tmp_path / name) for name in verify.PINS}
+    for name in ("detector.onnx", "recognizer.onnx"):
+        pins[name] = template["models"][name]["sha256"]
+    monkeypatch.setattr(verify, "PINS", pins)
+    (tmp_path / "model-usage.json").write_text(json.dumps(template, indent=4))
+    report = verify.check(tmp_path)
+    assert report["declaration"]["not_repository_template"] is False
+    assert report["missing"] == [
+        "detector.onnx differs from the pinned bytes; no substitution permitted",
+        "recognizer.onnx differs from the pinned bytes; no substitution permitted",
+        "model-usage.json: not_repository_template failed",
+    ]

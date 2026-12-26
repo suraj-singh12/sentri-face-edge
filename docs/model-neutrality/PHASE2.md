@@ -342,3 +342,7 @@ The [validation record](VALIDATION.md) reconciles the revised historical results
 ## Mac lab and Check score bands · 26 December 2026
 
 [I10](INDEPENDENT.md#i10--mac-lab-and-check-score-bands) · The lab is available but the session cannot enforce its boundary. Check secondary scores below Possible separately from primary prompts. No Mac qualification or change to recognition behavior.
+
+## Phase 2 hosted qualification · 26 December 2026
+
+[I11 handoff](INDEPENDENT.md#i11--hosted-qualification-handoff) · The hosted arm64 job passed synthetic compatibility checks and the browser restart case. Keep the physical owner procedure open. The hosted test uses synthetic dev mode and a test credential backend, with no private models or images.
