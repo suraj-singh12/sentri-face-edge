@@ -1,0 +1,57 @@
+{
+  "backend": {
+    "executable": "backend/SentriFaceEdge.exe",
+    "sha256": "b1b3d3128917a7ec44d67ede10db3f2f7cf9da13abdd0f36b71888f9ec5c479a"
+  },
+  "bytes": 655161973,
+  "channel": "experimental",
+  "commit": "531efd7dfe1d0e4d08d15f053f3839424a123faa",
+  "contract": "sentriface.desktop-experimental-build",
+  "contract_version": 1,
+  "edition": "flex",
+  "files": 222,
+  "host": {
+    "asar": {
+      "files": [
+        "/lib",
+        "/lib/backend.cjs",
+        "/lib/config.cjs",
+        "/lib/messages.cjs",
+        "/lib/policy.cjs",
+        "/lib/profile.cjs",
+        "/main.cjs",
+        "/package.json"
+      ],
+      "header_sha256": "5d92c33361b4bda1fa3d18bbec250ad48ea152258bf343325a645bc7fa5d931e",
+      "sha256": "d1e04739e91d1ed3a6d787c6d4f7136de9a1b49e88a8ff65179b3b319d6d6f5b"
+    },
+    "executable": "SentriFaceEdgeDesktop.exe",
+    "ffmpeg_sha256": "22996d33741bc8eeea2417d739d22b73fe810647303c14b5843196268c8ba4d7",
+    "fuses": {
+      "EnableCookieEncryption": "enabled",
+      "EnableEmbeddedAsarIntegrityValidation": "enabled",
+      "EnableNodeCliInspectArguments": "disabled",
+      "EnableNodeOptionsEnvironmentVariable": "disabled",
+      "GrantFileProtocolExtraPrivileges": "disabled",
+      "LoadBrowserProcessSpecificV8Snapshot": "disabled",
+      "OnlyLoadAppFromAsar": "enabled",
+      "RunAsNode": "disabled"
+    },
+    "sha256": "44cd75bc188182831457fbcc49dba29e093c6e8f05fcd2c6efbf2e4b410995e7"
+  },
+  "models_bundled": false,
+  "product": "SentriFace Edge Flex Desktop (Experimental)",
+  "runtime": {
+    "archive": "electron-v45.8.2-win32-x64.zip",
+    "archive_sha256": "995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3",
+    "chromium": "156.0.8078.159",
+    "electron": "45.8.2",
+    "ffmpeg_archive": "ffmpeg-v45.8.2-win32-x64.zip",
+    "ffmpeg_archive_sha256": "4b751554d9d914290c8292622df5997cfa8fd5055b63d1704b601bcf051418f1",
+    "ffmpeg_replaced_sha256": "267cb4e0f138e1461555f44030ee9a175fde05638ed9e106ca912bc3e4de4ad1",
+    "node": "24.24.0",
+    "v8": "15.6.75.113-electron"
+  },
+  "signed": false,
+  "version": "2.0.0"
+}

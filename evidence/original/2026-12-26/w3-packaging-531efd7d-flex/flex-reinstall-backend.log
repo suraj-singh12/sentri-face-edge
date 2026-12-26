@@ -1,0 +1,1433 @@
+﻿2026-12-26 10:59:15.774   Log opened. (Time zone: UTC+00:00)
+2026-12-26 10:59:15.774   Setup version: Inno Setup version 7.1.1 (64-bit)
+2026-12-26 10:59:15.774   Original Setup EXE: D:\a\sentri-face-edge\sentri-face-edge\dist\desktop-experimental\flex\windows-x64\2.0.0\SentriFaceEdgeFlex-Desktop-Experimental-2.0.0-531efd7dfe1d-x64.exe
+2026-12-26 10:59:15.774   Setup command line: /SL5="$1C00C2,175838738,1403392,D:\a\sentri-face-edge\sentri-face-edge\dist\desktop-experimental\flex\windows-x64\2.0.0\SentriFaceEdgeFlex-Desktop-Experimental-2.0.0-531efd7dfe1d-x64.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=D:\a\_temp\desktop-qualification\reinstall-backend.log
+2026-12-26 10:59:15.774   Windows version: 10.0.26100
+2026-12-26 10:59:15.774   Windows architecture: x64 (64-bit)
+2026-12-26 10:59:15.774   Machine types supported by system: x86 x64
+2026-12-26 10:59:15.774   User privileges: Administrative
+2026-12-26 10:59:15.776   Administrative install mode: Yes
+2026-12-26 10:59:15.776   Install mode root key: HKEY_LOCAL_MACHINE
+2026-12-26 10:59:15.776   64-bit install mode: Yes
+2026-12-26 10:59:15.776   RedirectionGuard status for current process: Enabled in enforcing mode
+2026-12-26 10:59:15.778   Created protected temporary directory: C:\Users\RUNNER~1\AppData\Local\Temp\is-8OZ4EQBIC8.tmp
+2026-12-26 10:59:16.049   Extracting temporary file: C:\Users\RUNNER~1\AppData\Local\Temp\is-8OZ4EQBIC8.tmp\Install-OfflinePolicy.ps1
+2026-12-26 10:59:25.469   Found 3 files to register with RestartManager.
+2026-12-26 10:59:25.469   Calling RestartManager's RmGetList.
+2026-12-26 10:59:25.502   RmGetList finished successfully.
+2026-12-26 10:59:25.502   RestartManager found no applications using one of our files.
+2026-12-26 10:59:25.504   Starting the installation process.
+2026-12-26 10:59:25.542   Directory for uninstall files: C:\Program Files\SentriFace Edge Desktop Experimental
+2026-12-26 10:59:25.542   Will append to existing uninstall log: C:\Program Files\SentriFace Edge Desktop Experimental\unins000.dat
+2026-12-26 10:59:25.544   -- File entry --
+2026-12-26 10:59:25.544   Dest filename: C:\Program Files\SentriFace Edge Desktop Experimental\unins000.exe
+2026-12-26 10:59:25.545   Time stamp of our file: 2026-12-26T10:59:15.721Z
+2026-12-26 10:59:25.545   Dest file exists.
+2026-12-26 10:59:25.545   Time stamp of existing file: 2026-12-26T10:58:48.454Z
+2026-12-26 10:59:25.545   Version of our file: 51.1056.0.0
+2026-12-26 10:59:25.547   Version of existing file: 51.1056.0.0
+2026-12-26 10:59:25.547   Installing the file.
+2026-12-26 10:59:25.555   Leaving temporary file in place for now.
+2026-12-26 10:59:25.555   -- File entry --
+2026-12-26 10:59:25.555   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\chrome_100_percent.pak
+2026-12-26 10:59:25.555   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:25.555   Dest file exists.
+2026-12-26 10:59:25.555   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:25.555   Installing the file.
+2026-12-26 10:59:25.579   Successfully installed the file.
+2026-12-26 10:59:25.579   -- File entry --
+2026-12-26 10:59:25.579   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\chrome_200_percent.pak
+2026-12-26 10:59:25.579   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:25.579   Dest file exists.
+2026-12-26 10:59:25.579   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:25.579   Installing the file.
+2026-12-26 10:59:25.608   Successfully installed the file.
+2026-12-26 10:59:25.608   -- File entry --
+2026-12-26 10:59:25.608   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\d3dcompiler_47.dll
+2026-12-26 10:59:25.608   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:25.608   Dest file exists.
+2026-12-26 10:59:25.608   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:25.608   Installing the file.
+2026-12-26 10:59:25.708   Successfully installed the file.
+2026-12-26 10:59:25.708   -- File entry --
+2026-12-26 10:59:25.708   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\dxcompiler.dll
+2026-12-26 10:59:25.708   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:25.708   Dest file exists.
+2026-12-26 10:59:25.708   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:25.708   Installing the file.
+2026-12-26 10:59:26.162   Successfully installed the file.
+2026-12-26 10:59:26.162   -- File entry --
+2026-12-26 10:59:26.162   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\electron_wer.dll
+2026-12-26 10:59:26.162   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:26.162   Dest file exists.
+2026-12-26 10:59:26.162   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:26.162   Installing the file.
+2026-12-26 10:59:26.168   Successfully installed the file.
+2026-12-26 10:59:26.168   -- File entry --
+2026-12-26 10:59:26.168   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\ffmpeg.dll
+2026-12-26 10:59:26.168   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:26.168   Dest file exists.
+2026-12-26 10:59:26.168   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:26.169   Installing the file.
+2026-12-26 10:59:26.201   Successfully installed the file.
+2026-12-26 10:59:26.201   -- File entry --
+2026-12-26 10:59:26.201   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\icudtl.dat
+2026-12-26 10:59:26.201   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:26.201   Dest file exists.
+2026-12-26 10:59:26.201   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:26.201   Installing the file.
+2026-12-26 10:59:26.406   Successfully installed the file.
+2026-12-26 10:59:26.406   -- File entry --
+2026-12-26 10:59:26.406   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\resources.pak
+2026-12-26 10:59:26.406   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:26.406   Dest file exists.
+2026-12-26 10:59:26.406   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:26.406   Installing the file.
+2026-12-26 10:59:26.810   Successfully installed the file.
+2026-12-26 10:59:26.810   -- File entry --
+2026-12-26 10:59:26.810   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\SentriFaceEdgeDesktop.exe
+2026-12-26 10:59:26.810   Time stamp of our file: 2026-12-26T10:52:44.000Z
+2026-12-26 10:59:26.810   Dest file exists.
+2026-12-26 10:59:26.810   Time stamp of existing file: 2026-12-26T10:52:44.000Z
+2026-12-26 10:59:26.810   Installing the file.
+2026-12-26 10:59:31.826   Successfully installed the file.
+2026-12-26 10:59:31.826   -- File entry --
+2026-12-26 10:59:31.826   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\snapshot_blob.bin
+2026-12-26 10:59:31.826   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:31.826   Dest file exists.
+2026-12-26 10:59:31.826   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:31.826   Installing the file.
+2026-12-26 10:59:31.832   Successfully installed the file.
+2026-12-26 10:59:31.832   -- File entry --
+2026-12-26 10:59:31.832   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\v8_context_snapshot.bin
+2026-12-26 10:59:31.832   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:31.832   Dest file exists.
+2026-12-26 10:59:31.832   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:31.832   Installing the file.
+2026-12-26 10:59:31.841   Successfully installed the file.
+2026-12-26 10:59:31.841   -- File entry --
+2026-12-26 10:59:31.841   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\version
+2026-12-26 10:59:31.841   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:31.841   Dest file exists.
+2026-12-26 10:59:31.841   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:31.841   Installing the file.
+2026-12-26 10:59:31.841   Successfully installed the file.
+2026-12-26 10:59:31.841   -- File entry --
+2026-12-26 10:59:31.841   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\vk_swiftshader.dll
+2026-12-26 10:59:31.841   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:31.841   Dest file exists.
+2026-12-26 10:59:31.842   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:31.842   Installing the file.
+2026-12-26 10:59:31.933   Successfully installed the file.
+2026-12-26 10:59:31.933   -- File entry --
+2026-12-26 10:59:31.933   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\vk_swiftshader_icd.json
+2026-12-26 10:59:31.933   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:31.933   Dest file exists.
+2026-12-26 10:59:31.933   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:31.933   Installing the file.
+2026-12-26 10:59:31.935   Successfully installed the file.
+2026-12-26 10:59:31.935   -- File entry --
+2026-12-26 10:59:31.935   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\vulkan-1.dll
+2026-12-26 10:59:31.935   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:31.935   Dest file exists.
+2026-12-26 10:59:31.935   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:31.935   Installing the file.
+2026-12-26 10:59:31.949   Successfully installed the file.
+2026-12-26 10:59:31.949   -- File entry --
+2026-12-26 10:59:31.949   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\libcrypto-3.dll
+2026-12-26 10:59:31.949   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:31.949   Installing the file.
+2026-12-26 10:59:31.949   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend
+2026-12-26 10:59:32.037   Successfully installed the file.
+2026-12-26 10:59:32.037   -- File entry --
+2026-12-26 10:59:32.037   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\libffi-8.dll
+2026-12-26 10:59:32.037   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:32.037   Installing the file.
+2026-12-26 10:59:32.039   Successfully installed the file.
+2026-12-26 10:59:32.039   -- File entry --
+2026-12-26 10:59:32.039   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\libssl-3.dll
+2026-12-26 10:59:32.039   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:32.039   Installing the file.
+2026-12-26 10:59:32.051   Successfully installed the file.
+2026-12-26 10:59:32.053   -- File entry --
+2026-12-26 10:59:32.053   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\msvcp140.dll
+2026-12-26 10:59:32.053   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:32.053   Installing the file.
+2026-12-26 10:59:32.063   Successfully installed the file.
+2026-12-26 10:59:32.063   -- File entry --
+2026-12-26 10:59:32.063   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\msvcp140_1.dll
+2026-12-26 10:59:32.063   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:32.063   Installing the file.
+2026-12-26 10:59:32.067   Successfully installed the file.
+2026-12-26 10:59:32.067   -- File entry --
+2026-12-26 10:59:32.067   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\pyexpat.pyd
+2026-12-26 10:59:32.067   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:32.067   Installing the file.
+2026-12-26 10:59:32.073   Successfully installed the file.
+2026-12-26 10:59:32.073   -- File entry --
+2026-12-26 10:59:32.073   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\python3.dll
+2026-12-26 10:59:32.073   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:32.073   Installing the file.
+2026-12-26 10:59:32.073   Successfully installed the file.
+2026-12-26 10:59:32.073   -- File entry --
+2026-12-26 10:59:32.073   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\python312.dll
+2026-12-26 10:59:32.073   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:32.073   Installing the file.
+2026-12-26 10:59:32.198   Successfully installed the file.
+2026-12-26 10:59:32.198   -- File entry --
+2026-12-26 10:59:32.198   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\select.pyd
+2026-12-26 10:59:32.198   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:32.198   Installing the file.
+2026-12-26 10:59:32.199   Successfully installed the file.
+2026-12-26 10:59:32.199   -- File entry --
+2026-12-26 10:59:32.199   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\SentriFaceEdge.exe
+2026-12-26 10:59:32.199   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:32.199   Installing the file.
+2026-12-26 10:59:33.166   Successfully installed the file.
+2026-12-26 10:59:33.166   -- File entry --
+2026-12-26 10:59:33.166   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sqlite3.dll
+2026-12-26 10:59:33.166   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.166   Installing the file.
+2026-12-26 10:59:33.205   Successfully installed the file.
+2026-12-26 10:59:33.205   -- File entry --
+2026-12-26 10:59:33.205   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\unicodedata.pyd
+2026-12-26 10:59:33.205   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.205   Installing the file.
+2026-12-26 10:59:33.227   Successfully installed the file.
+2026-12-26 10:59:33.227   -- File entry --
+2026-12-26 10:59:33.227   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\vcruntime140.dll
+2026-12-26 10:59:33.227   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.227   Installing the file.
+2026-12-26 10:59:33.231   Successfully installed the file.
+2026-12-26 10:59:33.231   -- File entry --
+2026-12-26 10:59:33.231   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\vcruntime140_1.dll
+2026-12-26 10:59:33.231   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.231   Installing the file.
+2026-12-26 10:59:33.233   Successfully installed the file.
+2026-12-26 10:59:33.233   -- File entry --
+2026-12-26 10:59:33.233   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_asyncio.pyd
+2026-12-26 10:59:33.233   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.233   Installing the file.
+2026-12-26 10:59:33.235   Successfully installed the file.
+2026-12-26 10:59:33.235   -- File entry --
+2026-12-26 10:59:33.235   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_bz2.pyd
+2026-12-26 10:59:33.235   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.235   Installing the file.
+2026-12-26 10:59:33.237   Successfully installed the file.
+2026-12-26 10:59:33.237   -- File entry --
+2026-12-26 10:59:33.237   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_cffi_backend.pyd
+2026-12-26 10:59:33.237   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.237   Installing the file.
+2026-12-26 10:59:33.241   Successfully installed the file.
+2026-12-26 10:59:33.241   -- File entry --
+2026-12-26 10:59:33.241   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_ctypes.pyd
+2026-12-26 10:59:33.241   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.241   Installing the file.
+2026-12-26 10:59:33.245   Successfully installed the file.
+2026-12-26 10:59:33.245   -- File entry --
+2026-12-26 10:59:33.245   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_decimal.pyd
+2026-12-26 10:59:33.245   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.245   Installing the file.
+2026-12-26 10:59:33.251   Successfully installed the file.
+2026-12-26 10:59:33.251   -- File entry --
+2026-12-26 10:59:33.251   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_hashlib.pyd
+2026-12-26 10:59:33.251   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.251   Installing the file.
+2026-12-26 10:59:33.253   Successfully installed the file.
+2026-12-26 10:59:33.253   -- File entry --
+2026-12-26 10:59:33.253   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_lzma.pyd
+2026-12-26 10:59:33.253   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.253   Installing the file.
+2026-12-26 10:59:33.257   Successfully installed the file.
+2026-12-26 10:59:33.257   -- File entry --
+2026-12-26 10:59:33.257   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_multiprocessing.pyd
+2026-12-26 10:59:33.257   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.257   Installing the file.
+2026-12-26 10:59:33.258   Successfully installed the file.
+2026-12-26 10:59:33.258   -- File entry --
+2026-12-26 10:59:33.258   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_overlapped.pyd
+2026-12-26 10:59:33.258   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.258   Installing the file.
+2026-12-26 10:59:33.260   Successfully installed the file.
+2026-12-26 10:59:33.260   -- File entry --
+2026-12-26 10:59:33.260   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_queue.pyd
+2026-12-26 10:59:33.260   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.260   Installing the file.
+2026-12-26 10:59:33.260   Successfully installed the file.
+2026-12-26 10:59:33.260   -- File entry --
+2026-12-26 10:59:33.260   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_socket.pyd
+2026-12-26 10:59:33.260   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.260   Installing the file.
+2026-12-26 10:59:33.265   Successfully installed the file.
+2026-12-26 10:59:33.265   -- File entry --
+2026-12-26 10:59:33.265   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_sqlite3.pyd
+2026-12-26 10:59:33.265   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.265   Installing the file.
+2026-12-26 10:59:33.267   Successfully installed the file.
+2026-12-26 10:59:33.267   -- File entry --
+2026-12-26 10:59:33.267   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_ssl.pyd
+2026-12-26 10:59:33.267   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.267   Installing the file.
+2026-12-26 10:59:33.271   Successfully installed the file.
+2026-12-26 10:59:33.271   -- File entry --
+2026-12-26 10:59:33.271   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_uuid.pyd
+2026-12-26 10:59:33.271   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.271   Installing the file.
+2026-12-26 10:59:33.272   Successfully installed the file.
+2026-12-26 10:59:33.272   -- File entry --
+2026-12-26 10:59:33.272   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_wmi.pyd
+2026-12-26 10:59:33.273   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.273   Installing the file.
+2026-12-26 10:59:33.273   Successfully installed the file.
+2026-12-26 10:59:33.273   -- File entry --
+2026-12-26 10:59:33.273   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\certifi\cacert.pem
+2026-12-26 10:59:33.273   Time stamp of our file: 2026-12-26T10:14:38.000Z
+2026-12-26 10:59:33.273   Installing the file.
+2026-12-26 10:59:33.273   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\certifi
+2026-12-26 10:59:33.281   Successfully installed the file.
+2026-12-26 10:59:33.281   -- File entry --
+2026-12-26 10:59:33.281   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\charset_normalizer\cd.pyd
+2026-12-26 10:59:33.281   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.281   Installing the file.
+2026-12-26 10:59:33.281   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\charset_normalizer
+2026-12-26 10:59:33.284   Successfully installed the file.
+2026-12-26 10:59:33.284   -- File entry --
+2026-12-26 10:59:33.284   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\charset_normalizer\md.pyd
+2026-12-26 10:59:33.284   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.284   Installing the file.
+2026-12-26 10:59:33.288   Successfully installed the file.
+2026-12-26 10:59:33.288   -- File entry --
+2026-12-26 10:59:33.288   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\cryptography\hazmat\bindings\_rust.pyd
+2026-12-26 10:59:33.289   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.289   Installing the file.
+2026-12-26 10:59:33.289   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\cryptography
+2026-12-26 10:59:33.289   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\cryptography\hazmat
+2026-12-26 10:59:33.290   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\cryptography\hazmat\bindings
+2026-12-26 10:59:33.459   Successfully installed the file.
+2026-12-26 10:59:33.459   -- File entry --
+2026-12-26 10:59:33.459   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\cv2\cv2.pyd
+2026-12-26 10:59:33.460   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:33.460   Installing the file.
+2026-12-26 10:59:33.460   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\cv2
+2026-12-26 10:59:34.624   Successfully installed the file.
+2026-12-26 10:59:34.624   -- File entry --
+2026-12-26 10:59:34.624   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\cv2\opencv_videoio_ffmpeg4110_64.dll
+2026-12-26 10:59:34.624   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:34.624   Installing the file.
+2026-12-26 10:59:35.299   Successfully installed the file.
+2026-12-26 10:59:35.299   -- File entry --
+2026-12-26 10:59:35.299   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\google\_upb\_message.pyd
+2026-12-26 10:59:35.300   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.300   Installing the file.
+2026-12-26 10:59:35.300   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\google
+2026-12-26 10:59:35.300   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\google\_upb
+2026-12-26 10:59:35.313   Successfully installed the file.
+2026-12-26 10:59:35.313   -- File entry --
+2026-12-26 10:59:35.313   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\nacl\_sodium.pyd
+2026-12-26 10:59:35.313   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.313   Installing the file.
+2026-12-26 10:59:35.313   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\nacl
+2026-12-26 10:59:35.323   Successfully installed the file.
+2026-12-26 10:59:35.323   -- File entry --
+2026-12-26 10:59:35.323   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\core\_multiarray_tests.pyd
+2026-12-26 10:59:35.323   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.323   Installing the file.
+2026-12-26 10:59:35.323   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy
+2026-12-26 10:59:35.323   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\core
+2026-12-26 10:59:35.325   Successfully installed the file.
+2026-12-26 10:59:35.325   -- File entry --
+2026-12-26 10:59:35.325   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\core\_multiarray_umath.pyd
+2026-12-26 10:59:35.325   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.325   Installing the file.
+2026-12-26 10:59:35.375   Successfully installed the file.
+2026-12-26 10:59:35.375   -- File entry --
+2026-12-26 10:59:35.375   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\fft\_pocketfft_internal.pyd
+2026-12-26 10:59:35.375   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.375   Installing the file.
+2026-12-26 10:59:35.375   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\fft
+2026-12-26 10:59:35.377   Successfully installed the file.
+2026-12-26 10:59:35.377   -- File entry --
+2026-12-26 10:59:35.377   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\linalg\_umath_linalg.pyd
+2026-12-26 10:59:35.377   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.377   Installing the file.
+2026-12-26 10:59:35.377   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\linalg
+2026-12-26 10:59:35.381   Successfully installed the file.
+2026-12-26 10:59:35.381   -- File entry --
+2026-12-26 10:59:35.381   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\random\bit_generator.pyd
+2026-12-26 10:59:35.381   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.381   Installing the file.
+2026-12-26 10:59:35.381   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\random
+2026-12-26 10:59:35.384   Successfully installed the file.
+2026-12-26 10:59:35.384   -- File entry --
+2026-12-26 10:59:35.384   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\random\mtrand.pyd
+2026-12-26 10:59:35.384   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.384   Installing the file.
+2026-12-26 10:59:35.394   Successfully installed the file.
+2026-12-26 10:59:35.394   -- File entry --
+2026-12-26 10:59:35.394   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\random\_bounded_integers.pyd
+2026-12-26 10:59:35.394   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.394   Installing the file.
+2026-12-26 10:59:35.398   Successfully installed the file.
+2026-12-26 10:59:35.398   -- File entry --
+2026-12-26 10:59:35.398   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\random\_common.pyd
+2026-12-26 10:59:35.399   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.399   Installing the file.
+2026-12-26 10:59:35.466   Successfully installed the file.
+2026-12-26 10:59:35.466   -- File entry --
+2026-12-26 10:59:35.466   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\random\_generator.pyd
+2026-12-26 10:59:35.466   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.466   Installing the file.
+2026-12-26 10:59:35.476   Successfully installed the file.
+2026-12-26 10:59:35.476   -- File entry --
+2026-12-26 10:59:35.476   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\random\_mt19937.pyd
+2026-12-26 10:59:35.477   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.477   Installing the file.
+2026-12-26 10:59:35.477   Successfully installed the file.
+2026-12-26 10:59:35.477   -- File entry --
+2026-12-26 10:59:35.477   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\random\_pcg64.pyd
+2026-12-26 10:59:35.477   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.477   Installing the file.
+2026-12-26 10:59:35.479   Successfully installed the file.
+2026-12-26 10:59:35.479   -- File entry --
+2026-12-26 10:59:35.479   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\random\_philox.pyd
+2026-12-26 10:59:35.479   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.479   Installing the file.
+2026-12-26 10:59:35.481   Successfully installed the file.
+2026-12-26 10:59:35.481   -- File entry --
+2026-12-26 10:59:35.481   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy\random\_sfc64.pyd
+2026-12-26 10:59:35.481   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.481   Installing the file.
+2026-12-26 10:59:35.483   Successfully installed the file.
+2026-12-26 10:59:35.483   -- File entry --
+2026-12-26 10:59:35.483   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy.libs\libopenblas64__v0.3.23-293-gc2f4bdbb-gcc_10_3_0-2bde3a66a51006b2b53eb373ff767a3f.dll
+2026-12-26 10:59:35.483   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.483   Installing the file.
+2026-12-26 10:59:35.483   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\numpy.libs
+2026-12-26 10:59:35.907   Successfully installed the file.
+2026-12-26 10:59:35.907   -- File entry --
+2026-12-26 10:59:35.907   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\onnxruntime\capi\onnxruntime.dll
+2026-12-26 10:59:35.907   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:35.907   Installing the file.
+2026-12-26 10:59:35.907   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\onnxruntime
+2026-12-26 10:59:35.907   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\onnxruntime\capi
+2026-12-26 10:59:36.186   Successfully installed the file.
+2026-12-26 10:59:36.187   -- File entry --
+2026-12-26 10:59:36.187   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\onnxruntime\capi\onnxruntime_providers_shared.dll
+2026-12-26 10:59:36.187   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:36.187   Installing the file.
+2026-12-26 10:59:36.187   Successfully installed the file.
+2026-12-26 10:59:36.187   -- File entry --
+2026-12-26 10:59:36.187   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\onnxruntime\capi\onnxruntime_pybind11_state.pyd
+2026-12-26 10:59:36.187   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:36.187   Installing the file.
+2026-12-26 10:59:36.475   Successfully installed the file.
+2026-12-26 10:59:36.475   -- File entry --
+2026-12-26 10:59:36.475   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static\apple-touch-icon.png
+2026-12-26 10:59:36.475   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:36.475   Installing the file.
+2026-12-26 10:59:36.475   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface
+2026-12-26 10:59:36.477   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static
+2026-12-26 10:59:36.479   Successfully installed the file.
+2026-12-26 10:59:36.479   -- File entry --
+2026-12-26 10:59:36.479   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static\favicon-32.png
+2026-12-26 10:59:36.479   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:36.479   Installing the file.
+2026-12-26 10:59:36.479   Successfully installed the file.
+2026-12-26 10:59:36.479   -- File entry --
+2026-12-26 10:59:36.479   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static\index.html
+2026-12-26 10:59:36.479   Time stamp of our file: 2026-12-26T10:32:30.000Z
+2026-12-26 10:59:36.479   Installing the file.
+2026-12-26 10:59:36.878   Successfully installed the file.
+2026-12-26 10:59:36.878   -- File entry --
+2026-12-26 10:59:36.878   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static\sentriface-icon-64.png
+2026-12-26 10:59:36.878   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:36.878   Installing the file.
+2026-12-26 10:59:36.879   Successfully installed the file.
+2026-12-26 10:59:36.879   -- File entry --
+2026-12-26 10:59:36.879   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static\assets\index-CIzsu-8w.css
+2026-12-26 10:59:36.879   Time stamp of our file: 2026-12-26T10:32:30.000Z
+2026-12-26 10:59:36.879   Installing the file.
+2026-12-26 10:59:36.879   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static\assets
+2026-12-26 10:59:36.882   Successfully installed the file.
+2026-12-26 10:59:36.882   -- File entry --
+2026-12-26 10:59:36.882   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static\assets\index-CWIkQEcP.js
+2026-12-26 10:59:36.882   Time stamp of our file: 2026-12-26T10:32:30.000Z
+2026-12-26 10:59:36.882   Installing the file.
+2026-12-26 10:59:36.890   Successfully installed the file.
+2026-12-26 10:59:36.890   -- File entry --
+2026-12-26 10:59:36.890   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static\assets\rolldown-runtime-C_36Fl_j.js
+2026-12-26 10:59:36.890   Time stamp of our file: 2026-12-26T10:32:30.000Z
+2026-12-26 10:59:36.890   Installing the file.
+2026-12-26 10:59:36.892   Successfully installed the file.
+2026-12-26 10:59:36.892   -- File entry --
+2026-12-26 10:59:36.892   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static\assets\vendor-icons-CiF2bI7r.js
+2026-12-26 10:59:36.892   Time stamp of our file: 2026-12-26T10:32:30.000Z
+2026-12-26 10:59:36.892   Installing the file.
+2026-12-26 10:59:36.893   Successfully installed the file.
+2026-12-26 10:59:36.893   -- File entry --
+2026-12-26 10:59:36.893   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static\assets\vendor-mantine-CYj_narA.js
+2026-12-26 10:59:36.893   Time stamp of our file: 2026-12-26T10:32:30.000Z
+2026-12-26 10:59:36.893   Installing the file.
+2026-12-26 10:59:36.900   Successfully installed the file.
+2026-12-26 10:59:36.900   -- File entry --
+2026-12-26 10:59:36.900   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static\assets\vendor-mantine-DrLRgAFy.css
+2026-12-26 10:59:36.900   Time stamp of our file: 2026-12-26T10:32:30.000Z
+2026-12-26 10:59:36.900   Installing the file.
+2026-12-26 10:59:36.902   Successfully installed the file.
+2026-12-26 10:59:36.902   -- File entry --
+2026-12-26 10:59:36.902   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static\assets\vendor-react-Ba5tqo6q.js
+2026-12-26 10:59:36.902   Time stamp of our file: 2026-12-26T10:32:30.000Z
+2026-12-26 10:59:36.902   Installing the file.
+2026-12-26 10:59:36.906   Successfully installed the file.
+2026-12-26 10:59:36.906   -- File entry --
+2026-12-26 10:59:36.906   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sentriface\ui_static\assets\world-DSn2Mbil.js
+2026-12-26 10:59:36.906   Time stamp of our file: 2026-12-26T10:32:30.000Z
+2026-12-26 10:59:36.906   Installing the file.
+2026-12-26 10:59:36.910   Successfully installed the file.
+2026-12-26 10:59:36.910   -- File entry --
+2026-12-26 10:59:36.910   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sqlcipher3\_sqlite3.pyd
+2026-12-26 10:59:36.910   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:36.910   Installing the file.
+2026-12-26 10:59:36.910   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\sqlcipher3
+2026-12-26 10:59:37.023   Successfully installed the file.
+2026-12-26 10:59:37.023   -- File entry --
+2026-12-26 10:59:37.023   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\compliance-manifest.json
+2026-12-26 10:59:37.023   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.023   Installing the file.
+2026-12-26 10:59:37.023   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses
+2026-12-26 10:59:37.023   Successfully installed the file.
+2026-12-26 10:59:37.023   -- File entry --
+2026-12-26 10:59:37.025   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\LGPL_SOURCE_AND_REPLACEMENT.md
+2026-12-26 10:59:37.025   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.025   Installing the file.
+2026-12-26 10:59:37.025   Successfully installed the file.
+2026-12-26 10:59:37.025   -- File entry --
+2026-12-26 10:59:37.025   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\babel_runtime-7.29.7\LICENSE
+2026-12-26 10:59:37.025   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.025   Installing the file.
+2026-12-26 10:59:37.025   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend
+2026-12-26 10:59:37.027   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\babel_runtime-7.29.7
+2026-12-26 10:59:37.027   Successfully installed the file.
+2026-12-26 10:59:37.027   -- File entry --
+2026-12-26 10:59:37.027   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\clsx-2.1.1\license
+2026-12-26 10:59:37.027   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.027   Installing the file.
+2026-12-26 10:59:37.027   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\clsx-2.1.1
+2026-12-26 10:59:37.028   Successfully installed the file.
+2026-12-26 10:59:37.028   -- File entry --
+2026-12-26 10:59:37.028   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\csstype-3.2.3\LICENSE
+2026-12-26 10:59:37.028   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.028   Installing the file.
+2026-12-26 10:59:37.028   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\csstype-3.2.3
+2026-12-26 10:59:37.029   Successfully installed the file.
+2026-12-26 10:59:37.029   -- File entry --
+2026-12-26 10:59:37.029   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\detect-node-es-1.1.0\LICENSE
+2026-12-26 10:59:37.029   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.029   Installing the file.
+2026-12-26 10:59:37.029   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\detect-node-es-1.1.0
+2026-12-26 10:59:37.031   Successfully installed the file.
+2026-12-26 10:59:37.031   -- File entry --
+2026-12-26 10:59:37.031   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\dom-helpers-5.2.1\LICENSE
+2026-12-26 10:59:37.031   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.031   Installing the file.
+2026-12-26 10:59:37.031   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\dom-helpers-5.2.1
+2026-12-26 10:59:37.031   Successfully installed the file.
+2026-12-26 10:59:37.031   -- File entry --
+2026-12-26 10:59:37.031   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\floating-ui_core-1.8.0\LICENSE
+2026-12-26 10:59:37.031   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.031   Installing the file.
+2026-12-26 10:59:37.031   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\floating-ui_core-1.8.0
+2026-12-26 10:59:37.032   Successfully installed the file.
+2026-12-26 10:59:37.032   -- File entry --
+2026-12-26 10:59:37.032   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\floating-ui_dom-1.8.0\LICENSE
+2026-12-26 10:59:37.032   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.032   Installing the file.
+2026-12-26 10:59:37.032   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\floating-ui_dom-1.8.0
+2026-12-26 10:59:37.033   Successfully installed the file.
+2026-12-26 10:59:37.033   -- File entry --
+2026-12-26 10:59:37.033   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\floating-ui_react-0.27.20\LICENSE
+2026-12-26 10:59:37.033   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.033   Installing the file.
+2026-12-26 10:59:37.033   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\floating-ui_react-0.27.20
+2026-12-26 10:59:37.033   Successfully installed the file.
+2026-12-26 10:59:37.033   -- File entry --
+2026-12-26 10:59:37.033   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\floating-ui_react-dom-2.1.9\LICENSE
+2026-12-26 10:59:37.033   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.033   Installing the file.
+2026-12-26 10:59:37.033   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\floating-ui_react-dom-2.1.9
+2026-12-26 10:59:37.033   Successfully installed the file.
+2026-12-26 10:59:37.033   -- File entry --
+2026-12-26 10:59:37.033   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\floating-ui_utils-0.2.12\LICENSE
+2026-12-26 10:59:37.033   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.033   Installing the file.
+2026-12-26 10:59:37.033   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\floating-ui_utils-0.2.12
+2026-12-26 10:59:37.034   Successfully installed the file.
+2026-12-26 10:59:37.034   -- File entry --
+2026-12-26 10:59:37.034   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\get-nonce-1.0.1\LICENSE
+2026-12-26 10:59:37.034   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.034   Installing the file.
+2026-12-26 10:59:37.034   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\get-nonce-1.0.1
+2026-12-26 10:59:37.035   Successfully installed the file.
+2026-12-26 10:59:37.035   -- File entry --
+2026-12-26 10:59:37.035   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\js-tokens-4.0.0\LICENSE
+2026-12-26 10:59:37.035   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.035   Installing the file.
+2026-12-26 10:59:37.035   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\js-tokens-4.0.0
+2026-12-26 10:59:37.035   Successfully installed the file.
+2026-12-26 10:59:37.035   -- File entry --
+2026-12-26 10:59:37.035   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\loose-envify-1.4.0\LICENSE
+2026-12-26 10:59:37.035   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.035   Installing the file.
+2026-12-26 10:59:37.035   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\loose-envify-1.4.0
+2026-12-26 10:59:37.035   Successfully installed the file.
+2026-12-26 10:59:37.035   -- File entry --
+2026-12-26 10:59:37.035   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\mantine_core-9.3.0\LICENSE
+2026-12-26 10:59:37.036   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.036   Installing the file.
+2026-12-26 10:59:37.036   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\mantine_core-9.3.0
+2026-12-26 10:59:37.037   Successfully installed the file.
+2026-12-26 10:59:37.037   -- File entry --
+2026-12-26 10:59:37.037   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\mantine_hooks-9.3.0\LICENSE
+2026-12-26 10:59:37.037   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.037   Installing the file.
+2026-12-26 10:59:37.037   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\mantine_hooks-9.3.0
+2026-12-26 10:59:37.037   Successfully installed the file.
+2026-12-26 10:59:37.037   -- File entry --
+2026-12-26 10:59:37.037   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\mantine_notifications-9.3.0\LICENSE
+2026-12-26 10:59:37.037   Time stamp of our file: 2026-12-26T10:32:04.000Z
+2026-12-26 10:59:37.037   Installing the file.
+2026-12-26 10:59:37.037   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\mantine_notifications-9.3.0
+2026-12-26 10:59:37.037   Successfully installed the file.
+2026-12-26 10:59:37.037   -- File entry --
+2026-12-26 10:59:37.037   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\mantine_store-9.3.0\LICENSE
+2026-12-26 10:59:37.037   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.037   Installing the file.
+2026-12-26 10:59:37.037   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\mantine_store-9.3.0
+2026-12-26 10:59:37.038   Successfully installed the file.
+2026-12-26 10:59:37.038   -- File entry --
+2026-12-26 10:59:37.038   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\object-assign-4.1.1\license
+2026-12-26 10:59:37.038   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.038   Installing the file.
+2026-12-26 10:59:37.038   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\object-assign-4.1.1
+2026-12-26 10:59:37.041   Successfully installed the file.
+2026-12-26 10:59:37.041   -- File entry --
+2026-12-26 10:59:37.041   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\prop-types-15.8.1\LICENSE
+2026-12-26 10:59:37.041   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.041   Installing the file.
+2026-12-26 10:59:37.041   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\prop-types-15.8.1
+2026-12-26 10:59:37.041   Successfully installed the file.
+2026-12-26 10:59:37.041   -- File entry --
+2026-12-26 10:59:37.041   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-19.2.8\LICENSE
+2026-12-26 10:59:37.041   Time stamp of our file: 2026-12-26T10:32:04.000Z
+2026-12-26 10:59:37.041   Installing the file.
+2026-12-26 10:59:37.041   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-19.2.8
+2026-12-26 10:59:37.041   Successfully installed the file.
+2026-12-26 10:59:37.041   -- File entry --
+2026-12-26 10:59:37.041   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-dom-19.2.8\LICENSE
+2026-12-26 10:59:37.041   Time stamp of our file: 2026-12-26T10:32:04.000Z
+2026-12-26 10:59:37.041   Installing the file.
+2026-12-26 10:59:37.041   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-dom-19.2.8
+2026-12-26 10:59:37.043   Successfully installed the file.
+2026-12-26 10:59:37.043   -- File entry --
+2026-12-26 10:59:37.043   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-is-16.13.1\LICENSE
+2026-12-26 10:59:37.043   Time stamp of our file: 2026-12-26T10:32:04.000Z
+2026-12-26 10:59:37.043   Installing the file.
+2026-12-26 10:59:37.043   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-is-16.13.1
+2026-12-26 10:59:37.043   Successfully installed the file.
+2026-12-26 10:59:37.043   -- File entry --
+2026-12-26 10:59:37.043   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-number-format-5.4.5\LICENSE
+2026-12-26 10:59:37.043   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.043   Installing the file.
+2026-12-26 10:59:37.043   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-number-format-5.4.5
+2026-12-26 10:59:37.043   Successfully installed the file.
+2026-12-26 10:59:37.043   -- File entry --
+2026-12-26 10:59:37.043   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-remove-scroll-2.7.2\LICENSE
+2026-12-26 10:59:37.043   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.043   Installing the file.
+2026-12-26 10:59:37.043   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-remove-scroll-2.7.2
+2026-12-26 10:59:37.043   Successfully installed the file.
+2026-12-26 10:59:37.043   -- File entry --
+2026-12-26 10:59:37.043   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-remove-scroll-bar-2.3.8\react-remove-scroll-bar-2.3.8-LICENSE.txt
+2026-12-26 10:59:37.043   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.043   Installing the file.
+2026-12-26 10:59:37.043   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-remove-scroll-bar-2.3.8
+2026-12-26 10:59:37.045   Successfully installed the file.
+2026-12-26 10:59:37.045   -- File entry --
+2026-12-26 10:59:37.045   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-style-singleton-2.2.3\LICENSE
+2026-12-26 10:59:37.045   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.045   Installing the file.
+2026-12-26 10:59:37.045   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-style-singleton-2.2.3
+2026-12-26 10:59:37.046   Successfully installed the file.
+2026-12-26 10:59:37.046   -- File entry --
+2026-12-26 10:59:37.046   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-transition-group-4.4.5\LICENSE
+2026-12-26 10:59:37.046   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.046   Installing the file.
+2026-12-26 10:59:37.046   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\react-transition-group-4.4.5
+2026-12-26 10:59:37.047   Successfully installed the file.
+2026-12-26 10:59:37.047   -- File entry --
+2026-12-26 10:59:37.047   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\scheduler-0.27.0\LICENSE
+2026-12-26 10:59:37.047   Time stamp of our file: 2026-12-26T10:32:04.000Z
+2026-12-26 10:59:37.047   Installing the file.
+2026-12-26 10:59:37.047   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\scheduler-0.27.0
+2026-12-26 10:59:37.048   Successfully installed the file.
+2026-12-26 10:59:37.048   -- File entry --
+2026-12-26 10:59:37.048   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\tabbable-6.5.0\LICENSE
+2026-12-26 10:59:37.048   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.048   Installing the file.
+2026-12-26 10:59:37.048   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\tabbable-6.5.0
+2026-12-26 10:59:37.049   Successfully installed the file.
+2026-12-26 10:59:37.049   -- File entry --
+2026-12-26 10:59:37.049   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\tabler_icons-3.44.0\LICENSE
+2026-12-26 10:59:37.049   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.049   Installing the file.
+2026-12-26 10:59:37.049   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\tabler_icons-3.44.0
+2026-12-26 10:59:37.049   Successfully installed the file.
+2026-12-26 10:59:37.049   -- File entry --
+2026-12-26 10:59:37.049   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\tabler_icons-react-3.44.0\LICENSE
+2026-12-26 10:59:37.049   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.049   Installing the file.
+2026-12-26 10:59:37.049   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\tabler_icons-react-3.44.0
+2026-12-26 10:59:37.049   Successfully installed the file.
+2026-12-26 10:59:37.049   -- File entry --
+2026-12-26 10:59:37.049   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\tagged-tag-1.0.0\license
+2026-12-26 10:59:37.050   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.050   Installing the file.
+2026-12-26 10:59:37.050   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\tagged-tag-1.0.0
+2026-12-26 10:59:37.050   Successfully installed the file.
+2026-12-26 10:59:37.050   -- File entry --
+2026-12-26 10:59:37.050   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\tslib-2.8.1\LICENSE.txt
+2026-12-26 10:59:37.050   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.050   Installing the file.
+2026-12-26 10:59:37.051   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\tslib-2.8.1
+2026-12-26 10:59:37.051   Successfully installed the file.
+2026-12-26 10:59:37.051   -- File entry --
+2026-12-26 10:59:37.051   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\tweetnacl-1.0.3\LICENSE
+2026-12-26 10:59:37.051   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.051   Installing the file.
+2026-12-26 10:59:37.051   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\tweetnacl-1.0.3
+2026-12-26 10:59:37.051   Successfully installed the file.
+2026-12-26 10:59:37.051   -- File entry --
+2026-12-26 10:59:37.051   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\type-fest-5.8.0\license-cc0
+2026-12-26 10:59:37.051   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.051   Installing the file.
+2026-12-26 10:59:37.052   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\type-fest-5.8.0
+2026-12-26 10:59:37.052   Successfully installed the file.
+2026-12-26 10:59:37.052   -- File entry --
+2026-12-26 10:59:37.052   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\type-fest-5.8.0\license-mit
+2026-12-26 10:59:37.053   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.053   Installing the file.
+2026-12-26 10:59:37.053   Successfully installed the file.
+2026-12-26 10:59:37.053   -- File entry --
+2026-12-26 10:59:37.053   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\use-callback-ref-1.3.3\LICENSE
+2026-12-26 10:59:37.053   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.053   Installing the file.
+2026-12-26 10:59:37.053   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\use-callback-ref-1.3.3
+2026-12-26 10:59:37.055   Successfully installed the file.
+2026-12-26 10:59:37.055   -- File entry --
+2026-12-26 10:59:37.055   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\use-sidecar-1.1.3\LICENSE
+2026-12-26 10:59:37.055   Time stamp of our file: 2026-12-26T10:32:02.000Z
+2026-12-26 10:59:37.055   Installing the file.
+2026-12-26 10:59:37.055   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\frontend\use-sidecar-1.1.3
+2026-12-26 10:59:37.056   Successfully installed the file.
+2026-12-26 10:59:37.056   -- File entry --
+2026-12-26 10:59:37.056   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\CPython-LICENSE.txt
+2026-12-26 10:59:37.056   Time stamp of our file: 2025-04-08T12:57:36.000Z
+2026-12-26 10:59:37.056   Installing the file.
+2026-12-26 10:59:37.056   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python
+2026-12-26 10:59:37.057   Successfully installed the file.
+2026-12-26 10:59:37.057   -- File entry --
+2026-12-26 10:59:37.057   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\argon2-cffi-25.1.0\LICENSE
+2026-12-26 10:59:37.057   Time stamp of our file: 2026-12-26T10:14:40.000Z
+2026-12-26 10:59:37.057   Installing the file.
+2026-12-26 10:59:37.057   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\argon2-cffi-25.1.0
+2026-12-26 10:59:37.058   Successfully installed the file.
+2026-12-26 10:59:37.058   -- File entry --
+2026-12-26 10:59:37.058   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\argon2-cffi-bindings-25.1.0\LICENSE
+2026-12-26 10:59:37.058   Time stamp of our file: 2026-12-26T10:14:40.000Z
+2026-12-26 10:59:37.058   Installing the file.
+2026-12-26 10:59:37.058   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\argon2-cffi-bindings-25.1.0
+2026-12-26 10:59:37.060   Successfully installed the file.
+2026-12-26 10:59:37.060   -- File entry --
+2026-12-26 10:59:37.060   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\certifi-2026.7.22\LICENSE
+2026-12-26 10:59:37.060   Time stamp of our file: 2026-12-26T10:14:38.000Z
+2026-12-26 10:59:37.060   Installing the file.
+2026-12-26 10:59:37.060   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\certifi-2026.7.22
+2026-12-26 10:59:37.061   Successfully installed the file.
+2026-12-26 10:59:37.061   -- File entry --
+2026-12-26 10:59:37.061   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\cffi-2.1.1\LICENSE
+2026-12-26 10:59:37.061   Time stamp of our file: 2026-12-26T10:14:40.000Z
+2026-12-26 10:59:37.061   Installing the file.
+2026-12-26 10:59:37.061   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\cffi-2.1.1
+2026-12-26 10:59:37.061   Successfully installed the file.
+2026-12-26 10:59:37.061   -- File entry --
+2026-12-26 10:59:37.061   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\charset-normalizer-3.5.0\LICENSE
+2026-12-26 10:59:37.062   Time stamp of our file: 2026-12-26T10:14:38.000Z
+2026-12-26 10:59:37.062   Installing the file.
+2026-12-26 10:59:37.062   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\charset-normalizer-3.5.0
+2026-12-26 10:59:37.062   Successfully installed the file.
+2026-12-26 10:59:37.062   -- File entry --
+2026-12-26 10:59:37.062   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\colorama-0.4.6\LICENSE.txt
+2026-12-26 10:59:37.062   Time stamp of our file: 2026-12-26T10:14:38.000Z
+2026-12-26 10:59:37.062   Installing the file.
+2026-12-26 10:59:37.062   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\colorama-0.4.6
+2026-12-26 10:59:37.062   Successfully installed the file.
+2026-12-26 10:59:37.062   -- File entry --
+2026-12-26 10:59:37.062   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\cryptography-50.0.0\LICENSE
+2026-12-26 10:59:37.062   Time stamp of our file: 2026-12-26T10:14:40.000Z
+2026-12-26 10:59:37.062   Installing the file.
+2026-12-26 10:59:37.063   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\cryptography-50.0.0
+2026-12-26 10:59:37.063   Successfully installed the file.
+2026-12-26 10:59:37.063   -- File entry --
+2026-12-26 10:59:37.063   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\cryptography-50.0.0\LICENSE.APACHE
+2026-12-26 10:59:37.063   Time stamp of our file: 2026-12-26T10:14:40.000Z
+2026-12-26 10:59:37.063   Installing the file.
+2026-12-26 10:59:37.064   Successfully installed the file.
+2026-12-26 10:59:37.064   -- File entry --
+2026-12-26 10:59:37.064   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\cryptography-50.0.0\LICENSE.BSD
+2026-12-26 10:59:37.064   Time stamp of our file: 2026-12-26T10:14:40.000Z
+2026-12-26 10:59:37.064   Installing the file.
+2026-12-26 10:59:37.066   Successfully installed the file.
+2026-12-26 10:59:37.066   -- File entry --
+2026-12-26 10:59:37.066   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\flatbuffers-25.12.19\flatbuffers-25.12.19-LICENSE.txt
+2026-12-26 10:59:37.066   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.066   Installing the file.
+2026-12-26 10:59:37.066   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\flatbuffers-25.12.19
+2026-12-26 10:59:37.066   Successfully installed the file.
+2026-12-26 10:59:37.066   -- File entry --
+2026-12-26 10:59:37.066   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\idna-3.18\LICENSE.md
+2026-12-26 10:59:37.066   Time stamp of our file: 2026-12-26T10:14:38.000Z
+2026-12-26 10:59:37.066   Installing the file.
+2026-12-26 10:59:37.066   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\idna-3.18
+2026-12-26 10:59:37.066   Successfully installed the file.
+2026-12-26 10:59:37.066   -- File entry --
+2026-12-26 10:59:37.066   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\jaraco.classes-3.4.0\LICENSE
+2026-12-26 10:59:37.066   Time stamp of our file: 2026-12-26T10:14:40.000Z
+2026-12-26 10:59:37.066   Installing the file.
+2026-12-26 10:59:37.066   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\jaraco.classes-3.4.0
+2026-12-26 10:59:37.068   Successfully installed the file.
+2026-12-26 10:59:37.068   -- File entry --
+2026-12-26 10:59:37.068   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\jaraco.context-6.1.2\LICENSE
+2026-12-26 10:59:37.068   Time stamp of our file: 2026-12-26T10:14:38.000Z
+2026-12-26 10:59:37.068   Installing the file.
+2026-12-26 10:59:37.068   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\jaraco.context-6.1.2
+2026-12-26 10:59:37.068   Successfully installed the file.
+2026-12-26 10:59:37.068   -- File entry --
+2026-12-26 10:59:37.068   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\jaraco.functools-4.6.0\LICENSE
+2026-12-26 10:59:37.068   Time stamp of our file: 2026-12-26T10:14:40.000Z
+2026-12-26 10:59:37.068   Installing the file.
+2026-12-26 10:59:37.068   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\jaraco.functools-4.6.0
+2026-12-26 10:59:37.068   Successfully installed the file.
+2026-12-26 10:59:37.068   -- File entry --
+2026-12-26 10:59:37.068   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\keyring-25.7.0\LICENSE
+2026-12-26 10:59:37.068   Time stamp of our file: 2026-12-26T10:14:40.000Z
+2026-12-26 10:59:37.068   Installing the file.
+2026-12-26 10:59:37.068   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\keyring-25.7.0
+2026-12-26 10:59:37.068   Successfully installed the file.
+2026-12-26 10:59:37.068   -- File entry --
+2026-12-26 10:59:37.068   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\loguru-0.7.3\loguru-0.7.3-LICENSE.txt
+2026-12-26 10:59:37.068   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.068   Installing the file.
+2026-12-26 10:59:37.070   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\loguru-0.7.3
+2026-12-26 10:59:37.070   Successfully installed the file.
+2026-12-26 10:59:37.070   -- File entry --
+2026-12-26 10:59:37.070   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\more-itertools-11.1.0\LICENSE
+2026-12-26 10:59:37.070   Time stamp of our file: 2026-12-26T10:14:38.000Z
+2026-12-26 10:59:37.070   Installing the file.
+2026-12-26 10:59:37.070   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\more-itertools-11.1.0
+2026-12-26 10:59:37.070   Successfully installed the file.
+2026-12-26 10:59:37.070   -- File entry --
+2026-12-26 10:59:37.070   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\numpy-1.26.4\LICENSE
+2026-12-26 10:59:37.070   Time stamp of our file: 2026-12-26T10:14:36.000Z
+2026-12-26 10:59:37.070   Installing the file.
+2026-12-26 10:59:37.070   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\numpy-1.26.4
+2026-12-26 10:59:37.070   Successfully installed the file.
+2026-12-26 10:59:37.070   -- File entry --
+2026-12-26 10:59:37.070   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\numpy-1.26.4\LICENSE-2.txt
+2026-12-26 10:59:37.070   Time stamp of our file: 2026-12-26T10:14:36.000Z
+2026-12-26 10:59:37.070   Installing the file.
+2026-12-26 10:59:37.072   Successfully installed the file.
+2026-12-26 10:59:37.072   -- File entry --
+2026-12-26 10:59:37.072   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\numpy-1.26.4\LICENSE.md
+2026-12-26 10:59:37.072   Time stamp of our file: 2026-12-26T10:14:36.000Z
+2026-12-26 10:59:37.072   Installing the file.
+2026-12-26 10:59:37.072   Successfully installed the file.
+2026-12-26 10:59:37.072   -- File entry --
+2026-12-26 10:59:37.072   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\numpy-1.26.4\LICENSE.txt
+2026-12-26 10:59:37.072   Time stamp of our file: 2026-12-26T10:14:36.000Z
+2026-12-26 10:59:37.072   Installing the file.
+2026-12-26 10:59:37.074   Successfully installed the file.
+2026-12-26 10:59:37.074   -- File entry --
+2026-12-26 10:59:37.074   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\onnxruntime-1.28.0\LICENSE
+2026-12-26 10:59:37.074   Time stamp of our file: 2026-12-26T10:14:40.000Z
+2026-12-26 10:59:37.074   Installing the file.
+2026-12-26 10:59:37.074   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\onnxruntime-1.28.0
+2026-12-26 10:59:37.074   Successfully installed the file.
+2026-12-26 10:59:37.074   -- File entry --
+2026-12-26 10:59:37.074   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\onnxruntime-1.28.0\ThirdPartyNotices.txt
+2026-12-26 10:59:37.074   Time stamp of our file: 2026-12-26T10:14:40.000Z
+2026-12-26 10:59:37.074   Installing the file.
+2026-12-26 10:59:37.078   Successfully installed the file.
+2026-12-26 10:59:37.078   -- File entry --
+2026-12-26 10:59:37.078   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\opencv-python-headless-4.11.0.86\LICENSE-3RD-PARTY.txt
+2026-12-26 10:59:37.078   Time stamp of our file: 2026-12-26T10:14:38.000Z
+2026-12-26 10:59:37.078   Installing the file.
+2026-12-26 10:59:37.078   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\opencv-python-headless-4.11.0.86
+2026-12-26 10:59:37.081   Successfully installed the file.
+2026-12-26 10:59:37.081   -- File entry --
+2026-12-26 10:59:37.081   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\opencv-python-headless-4.11.0.86\LICENSE.txt
+2026-12-26 10:59:37.081   Time stamp of our file: 2026-12-26T10:14:38.000Z
+2026-12-26 10:59:37.081   Installing the file.
+2026-12-26 10:59:37.081   Successfully installed the file.
+2026-12-26 10:59:37.081   -- File entry --
+2026-12-26 10:59:37.081   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\protobuf-7.35.1\LICENSE
+2026-12-26 10:59:37.081   Time stamp of our file: 2026-12-26T10:14:34.000Z
+2026-12-26 10:59:37.081   Installing the file.
+2026-12-26 10:59:37.081   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\protobuf-7.35.1
+2026-12-26 10:59:37.081   Successfully installed the file.
+2026-12-26 10:59:37.081   -- File entry --
+2026-12-26 10:59:37.081   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\PyNaCl-1.6.2\LICENSE
+2026-12-26 10:59:37.081   Time stamp of our file: 2026-12-26T10:14:40.000Z
+2026-12-26 10:59:37.081   Installing the file.
+2026-12-26 10:59:37.081   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\PyNaCl-1.6.2
+2026-12-26 10:59:37.083   Successfully installed the file.
+2026-12-26 10:59:37.083   -- File entry --
+2026-12-26 10:59:37.083   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\PyNaCl-1.6.2\LICENSE.libsodium.txt
+2026-12-26 10:59:37.083   Time stamp of our file: 2026-12-26T10:14:40.000Z
+2026-12-26 10:59:37.083   Installing the file.
+2026-12-26 10:59:37.083   Successfully installed the file.
+2026-12-26 10:59:37.083   -- File entry --
+2026-12-26 10:59:37.083   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\pywin32-ctypes-0.2.3\LICENSE.txt
+2026-12-26 10:59:37.083   Time stamp of our file: 2026-12-26T10:14:32.000Z
+2026-12-26 10:59:37.083   Installing the file.
+2026-12-26 10:59:37.083   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\pywin32-ctypes-0.2.3
+2026-12-26 10:59:37.083   Successfully installed the file.
+2026-12-26 10:59:37.083   -- File entry --
+2026-12-26 10:59:37.083   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\requests-2.34.2\LICENSE
+2026-12-26 10:59:37.083   Time stamp of our file: 2026-12-26T10:14:38.000Z
+2026-12-26 10:59:37.083   Installing the file.
+2026-12-26 10:59:37.083   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\requests-2.34.2
+2026-12-26 10:59:37.086   Successfully installed the file.
+2026-12-26 10:59:37.086   -- File entry --
+2026-12-26 10:59:37.086   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\requests-2.34.2\NOTICE
+2026-12-26 10:59:37.086   Time stamp of our file: 2026-12-26T10:14:38.000Z
+2026-12-26 10:59:37.086   Installing the file.
+2026-12-26 10:59:37.086   Successfully installed the file.
+2026-12-26 10:59:37.086   -- File entry --
+2026-12-26 10:59:37.086   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\sqlcipher3-0.6.2\LICENSE
+2026-12-26 10:59:37.086   Time stamp of our file: 2026-12-26T10:14:32.000Z
+2026-12-26 10:59:37.086   Installing the file.
+2026-12-26 10:59:37.086   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\sqlcipher3-0.6.2
+2026-12-26 10:59:37.086   Successfully installed the file.
+2026-12-26 10:59:37.086   -- File entry --
+2026-12-26 10:59:37.086   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\urllib3-2.7.0\LICENSE.txt
+2026-12-26 10:59:37.086   Time stamp of our file: 2026-12-26T10:14:32.000Z
+2026-12-26 10:59:37.086   Installing the file.
+2026-12-26 10:59:37.086   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\urllib3-2.7.0
+2026-12-26 10:59:37.087   Successfully installed the file.
+2026-12-26 10:59:37.087   -- File entry --
+2026-12-26 10:59:37.087   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\win32_setctime-1.2.0\LICENSE
+2026-12-26 10:59:37.088   Time stamp of our file: 2026-12-26T10:14:32.000Z
+2026-12-26 10:59:37.088   Installing the file.
+2026-12-26 10:59:37.088   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\python\win32_setctime-1.2.0
+2026-12-26 10:59:37.088   Successfully installed the file.
+2026-12-26 10:59:37.088   -- File entry --
+2026-12-26 10:59:37.088   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\supplemental\Apache-2.0.txt
+2026-12-26 10:59:37.088   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.088   Installing the file.
+2026-12-26 10:59:37.088   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\supplemental
+2026-12-26 10:59:37.088   Successfully installed the file.
+2026-12-26 10:59:37.088   -- File entry --
+2026-12-26 10:59:37.088   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\supplemental\InnoSetup-7.1.1-license.txt
+2026-12-26 10:59:37.088   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.088   Installing the file.
+2026-12-26 10:59:37.089   Successfully installed the file.
+2026-12-26 10:59:37.089   -- File entry --
+2026-12-26 10:59:37.089   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\supplemental\MIT-License.txt
+2026-12-26 10:59:37.089   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.089   Installing the file.
+2026-12-26 10:59:37.091   Successfully installed the file.
+2026-12-26 10:59:37.091   -- File entry --
+2026-12-26 10:59:37.091   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\supplemental\SQLCipher-BSD-3-Clause.txt
+2026-12-26 10:59:37.091   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.091   Installing the file.
+2026-12-26 10:59:37.092   Successfully installed the file.
+2026-12-26 10:59:37.092   -- File entry --
+2026-12-26 10:59:37.092   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\tooling\InnoSetup-license.txt
+2026-12-26 10:59:37.092   Time stamp of our file: 2026-10-26T00:00:00.000Z
+2026-12-26 10:59:37.092   Installing the file.
+2026-12-26 10:59:37.092   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\third_party_licenses\tooling
+2026-12-26 10:59:37.092   Successfully installed the file.
+2026-12-26 10:59:37.092   -- File entry --
+2026-12-26 10:59:37.092   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_argon2_cffi_bindings\_ffi.pyd
+2026-12-26 10:59:37.092   Time stamp of our file: 2026-12-26T10:52:14.000Z
+2026-12-26 10:59:37.092   Installing the file.
+2026-12-26 10:59:37.092   Creating directory: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\backend\_argon2_cffi_bindings
+2026-12-26 10:59:37.094   Successfully installed the file.
+2026-12-26 10:59:37.094   -- File entry --
+2026-12-26 10:59:37.094   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\licenses\desktop-runtime\FFMPEG.txt
+2026-12-26 10:59:37.094   Time stamp of our file: 2026-12-26T10:52:44.000Z
+2026-12-26 10:59:37.094   Dest file exists.
+2026-12-26 10:59:37.094   Time stamp of existing file: 2026-12-26T10:52:44.000Z
+2026-12-26 10:59:37.094   Installing the file.
+2026-12-26 10:59:37.094   Successfully installed the file.
+2026-12-26 10:59:37.095   -- File entry --
+2026-12-26 10:59:37.095   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\licenses\desktop-runtime\LICENSE
+2026-12-26 10:59:37.095   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.095   Dest file exists.
+2026-12-26 10:59:37.095   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.095   Installing the file.
+2026-12-26 10:59:37.095   Successfully installed the file.
+2026-12-26 10:59:37.095   -- File entry --
+2026-12-26 10:59:37.095   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\licenses\desktop-runtime\LICENSES.chromium.html
+2026-12-26 10:59:37.095   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.095   Dest file exists.
+2026-12-26 10:59:37.095   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.095   Installing the file.
+2026-12-26 10:59:37.134   Successfully installed the file.
+2026-12-26 10:59:37.134   -- File entry --
+2026-12-26 10:59:37.134   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\af.pak
+2026-12-26 10:59:37.136   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.136   Dest file exists.
+2026-12-26 10:59:37.136   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.136   Installing the file.
+2026-12-26 10:59:37.146   Successfully installed the file.
+2026-12-26 10:59:37.146   -- File entry --
+2026-12-26 10:59:37.147   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\am.pak
+2026-12-26 10:59:37.147   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.147   Dest file exists.
+2026-12-26 10:59:37.147   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.147   Installing the file.
+2026-12-26 10:59:37.160   Successfully installed the file.
+2026-12-26 10:59:37.160   -- File entry --
+2026-12-26 10:59:37.160   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\ar.pak
+2026-12-26 10:59:37.160   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.160   Dest file exists.
+2026-12-26 10:59:37.160   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.160   Installing the file.
+2026-12-26 10:59:37.174   Successfully installed the file.
+2026-12-26 10:59:37.174   -- File entry --
+2026-12-26 10:59:37.174   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\bg.pak
+2026-12-26 10:59:37.174   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.174   Dest file exists.
+2026-12-26 10:59:37.176   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.176   Installing the file.
+2026-12-26 10:59:37.190   Successfully installed the file.
+2026-12-26 10:59:37.190   -- File entry --
+2026-12-26 10:59:37.190   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\bn.pak
+2026-12-26 10:59:37.190   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.190   Dest file exists.
+2026-12-26 10:59:37.190   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.190   Installing the file.
+2026-12-26 10:59:37.206   Successfully installed the file.
+2026-12-26 10:59:37.206   -- File entry --
+2026-12-26 10:59:37.206   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\ca.pak
+2026-12-26 10:59:37.206   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.206   Dest file exists.
+2026-12-26 10:59:37.206   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.206   Installing the file.
+2026-12-26 10:59:37.217   Successfully installed the file.
+2026-12-26 10:59:37.217   -- File entry --
+2026-12-26 10:59:37.217   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\cs.pak
+2026-12-26 10:59:37.217   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.217   Dest file exists.
+2026-12-26 10:59:37.217   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.217   Installing the file.
+2026-12-26 10:59:37.229   Successfully installed the file.
+2026-12-26 10:59:37.229   -- File entry --
+2026-12-26 10:59:37.229   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\da.pak
+2026-12-26 10:59:37.229   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.229   Dest file exists.
+2026-12-26 10:59:37.229   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.229   Installing the file.
+2026-12-26 10:59:37.239   Successfully installed the file.
+2026-12-26 10:59:37.239   -- File entry --
+2026-12-26 10:59:37.239   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\de.pak
+2026-12-26 10:59:37.239   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.239   Dest file exists.
+2026-12-26 10:59:37.239   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.239   Installing the file.
+2026-12-26 10:59:37.250   Successfully installed the file.
+2026-12-26 10:59:37.251   -- File entry --
+2026-12-26 10:59:37.251   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\el.pak
+2026-12-26 10:59:37.251   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.251   Dest file exists.
+2026-12-26 10:59:37.251   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.251   Installing the file.
+2026-12-26 10:59:37.268   Successfully installed the file.
+2026-12-26 10:59:37.268   -- File entry --
+2026-12-26 10:59:37.268   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\en-GB.pak
+2026-12-26 10:59:37.268   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.268   Dest file exists.
+2026-12-26 10:59:37.268   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.268   Installing the file.
+2026-12-26 10:59:37.278   Successfully installed the file.
+2026-12-26 10:59:37.278   -- File entry --
+2026-12-26 10:59:37.278   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\en-US.pak
+2026-12-26 10:59:37.278   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.278   Dest file exists.
+2026-12-26 10:59:37.278   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.278   Installing the file.
+2026-12-26 10:59:37.286   Successfully installed the file.
+2026-12-26 10:59:37.286   -- File entry --
+2026-12-26 10:59:37.286   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\es-419.pak
+2026-12-26 10:59:37.286   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.286   Dest file exists.
+2026-12-26 10:59:37.286   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.286   Installing the file.
+2026-12-26 10:59:37.296   Successfully installed the file.
+2026-12-26 10:59:37.296   -- File entry --
+2026-12-26 10:59:37.296   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\es.pak
+2026-12-26 10:59:37.296   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.296   Dest file exists.
+2026-12-26 10:59:37.296   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.296   Installing the file.
+2026-12-26 10:59:37.306   Successfully installed the file.
+2026-12-26 10:59:37.306   -- File entry --
+2026-12-26 10:59:37.306   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\et.pak
+2026-12-26 10:59:37.306   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.306   Dest file exists.
+2026-12-26 10:59:37.306   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.306   Installing the file.
+2026-12-26 10:59:37.318   Successfully installed the file.
+2026-12-26 10:59:37.318   -- File entry --
+2026-12-26 10:59:37.318   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\fa.pak
+2026-12-26 10:59:37.318   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.318   Dest file exists.
+2026-12-26 10:59:37.318   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.318   Installing the file.
+2026-12-26 10:59:37.332   Successfully installed the file.
+2026-12-26 10:59:37.332   -- File entry --
+2026-12-26 10:59:37.332   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\fi.pak
+2026-12-26 10:59:37.332   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.332   Dest file exists.
+2026-12-26 10:59:37.332   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.332   Installing the file.
+2026-12-26 10:59:37.343   Successfully installed the file.
+2026-12-26 10:59:37.343   -- File entry --
+2026-12-26 10:59:37.343   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\fil.pak
+2026-12-26 10:59:37.343   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.343   Dest file exists.
+2026-12-26 10:59:37.343   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.343   Installing the file.
+2026-12-26 10:59:37.355   Successfully installed the file.
+2026-12-26 10:59:37.355   -- File entry --
+2026-12-26 10:59:37.355   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\fr.pak
+2026-12-26 10:59:37.355   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.355   Dest file exists.
+2026-12-26 10:59:37.355   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.355   Installing the file.
+2026-12-26 10:59:37.367   Successfully installed the file.
+2026-12-26 10:59:37.367   -- File entry --
+2026-12-26 10:59:37.367   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\gu.pak
+2026-12-26 10:59:37.367   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.367   Dest file exists.
+2026-12-26 10:59:37.367   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.367   Installing the file.
+2026-12-26 10:59:37.385   Successfully installed the file.
+2026-12-26 10:59:37.385   -- File entry --
+2026-12-26 10:59:37.385   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\he.pak
+2026-12-26 10:59:37.385   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.385   Dest file exists.
+2026-12-26 10:59:37.385   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.385   Installing the file.
+2026-12-26 10:59:37.397   Successfully installed the file.
+2026-12-26 10:59:37.397   -- File entry --
+2026-12-26 10:59:37.397   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\hi.pak
+2026-12-26 10:59:37.397   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.397   Dest file exists.
+2026-12-26 10:59:37.398   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.398   Installing the file.
+2026-12-26 10:59:37.416   Successfully installed the file.
+2026-12-26 10:59:37.416   -- File entry --
+2026-12-26 10:59:37.416   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\hr.pak
+2026-12-26 10:59:37.416   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.416   Dest file exists.
+2026-12-26 10:59:37.416   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.416   Installing the file.
+2026-12-26 10:59:37.428   Successfully installed the file.
+2026-12-26 10:59:37.428   -- File entry --
+2026-12-26 10:59:37.428   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\hu.pak
+2026-12-26 10:59:37.428   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.428   Dest file exists.
+2026-12-26 10:59:37.428   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.428   Installing the file.
+2026-12-26 10:59:37.440   Successfully installed the file.
+2026-12-26 10:59:37.440   -- File entry --
+2026-12-26 10:59:37.440   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\id.pak
+2026-12-26 10:59:37.440   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.440   Dest file exists.
+2026-12-26 10:59:37.440   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.440   Installing the file.
+2026-12-26 10:59:37.450   Successfully installed the file.
+2026-12-26 10:59:37.450   -- File entry --
+2026-12-26 10:59:37.450   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\it.pak
+2026-12-26 10:59:37.450   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.450   Dest file exists.
+2026-12-26 10:59:37.450   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.450   Installing the file.
+2026-12-26 10:59:37.461   Successfully installed the file.
+2026-12-26 10:59:37.461   -- File entry --
+2026-12-26 10:59:37.461   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\ja.pak
+2026-12-26 10:59:37.462   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.462   Dest file exists.
+2026-12-26 10:59:37.462   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.462   Installing the file.
+2026-12-26 10:59:37.473   Successfully installed the file.
+2026-12-26 10:59:37.473   -- File entry --
+2026-12-26 10:59:37.473   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\kn.pak
+2026-12-26 10:59:37.473   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.473   Dest file exists.
+2026-12-26 10:59:37.473   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.475   Installing the file.
+2026-12-26 10:59:37.493   Successfully installed the file.
+2026-12-26 10:59:37.493   -- File entry --
+2026-12-26 10:59:37.493   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\ko.pak
+2026-12-26 10:59:37.493   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.493   Dest file exists.
+2026-12-26 10:59:37.493   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.493   Installing the file.
+2026-12-26 10:59:37.505   Successfully installed the file.
+2026-12-26 10:59:37.505   -- File entry --
+2026-12-26 10:59:37.505   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\lt.pak
+2026-12-26 10:59:37.505   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.505   Dest file exists.
+2026-12-26 10:59:37.505   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.505   Installing the file.
+2026-12-26 10:59:37.517   Successfully installed the file.
+2026-12-26 10:59:37.517   -- File entry --
+2026-12-26 10:59:37.517   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\lv.pak
+2026-12-26 10:59:37.517   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.517   Dest file exists.
+2026-12-26 10:59:37.517   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.517   Installing the file.
+2026-12-26 10:59:37.530   Successfully installed the file.
+2026-12-26 10:59:37.530   -- File entry --
+2026-12-26 10:59:37.530   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\ml.pak
+2026-12-26 10:59:37.530   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.530   Dest file exists.
+2026-12-26 10:59:37.530   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.530   Installing the file.
+2026-12-26 10:59:37.548   Successfully installed the file.
+2026-12-26 10:59:37.548   -- File entry --
+2026-12-26 10:59:37.548   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\mr.pak
+2026-12-26 10:59:37.549   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.549   Dest file exists.
+2026-12-26 10:59:37.549   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.549   Installing the file.
+2026-12-26 10:59:37.564   Successfully installed the file.
+2026-12-26 10:59:37.564   -- File entry --
+2026-12-26 10:59:37.564   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\ms.pak
+2026-12-26 10:59:37.566   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.566   Dest file exists.
+2026-12-26 10:59:37.566   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.566   Installing the file.
+2026-12-26 10:59:37.576   Successfully installed the file.
+2026-12-26 10:59:37.576   -- File entry --
+2026-12-26 10:59:37.576   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\nb.pak
+2026-12-26 10:59:37.576   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.576   Dest file exists.
+2026-12-26 10:59:37.576   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.576   Installing the file.
+2026-12-26 10:59:37.586   Successfully installed the file.
+2026-12-26 10:59:37.586   -- File entry --
+2026-12-26 10:59:37.586   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\nl.pak
+2026-12-26 10:59:37.586   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.586   Dest file exists.
+2026-12-26 10:59:37.586   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.586   Installing the file.
+2026-12-26 10:59:37.596   Successfully installed the file.
+2026-12-26 10:59:37.596   -- File entry --
+2026-12-26 10:59:37.596   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\pl.pak
+2026-12-26 10:59:37.596   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.596   Dest file exists.
+2026-12-26 10:59:37.598   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.598   Installing the file.
+2026-12-26 10:59:37.608   Successfully installed the file.
+2026-12-26 10:59:37.608   -- File entry --
+2026-12-26 10:59:37.608   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\pt-BR.pak
+2026-12-26 10:59:37.608   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.608   Dest file exists.
+2026-12-26 10:59:37.608   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.608   Installing the file.
+2026-12-26 10:59:37.620   Successfully installed the file.
+2026-12-26 10:59:37.620   -- File entry --
+2026-12-26 10:59:37.620   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\pt-PT.pak
+2026-12-26 10:59:37.620   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.620   Dest file exists.
+2026-12-26 10:59:37.620   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.620   Installing the file.
+2026-12-26 10:59:37.630   Successfully installed the file.
+2026-12-26 10:59:37.630   -- File entry --
+2026-12-26 10:59:37.630   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\ro.pak
+2026-12-26 10:59:37.630   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.630   Dest file exists.
+2026-12-26 10:59:37.630   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.630   Installing the file.
+2026-12-26 10:59:37.642   Successfully installed the file.
+2026-12-26 10:59:37.642   -- File entry --
+2026-12-26 10:59:37.642   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\ru.pak
+2026-12-26 10:59:37.642   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.642   Dest file exists.
+2026-12-26 10:59:37.642   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.642   Installing the file.
+2026-12-26 10:59:37.656   Successfully installed the file.
+2026-12-26 10:59:37.656   -- File entry --
+2026-12-26 10:59:37.656   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\sk.pak
+2026-12-26 10:59:37.656   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.656   Dest file exists.
+2026-12-26 10:59:37.656   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.656   Installing the file.
+2026-12-26 10:59:37.667   Successfully installed the file.
+2026-12-26 10:59:37.667   -- File entry --
+2026-12-26 10:59:37.669   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\sl.pak
+2026-12-26 10:59:37.669   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.669   Dest file exists.
+2026-12-26 10:59:37.669   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.669   Installing the file.
+2026-12-26 10:59:37.681   Successfully installed the file.
+2026-12-26 10:59:37.681   -- File entry --
+2026-12-26 10:59:37.681   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\sr.pak
+2026-12-26 10:59:37.681   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.681   Dest file exists.
+2026-12-26 10:59:37.681   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.681   Installing the file.
+2026-12-26 10:59:37.695   Successfully installed the file.
+2026-12-26 10:59:37.695   -- File entry --
+2026-12-26 10:59:37.695   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\sv.pak
+2026-12-26 10:59:37.695   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.695   Dest file exists.
+2026-12-26 10:59:37.695   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.695   Installing the file.
+2026-12-26 10:59:37.706   Successfully installed the file.
+2026-12-26 10:59:37.706   -- File entry --
+2026-12-26 10:59:37.706   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\sw.pak
+2026-12-26 10:59:37.706   Time stamp of our file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.706   Dest file exists.
+2026-12-26 10:59:37.706   Time stamp of existing file: 2026-12-26T10:52:38.000Z
+2026-12-26 10:59:37.706   Installing the file.
+2026-12-26 10:59:37.717   Successfully installed the file.
+2026-12-26 10:59:37.717   -- File entry --
+2026-12-26 10:59:37.717   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\ta.pak
+2026-12-26 10:59:37.717   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.717   Dest file exists.
+2026-12-26 10:59:37.717   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.717   Installing the file.
+2026-12-26 10:59:37.736   Successfully installed the file.
+2026-12-26 10:59:37.736   -- File entry --
+2026-12-26 10:59:37.736   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\te.pak
+2026-12-26 10:59:37.736   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.736   Dest file exists.
+2026-12-26 10:59:37.736   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.736   Installing the file.
+2026-12-26 10:59:37.754   Successfully installed the file.
+2026-12-26 10:59:37.754   -- File entry --
+2026-12-26 10:59:37.754   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\th.pak
+2026-12-26 10:59:37.754   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.754   Dest file exists.
+2026-12-26 10:59:37.754   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.754   Installing the file.
+2026-12-26 10:59:37.769   Successfully installed the file.
+2026-12-26 10:59:37.769   -- File entry --
+2026-12-26 10:59:37.769   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\tr.pak
+2026-12-26 10:59:37.769   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.769   Dest file exists.
+2026-12-26 10:59:37.769   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.769   Installing the file.
+2026-12-26 10:59:37.781   Successfully installed the file.
+2026-12-26 10:59:37.781   -- File entry --
+2026-12-26 10:59:37.781   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\uk.pak
+2026-12-26 10:59:37.781   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.781   Dest file exists.
+2026-12-26 10:59:37.781   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.781   Installing the file.
+2026-12-26 10:59:37.795   Successfully installed the file.
+2026-12-26 10:59:37.795   -- File entry --
+2026-12-26 10:59:37.795   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\ur.pak
+2026-12-26 10:59:37.795   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.795   Dest file exists.
+2026-12-26 10:59:37.797   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.797   Installing the file.
+2026-12-26 10:59:37.809   Successfully installed the file.
+2026-12-26 10:59:37.811   -- File entry --
+2026-12-26 10:59:37.811   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\vi.pak
+2026-12-26 10:59:37.811   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.811   Dest file exists.
+2026-12-26 10:59:37.811   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.811   Installing the file.
+2026-12-26 10:59:37.823   Successfully installed the file.
+2026-12-26 10:59:37.823   -- File entry --
+2026-12-26 10:59:37.823   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\zh-CN.pak
+2026-12-26 10:59:37.823   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.823   Dest file exists.
+2026-12-26 10:59:37.823   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.823   Installing the file.
+2026-12-26 10:59:37.835   Successfully installed the file.
+2026-12-26 10:59:37.835   -- File entry --
+2026-12-26 10:59:37.835   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\locales\zh-TW.pak
+2026-12-26 10:59:37.835   Time stamp of our file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.835   Dest file exists.
+2026-12-26 10:59:37.835   Time stamp of existing file: 2026-12-26T10:52:40.000Z
+2026-12-26 10:59:37.835   Installing the file.
+2026-12-26 10:59:37.845   Successfully installed the file.
+2026-12-26 10:59:37.845   -- File entry --
+2026-12-26 10:59:37.845   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\resources\app.asar
+2026-12-26 10:59:37.845   Time stamp of our file: 2026-12-26T10:52:42.000Z
+2026-12-26 10:59:37.845   Dest file exists.
+2026-12-26 10:59:37.845   Time stamp of existing file: 2026-12-26T10:52:42.000Z
+2026-12-26 10:59:37.845   Installing the file.
+2026-12-26 10:59:37.847   Successfully installed the file.
+2026-12-26 10:59:37.847   -- File entry --
+2026-12-26 10:59:37.847   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\EULA.txt
+2026-12-26 10:59:37.847   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.847   Dest file exists.
+2026-12-26 10:59:37.847   Time stamp of existing file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.847   Installing the file.
+2026-12-26 10:59:37.847   Successfully installed the file.
+2026-12-26 10:59:37.847   -- File entry --
+2026-12-26 10:59:37.847   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\LICENSE
+2026-12-26 10:59:37.847   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.847   Dest file exists.
+2026-12-26 10:59:37.847   Time stamp of existing file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.847   Installing the file.
+2026-12-26 10:59:37.847   Successfully installed the file.
+2026-12-26 10:59:37.849   -- File entry --
+2026-12-26 10:59:37.849   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\THIRD_PARTY_NOTICES.md
+2026-12-26 10:59:37.849   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.849   Dest file exists.
+2026-12-26 10:59:37.849   Time stamp of existing file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.849   Installing the file.
+2026-12-26 10:59:37.849   Successfully installed the file.
+2026-12-26 10:59:37.849   -- File entry --
+2026-12-26 10:59:37.849   Dest filename: \\?\C:\Program Files\SentriFace Edge Desktop Experimental\support\Remove-OfflinePolicy.ps1
+2026-12-26 10:59:37.849   Time stamp of our file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.849   Dest file exists.
+2026-12-26 10:59:37.849   Time stamp of existing file: 2026-12-26T10:14:02.000Z
+2026-12-26 10:59:37.849   Installing the file.
+2026-12-26 10:59:37.850   Successfully installed the file.
+2026-12-26 10:59:37.850   -- Icon entry --
+2026-12-26 10:59:37.850   Dest filename: C:\ProgramData\Microsoft\Windows\Start Menu\Programs\SentriFace Edge Flex Desktop (Experimental).lnk
+2026-12-26 10:59:37.850   Creating the icon.
+2026-12-26 10:59:37.886   Successfully created the icon.
+2026-12-26 10:59:37.890   -- Registry entry --
+2026-12-26 10:59:37.890   Key: HKEY_LOCAL_MACHINE\Software\SentriFace\EdgeDesktopExperimental
+2026-12-26 10:59:37.891   Value name: Edition
+2026-12-26 10:59:37.891   Creating or opening the key.
+2026-12-26 10:59:37.891   Creating or setting the value.
+2026-12-26 10:59:37.891   Successfully created or set the value.
+2026-12-26 10:59:37.891   -- Registry entry --
+2026-12-26 10:59:37.891   Key: HKEY_LOCAL_MACHINE\Software\SentriFace\EdgeDesktopExperimental
+2026-12-26 10:59:37.891   Value name: Build
+2026-12-26 10:59:37.891   Creating or opening the key.
+2026-12-26 10:59:37.891   Creating or setting the value.
+2026-12-26 10:59:37.891   Successfully created or set the value.
+2026-12-26 10:59:37.891   Saving uninstall information.
+2026-12-26 10:59:37.891   Renaming uninstaller.
+2026-12-26 10:59:37.892   Deleting uninstall key left over from previous administrative 64-bit install.
+2026-12-26 10:59:37.892   Creating new uninstall key: HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\{D3CB9A37-9965-46F6-AD8B-CEA056D940E4}_is1
+2026-12-26 10:59:37.892   Writing uninstall key values.
+2026-12-26 10:59:37.892   Detected previous non administrative install? No
+2026-12-26 10:59:37.892   Detected previous administrative 32-bit install? No
+2026-12-26 10:59:38.152   Installation process succeeded.
+2026-12-26 10:59:38.152   Need to restart Windows? No
+2026-12-26 10:59:38.154   Deinitializing Setup.
+2026-12-26 10:59:38.158   Log closed.
