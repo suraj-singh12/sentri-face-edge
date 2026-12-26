@@ -335,13 +335,16 @@ host.events.on('shown', async win => {
     } else if (scenario === 'interrupt') {
       await run('workspace');
       await contents.executeJavaScript('(' + workflows + ')("pickerArm", null)', true);
+      let interrupted = false;
       host.events.on('request', (allowed, details) => {
         if (allowed && /\/api\/(upload-chunk|recognize)$/.test(new URL(details.url).pathname) && !host.host.closing) {
+          interrupted = true;
           emit('interrupted', new URL(details.url).pathname);
           setTimeout(() => win.close(), 15);
         }
       });
-      void run('upload', png).catch(() => { emit('failed', 'upload did not start'); win.close(); });
+      // Closing the window ends the page, so the upload's own promise rejects. That is expected.
+      void run('upload', png).catch(() => { if (!interrupted) { emit('failed', 'upload did not start'); win.close(); } });
       return;
     } else if (scenario === 'bench') {
       await run('workspace');
