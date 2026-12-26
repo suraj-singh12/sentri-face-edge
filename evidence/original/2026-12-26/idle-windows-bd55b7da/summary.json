@@ -1,0 +1,21 @@
+{
+  "summary": {
+    "arms": {},
+    "cycles": {
+      "count": 0,
+      "clean": 0
+    },
+    "survivors": 0,
+    "failures": [],
+    "profile_secret_matches": 0,
+    "library_plaintext_matches": 0
+  },
+  "checks": {
+    "idle_session_lasts_28_minutes": true,
+    "idle_lock_despite_polling": true,
+    "idle_background_polling_observed": true,
+    "idle_polls_all_declared_background": true
+  },
+  "runtime": "45.8.2",
+  "revision": "bd55b7dae5d21342b4892dfa5d4be3c22e528ccd"
+}
