@@ -3,6 +3,7 @@ on:
   push:
     branches: [feature/issue-200-hosted-qualification]
     paths:
+      - '.github/workflows/phase2-hosted.yml'
       - '.gitattributes'
       - 'models/calibration.json'
       - 'models/phase2-evaluation-v1.json'
@@ -52,7 +53,8 @@ jobs:
     if: "!startsWith(github.event.head_commit.message, '[windows-pins]')"
     name: Synthetic / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # Full scope runs the complete default pytest collection (about 20 minutes on Windows).
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -83,6 +85,11 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm test
+      - name: Rebuilt UI assets match the committed bundle
+        if: runner.os == 'Linux' && env.P2_SCOPE == 'full'
+        run: |
+          npm --prefix frontend run build
+          git diff --exit-code -- src/sentriface/ui_static
       - name: Locked dependencies and QA tools
         if: '!cancelled()'
         id: deps
@@ -101,6 +108,19 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: /evidence/phase-2/p2.2-p2.3/2026-12-21-windows-consolidated/summary.json
+      - name: Original pinned bytes for the Windows checkout comparison
+        if: "!cancelled() && runner.os == 'Windows' && env.P2_SCOPE == 'full' && steps.deps.outcome == 'success'"
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 82af2c515c91309e816dc62fd50767679f73a89a
+          path: .before
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /models/calibration.json
+            /models/phase2-evaluation-v1.json
+            /qa-evidence/phase2/mapir-conservative-v1.json
       - name: Frozen dev comparison for 199 and 220
         if: "!cancelled() && runner.os == 'Windows' && steps.deps.outcome == 'success'"
         uses: actions/checkout@v4

@@ -26,10 +26,13 @@ def reset(data_dir: Path, *, linux_source: bool = False, phase2: bool = False) -
         if not (checkout / ".git").exists() or not marker.is_file():
             raise ValueError("Reset requires a launcher-initialized Phase 2 checkout")
         protected_paths = (parent.parent, parent, expected, marker)
+        refusal = "Reset is limited to the checkout's Phase 2 library"
     else:
         protected_paths = (home, home / "Library", expected.parent, expected)
+        # Keep the established source-development refusal unchanged (#177).
+        refusal = "Reset is limited to the exact default SentriFace-Dev authority"
     if data_dir != expected or any(path.is_symlink() for path in protected_paths):
-        raise ValueError("Reset is limited to the selected development authority")
+        raise ValueError(refusal)
     if expected.resolve() == production.resolve():
         raise ValueError("Development authority resolves to installed-product data")
 
