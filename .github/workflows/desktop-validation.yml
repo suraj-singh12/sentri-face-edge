@@ -6,7 +6,9 @@ name: Desktop validation
 # JSON and screenshots of the synthetic interface, kept for 14 days.
 on:
   push:
-    branches: [feature/236-standalone-desktop]
+    # Desktop topic branches and the desktop integration branch (#236). PRs into the
+    # integration branch qualify here on their head; ci.yml runs the repository suites.
+    branches: ['feature/236-*', integration/standalone-desktop]
     paths:
       - '.github/workflows/desktop-validation.yml'
       - 'desktop/**'
@@ -16,6 +18,7 @@ on:
       - 'tests/test_desktop_service.py'
       - 'tests/test_operator_drafts.py'
       - 'tests/test_activity_classification.py'
+      - 'tests/test_os_network_policy.py'
   workflow_dispatch:
     inputs:
       platforms:
@@ -41,7 +44,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event.inputs.platforms || '["windows-latest","ubuntu-22.04","ubuntu-24.04"]') }}
+        # Every push qualifies one common revision on all four platforms.
+        os: ${{ fromJSON(github.event.inputs.platforms || '["windows-latest","ubuntu-22.04","ubuntu-24.04","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     env:
@@ -74,7 +78,7 @@ jobs:
       - name: Desktop host unit tests
         run: node --test desktop/test/host.test.cjs
       - name: Focused backend tests
-        run: python -m pytest -q tests/test_desktop_service.py tests/test_operator_drafts.py tests/test_activity_classification.py tests/test_one_window_auth.py
+        run: python -m pytest -q tests/test_desktop_service.py tests/test_operator_drafts.py tests/test_activity_classification.py tests/test_one_window_auth.py tests/test_os_network_policy.py
       - name: Real-window acceptance (Windows)
         if: runner.os == 'Windows'
         timeout-minutes: 28

@@ -157,7 +157,8 @@ async (step, arg) => {
     return true;
   }
   if (step === 'pickerResult') {
-    const result = await wait(() => document.body.dataset.picker, 'picker ' + arg, 30000).catch(() => null);
+    // The orchestrator waits up to 30 s for the OS dialog, then answers it.
+    const result = await wait(() => document.body.dataset.picker, 'picker ' + arg, 45000).catch(() => null);
     if (arg === 'select' && result === 'change') {
       await wait(() => one('[aria-label="Recognition results"]') && button('Save as an Event…'), 'picked result', 30000);
     }
@@ -165,13 +166,33 @@ async (step, arg) => {
   }
   if (step === 'backupExport') {
     await settings('Backups & restore');
+    const rows = () => all('button').filter(el => visible(el) && /^Actions for the backup made/.test(el.getAttribute('aria-label') || ''));
+    const before = rows().length;
     await click('Create Backup');
     // Settings creates the backup directly. The shell's reminder asks first.
     const confirm = await wait(() => dialog() && button('Create backup', dialog()), 'confirm', 3000).catch(() => null);
     if (confirm) confirm.click();
-    const actions = await wait(() => all('button').find(el => visible(el) && /^Actions for the backup made/.test(el.getAttribute('aria-label') || '')), 'backup row', 60000);
-    actions.click();
-    await click(/^Download backup /);
+    // Wait until the new row exists and creation has finished re-rendering the list.
+    await wait(() => rows().length > before && !all('button').some(el => visible(el) && /^Creating/.test(clean(el.textContent))), 'backup row', 60000);
+    await sleep(700);
+    const openMenu = async () => {
+      const target = rows()[0];
+      target.scrollIntoView({ block: 'center' });
+      await paint();
+      target.click();
+      return wait(() => button(/^Download backup /), 'download menu item', 6000);
+    };
+    // One bounded retry: a list re-render can close the menu as it opens.
+    const item = await openMenu().catch(async () => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await sleep(800);
+      return openMenu();
+    }).catch(() => {
+      const seen = all('[role=menuitem], button').filter(visible).map(named).filter(name => /backup/i.test(name)).slice(0, 12);
+      throw Error('wait:download menu item; visible: ' + JSON.stringify(seen));
+    });
+    item.click();
+    await paint();
     const scope = () => dialog('Export encrypted backup') || dialog();
     await fill('Passphrase', arg.passphrase, scope);
     await fill('Confirm passphrase', arg.passphrase, scope);

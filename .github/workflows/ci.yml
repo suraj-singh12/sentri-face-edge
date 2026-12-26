@@ -14,12 +14,16 @@ on:
       - 'release-*'
       - v2-hardening-followups
       - dev
+      # Standalone desktop engineering integrates here before any owner-approved promotion (#236).
+      - integration/standalone-desktop
   pull_request:
     branches:
       - main
       - 'release-*'
       - v2-hardening-followups
       - dev
+      # Standalone desktop engineering integrates here before any owner-approved promotion (#236).
+      - integration/standalone-desktop
   merge_group:
     types: [checks_requested]
 

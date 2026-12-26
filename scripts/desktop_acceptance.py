@@ -201,6 +201,9 @@ class Lab:
                         record.setdefault("workflows", {})[value[0]] = {"ok": value[1], "detail": value[2]}
                     if name == "picker":
                         threading.Thread(target=self.answer_picker, args=(proc.pid, value, record), daemon=True).start()
+                    if name == "picker-cleanup":
+                        record.setdefault("picker_diagnostics", []).append(desktop_native_dialog.diagnose(proc.pid))
+                        desktop_native_dialog.dismiss(proc.pid)
                     if name in {"ready", "shown", "gate", "workspace"} and f"{name}_ms" not in record:
                         record[f"{name}_ms"] = at - started
                     if name == "spawned" and value:
@@ -432,6 +435,9 @@ def verdicts(records: list[dict]) -> dict:
         "no_profile_secrets": all(r.get("profile", {}).get("matches", 0) == 0 for r in records if "profile" in r),
         "no_library_plaintext": all(r.get("library_plaintext_matches", 0) == 0 for r in records if "library_plaintext_matches" in r),
         "no_stderr_secrets": not any(r.get("stderr_secret") for r in records),
+        "shutdown_during_backup_and_checkpoint": by.get("busy-close", {}).get("code") == 0
+        and ev("busy-close").get("busy-sent") == ["/api/backups", "/api/drafts"] and ev("busy-close").get("ended") == [0, 0]
+        and (ev("after-busy").get("after-busy") or {}).get("backups", 0) >= 1 and (ev("after-busy").get("after-busy") or {}).get("draft") is True,
         "interrupted_upload_drains": by.get("interrupt", {}).get("code") == 0 and ev("interrupt").get("ended") == [0, 0]
         and "interrupted" in ev("interrupt") and bool(ev("after-interrupt").get("workspace")),
     }
@@ -466,8 +472,8 @@ def workflow_checks(records: list[dict], picker: bool) -> dict:
         "civilian_licence_panel": bool(detail("civilian-licence-panel", civilian)),
     }
     if picker:
-        checks["native_picker_cancel"] = detail("picker-cancel") == "cancel"
-        checks["native_picker_select"] = detail("picker-select") == "change"
+        checks["native_picker_cancel"] = (detail("picker-cancel") or {}).get("result") == "cancel"
+        checks["native_picker_select"] = (detail("picker-select") or {}).get("result") == "change"
     return checks
 
 
@@ -515,6 +521,8 @@ def main() -> int:
             lab.launch("cycle", label="after-abnormal")
             lab.launch("interrupt")
             lab.launch("cycle", label="after-interrupt")
+            lab.launch("busy-close", "busy")
+            lab.launch("after-busy", "busy")
         if want("workflows"):
             lab.launch("workflows", "workflows", profile="defence", timeout=420)
             lab.launch("workflows-civilian", "workflows", profile="civilian", timeout=180)

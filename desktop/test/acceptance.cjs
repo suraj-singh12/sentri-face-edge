@@ -47,7 +47,8 @@ const idleRequests = [];
 let idleWatch = false;
 const png = process.env.SFE_ACCEPTANCE_PNG ? fs.readFileSync(process.env.SFE_ACCEPTANCE_PNG).toString('base64') : '';
 for (const name of ['spawned', 'ready', 'renderer-gone', 'renderer-recovered', 'backend-lost', 'startup-failed',
-  'activated', 'closing', 'ended', 'lock', 'external-blocked', 'navigation-blocked', 'profile-swept', 'duplicate', 'download', 'load-failed', 'load-retry']) {
+  'activated', 'closing', 'ended', 'lock', 'external-blocked', 'navigation-blocked', 'profile-swept', 'duplicate', 'download', 'load-failed', 'load-retry',
+  'finishing-shown', 'finishing-stalled', 'backend-status']) {
   host.events.on(name, (...values) => emit(name, values.filter(v => typeof v !== 'object' || v === null || !('getURL' in v))));
 }
 let blocked = 0;
@@ -252,15 +253,23 @@ host.events.on('shown', async win => {
         }
         for (const action of nativePicker ? ['cancel', 'select'] : []) {
           await attempt('picker-' + action, async () => {
-            await flow('pickerArm');
-            emit('picker', action);
-            win.focus();
-            contents.focus();
-            await contents.executeJavaScript("document.querySelector('input.hidden-file').click(), true", true);
-            const result = await flow('pickerResult', action);
-            if (action === 'select') await shot('picker-selected');
-            if (result !== (action === 'cancel' ? 'cancel' : 'change')) throw Error('picker result ' + result);
-            return result;
+            const expected = action === 'cancel' ? 'cancel' : 'change';
+            // One bounded retry, only after the orchestrator has dismissed any late dialog.
+            for (let tries = 1; tries <= 2; tries += 1) {
+              await flow('pickerArm');
+              emit('picker', action);
+              win.focus();
+              contents.focus();
+              await contents.executeJavaScript("document.querySelector('input.hidden-file').click(), true", true);
+              const result = await flow('pickerResult', action);
+              if (result === expected) {
+                if (action === 'select') await shot('picker-selected');
+                return { result, tries };
+              }
+              emit('picker-cleanup', action);
+              await delay(3000);
+            }
+            throw Error('picker result missing after retry');
           });
         }
         await attempt('draft', async () => {
@@ -332,6 +341,38 @@ host.events.on('shown', async win => {
       }
       emit('idle-requests', summary);
       await shot('idle-expired');
+    } else if (scenario === 'busy-close') {
+      await run('workspace');
+      // Start a backup and a draft checkpoint, then close as soon as both have been sent.
+      const sent = new Set();
+      const watch = (allowed, details) => {
+        const route = new URL(details.url).pathname;
+        if (allowed && details.method === 'POST' && ['/api/backups', '/api/drafts'].includes(route)) sent.add(route);
+      };
+      host.events.on('request', watch);
+      await contents.executeJavaScript(`(() => {
+        const token = document.querySelector('meta[name="sentriface-session-token"]').content;
+        const headers = { 'X-SentriFace-Session': token, 'Content-Type': 'application/json' };
+        fetch('/api/backups', { method: 'POST', headers, body: '{}' }).catch(() => {});
+        fetch('/api/drafts', { method: 'POST', headers, body: JSON.stringify({ entries: {
+          'sentriface.recognize.eventDraft': { eventOccasion: ${JSON.stringify(canary)} } } }) }).catch(() => {});
+        return true;
+      })()`, true);
+      for (let i = 0; i < 100 && sent.size < 2; i += 1) await delay(20);
+      await delay(150);
+      emit('busy-sent', [...sent].sort());
+      host.events.off('request', watch);
+      host.events.on('backend-status', status => { if (status.status === 'draining') emit('drained-active', status.active); });
+      return win.close();
+    } else if (scenario === 'after-busy') {
+      const result = await contents.executeJavaScript(`(async () => {
+        const token = document.querySelector('meta[name="sentriface-session-token"]').content;
+        const headers = { 'X-SentriFace-Session': token, 'X-SentriFace-Activity': 'background' };
+        const backups = await (await fetch('/api/backups', { headers })).json();
+        const drafts = await (await fetch('/api/drafts', { headers })).json();
+        return { backups: (backups.backups || []).length, draft: JSON.stringify(drafts.entries || {}).includes(${JSON.stringify(canary)}) };
+      })()`, true);
+      emit('after-busy', result);
     } else if (scenario === 'interrupt') {
       await run('workspace');
       await contents.executeJavaScript('(' + workflows + ')("pickerArm", null)', true);

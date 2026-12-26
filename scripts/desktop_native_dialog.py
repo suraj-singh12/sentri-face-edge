@@ -25,6 +25,9 @@ def available() -> bool:
     return False
 
 
+DIALOG_WAIT_SECONDS = 30  # A fresh hosted runner can take over 10 s to create its first shell dialog.
+
+
 def choose(pid: int, action: str, file: Path) -> None:
     if action not in {"cancel", "select"}:
         raise ValueError(action)
@@ -61,14 +64,15 @@ def _windows(pid: int, action: str, file: Path) -> None:
             found.append(hwnd)
         return True
 
-    for _ in range(100):
+    deadline = time.monotonic() + DIALOG_WAIT_SECONDS
+    while time.monotonic() < deadline:
         found.clear()
         user32.EnumWindows(callback(visit), 0)
         if found:
             break
         time.sleep(0.1)
     if len(found) != 1:
-        raise RuntimeError(f"Expected one file dialog, found {len(found)}")
+        raise RuntimeError(f"Expected one file dialog within {DIALOG_WAIT_SECONDS} s, found {len(found)}")
     dialog = w.HWND(found[0])
     time.sleep(0.5)
     if action == "select":
@@ -110,3 +114,61 @@ def _linux(pid: int, action: str, file: Path) -> None:
     size = dict(line.split("=") for line in xdotool("getwindowgeometry", "--shell", picker).splitlines() if "=" in line)
     # The dialog's Open button sits at its lower right.
     xdotool("mousemove", "--window", picker, str(int(size["WIDTH"]) - 51), str(int(size["HEIGHT"]) - 30), "click", "1")
+
+
+def _windows_tree_windows(pid: int) -> list[dict]:
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    user32 = c.windll.user32
+    callback = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    try:
+        tree = {pid, *(child.pid for child in psutil.Process(pid).children(recursive=True))}
+    except psutil.Error:
+        return []
+    windows: list[dict] = []
+
+    def visit(hwnd, _):
+        process = w.DWORD()
+        user32.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(process))
+        if process.value in tree and user32.IsWindowVisible(w.HWND(hwnd)):
+            name = c.create_unicode_buffer(128)
+            title = c.create_unicode_buffer(256)
+            user32.GetClassNameW(w.HWND(hwnd), name, 128)
+            user32.GetWindowTextW(w.HWND(hwnd), title, 256)
+            windows.append({"hwnd": int(hwnd), "class": name.value, "title": title.value[:80]})
+        return True
+
+    user32.EnumWindows(callback(visit), 0)
+    return windows
+
+
+def diagnose(pid: int) -> dict:
+    """Visible windows of the host's process tree, for a failed chooser step."""
+    if sys.platform != "win32":
+        return {"platform": sys.platform}
+    try:
+        import ctypes as c
+
+        foreground = int(c.windll.user32.GetForegroundWindow() or 0)
+        return {"windows": _windows_tree_windows(pid), "foreground": foreground}
+    except Exception as exc:  # diagnostics only
+        return {"error": type(exc).__name__}
+
+
+def dismiss(pid: int) -> int:
+    """Cancel every file dialog still open in the host's process tree."""
+    if sys.platform != "win32":
+        return 0
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    user32 = c.windll.user32
+    dismissed = 0
+    for window in _windows_tree_windows(pid):
+        if window["class"] == "#32770":
+            button = user32.GetDlgItem(w.HWND(window["hwnd"]), 2)  # IDCANCEL
+            if button:
+                user32.PostMessageW(w.HWND(button), 0x00F5, 0, 0)
+                dismissed += 1
+    return dismissed
