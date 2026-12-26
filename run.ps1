@@ -33,13 +33,19 @@ function Test-SameOrNestedPath([string]$First, [string]$Second) {
 
 function Show-Usage {
     @"
-Usage: .\run.ps1 [dev|onnx|desktop|models|reset|help] [model-setup options]
+Usage: .
+un.ps1 [dev|onnx|desktop|models|reset|help] [--profile civilian|defence] [options]
 
   dev     Start the synthetic, no-model source runtime (default).
   desktop Open the synthetic runtime in the opt-in desktop window (unreleased).
   onnx    Start the real ONNX source runtime using this development authority.
   models  Install operator-supplied models into this development authority.
   reset   Remove only the default development authority after confirmation.
+
+  --profile civilian|defence
+          With dev or onnx, simulate that application profile in this
+          unlicensed source runtime. Omit it to keep the existing behaviour.
+          No licence is issued, activated or changed.
 
 Set SENTRIFACE_DEV_DATA_DIR to use a different development authority. It must
 not equal, contain, or be contained by the installed-product SentriFace data
@@ -76,6 +82,44 @@ switch ($Mode.ToLowerInvariant()) {
         exit 2
     }
 }
+
+# Development profile selection (#242). The backend repeats every check and
+# refuses packaged or licensing-enforced runtimes.
+function Exit-WithError([string]$Message) {
+    [Console]::Error.WriteLine($Message)
+    exit 2
+}
+$DevelopmentProfile = $null
+$ForwardedArguments = @()
+for ($index = 0; $index -lt $ModeArguments.Count; $index++) {
+    $argument = [string]$ModeArguments[$index]
+    if ($argument -ine "--profile" -and -not $argument.StartsWith("--profile=", [StringComparison]::OrdinalIgnoreCase)) {
+        $ForwardedArguments += $ModeArguments[$index]
+        continue
+    }
+    if ($Mode -notin @("dev", "onnx")) {
+        Exit-WithError "--profile applies only to dev and onnx."
+    }
+    if ($null -ne $DevelopmentProfile) {
+        Exit-WithError "Specify --profile only once."
+    }
+    if ($argument -ieq "--profile") {
+        if ($index + 1 -ge $ModeArguments.Count) {
+            Exit-WithError "--profile requires civilian or defence."
+        }
+        $index++
+        $DevelopmentProfile = ([string]$ModeArguments[$index]).ToLowerInvariant()
+    } else {
+        $DevelopmentProfile = $argument.Substring("--profile=".Length).ToLowerInvariant()
+    }
+    if ($DevelopmentProfile -notin @("civilian", "defence")) {
+        Show-Usage
+        $shown = if ($DevelopmentProfile) { $DevelopmentProfile } else { "<empty>" }
+        Exit-WithError "Unknown development profile: $shown. Use civilian or defence."
+    }
+}
+$ModeArguments = $ForwardedArguments
+$LaunchArguments = @(if ($DevelopmentProfile) { "--development-profile", $DevelopmentProfile }) + $ModeArguments
 
 if ($Mode -eq "reset") {
     if (-not $DevDataDir.Equals($DefaultDevDataDir, [StringComparison]::OrdinalIgnoreCase)) {
@@ -229,15 +273,20 @@ if (-not $DependenciesReady) {
 $env:SENTRIFACE_DATA_DIR = $DevDataDir
 $env:SENTRIFACE_DEV_MODE = "1"
 Write-Host "SentriFace source mode: $Mode"
+if ($DevelopmentProfile) {
+    Write-Host "Development profile: $DevelopmentProfile (simulated; licensing is not enforced and no licence is issued or changed)"
+} elseif ($Mode -in @("dev", "onnx")) {
+    Write-Host "Development profile: not selected (existing unlicensed behaviour)"
+}
 Write-Host "Source-development data: $DevDataDir"
 Write-Host "Installed-product data remains separate: $ProductionDataDir"
 
 switch ($Mode) {
     "dev" {
-        & $Python -m sentriface.ui --runtime dev --data-dir $DevDataDir @ModeArguments
+        & $Python -m sentriface.ui --runtime dev --data-dir $DevDataDir @LaunchArguments
     }
     "onnx" {
-        & $Python -m sentriface.ui --runtime onnx --allow-unpackaged-source-onnx --data-dir $DevDataDir @ModeArguments
+        & $Python -m sentriface.ui --runtime onnx --allow-unpackaged-source-onnx --data-dir $DevDataDir @LaunchArguments
     }
     "desktop" {
         & $Python (Join-Path $PSScriptRoot "scripts\desktop_dev.py") --data-dir $DevDataDir @ModeArguments

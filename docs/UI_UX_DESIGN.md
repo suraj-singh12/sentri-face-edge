@@ -45,7 +45,7 @@ Person Graph and photo details share explicit record, recognition, evidence and 
 
 ## Settings and application gates (#6 M7)
 
-License & activation uses the same r4 field and action patterns for initial activation and administrator replacement. It displays the verified profile, type and validity. Civilian omits Rank and Country from the existing forms and advanced filters, preserving the rest of the r4 flow.
+License & activation uses the same r4 field and action patterns for initial activation and administrator replacement. It displays the verified profile, type and validity. Civilian omits Rank and Country from the existing forms and advanced filters, preserving the rest of the r4 flow. In unenforced source development a simulated profile (#242) adds one **Profile** row under *Activation is not required* and one entry in the existing Notifications list. Neither presents a licence, ID, edition or validity.
 
 In Edit face decision, a Defence operator can fill Rank and Country on either face of a shared new-person draft. Both faces retain their notes, mentions and quality decisions. The existing draft name and tag stay fixed while the faces share that identity.
 

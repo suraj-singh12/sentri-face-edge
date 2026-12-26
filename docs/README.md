@@ -4,7 +4,7 @@
 | --- | --- |
 | Windows pilot | [Release index](RELEASES.md), [installation and recovery](PILOT.md), [licensing](LICENSING.md) and [local model setup](../models/MODELS.md) |
 | Operators | [Features by tab](FEATURES_BY_TAB.md), [privacy](../PRIVACY.md) and [security reporting](../SECURITY.md#reporting-a-vulnerability) |
-| Developers | [Source setup](DEVELOPMENT_MODE.md), [build and test](DEVELOPMENT_MODE.md#build-and-test), [architecture](ARCHITECTURE_STATE.md) and [contributor rules](../AGENTS.md) |
+| Developers | [Source setup](DEVELOPMENT_MODE.md), [Civilian and Defence development profiles](DEVELOPMENT_MODE.md#civilian-and-defence-development-profiles), [build and test](DEVELOPMENT_MODE.md#build-and-test), [architecture](ARCHITECTURE_STATE.md) and [contributor rules](../AGENTS.md) |
 | Maintainers | [Release process](RELEASE_PROCESS.md), [changelog](../CHANGELOG.md) and [engineering records](#engineering-records) |
 
 ## Engineering records
