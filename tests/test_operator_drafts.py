@@ -162,3 +162,44 @@ def test_the_interface_checkpoints_exactly_the_server_draft_keys():
     source = (ROOT / "frontend" / "src" / "draftCheckpoint.js").read_text(encoding="utf-8")
     block = re.search(r"DRAFT_KEYS = \[(.*?)\];", source, re.S).group(1)
     assert set(re.findall(r'"(sentriface\.[A-Za-z.]+)"', block)) == set(DRAFT_KEYS)
+
+
+def _sealed_box(seed: int) -> str:
+    import base64
+    return base64.b64encode(bytes([seed]) * 96).decode("ascii")
+
+
+def test_civilian_checkpoint_and_restore_keep_sealed_defence_fields(tmp_path):
+    """Defect found in the #240 review: the Civilian projection dropped boxes.rank and boxes.country."""
+    server = create_server(port=0, data_dir=tmp_path / "data", runtime="dev", debug=False, development_profile="defence")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        accounts(server)
+        cookie = login(server, "owner", OWNER)
+        followup = {"version": 1, "data": {"identityOperationId": "op-1", "name": "Synthetic"},
+                    "boxes": {"rank": _sealed_box(1), "country": _sealed_box(2)}}
+        assert request(server, "POST", "/api/drafts", {"entries": {"sentriface.queue.followup": followup}}, cookie=cookie)[0] == 200
+
+        server.development_profile = "civilian"  # the next start simulates Civilian
+        status, read, _ = request(server, "GET", "/api/drafts", cookie=cookie)
+        assert status == 200
+        assert read["entries"]["sentriface.queue.followup"]["boxes"] == followup["boxes"]
+        # A Civilian checkpoint keeps the sealed fields but never plaintext Rank or Country.
+        edited = {**followup, "data": {**followup["data"], "name": "Edited", "rank": "Plain", "country": "India"},
+                  "boxes": {**followup["boxes"], "rank": "not sealed"}}
+        assert request(server, "POST", "/api/drafts", {"entries": {"sentriface.queue.followup": edited}}, cookie=cookie)[0] == 200
+        stored = request(server, "GET", "/api/drafts", cookie=cookie)[1]["entries"]["sentriface.queue.followup"]
+        assert stored["data"] == {"identityOperationId": "op-1", "name": "Edited"}
+        assert stored["boxes"] == {"country": followup["boxes"]["country"]}
+        # Other entries still lose plaintext Rank and Country under Civilian.
+        request(server, "POST", "/api/drafts", {"entries": {"sentriface.recognize.result": {"rank": "x", "faces": [{"country": "y"}]}}}, cookie=cookie)
+        assert request(server, "GET", "/api/drafts", cookie=cookie)[1]["entries"]["sentriface.recognize.result"] == {"faces": [{}]}
+
+        server.development_profile = "defence"
+        restored = request(server, "GET", "/api/drafts", cookie=cookie)[1]["entries"]["sentriface.queue.followup"]
+        assert restored["boxes"] == {"country": followup["boxes"]["country"]}
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

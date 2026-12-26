@@ -11,6 +11,8 @@ owner comes from the authenticated session, never from the request.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -50,6 +52,44 @@ DRAFT_KEYS: dict[str, str] = {
     "sentriface.queue.followupDone": "add",
     "sentriface.reference.commands": "add",
 }
+
+
+# Follow-up drafts keep Rank and Country sealed to the installation key, so even a
+# restricted (Civilian) shell can hold them without reading them (useFollowupDraft.js).
+SEALED_DRAFT_KEYS = frozenset({"sentriface.recognize.followup", "sentriface.queue.followup"})
+SEALED_FIELDS = frozenset({"rank", "country"})
+# Sender public key (32) + nonce (24) + MAC (16) is the smallest sealed box.
+SEALED_MINIMUM_BYTES = 72
+SEALED_MAXIMUM_CHARS = 8192
+
+
+def _sealed(value: Any) -> bool:
+    if not isinstance(value, str) or len(value) > SEALED_MAXIMUM_CHARS:
+        return False
+    try:
+        return len(base64.b64decode(value, validate=True)) >= SEALED_MINIMUM_BYTES
+    except (binascii.Error, ValueError):
+        return False
+
+
+def restricted_entries(entries: dict[str, Any], project) -> dict[str, Any]:
+    """Apply the Civilian projection without discarding sealed follow-up fields.
+
+    The projection would otherwise drop ``boxes.rank`` and ``boxes.country``, so a
+    Defence draft checkpointed or restored under Civilian would lose them for good.
+    Only well-formed sealed boxes survive. Plaintext values are still removed.
+    """
+    result: dict[str, Any] = {}
+    for key, value in entries.items():
+        if value is None:
+            result[key] = None
+            continue
+        projected = project(value)
+        boxes = value.get("boxes") if key in SEALED_DRAFT_KEYS and isinstance(value, dict) else None
+        if isinstance(boxes, dict) and isinstance(projected, dict):
+            projected["boxes"] = {field: box for field, box in boxes.items() if field in SEALED_FIELDS and _sealed(box)}
+        result[key] = projected
+    return result
 
 
 def _now() -> datetime:

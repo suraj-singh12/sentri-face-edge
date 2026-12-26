@@ -93,7 +93,7 @@ from sentriface.development_profile import (
     require_eligible as require_development_profile,
 )
 from sentriface.form_drafts import open_draft_fields
-from sentriface.operator_drafts import OperatorDrafts
+from sentriface.operator_drafts import OperatorDrafts, restricted_entries
 from sentriface.paths import default_data_dir, default_log_dir
 from sentriface.recovery import RecoveryError, RecoveryService, available_recovery_destinations, recover_master_key
 from sentriface.secure_storage import INTEGRITY_ERRORS, StorageSecurityError, database_is_encrypted, load_or_create_master_key, protect_existing_managed_data, store_master_key, validate_recovered_master_key
@@ -1463,7 +1463,13 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
                 self._json(self.server.engine.store.preview_temporary_name(request_id or None))
                 return
             if parsed.path == "/api/drafts":
-                self._json(self._operator_drafts().read(self.auth_user.user_id, self.auth_user.capabilities))
+                drafts = self._operator_drafts().read(self.auth_user.user_id, self.auth_user.capabilities)
+                if self._profile_rank_country is False:
+                    # Project here so sealed follow-up fields survive a Civilian restore (#238).
+                    drafts["entries"] = restricted_entries(drafts["entries"], civilian_projection)
+                    self._json(drafts, project=False)
+                else:
+                    self._json(drafts)
                 return
             if parsed.path == "/api/models/lineage":
                 space, inventory = self.server.inspect_model_lineage(_query_value(parsed.query, "bundle_id"))
@@ -2068,7 +2074,7 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
             if parsed.path == "/api/drafts":
                 entries = payload.get("entries")
                 if self._profile_rank_country is False and isinstance(entries, dict):
-                    entries = {key: None if value is None else civilian_projection(value) for key, value in entries.items()}
+                    entries = restricted_entries(entries, civilian_projection)
                 self._json(self._operator_drafts().save(self.auth_user.user_id, self.auth_user.capabilities, entries))
                 return
             if parsed.path == "/api/drafts/discard":
@@ -3613,8 +3619,8 @@ class SentriFaceApiHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _json(self, payload: dict[str, Any], status: int = 200) -> None:
-        if self._profile_rank_country is False:
+    def _json(self, payload: dict[str, Any], status: int = 200, *, project: bool = True) -> None:
+        if project and self._profile_rank_country is False:
             payload = civilian_projection(payload)
         body = json.dumps(public_review_metadata(payload), separators=(",", ":"), default=str).encode("utf-8")
         self.send_response(status)
