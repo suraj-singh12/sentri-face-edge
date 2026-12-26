@@ -272,5 +272,42 @@
   "eligible": 28,
   "category": "Category:Don Cheadle",
   "selected": 20
+ },
+ "Cate Blanchett": {
+  "category_files": 234,
+  "not_photo": 6,
+  "too_small": 13,
+  "eligible": 215,
+  "category": "Category:Cate Blanchett",
+  "selected": 20
+ },
+ "Idris Elba": {
+  "category_files": 59,
+  "license": 8,
+  "too_small": 1,
+  "eligible": 50,
+  "category": "Category:Idris Elba",
+  "selected": 20
+ },
+ "Michael B. Jordan": {
+  "category_files": 68,
+  "eligible": 68,
+  "category": "Category:Michael B. Jordan",
+  "selected": 20
+ },
+ "Josh Brolin": {
+  "category_files": 38,
+  "too_small": 2,
+  "eligible": 36,
+  "category": "Category:Josh Brolin",
+  "selected": 20
+ },
+ "Bradley Cooper": {
+  "category_files": 103,
+  "too_small": 7,
+  "not_photo": 3,
+  "eligible": 93,
+  "category": "Category:Bradley Cooper",
+  "selected": 20
  }
 }

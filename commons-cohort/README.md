@@ -5,7 +5,7 @@ Source and attribution records for the private exploratory photographic cohort u
 They stay in owner-controlled private storage pending the owner's decision on where to keep
 them, because this repository is public.
 
-- `sources.json`: 645 Wikimedia Commons files for 36 actors, with the exact upload URL,
+- `sources.json`: 742 Wikimedia Commons files for 41 actors (36 from the existing list plus five added to reach the target cohort), with the exact upload URL,
   SHA-256 of the downloaded bytes, author, licence, Commons page, capture year and the
   person category the label came from.
 - `attribution.csv`: author and licence per file, as required by the CC BY and CC BY-SA
