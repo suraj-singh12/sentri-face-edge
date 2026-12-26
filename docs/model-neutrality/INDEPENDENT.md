@@ -625,3 +625,64 @@ The evaluator's 0.21 gap deferred zero primary opportunities across eight valida
 3. Complete #200 on the physical isolated M3 with genuinely offline model startup, private disposable credentials, owner flows, scoped reset and real resource measurements. Verify model-backed Windows cases separately. Keep every issue open.
 
 Rollback by discarding this research branch. No schema, release, default policy or shipped workflow change.
+
+## I12 · Engineering closure and photographic readiness
+
+26 December 2026 · #177 with #197, #198, #199, #200, #211, #212 and #218. Same research
+branch, continuing #244 above #243. No product behaviour, recognition threshold,
+detector arm, evaluator gap, calibration byte or release change. No photographs,
+weights or private declarations were used.
+
+### M1 · Consolidated full matrix
+
+The I11 totals were assembled from four partial runs. The full scope of
+[the workflow](../../.github/workflows/phase2-hosted.yml) now runs, on each host in
+one job: the complete default pytest collection (every `tests/test_*.py`, a superset
+of the earlier research and storage selections), the opt-in browser cases (on Linux
+the same two browser files as dev CI), the synthetic behavior and lifecycle cases, and
+on Windows the native legacy link, the browser path matrix on both trees, the dev
+regression, both Edge legacy batches and the original-byte checkout comparison against
+82af2c515c91309e816dc62fd50767679f73a89a. Linux also checks that a rebuilt UI bundle
+matches the committed assets. [`hosted_run.py`](../../qa-evidence/phase2/hosted_run.py)
+writes one `consolidated.json` per host and fails if any expected lane is missing.
+
+| Run | Revision | Linux x64 | macOS 15 ARM64 | Windows x64 |
+|---|---|---|---|---|
+| [51877355204](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51877355204) | cefcc29e7478362adf881f015a999226529834a7 | PASS · 1,976 passed, 232 skipped, 263 Node | PASS · 1,804 passed, 264 skipped | PASS · 1,817 passed, 258 skipped |
+
+Skips are opt-in browser cases outside the browser lane, platform-specific tests and
+the model-dependent workers that need private weights. Per-module counts are in the
+aggregate artifacts and the evidence summary.
+
+- **P2Q-19 · #177 (fixed).** The first complete collection exposed a latent candidate-line
+  regression from 1591852b: the Phase 2 reset change reworded the default
+  source-development refusal and broke `test_linux_reset_refuses_custom_authority` on
+  Linux. It reproduced locally on the research tree and not on dev 3c5f5216. The default
+  refusal text is restored, the Phase 2 path has its own message and
+  `tests/test_phase2_reset.py` covers both. The test expectation is unchanged.
+- **P2Q-20 · #212 (fixed).** `verify_baseline_bundle.py` accepted the tracked development
+  record `models/model-usage.json` as an operator declaration, because it only checked
+  that fields were present. It now refuses that exact record. It still cannot
+  authenticate a declaration.
+
+### M2–M6
+
+[Photographic readiness](PHOTOGRAPHIC_READINESS.md) records the cohort recovery status
+(MAPIR re-derivable from its pinned public deposit; MUCT and PICS not recoverable as
+the same cohorts), the ranked acquisition shortlist (Color FERET, FRGC v2.0 stills,
+ND-TWINS-2009-2010), the exact InsightFace quartet and owner checklist, and the private
+evaluation procedure. [Recognition policy](RECOGNITION_POLICY.md) is the owner decision
+package. Both are proposals and procedures only.
+
+### Acceptance and next work
+
+Keep every issue open. #199 now has hosted evidence for all three criteria at the
+link boundary (reproduction, component, both profiles at both depths on dev); the
+model-backed owner workflow stays unverified and closure is the owner's decision. #200 still needs the physical
+isolated Apple silicon owner run. #211 needs a signed dataset agreement, owner
+authorization in the owner's words and a custodian exclusion receipt. #212 needs the
+owner's use decision and the private quartet. #198 and #197 need the owner's policy and
+target decisions. #218 needs a paired private run. Next executable assignment: after
+the owner signs the Color FERET agreement and records authorization, commit a FERET
+plan generator with tests, then run the M6 procedure candidate-only on the owner's
+private machine.
