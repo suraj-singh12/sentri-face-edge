@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  DRAFT_KEYS, OWNER_KEY, describeDrafts, flushDrafts, hasUnfinishedWork, noteDraftChange, offerRestore,
+  DRAFT_KEYS, OWNER_KEY, WORK_KEYS, describeDrafts, flushDrafts, hasUnfinishedWork, noteDraftChange, offerRestore,
   readLocalDrafts, reconcileOwner, registerDraftFlush, subscribeDraftChanges, writeLocalDrafts,
 } from "../src/draftCheckpoint.js";
 
@@ -43,6 +43,13 @@ test("#238 restore is offered only when the account has saved work this window l
   assert.equal(offerRestore({}, { entries: { "sentriface.activeView": "people" } }), false);
   assert.equal(offerRestore({}, null), false);
   assert.equal(hasUnfinishedWork({ "sentriface.queue.selectedFaces": [] }), false);
+  // Found when #242's browser test met the restore gate: defaults are not unfinished work.
+  const defaults = { "sentriface.activeView": "people", "sentriface.recognize.selectedFace": 1, "sentriface.queue.selectedGroupId": "g1",
+    "sentriface.queue.selectedFaces": ["f1"], "sentriface.queue.accepted": true, "sentriface.recognize.followupDone": true,
+    "sentriface.queue.completionIds": { a: "b" }, "sentriface.recognize.galleryImage": "x", "sentriface.reference.commands": {} };
+  assert.equal(hasUnfinishedWork(defaults), false);
+  assert.equal(offerRestore({}, { entries: defaults }), false);
+  for (const key of WORK_KEYS) assert.ok(DRAFT_KEYS.includes(key), key);
   assert.deepEqual(describeDrafts(saved.entries), ["Event details"]);
 });
 
@@ -73,6 +80,8 @@ test("#238 lock and sign-out checkpoint first and the desktop lock request uses 
   assert.match(gate, /const logout = async \(\) => \{\s+await flushDrafts\(\);/);
   assert.match(gate, /const lock = async \(\) => \{\s+await flushDrafts\(\);/);
   assert.match(gate, /sentriface-desktop-lock/);
+  // Found by the real-time idle trial: a checkpoint after sign-in counted as operator activity.
+  assert.match(source("components/DraftRecoveryGate.jsx"), /apiPost\("\/api\/drafts", \{ entries \}, \{ silent: true, background: true \}\)/);
   assert.match(source("SentriFaceApp.jsx"), /<DraftRecoveryGate user=\{auth\.user\}>/);
   assert.match(source("hooks/usePersistentState.js"), /noteDraftChange\(key\)/);
   assert.match(source("hooks/useFollowupDraft.js"), /noteDraftChange\(key\)/);
@@ -83,6 +92,8 @@ test("#237 timers and status checks declare themselves automatic", () => {
   assert.match(source("SentriFaceApp.jsx"), /loadBackups\(\{ silent: true, background: true \}\)/);
   assert.match(source("hooks/useQueueController.js"), /queue-progress\?job_id=\$\{encodeURIComponent\(jobId\)\}`, \{ background: true \}/);
   assert.match(source("components/AuthGate.jsx"), /action: "heartbeat" \}, \{ silent: true, background: true \}/);
+  // Found in the #240 review: focus-triggered licence refreshes counted as activity.
+  assert.match(source("hooks/useLicenseController.js"), /apiGet\("\/api\/license\/status", \{ silent: true, dedupe: false, background: true \}\)/);
 });
 
 test("#239 desktop media URLs carry no page token", () => {

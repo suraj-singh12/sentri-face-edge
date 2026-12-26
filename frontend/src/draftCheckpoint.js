@@ -26,8 +26,20 @@ export const DRAFT_KEYS = [
 ];
 const DRAFT_SET = new Set(DRAFT_KEYS);
 export const OWNER_KEY = "sentriface.draftOwner";
-// Keys whose presence means real unfinished work, not only a remembered screen.
-const WORK_KEYS = DRAFT_KEYS.filter((key) => key !== "sentriface.activeView");
+// Keys whose presence means real unfinished work. Navigation and selection state such as
+// the active view or the selected face (default 1) is restored with it but never prompts.
+export const WORK_KEYS = [
+  "sentriface.recognize.result",
+  "sentriface.recognize.targetPerson",
+  "sentriface.recognize.followup",
+  "sentriface.recognize.eventDraft",
+  "sentriface.queue.sessionId",
+  "sentriface.queue.event",
+  "sentriface.queue.eventDraft",
+  "sentriface.queue.regroupedDrafts",
+  "sentriface.queue.followup",
+  "sentriface.reference.commands",
+];
 const listeners = new Set();
 const flushers = new Set();
 
