@@ -1,6 +1,6 @@
 """Which shell a compiled build serves (#236 W3).
 
-``build_release.ps1 -DesktopExperimental`` replaces the marker below in its
+The experimental desktop build (-DesktopExperimental) replaces the marker below in its
 private compile tree, exactly like the edition marker in recognition_policy.
 Source checkouts and the existing browser installer keep "browser".
 """

@@ -392,3 +392,18 @@ def test_after_a_protection_loss_nothing_is_served_even_on_an_open_connection(de
     finally:
         connection.close()
     assert call(desktop, "GET", "/api/health")[0] == 503
+
+
+def test_compiled_sources_carry_no_private_distribution_reference():
+    """Nuitka keeps docstrings, and installed inspection refuses these names in the binary."""
+    import importlib.util
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("release_payload", root / "scripts" / "release_payload.py")
+    payload = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(payload)
+    hits = [(str(path.relative_to(root)), token.decode()) for path in (root / "src" / "sentriface").rglob("*.py")
+            for token in payload.PRIVATE_REFERENCES
+            if token in path.read_bytes().lower().replace(b"\\", b"/")]
+    assert hits == []

@@ -1,6 +1,6 @@
 """Compiled entry point of the experimental desktop build (#236 W3).
 
-``build_release.ps1 -DesktopExperimental`` compiles this file instead of ui.py.
+The experimental desktop build (-DesktopExperimental) compiles this file instead of ui.py.
 The desktop host starts it with ``--desktop-service`` first. The only other
 invocations served are the installer's ``--request-shutdown`` helper, the
 packaged self-test and ``--version``. A desktop build never serves the browser
