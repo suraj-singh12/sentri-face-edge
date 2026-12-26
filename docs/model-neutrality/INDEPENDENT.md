@@ -628,8 +628,11 @@ Rollback by discarding this research branch. No schema, release, default policy 
 
 ## I12 · Engineering closure and photographic readiness
 
-26 December 2026 · #177 with #197, #198, #199, #200, #211, #212 and #218. Same research
-branch, continuing #244 above #243. No product behaviour, recognition threshold,
+26 December 2026 · #177 with #197, #198, #199, #200, #211, #212 and #218 ·
+[Download report](https://github.com/suraj-singh12/sentri-face-edge/raw/4d9611ad266b9fb4c8e715a11dd1f27774c1f21f/evidence/phase-2/p2.2-p2.3/2026-12-26-engineering-closure/SentriFace-Phase2-Engineering-Closure.html) ·
+[Evidence and checksums](https://github.com/suraj-singh12/sentri-face-edge/tree/4d9611ad266b9fb4c8e715a11dd1f27774c1f21f/evidence/phase-2/p2.2-p2.3/2026-12-26-engineering-closure/)
+on `evidence/issue-200-engineering-closure-20261226`. Same research branch,
+continuing #244 above #243. No product behaviour, recognition threshold,
 detector arm, evaluator gap, calibration byte or release change. No photographs,
 weights or private declarations were used.
 
