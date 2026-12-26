@@ -1,0 +1,122 @@
+name: Desktop experimental packaging
+
+# Experimental Windows desktop installers for Edge and Edge Flex (#236 W3, #249, #250).
+# Builds with build_release.ps1 -DesktopExperimental (the existing Nuitka and Inno
+# Setup pipeline), then installs, exercises, reinstalls and uninstalls each installer
+# on the disposable hosted runner. Unsigned and never a release.
+#
+# The installers themselves are NEVER uploaded: public-repository artifacts are
+# public. Only build manifests, hashes, inspection and qualification JSON, Inno
+# Setup logs and screenshots of the synthetic first-run interface are retained.
+# Owners build installers locally with the command in docs/desktop/PACKAGING.md.
+on:
+  push:
+    branches: ['feature/236-w3-*', integration/standalone-desktop]
+    paths:
+      - '.github/workflows/desktop-packaging.yml'
+      - 'build_release.ps1'
+      - 'installer/SentriFaceEdgeDesktop.iss'
+      - 'packaging/windows/**'
+      - 'desktop/main.cjs'
+      - 'desktop/lib/**'
+      - 'desktop/runtime.json'
+      - 'desktop/packaging/**'
+      - 'scripts/package_desktop_windows.py'
+      - 'scripts/desktop_installer_qualification.py'
+      - 'src/sentriface/build_shell.py'
+      - 'src/sentriface/desktop_entry.py'
+      - 'src/sentriface/desktop_service.py'
+      - 'src/sentriface/os_network_policy.py'
+  workflow_dispatch:
+    inputs:
+      editions:
+        description: 'JSON list of editions'
+        default: '["edge","flex"]'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-packaging-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    if: github.repository == 'suraj-singh12/sentri-face-edge'
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: ${{ fromJSON(github.event.inputs.editions || '["edge","flex"]') }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      PYTHONUTF8: '1'
+      EVIDENCE: ${{ github.workspace }}\desktop-packaging-evidence
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-release.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Identify hosted environment
+        shell: powershell
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne "github-hosted") { throw "Disposable GitHub-hosted runners only." }
+          python -c "import platform, os; print('runner', platform.platform(), platform.machine(), os.cpu_count())"
+          node --version
+      - name: Install Inno Setup 7 x64
+        shell: powershell
+        run: |
+          winget install --id JRSoftware.InnoSetup.7 -e --source winget --silent --accept-package-agreements --accept-source-agreements --scope machine
+          if (-not (Test-Path "C:\Program Files\Inno Setup 7\ISCC.exe")) { throw "Inno Setup 7 was not installed." }
+      - name: Build the experimental desktop installer
+        shell: powershell
+        run: |
+          $venv = Join-Path $env:RUNNER_TEMP "release-venv"
+          python -m venv $venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $py = Join-Path $venv "Scripts\python.exe"
+          & $py -m pip install --disable-pip-version-check --retries 5 --timeout 120 --requirement requirements-release.lock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -File .\build_release.ps1 -Edition ${{ matrix.edition }} -DesktopExperimental -UseExistingEnvironment -PythonExecutable $py
+          exit $LASTEXITCODE
+      - name: Qualify install, first launch, protection, reinstall and uninstall
+        shell: powershell
+        run: |
+          python -m pip install --disable-pip-version-check psutil==7.2.2 pillow==13.0.0 uiautomation==2.0.29
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dist = Get-ChildItem -Directory "dist\desktop-experimental\${{ matrix.edition }}\windows-x64" | Select-Object -First 1
+          $installer = Get-ChildItem -LiteralPath $dist.FullName -Filter "*-Desktop-Experimental-*-x64.exe" | Select-Object -First 1
+          python scripts\desktop_installer_qualification.py --installer $installer.FullName --manifest (Join-Path $dist.FullName "desktop-build-manifest.json") --edition ${{ matrix.edition }} --out $env:EVIDENCE
+          exit $LASTEXITCODE
+      - name: Collect build records (never the installer)
+        if: always()
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:EVIDENCE | Out-Null
+          $dist = Get-ChildItem -Directory "dist\desktop-experimental\${{ matrix.edition }}\windows-x64" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($dist) {
+            Get-ChildItem -LiteralPath $dist.FullName -File | Where-Object { $_.Extension -in @(".json", ".sha256") } |
+              ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $env:EVIDENCE ("${{ matrix.edition }}-" + $_.Name)) }
+          }
+          if (Get-ChildItem -LiteralPath $env:EVIDENCE -Recurse -File | Where-Object { $_.Extension -in @(".exe", ".dll", ".zip", ".asar", ".7z") }) {
+            throw "A binary reached the evidence folder. Nothing is uploaded."
+          }
+      - name: Retain sanitized records and synthetic screenshots
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: desktop-packaging-${{ matrix.edition }}-${{ github.run_attempt }}
+          path: |
+            desktop-packaging-evidence/*.json
+            desktop-packaging-evidence/*.sha256
+            desktop-packaging-evidence/*.png
+            desktop-packaging-evidence/*.log
+          retention-days: 14
+          if-no-files-found: warn

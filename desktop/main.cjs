@@ -45,6 +45,7 @@ function main() {
   if (app.isPackaged) {
     // Refuse before the remote-debugging server could start, then drop the switches anyway.
     if (policy.debugSwitches(process.argv).length) return fatal(messages.debugging);
+    if (process.argv.length > 1) return fatal(messages.arguments);
     for (const name of ['remote-debugging-port', 'remote-debugging-pipe', 'inspect', 'inspect-brk', 'js-flags', 'enable-logging'])
       app.commandLine.removeSwitch(name);
   }

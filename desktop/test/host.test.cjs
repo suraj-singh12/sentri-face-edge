@@ -228,14 +228,15 @@ test('an installed build takes its backend and library from the installation, ne
     assert.throws(() => packagedConfiguration([exe], { execPath: exe, env, platform: 'win32', identity }), /backend/i);
     fs.mkdirSync(path.join(root, 'backend'));
     fs.writeFileSync(path.join(root, 'backend', 'SentriFaceEdge.exe'), '');
-    const config = packagedConfiguration([exe, 'C:\\some\\file.jpg'], { execPath: exe, env, platform: 'win32', identity });
+    const config = packagedConfiguration([exe], { execPath: exe, env, platform: 'win32', identity });
     assert.equal(config.command, path.join(root, 'backend', 'SentriFaceEdge.exe'));
     assert.equal(config.dataDir, path.join(root, 'Local AppData', 'SentriFace'));
     assert.deepEqual(config.args, ['--desktop-service', '--data-dir', config.dataDir, '--runtime', 'onnx']);
     assert.equal(config.edition, 'flex');
     assert.equal(config.profile, null);
-    for (const refused of ['--sentriface-profile=defence', '--SENTRIFACE-data-dir=C:\\x', '--sentriface-python=C:\\py.exe'])
-      assert.throws(() => packagedConfiguration([exe, refused], { execPath: exe, env, platform: 'win32', identity }), /Development options/);
+    for (const refused of ['--sentriface-profile=defence', '--SENTRIFACE-data-dir=C:\\x', '--sentriface-python=C:\\py.exe',
+      '--no-sandbox', '--proxy-server=http://10.0.0.1:8080', '--disable-web-security', 'C:\\Users\\x\\file.txt'])
+      assert.throws(() => packagedConfiguration([exe, refused], { execPath: exe, env, platform: 'win32', identity }), /Command-line options refused/);
     assert.throws(() => packagedConfiguration([exe], { execPath: exe, env: {}, platform: 'win32', identity }));
     assert.throws(() => packagedConfiguration([exe], { execPath: exe, env, platform: 'linux', identity }));
     assert.throws(() => packagedConfiguration([exe], { execPath: exe, env, platform: 'win32', identity: null }));

@@ -304,7 +304,9 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # Fail closed with a reason, never a stack trace or path.
         if runtime_lock is not None and server is None:
             runtime_lock.release()
-        reason = "models" if type(exc).__name__ == "ModelSetupError" else "startup"
+        # A missing or altered backend firewall rule is the same offline-protection failure
+        # the host reports for its own rule, not a library problem.
+        reason = {"ModelSetupError": "models", "OsNetworkPolicyError": "protection"}.get(type(exc).__name__, "startup")
         write_record(pipe, failure_record(reason))
         return 2
 

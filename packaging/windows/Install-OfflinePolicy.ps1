@@ -3,11 +3,19 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$ExecutablePath,
 
-    [string]$DiagnosticLogPath
+    [string]$DiagnosticLogPath,
+
+    # The browser installer keeps the historical rule. The experimental desktop
+    # installer (#236 W3) passes its own rule names so neither rewrites the other.
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{2,79}$')]
+    [string]$RuleName = "SentriFaceEdge-BlockOutbound",
+
+    [ValidateLength(1, 120)]
+    [string]$DisplayName = "SentriFace Edge - deny outbound connections"
 )
 
 $ErrorActionPreference = "Stop"
-$ruleName = "SentriFaceEdge-BlockOutbound"
+$ruleName = $RuleName
 $resolved = [IO.Path]::GetFullPath($ExecutablePath)
 $filename = [IO.Path]::GetFileName($resolved)
 
@@ -23,6 +31,7 @@ function Write-Diagnostic([string]$Status, [string]$Detail) {
         stage = "offline-firewall-policy"
         status = $Status
         executable = $resolved
+        rule = $ruleName
         detail = $Detail
         recorded_at = [DateTime]::UtcNow.ToString("o")
     } | ConvertTo-Json -Compress |
@@ -39,7 +48,7 @@ try {
             Remove-NetFirewallRule
         $newRule = @{
             Name = $ruleName
-            DisplayName = "SentriFace Edge - deny outbound connections"
+            DisplayName = $DisplayName
             Description = "Blocks SentriFace from initiating network connections. The local UI connects inbound over loopback."
             Direction = "Outbound"
             Program = $resolved

@@ -37,4 +37,5 @@ module.exports = {
   externalLink: target => `The desktop app does not open links outside SentriFace. If you need it, copy this address: ${target}`,
   configuration: 'SentriFace desktop mode was started without a valid library location.',
   debugging: 'SentriFace does not allow debugging or inspection options.',
+  arguments: 'SentriFace does not accept command-line options. Open it from the Start menu.',
 };
