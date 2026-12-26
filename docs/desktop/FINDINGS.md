@@ -93,3 +93,23 @@ No runtime binary was published. CI downloads the archive by SHA-256 inside the 
 | Decisive architecture or security blocker | None found |
 
 Deferred, not prerequisites for opt-in engineering code: Windows 11 physical acceptance, disconnected workstation testing, final redistribution clearance.
+
+## F · W2 closure and W3 packaging (26 December 2026)
+
+Found while closing W2 ([#248](https://github.com/suraj-singh12/sentri-face-edge/issues/248)) and building the experimental installers ([#249](https://github.com/suraj-singh12/sentri-face-edge/issues/249)–[#251](https://github.com/suraj-singh12/sentri-face-edge/issues/251)). Each is corrected and covered by a test or a hosted check unless stated otherwise.
+
+| Finding | Evidence | Correction |
+|---|---|---|
+| A Windows native-chooser miss was a 10-second automation wait, not a product fault | Windows 39 of 41 at `13c27dda`, 41 of 41 at `19223254` with identical product code | Bounded 30-second wait for the dialog, one retry after dismissing any late dialog, visible-window diagnostics. Windows passes at `2e10cc86` and `531efd7d` |
+| The macOS backup row menu was opened before the new row existed | macOS 38 of 39 at `13c27dda` | Wait for the added row and for no "Creating…" button, one retry after Escape |
+| "Finishing…" could stay forever without explanation if a request never ended | W2 independent review | Progress records from the service, a status window after 3 s, a stall explanation after 120 s without progress (`drain-slow`), sockets idle for 120 s dropped. No write is ever cut short |
+| Closing the window closed every session connection at once, which could abort a request still in flight | Busy-close scenario design | Connections are released only after the service reports the drain is complete |
+| A draft checkpoint queued behind an exclusive backup is refused when shutdown begins | Windows at `2e10cc86` and `531efd7d`: backup kept, second checkpoint absent, first checkpoint intact | By design: shutdown stops admission and work not yet admitted is refused. The scenario now asserts that the previous checkpoint is intact. Recorded in [packaging](PACKAGING.md#shutdown-and-finishing) |
+| An installed Electron would accept Chromium switches such as `--no-sandbox`, `--proxy-server` or `--disable-web-security` from a shortcut or command line | Review of packaged argv handling | The installed host refuses every argument before any window or backend exists |
+| A desktop build's compiled service, started directly, would have served the browser interface on port 8765 | Review of `desktop_entry` | It refuses browser mode with a message box. Only `--desktop-service`, `--request-shutdown`, the build self-test and `--version` are served |
+| A missing backend firewall rule was reported as a generic startup failure | Review of failure reasons | Reported as `protection`, the same as a missing host rule |
+| Electron's default `ffmpeg.dll` includes proprietary codecs (H.264, AAC) the app never uses | Electron `build/args/all.gn` (`proprietary_codecs=true`) and `ffmpeg.gn` (`false`) | The package ships Electron's open-codec FFmpeg build, pinned by SHA-256 |
+| The Electron runtime is marked Squirrel-aware in its version resource | Version resource read-back | The marker is removed. Inno Setup installs the app |
+| The installed browser edition's firewall rule must never be rewritten by the desktop installer | Design review of `Install-OfflinePolicy.ps1` | Rule names are parameters. The desktop installer uses its own two rules; a stand-in browser rule is checked unchanged after install, reinstall and uninstall |
+
+Open: the FFmpeg corresponding-source companion, signing, Windows 11 and disconnected-network trials, and redistribution review. See [packaging](PACKAGING.md#redistribution-inventory).

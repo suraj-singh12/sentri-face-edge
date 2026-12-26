@@ -319,6 +319,19 @@ def test_an_installed_backend_fails_closed_without_the_desktop_build_or_its_host
     assert json.loads(capsys.readouterr().out)["reason"] == "protection"
     assert checked == [("SentriFaceEdgeDesktop.exe", build_shell.DESKTOP_HOST_RULE)]
     assert opened == []
+    sys.stdout = captured_stdout
+    # With the host rule in place, a missing backend rule is the same protection failure.
+    from sentriface.os_network_policy import OsNetworkPolicyError
+
+    monkeypatch.setattr(desktop_service, "require_os_network_policy", lambda executable, rule: None)
+
+    def backend_rule_missing(*args, **kwargs):
+        raise OsNetworkPolicyError("Active firewall rule SentriFaceEdgeDesktop-BlockOutbound-Backend was not found")
+
+    monkeypatch.setattr(desktop_service, "_startup_network_policy", backend_rule_missing)
+    assert desktop_service.main(["--data-dir", str(tmp_path / "library"), "--runtime", "onnx"]) == 2
+    assert json.loads(capsys.readouterr().out)["reason"] == "protection"
+    assert opened == []
 
 
 def test_rule_names_follow_the_build_shell(monkeypatch):

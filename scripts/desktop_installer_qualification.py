@@ -68,6 +68,7 @@ class Report:
         try:
             from PIL import ImageGrab
 
+            minimize_foreign()
             target = self.shots / f"{name}.png"
             ImageGrab.grab(all_screens=True).save(target)
             self.data["screenshots"].append(target.name)
@@ -189,6 +190,36 @@ def visible_windows(pids: set[int]) -> list[dict]:
 
     user32.EnumWindows(callback(visit), 0)
     return windows
+
+
+SHELL_CLASSES = {"Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW"}
+
+
+def minimize_foreign() -> int:
+    """Minimize the runner's own windows (its agent terminal comes to the front) so input and
+    screenshots reach the app. Windows of the installed app are never touched."""
+    from ctypes import wintypes as w
+
+    own = {p.pid for p in own_processes()}
+    user32 = ctypes.windll.user32
+    callback = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    targets: list[int] = []
+
+    def visit(hwnd, _):
+        owner = w.DWORD()
+        user32.GetWindowThreadProcessId(w.HWND(hwnd), ctypes.byref(owner))
+        name = ctypes.create_unicode_buffer(128)
+        user32.GetClassNameW(w.HWND(hwnd), name, 128)
+        if owner.value not in own and user32.IsWindowVisible(w.HWND(hwnd)) and name.value not in SHELL_CLASSES \
+                and not user32.IsIconic(w.HWND(hwnd)) and user32.GetWindowTextLengthW(w.HWND(hwnd)) > 0:
+            targets.append(int(hwnd))
+        return True
+
+    user32.EnumWindows(callback(visit), 0)
+    for hwnd in targets:
+        user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE
+    time.sleep(0.3 if targets else 0)
+    return len(targets)
 
 
 def consoles() -> list[dict]:
@@ -415,8 +446,9 @@ def qualify(installer: Path, manifest: dict, edition: str, report: Report, work:
         refused.kill()
     for label, extra in (("dev runtime", ["--runtime", "dev"]), ("source ONNX switch", ["--allow-unpackaged-source-onnx"]),
                          ("development profile", ["--development-profile", "defence"])):
+        # A pipe, as the host provides. NUL counts as a terminal on Windows and is refused earlier (not_supervised).
         out = subprocess.run([str(backend_exe), "--desktop-service", "--data-dir", str(work / "never"), *extra],
-                             capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+                             capture_output=True, text=True, timeout=60, input="")
         line = (out.stdout.strip().splitlines() or ["{}"])[0]
         record = json.loads(line) if line.startswith("{") else {}
         report.check(f"backend refuses {label}", out.returncode == 2 and record.get("reason") == "runtime",
@@ -446,14 +478,28 @@ def qualify(installer: Path, manifest: dict, edition: str, report: Report, work:
 
         password = "Lantern-" + secrets.token_hex(6) + "-Quartz-58"
         window = next(w for w in visible_windows({host.pid}) if w["class"].startswith("Chrome_WidgetWin") and w["title"])
+        report.observe("foreign_windows_minimized", minimize_foreign())
+        ctypes.windll.user32.SetForegroundWindow(window["hwnd"])
         root = auto.ControlFromHandle(window["hwnd"])
+        typed = {}
         for label, value in (("Account name", "owner"), ("Password", password), ("Confirm password", password)):
             field = root.EditControl(Name=label, searchDepth=60)
-            field.SetFocus()
-            auto.SendKeys(value, interval=0.01, waitTime=0.2)
-        root.ButtonControl(Name="Create account", searchDepth=60).Click(simulateMove=False)
+            # A real click activates the window and focuses the field, so the keystrokes land there.
+            field.Click(simulateMove=False, waitTime=0.3)
+            typed[label] = bool(field.HasKeyboardFocus)
+            auto.SendKeys(value, interval=0.02, waitTime=0.3)
+        name_field = root.EditControl(Name="Account name", searchDepth=60)
+        if name_field.GetValuePattern().Value != "owner":
+            # Keystrokes did not land. Fall back to UI Automation values, which Chromium turns into input events.
+            for label, value in (("Account name", "owner"), ("Password", password), ("Confirm password", password)):
+                root.EditControl(Name=label, searchDepth=60).GetValuePattern().SetValue(value)
+            typed["fallback"] = "value-pattern"
+        report.observe("account_fields_focused", typed)
+        report.screenshot("owner-account-filled")
+        root.ButtonControl(Name="Create account", searchDepth=60).Click(simulateMove=False, waitTime=0.5)
         account_created = bool(wait(lambda: not any(FIRST_RUN in t for t in ui_texts({host.pid})), 60, 1.0))
-        report.check("owner account created through the installed window", account_created)
+        report.check("owner account created through the installed window", account_created,
+                     texts=None if account_created else [t for t in ui_texts({host.pid}) if len(t) < 160][:40])
         licensed_screen, texts = wait_for_text("licen", 60)
         report.check("unlicensed installed build asks for a licence after the owner account", licensed_screen,
                      texts=None if licensed_screen else texts[:30])

@@ -15,7 +15,7 @@ The historical execution logs preserve the checkpoints for [M8](historical/M8-EX
 
 [CI efficiency and reliability](ci-efficiency/README.md) tracks development qualification routing, platform coverage and evidence.
 
-[Standalone desktop](desktop/README.md) records the opt-in, unreleased Electron host (#236): launch and rollback, security boundary, draft checkpoints, acceptance evidence and remaining W3/W4 qualification.
+[Standalone desktop](desktop/README.md) records the opt-in, unreleased Electron host (#236): launch and rollback, security boundary, draft checkpoints, acceptance evidence and remaining W3/W4 qualification. [Desktop packaging](desktop/PACKAGING.md) covers the unsigned experimental Windows installers for Edge and Edge Flex, their qualification, the owner-side build and the redistribution inventory. Desktop work integrates on `integration/standalone-desktop`.
 
 For model-neutrality Phase 1 and permissible-model Phase 2, start with the [living development record](model-neutrality/README.md). It is mandatory for campaign agents: verified state, accepted decisions, findings, roadmap, engineering workflow and original evidence. The integration branch for this campaign is dev. Keep the canonical product documents below and GitHub Issues authoritative for actual contracts and approved work. Older dated checkpoints below are historical; do not infer present release status from them.
 

@@ -14,9 +14,11 @@ See [release history and customer availability](docs/RELEASES.md) for publicatio
 ## In development · not part of 3.2.0 or any release
 
 - Source development can simulate the Civilian or Defence profile with `./run.sh dev|onnx --profile civilian|defence` or the same `.\run.ps1` option (#242). Packaged and licensed installations refuse it. It never issues, activates or changes a licence. See [development profiles](docs/DEVELOPMENT_MODE.md#civilian-and-defence-development-profiles).
-- An opt-in desktop window for source development runs the same interface and local service in a sandboxed Electron window (#236, #239). Browser operation remains the default. No installer includes it. See the [desktop record](docs/desktop/README.md).
+- An opt-in desktop window for source development runs the same interface and local service in a sandboxed Electron window (#236, #239). Browser operation remains the default. No release installer includes it. See the [desktop record](docs/desktop/README.md).
 - Automatic backup and queue-progress checks no longer keep an unattended session signed in. Ordinary work still counts as activity (#237).
 - The desktop window accepts the same `--profile civilian|defence` option in source development, with the same refusals (#239, #242).
+- Closing the desktop window while work is in progress shows how many operations are still finishing and explains a long delay; no write is cut short (#236).
+- `build_release.ps1 -DesktopExperimental` builds unsigned experimental "SentriFace Edge Desktop (Experimental)" and "SentriFace Edge Flex Desktop (Experimental)" installers for engineering evaluation, with their own folder, Start menu entry and outbound firewall rules. They are not releases (#236, #249).
 - Unfinished work is checkpointed, encrypted, to the signed-in account. After sign-in SentriFace offers to restore or discard it. Another account on the same browser no longer reopens it (#238).
 
 ## 3.1.0 Commercial pilot · 19 December 2026

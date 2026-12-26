@@ -2,6 +2,34 @@
 
 [Desktop record](README.md) · [Findings](FINDINGS.md) · [Offline report](SentriFace-Desktop-W05-W1-W2.html) · [Evidence at be6ef205](https://github.com/suraj-singh12/sentri-face-edge/tree/be6ef205eca0621f6aebddb4ddba80aadc56d3f5/evidence/original/2026-12-25)
 
+## 26 December 2026 · W2 closure and W3 experimental installers
+
+**Branches.** W2 closure on `feature/236-standalone-desktop` (PR [#240](https://github.com/suraj-singh12/sentri-face-edge/pull/240), now targeting `integration/standalone-desktop`). W3 on `feature/236-w3-windows-packaging`. Issues [#248](https://github.com/suraj-singh12/sentri-face-edge/issues/248)–[#251](https://github.com/suraj-singh12/sentri-face-edge/issues/251).
+
+### W2 closure · synthetic engineering acceptance
+
+| Run | Revision | Windows Server | Ubuntu 22.04 | Ubuntu 24.04 | macOS arm64 |
+|---|---|---|---|---|---|
+| [51931338069](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51931338069) | `2e10cc86` (timing correction) | 41 of 42: chooser passed; new busy-close check failed | 42 of 42 | 42 of 42 | 40 of 40 |
+| [51931338069](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51931338069) idle trial | `2e10cc86` | 4 of 4, locked at 30 min | | | |
+| [51933137802](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51933137802) | `531efd7d` (W3 head) | 42 of 42 | 42 of 42 | 42 of 42 | runner never assigned |
+| [51935124766](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51935124766) | **`8242db3a` (PR #240 head)** | **42 of 42** | **42 of 42** | **42 of 42** | **40 of 40** (attempt 2; attempt 1 never got a runner) |
+
+macOS has no native-chooser automation, so its two chooser checks do not apply. Every assertion of the earlier rounds is unchanged; two checks were added (`shutdown_during_backup_and_checkpoint` and the chooser cleanup event).
+
+| W2 item | Result at `8242db3a` |
+|---|---|
+| Windows native chooser (30 s bounded wait, one retry after dismissing a late dialog, window diagnostics) | Cancel and select pass. No retry was needed in this run |
+| macOS backup export (open the row menu only after the new row exists and nothing is still being created) | Pass |
+| Close during a backup and a draft checkpoint | Exit 0 and a clean next start on all four. Windows: backup kept, second checkpoint refused unadmitted (queued behind the exclusive backup), first checkpoint intact. Linux and macOS: backup and second checkpoint kept |
+| Close during an upload | Drain, exit 0, next launch opens, all four |
+| Five #240 review corrections | Defence draft fields under Civilian: `civilian_hides_rank_country` and `tests/test_operator_drafts.py`. No false restore prompt: `restart_offers_restore`, `draft_restored_for_owner`. Licence refresh and checkpoints are not activity: idle trial (`idle_polls_all_declared_background`, 120 window heartbeats, 15 backup polls, 1 status check, 1 checkpoint, all background). No useless retries: `already_running_refused` with Close only |
+| `--profile civilian`, `--profile defence` | `civilian_profile_simulated`, `defence_profile_simulated` on all four |
+
+Lifecycle timings at `8242db3a`, median of 10 (Windows) or 3 launches, ms: backend ready / usable sign-in / shutdown. Windows Server 988 / 1262 / 1220. Ubuntu 22.04 464 / 595 / 188. Ubuntu 24.04 504 / 614 / 191. macOS 1318 / 1731 / 544. Peak host-tree memory 449, 739, 768 and 578 MiB.
+
+The status window during a long drain (after 3 s) and the stall explanation (after 120 s) did not appear in these runs because every drain finished in under 2 s. They are covered by `desktop/test/host.test.cjs` and `tests/test_desktop_service.py`, not by a real-window run.
+
 ## 26 December 2026 · W2 completion after the #242 merge
 
 **Revisions.** Feature branch `feature/236-standalone-desktop` after merging dev `94a7eca0` (Civilian and Defence development profiles, [#242](https://github.com/suraj-singh12/sentri-face-edge/issues/242)) in `62b27d93`. Product code is identical from `bd55b7da` to `13c27dda`; the later commits change only the acceptance harness and records.
