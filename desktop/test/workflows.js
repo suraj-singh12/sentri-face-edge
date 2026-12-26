@@ -202,6 +202,8 @@ async (step, arg) => {
     const decided = () => { const m = text().match(/(\d+) of (\d+) decided/); return m ? [Number(m[1]), Number(m[2])] : null; };
     const total = (await wait(decided, 'decision count', 30000))[1];
     const before = await people();
+    const photoAt = () => (text().match(/Photo (\d+) of \d+/) || [])[1];
+    let lastPhoto = photoAt();
     await click('Create new person');
     if (field('Rank')) {
       await fill('Rank', 'Rgr');
@@ -215,6 +217,10 @@ async (step, arg) => {
     // Every other face is discarded. The review moves to the next undecided face itself.
     while (decided()[0] < total) {
       const count = decided()[0];
+      // The review moves to the next photo after a short transition. Act only once it has.
+      await wait(() => photoAt() && photoAt() !== lastPhoto, 'next photo after ' + lastPhoto, 10000).catch(() => null);
+      await sleep(600);
+      lastPhoto = photoAt();
       await click(/^Discard (\d+ selected faces?|Face)$/, document, 15000);
       const confirm = await wait(() => dialog() && button('Discard selected', dialog()), 'confirm discard', 3000).catch(() => null);
       if (confirm) confirm.click();
