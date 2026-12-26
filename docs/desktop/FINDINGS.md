@@ -44,6 +44,15 @@ Baseline: dev `c00984fead5d4dbcacf1b29b383813fab08b44bc` (same tree as main `cf8
 
 `X-SentriFace-Activity: background` lets the interface declare timers. It can only withhold a refresh. [Tests](../../tests/test_activity_classification.py) fail four of four on the baseline and pass after the change: classifier, every role at 29 then 31 minutes, re-lock and stale cookie rejection, and a real-clock run with the idle limit shortened to 2.4 s while polling continues.
 
+**Addendum · 26 December 2026.** The [independent review and the real-time idle trial](ACCEPTANCE.md#26-december-2026--w2-completion-after-the-242-merge) found two more automatic requests that counted as activity, both now passive:
+
+| Request | Trigger | Before | Now |
+|---|---|---|---|
+| `GET /api/license/status` | Window gains focus, licence expiry | Activity | Passive on the server, declared background |
+| `POST /api/drafts` checkpoint | Interface state written, including right after sign-in | Activity | Declared background, unchanged values not resent |
+
+A signed-in administrator window left untouched on Windows then locked at 30.2 minutes with every one of 138 API requests automatic, and was still signed in at 28 minutes.
+
 ## C · Chromium profile lifecycle
 
 The desktop profile is `<library>-Desktop` beside the library, never a browser profile. It is created only empty or adopted only with its marker, set to mode 0700 on POSIX, and swept at startup and after shutdown, except the marker, window bounds and Chromium's own singleton lock entries. The app session is in memory with its HTTP cache disabled. The default session refuses every request. Crash reporting is not started. See [profile.cjs](../../desktop/lib/profile.cjs).

@@ -12,7 +12,7 @@ Use Git and Python 3.12. From the checkout root, launch the synthetic developmen
 
 Synthetic mode treats the whole image as one face and uses the image bytes to produce a test vector. Keep this library separate from ONNX data. See the platform instructions below before switching runtimes. For a packaged Windows installation use the [pilot guide](PILOT.md).
 
-To try the Civilian or Defence application profile without a licence, add `--profile civilian` or `--profile defence` to `dev` or `onnx`. See [development profiles](#civilian-and-defence-development-profiles).
+To try the Civilian or Defence application profile without a licence, add `--profile civilian` or `--profile defence` to `dev`, `onnx` or the opt-in `desktop` mode. See [development profiles](#civilian-and-defence-development-profiles).
 
 ### Opt-in desktop window (unreleased)
 
@@ -354,6 +354,8 @@ In a packaged, licensed installation the verified licence alone decides the prof
 | macOS or Linux | `./run.sh dev --profile civilian`<br>`./run.sh dev --profile defence` | `./run.sh onnx --profile civilian`<br>`./run.sh onnx --profile defence` |
 | Windows PowerShell | `.\run.ps1 dev --profile civilian`<br>`.\run.ps1 dev --profile defence` | `.\run.ps1 onnx --profile civilian`<br>`.\run.ps1 onnx --profile defence` |
 
+The opt-in, unreleased desktop window accepts the same option: `./run.sh desktop --profile defence` or `.\run.ps1 desktop --profile civilian`. It forwards the choice to the desktop backend, which applies the same eligibility checks before opening any data. See the [desktop record](desktop/README.md#launch-and-roll-back).
+
 `--profile=civilian` is also accepted, and the value is not case-sensitive. Combine the option with any other application option, for example `./run.sh dev --profile civilian --port 8790`. Omit it to run exactly as before. `./run.sh help` and `.\run.ps1 help` list the option. The launcher prints the effective profile at startup, and the application prints `Simulated development profile: Civilian.` (or Defence) before its address. `models` and `reset` refuse `--profile`.
 
 The launcher passes the choice to the application as `--development-profile`. Use that name only when you start `python -m sentriface.ui` directly from a checkout.
@@ -438,7 +440,7 @@ The panel still says *Activation is not required*. It never shows a licence ID, 
 | Message | Meaning |
 | --- | --- |
 | `Unknown development profile: … Use civilian or defence.` | Only `civilian` and `defence` are accepted. American *defense* is refused. |
-| `--profile applies only to dev and onnx.` | Remove the option from `models` or `reset`. |
+| `--profile applies only to dev, onnx and desktop.` | Remove the option from `models` or `reset`. |
 | `A development profile is available only when running from an unpackaged Git checkout` | The code is packaged, compiled or not in a Git checkout. Use the installed product's licence instead. |
 | `A development profile cannot be used where licensing is enforced` | The runtime enforces licensing. The verified licence decides the profile. |
 | `Restart without a development profile before activating a licence` | Activation is refused while a profile is simulated. |
@@ -448,7 +450,7 @@ The panel still says *Activation is not required*. It never shows a licence ID, 
 
 ### Verification scope
 
-[Backend tests](../tests/test_development_profile.py) cover the default, both profiles, invalid values, packaged and enforced refusal, signed-licence precedence, untouched licence state, Civilian restrictions on direct submissions and searches, Defence rules, Defence → Civilian → Defence preservation across restarts, roles and command-line forwarding for `dev` and `onnx`. The [macOS/Linux](../tests/test_source_launcher.py) and [PowerShell](../tests/test_windows_source_launcher.py) launcher tests check forwarding with custom ports and data directories. A [browser test](../tests/test_browser_operator_flows.py) drives both profiles in the real interface. ONNX coverage checks startup wiring without models. It does not perform real-model inference.
+[Backend tests](../tests/test_development_profile.py) cover the default, both profiles, invalid values, packaged and enforced refusal, signed-licence precedence, untouched licence state, Civilian restrictions on direct submissions and searches, Defence rules, Defence → Civilian → Defence preservation across restarts, roles and command-line forwarding for `dev` and `onnx`. [Desktop backend tests](../tests/test_desktop_service.py) cover desktop forwarding and refusal, and the [desktop acceptance](desktop/ACCEPTANCE.md#26-december-2026--w2-completion-after-the-242-merge) drives both profiles in the real desktop window. The [macOS/Linux](../tests/test_source_launcher.py) and [PowerShell](../tests/test_windows_source_launcher.py) launcher tests check forwarding with custom ports and data directories. A [browser test](../tests/test_browser_operator_flows.py) drives both profiles in the real interface. ONNX coverage checks startup wiring without models. It does not perform real-model inference.
 
 ## QA Foundation #17
 

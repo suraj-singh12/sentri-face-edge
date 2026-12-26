@@ -2,7 +2,7 @@
 
 > **Unreleased, opt-in engineering feature.** Not part of any installer, release or customer download. Browser operation through `run.sh` / `run.ps1` remains the default and the only shipped mode.
 
-[Master #236](https://github.com/suraj-singh12/sentri-face-edge/issues/236) · [W0.5 #237](https://github.com/suraj-singh12/sentri-face-edge/issues/237) · [W1 #239](https://github.com/suraj-singh12/sentri-face-edge/issues/239) · [W2 #238](https://github.com/suraj-singh12/sentri-face-edge/issues/238) · [Findings](FINDINGS.md) · [Acceptance](ACCEPTANCE.md) · [Offline report](SentriFace-Desktop-W05-W1-W2.html) · [Evidence](https://github.com/suraj-singh12/sentri-face-edge/tree/be6ef205eca0621f6aebddb4ddba80aadc56d3f5/evidence/original/2026-12-25)
+[Master #236](https://github.com/suraj-singh12/sentri-face-edge/issues/236) · [W0.5 #237](https://github.com/suraj-singh12/sentri-face-edge/issues/237) · [W1 #239](https://github.com/suraj-singh12/sentri-face-edge/issues/239) · [W2 #238](https://github.com/suraj-singh12/sentri-face-edge/issues/238) · [Findings](FINDINGS.md) · [Acceptance](ACCEPTANCE.md) · [Offline report](SentriFace-Desktop-W05-W1-W2.html) · [W2 completion report](SentriFace-Desktop-W2-Completion.html) · [Evidence](https://github.com/suraj-singh12/sentri-face-edge/tree/be6ef205eca0621f6aebddb4ddba80aadc56d3f5/evidence/original/2026-12-25)
 
 ## Launch and roll back
 
@@ -10,7 +10,9 @@
 |---|---|---|
 | Windows x64 | `.\run.ps1 desktop` | `.\run.ps1` |
 | macOS Apple Silicon, Linux x64 | `./run.sh desktop` | `./run.sh` |
-| Any, explicit | `python scripts/desktop_dev.py --data-dir PATH [--runtime dev\|onnx] [--archive ZIP]` | `python -m sentriface.ui ...` |
+| Any, explicit | `python scripts/desktop_dev.py --data-dir PATH [--runtime dev\|onnx] [--development-profile civilian\|defence] [--archive ZIP]` | `python -m sentriface.ui ...` |
+
+**Civilian and Defence.** Add `--profile civilian` or `--profile defence` to `desktop`, exactly as for `dev` ([#242](https://github.com/suraj-singh12/sentri-face-edge/issues/242)). The value travels launcher → `desktop_dev.py` → host (`--sentriface-profile`) → `sentriface.desktop_service` (`--development-profile`) and is validated at each step. The backend repeats the eligibility check (unpackaged Git checkout, source edition, licensing unenforced) before it opens any data or key and otherwise stops with the reason `profile`. No licence is read, issued or changed. The host shows the profile only where the interface already does: Settings → License & activation and Notifications.
 
 The first desktop launch downloads Electron 45.8.2 from its official GitHub release into `.desktop-runtime/` (ignored by Git) and verifies the SHA-256 in [runtime.json](../../desktop/runtime.json) before extracting. On a disconnected machine pass `--archive` with the same verified ZIP. Both modes use the same source-development library (`SentriFace-Dev`) but cannot open it at the same time. The second one reports that SentriFace is already open.
 
@@ -78,6 +80,8 @@ Drafts are checkpointed about 1.2 s after each change and before lock or sign-ou
 
 **Browser to desktop handoff.** A browser user signs in once with this version. Their existing local drafts are checkpointed to their account. The desktop window then offers to restore them after the same account signs in. No browser profile is read. Drafts that never reached a checkpoint, for example from a browser that is not opened again with this version, cannot be transferred and are not claimed as migrated. Browser mode remains available to finish them.
 
+Under a Civilian profile, simulated or licensed, checkpoints and restores apply the Civilian projection but keep the follow-up form's sealed Rank and Country boxes, as browser storage does. A Defence draft therefore survives a Civilian period with its Rank and Country intact. Plaintext Rank and Country are still removed.
+
 Unsupported: an upload in progress, preferences such as sort order, and unsaved text typed in the last ~1 s before a crash.
 
 ## Tests
@@ -87,12 +91,14 @@ Unsupported: an upload in progress, preferences such as sort order, and unsaved 
 | Host units | `node --test desktop/test/host.test.cjs` | Policy, headers, downloads, switches, readiness, environment, supervisor, profile, configuration |
 | Backend | `python -m pytest -q tests/test_desktop_service.py tests/test_operator_drafts.py tests/test_activity_classification.py` | Proof boundary, control channel, drafts, isolation, encryption, inactivity |
 | Interface | `npm --prefix frontend test` and `npm --prefix frontend run build` | Existing suite plus rebuilt assets |
-| Real window | `python scripts/desktop_acceptance.py --out DIR --cycles 10 --paired 7` | See [acceptance](ACCEPTANCE.md). Needs a desktop session and OS key store |
+| Real window | `python scripts/desktop_acceptance.py --out DIR --cycles 10 [--paired 7]` | Lifecycle, security and the Defence and Civilian workflow journeys. See [acceptance](ACCEPTANCE.md). Needs a desktop session and OS key store |
+| Real-time idle lock | `python scripts/desktop_acceptance.py --out DIR --only idle --cycles 0` | Leaves a signed-in window untouched for over 30 minutes with polling. Opt-in because it is slow |
 
 ## Remaining qualification and next actions
 
 | Item | Owner | Acceptance criterion |
 |---|---|---|
+| Desktop harness timing (W2 follow-up) | Desktop engineer | Windows native chooser wait raised to 30 s and the macOS backup row menu retried, then Windows and macOS journeys pass on one head. See [acceptance](ACCEPTANCE.md#26-december-2026--w2-completion-after-the-242-merge) |
 | W3 offline distribution ([roadmap](https://github.com/suraj-singh12/sentri-face-edge/blob/c5cc246faf3855addcd296c25588ee2d75fe2b06/docs/desktop-feasibility/IMPLEMENTATION_ROADMAP.md)) | Release engineer | Fused, renamed host and compiled backend in Program Files, packaged-mode configuration, firewall rule for the host path, notices and FFmpeg source, paired Edge and Flex installs, repair and uninstall |
 | Windows 11 VM, standard user, disconnected and monitored network | Desktop and security engineers | No console flash, DPI and Snap, native picker and cancel, OS lock and resume, deny events for every helper |
 | Physical 8 GB field PC | Owner and QA | Paired workload and memory envelope agreed before the trial |

@@ -8,6 +8,18 @@
 
 **Next** · Release owner and reviewer, reconcile [#214](https://github.com/suraj-singh12/sentri-face-edge/issues/214) against the exact candidate and [release process](RELEASE_PROCESS.md). Resolve the failed packaging evidence, verify both edition identities, refusal tests, installed lifecycle and archive digests before any publication claim. Keep promotion, release authorization and physical acceptance separate. No retry is implied. See [handoff](HANDOFF.md) and [system map](../user-docs/SYSTEM_MAP.md).
 
+## 26 December 2026 · desktop W2 completed and reconciled with #242
+
+**Unreleased, opt-in engineering work on `feature/236-standalone-desktop`, PR [#240](https://github.com/suraj-singh12/sentri-face-edge/pull/240).** Merged dev `94a7eca0` (#242 development profiles) in `62b27d93`, keeping both implementations and regenerating the interface assets. Desktop mode now accepts `--profile civilian|defence` with the same eligibility checks. The remaining W2 workflows ran in the real desktop window on Windows Server, Ubuntu 22.04 and 24.04, and a 30-minute real-time idle trial on Windows locked despite polling. See the [W2 completion record](desktop/ACCEPTANCE.md#26-december-2026--w2-completion-after-the-242-merge).
+
+| State | Boundary |
+|---|---|
+| Implemented, hosted-runner verified | 41 of 41 desktop checks on Ubuntu 22.04 and 24.04 and on Windows Server at `19223254`; macOS 38 of 39. Two Windows runs at `13c27dda` missed the native chooser within 10 s; the macOS backup export journey timed out at a menu. Review fixes: sealed Defence draft fields under Civilian, spurious restore offers, licence and checkpoint requests extending idle sessions, pointless retries |
+| Not merged, released, packaged or installed | No installer, signing, version change, licence-service change or customer download. No Phase 2 change |
+| Pending | Owner review of the exact PR head, W3 packaging, Windows 11 VM and disconnected trials, physical 8 GB PC, redistribution clearance, W4 pilot |
+
+**Next** · Owner reviews PR #240 at its recorded head and decides on the merge into dev and on authorizing W3.
+
 ## 25 December 2026 · standalone desktop W0.5, W1, W2 in review
 
 **Unreleased, opt-in engineering work on `feature/236-standalone-desktop`.** Baseline dev `c00984fe`. [Master #236](https://github.com/suraj-singh12/sentri-face-edge/issues/236): [W0.5 #237](https://github.com/suraj-singh12/sentri-face-edge/issues/237) corrected polling-driven idle extension and traced draft loss, [W1 #239](https://github.com/suraj-singh12/sentri-face-edge/issues/239) added the sandboxed Electron host and launch-proof backend, [W2 #238](https://github.com/suraj-singh12/sentri-face-edge/issues/238) added encrypted per-account draft checkpoints. See the [desktop record](desktop/README.md), [findings](desktop/FINDINGS.md) and [acceptance](desktop/ACCEPTANCE.md).

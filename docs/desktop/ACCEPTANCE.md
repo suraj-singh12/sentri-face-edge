@@ -2,6 +2,76 @@
 
 [Desktop record](README.md) · [Findings](FINDINGS.md) · [Offline report](SentriFace-Desktop-W05-W1-W2.html) · [Evidence at be6ef205](https://github.com/suraj-singh12/sentri-face-edge/tree/be6ef205eca0621f6aebddb4ddba80aadc56d3f5/evidence/original/2026-12-25)
 
+## 26 December 2026 · W2 completion after the #242 merge
+
+**Revisions.** Feature branch `feature/236-standalone-desktop` after merging dev `94a7eca0` (Civilian and Defence development profiles, [#242](https://github.com/suraj-singh12/sentri-face-edge/issues/242)) in `62b27d93`. Product code is identical from `bd55b7da` to `13c27dda`; the later commits change only the acceptance harness and records.
+
+| Run | Revision | Platforms | Result |
+|---|---|---|---|
+| [51903734925](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51903734925) | `19223254` | Windows Server | 41 of 41 checks |
+| [51904356633](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51904356633) | `13c27dda` | Ubuntu 22.04, Ubuntu 24.04 | 41 of 41 each |
+| [51904356633](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51904356633) and retry [51905119297](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51905119297) | `13c27dda` | Windows Server | 39 of 41 twice: the OS file dialog did not appear within the automation's 10 seconds. Everything else passed |
+| [51905119297](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51905119297) | `13c27dda` | macOS arm64 | 38 of 39 (no chooser automation). The backup export journey timed out opening the backup row menu; the host's download path passed in the same run |
+| [51900372654](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51900372654) | `bd55b7da` | Windows Server, real-time idle | All four idle checks |
+
+Evidence: [`evidence/original/2026-12-26` at f70ef7f9](https://github.com/suraj-singh12/sentri-face-edge/tree/f70ef7f9ded8c9cfdd4de970e0f2b8c386e44e83/evidence/original/2026-12-26) with [SHA-256 sums](https://github.com/suraj-singh12/sentri-face-edge/blob/f70ef7f9ded8c9cfdd4de970e0f2b8c386e44e83/evidence/original/2026-12-26/SHA256SUMS). [Supplementary report](SentriFace-Desktop-W2-Completion.html). The 25 December record below is unchanged.
+
+Each journey runs in the real Electron window against a fresh encrypted library with synthetic images and generated credentials. The Defence journey starts with `--profile defence`, the Civilian journey restarts the same library with `--profile civilian`.
+
+| Workflow in the desktop window | Windows Server | Ubuntu 22.04 | Ubuntu 24.04 | macOS arm64 |
+|---|---|---|---|---|
+| Person registration, Defence Rank and Country | Pass | Pass | Pass | Pass |
+| Reference photograph added and shown | Pass | Pass | Pass | Pass |
+| Find with Ctrl+Space, People filter | Pass | Pass | Pass | Pass |
+| Real OS file chooser: Cancel, then select a photo | Pass at `19223254`. Missed twice at `13c27dda` (dialog late) | Pass | Pass | Not automated |
+| Event draft checkpointed, restored for its owner after another account | Pass | Pass | Pass | Pass |
+| Second account sees no owner draft, locally or from the server | Pass | Pass | Pass | Pass |
+| Encrypted backup export saved through the host. No plaintext canary or SQLite header | Pass | Pass | Pass | Journey timed out at the row menu |
+| Nested folder through Review photos (real paths, three photos) | Pass | Pass | Pass | Pass |
+| Three-face Event: every face decided, then Complete Review. One new person, one Event | Pass | Pass | Pass | Pass |
+| No duplicate people after the restore | Pass | Pass | Pass | Pass |
+| Civilian: profile simulated, Rank and Country hidden, licence panel says so | Pass | Pass | Pass | Pass |
+| Window closed during an upload: drain, exit 0, next launch opens | Pass | Pass | Pass | Pass |
+| Lifecycle, security and workflow checks | 41 of 41 at `19223254` | 41 of 41 | 41 of 41 | 38 of 39 |
+| Lifecycle cycles, surviving processes | 10 of 10, 0 | 3 of 3, 0 | 3 of 3, 0 | 3 of 3, 0 |
+
+**Real-time idle lock · Windows.** An administrator window was signed in and then left untouched. It was still signed in at 28 minutes and showed *You were signed out after a period of inactivity* at 30.2 minutes. Over that time it made 15 `GET /api/backups`, 121 window heartbeats, one status check and one draft checkpoint, every one declared automatic. The first trial at `79846098` also locked at 30.2 minutes but recorded the checkpoint as activity, which led to the fix below. Neither trial used a shortened timeout or a test hook.
+
+**How the journeys reach the files.** The folder goes to the real folder input through Electron's in-process debugger (`DOM.setFileInputFiles`, no port, acceptance entry only), so the files carry their nested relative paths. Single photos go through the real OS chooser, answered on Windows through the dialog's own File name field and buttons and on Linux with xdotool on the private display, as in W0. The host and product code have no test switch.
+
+**Lifecycle timings.** Windows Server at `19223254`, 25 launches: backend ready 1105 ms (1075–1477), usable sign-in 1456 ms (1419–1862), shutdown 1194 ms (1066–1578). Ubuntu 22.04 at `13c27dda`: 398, 495 and 159 ms. Ubuntu 24.04: 695, 863 and 198 ms. macOS arm64: 1053, 1286 and 317 ms. These match the 25 December figures. No new paired browser comparison was run; the earlier one still applies.
+
+### Defects found and corrected in this round
+
+| Defect | Found by | Correction |
+|---|---|---|
+| A Civilian profile dropped the sealed Rank and Country boxes of a Defence follow-up draft when it was checkpointed or restored, so they were lost for good | Review of draft persistence against #242 | Draft reads and writes keep well-formed sealed boxes and still remove plaintext Rank and Country. [Regression test](../../tests/test_operator_drafts.py) fails on the old code |
+| *Restore unfinished work?* appeared after most sign-ins on a new browser or desktop launch, because the default selected face counted as work. It also broke #242's browser test after the merge | PR CI browser suite | Only reviews, Event drafts, follow-up forms, batches and staged references prompt |
+| Rereading licence status when the window gained focus counted as operator activity | Review of automatic requests | Passive on the server and declared background |
+| A draft checkpoint, including one right after sign-in, counted as operator activity | Real-time idle trial | Declared background and unchanged values are not resent. Browser-mode idle semantics are unchanged |
+| Try again was offered when a retry could not help (library open in browser mode, ineligible profile or runtime) | Review of startup failures | Only Close is offered |
+
+### Independent review
+
+| Area | Result |
+|---|---|
+| Backend supervision | One strict readiness record, end of input as the stop signal, durable drain before exit, bounded user-confirmed restarts. Residual: a request that never finishes keeps the app in *Finishing…*; it is not killed mid-write |
+| Startup authentication and local boundary | Launch proof, exact Host and Origin checked before routing, in-memory session, refused default and splash sessions. Unchanged by the merge |
+| Renderer sandbox | Sandbox, isolation, no Node, no preload and DevTools that cannot open, on all four platforms |
+| Encrypted drafts, accounts and roles | Owner from the session, capability per entry, encrypted per library. Corrected for Civilian above |
+| Crash recovery and profile cleanup | Renderer once behind sign-in, backend restart by choice, residue swept on the next launch |
+| Shutdown during active work | Closing during an upload drains and exits 0. The library opens normally afterwards |
+| Commercial profile enforcement | The desktop backend refuses a simulated profile unless the #242 checks pass, before opening data. Packaged desktop mode stays refused. Activation stays refused while a profile is simulated |
+| Browser-mode compatibility | Backend on three platforms, frontend, browser smoke and operator suites in PR CI |
+
+**Open acceptance items from this round.** The Windows native chooser checks passed in three runs (`42108cb0`, `bd55b7da`, `19223254`) and missed twice at `13c27dda` with identical product code: the dialog had not appeared within 10 seconds of the click, and in the retry a dialog was found only by the following step. Treat chooser latency on Windows as unverified until the Windows 11 VM check. The macOS backup export journey and the Windows chooser timeout are harness timing issues left open because the CI revision budget for this round was used. Next step: lengthen the dialog wait to 30 seconds and re-open the backup row menu once, then rerun Windows and macOS.
+
+### Not covered
+
+Real recognition files, installed Edge and Flex, Windows 11, standard-user accounts, disconnected and monitored networks, real OS lock and sleep, DPI and Snap, screen readers, the macOS native chooser and packaging. The completed Review photos receipt is briefly covered by the existing toast stack, which is not desktop-specific.
+
+## 25 December 2026 · W0.5, W1 and W2 candidate
+
 **Candidate** `9dabb710` on `feature/236-standalone-desktop`. [Desktop validation run 51826883617](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51826883617) (Windows Server, Ubuntu 22.04, Ubuntu 24.04) and [macOS dispatch 51827822249](https://github.com/suraj-singh12/sentri-face-edge/actions/runs/51827822249). The sanitized JSON and screenshots are kept on the [evidence branch at be6ef205](https://github.com/suraj-singh12/sentri-face-edge/tree/be6ef205eca0621f6aebddb4ddba80aadc56d3f5/evidence/original/2026-12-25) with [SHA-256 sums](https://github.com/suraj-singh12/sentri-face-edge/blob/be6ef205eca0621f6aebddb4ddba80aadc56d3f5/evidence/original/2026-12-25/SHA256SUMS). Later commits change only documentation and two tests that failed in the PR's Windows jobs: the launcher help assertion in `tests/test_windows_source_launcher.py` and line-ending handling in `frontend/tests/draft-checkpoint.test.mjs`. No product or host code changed after the candidate.
 
 Standard GitHub-hosted runners, synthetic recognition, a generated image, a generated password and a random draft canary. This is engineering evidence. It is not Windows 11, standard-user, physical-hardware or disconnected-machine acceptance.
