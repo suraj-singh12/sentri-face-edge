@@ -26,7 +26,8 @@ async (step, arg) => {
     (await wait(() => one(`#shell-navigation button[aria-label="${label}"]`), label)).click();
   });
   if (step === 'gate') {
-    await wait(() => one('input[autocomplete=username]'), 'account');
+    // Both fields and the form's own submit button, so a half-rendered gate is never misread.
+    await wait(() => one('input[autocomplete=username]') && (button('Create account') || button('Sign in') || button('Unlock')), 'account');
     await paint();
     return { screen: button('Create account') ? 'setup' : 'login', text: text().slice(0, 400) };
   }

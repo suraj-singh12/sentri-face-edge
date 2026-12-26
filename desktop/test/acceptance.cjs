@@ -134,7 +134,9 @@ async function accountLayout(win, contents) {
         const focused = await contents.executeJavaScript(`(() => {
           const el = document.activeElement; const r = el.getBoundingClientRect();
           const label = el.labels?.[0]?.textContent.trim() || el.getAttribute('aria-label') || el.textContent.trim();
-          return { label: label.slice(0, 40), inView: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth };
+          // One CSS pixel of tolerance: focus scrolling aligns an edge exactly, with sub-pixel rounding.
+          return { label: label.slice(0, 40), top: Math.round(r.top), bottom: Math.round(r.bottom), viewport: innerHeight,
+            inView: r.top >= -1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1 };
         })()`, true);
         order.push(focused);
         if (focused.label === 'Create account') break;
@@ -152,7 +154,7 @@ async function accountLayout(win, contents) {
       })()`, true);
       const reached = order.find(item => item.label === 'Create account');
       results.push({ scale, ...probe, tabReachesSubmit: Boolean(reached), focusedInView: Boolean(reached?.inView),
-        tabStops: order.map(item => item.label) });
+        focusedRect: reached ? [reached.top, reached.bottom, reached.viewport] : null, tabStops: order.map(item => item.label) });
     }
   } finally {
     contents.setZoomFactor(original.zoom);
